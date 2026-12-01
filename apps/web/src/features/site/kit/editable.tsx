@@ -14,6 +14,7 @@ import {
   type PageAlternate,
   resolvePlanTokens,
   type ShownSiteStatus,
+  type SiteStore,
 } from "@repo/contracts";
 import { useRouter } from "@tanstack/react-router";
 import {
@@ -93,6 +94,12 @@ export const SiteContext = createContext<{
    * (PRD 92): its launch or back-by time, for the countdown.
    */
   siteStatus?: ShownSiteStatus;
+  /**
+   * On a store page (PRD 93): the product or category it shows, and the
+   * store's currency. The store's blocks read it; elsewhere they show what
+   * their own settings pick.
+   */
+  store?: SiteStore;
 }>({
   nav: "light",
   part: false,

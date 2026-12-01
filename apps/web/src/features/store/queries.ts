@@ -1,0 +1,316 @@
+/*
+ * The store's remote data (PRD 93, part A): the public lists its blocks
+ * read, and Admin → Store's. A server render fetches what a page's store
+ * blocks show before it draws (prefetchStore), so crawlers read the
+ * products and the browser starts from the same data.
+ */
+import {
+  adminCategoryListSchema,
+  adminProductListSchema,
+  adminProductSchema,
+  categoryListSchema,
+  type ProductListQuery,
+  productListSchema,
+  productResponseSchema,
+  type SiteStore,
+  type StoreSort,
+  storeOverviewSchema,
+  storeSorts,
+} from "@repo/contracts";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import { api } from "../../lib/api";
+import { queryClient } from "../../lib/query-client";
+
+/** A query string from the set values only. */
+export function queryString(query: Record<string, unknown>) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query))
+    if (value !== undefined && value !== null && value !== "")
+      params.set(key, String(value));
+  const text = params.toString();
+  return text ? `?${text}` : "";
+}
+
+// --- Public ----------------------------------------------------------------
+
+/** One page of a product list, for a block that doesn't load more. */
+export const productListOptions = (query: ProductListQuery) =>
+  queryOptions({
+    queryKey: ["store-products", query],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/store/products${queryString(query)}`,
+        productListSchema,
+        signal,
+      ),
+    staleTime: 60_000,
+  });
+
+/** A product list that loads more on request, a page at a time. */
+export const productPagesOptions = (query: Omit<ProductListQuery, "offset">) =>
+  infiniteQueryOptions({
+    queryKey: ["store-product-pages", query],
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) =>
+      api(
+        `/api/store/products${queryString({ ...query, offset: pageParam })}`,
+        productListSchema,
+        signal,
+      ),
+    getNextPageParam: (last) => last.next ?? undefined,
+    staleTime: 60_000,
+  });
+
+/** One active product, by id or address. */
+export const productOptions = (ref: string) =>
+  queryOptions({
+    queryKey: ["store-product", ref],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/store/products/${encodeURIComponent(ref)}`,
+        productResponseSchema,
+        signal,
+      ),
+    staleTime: 60_000,
+    retry: false,
+  });
+
+/** Active categories: top-level ("top") or the ones under a category. */
+export const categoryCardsOptions = (parent: string) =>
+  queryOptions({
+    queryKey: ["store-categories", parent],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/store/categories${queryString({ parent })}`,
+        categoryListSchema,
+        signal,
+      ),
+    staleTime: 60_000,
+  });
+
+// --- What a page's blocks need -----------------------------------------------
+
+type Node = {
+  type?: { resolvedName?: string };
+  props?: Record<string, unknown>;
+};
+
+export type GridProps = {
+  source?: "current" | "all" | "category" | "tags" | "picked";
+  category?: string;
+  tags?: string;
+  products?: string[];
+  sort?: string;
+  limit?: number;
+  filters?: boolean;
+  loadMore?: boolean;
+};
+
+/** The filters a grid takes from the address: sort, options, price, stock. */
+export function gridFilters(search: string) {
+  const params = new URLSearchParams(search);
+  const number = (key: string) => {
+    const text = params.get(key);
+    const value = text === null ? Number.NaN : Number(text);
+    return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  };
+  const sort = params.get("sort") ?? "";
+  return {
+    sort: (storeSorts as readonly string[]).includes(sort)
+      ? (sort as StoreSort)
+      : undefined,
+    options: params.get("options")?.slice(0, 400) || undefined,
+    min: number("min"),
+    max: number("max"),
+    stock: params.get("stock") === "in" ? ("in" as const) : undefined,
+  };
+}
+export type GridFilters = ReturnType<typeof gridFilters>;
+
+/**
+ * What a Product grid asks for: its source (on a category page "current"
+ * is that category, on a product page the product's first category without
+ * it), its order and size, and the address's filters when it shows them.
+ */
+export function gridQuery(
+  props: GridProps,
+  store: SiteStore | undefined,
+  filters: GridFilters | null,
+): Omit<ProductListQuery, "offset"> {
+  const limit = Math.min(48, Math.max(1, Math.round(props.limit ?? 12)));
+  const sort = (props.sort || undefined) as ProductListQuery["sort"];
+  const base = (() => {
+    switch (props.source ?? "current") {
+      case "category":
+        return props.category
+          ? { source: "category" as const, category: props.category }
+          : { source: "category" as const };
+      case "tags":
+        return { source: "tags" as const, tags: props.tags?.trim() };
+      case "picked":
+        return {
+          source: "picked" as const,
+          ids: (props.products ?? []).join(","),
+        };
+      case "all":
+        return { source: "all" as const };
+      default: {
+        if (store?.kind === "category" && store.category)
+          return { source: "category" as const, category: store.category.id };
+        const product = store?.kind === "product" ? store.product : undefined;
+        const first = product?.categories[0];
+        if (product)
+          return first
+            ? {
+                source: "category" as const,
+                category: first.id,
+                exclude: product.id,
+              }
+            : { source: "all" as const, exclude: product.id };
+        return { source: "all" as const };
+      }
+    }
+  })();
+  const query: Omit<ProductListQuery, "offset"> = { ...base, limit };
+  if (sort) query.sort = sort;
+  if (filters) {
+    if (filters.sort) query.sort = filters.sort;
+    if (filters.options) query.options = filters.options;
+    if (filters.min !== undefined) query.min = filters.min;
+    if (filters.max !== undefined) query.max = filters.max;
+    if (filters.stock) query.stock = filters.stock;
+  }
+  return query;
+}
+
+/**
+ * Loads what the page's store blocks show, for a server render and before a
+ * navigation shows the page. A failure leaves the block to fetch it itself.
+ */
+export function prefetchStore(
+  content: unknown,
+  store: SiteStore | undefined,
+  search: string,
+) {
+  if (!content || typeof content !== "object") return [];
+  const jobs: Promise<unknown>[] = [];
+  const soft = (job: Promise<unknown>) => jobs.push(job.catch(() => undefined));
+  for (const node of Object.values(content as Record<string, Node>)) {
+    const name = node?.type?.resolvedName;
+    const props = node?.props ?? {};
+    if (name === "ProductGrid") {
+      const grid = props as GridProps;
+      const query = gridQuery(
+        grid,
+        store,
+        grid.filters ? gridFilters(search) : null,
+      );
+      soft(
+        grid.loadMore
+          ? queryClient.ensureInfiniteQueryData(productPagesOptions(query))
+          : queryClient.ensureQueryData(productListOptions(query)),
+      );
+      // Its intro's category chips.
+      if (props.intro && store?.kind === "category")
+        soft(
+          queryClient.ensureQueryData(
+            categoryCardsOptions(categoryParent("current", store)),
+          ),
+        );
+    } else if (name === "ProductCard" || name === "ProductDetails") {
+      const ref = typeof props.product === "string" ? props.product : "";
+      if (ref && !(name === "ProductDetails" && store?.product))
+        soft(queryClient.ensureQueryData(productOptions(ref)));
+    } else if (name === "CategoryList") {
+      soft(
+        queryClient.ensureQueryData(
+          categoryCardsOptions(listParent(props, store)),
+        ),
+      );
+    }
+  }
+  return jobs;
+}
+
+/** A Category list's: the top level, the page's neighbours, or one's. */
+export function listParent(
+  props: { parent?: unknown; category?: unknown },
+  store: SiteStore | undefined,
+) {
+  if (props.parent === "category")
+    return typeof props.category === "string" && props.category
+      ? props.category
+      : "top";
+  return categoryParent(props.parent ?? "top", store);
+}
+
+/** The categories a Category list shows: "top", or under a category's id. */
+export function categoryParent(parent: unknown, store: SiteStore | undefined) {
+  if (parent === "current") {
+    const category = store?.kind === "category" ? store.category : null;
+    // One with none under it lists its siblings: its parent's, or the top.
+    if (!category) return "top";
+    return category.children.length
+      ? category.id
+      : (category.parentId ?? "top");
+  }
+  return typeof parent === "string" && parent ? parent : "top";
+}
+
+// --- Admin -----------------------------------------------------------------
+
+export const storeOverviewOptions = queryOptions({
+  queryKey: ["admin-store"],
+  queryFn: ({ signal }) => api("/api/admin/store", storeOverviewSchema, signal),
+});
+
+export type AdminProductQuery = {
+  q?: string;
+  status?: "draft" | "active" | "archived";
+  category?: string;
+  page?: number;
+};
+export const adminProductsOptions = (query: AdminProductQuery) =>
+  queryOptions({
+    queryKey: ["admin-store-products", query],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/store/products${queryString(query)}`,
+        adminProductListSchema,
+        signal,
+      ),
+    placeholderData: (previous) => previous,
+  });
+
+export const adminProductOptions = (id: string) =>
+  queryOptions({
+    queryKey: ["admin-store-product", id],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/store/products/${encodeURIComponent(id)}`,
+        adminProductSchema,
+        signal,
+      ),
+  });
+
+export const adminCategoriesOptions = queryOptions({
+  queryKey: ["admin-store-categories"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/store/categories", adminCategoryListSchema, signal),
+});
+
+/** After a write: every store list, public and admin, reads again. */
+export function refreshStore() {
+  for (const key of [
+    "admin-store",
+    "admin-store-products",
+    "admin-store-product",
+    "admin-store-categories",
+    "store-products",
+    "store-product-pages",
+    "store-product",
+    "store-categories",
+    "site-page",
+  ])
+    void queryClient.invalidateQueries({ queryKey: [key] });
+}

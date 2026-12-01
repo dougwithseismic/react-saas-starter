@@ -73,6 +73,11 @@ export const siteBlockNames = [
   // Coming soon and maintenance mode (PRD 92)
   "ComingSoon",
   "Maintenance",
+  // The store (PRD 93, part A)
+  "ProductCard",
+  "ProductGrid",
+  "ProductDetails",
+  "CategoryList",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 
@@ -160,6 +165,10 @@ export const reservedPaths = [
   "site-status",
   // The web service's health check, answered by Caddy (deploy/Caddyfile).
   "healthz",
+  // The store (PRD 93): products, categories, and its system pages.
+  "products",
+  "shop",
+  "store",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */

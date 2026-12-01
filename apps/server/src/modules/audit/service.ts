@@ -220,6 +220,37 @@ export function createAudit(
           .where(eq(schema.mediaAssets.id, id));
         return row ? { label: row.filename, state: { kind: row.kind } } : null;
       }
+      // The store (PRD 93): what a product's or category's change left.
+      case "product": {
+        const [row] = await db
+          .select({
+            title: schema.storeProducts.title,
+            slug: schema.storeProducts.slug,
+            status: schema.storeProducts.status,
+            price: schema.storeProducts.price,
+          })
+          .from(schema.storeProducts)
+          .where(eq(schema.storeProducts.id, id));
+        return row
+          ? {
+              label: row.title,
+              state: { slug: row.slug, status: row.status, price: row.price },
+            }
+          : null;
+      }
+      case "category": {
+        const [row] = await db
+          .select({
+            title: schema.storeCategories.title,
+            slug: schema.storeCategories.slug,
+            status: schema.storeCategories.status,
+          })
+          .from(schema.storeCategories)
+          .where(eq(schema.storeCategories.id, id));
+        return row
+          ? { label: row.title, state: { slug: row.slug, status: row.status } }
+          : null;
+      }
       default:
         return null;
     }

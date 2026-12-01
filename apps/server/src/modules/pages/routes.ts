@@ -17,9 +17,11 @@ import {
   pageUnlockSchema,
   pageUpdateSchema,
   type SitePage,
+  type SiteStore,
   sitePageSchema,
   templateInstallSchema,
 } from "@repo/contracts";
+import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
@@ -79,6 +81,7 @@ export function pageRoutes(
     templates,
     forms,
     siteGate,
+    store,
   }: {
     // Other content the template ships (the answers library) installs too.
     onTemplateInstall?: (actorId: string) => Promise<unknown>;
@@ -94,6 +97,17 @@ export function pageRoutes(
     // Coming soon and maintenance mode (PRD 92): what this visitor sees
     // while the site isn't live.
     siteGate?: Pick<SiteGate, "viewOf">;
+    // A product's or category's address (PRD 93): the store's system page
+    // and what it shows. Null for any other address.
+    store?: (
+      path: string,
+      c: Context<AppEnv>,
+    ) => Promise<{
+      slug: string;
+      store: SiteStore;
+      path: string;
+      private: boolean;
+    } | null>;
   },
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -156,18 +170,23 @@ export function pageRoutes(
               200,
             );
           }
+          // A product's or category's address (PRD 93): the store's system
+          // page, with what it shows. A draft only an admin sees is kept by
+          // no one.
+          const shop = address ? null : ((await store?.(path, c)) ?? null);
           // No page can have this address (the coming soon and maintenance
           // pages among them: no address reaches site-status/).
-          if (!address)
+          const at = shop ? { slug: shop.slug, language: null } : address;
+          if (!at)
             throw new HTTPException(404, {
               message: "That page doesn't exist",
             });
           // A protected page's answer differs by visitor, so it's never
           // kept: not by the browser, not by anything between.
-          let gated = view.kind !== "live";
-          const [page, info] = await Promise.all([
-            pages.site(address.slug, {
-              language: address.language,
+          let gated = view.kind !== "live" || !!shop?.private;
+          const [shown, info] = await Promise.all([
+            pages.site(at.slug, {
+              language: at.language,
               allows: async (gate) => {
                 gated = true;
                 return access ? access.allows(c, gate) : false;
@@ -175,11 +194,15 @@ export function pageRoutes(
             }),
             site.publicSite(),
           ]);
+          const page = shop
+            ? { ...shown, store: shop.store, path: shop.path }
+            : shown;
           const assets = media ? await media(page) : {};
           c.header(
             "Cache-Control",
             gated ? "private, no-store" : "public, max-age=60",
           );
+          if (shop?.private) c.header("X-Robots-Tag", "noindex");
           return c.json(
             {
               ...page,
@@ -341,7 +364,7 @@ export function pageRoutes(
           responses: {
             201: {
               description:
-                "A new draft with the page's draft, at the page's address plus -copy",
+                "A new draft with the page's draft, at the page's address plus -copy, or at the top level when the app has reserved its folder since (shop/sale is copied to sale-copy)",
               content: json(pageSchema),
             },
             400: errorResponse(

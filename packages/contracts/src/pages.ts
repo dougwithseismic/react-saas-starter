@@ -19,6 +19,7 @@ import {
 } from "./site.js";
 import { codeSchema, pageCodeSchema } from "./site-code.js";
 import { isModePageSlug, shownSiteStatusSchema } from "./site-status.js";
+import { isStorePageSlug, siteStoreSchema } from "./store.js";
 
 // Building blocks the page editor offers. The server stores nothing else, and
 // the public renderer resolves only these names.
@@ -337,28 +338,32 @@ export function starterPageContent(title: string): PageContent {
 
 // One or more segments split by "/", like "pricing" or "features/billing".
 const segment = "[a-z0-9]+(?:-[a-z0-9]+)*";
-export const pageSlugSchema = z
+const tidySlug = z
   .string()
   .trim()
   .toLowerCase()
-  .transform((value) => value.replace(/^\/+|\/+$/g, ""))
-  .pipe(
-    z
-      .string()
-      .min(1, "Enter an address")
-      .max(200)
-      .regex(
-        new RegExp(`^${segment}(?:/${segment}){0,3}$`),
-        "Use lowercase letters, numbers and single hyphens, with / between parts",
-      )
-      .refine(
-        (value) =>
-          !(reservedPaths as readonly string[]).includes(
-            value.split("/")[0] ?? "",
-          ),
-        "The app already uses that address",
-      ),
+  .transform((value) => value.replace(/^\/+|\/+$/g, ""));
+const slugText = z
+  .string()
+  .min(1, "Enter an address")
+  .max(200)
+  .regex(
+    new RegExp(`^${segment}(?:/${segment}){0,3}$`),
+    "Use lowercase letters, numbers and single hyphens, with / between parts",
   );
+/** A new or renamed page's address: never one the app has reserved. */
+export const pageSlugSchema = tidySlug.pipe(
+  slugText.refine(
+    (value) =>
+      !(reservedPaths as readonly string[]).includes(value.split("/")[0] ?? ""),
+    "The app already uses that address",
+  ),
+);
+/**
+ * An address shaped like a page's, reserved or not: a page made before its
+ * address was reserved (the store's /shop and /products, PRD 93) keeps it.
+ */
+export const anyPageSlugSchema = tidySlug.pipe(slugText);
 const pageTitleSchema = z
   .string()
   .trim()
@@ -506,9 +511,10 @@ export const pageMoveSchema = z.object({
     .min(1)
     .max(pageBatchLimit, `Move up to ${pageBatchLimit} pages at a time.`),
   // The folder renamed, when the moves are a rename (PRD 80, part H): its
-  // password, and those of folders inside it, go with it.
+  // password, and those of folders inside it, go with it. It can be renamed
+  // from an address the app has since reserved (/shop, PRD 93), not to one.
   folder: z
-    .object({ from: pageSlugSchema, to: pageSlugSchema })
+    .object({ from: anyPageSlugSchema, to: pageSlugSchema })
     .refine((folder) => folder.from !== folder.to, "That's its name already.")
     .optional(),
 });
@@ -539,15 +545,17 @@ export type PageBulkResult = z.infer<typeof pageBulkResultSchema>;
 
 /**
  * Whether a page has an address of its own: not the header, footer,
- * not-found page, an overlay (PRD 79, part C) or the coming soon and
- * maintenance pages (PRD 92).
+ * not-found page, an overlay (PRD 79, part C), the coming soon and
+ * maintenance pages (PRD 92) or one of the store's system pages (PRD 93),
+ * which show at every product's or category's address.
  */
 export function pageHasAddress(slug: string) {
   return (
     !sitePartSlugs.includes(slug) &&
     slug !== notFoundSlug &&
     !isOverlaySlug(slug) &&
-    !isModePageSlug(slug)
+    !isModePageSlug(slug) &&
+    !isStorePageSlug(slug)
   );
 }
 
@@ -640,9 +648,12 @@ export function folderPasswordsAfter(
     .filter((folder) => folderInUse(folder, slugs));
 }
 
-/** Sets a folder's password, or removes it with null. Takes effect at once. */
+/**
+ * Sets a folder's password, or removes it with null. Takes effect at once.
+ * An existing folder, so one at an address reserved since (/shop) counts.
+ */
 export const pageFolderPasswordSchema = pagePasswordSchema.extend({
-  folder: pageSlugSchema,
+  folder: anyPageSlugSchema,
 });
 
 /* Page templates (PRD 80, part H) ------------------------------------- */
@@ -790,6 +801,8 @@ export const sitePageSchema = z.object({
   // The site isn't live (PRD 92): `page` is its coming soon or maintenance
   // page, shown at this address instead, with no header or footer.
   siteStatus: shownSiteStatusSchema.optional(),
+  // On a store page (PRD 93): the product or category it shows.
+  store: siteStoreSchema.optional(),
 });
 export type SitePage = z.infer<typeof sitePageSchema>;
 

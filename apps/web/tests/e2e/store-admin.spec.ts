@@ -1,0 +1,855 @@
+import { type Page as BrowserPage, expect, test } from "@playwright/test";
+import type {
+  AdminCategory,
+  AdminProduct,
+  AdminProductRow,
+  StoreOverview,
+} from "@repo/contracts";
+import { stubShell } from "./shell";
+
+// Admin → Store (PRD 93, part A): the products list with its search and
+// status filter, a new product, the product editor (cover and image order,
+// options that make the variants table, bulk set, the rule that an active
+// product needs a price and a cover, unsaved-changes protection), the
+// categories and the settings, for an admin and read-only for a viewer.
+// The API is stubbed; who may call it, the audit log and what's stored are
+// tested against a database in apps/server.
+const now = new Date().toISOString();
+const errorsOf = new WeakMap<BrowserPage, string[]>();
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  errorsOf.set(page, errors);
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      !message.text().startsWith("Failed to load resource:")
+    )
+      errors.push(message.text());
+  });
+});
+test.afterEach(async ({ page }) => {
+  expect(errorsOf.get(page) ?? []).toEqual([]);
+});
+
+async function signedIn(page: BrowserPage, role: "admin" | "viewer") {
+  await stubShell(page);
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({
+      json: {
+        session: {
+          id: "session_e2e",
+          userId: "user_e2e",
+          activeOrganizationId: null,
+          expiresAt: "2027-01-01T00:00:00.000Z",
+          createdAt: now,
+          updatedAt: now,
+        },
+        user: {
+          id: "user_e2e",
+          name: "Grace",
+          email: "admin@example.com",
+          emailVerified: true,
+          onboardedAt: "2026-01-01T00:00:00.000Z",
+          role,
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    }),
+  );
+  await page.route("**/api/admin/overview", (route) =>
+    route.fulfill({
+      json: {
+        users: 12,
+        admins: 1,
+        newUsers30d: 3,
+        organisations: 4,
+        activeSubscriptions: 2,
+        pastDueSubscriptions: 0,
+        affiliates: 1,
+        pendingApplications: 0,
+        pages: 9,
+        publishedPages: 8,
+      },
+    }),
+  );
+}
+
+const overview = (changes: Partial<StoreOverview> = {}): StoreOverview => ({
+  settings: { currency: "GBP", pricesIncludeTax: true },
+  pages: [
+    { kind: "product", slug: "store/product", id: "page_p", published: true },
+    { kind: "category", slug: "store/category", id: "page_c", published: true },
+  ],
+  counts: { products: 3, active: 1, categories: 2 },
+  shadowingPages: [],
+  ...changes,
+});
+
+const row = (changes: Partial<AdminProductRow>): AdminProductRow => ({
+  id: "prod_x",
+  title: "Product",
+  slug: "product",
+  status: "active",
+  kind: "physical",
+  cover: "/site/desk.webp",
+  minPrice: 2500,
+  maxPrice: 2500,
+  variants: 1,
+  stock: null,
+  issues: [],
+  updatedAt: now,
+  ...changes,
+});
+const rows = [
+  row({
+    id: "prod_tee",
+    title: "Linen tee",
+    slug: "linen-tee",
+    minPrice: 2500,
+    maxPrice: 2700,
+    variants: 2,
+    stock: 3,
+  }),
+  row({
+    id: "prod_mug",
+    title: "Draft mug",
+    slug: "draft-mug",
+    status: "draft",
+    cover: null,
+    minPrice: null,
+    maxPrice: null,
+    issues: ["a price", "a cover image"],
+  }),
+  row({
+    id: "prod_cap",
+    title: "Old cap",
+    slug: "old-cap",
+    status: "archived",
+    stock: 0,
+  }),
+];
+
+const product = (changes: Partial<AdminProduct> = {}): AdminProduct => ({
+  id: "prod_tote",
+  title: "Everyday tote",
+  slug: "everyday-tote",
+  description: "",
+  status: "draft",
+  kind: "physical",
+  media: [
+    { src: "/site/desk.webp", alt: "On a desk" },
+    { src: "/site/lounge.webp", alt: "In a lounge" },
+  ],
+  price: null,
+  compareAtPrice: null,
+  seoTitle: "",
+  seoDescription: "",
+  shareImage: "",
+  tags: [],
+  options: [],
+  variants: [
+    {
+      id: "var_1",
+      options: [],
+      sku: "",
+      price: null,
+      compareAtPrice: null,
+      stock: 0,
+      weight: null,
+      image: null,
+      available: true,
+    },
+  ],
+  trackStock: false,
+  sellWhenOut: false,
+  categoryIds: [],
+  createdAt: now,
+  updatedAt: now,
+  publishedAt: null,
+  ...changes,
+});
+
+const category = (changes: Partial<AdminCategory>): AdminCategory => ({
+  id: "cat_x",
+  title: "Category",
+  slug: "category",
+  description: "",
+  image: "",
+  parentId: null,
+  position: 0,
+  status: "active",
+  sort: "manual",
+  seoTitle: "",
+  seoDescription: "",
+  productIds: [],
+  updatedAt: now,
+  ...changes,
+});
+
+type Sent = { method: string; path: string; body: unknown };
+
+/** The store's admin API as the stub keeps it. */
+async function stubStore(
+  page: BrowserPage,
+  {
+    first = product(),
+    categories = [
+      category({ id: "cat_tops", title: "Tops", slug: "tops", position: 0 }),
+      category({
+        id: "cat_tees",
+        title: "Tees",
+        slug: "tees",
+        parentId: "cat_tops",
+        position: 1,
+      }),
+      category({
+        id: "cat_hats",
+        title: "Hats",
+        slug: "hats",
+        status: "draft",
+        position: 2,
+      }),
+    ],
+    settings = overview(),
+  }: {
+    first?: AdminProduct;
+    categories?: AdminCategory[];
+    settings?: StoreOverview;
+  } = {},
+) {
+  const sent: Sent[] = [];
+  let current = first;
+  let listed = categories;
+  let shown = settings;
+  await page.route("**/api/admin/store", (route) =>
+    route.fulfill({ json: shown }),
+  );
+  await page.route("**/api/admin/store/settings", (route) => {
+    const body = route.request().postDataJSON();
+    sent.push({ method: "PUT", path: "settings", body });
+    shown = { ...shown, settings: body };
+    return route.fulfill({ json: body });
+  });
+  await page.route(
+    (url) => url.pathname === "/api/admin/store/products",
+    (route) => {
+      const request = route.request();
+      if (request.method() === "POST") {
+        const body = request.postDataJSON() as { title: string; slug: string };
+        sent.push({ method: "POST", path: "products", body });
+        if (body.slug === "linen-tee")
+          return route.fulfill({
+            status: 409,
+            json: {
+              error: {
+                code: "CONFLICT",
+                message: "Another product has that address",
+              },
+            },
+          });
+        current = product({ id: "prod_new", ...body });
+        return route.fulfill({ status: 201, json: current });
+      }
+      const url = new URL(request.url());
+      const q = url.searchParams.get("q")?.toLowerCase() ?? "";
+      const status = url.searchParams.get("status");
+      const items = rows.filter(
+        (each) =>
+          (!q || each.title.toLowerCase().includes(q)) &&
+          (!status || each.status === status),
+      );
+      return route.fulfill({
+        json: {
+          items,
+          total: items.length,
+          pageSize: 25,
+          counts: { all: 3, draft: 1, active: 1, archived: 1 },
+        },
+      });
+    },
+  );
+  // A save made from an older copy than the stub's is refused, as the
+  // server refuses it.
+  const conflict = (what: string) => ({
+    status: 409,
+    json: {
+      error: {
+        code: "CONFLICT",
+        message: `Someone else saved this ${what}. Reload to see their changes.`,
+      },
+    },
+  });
+  await page.route("**/api/admin/store/products/*", (route) => {
+    const request = route.request();
+    if (request.method() === "PUT") {
+      const body = request.postDataJSON() as AdminProduct & {
+        baseUpdatedAt?: string;
+      };
+      sent.push({ method: "PUT", path: `products/${current.id}`, body });
+      if (body.baseUpdatedAt && body.baseUpdatedAt !== current.updatedAt)
+        return route.fulfill(conflict("product"));
+      current = {
+        ...current,
+        ...body,
+        variants: body.variants.map((variant, index) => ({
+          ...variant,
+          id: variant.id ?? `var_new_${index}`,
+        })),
+        updatedAt: new Date().toISOString(),
+      };
+      return route.fulfill({ json: current });
+    }
+    if (request.method() === "DELETE") {
+      sent.push({
+        method: "DELETE",
+        path: `products/${current.id}`,
+        body: null,
+      });
+      return route.fulfill({ status: 204, body: "" });
+    }
+    return route.fulfill({ json: current });
+  });
+  await page.route("**/api/admin/store/categories", (route) => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      const body = request.postDataJSON() as AdminCategory;
+      sent.push({ method: "POST", path: "categories", body });
+      const made = category({
+        ...body,
+        id: "cat_new",
+        position: listed.length,
+      });
+      listed = [...listed, made];
+      return route.fulfill({ status: 201, json: made });
+    }
+    return route.fulfill({ json: { categories: listed } });
+  });
+  await page.route("**/api/admin/store/categories/*", (route) => {
+    const request = route.request();
+    const id = new URL(request.url()).pathname.split("/").pop() ?? "";
+    const body = request.postDataJSON() as AdminCategory & {
+      baseUpdatedAt?: string;
+    };
+    sent.push({ method: "PUT", path: `categories/${id}`, body });
+    const found = listed.find((each) => each.id === id);
+    if (!found) return route.fulfill({ status: 404, json: {} });
+    if (body.baseUpdatedAt && body.baseUpdatedAt !== found.updatedAt)
+      return route.fulfill(conflict("category"));
+    const { baseUpdatedAt: _, ...change } = body;
+    const saved = { ...found, ...change, updatedAt: new Date().toISOString() };
+    listed = listed.map((each) => (each.id === id ? saved : each));
+    return route.fulfill({ json: saved });
+  });
+  // One level's order: the others keep theirs.
+  await page.route("**/api/admin/store/category-order", (route) => {
+    const body = route.request().postDataJSON() as { ids: string[] };
+    sent.push({ method: "PUT", path: "category-order", body });
+    listed = listed
+      .map((each) =>
+        body.ids.includes(each.id)
+          ? { ...each, position: body.ids.indexOf(each.id) }
+          : each,
+      )
+      .sort((a, b) => a.position - b.position);
+    return route.fulfill({ json: { categories: listed } });
+  });
+  // Someone else saving, in another tab: what the stub keeps moves on.
+  const later = new Date(Date.now() + 60_000).toISOString();
+  const elsewhere = {
+    later,
+    product(changes: Partial<AdminProduct>) {
+      current = { ...current, ...changes, updatedAt: later };
+    },
+    category(id: string, changes: Partial<AdminCategory>) {
+      listed = listed.map((each) =>
+        each.id === id ? { ...each, ...changes, updatedAt: later } : each,
+      );
+    },
+    // As the server deletes one: a product that was in it counts as saved.
+    deleteCategory(id: string) {
+      listed = listed.filter((each) => each.id !== id);
+      if (current.categoryIds.includes(id))
+        current = {
+          ...current,
+          categoryIds: current.categoryIds.filter((each) => each !== id),
+          updatedAt: later,
+        };
+    },
+  };
+  return Object.assign(sent, { elsewhere });
+}
+
+const noSideScroll = (page: BrowserPage) =>
+  page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth,
+  );
+
+test("an admin finds products by search and status, and a draft says what it needs", async ({
+  page,
+  isMobile,
+}) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  await signedIn(page, "admin");
+  await stubStore(page);
+  await page.goto("/admin/store");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("link", { name: "Linen tee" })).toBeVisible();
+  await expect(table).toContainText("£25.00–£27.00");
+  await expect(table).toContainText("Needs a price and a cover image");
+  expect(await noSideScroll(page)).toBe(true);
+  // The store's three tabs, the products' marked as the one shown.
+  const tabs = page.getByRole("navigation", { name: "Store" });
+  await expect(tabs.getByRole("link", { name: "Products" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+
+  await page.getByRole("radio", { name: /Draft/ }).click();
+  await expect(page).toHaveURL(/status=draft/);
+  await expect(table.getByRole("link")).toHaveText(["Draft mug"]);
+  await page.getByRole("radio", { name: /All/ }).click();
+  await expect(page).not.toHaveURL(/status=/);
+
+  const search = page.getByLabel("Search products");
+  await search.fill("cap");
+  await expect(page).toHaveURL(/q=cap/);
+  await expect(table.getByRole("link")).toHaveText(["Old cap"]);
+  await expect(table).toContainText("Out of stock");
+
+  // A row opens its product from the keyboard too.
+  await search.fill("");
+  await table.getByRole("link", { name: "Linen tee" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/admin\/store\/products\/prod_tee$/);
+});
+
+test("a new product takes its address from the title and opens in the editor", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const sent = await stubStore(page);
+  await page.goto("/admin/store");
+  await page.getByRole("button", { name: "New product" }).click();
+  const dialog = page.getByRole("dialog", { name: "New product" });
+  await dialog.getByLabel("Title").fill("Linen Tee!");
+  await expect(dialog.getByLabel("Address")).toHaveValue("linen-tee");
+  await dialog.getByRole("button", { name: "Create product" }).click();
+  // That address is taken: said under it, and the dialog stays open.
+  await expect(dialog).toContainText("Another product has that address");
+  await dialog.getByLabel("Address").fill("linen-tee-2");
+  await dialog.getByRole("button", { name: "Create product" }).click();
+  await expect(page).toHaveURL(/\/admin\/store\/products\/prod_new$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Linen Tee!" }),
+  ).toBeVisible();
+  expect(sent.filter((each) => each.method === "POST")).toEqual([
+    {
+      method: "POST",
+      path: "products",
+      body: { title: "Linen Tee!", slug: "linen-tee" },
+    },
+    {
+      method: "POST",
+      path: "products",
+      body: { title: "Linen Tee!", slug: "linen-tee-2" },
+    },
+  ]);
+});
+
+test("the product editor: cover, options into variants, bulk set, activation and unsaved changes", async ({
+  page,
+  isMobile,
+}) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  await signedIn(page, "admin");
+  const sent = await stubStore(page);
+  await page.goto("/admin/store/products/prod_tote");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Everyday tote" }),
+  ).toBeVisible();
+  expect(await noSideScroll(page)).toBe(true);
+
+  // Active without a price: said at once, and saving is refused.
+  await page.getByRole("radio", { name: /Active/ }).click();
+  await expect(page.getByRole("alert").first()).toHaveText(
+    "Add a price before making this product active.",
+  );
+  await page.getByRole("button", { name: "Save" }).click();
+  expect(sent.filter((each) => each.method === "PUT")).toEqual([]);
+  await page.getByLabel("Price", { exact: true }).fill("25");
+  await expect(
+    page.getByText("Add a price before making this product active."),
+  ).toHaveCount(0);
+
+  // The second image becomes the cover, from the keyboard.
+  const images = page.getByRole("list", {
+    name: "Images, the first is the cover",
+  });
+  await images.getByRole("button", { name: "Make image 2 the cover" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Alt text for image 1")).toHaveValue(
+    "In a lounge",
+  );
+  await expect(page.getByText("Image 2 is now the cover")).toBeAttached();
+
+  // Two options: every combination becomes a variant.
+  await page.getByRole("button", { name: "Add an option" }).click();
+  const size = page.getByRole("group", { name: "Option 1" });
+  await size.getByLabel("Name").fill("Size");
+  await size.getByLabel("Values").fill("S");
+  await page.keyboard.press("Enter");
+  await size.getByLabel("Values").fill("M,");
+  await page.getByRole("button", { name: "Add an option" }).click();
+  const colour = page.getByRole("group", { name: "Option 2" });
+  await colour.getByLabel("Name").fill("Colour");
+  await colour.getByLabel("Values").fill("Sand");
+  await page.keyboard.press("Enter");
+  const variants = page.getByRole("table", { name: "Variants" });
+  await expect(variants.getByRole("rowheader")).toHaveText([
+    "S / Sand",
+    "M / Sand",
+  ]);
+  await expect(page.getByText("2 variants, 2 on sale.")).toBeVisible();
+
+  // Bulk set: M costs more; then stock, tracked, per variant.
+  await page.getByRole("checkbox", { name: "Pick M / Sand" }).click();
+  const bulk = page.getByRole("group", { name: "Set on several variants" });
+  await bulk.getByLabel("To").fill("27");
+  await bulk.getByRole("button", { name: "Apply to 1 picked" }).click();
+  await expect(
+    page.getByLabel("Price for M / Sand", { exact: true }),
+  ).toHaveValue("27.00");
+  await expect(
+    page.getByLabel("Price for S / Sand", { exact: true }),
+  ).toHaveValue("");
+  await page.getByRole("switch", { name: "Track stock" }).click();
+  await page.getByLabel("Stock for S / Sand").fill("3");
+  await page.getByLabel("Price for S / Sand", { exact: true }).fill("twelve");
+  await page.getByLabel("Price for S / Sand", { exact: true }).blur();
+  await expect(
+    page.getByLabel("Price for S / Sand", { exact: true }),
+  ).toHaveAttribute("aria-invalid", "true");
+  await page.getByLabel("Price for S / Sand", { exact: true }).fill("");
+
+  // Leaving with unsaved changes asks first.
+  await page.getByRole("link", { name: "All products" }).click();
+  const leave = page.getByRole("alertdialog", {
+    name: "Leave without saving?",
+  });
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page).toHaveURL(/prod_tote$/);
+
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("All changes saved.")).toBeVisible();
+  const saved = sent.find((each) => each.method === "PUT")?.body as Record<
+    string,
+    unknown
+  >;
+  expect(saved).toMatchObject({
+    status: "active",
+    price: 2500,
+    trackStock: true,
+    media: [
+      { src: "/site/lounge.webp", alt: "In a lounge" },
+      { src: "/site/desk.webp", alt: "On a desk" },
+    ],
+    options: [
+      { name: "Size", values: ["S", "M"] },
+      { name: "Colour", values: ["Sand"] },
+    ],
+  });
+  expect(
+    (
+      saved.variants as { options: string[]; price: number; stock: number }[]
+    ).map((variant) => [
+      variant.options.join("/"),
+      variant.price,
+      variant.stock,
+    ]),
+  ).toEqual([
+    ["S/Sand", null, 3],
+    ["M/Sand", 2700, 0],
+  ]);
+  // Saved: leaving asks nothing.
+  await page.getByRole("link", { name: "All products" }).click();
+  await expect(page).toHaveURL(/\/admin\/store$/);
+});
+
+test("categories nest one level, reorder and take products", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const sent = await stubStore(page);
+  await page.goto("/admin/store/categories");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row")).toHaveCount(4);
+  await expect(table).toContainText("/shop/tops");
+  // Tees is under Tops; Hats moves above Tops among the top level, and
+  // only the top level's order is sent.
+  await page.getByRole("button", { name: "Move Hats up" }).click();
+  await expect
+    .poll(() => sent.find((each) => each.path === "category-order")?.body)
+    .toEqual({ ids: ["cat_hats", "cat_tops"] });
+  await expect(table.getByRole("row").nth(1)).toContainText("Hats");
+
+  await page.getByRole("button", { name: "New category" }).click();
+  const dialog = page.getByRole("dialog", { name: "New category" });
+  await dialog.getByLabel("Title", { exact: true }).fill("Bags & totes");
+  await expect(dialog.getByLabel("Address")).toHaveValue("bags-totes");
+  await dialog.getByRole("button", { name: "Add category" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.find((each) => each.path === "categories")?.body).toMatchObject({
+    title: "Bags & totes",
+    slug: "bags-totes",
+    parentId: null,
+    status: "active",
+  });
+});
+
+test("renaming an option's value keeps its variants; taking one out drops only its own", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const variant = (id: string, value: string, stock: number) => ({
+    id,
+    options: [value],
+    sku: `TOTE-${value}`,
+    price: null,
+    compareAtPrice: null,
+    stock,
+    weight: null,
+    image: null,
+    available: true,
+  });
+  const sent = await stubStore(page, {
+    first: product({
+      options: [{ name: "Size", values: ["S", "M"] }],
+      trackStock: true,
+      variants: [variant("var_s", "S", 3), variant("var_m", "M", 5)],
+    }),
+  });
+  await page.goto("/admin/store/products/prod_tote");
+  const size = page.getByRole("group", { name: "Option 1" });
+  await size.getByRole("button", { name: "Rename value S" }).click();
+  await size.getByRole("textbox", { name: "Rename value S" }).fill("Small");
+  await page.keyboard.press("Enter");
+  const variants = page.getByRole("table", { name: "Variants" });
+  await expect(variants.getByRole("rowheader")).toHaveText(["Small", "M"]);
+  await expect(page.getByLabel("Stock for Small")).toHaveValue("3");
+  await size.getByRole("button", { name: "Remove value M" }).click();
+  await expect(variants.getByRole("rowheader")).toHaveText(["Small"]);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("All changes saved.")).toBeVisible();
+  const body = sent.find((each) => each.method === "PUT")?.body as {
+    options: unknown;
+    variants: { id: string; options: string[]; sku: string; stock: number }[];
+  };
+  expect(body.options).toEqual([{ name: "Size", values: ["Small"] }]);
+  expect(
+    body.variants.map((each) => [
+      each.id,
+      each.options.join("/"),
+      each.sku,
+      each.stock,
+    ]),
+  ).toEqual([["var_s", "Small", "TOTE-S", 3]]);
+});
+
+test("a product saved elsewhere since it was opened isn't overwritten: Reload brings it in", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const sent = await stubStore(page);
+  await page.goto("/admin/store/products/prod_tote");
+  const title = page.getByLabel("Title", { exact: true });
+  await title.fill("Everyday tote bag");
+  sent.elsewhere.product({ title: "Tote, saved elsewhere" });
+  await page.getByRole("button", { name: "Save" }).click();
+  const notice = page.getByText(/Reloading replaces your unsaved changes/);
+  await expect(notice).toContainText(
+    "Someone else saved this product. Reload to see their changes.",
+  );
+  // The edit is still unsaved: leaving asks.
+  await page.getByRole("link", { name: "All products" }).click();
+  const leave = page.getByRole("alertdialog", {
+    name: "Leave without saving?",
+  });
+  await leave.getByRole("button", { name: "Keep editing" }).click();
+  await page.getByRole("button", { name: "Reload" }).click();
+  await expect(title).toHaveValue("Tote, saved elsewhere");
+  await expect(notice).toHaveCount(0);
+  // From their copy a save goes.
+  await title.fill("Everyday tote");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("All changes saved.")).toBeVisible();
+  expect(
+    sent
+      .filter((each) => each.method === "PUT")
+      .map((each) => (each.body as { baseUpdatedAt?: string }).baseUpdatedAt),
+  ).toEqual([now, sent.elsewhere.later]);
+});
+
+test("a deleted category drops out of the product editor instead of holding back its saves", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  // Opened with a category that's already gone: it isn't a change, and
+  // it isn't sent.
+  const sent = await stubStore(page, {
+    first: product({ categoryIds: ["cat_tops", "cat_gone"] }),
+  });
+  await page.goto("/admin/store/products/prod_tote");
+  await expect(page.getByLabel("Tops", { exact: true })).toBeChecked();
+  await expect(page.getByText("All changes saved.")).toBeVisible();
+  await page.getByLabel("Hats", { exact: true }).check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("All changes saved.")).toBeVisible();
+  const puts = () =>
+    sent
+      .filter((each) => each.method === "PUT")
+      .map((each) => (each.body as { categoryIds: string[] }).categoryIds);
+  expect(puts()).toEqual([["cat_tops", "cat_hats"]]);
+  // Deleted while it's open: the save is refused as stale, and Reload
+  // brings the product and the categories as they are now.
+  sent.elsewhere.deleteCategory("cat_hats");
+  await page.getByLabel("Title", { exact: true }).fill("Everyday tote bag");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(
+    page.getByText(/Reloading replaces your unsaved changes/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Reload" }).click();
+  await expect(page.getByLabel("Hats", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Tops", { exact: true })).toBeChecked();
+  await page.getByLabel("Title", { exact: true }).fill("Everyday tote bag");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("All changes saved.")).toBeVisible();
+  expect(puts().at(-1)).toEqual(["cat_tops"]);
+});
+
+test("a category opens from its address, and a save from an older copy is refused until reloaded", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const sent = await stubStore(page);
+  await page.goto("/admin/store/categories?category=cat_tops");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAccessibleName("Edit “Tops”");
+  await dialog
+    .getByRole("textbox", { name: /^Description/ })
+    .first()
+    .fill("Shirts and tees.");
+  sent.elsewhere.category("cat_tops", { title: "Tops & tees" });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(
+    dialog.getByText(/Reloading replaces your unsaved changes/),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Reload" }).click();
+  await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue(
+    "Tops & tees",
+  );
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).not.toHaveURL(/category=/);
+  expect(
+    sent
+      .filter((each) => each.path === "categories/cat_tops")
+      .map((each) => (each.body as { baseUpdatedAt?: string }).baseUpdatedAt),
+  ).toEqual([now, sent.elsewhere.later]);
+});
+
+test("pages made at store addresses first are listed, each linking to its settings", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  await stubStore(page, {
+    settings: overview({
+      shadowingPages: [
+        { id: "page_old", slug: "shop", title: "Our old shop", path: "/shop" },
+        {
+          id: "page_tee",
+          slug: "products/linen-tee",
+          title: "The tee's story",
+          path: "/products/linen-tee",
+        },
+      ],
+    }),
+  });
+  await page.goto("/admin/store");
+  await expect(
+    page.getByText(
+      "2 pages are at store addresses, so the store doesn't show there",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Our old shop" }),
+  ).toHaveAttribute("href", "/admin/pages/page_old/edit");
+  await expect(
+    page.getByRole("link", { name: "The tee's story" }),
+  ).toHaveAttribute("href", "/admin/pages/page_tee/edit");
+});
+
+test("settings: the currency relabels prices, and a viewer reads everything without changing it", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const sent = await stubStore(page);
+  await page.goto("/admin/store/settings");
+  await expect(page.getByText("Prices", { exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "Currency" }).click();
+  await page.getByRole("option", { name: /^EUR/ }).click();
+  await expect(page.getByText(/£12\.50 becomes €12\.50/)).toBeVisible();
+  await page.getByRole("switch", { name: /Prices include tax/ }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect
+    .poll(() => sent.find((each) => each.path === "settings")?.body)
+    .toEqual({ currency: "EUR", pricesIncludeTax: false });
+  await expect(page.getByRole("link", { name: "Design it" })).toHaveCount(2);
+});
+
+test("a viewer sees the store read-only", async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  await signedIn(page, "viewer");
+  await stubStore(page);
+  await page.goto("/admin/store");
+  await expect(page.getByRole("link", { name: "Linen tee" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New product" })).toHaveCount(
+    0,
+  );
+  await page.goto("/admin/store/products/prod_tote");
+  await expect(page.getByLabel("Title", { exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Delete product" }),
+  ).toHaveCount(0);
+  expect(await noSideScroll(page)).toBe(true);
+  await page.goto("/admin/store/settings");
+  await expect(page.getByRole("combobox", { name: "Currency" })).toBeDisabled();
+});
+
+test("a store missing its pages offers to add them", async ({ page }) => {
+  await signedIn(page, "admin");
+  await stubStore(page, {
+    settings: overview({
+      pages: [
+        { kind: "product", slug: "store/product", id: null, published: false },
+        {
+          kind: "category",
+          slug: "store/category",
+          id: "page_c",
+          published: true,
+        },
+      ],
+    }),
+  });
+  let added = false;
+  await page.route("**/api/admin/store/pages", (route) => {
+    added = true;
+    return route.fulfill({ json: overview() });
+  });
+  await page.goto("/admin/store");
+  await page.getByRole("button", { name: "Add it" }).click();
+  await expect.poll(() => added).toBe(true);
+});

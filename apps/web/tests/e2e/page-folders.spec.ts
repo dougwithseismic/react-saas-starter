@@ -525,6 +525,50 @@ test("a folder asks for a password, says which pages ask, and lets it go (PRD 80
   await expect(launch.getByText("Password")).toHaveCount(0);
 });
 
+test("a /shop folder made before the store can ask for a password and be renamed out of its way, not into another reserved name (PRD 93)", async ({
+  page,
+}) => {
+  const sent = await stubPages(page, [
+    summary("home", { title: "Home" }),
+    summary("shop", { title: "Our old shop" }),
+    summary("shop/sale", { title: "Sale" }),
+  ]);
+  await page.goto("/admin/pages");
+  await page.getByRole("button", { name: "/shop/ actions" }).click();
+  await page.getByRole("menuitem", { name: "Ask for a password" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Password", { exact: true }).fill("team-only");
+  await dialog.getByRole("button", { name: "Ask for it" }).click();
+  await expect(page.getByText("/shop/ now asks for a password")).toBeVisible();
+  expect(sent.at(-1)).toEqual({
+    path: "folder-password",
+    body: { folder: "shop", password: "team-only" },
+  });
+
+  await page.getByRole("button", { name: "/shop/ actions" }).click();
+  await page.getByRole("menuitem", { name: "Rename folder" }).click();
+  const rename = page.getByRole("dialog");
+  await rename.getByLabel("Folder").fill("products");
+  await rename.getByRole("button", { name: "Rename" }).click();
+  await expect(
+    rename.getByText("The app already uses that address"),
+  ).toBeVisible();
+  expect(sent.at(-1)?.path).toBe("folder-password");
+  await rename.getByLabel("Folder").fill("old-shop");
+  await rename.getByRole("button", { name: "Rename" }).click();
+  await expect(rename).toBeHidden();
+  await expect(page.getByText("Folder renamed to /old-shop/")).toBeVisible();
+  const moved = sent.at(-1) as {
+    path: string;
+    body: { moves: { id: string; slug: string }[]; folder: unknown };
+  };
+  expect(moved.path).toBe("move");
+  expect(moved.body.folder).toEqual({ from: "shop", to: "old-shop" });
+  expect(
+    moved.body.moves.map((each) => `${each.id} ${each.slug}`).sort(),
+  ).toEqual(["page_shop old-shop", "page_shop_sale old-shop/sale"]);
+});
+
 test("a page saved as a template starts new pages, and templates are renamed and deleted (PRD 80, part H)", async ({
   page,
 }) => {

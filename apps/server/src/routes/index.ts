@@ -138,6 +138,9 @@ import {
 } from "../modules/site-status/service.js";
 import { ssoRoutes } from "../modules/sso/routes.js";
 import { createSso } from "../modules/sso/service.js";
+import { storePages, storeRoutes } from "../modules/store/routes.js";
+import { createStore, type Store } from "../modules/store/service.js";
+import { storeSources } from "../modules/store/sources.js";
 import { webhookRoutes } from "../modules/webhooks/routes.js";
 import { createWebhooks, type Webhooks } from "../modules/webhooks/service.js";
 export function apiRoutes(
@@ -194,6 +197,9 @@ export function apiRoutes(
       timeZone: () => siteSettings.current().then((saved) => saved.timeZone),
     }),
     siteGate: givenGate,
+    store = createStore(db, {
+      manifestOf: (ids) => media.manifestOf(ids),
+    }),
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -236,6 +242,8 @@ export function apiRoutes(
     // renderer, which clears its pages when the status changes.
     siteStatus?: SiteStatusService;
     siteGate?: SiteGate;
+    // The store's catalogue (PRD 93).
+    store?: Store;
   } = {},
 ) {
   const gate =
@@ -251,6 +259,7 @@ export function apiRoutes(
     pagesSource(publishedPages(pages, 0)),
     toolsSource(),
     answersSource(answers),
+    ...storeSources(store),
     ...seoSources,
   ];
   const siteAddresses = async () =>
@@ -344,8 +353,10 @@ export function apiRoutes(
         templates: pageTemplates,
         forms,
         siteGate: gate,
+        store: storePages(store, auth),
       }),
     )
+    .route("/api", storeRoutes(auth, store, pages))
     .route(
       "/api",
       siteStatusRoutes(auth, siteStatus, gate, {

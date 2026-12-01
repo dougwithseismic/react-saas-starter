@@ -1,0 +1,1237 @@
+/*
+ * The store (PRD 93): products with options and variants, categories, and
+ * the two system pages that show them. Part A is the catalogue: what an
+ * admin sells and what a visitor browses. Money is always an integer in the
+ * currency's smallest unit (pence for GBP), shown with Intl.NumberFormat.
+ */
+import { z } from "zod";
+import { mediaManifestSchema } from "./media.js";
+import { currencyDecimals } from "./money.js";
+import { absoluteUrl, breadcrumbs, imageAddressSchema } from "./seo.js";
+
+export const storeLimits = {
+  /** Options a product has (Size, Colour, Material). */
+  options: 3,
+  /** Values one option has. */
+  values: 30,
+  /** Characters in an option's name or one of its values. */
+  optionText: 40,
+  /** Variants a product has: every combination of its options' values. */
+  variants: 100,
+  media: 20,
+  tags: 20,
+  tag: 40,
+  title: 200,
+  slug: 100,
+  /** Characters of a product's or category's description (Markdown). */
+  description: 20_000,
+  seoTitle: 70,
+  seoDescription: 300,
+  sku: 64,
+  /** The highest amount, in minor units: 1,000,000.00 in a two-decimal currency. */
+  price: 100_000_000,
+  stock: 1_000_000,
+  /** Grams. */
+  weight: 1_000_000,
+  /** Categories a product is in. */
+  productCategories: 50,
+  /** Products a grid shows at a time, and how many a source holds at most. */
+  pageSize: 48,
+  source: 1000,
+  /** Products hand-picked for a grid. */
+  picked: 48,
+  /** At or under this many left, the stock note says how many. */
+  lowStock: 5,
+} as const;
+
+export const productStatuses = ["draft", "active", "archived"] as const;
+export type ProductStatus = (typeof productStatuses)[number];
+export const productStatusLabels: Record<ProductStatus, string> = {
+  draft: "Draft",
+  active: "Active",
+  archived: "Archived",
+};
+export const productKinds = ["physical", "digital"] as const;
+export type ProductKind = (typeof productKinds)[number];
+
+export const categoryStatuses = ["draft", "active"] as const;
+export type CategoryStatus = (typeof categoryStatuses)[number];
+
+/**
+ * How a list of products is ordered. "manual" is a category's own order (or
+ * a hand-picked grid's); best selling waits for orders (part C).
+ */
+export const storeSorts = [
+  "manual",
+  "newest",
+  "price-asc",
+  "price-desc",
+  "title",
+] as const;
+export type StoreSort = (typeof storeSorts)[number];
+export const storeSortLabels: Record<StoreSort, string> = {
+  manual: "Featured",
+  newest: "Newest",
+  "price-asc": "Price, low to high",
+  "price-desc": "Price, high to low",
+  title: "Name, A to Z",
+};
+
+/** Currencies the store can sell in: ones Stripe settles in, by ISO code. */
+export const storeCurrencies = [
+  "GBP",
+  "EUR",
+  "USD",
+  "CAD",
+  "AUD",
+  "NZD",
+  "CHF",
+  "SEK",
+  "NOK",
+  "DKK",
+  "PLN",
+  "CZK",
+  "JPY",
+  "SGD",
+  "HKD",
+  "INR",
+  "ZAR",
+  "MXN",
+  "BRL",
+  "AED",
+] as const;
+export type StoreCurrency = (typeof storeCurrencies)[number];
+export const defaultStoreCurrency: StoreCurrency = "GBP";
+
+// The two system pages, designed in the editor like the not-found page.
+// Under a reserved first segment, so neither has an address of its own.
+export const storePageSlugs = {
+  product: "store/product",
+  category: "store/category",
+} as const;
+export type StorePageKind = keyof typeof storePageSlugs;
+/**
+ * Whether a page is one of the store's system pages. Exactly those two: a
+ * page someone made at /store/… before the store reserved it is theirs.
+ */
+export function isStorePageSlug(slug: string) {
+  return slug === storePageSlugs.product || slug === storePageSlugs.category;
+}
+
+/** Where a system page shows, for the pages list. */
+export function storePageAddress(slug: string) {
+  return slug === storePageSlugs.category
+    ? "Every category, at /shop/…"
+    : "Every product, at /products/…";
+}
+
+export const productPath = (slug: string) => `/products/${slug}`;
+export const shopPath = "/shop";
+export const categoryPath = (slug: string) => `${shopPath}/${slug}`;
+
+const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const storeSlugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, "Enter an address")
+  .max(storeLimits.slug)
+  .regex(slugPattern, "Use lowercase letters, numbers and single hyphens");
+
+/**
+ * What a store address shows: a product, a category, or every product
+ * (`/shop`, category null). Anything else is not the store's.
+ */
+export function storeAddress(
+  path: string,
+):
+  | { kind: "product"; slug: string }
+  | { kind: "category"; slug: string | null }
+  | null {
+  const clean = path
+    .replace(/[?#].*$/, "")
+    .replace(/\/+$/, "")
+    .toLowerCase();
+  if (clean === shopPath) return { kind: "category", slug: null };
+  const match = /^\/(products|shop)\/([^/]+)$/.exec(clean);
+  if (!match?.[2] || !slugPattern.test(match[2])) return null;
+  return match[1] === "products"
+    ? { kind: "product", slug: match[2] }
+    : { kind: "category", slug: match[2] };
+}
+
+// --- Money -----------------------------------------------------------------
+
+export const moneySchema = z
+  .number()
+  .int("Use a whole number of the smallest unit")
+  .min(0, "A price can't be negative")
+  .max(storeLimits.price, "That price is too high");
+
+/**
+ * The locale every price is written in, on the server and in the browser
+ * alike, so a server-rendered page hydrates without a mismatch. The site's
+ * language isn't in what every store block renders from (a grid can sit on
+ * any page, and the editor has none), so it's pinned, as the affiliate
+ * program block pins its amounts.
+ */
+export const storeLocale = "en-GB";
+
+// Where the symbol goes after the amount, as it's written at home: "12.50 kr".
+const symbolAfter = new Set(["SEK", "NOK", "DKK", "PLN", "CZK"]);
+
+function priceFormat(currency: string, decimals: number) {
+  return new Intl.NumberFormat(storeLocale, {
+    style: "currency",
+    currency: currency.toUpperCase(),
+    // "$12.50", not "US$12.50": a shop sells in its one currency.
+    currencyDisplay: "narrowSymbol",
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+/**
+ * An amount in minor units as the shop shows it: 1250 is "£12.50" in GBP,
+ * "$12.50" in USD, "€12.50" in EUR and "12.50 kr" in SEK.
+ */
+export function formatPrice(amount: number, currency: string): string {
+  const decimals = currencyDecimals(currency);
+  const value = amount / 10 ** decimals;
+  try {
+    // The space beside a symbol is a no-break space in every ICU version,
+    // so a browser with other locale data draws the same text.
+    const parts = priceFormat(currency, decimals)
+      .formatToParts(value)
+      .map((part) =>
+        part.type === "literal"
+          ? { ...part, value: part.value.replace(/\s/g, "\u00a0") }
+          : part,
+      );
+    if (!symbolAfter.has(currency.toUpperCase()))
+      return parts.map((part) => part.value).join("");
+    const symbol = parts.find((part) => part.type === "currency")?.value;
+    const number = parts
+      .filter((part) => part.type !== "currency" && part.type !== "literal")
+      .map((part) => part.value)
+      .join("");
+    return `${number}\u00a0${symbol ?? currency.toUpperCase()}`;
+  } catch {
+    return `${value.toFixed(decimals)} ${currency.toUpperCase()}`;
+  }
+}
+
+/** The currency's symbol on its own, as prices show it: "£" for GBP. */
+export function currencySymbol(currency: string): string {
+  try {
+    return (
+      priceFormat(currency, currencyDecimals(currency))
+        .formatToParts(0)
+        .find((part) => part.type === "currency")?.value ??
+      currency.toUpperCase()
+    );
+  } catch {
+    return currency.toUpperCase();
+  }
+}
+
+/** An amount in minor units as an admin types it: 1250 is "12.50". */
+export function moneyInput(amount: number | null, currency: string): string {
+  if (amount === null) return "";
+  const decimals = currencyDecimals(currency);
+  return (amount / 10 ** decimals).toFixed(decimals);
+}
+
+// A minus of any kind, or brackets (an accountant's minus): never a price.
+const negative = /[\p{Pd}\p{Ps}\p{Pe}\u2212\u2796\u207b\u208b\u00ad]/u;
+// One dot or comma before exactly three digits: "1,250" is 1250 to some and
+// 1.25 to others, and "1.250" the other way round.
+const twoWays = /^([1-9]\d{0,2})[.,](\d{3})$/;
+
+/** What was typed without a symbol or code either side ("£12.50", "12,50 €"). */
+const amountText = (text: string) =>
+  text
+    .trim()
+    .replace(/^[^\d.,]+|[^\d.,]+$/g, "")
+    .replace(/\s+/g, " ");
+
+/**
+ * The whole and fractional digits of a typed amount, or null when it isn't
+ * one or could be read two ways. With a dot and a comma, the last is the
+ * decimal mark ("1.250,50", "1,250.50"). One dot or comma is the decimal
+ * mark ("12.5", "12,50"), except before exactly three digits ("1,250",
+ * "1.250"), which could be either, so it's refused rather than guessed.
+ * The same mark more than once groups ("1,250,000"). Dots, commas or spaces
+ * that group must group in threes.
+ */
+function amountParts(value: string): [whole: string, fraction: string] | null {
+  if (!/^[\d., ]*$/.test(value) || twoWays.test(value)) return null;
+  const marks = value.replace(/[\d ]/g, "");
+  let decimal: string | null = null;
+  if (marks.includes(".") && marks.includes(","))
+    decimal = marks.at(-1) ?? null;
+  else if (marks.length === 1) decimal = marks;
+  const at = decimal ? value.indexOf(decimal) : -1;
+  if (decimal && value.lastIndexOf(decimal) !== at) return null;
+  const whole = at < 0 ? value : value.slice(0, at);
+  const fraction = at < 0 ? "" : value.slice(at + 1);
+  if (!/^\d*$/.test(fraction) || (whole === "" && fraction === "")) return null;
+  const groups = new Set(whole.replace(/\d/g, ""));
+  if (groups.size > 1) return null;
+  const [group] = groups;
+  if (group && !new RegExp(`^\\d{1,3}(?:\\${group}\\d{3})+$`).test(whole))
+    return null;
+  return [whole.replace(/\D/g, ""), fraction];
+}
+
+/**
+ * What an admin or a visitor typed, in minor units: "12.5" and "12,50" are
+ * 1250 in GBP, "1,250.00" is 125000, "" is null, and anything that isn't an
+ * amount (a minus, too many decimals, or "1,250", which could be read two
+ * ways) is undefined, for the field to say why with moneyProblem.
+ */
+export function parseMoney(
+  text: string,
+  currency: string,
+): number | null | undefined {
+  if (text.trim() === "") return null;
+  if (negative.test(text)) return undefined;
+  const parts = amountParts(amountText(text));
+  if (!parts) return undefined;
+  const [whole, fraction] = parts;
+  const decimals = currencyDecimals(currency);
+  if (fraction.length > decimals) return undefined;
+  const amount =
+    Number(whole || "0") * 10 ** decimals +
+    Number(fraction.padEnd(decimals, "0") || "0");
+  return Number.isSafeInteger(amount) && amount <= storeLimits.price
+    ? amount
+    : undefined;
+}
+
+/**
+ * What a money field says when parseMoney refuses what's typed: the two
+ * readings of an amount like "1,250", or what an amount looks like.
+ */
+export function moneyProblem(text: string, currency: string): string {
+  const both = negative.test(text) ? null : twoWays.exec(amountText(text));
+  if (both) {
+    const [, whole, digits = ""] = both;
+    const fraction = digits.replace(/0+$/, "");
+    return `Could be ${whole}${digits} or ${whole}${fraction ? `.${fraction}` : ""}: check it`;
+  }
+  return `Enter an amount, like ${moneyInput(1250, currency)}`;
+}
+
+// --- Products --------------------------------------------------------------
+
+export const productMediaSchema = z.object({
+  src: imageAddressSchema.pipe(z.string().min(1, "Pick an image")),
+  alt: z.string().trim().max(300).default(""),
+});
+export type ProductMedia = z.infer<typeof productMediaSchema>;
+
+const optionText = z
+  .string()
+  .trim()
+  .min(1, "Enter a name")
+  .max(storeLimits.optionText);
+export const productOptionSchema = z
+  .object({
+    name: optionText,
+    values: z
+      .array(optionText)
+      .min(1, "Add at least one value")
+      .max(storeLimits.values),
+  })
+  .refine(
+    (option) =>
+      new Set(option.values.map((v) => v.toLowerCase())).size ===
+      option.values.length,
+    { message: "Each value can only be listed once", path: ["values"] },
+  );
+export type ProductOption = z.infer<typeof productOptionSchema>;
+
+export const productVariantInputSchema = z.object({
+  /** Left out for a new combination; the server gives it one. */
+  id: z.string().max(100).optional(),
+  /** One value per option, in the options' order. */
+  options: z.array(optionText).max(storeLimits.options),
+  sku: z.string().trim().max(storeLimits.sku).default(""),
+  /** Null uses the product's price. */
+  price: moneySchema.nullable().default(null),
+  compareAtPrice: moneySchema.nullable().default(null),
+  stock: z.number().int().min(0).max(storeLimits.stock).default(0),
+  weight: z
+    .number()
+    .int()
+    .min(0)
+    .max(storeLimits.weight)
+    .nullable()
+    .default(null),
+  /** One of the product's images, shown when this variant is picked. */
+  image: imageAddressSchema.nullable().default(null),
+  /** Off: this combination isn't sold at all (greyed out, never bought). */
+  available: z.boolean().default(true),
+});
+export type ProductVariantInput = z.output<typeof productVariantInputSchema>;
+
+const tagSchema = z.string().trim().min(1).max(storeLimits.tag);
+
+/** How many combinations the options' values make, without making them. */
+export function combinationCount(options: { values: unknown[] }[]) {
+  return options.reduce((total, option) => total * option.values.length, 1);
+}
+
+/**
+ * Every combination of the options' values, in order; one (no values)
+ * without options. Past `storeLimits.variants` it makes none, so a request
+ * with too many values can't make it build millions of them.
+ */
+export function variantCombinations(
+  options: { values: string[] }[],
+): string[][] {
+  if (combinationCount(options) > storeLimits.variants) return [];
+  return options.reduce<string[][]>(
+    (combos, option) =>
+      combos.flatMap((combo) =>
+        option.values.map((value) => [...combo, value]),
+      ),
+    [[]],
+  );
+}
+
+/**
+ * The `updatedAt` the editor loaded. A save is refused with 409 (code
+ * CONFLICT) when it changed since, so one person's save never silently
+ * overwrites another's; left out, the save always goes through.
+ */
+const baseUpdatedAt = z.string().datetime({ offset: true }).optional();
+
+export const productInputSchema = z
+  .object({
+    title: z.string().trim().min(1, "Enter a title").max(storeLimits.title),
+    slug: storeSlugSchema,
+    description: z.string().max(storeLimits.description).default(""),
+    status: z.enum(productStatuses).default("draft"),
+    kind: z.enum(productKinds).default("physical"),
+    media: z.array(productMediaSchema).max(storeLimits.media).default([]),
+    price: moneySchema.nullable().default(null),
+    compareAtPrice: moneySchema.nullable().default(null),
+    seoTitle: z.string().trim().max(storeLimits.seoTitle).default(""),
+    seoDescription: z
+      .string()
+      .trim()
+      .max(storeLimits.seoDescription)
+      .default(""),
+    shareImage: imageAddressSchema.default(""),
+    tags: z.array(tagSchema).max(storeLimits.tags).default([]),
+    options: z
+      .array(productOptionSchema)
+      .max(storeLimits.options, "A product has at most three options")
+      .default([]),
+    variants: z
+      .array(productVariantInputSchema)
+      .max(storeLimits.variants)
+      .default([]),
+    trackStock: z.boolean().default(false),
+    sellWhenOut: z.boolean().default(false),
+    categoryIds: z
+      .array(z.string().max(100))
+      .max(storeLimits.productCategories)
+      .default([]),
+    baseUpdatedAt,
+  })
+  .refine(
+    (input) =>
+      new Set(input.options.map((o) => o.name.toLowerCase())).size ===
+      input.options.length,
+    { message: "Each option needs its own name", path: ["options"] },
+  )
+  .refine(
+    // Zod still runs this after too many options or values have failed
+    // their own checks, so those are left to say so, and the count is
+    // multiplied out rather than built.
+    (input) =>
+      input.options.length > storeLimits.options ||
+      input.options.some(
+        (option) => option.values.length > storeLimits.values,
+      ) ||
+      combinationCount(input.options) <= storeLimits.variants,
+    {
+      message: `That's more than ${storeLimits.variants} combinations: use fewer values`,
+      path: ["options"],
+    },
+  );
+export type ProductInput = z.input<typeof productInputSchema>;
+export type ProductData = z.output<typeof productInputSchema>;
+
+/** A new product: its name and address; everything else is edited after. */
+export const productCreateSchema = z.object({
+  title: z.string().trim().min(1, "Enter a title").max(storeLimits.title),
+  slug: storeSlugSchema,
+});
+
+export const productVariantSchema = productVariantInputSchema.extend({
+  id: z.string(),
+});
+export type ProductVariant = z.infer<typeof productVariantSchema>;
+
+export const adminProductSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  slug: z.string(),
+  description: z.string(),
+  status: z.enum(productStatuses),
+  kind: z.enum(productKinds),
+  media: z.array(productMediaSchema),
+  price: z.number().int().nullable(),
+  compareAtPrice: z.number().int().nullable(),
+  seoTitle: z.string(),
+  seoDescription: z.string(),
+  shareImage: z.string(),
+  tags: z.array(z.string()),
+  options: z.array(productOptionSchema),
+  variants: z.array(productVariantSchema),
+  trackStock: z.boolean(),
+  sellWhenOut: z.boolean(),
+  categoryIds: z.array(z.string()),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  publishedAt: z.string().nullable(),
+});
+export type AdminProduct = z.infer<typeof adminProductSchema>;
+
+export const adminProductRowSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  slug: z.string(),
+  status: z.enum(productStatuses),
+  kind: z.enum(productKinds),
+  cover: z.string().nullable(),
+  minPrice: z.number().int().nullable(),
+  maxPrice: z.number().int().nullable(),
+  variants: z.number().int(),
+  /** Units across variants, or null when stock isn't tracked. */
+  stock: z.number().int().nullable(),
+  /** What it needs before it can go on sale (see activationIssues). */
+  issues: z.array(z.string()),
+  updatedAt: z.string(),
+});
+export type AdminProductRow = z.infer<typeof adminProductRowSchema>;
+
+export const adminProductPageSize = 25;
+export const adminProductListQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  status: z.enum(productStatuses).optional(),
+  category: z.string().max(100).optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+});
+export const adminProductListSchema = z.object({
+  items: z.array(adminProductRowSchema),
+  total: z.number().int(),
+  pageSize: z.number().int(),
+  counts: z.object({
+    all: z.number().int(),
+    draft: z.number().int(),
+    active: z.number().int(),
+    archived: z.number().int(),
+  }),
+});
+export type AdminProductList = z.infer<typeof adminProductListSchema>;
+
+// --- Variants --------------------------------------------------------------
+
+const comboKey = (values: string[]) =>
+  values.map((v) => v.toLowerCase()).join("\u0000");
+
+type OptionShape = { name: string; values: string[] };
+
+/**
+ * One variant per combination of the options' values, in order, keeping
+ * what's known about each. A variant keeps the combination with the same
+ * values. When an option is added or taken away (`previous` names the
+ * options the variants were made for), each variant carries over to the
+ * first combination it agrees with on every option both have, keeping its
+ * id, SKU and stock; the other combinations it agrees with start from its
+ * prices and weight.
+ */
+export function normaliseVariants<V extends ProductVariantInput>(
+  options: OptionShape[],
+  variants: V[],
+  previous: OptionShape[] = options,
+): ProductVariantInput[] {
+  const blank = (combo: string[]): ProductVariantInput => ({
+    options: combo,
+    sku: "",
+    price: null,
+    compareAtPrice: null,
+    stock: 0,
+    weight: null,
+    image: null,
+    available: true,
+  });
+  const used = new Set<V>();
+  const sameOptions =
+    options.length === previous.length &&
+    options.every(
+      (option, index) =>
+        option.name.toLowerCase() === previous[index]?.name.toLowerCase(),
+    );
+  if (sameOptions) {
+    const exact = new Map<string, V>();
+    for (const variant of variants)
+      if (variant.options.length === options.length) {
+        const key = comboKey(variant.options);
+        if (!exact.has(key)) exact.set(key, variant);
+      }
+    return variantCombinations(options).map((combo) => {
+      const found = exact.get(comboKey(combo));
+      if (!found || used.has(found)) return blank(combo);
+      used.add(found);
+      return { ...found, options: combo };
+    });
+  }
+  const named = (names: OptionShape[], values: string[]) =>
+    new Map(
+      names.map((option, index) => [
+        option.name.toLowerCase(),
+        (values[index] ?? "").toLowerCase(),
+      ]),
+    );
+  const agrees = (a: Map<string, string>, b: Map<string, string>) => {
+    for (const [name, value] of a)
+      if (b.has(name) && b.get(name) !== value) return false;
+    return true;
+  };
+  return variantCombinations(options).map((combo) => {
+    const wanted = named(options, combo);
+    const match = variants.find(
+      (variant) =>
+        variant.options.length === previous.length &&
+        agrees(wanted, named(previous, variant.options)),
+    );
+    if (!match) return blank(combo);
+    if (!used.has(match)) {
+      used.add(match);
+      return { ...match, options: combo };
+    }
+    return {
+      ...blank(combo),
+      price: match.price,
+      compareAtPrice: match.compareAtPrice,
+      weight: match.weight,
+    };
+  });
+}
+
+/**
+ * The variants a save keeps: one per combination of `options`. What was
+ * sent for a combination is kept as sent, with the stored variant's id when
+ * it came without one. A combination nothing was sent for carries over from
+ * the stored variants, as normaliseVariants carries them over from the
+ * stored options: by name when the options are the stored ones in another
+ * order, or one was added or taken away; by position when as many options
+ * have new names, so renaming an option keeps its variants. So a client
+ * that changes the options without sending every variant keeps their ids,
+ * SKUs and stock. Each id is used once.
+ */
+export function mergeVariants(
+  options: OptionShape[],
+  sent: ProductVariantInput[],
+  stored: { options: OptionShape[]; variants: ProductVariantInput[] },
+): ProductVariantInput[] {
+  const mine = new Map<string, ProductVariantInput>();
+  for (const variant of sent)
+    if (variant.options.length === options.length) {
+      const key = comboKey(variant.options);
+      if (!mine.has(key)) mine.set(key, variant);
+    }
+  const names = (list: OptionShape[]) =>
+    list.map((option) => option.name.toLowerCase());
+  const reordered =
+    stored.options.length === options.length &&
+    [...names(stored.options)].sort().join("\u0000") ===
+      [...names(options)].sort().join("\u0000");
+  const carried = normaliseVariants(
+    options,
+    stored.variants,
+    // Renamed in place: the stored variants' values go by position.
+    stored.options.length === options.length && !reordered
+      ? options
+      : stored.options,
+  );
+  const picked = carried.map((carry) => ({
+    carry,
+    sent: mine.get(comboKey(carry.options)),
+  }));
+  // An id sent for a combination is that combination's, whatever the
+  // stored variants would have carried to it.
+  const claimed = new Set(
+    picked.map((each) => each.sent?.id).filter((id): id is string => !!id),
+  );
+  const used = new Set<string>();
+  return picked.map(({ carry, sent: given }) => {
+    const free = carry.id && !claimed.has(carry.id) ? carry.id : undefined;
+    const variant: ProductVariantInput = given
+      ? { ...given, options: carry.options, id: given.id ?? free }
+      : free || !carry.id
+        ? carry
+        : {
+            options: carry.options,
+            sku: "",
+            price: carry.price,
+            compareAtPrice: carry.compareAtPrice,
+            stock: 0,
+            weight: carry.weight,
+            image: null,
+            available: true,
+          };
+    if (variant.id && used.has(variant.id))
+      return { ...variant, id: undefined };
+    if (variant.id) used.add(variant.id);
+    return variant;
+  });
+}
+
+type Priced = { price: number | null; compareAtPrice: number | null };
+type Stocked = { trackStock: boolean; sellWhenOut: boolean };
+
+/** What a variant sells for: its own price, else the product's. */
+export function variantPrice(
+  product: { price: number | null },
+  variant: { price: number | null },
+) {
+  return variant.price ?? product.price;
+}
+/** The "was" price shown struck through, only when it's above the price. */
+export function variantCompareAt(product: Priced, variant: Priced) {
+  const price = variantPrice(product, variant);
+  const was = variant.compareAtPrice ?? product.compareAtPrice;
+  return price !== null && was !== null && was > price ? was : null;
+}
+/** Whether a variant can be bought now, as far as stock goes. */
+export function variantInStock(product: Stocked, variant: { stock: number }) {
+  return !product.trackStock || product.sellWhenOut || variant.stock > 0;
+}
+
+/** The lowest and highest prices across the combinations on sale. */
+export function priceRange(
+  product: { price: number | null },
+  variants: { price: number | null; available: boolean }[],
+) {
+  const prices = variants
+    .filter((variant) => variant.available)
+    .map((variant) => variantPrice(product, variant))
+    .filter((price): price is number => price !== null);
+  if (prices.length === 0) return null;
+  return { min: Math.min(...prices), max: Math.max(...prices) };
+}
+
+/**
+ * What keeps a product from going on sale, in words an admin can act on:
+ * a price for every combination offered, a cover image, and at least one
+ * combination offered. Empty when it can be made active.
+ */
+export function activationIssues(product: {
+  media: unknown[];
+  price: number | null;
+  variants: { price: number | null; available: boolean }[];
+}): string[] {
+  const issues: string[] = [];
+  const offered = product.variants.filter((variant) => variant.available);
+  const unpriced = offered.filter(
+    (variant) => variantPrice(product, variant) === null,
+  ).length;
+  if (product.variants.length === 0 && product.price === null)
+    issues.push("a price");
+  else if (unpriced > 0)
+    issues.push(
+      unpriced < offered.length
+        ? `a price for ${unpriced} ${unpriced === 1 ? "combination" : "combinations"}`
+        : "a price",
+    );
+  if (product.media.length === 0) issues.push("a cover image");
+  if (product.variants.length > 0 && offered.length === 0)
+    issues.push("at least one combination on sale");
+  return issues;
+}
+/** One sentence naming everything activationIssues found. */
+export function activationMessage(issues: string[]) {
+  if (issues.length === 0) return "";
+  const list =
+    issues.length === 1
+      ? issues[0]
+      : `${issues.slice(0, -1).join(", ")} and ${issues.at(-1)}`;
+  return `Add ${list} before making this product active.`;
+}
+
+// --- Categories ------------------------------------------------------------
+
+export const categoryInputSchema = z.object({
+  title: z.string().trim().min(1, "Enter a title").max(storeLimits.title),
+  slug: storeSlugSchema,
+  description: z.string().max(storeLimits.description).default(""),
+  image: imageAddressSchema.default(""),
+  /** A top-level category, or one under it; never deeper. */
+  parentId: z.string().max(100).nullable().default(null),
+  status: z.enum(categoryStatuses).default("active"),
+  sort: z.enum(storeSorts).default("manual"),
+  seoTitle: z.string().trim().max(storeLimits.seoTitle).default(""),
+  seoDescription: z.string().trim().max(storeLimits.seoDescription).default(""),
+  /** The products in it, in their hand-made order. */
+  productIds: z.array(z.string().max(100)).max(storeLimits.source).default([]),
+  baseUpdatedAt,
+});
+export type CategoryInput = z.input<typeof categoryInputSchema>;
+
+export const adminCategorySchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  slug: z.string(),
+  description: z.string(),
+  image: z.string(),
+  parentId: z.string().nullable(),
+  position: z.number().int(),
+  status: z.enum(categoryStatuses),
+  sort: z.enum(storeSorts),
+  seoTitle: z.string(),
+  seoDescription: z.string(),
+  productIds: z.array(z.string()),
+  updatedAt: z.string(),
+});
+export type AdminCategory = z.infer<typeof adminCategorySchema>;
+export const adminCategoryListSchema = z.object({
+  categories: z.array(adminCategorySchema),
+});
+/**
+ * One level's order: every top-level category, or every category under one
+ * parent, each once. A list that leaves one out or mixes levels is refused.
+ */
+export const categoryOrderSchema = z.object({
+  ids: z.array(z.string().max(100)).min(1).max(storeLimits.source),
+});
+
+// --- Settings --------------------------------------------------------------
+
+export const storeSettingsSchema = z.object({
+  currency: z.enum(storeCurrencies),
+  /** Whether prices already include tax (said at checkout, part B). */
+  pricesIncludeTax: z.boolean(),
+});
+export type StoreSettings = z.infer<typeof storeSettingsSchema>;
+export const storeSettingsDefaults: StoreSettings = {
+  currency: defaultStoreCurrency,
+  pricesIncludeTax: true,
+};
+
+/** Admin → Store's overview: the settings, counts, and the system pages. */
+export const storeOverviewSchema = z.object({
+  settings: storeSettingsSchema,
+  pages: z.array(
+    z.object({
+      kind: z.enum(["product", "category"]),
+      slug: z.string(),
+      id: z.string().nullable(),
+      published: z.boolean(),
+    }),
+  ),
+  counts: z.object({
+    products: z.number().int(),
+    active: z.number().int(),
+    categories: z.number().int(),
+  }),
+  /**
+   * Pages made at a store address (/shop, /shop/…, /products/…) before the
+   * store reserved it. Each still shows there, in front of the store.
+   */
+  shadowingPages: z.array(
+    z.object({
+      id: z.string(),
+      slug: z.string(),
+      title: z.string(),
+      path: z.string(),
+    }),
+  ),
+});
+export type StoreOverview = z.infer<typeof storeOverviewSchema>;
+
+// --- What visitors get -----------------------------------------------------
+
+export const publicVariantSchema = z.object({
+  id: z.string(),
+  options: z.array(z.string()),
+  sku: z.string(),
+  price: z.number().int().nullable(),
+  compareAtPrice: z.number().int().nullable(),
+  image: z.string().nullable(),
+  available: z.boolean(),
+  inStock: z.boolean(),
+  /** How many are left, only when stock is tracked and running low. */
+  left: z.number().int().nullable(),
+});
+export type PublicVariant = z.infer<typeof publicVariantSchema>;
+
+const categoryRefSchema = z.object({ slug: z.string(), title: z.string() });
+
+export const publicProductSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  description: z.string(),
+  kind: z.enum(productKinds),
+  status: z.enum(productStatuses),
+  media: z.array(productMediaSchema),
+  price: z.number().int().nullable(),
+  compareAtPrice: z.number().int().nullable(),
+  options: z.array(productOptionSchema),
+  variants: z.array(publicVariantSchema),
+  tags: z.array(z.string()),
+  seoTitle: z.string(),
+  seoDescription: z.string(),
+  shareImage: z.string(),
+  sellWhenOut: z.boolean(),
+  /** The active categories it's in; the first is its breadcrumb. */
+  categories: z.array(
+    categoryRefSchema.extend({
+      id: z.string(),
+      parent: categoryRefSchema.nullable(),
+    }),
+  ),
+  updatedAt: z.string(),
+});
+export type PublicProduct = z.infer<typeof publicProductSchema>;
+
+/** A product as a card shows it. */
+export const productSummarySchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  /** The cover and the image shown on hover. */
+  images: z.array(productMediaSchema).max(2),
+  price: z.number().int().nullable(),
+  /** Above `price` when combinations cost different amounts ("From £10"). */
+  maxPrice: z.number().int().nullable(),
+  compareAtPrice: z.number().int().nullable(),
+  soldOut: z.boolean(),
+  /** The only variant, for quick add (part B); null with several. */
+  variantId: z.string().nullable(),
+});
+export type ProductSummary = z.infer<typeof productSummarySchema>;
+
+/**
+ * A product as a card shows it, from the product and its variants (each
+ * saying whether it's in stock): the server's lists and the Product card
+ * block work it out the same way.
+ */
+export function productSummary(
+  product: Pick<
+    PublicProduct,
+    "id" | "slug" | "title" | "media" | "price" | "compareAtPrice"
+  >,
+  variants: Pick<
+    PublicVariant,
+    "id" | "price" | "compareAtPrice" | "available" | "inStock"
+  >[],
+): ProductSummary {
+  const offered = variants.filter((variant) => variant.available);
+  const range = priceRange(product, offered);
+  const cheapest = range
+    ? offered.find((variant) => variantPrice(product, variant) === range.min)
+    : undefined;
+  return {
+    id: product.id,
+    slug: product.slug,
+    title: product.title,
+    images: product.media.slice(0, 2),
+    price: range?.min ?? product.price,
+    maxPrice: range && range.max > range.min ? range.max : null,
+    compareAtPrice: variantCompareAt(
+      product,
+      cheapest ?? { price: null, compareAtPrice: null },
+    ),
+    soldOut:
+      offered.length === 0 || offered.every((variant) => !variant.inStock),
+    variantId: variants.length === 1 ? (variants[0]?.id ?? null) : null,
+  };
+}
+
+/** Option filters as a query: "Size:M,L;Colour:Red". */
+export function parseOptionFilter(text: string | undefined) {
+  const filters: { name: string; values: string[] }[] = [];
+  for (const part of (text ?? "").split(";")) {
+    const at = part.indexOf(":");
+    if (at < 1) continue;
+    const name = part.slice(0, at).trim();
+    const values = part
+      .slice(at + 1)
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
+    if (name && values.length) filters.push({ name, values });
+  }
+  return filters.slice(0, storeLimits.options * 2);
+}
+export function optionFilterText(
+  filters: { name: string; values: string[] }[],
+) {
+  return filters
+    .filter((filter) => filter.values.length > 0)
+    .map((filter) => `${filter.name}:${filter.values.join(",")}`)
+    .join(";");
+}
+
+export const productListSources = [
+  "all",
+  "category",
+  "tags",
+  "picked",
+] as const;
+export type ProductListSource = (typeof productListSources)[number];
+
+export const productListQuerySchema = z.object({
+  source: z.enum(productListSources).default("all"),
+  /** A category's id, for the category source. */
+  category: z.string().max(100).optional(),
+  /** Comma-separated tags: products with any of them. */
+  tags: z.string().max(800).optional(),
+  /** Comma-separated product ids, in the order shown. */
+  ids: z.string().max(4000).optional(),
+  /** A product left out: the one a product page shows. */
+  exclude: z.string().max(100).optional(),
+  sort: z.enum(storeSorts).optional(),
+  options: z.string().max(400).optional(),
+  min: z.coerce.number().int().min(0).max(storeLimits.price).optional(),
+  max: z.coerce.number().int().min(0).max(storeLimits.price).optional(),
+  stock: z.enum(["in"]).optional(),
+  offset: z.coerce.number().int().min(0).max(storeLimits.source).default(0),
+  limit: z.coerce.number().int().min(1).max(storeLimits.pageSize).default(12),
+});
+export type ProductListQuery = z.input<typeof productListQuerySchema>;
+
+export const productListSchema = z.object({
+  currency: z.string(),
+  items: z.array(productSummarySchema),
+  total: z.number().int(),
+  /** The offset of the next page, or null at the end. */
+  next: z.number().int().nullable(),
+  /** The order used: the one asked for, else the source's own. */
+  sort: z.enum(storeSorts),
+  /** What the source's products can be filtered by. */
+  facets: z.object({
+    options: z.array(
+      z.object({ name: z.string(), values: z.array(z.string()) }),
+    ),
+    price: z
+      .object({ min: z.number().int(), max: z.number().int() })
+      .nullable(),
+  }),
+  media: mediaManifestSchema.optional(),
+});
+export type ProductList = z.infer<typeof productListSchema>;
+
+export const categoryCardSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  description: z.string(),
+  image: z.string(),
+  parentId: z.string().nullable(),
+  /** Active products in it and in the categories under it. */
+  count: z.number().int(),
+});
+export type CategoryCard = z.infer<typeof categoryCardSchema>;
+export const categoryListQuerySchema = z.object({
+  /** "top" for top-level categories, or a category's id for those under it. */
+  parent: z.string().max(100).default("top"),
+});
+export const categoryListSchema = z.object({
+  categories: z.array(categoryCardSchema),
+  media: mediaManifestSchema.optional(),
+});
+export type CategoryList = z.infer<typeof categoryListSchema>;
+
+export const publicCategorySchema = categoryCardSchema.extend({
+  seoTitle: z.string(),
+  seoDescription: z.string(),
+  sort: z.enum(storeSorts),
+  parent: categoryRefSchema.nullable(),
+  children: z.array(categoryCardSchema),
+});
+export type PublicCategory = z.infer<typeof publicCategorySchema>;
+
+/** One product, for the Product card and the editor's sample. */
+export const productResponseSchema = z.object({
+  currency: z.string(),
+  product: publicProductSchema,
+  media: mediaManifestSchema.optional(),
+});
+export type ProductResponse = z.infer<typeof productResponseSchema>;
+
+/**
+ * What a store page carries beside its designed layout: the product or
+ * category it shows (category null on /shop, every product) and the
+ * store's currency. `preview` marks a draft only an admin sees.
+ */
+export const siteStoreSchema = z.object({
+  kind: z.enum(["product", "category"]),
+  currency: z.string(),
+  pricesIncludeTax: z.boolean(),
+  product: publicProductSchema.optional(),
+  category: publicCategorySchema.nullable().optional(),
+  preview: z.boolean().optional(),
+});
+export type SiteStore = z.infer<typeof siteStoreSchema>;
+
+// --- Structured data and heads ---------------------------------------------
+
+/** The trail to a product or category: Home, Shop, then its categories. */
+export function storeTrail(store: SiteStore): { name: string; path: string }[] {
+  const trail = [
+    { name: "Home", path: "/" },
+    { name: "Shop", path: shopPath },
+  ];
+  const category =
+    store.kind === "product"
+      ? store.product?.categories[0]
+      : (store.category ?? undefined);
+  if (category?.parent)
+    trail.push({
+      name: category.parent.title,
+      path: categoryPath(category.parent.slug),
+    });
+  if (category)
+    trail.push({ name: category.title, path: categoryPath(category.slug) });
+  if (store.kind === "product" && store.product)
+    trail.push({
+      name: store.product.title,
+      path: productPath(store.product.slug),
+    });
+  return trail;
+}
+
+/** The address a store page answers at. */
+export function storePagePath(store: SiteStore) {
+  if (store.kind === "product" && store.product)
+    return productPath(store.product.slug);
+  return store.category ? categoryPath(store.category.slug) : shopPath;
+}
+
+/** Schema.org Product for a product page: its offers, images and SKUs. */
+export function productStructuredData(input: {
+  origin: string;
+  product: PublicProduct;
+  currency: string;
+}): Record<string, unknown> {
+  const { origin, product, currency } = input;
+  const decimals = currencyDecimals(currency);
+  const amount = (value: number) => (value / 10 ** decimals).toFixed(decimals);
+  const url = absoluteUrl(origin, productPath(product.slug));
+  const offered = product.variants.filter(
+    (variant) => variant.available && variantPrice(product, variant) !== null,
+  );
+  const offer = (variant: PublicVariant) => ({
+    "@type": "Offer",
+    url,
+    priceCurrency: currency.toUpperCase(),
+    price: amount(variantPrice(product, variant) ?? 0),
+    availability: variant.inStock
+      ? variant.left === 0
+        ? "https://schema.org/BackOrder"
+        : "https://schema.org/InStock"
+      : "https://schema.org/OutOfStock",
+    itemCondition: "https://schema.org/NewCondition",
+    ...(variant.sku ? { sku: variant.sku } : {}),
+  });
+  const data: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.title,
+    url,
+    description:
+      product.seoDescription ||
+      plainText(product.description).slice(0, storeLimits.seoDescription) ||
+      product.title,
+    image: product.media.map((item) => absoluteUrl(origin, item.src)),
+  };
+  const only = offered.length === 1 ? offered[0] : undefined;
+  if (only?.sku) data.sku = only.sku;
+  const category = product.categories[0];
+  if (category) data.category = category.title;
+  const range = priceRange(product, offered);
+  if (only) data.offers = offer(only);
+  else if (offered.length > 1 && range)
+    data.offers = {
+      "@type": "AggregateOffer",
+      priceCurrency: currency.toUpperCase(),
+      lowPrice: amount(range.min),
+      highPrice: amount(range.max),
+      offerCount: offered.length,
+      offers: offered.map(offer),
+    };
+  return data;
+}
+
+/** Product (on a product page) and BreadcrumbList structured data. */
+export function storeStructuredData(input: {
+  origin: string;
+  store: SiteStore;
+}): Record<string, unknown>[] {
+  const { origin, store } = input;
+  const data = [breadcrumbs(origin, storeTrail(store))];
+  if (store.kind === "product" && store.product)
+    data.unshift(
+      productStructuredData({
+        origin,
+        product: store.product,
+        currency: store.currency,
+      }),
+    );
+  return data;
+}
+
+/** What a store page's head says: its title, description and share image. */
+export function storeHead(store: SiteStore): {
+  title: string;
+  description: string;
+  image?: string;
+} {
+  if (store.kind === "product" && store.product) {
+    const product = store.product;
+    return {
+      title: product.seoTitle || product.title,
+      description:
+        product.seoDescription ||
+        plainText(product.description).slice(0, 160) ||
+        product.title,
+      image: product.shareImage || product.media[0]?.src || undefined,
+    };
+  }
+  const category = store.category;
+  if (!category)
+    return { title: "Shop", description: "Every product in the shop." };
+  return {
+    title: category.seoTitle || category.title,
+    description:
+      category.seoDescription ||
+      plainText(category.description).slice(0, 160) ||
+      category.title,
+    image: category.image || undefined,
+  };
+}
+
+/** Markdown as plain words, for descriptions and the search index. */
+export function plainText(markdown: string) {
+  return (
+    markdown
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      // Emphasis and code keep their words, without a gap before a comma.
+      .replace(/(\*\*|\*|~~|`)(\S(?:.*?\S)?)\1/g, "$2")
+      .replace(/(?<!\w)(__|_)(\S(?:.*?\S)?)\1(?!\w)/g, "$2")
+      .replace(/[`*_>#~|]+/g, " ")
+      .replace(/^\s*[-+]\s+/gm, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
+}

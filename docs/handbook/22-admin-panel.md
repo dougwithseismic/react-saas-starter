@@ -32,6 +32,8 @@ place an admin can:
 - see traffic, bounces and every event the product sends (see [Analytics](analytics));
 - run experiments (see [Experiments](experiments));
 - run the affiliate program (see [Affiliates](affiliates));
+- run the store's catalogue: products, their variants and stock, categories and the currency
+  (Admin → Store, see [Store](store));
 - read this handbook (Admin → Docs).
 
 Only accounts whose `role` is `admin` or `viewer` can use it. A viewer sees everything an admin
@@ -277,6 +279,11 @@ drafts were rewritten and wait to publish, and the page tests and audiences reli
 counted in `relinked` and named in `relinkedItems`) and `overlay.test_created` (with the experiment's id; `experiment.created`
 is recorded beside it).
 
+The store (PRD 93) adds `store.product_created`, `store.product_updated` and
+`store.product_deleted` (target `product`, labelled with its title, address, status and price),
+the same three for categories (target `category`), `store.categories_reordered`,
+`store.settings_updated` and `store.pages_added` (details `added`: the system pages' slugs).
+
 The site's status (PRD 92) adds `site.status_changed` (details `from`, `to` and the launch or
 back-by time; a launch at its set time adds `scheduled: true` and is recorded as the admin who set
 it, and an agent's change adds `source: "agent"`), `site.preview_link_created` (the link's id and
@@ -391,6 +398,14 @@ engines won't see the switch. While the site isn't live,
 `AdminShell`, saying what visitors see (with coming soon's launch time, in the site's time zone), See
 what visitors see and Change status (hidden on the Site status page itself). It reads
 `siteStatusOptions` without retrying and draws nothing if the status can't be read.
+
+**Store (PRD 93, part A).** One sidebar entry, Store (`/admin/store`), opens three tabs at their
+own addresses: Products (`/admin/store`, with `?q=`, `?status=` and `?page=`), Categories
+(`/admin/store/categories`) and Settings (`/admin/store/settings`). A product opens at
+`/admin/store/products/<id>` inside the admin shell. The screens live in
+`apps/web/src/features/store/admin/`, not `features/admin/`, and [Store](store) has how they
+work. Viewers see every screen with the controls disabled; the server refuses their writes
+(`requireAdmin`).
 
 **List pages.** Users, Organisations and Subscriptions share the parts in
 `features/admin/list.tsx`:
@@ -520,6 +535,9 @@ wrapped in `AdminGate`.
   the tour's sample data and its daily refresh; `packages/contracts/src/sample-data.ts` for its
   ids and labels.
 - `apps/web/src/features/admin/overview.tsx`, `users.tsx`, `organisations.tsx`, `subscriptions.tsx`, `pages.tsx`, `experiments.tsx`, `experiment.tsx`, `affiliates.tsx`, `audit.tsx`, `setup.tsx`, `alerts.tsx`: the screens.
+- `apps/web/src/features/store/admin/`: Admin → Store (PRD 93): `products.tsx`, `product.tsx`,
+  `categories.tsx`, `settings.tsx` and their parts; `apps/server/src/modules/store/routes.ts`
+  for its routes.
 - `packages/ui`: the primitives and Framer chrome (`TopBar`, `SidePanel`, `PanelSection`, `PanelRow`, `Table`).
 
 ## Change it

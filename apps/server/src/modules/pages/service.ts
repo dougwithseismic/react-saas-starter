@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import {
+  anyPageSlugSchema,
   backendPath,
   defaultSiteLanguages,
   foldersOver,
@@ -9,6 +10,7 @@ import {
   importOldPath,
   inFolder,
   isModePageSlug,
+  isStorePageSlug,
   localisedPath,
   type OverlaySiteRulesInput,
   type Page,
@@ -490,15 +492,21 @@ export function createPages(
   }
   /**
    * Links to a published page keep working after it moves: its old address
-   * answers 301. A draft had no visitors to keep, and the header, footer and
-   * not-found page have no address of their own.
+   * answers 301. A draft had no visitors to keep, the header, footer and
+   * not-found page have no address of their own, and an address the app
+   * has reserved since goes to the app.
    */
   async function keepOldAddresses(
     tx: Transaction,
     before: { id: string; slug: string; publishedAt: Date | null }[],
   ) {
+    // Not one the app has reserved since (the store's /shop/…, PRD 93):
+    // moving the page out of the way hands the address to the app.
     const kept = before.filter(
-      (page) => page.publishedAt && pageHasAddress(page.slug),
+      (page) =>
+        page.publishedAt &&
+        pageHasAddress(page.slug) &&
+        pageSlugSchema.safeParse(page.slug).success,
     );
     if (!kept.length) return;
     await tx
@@ -701,6 +709,12 @@ export function createPages(
         throw new HTTPException(400, {
           message:
             "The coming soon and maintenance pages can't be deleted. Edit them instead.",
+        });
+      // The store's pages show every product and category (PRD 93).
+      if (found && isStorePageSlug(found.slug))
+        throw new HTTPException(400, {
+          message:
+            "The store's Product and Category pages can't be deleted. Edit them instead.",
         });
       const [row] = await tx
         .delete(pages)
@@ -1114,10 +1128,19 @@ export function createPages(
           ? folderGate.passwordHash
           : source.passwordHash;
       // Room for "-copy-99" within an address's 200 characters.
-      const base = source.slug
+      const trimmed = source.slug
         .replace(/-copy(?:-\d+)?$/, "")
         .slice(0, 190)
         .replace(/[-/]+$/, "");
+      // A page kept at an address reserved since (/shop/sale, PRD 93) is
+      // copied to the top level (/sale-copy): a new page can't go there.
+      const base = pageSlugSchema.safeParse(`${trimmed}-copy`).success
+        ? trimmed
+        : (trimmed.split("/").at(-1) ?? trimmed);
+      if (!pageSlugSchema.safeParse(`${base}-copy`).success)
+        throw new HTTPException(400, {
+          message: `The app uses ${pagePath(trimmed)}'s address, so it can't be copied. Move it first.`,
+        });
       // Someone copying the same page at the same moment takes the next one.
       for (let attempt = 0; ; attempt++) {
         const taken = new Set(
@@ -1463,7 +1486,19 @@ export function createPages(
     async address(path: string) {
       const at = splitLanguage(path, (await languages()).languages);
       const slug = pageSlugSchema.safeParse(slugFromPath(at.path));
-      return slug.success ? { slug: slug.data, language: at.language } : null;
+      if (slug.success) return { slug: slug.data, language: at.language };
+      // A page made before the app reserved its address (the store's /shop
+      // and /products, PRD 93) keeps answering there, in front of whatever
+      // took the address since. Only one that has an address of its own:
+      // never the header, an overlay or a system page.
+      const kept = anyPageSlugSchema.safeParse(slugFromPath(at.path));
+      if (!kept.success || !pageHasAddress(kept.data)) return null;
+      const [row] = await db
+        .select({ id: pages.id })
+        .from(pages)
+        .where(eq(pages.slug, kept.data))
+        .limit(1);
+      return row ? { slug: kept.data, language: at.language } : null;
     },
     /**
      * What the published page with this slug asks for, if anything (PRD 80,
@@ -1555,12 +1590,21 @@ export function createPages(
         : null;
     },
     /**
-     * Adds the site template's pages, published. Pages whose address is
-     * already taken are left alone, so it never overwrites anyone's work.
+     * Adds the site template's pages, published, or only those with the
+     * slugs in `only` (the store's system pages, PRD 93). Pages whose
+     * address is already taken are left alone, so it never overwrites
+     * anyone's work.
      */
-    async installTemplate(actorId: string) {
+    async installTemplate(
+      actorId: string,
+      { only }: { only?: readonly string[] } = {},
+    ) {
       const at = now();
-      const rows = siteTemplate.map((page) => {
+      const chosen = only
+        ? siteTemplate.filter((page) => only.includes(page.slug))
+        : siteTemplate;
+      if (!chosen.length) return { created: [], skipped: [] };
+      const rows = chosen.map((page) => {
         const content = templateContent(page);
         return {
           id: crypto.randomUUID(),

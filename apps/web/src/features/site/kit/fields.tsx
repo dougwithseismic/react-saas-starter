@@ -65,6 +65,7 @@ import { FormPlace } from "../../editor/form-place";
 import { MediaPicker } from "../../media/picker";
 import { FileButton, PendingTile } from "../../media/tiles";
 import { useUploads } from "../../media/use-uploads";
+import { type StorePick, StorePickField } from "../../store/pick-field";
 import { getPath, markdownFieldId, setPath, useSite } from "./editable";
 import { featureIconOptions } from "./glyph";
 import { MediaContext } from "./media";
@@ -73,7 +74,13 @@ import { VideoSourceField } from "./video-field";
 /** Text as typed into a field: what to store, or why it's refused. */
 type FieldParse = (text: string) => { value: string } | { error: string };
 
-export type Field =
+/**
+ * Shows a field only while another prop of the block (a sibling, in a list
+ * item) has one of these values: a grid's category only for that source.
+ */
+type When = { when?: [key: string, values: string[]] };
+
+export type Field = (
   | {
       type: "text";
       key: string;
@@ -146,7 +153,14 @@ export type Field =
       /** A new item. */
       make: () => Record<string, unknown>;
       max?: number;
-    };
+    }
+  /**
+   * The store's picks (PRD 93): a product's id, several in order, or a
+   * category's id.
+   */
+  | { type: "store"; key: string; label: string; pick: StorePick }
+) &
+  When;
 
 /** The illustrations bundled with the template, in apps/web/public/site. */
 export const siteImages = [
@@ -749,6 +763,27 @@ function ImageField({
   );
 }
 
+/** A product, products or a category from the store (PRD 93). */
+function StoreField({
+  path,
+  label,
+  pick,
+}: {
+  path: string;
+  label: string;
+  pick: StorePick;
+}) {
+  const [value, setValue] = usePath<unknown>(path);
+  return (
+    <StorePickField
+      pick={pick}
+      label={label}
+      value={value}
+      onChange={(next) => setValue(next, 0)}
+    />
+  );
+}
+
 /** The Form block's form: picked, made and edited in place (PRD 88). */
 function FormPickerField({ path, label }: { path: string; label: string }) {
   const [value, setValue] = usePath<string | undefined>(path);
@@ -995,9 +1030,16 @@ export function IconButton({
 }
 
 export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
+  const { props } = useNode((node) => ({ props: node.data.props as Props }));
+  const shown = (field: Field) => {
+    if (!field.when) return true;
+    const [key, values] = field.when;
+    const value = getPath(props, base ? `${base}.${key}` : key);
+    return values.includes(typeof value === "string" ? value : "");
+  };
   return (
     <>
-      {fields.map((field) => {
+      {fields.filter(shown).map((field) => {
         const path = base ? `${base}.${field.key}` : field.key;
         switch (field.type) {
           case "text":
@@ -1107,6 +1149,15 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
           case "list":
             // Lists inside list items render inline, without their own section.
             return <ListField key={path} field={field} path={path} />;
+          case "store":
+            return (
+              <StoreField
+                key={path}
+                path={path}
+                label={field.label}
+                pick={field.pick}
+              />
+            );
           default:
             return null;
         }

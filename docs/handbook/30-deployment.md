@@ -171,6 +171,10 @@ A release that adds template pages lists them as add, and `--apply` adds them pu
 coming soon and maintenance pages (PRD 92) arrived this way: until the patch adds them, a site
 switched to coming soon or maintenance shows the template's copy of the page, and Admin → Pages
 has no page to edit for it.
+The store's Product and Category pages (PRD 93, template point 26) arrive the same way: until
+the patch (or Admin → Store's "Add it") adds them, `/products/…` and `/shop/…` answer 404 and
+the store is left out of the sitemap. The same release updates the home and
+`customers/this-site` pages where a site hasn't edited them, since they count the site's blocks.
 
 ### Change browser analytics settings
 

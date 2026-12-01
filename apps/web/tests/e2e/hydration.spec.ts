@@ -10,11 +10,16 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   type Changelog,
   headHtml,
+  isStorePageSlug,
   type PageComponentName,
+  type ProductList,
   type PublicPage,
+  type PublicProduct,
   type SitePage,
+  type SiteStore,
   siteTemplate,
   starterPageContent,
+  storePageSlugs,
   templateContent,
 } from "@repo/contracts";
 import react from "@vitejs/plugin-react";
@@ -158,11 +163,129 @@ function published(slug: string): PublicPage | null {
   };
 }
 
+// A product and its category (PRD 93). Their prices are drawn on the
+// server and again in the browser, which must agree in any language.
+const variant = (
+  id: string,
+  options: string[],
+  extra: Partial<PublicProduct["variants"][number]> = {},
+): PublicProduct["variants"][number] => ({
+  id,
+  options,
+  sku: `TEE-${id}`,
+  price: null,
+  compareAtPrice: null,
+  image: null,
+  available: true,
+  inStock: true,
+  left: null,
+  ...extra,
+});
+const tee: PublicProduct = {
+  id: "p_tee",
+  slug: "linen-tee",
+  title: "Linen tee",
+  description: "Soft **linen**, cut loose.",
+  kind: "physical",
+  status: "active",
+  media: [
+    { src: "/site/desk.webp", alt: "The tee on a desk" },
+    { src: "/site/lounge.webp", alt: "The tee in a lounge" },
+  ],
+  price: 123456,
+  compareAtPrice: 150000,
+  options: [{ name: "Size", values: ["S", "M"] }],
+  variants: [
+    variant("s", ["S"], { left: 3 }),
+    variant("m", ["M"], { price: 2550, inStock: false, left: 0 }),
+  ],
+  tags: [],
+  seoTitle: "",
+  seoDescription: "",
+  shareImage: "",
+  sellWhenOut: false,
+  categories: [{ id: "c_tops", slug: "tops", title: "Tops", parent: null }],
+  updatedAt: now,
+};
+const tops: NonNullable<SiteStore["category"]> = {
+  id: "c_tops",
+  slug: "tops",
+  title: "Tops",
+  description: "Shirts and tees for every day.",
+  image: "",
+  parentId: null,
+  count: 3,
+  seoTitle: "",
+  seoDescription: "",
+  sort: "manual",
+  parent: null,
+  children: [],
+};
+const products: ProductList = {
+  currency: "GBP",
+  items: [1250, 123456, 99].map((price, index) => ({
+    id: `p_${index}`,
+    slug: `product-${index}`,
+    title: `Product ${index}`,
+    images: [{ src: "/site/desk.webp", alt: `Product ${index}` }],
+    price,
+    maxPrice: index === 1 ? 250000 : null,
+    compareAtPrice: index === 0 ? 2000 : null,
+    soldOut: index === 2,
+    variantId: null,
+  })),
+  total: 3,
+  next: null,
+  sort: "manual",
+  facets: {
+    options: [{ name: "Size", values: ["S", "M"] }],
+    price: { min: 99, max: 250000 },
+  },
+};
+const storeAddresses = ["/products/linen-tee", "/shop/tops", "/shop"];
+function storePage(address: string): SitePage | null {
+  const store: SiteStore | null =
+    address === "/products/linen-tee"
+      ? {
+          kind: "product",
+          currency: "GBP",
+          pricesIncludeTax: true,
+          product: tee,
+        }
+      : address === "/shop/tops" || address === "/shop"
+        ? {
+            kind: "category",
+            currency: "GBP",
+            pricesIncludeTax: true,
+            category: address === "/shop" ? null : tops,
+          }
+        : null;
+  const page =
+    store &&
+    published(
+      store.kind === "product"
+        ? storePageSlugs.product
+        : storePageSlugs.category,
+    );
+  if (!store || !page) return null;
+  return {
+    page,
+    header: published("site-header"),
+    footer: published("site-footer"),
+    experiments: [],
+    path: address,
+    store,
+  };
+}
+
 /** What the API answers, to the server render and to the browser alike. */
 function answer(path: string, held = false): Response {
   const url = new URL(path, "http://localhost");
+  if (url.pathname === "/api/store/products") return Response.json(products);
   if (url.pathname === "/api/pages") {
     const address = url.searchParams.get("path") ?? "/";
+    const shop = storePage(address);
+    if (shop) return Response.json(shop);
     const page = published(address === "/" ? "home" : address.slice(1));
     if (!page)
       return Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 });
@@ -221,7 +344,14 @@ async function serverPage(
 }
 
 const addresses = siteTemplate
-  .filter((page) => !parts.has(page.slug) && page.slug !== "not-found")
+  // The store's system pages (PRD 93) show at products' and categories'
+  // addresses, never their own: those are below.
+  .filter(
+    (page) =>
+      !parts.has(page.slug) &&
+      page.slug !== "not-found" &&
+      !isStorePageSlug(page.slug),
+  )
   .map((page) => (page.slug === "home" ? "/" : `/${page.slug}`));
 
 async function expectHydrated(
@@ -263,18 +393,39 @@ async function expectHydrated(
         ? route.fulfill({ contentType: "text/html", body: html })
         : route.fallback(),
   );
-  // The server's first element, noted before any script runs.
+  // The server's first element, noted before any script runs. And the
+  // errors React reports when hydration finds a difference: it hands them
+  // to window.reportError, which Vite's dev client catches before they
+  // reach the console.
   await page.addInitScript(() => {
+    const seen = window as { ssrFirst?: Element | null; reported?: string[] };
+    seen.reported = [];
+    window.addEventListener("error", (event) =>
+      seen.reported?.push(String(event.message)),
+    );
     document.addEventListener("readystatechange", () => {
       if (document.readyState === "interactive")
-        (window as { ssrFirst?: Element | null }).ssrFirst =
+        seen.ssrFirst =
           document.getElementById("main-content") ??
           document.querySelector("#root main");
     });
   });
   await page.goto(address);
-  // The app has drawn once it removes the server's marker.
+  // The app has drawn once it removes the server's marker; blocks loaded
+  // on demand hydrate once their code arrives, so wait for that too.
   await expect(page.locator("#root")).not.toHaveAttribute("data-ssr", "");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(resolve)),
+  );
+  const reported = await page.evaluate(
+    () => (window as { reported?: string[] }).reported ?? [],
+  );
+  problems.push(
+    ...reported.filter((message) =>
+      /hydrat|didn't match|did not match|server rendered/i.test(message),
+    ),
+  );
   expect(problems).toEqual([]);
   expect(
     await page.evaluate(
@@ -287,6 +438,21 @@ async function expectHydrated(
 for (const address of [...addresses, "/embeds", "/states"])
   test(`${address} hydrates the server's HTML`, ({ page, baseURL }) =>
     expectHydrated(page, address, baseURL as string));
+
+// A store page draws its prices in the store's one locale on the server
+// and in the browser, so a browser set to German hydrates them too.
+for (const address of storeAddresses)
+  test(`${address} hydrates the server's HTML`, ({ page, baseURL }) =>
+    expectHydrated(page, address, baseURL as string));
+test.describe("in a browser set to German", () => {
+  test.use({ locale: "de-DE" });
+  for (const address of storeAddresses)
+    test(`${address} hydrates the server's HTML`, async ({ page, baseURL }) => {
+      await expectHydrated(page, address, baseURL as string);
+      expect(await page.evaluate(() => navigator.language)).toBe("de-DE");
+      await expect(page.locator("main")).toContainText("£1,234.56");
+    });
+});
 
 // Preferences only the browser knows (a theme, the changelog already read)
 // must not change what hydration draws.

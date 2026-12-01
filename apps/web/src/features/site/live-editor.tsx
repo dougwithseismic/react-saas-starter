@@ -16,6 +16,7 @@ import {
   type NavMode,
   type Page,
   pageSchema,
+  type SiteStore,
 } from "@repo/contracts";
 import {
   Badge,
@@ -128,6 +129,7 @@ export default function LiveSite({
             fallback={visitorPage}
             regions={regions}
             nav={nav}
+            store={data.store}
             onDone={() => onEditing(false)}
           />
         </EditorMedia>
@@ -174,12 +176,15 @@ function EditSession({
   fallback,
   regions,
   nav,
+  store,
   onDone,
 }: {
   /** The page as visitors see it, kept up while the drafts load. */
   fallback: ReactNode;
   regions: Region[];
   nav: NavMode;
+  /** On a store page (PRD 93), the product or category it shows. */
+  store?: SiteStore;
   onDone: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -319,6 +324,7 @@ function EditSession({
                 region={region}
                 page={page}
                 nav={nav}
+                store={region.part ? undefined : store}
                 active={active === region.key}
                 onActivate={setActive}
                 onState={onState}
@@ -419,11 +425,14 @@ function EditableRegion({
   region,
   page,
   nav,
+  store,
   ...rest
 }: {
   region: Region;
   page: Page;
   nav: NavMode;
+  /** On a store page (PRD 93), the product or category it shows. */
+  store?: SiteStore;
   active: boolean;
   onActivate: (key: RegionKey) => void;
   onState: (key: RegionKey, state: SaveState) => void;
@@ -432,7 +441,7 @@ function EditableRegion({
 }) {
   const changes = useRef<Changes | null>(null);
   return (
-    <SiteContext.Provider value={{ nav, part: region.part, live: true }}>
+    <SiteContext.Provider value={{ nav, part: region.part, live: true, store }}>
       <Editor
         resolver={resolver}
         onRender={RenderNode}

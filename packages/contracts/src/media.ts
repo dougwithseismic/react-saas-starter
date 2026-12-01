@@ -154,6 +154,9 @@ export const mediaUsageTypes = [
   "proposal",
   "media",
   "doc",
+  // The store (PRD 93): a product's images or a category's image.
+  "product",
+  "category",
 ] as const;
 export const mediaUsageSchema = z.object({
   type: z.enum(mediaUsageTypes),

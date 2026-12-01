@@ -12,6 +12,8 @@ import {
   ogLocale,
   pagePath,
   sitePageStructuredData,
+  storeHead,
+  storeStructuredData,
 } from "@repo/contracts";
 import { routeHead } from "../../lib/head";
 import { siteOrigin } from "../../lib/ssr";
@@ -26,30 +28,36 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
   const stand = data.missing || !!data.siteStatus;
   // Every language the page is published in (PRD 54).
   const alternates = stand ? [] : hreflangLinks(data.alternates ?? []);
+  // A product or category (PRD 93) describes itself, not its system page;
+  // a draft an admin previews is never indexed.
+  const store = stand ? undefined : data.store;
+  const shown = store ? storeHead(store) : null;
   const head = headFor({
     origin,
     path: stand ? pathname : (data.path ?? pagePath(page.slug)),
     locale: ogLocale(data.language),
     alternates,
-    title: page.title,
-    description: page.description,
+    title: shown?.title ?? page.title,
+    description: shown?.description ?? page.description,
     // A page can ask search engines to leave it out (PRD 80).
-    noindex: data.missing || page.noindex,
+    noindex: data.missing || page.noindex || !!store?.preview,
     siteName: site?.name,
     // The page's own share image, else the site's, else a generated card.
-    image: page.shareImage || site?.shareImage || undefined,
+    image: shown?.image || page.shareImage || site?.shareImage || undefined,
     googleVerification: site?.googleVerification || undefined,
     structuredData: stand
       ? []
-      : sitePageStructuredData({
-          origin,
-          slug: page.slug,
-          siteName: site?.name,
-          title: page.title,
-          description: page.description,
-          content: page.content,
-          media: data.media,
-        }),
+      : store
+        ? storeStructuredData({ origin, store })
+        : sitePageStructuredData({
+            origin,
+            slug: page.slug,
+            siteName: site?.name,
+            title: page.title,
+            description: page.description,
+            content: page.content,
+            media: data.media,
+          }),
   });
   // The changelog page points feed readers at its RSS (PRD 41).
   if (!data.missing && page.slug === "changelog")

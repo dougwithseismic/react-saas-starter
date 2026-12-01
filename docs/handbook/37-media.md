@@ -16,8 +16,8 @@ Admins upload their own files and use them on the site without a deploy:
 - Selecting a file opens its details: the preview (click it to set the focal point, or focus it
   and use the arrow keys), Copy address, open, download the original (admins only), alt text,
   name, folder, type, size, the WebP sizes made, who uploaded it, **Used on** (every page,
-  answer, translation, download, form, author or setting that shows it, and agents' edits and
-  calls waiting for approval, each linking to its editor), Replace file and Delete. Delete is
+  answer, translation, download, form, author, store product or category, or setting that
+  shows it, and agents' edits and calls waiting for approval, each linking to its editor), Replace file and Delete. Delete is
   offered only while nothing uses the file; otherwise the panel says to take it off those places
   first. The file's changes link to the audit log.
 - A video's details also have a **Description** and **Plays with** (PRD 89): its **Poster**
@@ -174,7 +174,10 @@ drafts and published copies (the header and footer as "Site header" and "Site fo
 translations, test variants, audience content, agents' page edits waiting for review, answers
 (text, next step, sources and an agent's pending revision) and their translations, the site's
 share image, downloads (address and description), forms (drafts and published copies: images,
-links and where they send people after, and their designed screens, draft and live), authors (photo, bio and links), and agents' tool calls
+links and where they send people after, and their designed screens, draft and live), authors (photo, bio and links), store
+products (images, share image, description and each variant's image, as "<title> (product)",
+linking to `/admin/store/products/<id>`) and categories (image and description, linking to
+`/admin/store/categories?category=<id>`), and agents' tool calls
 waiting for approval (within their expiry), videos it's the poster, captions or other format of
 (`media`), and public docs whose `::video` lines play it (`doc`, from `publicDocs.videoUses()`,
 passed in as `docVideos`; a failure there is logged and left out). Delete answers 409 `MEDIA_IN_USE` naming them, and
@@ -329,7 +332,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   `HEAD`, the original kept private and admin-only (viewers 403), refusals (415, 413, 422), list
   filters, counts and storage status, alt text and focus, the manifest route, every kind of
   reference blocking delete (pages, downloads, forms, authors, answer translations, pending agent
-  edits and calls), replace keeping the address and removing the old files after the delay, and
+  edits and calls, a store product's images, share image and variant image, a category's
+  image), replace keeping the address and removing the old files after the delay, and
   the audit entries. `tests/integration/setup.test.ts` covers the "Media storage" item. `tests/unit/agent-tools.test.ts` covers `list_media` and `set_media_alt`.
 - `apps/server/tests/integration/video-companions.test.ts`: captions upload, poster, captions
   and other format set and refused, Used on and delete blocked by them, the manifest's sources

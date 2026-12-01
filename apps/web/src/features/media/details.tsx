@@ -36,9 +36,11 @@ import {
   ExternalLink,
   FileText,
   Film,
+  FolderTree,
   Globe,
   MessageCircleQuestion,
   RefreshCw,
+  ShoppingBag,
   UserRound,
 } from "lucide-react";
 import {
@@ -250,6 +252,8 @@ const usageIcon = {
   proposal: Bot,
   media: Film,
   doc: BookOpen,
+  product: ShoppingBag,
+  category: FolderTree,
 } satisfies Record<MediaUsage["type"], unknown>;
 
 export function MediaDetails({
@@ -508,6 +512,11 @@ export function MediaDetails({
                       <Link
                         to="/admin/media"
                         search={(prev) => ({ ...prev, selected: usage.id })}
+                      />
+                    ) : usage.type === "category" ? (
+                      <Link
+                        to="/admin/store/categories"
+                        search={{ category: usage.id }}
                       />
                     ) : (
                       <Link to={usage.edit} />

@@ -1,0 +1,415 @@
+---
+title: Store
+summary: Admin → Store holds products with options and a variant per combination, categories one level deep and the store's currency; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search.
+area: Product
+order: 39
+---
+
+## What it does
+
+The store sells from the site itself, shaped like Shopify's. Part A of PRD 93 is the
+catalogue: what an admin sells and what a visitor browses. There is nothing to buy yet. The
+cart and checkout come in part B, and orders in part C.
+
+Admins can, in Admin → Store (`/admin/store`):
+
+- add products with a title, address, Markdown description, images from the media library (the
+  first is the cover), a price and a "compare at" price, tags, a kind (physical or digital), a
+  status (draft, active or archived) and how the product looks in search and when shared;
+- give a product up to three options (Size, Colour, Material), each with values. Every
+  combination is a variant with its own SKU, price, compare-at price, stock, weight, image and
+  whether it's sold at all. Pick some rows, or none for all of them, to set one thing on many
+  at once;
+- track stock, and keep selling when it runs out;
+- group products into categories, nested one level (Clothing → T-shirts) and put in order,
+  each with its own image, description, SEO, its products in order and how its page sorts them;
+- set the currency every price is in (GBP by default) and whether prices include tax
+  (Store → Settings).
+
+A product can't be made active without a price and a cover image, and the editor and the
+server both say which is missing: "Add a price and a cover image before making this product
+active."
+
+Visitors get:
+
+- `/products/<slug>` for every active product: a gallery that works from the keyboard and by
+  swipe, with full-screen zoom; the price of the combination picked, with its "was" price;
+  option pickers built as radio groups, where sold-out and missing combinations are greyed
+  out; how many are left when stock is low; a quantity; and the description;
+- `/shop` with every product, and `/shop/<slug>` for every active category, with the
+  category's trail, title, description, the categories beside it, filters (option values,
+  price, in stock) and a sort kept in the address, and Load more;
+- each of these pages server-rendered, with Product and BreadcrumbList structured data,
+  listed in the sitemap and llms files and found by site search.
+
+Draft and archived products, and draft categories, answer 404. An admin, or a viewer, who opens
+one at its address sees it with a "This product is a draft." note, never indexed.
+
+## How it works
+
+**Storage** (`packages/db/src/schema/store.ts`, migration `0067_store.sql`):
+
+- `store_products`: one row per product. Options are a JSON list (`[{ name, values }]`), media
+  a JSON list of `{ src, alt }`. `price` and `compare_at_price` can be null when every
+  variant has its own.
+- `store_variants`: one row per combination, in `position` order, with `options` (one value
+  per option, in the options' order).
+- `store_categories`, with `parent_id` (one level) and `position`; `store_product_categories`
+  holds each category's products in order.
+- `store_settings`: one row (`id = "store"`). No row means GBP, prices including tax.
+
+**Money** is always an integer in the currency's smallest unit (pence for GBP, yen for JPY),
+checked by `moneySchema`. `formatPrice` shows it with `Intl.NumberFormat` in the currency's own
+decimals (`currencyDecimals`), with the narrow symbol a shop's own customers know ("$12.50", not
+"US$12.50"; "¥1,250"; "CHF 12.50"), and always in one locale, `storeLocale` (en-GB:
+"£1,234.56"), so the server render and the browser draw the same text whatever language the
+browser is set to; any other locale would fail hydration. The kronor, złoty and koruna put the
+symbol after the amount, as they're written at home ("12.50 kr", "12.50 zł", "12.50 Kč"), and
+the space beside a symbol is always a no-break space, whatever the ICU version.
+`currencySymbol` is the symbol alone, for the money fields. Billing's `formatMoney` and the
+affiliate `formatAmount` are separate and unchanged: they format in other locales.
+
+`parseMoney` reads what an admin types ("12.5" is 1250 in GBP), and the grid's price filter
+reads a visitor's the same way. With a dot and a comma, the last one is the decimal mark
+("1,250.50" and "1.250,50" are both 125050). One dot or comma is the decimal mark ("12.5",
+"12,50"), except before exactly three digits: "1,250", "12,500" and "1.250" could be either, so
+in every currency they're refused and the field says both readings ("Could be 1250 or 1.25:
+check it", from `moneyProblem`). The same mark twice, or spaces, group thousands ("1,250,000",
+"1 250"). A minus of any kind (the hyphen, "−" and the other dashes) or brackets are refused
+before any symbol is stripped, as is anything else that isn't an amount ("1,2,3"); the price
+filter shows the same message and filters nothing. Changing the currency relabels the amounts
+and converts nothing, and Settings says so before saving.
+
+**Variants.** `variantCombinations(options)` lists every combination in order. A product has
+at most three options of at most 30 values each, and at most 100 combinations
+(`storeLimits.variants`). `combinationCount` multiplies the counts out before anything is
+built, so options that would make millions of combinations are a fast 400 ("A product has at
+most three options", "That's more than 100 combinations: use fewer values"), and the editor
+refuses a value that would pass the cap. Combinations that are new start blank. A product
+without options has one variant.
+
+The server merges with `mergeVariants`, against the stored options and variants it reads
+inside the save's transaction: a combination sent keeps what was sent (with its stored
+variant's id when sent without one); one not sent carries over from the stored variants
+(`normaliseVariants`: by the values when the options keep their names, by name when an option
+is added, removed or the same options come in another order, by position when as many options
+have new names, which is a rename), keeping its id, SKU, prices and stock. So an API client can
+change the options without sending every variant and lose nothing. In the editor, clicking a
+value renames it in place: its combinations keep their ids, SKUs and stock, and the save sends
+them with the new value. Taking a value out drops only its combinations. A variant's price and
+compare-at price fall back to the product's (`variantPrice`, `variantCompareAt`), and a
+compare-at price shows only when it's above the price. With stock tracked (`track_stock`), a
+variant is in stock when its stock is above 0, or always when the product keeps selling
+(`variantInStock`).
+
+**Activation.** `activationIssues` lists what keeps a product off sale: a price for every
+combination offered, a cover image, and at least one combination offered.
+`activationMessage` makes it one sentence. The service refuses a save that makes a product
+active with any issue (400 with that sentence), and the product list shows "Needs …" against a
+product that couldn't go on sale.
+
+**Admin routes** (`modules/store/routes.ts`), all behind `requireAdmin`. A viewer may read and
+gets 403 on a write; signed out is 401, any other role 403. Writes need the passkey step-up like
+the rest of admin, and the audit middleware records each one (`store.product_created`,
+`store.product_updated`, `store.product_deleted`, the same three for categories,
+`store.categories_reordered`, `store.settings_updated`, `store.pages_added`; targets `product`
+and `category`):
+
+- `GET /api/admin/store`: the settings, counts, which system pages exist and
+  `shadowingPages` (below);
+- `PUT /api/admin/store/settings`;
+- `POST /api/admin/store/pages`: adds the Product and Category pages from the template,
+  published, leaving ones already there alone (`pages.installTemplate` with `only` the two
+  slugs);
+- `GET` and `POST /api/admin/store/products`; `GET`, `PUT` and `DELETE
+  /api/admin/store/products/{id}`. The list searches titles, addresses and SKUs, filters by
+  status and pages by 25. A taken address answers 409;
+- `GET` and `POST /api/admin/store/categories`; `PUT` and `DELETE
+  /api/admin/store/categories/{id}`; `PUT /api/admin/store/category-order`. A category can't go
+  under itself, under one that has a parent, or under anything while it has categories under it
+  (400). These checks run inside the save's transaction with the category and its parent
+  locked, so two saves at once can't together make a cycle or a third level. Deleting one moves
+  its subcategories to the top level. Those and the products that were in it count as saved
+  (their `updatedAt` moves), so an editor still holding it as a parent or among a product's
+  categories gets `CONFLICT` and Reloads; the product editor also drops a category that's
+  gone from the list (it fetches the categories again after a refused save). Deleting a
+  product counts as saving the categories it was in, the same way. `category-order` takes one level's whole order: every
+  top-level category, or every category under one parent, each once. Anything else (one left
+  out, one twice, one from another level) is a 400, so an order made from an old list can't
+  scramble the rest.
+
+**Saves from an older copy.** `PUT …/products/{id}` and `PUT …/categories/{id}` take
+`baseUpdatedAt`, the `updatedAt` the editor loaded. When the row has changed since, the save
+answers 409 with code `CONFLICT` and "Someone else saved this product. Reload to see their
+changes." (or "category"), and writes nothing. The product editor and the category dialog show
+that with a Reload button, which brings in the other save and drops the unsaved edits, so the
+unsaved-changes guard has nothing left to ask about. A product save locks the product and its
+variants (`for no key update` and `for update`), checks each variant update hit its row, and
+writes only what changed. Joining or leaving a category counts as saving the category (its
+`updatedAt` moves), and a category save that adds or takes out a product counts as saving that
+product, so neither editor can undo the other from an old copy. A category save writes only the
+links that changed: products added go where its list puts them, ones taken out lose just that
+link, and the ones it keeps aren't rewritten. Locks are always taken categories first, then
+products, each in id order (category saves, reorders, deletes and product saves alike), so
+saves waiting on each other can't deadlock. The time a save writes is taken once its rows are
+locked, and is always after their last save (`savedAt`), so `updatedAt` never goes backwards
+and a copy from before it always looks stale. The categories page keeps the category being edited
+in `?category=`, so the dialog can be linked to and survives a reload.
+
+**Public routes**, read by the blocks: `GET /api/store/products` (a page of product summaries
+from a source: `all`, a `category` with the ones under it, `tags` or `picked` ids, with
+`exclude`, `sort`, `options` filters, `min`/`max` price, `stock=in`, `offset` and `limit`,
+plus the facets the source can be filtered by), `GET /api/store/products/{ref}` (one active
+product by id or slug, for the Product card and Product details on other pages) and `GET
+/api/store/categories?parent=` (category cards with their counts). Only active products and
+categories are listed.
+
+**The two system pages** `store/product` and `store/category` (`storePageSlugs`) come from the
+site template (`site-template/pages/store.ts`), so an admin designs them in the editor like the
+not-found page. `store` is in `reservedPaths` with `products` and `shop`, so no page can be made
+at those addresses or moved to one, and a copy of one made there lands at the top level
+(`/shop/sale` is copied to `/sale-copy`). A page made there before the store reserved them keeps its
+address: `pages.address()` resolves any existing page row with an address whatever the reserved
+list says (`anyPageSlugSchema`), and the pages API asks the pages module first, so the page
+shows there instead of the store (a draft one answers its 404). Admin → Store, Categories and
+Settings list such pages (`shadowingPages`) in a warning, each linking to its settings to give
+it a new address (a `/shop` folder can be renamed, or have its password set or removed, though
+nothing can be renamed to it; moving a published page off a reserved address leaves no redirect
+behind, so the store gets the address), and the store leaves their addresses out of the sitemap, llms files and
+search (`hidden` in `sources.ts`; `store.hidden()` does the same for the renderer). The system
+pages have no address of their own (`pageHasAddress`), can't be
+deleted (400), and show in Admin → Pages with a "Store" badge and "Every product, at
+/products/…". When a site is missing either, Admin → Store says so with an "Add it" (or "Add them")
+button (`POST …/pages`), and Settings links to each page's editor ("Design it").
+
+**A store address in the pages API.** `/api/pages?path=` first asks the pages module for a page
+at the address. Then `storePages` (`routes.ts`) reads it with `storeAddress`: `/products/<slug>`,
+`/shop/<slug>` or `/shop`. `store.page()` answers the system page's slug and `store` (a
+`SiteStore`: kind, currency, whether prices include tax, and the `PublicProduct` or
+`PublicCategory`), and the route serves the system page through the same `pages.site()` call as
+any page, with `store` and `path` beside it. An unknown, draft or archived product (or a draft
+category) is a 404 unless the request carries a session whose role opens admin; then it comes
+back with `preview: true`, `Cache-Control: private, no-store` and `X-Robots-Tag: noindex`.
+Everyone else gets `public, max-age=60`. Without the published system page, store addresses
+answer 404 and leave the sitemap. Addresses with a language prefix (`/fr/products/…`) are 404:
+the store has one language.
+
+**Rendering.** The web app passes `data.store` into `SiteContext` (`kit/editable.tsx`,
+`page.tsx`, `live-editor.tsx`), so the store's blocks read the product or category the page
+shows. `prefetchStore` (`features/store/queries.ts`) loads each grid's first page and each
+category list on the server, so the first response has them. `head.ts` takes the title,
+description and share image from `storeHead` (the product's SEO title, else its title; its
+share image, else its cover), adds `noindex` on a preview, and uses `storeStructuredData`
+instead of the page's own: a Product (one `Offer`, or an `AggregateOffer` with a low and high
+price and an offer per combination on sale, each with its SKU and availability) and a
+BreadcrumbList (Home, Shop, the first category's parent and the category, the product;
+`storeTrail`). The server renderer's `opened` hook (`storeOpens` in `app.ts`) sends the app
+shell, `private, no-store`, to an admin opening a product or category that isn't on sale, so
+the browser loads the preview with their cookies.
+
+**The blocks** (`features/store/blocks/`, in the editor's "Store" group; names in
+`siteBlockNames`):
+
+- **ProductDetails**: on the product page, the product at the address; anywhere else, one
+  picked in its panel; in the editor on the system page, the newest active product, else a
+  sample (`sample.ts`) with a sold-out and a missing combination so every state can be styled.
+  The combination picked is in `?variant=`. Arrow keys move through the gallery and the
+  options; a swipe moves the gallery; the stage image opens the full-screen viewer the Image
+  layer uses (PRD 79).
+- **ProductGrid**: products from `current` (the category page's category, or more from the
+  product's first category on a product page, without the product), `all`, a picked category,
+  tags or a hand-picked list. Columns per breakpoint, a sort, and optionally filters and Load
+  more. Filters live in the address (`sort`, `options` as `Size:M,L;Colour:Sand`, `min`, `max`,
+  `stock`), so a filtered list can be shared; in the editor they stay local. With `intro` on, a
+  category page's grid opens with its trail, title, description and the categories beside it.
+- **ProductCard**: one picked product as the grid shows it: its cover (the second image on
+  hover), title, price with the "was" price, and Sale or Sold out badges.
+- **CategoryList**: the top level, the page's own (on a category page, the ones under it or
+  beside it) or the ones under a picked category, as cards with images and counts, or chips.
+
+Panels pick products and categories with `StorePickField` (`features/store/pick-field.tsx`),
+the `store` field type in `kit/fields.tsx`. Fields can now show only while another prop has a
+value (`when`), so a grid's category picker shows only for that source.
+
+**Buying mounts in one place.** `ProductPurchase` (`blocks/purchase.tsx`) renders nothing in
+part A. ProductDetails renders it once, under the quantity, with `PurchaseProps`: the product,
+the combination picked (null until every option has a value), the quantity, the currency,
+whether that combination can be bought now, and whether the editor is showing it. Part B
+replaces its body with Add to cart and Buy now.
+
+**Sitemap, llms files and search** (`modules/store/sources.ts`, `storeSources`): one source for
+active products (title, description, last change, and the description, tags, option values and
+SKUs as the search text) and one for active categories and `/shop`, each only while its system
+page is published, and never at an address a page made there first holds. Both sources share
+one read of the catalogue per build. They join `siteSources` in `app.ts` and `routes/index.ts`, so they're in
+`/sitemap.xml`, the llms files and share cards, site search finds them (kinds "Product" and
+"Category" in `siteSearchKinds`; a SKU finds its product), and an admin's redirect can never
+shadow one. Analytics counts `/products` and `/shop` as site pages, not app screens.
+
+**Coming soon and maintenance (PRD 92).** Store addresses go through the site status gate like
+every site address: closed to visitors, open to admins. While coming soon, the sitemap and llms
+files list only `/`; in maintenance they keep the store. The public store list routes still
+answer while the site is closed, as the other public APIs do.
+
+**The site patch** adds the two system pages to a site installed before this release.
+`template-versions.json` is at point 26, with `since` 26 for both slugs. Adding four blocks
+also changes the home and `customers/this-site` pages, which count the site's blocks, so the
+patch updates those too where a site left them as the template made them.
+
+## Where it lives
+
+- `packages/contracts/src/store.ts`: `storeLimits`, statuses, kinds, sorts, `storeCurrencies`,
+  `storePageSlugs`, `isStorePageSlug`, `storeAddress`, `productPath`, `categoryPath`, money
+  (`moneySchema`, `storeLocale`, `formatPrice`, `moneyInput`, `parseMoney`), the product and
+  variant schemas, `variantCombinations`, `combinationCount`, `normaliseVariants`,
+  `mergeVariants`, `productSummary`, `variantPrice`, `variantCompareAt`,
+  `variantInStock`, `priceRange`, `activationIssues`, `activationMessage`, categories, settings,
+  the public shapes (`PublicProduct`, `ProductSummary`, `PublicCategory`, `SiteStore`), the list
+  query and option filter, `storeTrail`, `productStructuredData`, `storeStructuredData`,
+  `storeHead` and `plainText`.
+- `packages/contracts/src/site-template/pages/store.ts`: the Product and Category pages, added
+  to the template in `site-template/inner.ts`.
+- `packages/contracts/src/site.ts` (`siteBlockNames`, `reservedPaths`), `pages.ts`
+  (`pageHasAddress`, `sitePageSchema.store`), `site-search.ts` (`siteSearchKinds`) and
+  `audit.ts` (the `store.*` actions and targets).
+- `packages/db/src/schema/store.ts` and `packages/db/drizzle/0067_store.sql`.
+- `apps/server/src/modules/store/service.ts`: `createStore` (settings, overview, adding the
+  pages, products, variants, categories, the pages API's `page` and `hidden`, the public
+  lists, `catalogue` and `livePages` for the sources).
+- `apps/server/src/modules/store/routes.ts`: `storeRoutes` (admin and public), `storePages`
+  (the pages API hook), `storeOpens` (the renderer's hook).
+- `apps/server/src/modules/store/sources.ts`: `storeSources`.
+- `apps/server/src/app.ts` and `routes/index.ts`: wiring. `modules/pages/routes.ts`: the
+  `store` hook. `pages/service.ts`: the delete guard, `address()` keeping pages made at store
+  addresses first, and `installTemplate({ only })`. `media/service.ts`: the product's images in
+  the page's media, and products, variants and categories in "Used on", so an image one uses
+  can't be deleted (409) and the media details link to its editor. `audit/actions.ts` and `audit/service.ts`: the rules and the target
+  labels. `analytics/metrics.ts`: `/products` and `/shop` as content.
+- `apps/web/src/features/store/admin/`: `products.tsx` (the list, `?q=`, `?status=`,
+  `?page=`), `product.tsx` (the editor; ⌘S saves, leaving with changes asks), `media.tsx`,
+  `variants.tsx` (options, the variant table, setting several at once), `categories.tsx`,
+  `settings.tsx`, `shared.tsx` (tabs, the missing-pages and shadowing-pages notes,
+  `MoneyInput`, `GroupField`, `TagInput` with renaming in place).
+- `apps/web/src/features/store/blocks/`: the four blocks, `purchase.tsx` (the part B seam),
+  `summary.ts`, `shared.tsx`, `sample.ts` and `index.ts`.
+- `apps/web/src/features/store/queries.ts` (public and admin query options, `prefetchStore`,
+  `gridQuery`), `search.ts`, `pick-field.tsx` and `store.css`.
+- `apps/web/src/app/router.tsx` (`/admin/store`, `/admin/store/categories`,
+  `/admin/store/settings`, `/admin/store/products/$productId`) and `features/admin/nav.ts`.
+- `apps/web/src/features/site/head.ts`, `registry.ts`, `queries.ts`, `page.tsx`,
+  `live-editor.tsx`, `kit/editable.tsx`, `kit/fields.tsx`; `features/editor/blocks.tsx` (the
+  Store group); `features/admin/pages.tsx` (the badge).
+
+## Change it
+
+### Add a field to products
+
+1. Add the column to `store_products` (or `store_variants`) in `packages/db/src/schema/store.ts`
+   and generate a migration with `pnpm db:generate`. Never hand-merge the journal.
+2. Add it to `productInputSchema` (or `productVariantInputSchema`) and `adminProductSchema` in
+   the contracts, and to `publicProductSchema` if visitors see it.
+3. Read and write it in `createStore` (`saveProduct`, `findProduct`, `publicProduct`).
+4. Add it to the editor in `admin/product.tsx` (or the variant table) and, if shown, to the
+   block that shows it.
+5. Cover it in `tests/integration/store.test.ts`.
+
+### Mount buying (part B)
+
+1. Replace the body of `ProductPurchase` in `blocks/purchase.tsx`. It already gets the product,
+   the combination picked, the quantity, the currency, whether it can be bought and whether
+   the editor is showing it.
+2. Keep the server as the only judge of price and stock: send the variant's id and the
+   quantity, never a price.
+3. Render nothing that can't work: with no checkout set up, show no buttons.
+
+### Add a block to the store
+
+1. Build it in `features/store/blocks/` with `defineBlock`, reading the page's product or
+   category from `useSite().store`.
+2. Add its name to `siteBlockNames` and `storeBlockNames` (`blocks/index.ts`), and its default
+   props to `registry.ts` if it needs any.
+3. Prefetch anything it shows in `prefetchStore`, so the server's first response has it.
+4. Run `pnpm --filter @repo/server site:versions`: the home page counts the blocks.
+
+## Rules
+
+- Money is an integer in minor units everywhere: in the database, the API and the props. Show
+  it only through `formatPrice`, which is pinned to `storeLocale`; never format a price in the
+  browser's locale, or hydration breaks.
+- A save never silently overwrites another: editors send `baseUpdatedAt`, and the server
+  answers 409 `CONFLICT` when the row changed since.
+- A product is never active without a price for every combination offered and a cover image.
+  The server checks this, not only the editor.
+- Visitors never see a draft or archived product, or a draft category: 404, not an empty page.
+  A preview is `private, no-store` and `noindex`.
+- Admin routes check the role on the server (`requireAdmin`); viewers read, writes need an
+  admin with a passkey step-up, and every write is audited.
+- No dead buttons. Buying is part B, through `ProductPurchase` only.
+- Part A never calls Stripe, sends no events and has no orders.
+- The system pages keep their slugs (`store/product`, `store/category`); the template and the
+  site patch own them. Regenerate `template-versions.json` with `site:versions`, never by hand.
+
+## Check it
+
+```sh
+pnpm --filter @repo/server exec tsx --test tests/unit/store.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/site-patch.test.ts
+pnpm --filter @repo/web exec vitest run tests/ssr-store.test.tsx
+pnpm --filter @repo/web test:e2e tests/e2e/store-admin.spec.ts tests/e2e/store-blocks.spec.ts tests/e2e/hydration.spec.ts tests/e2e/page-folders.spec.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/media.test.ts
+```
+
+- `apps/server/tests/unit/store.test.ts`: a variant per combination in order; ids, SKUs, prices
+  and stock kept as values come and go, and by `mergeVariants` when the options change without
+  every variant sent; repeated options and too many variants refused, and 8 options of 30
+  values refused in milliseconds; options in another order kept by name, new names in place
+  kept by position; every currency's price in the pinned locale with its narrow symbol;
+  typed amounts, with the comma rules ("12,50", "1.250,50", "1,250.50", "1 250", "12.5"
+  accepted; "1,250", "12,500" and "1.250" refused in every currency with both readings; "1,2,3"),
+  and every kind of minus or bracket refused; activation's issues and sentence; prices and
+  stock reading through to the product; store addresses; the Product and BreadcrumbList data
+  and the head.
+- `apps/server/tests/integration/store.test.ts`: 401 signed out and 403 for members on every
+  admin route, viewers read but can't write; adding the pages; settings audited and a bad
+  currency refused; products created, a taken address refused, activation refused with what's
+  missing, options making variants with ids kept, search by SKU; a save from an older copy
+  refused with `CONFLICT`; options added, a value renamed, one taken out and the options
+  reordered keeping the right variants; 8 options of 30 values a fast 400; categories one level deep (under itself, under a
+  child, with children under it all refused), a stale category save refused, only changed
+  links written (row versions kept), a product joining or a category taking one out refusing
+  the other side's stale save, `category-order` refusing anything but one level's whole list;
+  pages made at `/shop`, `/shop/<slug>` and `/products/<slug>` first answering there, listed in
+  the overview, leaving the sitemap and search, and no new page at such an address; a copy of
+  one landing at the top level; the `/shop` folder's password set and removed, the folder renamed
+  to `/old-shop-…` with its password and no redirect left behind, and not renamed back; the pages API on an active product (200, `public, max-age=60`,
+  its variants and categories), a draft, an archived and a missing one (404), an admin's
+  preview (`private, no-store`, `noindex`) and a member's 404; the shop and category pages;
+  the structured data; the sitemap and site search (by title and SKU) without drafts; deleting
+  a category refusing a product editor's and a subcategory's stale save with `CONFLICT` (and a
+  save naming it without a copy with a plain 400), deleting a product refusing its category's
+  stale save; deletes and their audit entries.
+- `apps/server/tests/integration/site-patch.test.ts`: a site at the previous point gets both
+  store pages, published, and nothing else; a site that skipped them gets them as later pages.
+- `apps/web/tests/ssr-store.test.tsx`: the real render bundle on a product page (heading,
+  prices, tax note, breadcrumbs, radio groups with sold-out and missing combinations, no buy
+  buttons, title, Product and BreadcrumbList data, canonical), a 404, a draft preview with
+  `noindex`, and a category page.
+- `apps/web/tests/e2e/store-admin.spec.ts`: the products list's search and status in the URL,
+  creating a product with a taken address, the editor (activation, images by keyboard, options
+  and variants, setting several, stock, a bad amount, leaving with changes, the saved body),
+  categories (reordering one level, a new one), renaming a value in place and taking one out,
+  a stale product save and a stale category save with Reload, the category dialog from
+  `?category=`, the shadowing-pages note, settings, a viewer's read-only view and the missing
+  pages note, on desktop and at 375px.
+- `apps/server/tests/integration/media.test.ts`: an image in a product's gallery, its share
+  image, a variant's image or a category's image can't be deleted (409), and "Used on" links
+  to the product's or category's editor.
+- `apps/web/tests/e2e/hydration.spec.ts`: a product page, a category page and `/shop` hydrate
+  the server's HTML, also in a browser set to German (`locale: "de-DE"`). The harness now also
+  catches the errors React hands to `window.reportError`, which Vite's dev client swallowed,
+  and waits for blocks loaded on demand to hydrate.
+- `apps/web/tests/e2e/store-blocks.spec.ts`: a product page (prices, options by keyboard with
+  the variant in the URL, sold-out and missing combinations, the gallery by keyboard and swipe,
+  zoom and focus back, quantity, the related grid) and a category page (Load more, filters and
+  sort in the URL, Clear filters), with no side scroll at 375px.

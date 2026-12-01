@@ -23,7 +23,7 @@ Around the pages, the server answers four files built from published content onl
 | File | What it holds |
 | --- | --- |
 | `/robots.txt` | Allows every crawler, names the search and assistant bots it welcomes, disallows the app paths, points at the sitemap. |
-| `/sitemap.xml` | Every published page with the day it was last published, and each published translation at its `/<lang>/…` address, every language listing the others with `xhtml:link` hreflang alternates and `x-default`. |
+| `/sitemap.xml` | Every published page with the day it was last published, and each published translation at its `/<lang>/…` address, every language listing the others with `xhtml:link` hreflang alternates and `x-default`; the store's active products and categories and `/shop` (PRD 93). |
 | `/llms.txt` | The site's name and summary (from site settings, else the home page's title and description), then each page as a linked line with its description ([llmstxt.org](https://llmstxt.org)). |
 | `/llms-full.txt` | Every published page's words in reading order, for assistants that read a site in one go. |
 
@@ -146,7 +146,7 @@ takes an advisory lock so two saves can't both pass the limit. A new file needs 
 **Site search (PRD 80, part F).** `GET /api/site/search?q=&language=&limit=` (public, 120 a
 minute per address, `Cache-Control: no-store` so a page that goes behind a password or out of
 search drops out at once) finds what the site publishes: pages and their
-translations, answers, public guides and free tools, from the same `siteSources` as the sitemap.
+translations, answers, public guides, free tools and the store's products and categories, from the same `siteSources` as the sitemap.
 `createSiteSearch` in `apps/server/src/modules/seo/search.ts` builds the index at most every ten
 seconds and again after any admin write (`clearRendered` in `app.ts` clears it), split by
 language: an address whose first segment is one of the site's other languages is in that
@@ -388,6 +388,25 @@ can still show for up to a minute. The 503, `Retry-After` and `noindex` need ser
 (`WEB_TEMPLATE_URL`): without it the browser still shows the mode page, crawlers get the app shell,
 and Admin → Site status warns that search engines won't see the switch.
 
+**The store (PRD 93, part A).** Every active product answers at `/products/<slug>` and every
+active category at `/shop/<slug>`, with `/shop` for every product, server-rendered from the
+store's Product and Category pages ([Store](store)). Their head describes the product or
+category, not the system page: `storeHead` gives the title (SEO title, else the title), the
+description (SEO description, else the start of the description) and the share image (the
+product's own, else its cover; a category's image). The canonical is the address. The page's own
+structured data is replaced by `storeStructuredData`: a `Product` with its images, category and
+offers (one `Offer`, or an `AggregateOffer` with `lowPrice`, `highPrice`, `offerCount` and an
+offer per combination on sale, each with its SKU, price in the store's currency and
+availability: `InStock`, `BackOrder` when it sells while out, `OutOfStock`), and a
+`BreadcrumbList` (Home, Shop, the category's parent and the category, the product). A category
+page has the BreadcrumbList alone. A draft or archived product, or a draft category, is 404 with
+the not-found page. An admin or viewer who opens one gets the app shell (`private, no-store`,
+through the renderer's `opened` hook) and sees it with a `noindex` robots tag. `storeSources`
+(`modules/store/sources.ts`) lists active products, active categories and `/shop` in the
+sitemap and llms files, with share cards, and gives site search each product's description,
+tags, option values and SKUs. A store entry is listed only while its system page is published.
+In coming soon the lists hold `/` alone, as for every page.
+
 ## Public docs
 
 Buyers read how the product works at `/docs` without signing in. Each doc is a Markdown file in
@@ -499,6 +518,10 @@ compare; links stay the original's addresses.
   query and result schemas); `apps/server/src/modules/seo/search.ts` and `search-routes.ts`;
   `apps/web/src/features/site/search/` (dialog, store, queries) and `site/blocks/search.tsx`;
   `pages.in_site_search` (migration 0052).
+- The store (PRD 93): `storeHead`, `storeStructuredData`, `productStructuredData` and
+  `storeTrail` in `packages/contracts/src/store.ts`; `apps/server/src/modules/store/sources.ts`
+  (`storeSources`) and `storeOpens` in `store/routes.ts`; the store branch in
+  `apps/web/src/features/site/head.ts`.
 - `apps/server/tests/unit/seo.test.ts`, `unit/redirects.test.ts`,
   `apps/server/tests/integration/site-settings.test.ts`, `integration/site-code-redirects.test.ts`,
   `apps/web/tests/e2e/site-settings.spec.ts`, `site-code.spec.ts`; `unit/site-files.test.ts`,
@@ -616,6 +639,14 @@ pnpm --filter @repo/server exec tsx --test tests/unit/languages.test.ts && cd ap
 
 ```bash
 cd apps/web && npx vitest run tests/public-docs.test.tsx && npx playwright test tests/e2e/public-docs.spec.ts
+```
+
+The store's heads, structured data, sitemap and search (the integration test needs
+`TEST_DATABASE_URL`):
+
+```bash
+pnpm --filter @repo/server exec tsx --test tests/unit/store.test.ts tests/integration/store.test.ts
+cd apps/web && npx vitest run tests/ssr-store.test.tsx
 ```
 
 Coming soon and maintenance mode (the integration test needs `TEST_DATABASE_URL`):

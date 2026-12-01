@@ -106,6 +106,9 @@ import {
   createSiteStatus,
   type SiteStatusService,
 } from "./modules/site-status/service.js";
+import { storeOpens } from "./modules/store/routes.js";
+import { createStore } from "./modules/store/service.js";
+import { storeSources } from "./modules/store/sources.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks, type Webhooks } from "./modules/webhooks/service.js";
 import { apiRoutes } from "./routes/index.js";
@@ -370,12 +373,18 @@ export function createApp(
     logger,
     docVideos: () => publicDocs.videoUses(),
   });
+  // The store's catalogue (PRD 93), with its images' sizes for the lists.
+  const store = createStore(db, {
+    manifestOf: (ids) => media.manifestOf(ids),
+  });
+  const openStore = storeOpens(store, auth);
   // Every public address, which an admin's redirect never shadows.
   const siteSources = [
     pagesSource(published),
     toolsSource(),
     answersSource(answers),
     docsSource(publicDocs),
+    ...storeSources(store),
   ];
   // Redirects admins add (PRD 80), then renamed pages'; hits are saved
   // once a minute.
@@ -425,6 +434,7 @@ export function createApp(
       media,
       siteStatus,
       siteGate: gate,
+      store,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));
@@ -477,6 +487,8 @@ export function createApp(
         view: (path, c) => gate.viewAt(c, path),
       },
       opened: async (path, c) => {
+        // A product or category not on sale yet, for an admin (PRD 93).
+        if (await openStore(path, c)) return true;
         if (!access.mayAllow(c)) return false;
         // Most pages ask for nothing: the cached list says so without a
         // query, and only a protected one reads its password's hash.

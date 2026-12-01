@@ -30,6 +30,8 @@ Admins can:
 - put the whole site behind a coming soon page with a waitlist and a countdown to a launch time,
   or a maintenance page with a back-by time, while they and anyone with a preview link still see
   the real site (Admin → Site settings → Site status).
+- design how every product and every category looks, once, on the store's Product and Category
+  pages, and put product cards, grids and category lists on any page (see [Store](store)).
 
 Published pages are served as finished HTML with their head tags and structured data, and listed
 in the sitemap and llms files; see [Search engines and assistants](seo-and-crawlers). A page's
@@ -295,7 +297,12 @@ cascades with the page and the user.
 words joined by single hyphens, up to four parts split by `/` (`pageSlugSchema` in
 `packages/contracts/src/pages.ts`). First segments the app routes itself (`reservedPaths` in
 `packages/contracts/src/site.ts`: `account`, `admin`, `api`, `p`, `sign-in` and others) are
-refused. A taken slug is 409. Old `/p/<slug>` links redirect to `/<slug>` (`legacyPage` in
+refused for a new page or a move; a page that already has such an address keeps answering there
+(`address()` in `pages/service.ts` checks for its row). Its folder can still be renamed (from,
+never to, a reserved name) or have its password set or removed (`anyPageSlugSchema` for the
+existing name in `pageMoveSchema` and `pageFolderPasswordSchema`), and moving a published page
+off a reserved address leaves no redirect behind (`keepOldAddresses` skips it), so the app gets
+the address. A taken slug is 409. Old `/p/<slug>` links redirect to `/<slug>` (`legacyPage` in
 `apps/web/src/app/router.tsx`). Changing a published page's address keeps the old one working
 with a 301 to the new one; the editor says so under the Address field, and the redirects are
 listed in Admin → Site settings (see 25-seo-and-crawlers).
@@ -324,6 +331,8 @@ get copied. Three admin routes, each with its audit action:
   head code, share image, search switches and password to a draft at `<slug>-copy` (then
   `-copy-2`, …), titled "… (copy)" within the title limit (`copyName`), through `create`, so it
   gets the same language-prefix check; two copies made at once retry for the next free address.
+  A page kept at a reserved address is copied to the top level with its last part
+  (`/shop/sale` to `/sale-copy`), since a new page can't go under a reserved one.
   Translations, tests and the published version stay behind: each split test in the copy's
   draft becomes its control (`withoutSplitTests` in `modules/experiments/tree.ts`; one it can't
   resolve stays, pointing at no test).
@@ -1619,6 +1628,28 @@ the public site in `live`, `coming-soon` or `maintenance` (`siteModes`). No row 
   (`healthcheck.railway.app`) and `/healthz` itself (`deploy/Caddyfile`), so a deploy goes through
   in maintenance. `healthz` is reserved for that reason.
 
+**The store's pages (PRD 93, part A)** ([Store](store) has the whole flow). Two system pages,
+`store/product` and `store/category` (`storePageSlugs` in `packages/contracts/src/store.ts`), come
+from the template (`site-template/pages/store.ts`): the Product page holds Product details and a
+"You might also like" grid, the Category page one grid with its intro, filters and Load more.
+`store`, `products` and `shop` are in `reservedPaths`, so no page is made at or moved to those
+addresses. A page made there before the store reserved them keeps its address: `address()`
+resolves any existing page row (`anyPageSlugSchema`), and the page shows there in front of the
+store, which Admin → Store lists with a link to its settings. Like
+the coming soon and maintenance pages, they have no address of their own (`pageHasAddress`),
+never show in the sitemap, search or llms files themselves, can't be deleted (400) and get a
+"Store" badge and "Every product, at /products/…" or "Every category, at /shop/…" in Admin →
+Pages. The pages API serves the Product page at every active product's address and the Category
+page at `/shop` and every active category's, with `store` (the product or category) and `path`
+beside the page; `SiteContext` carries `store` to the blocks. In the editor, Product details shows
+the newest active product (or a sample) and the grids show every product, each with a note
+saying what a real address shows, so the design can be checked. The
+four blocks, ProductDetails, ProductGrid, ProductCard and CategoryList, are in the editor's
+"Store" group (`features/editor/blocks.tsx`) and work on any page, where their panels pick a
+product, products or a category (the `store` field type, `features/store/pick-field.tsx`). A
+field can now show only while another prop has one of some values (`when` in `kit/fields.tsx`).
+The site patch adds both pages to a site installed before PRD 93 (template point 26).
+
 ## Where it lives
 
 - `packages/contracts/src/pages.ts`: `basicBlockNames`, `experimentBlockNames`, `pageComponentNames`, `pageLimits`, `isSafeUrl`, `pageContentSchema`, `starterPageContent`, slug and page DTOs.
@@ -1664,6 +1695,7 @@ the public site in `live`, `coming-soon` or `maintenance` (`siteModes`). No row 
 - `apps/web/public/site/`: the template's images (`.webp`), listed in `siteImages` in `kit/fields.tsx`.
 - Overlays (PRD 79, part C; PRD 88, part A): `packages/contracts/src/overlays.ts` (`overlayFolder`, `isOverlaySlug`, `overlayHref`, `overlayNameFromHref`, `overlayCloseHref`, `overlayNamesIn`, `overlaySettingsSchema`, `overlayKinds`, `overlayPositions`, `overlayPhoneOptions`, `overlayBehaviour`, `overlayHasBackdrop`, `overlayHasOutside`, `overlaySections`, `overlayLimits`, `overlayIssue`, `overlayShowsOn`, `overlayDue`, `isExitIntent`, `scrolledPercent`, `overlayTitleFor`, `overlayChecksSchema`, `overlayPublishProblems`, the summary, create and country DTOs) and `overlay-starters.ts` (`overlayStarterList`, `overlayStarterContent`, `overlayStarterForm`); `siteOverlaySchema` in `pages.ts`; `apps/server/src/modules/overlays/` (`service.ts`: list, create, preview, checks; `site.ts`: `overlayPages`, `publishedOverlays`, `carriedOverlays`, `assertOverlayTargets`; `routes.ts`); `apps/web/src/features/admin/overlays.tsx`, `overlay-new.tsx` (the gallery), `publish-checks.tsx` (`usePublishChecks`, for pages too) and `phone-measure.tsx`; `features/editor/overlay-stage.tsx` (`OverlayStage`, `behindDefault`, `stageHeights`), `overlay-panel.tsx` (`OverlayTab`, `overlayPreviewPath`) and `form-place.tsx` (`FormPlace`, `newFormName`); `FrameStyleSections` in `layout-panel.tsx`; `features/forms/admin/fields-sheet.tsx` and `form-fields.tsx` (`useFormFields`); `forms.publishWithin` and the publish route's `{ forms }` in `modules/pages/routes.ts`; `features/site/kit/form-screen.ts` (`showFormScreen`, `useShownFormScreen`); `features/site/overlays/` (`shell.tsx` with `OverlayShell` and `replayOverlayEntrance`, `runtime.tsx`, `room.tsx` (`BannerRoom`), `seen.ts`, `preview-bar.tsx`, `overlays.css`, `context.ts` with `OverlayFormContext` and the held clicks); `HrefField` in `kit/fields.tsx`.
 - Coming soon and maintenance mode (PRD 92): `packages/contracts/src/site-status.ts` (`siteModes`, `siteStatusFolder`, `comingSoonSlug`, `maintenanceSlug`, `modePageSlugs`, `isModePageSlug`, `roleSeesRealSite`, `isLegalSlug`, `siteStatusLimits`, `retryAfterSeconds`, `zonedPickerValue`, `zonedPickerMoment`, `siteTimeLabel`, `siteModeCopy`, `siteStatusInputSchema`, `shownSiteStatusSchema` and the DTOs) and `site-template/pages/site-status.ts`; `packages/db/src/schema/site-status.ts` and `pages.keepOpen`; `apps/server/src/modules/site-status/` (`service.ts`: `createSiteStatus`, `launchDue`, the preview links; `gate.ts`: `siteGate` with its `feed` middleware, `modePageAnswer`, `sitePreviewCookie`; `routes.ts`); `shareCardPath` in `contracts/seo.ts`; the closed branch of the catch-all, `/og/*` and the list headers in `modules/seo/routes.ts`, `card`'s `siteOnly` in `og.ts`, and the renderer's `key` and `mode` (with `siteMode` from `entry-server.tsx`); the health check in `deploy/Caddyfile`; `apps/web/src/features/site-status/` (`queries.ts`, `closed.tsx`, `admin-bar.tsx`, `site-pill.tsx`); `features/admin/site-status.tsx`; `features/site/blocks/site-status.tsx` and `.css`; `PageKeepOpen` in `features/editor/page-settings.tsx`.
+- The store's pages (PRD 93): `storePageSlugs`, `isStorePageSlug`, `storePageAddress` and `SiteStore` in `packages/contracts/src/store.ts`; `site-template/pages/store.ts`; the `store` hook in `modules/pages/routes.ts` and the delete guard in `pages/service.ts`; `apps/web/src/features/store/blocks/` and `pick-field.tsx`; `store` in `features/site/kit/editable.tsx`, `page.tsx` and `live-editor.tsx`; the `store` field and `when` in `kit/fields.tsx`; the Store group in `features/editor/blocks.tsx`; the badge in `features/admin/pages.tsx`.
 
 ## Change it
 

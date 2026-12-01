@@ -14,6 +14,7 @@ import {
 import type { ReactElement } from "react";
 import { SplitTest } from "../experiments/split-test";
 import { templateProps } from "../site/registry";
+import { storeBlockNames } from "../store/blocks";
 import { itemSpec } from "./items";
 import { resolver } from "./panels";
 import { specElement } from "./spec-element";
@@ -219,6 +220,13 @@ export const insertGroups: [string, string[]][] = [
   ["Basic", ["Heading", "Text", "Button", "Image", "Icon"]],
   ["Interactive", ["Tabs", "Accordion", "Slideshow"]],
   ["Embeds", ["VideoEmbed", "MapEmbed", "HtmlEmbed"]],
-  ["Sections", siteInsertables],
+  [
+    "Sections",
+    siteInsertables.filter(
+      (name) => !(storeBlockNames as readonly string[]).includes(name),
+    ),
+  ],
+  // The store's catalogue (PRD 93)
+  ["Store", [...storeBlockNames]],
   ["Testing", ["SplitTest"]],
 ];
