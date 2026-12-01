@@ -481,6 +481,24 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       (await db.select().from(schema.paywallReaders)).length,
       readersBefore,
     );
+    // A link's preload (hovering it) asks without the meter: sealed, with
+    // no read used and no reader set. The visit itself asks.
+    for (const cookie of [undefined, fresh.reader]) {
+      const hovered = await call(
+        "GET",
+        `/api/pages?path=${encodeURIComponent(`/${two.slug}`)}&preload=1`,
+        cookie,
+      );
+      const body = await ok(hovered);
+      assert.equal(body.meter, undefined);
+      assert.doesNotMatch(JSON.stringify(body), /Secret two/);
+      assert.equal(setCookie(hovered, "site_reader"), undefined);
+    }
+    assert.deepEqual(await readsOf(`r:${readerId(fresh.reader)}`), [three.id]);
+    assert.equal(
+      (await db.select().from(schema.paywallReaders)).length,
+      readersBefore,
+    );
     // A lock without free reads never uses one.
     const plain = await shown(`/${unmetered.slug}`);
     assert.equal(plain.meter, undefined);
@@ -800,6 +818,12 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     await ok(
       await answerAccess({ rule: { paid: true }, paywall: null, meter: true }),
     );
+    const hoveredAnswer = await call(
+      "GET",
+      `/api/answers/${answerSlug}?preload=1`,
+    );
+    assert.equal((await ok(hoveredAnswer)).answer.body, "");
+    assert.equal(setCookie(hoveredAnswer, "site_reader"), undefined);
     const readAnswer = await answerShown(answerSlug);
     assert.match(readAnswer.json, new RegExp(`Stripes${suffix}`));
     assert.equal(readAnswer.body.meter?.used, 1);

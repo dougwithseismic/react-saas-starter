@@ -652,8 +652,11 @@ const answerRoute = createRoute({
   ...answersCommon,
   path: "/answers/$slug",
   component: AnswerPage,
-  loader: ({ context, params }) =>
-    context.siteClosed ? undefined : loadAnswer(params.slug),
+  // A preload doesn't use a free read, so the visit loads again (see
+  // features/paywalls/preload.ts); the answer comes from the query cache.
+  preloadStaleTime: 0,
+  loader: ({ context, params, preload }) =>
+    context.siteClosed ? undefined : loadAnswer(params.slug, null, preload),
   head: ({ loaderData, match }) =>
     closedHead(match.pathname) ?? answerHead(loaderData),
 });
@@ -667,8 +670,11 @@ const translatedAnswer = createRoute({
   path: "/$lang/answers/$slug",
   params: { parse: (params) => knownLanguage(params) },
   component: AnswerPage,
-  loader: ({ context, params }) =>
-    context.siteClosed ? undefined : loadAnswer(params.slug, params.lang),
+  preloadStaleTime: 0,
+  loader: ({ context, params, preload }) =>
+    context.siteClosed
+      ? undefined
+      : loadAnswer(params.slug, params.lang, preload),
   head: ({ loaderData, match }) =>
     closedHead(match.pathname) ?? answerHead(loaderData),
 });

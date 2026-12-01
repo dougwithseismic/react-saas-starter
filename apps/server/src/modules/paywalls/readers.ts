@@ -20,6 +20,7 @@ import {
   defaultMeterSettings,
   type MeterSettings,
   meterMonth,
+  meterPreloadParam,
   meterResets,
   type PageMeter,
   type PaywallEmail,
@@ -289,6 +290,8 @@ export function createReaders(
       target: string,
       { use }: { use: boolean },
     ): Promise<PageMeter | null> {
+      // A link's preload looks without using a read: the visit asks.
+      if (c.req.query(meterPreloadParam) === "1") return null;
       if (isBot(c.req.header("user-agent"))) return null;
       const { reads } = await settings();
       if (reads <= 0) return null;

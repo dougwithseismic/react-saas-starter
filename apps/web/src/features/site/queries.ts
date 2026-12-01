@@ -24,6 +24,11 @@ import {
 import { formIdsIn, publicFormOptions } from "../forms/api";
 import { glossaryIndexOptions } from "../glossary/queries";
 import { prefetchNewsletter } from "../newsletter/blocks/data";
+import {
+  hasMeteredSeal,
+  preloadUncounted,
+  uncountedAddress,
+} from "../paywalls/preload";
 import { visitorQuery } from "../site-status/queries";
 import { prefetchStore } from "../store/queries";
 
@@ -56,13 +61,21 @@ export function withReadableOverlays(data: unknown) {
 }
 const sitePage = z.preprocess(withReadableOverlays, sitePageSchema);
 
-async function fetchSite(path: string, signal?: AbortSignal) {
+async function fetchSite(
+  path: string,
+  signal?: AbortSignal,
+  uncounted = false,
+) {
   // An admin looking at the site as visitors do (PRD 92) asks for it so.
   const url = (address: string) =>
     `/api/pages?path=${encodeURIComponent(address)}${visitorQuery()}`;
   try {
     return {
-      ...(await api(url(path), sitePage, signal)),
+      ...(await api(
+        uncounted ? uncountedAddress(url(path)) : url(path),
+        sitePage,
+        signal,
+      )),
       missing: false,
     };
   } catch (error) {
@@ -97,6 +110,21 @@ export const siteOptions = (path: string) =>
   });
 
 /**
+ * A page another borrows its header and footer from (answers, tools):
+ * fetched without the meter, so reading one page never uses a free read on
+ * another. If that page is opened later, it asks the meter then.
+ */
+export const ensureSiteChrome = (path: string) =>
+  queryClient.ensureQueryData({
+    ...siteOptions(path),
+    queryFn: ({ signal }) => fetchSite(path, signal, true),
+  });
+
+/** A copy of a page sealed for a lock a free read could open, unasked. */
+const uncountedPage = (data: SiteResult) =>
+  !!data && !data.meter && hasMeteredSeal(data.page.content);
+
+/**
  * What this visitor's audience is shown on a page instead of the published
  * content (PRD 49), or null. The server decides; bots and admins get null.
  */
@@ -116,14 +144,23 @@ export const personaliseOptions = (slug: string) =>
  * Loads the page, then the visitor's variants for any experiment running on
  * it, so the page renders once, already in its variant. If assignment fails
  * the visitor sees the control. A preload (hovering a link) fetches only the
- * page: assigning would count a visitor who never opened it.
+ * page: assigning would count a visitor who never opened it. Nor does it
+ * use a free read (see features/paywalls/preload.ts).
  */
 export async function loadSite(
   pathname: string,
   search: string,
   preload = false,
 ) {
-  const data = await queryClient.ensureQueryData(siteOptions(pathname));
+  const options = siteOptions(pathname);
+  const data = preload
+    ? await preloadUncounted({
+        queryKey: options.queryKey,
+        fetch: (signal) => fetchSite(pathname, signal, true),
+        uncounted: uncountedPage,
+        staleTime: 60_000,
+      })
+    : await queryClient.ensureQueryData(options);
   // An old address (a renamed page's, or a redirect an admin added),
   // reached by a link inside the app: follow it like the server's 301. The
   // server answers full loads itself. An https address loads that site.

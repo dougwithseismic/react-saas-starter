@@ -697,6 +697,12 @@ export const paywallMetadataKeys = {
 export const paywallReturnParam = "paywall";
 /** The address param that resumes a paywall's checkout after sign-up. */
 export const paywallResumeParam = "paywall-plan";
+/**
+ * On `/api/pages` and an answer (part B): `1` answers without asking the
+ * meter, so a link's preload, or a page borrowing another's header and
+ * footer, uses no free read. Only the visit itself asks.
+ */
+export const meterPreloadParam = "preload";
 
 /** Starts a checkout from a paywall, for the signed-in visitor's organisation. */
 export const paywallCheckoutInputSchema = z.strictObject({
