@@ -446,7 +446,15 @@ test("an admin finds a course, reads its outline and changes only its access", a
 
   // Two moves in a row, the first still on its way: the second waits and
   // is sent with the copy the first left, not taken for someone's change.
-  const outlines: { baseUpdatedAt?: string; modules: unknown[] }[] = [];
+  const outlines: {
+    baseUpdatedAt?: string;
+    modules: { id?: string; title: string; lessons: string[] }[];
+  }[] = [];
+  const lessonsById = new Map(
+    adminCourse.modules.flatMap((module) =>
+      module.lessons.map((lesson) => [lesson.id, lesson] as const),
+    ),
+  );
   let saved = 0;
   await page.route(
     `**/api/admin/courses/${course.id}/outline`,
@@ -455,8 +463,25 @@ test("an admin finds a course, reads its outline and changes only its access", a
       outlines.push(body);
       saved += 1;
       if (saved === 1) await new Promise((done) => setTimeout(done, 400));
+      // The outline as sent, as the server answers: an answer with the old
+      // order would move the lesson back while the next move's menu is open.
+      const moved = body.modules.map((module, index) => {
+        const id = module.id ?? `module_${index}`;
+        return {
+          id,
+          title: module.title,
+          lessons: module.lessons.flatMap((lessonId) => {
+            const lesson = lessonsById.get(lessonId);
+            return lesson ? [{ ...lesson, moduleId: id }] : [];
+          }),
+        };
+      });
       return route.fulfill({
-        json: { ...adminCourse, updatedAt: `2026-12-01T10:0${saved}:00.000Z` },
+        json: {
+          ...adminCourse,
+          modules: moved,
+          updatedAt: `2026-12-01T10:0${saved}:00.000Z`,
+        },
       });
     },
   );
