@@ -944,7 +944,7 @@ that makes room (`banner.push`) and opens as the page opens with no other trigge
 rule asks nothing but the page, since who the visitor is, where they're from and what they've
 done are known only later) is drawn by the server in the page's flow above the header, unseen
 and out of reach (`BannerRoom`): its height is the room, so the page never jumps. A line of
-script after it (`roomScript`, running `holdRoom`) reads this browser's storage before the
+script after it (`roomScript`, running `holdRoom`, in `overlays/room-script.ts`) reads this browser's storage before the
 first paint by the runtime's rules: how often (`site-overlay:<id>`, "this visit" read from
 `site-visit` and its 30-minute timeout) and the site's quiet time (`site-overlays:quiet`). A
 banner that isn't due takes no room, and the fixed header moves below one that is

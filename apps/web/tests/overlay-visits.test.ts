@@ -11,6 +11,8 @@ import {
   type SiteOverlay,
 } from "@repo/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Only the script, not the banner's drawing (and every site block with it).
+import { roomScript } from "../src/features/site/overlays/room-script";
 
 const start = Date.parse("2026-11-30T12:00:00Z");
 const minute = 60_000;
@@ -195,11 +197,10 @@ describe("a top banner's room, before the first paint", () => {
   };
 
   /** Runs the banner's script after its room; whether the room shows. */
-  async function held(
+  function held(
     rules?: { quiet: "off" | "visit" | "minutes"; minutes: number },
     overlay = banner,
   ) {
-    const { roomScript } = await import("../src/features/site/overlays/room");
     document.body.innerHTML = '<div id="room"></div><script id="s"></script>';
     const script = document.getElementById("s");
     Object.defineProperty(document, "currentScript", {
@@ -214,17 +215,17 @@ describe("a top banner's room, before the first paint", () => {
   it("follows how often it shows and the site's quiet time", async () => {
     const one = await tab();
     one.noteVisit("/");
-    expect(await held()).toBe(true);
-    expect(await held({ quiet: "visit", minutes: 10 })).toBe(true);
+    expect(held()).toBe(true);
+    expect(held({ quiet: "visit", minutes: 10 })).toBe(true);
     // Another overlay opened by itself this visit: quiet time says no, so
     // it takes no room (the runtime would give it back).
     one.noteQuiet("other");
-    expect(await held()).toBe(true);
-    expect(await held({ quiet: "visit", minutes: 10 })).toBe(false);
-    expect(await held({ quiet: "minutes", minutes: 10 })).toBe(false);
+    expect(held()).toBe(true);
+    expect(held({ quiet: "visit", minutes: 10 })).toBe(false);
+    expect(held({ quiet: "minutes", minutes: 10 })).toBe(false);
     vi.setSystemTime(start + 11 * minute);
-    expect(await held({ quiet: "minutes", minutes: 10 })).toBe(true);
-    expect(await held({ quiet: "visit", minutes: 10 })).toBe(false);
+    expect(held({ quiet: "minutes", minutes: 10 })).toBe(true);
+    expect(held({ quiet: "visit", minutes: 10 })).toBe(false);
     // Once per visit: seen in another tab of this visit, no room.
     const once = {
       ...banner,
@@ -233,14 +234,14 @@ describe("a top banner's room, before the first paint", () => {
         frequency: { ...settings.frequency, cap: "session" as const },
       },
     };
-    expect(await held(undefined, once)).toBe(true);
+    expect(held(undefined, once)).toBe(true);
     one.writeSeen(once.id, { at: Date.now() });
-    expect(await held(undefined, once)).toBe(false);
+    expect(held(undefined, once)).toBe(false);
     // Half an hour without a page view: this page starts the next visit,
     // so it's due, and quiet time per visit lets it.
     vi.setSystemTime(start + 45 * minute);
-    expect(await held(undefined, once)).toBe(true);
-    expect(await held({ quiet: "visit", minutes: 10 })).toBe(true);
+    expect(held(undefined, once)).toBe(true);
+    expect(held({ quiet: "visit", minutes: 10 })).toBe(true);
     delete (document as { currentScript?: unknown }).currentScript;
   });
 });
