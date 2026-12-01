@@ -1,0 +1,387 @@
+/*
+ * Admin → Courses (PRD 99, part A): every course with its lessons, how
+ * many people are enrolled and the share who finished, and how it opens.
+ * A new course starts as a draft with one module; the sample course says
+ * it's sample content and can be removed.
+ */
+import {
+  type AdminCourseSummary,
+  courseAccessSentence,
+  courseLimits,
+  coursePath,
+} from "@repo/contracts";
+import {
+  Alert,
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+  Field,
+  Input,
+  PrefixedInput,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  toast,
+} from "@repo/ui";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { GraduationCap, ImageOff, Plus } from "lucide-react";
+import { useId, useState } from "react";
+import { Loading, QueryError } from "../../../components/query-state";
+import { ApiError } from "../../../lib/auth-client";
+import { queryClient } from "../../../lib/query-client";
+import { ClickableRow, ListToolbar } from "../../admin/list";
+import { slugify } from "../../admin/pages";
+import { finalSlug, typedSlug, useReadOnly } from "../../store/admin/shared";
+import { adminCourses, adminCoursesOptions } from "../queries";
+
+export function CourseStatusBadge({
+  status,
+}: {
+  status: AdminCourseSummary["status"];
+}) {
+  return (
+    <Badge variant={status === "published" ? "success" : "neutral"}>
+      {status === "published" ? "Published" : "Draft"}
+    </Badge>
+  );
+}
+
+export const refreshCourses = () =>
+  queryClient.invalidateQueries({ queryKey: ["admin", "courses"] });
+
+function Cover({ src }: { src: string | null }) {
+  return (
+    <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-md border border-(--fr-card-border) bg-muted">
+      {src ? (
+        <img
+          src={src}
+          alt=""
+          className="size-full object-cover"
+          loading="lazy"
+        />
+      ) : (
+        <ImageOff className="size-3.5 text-(--fr-text-muted)" aria-hidden />
+      )}
+    </span>
+  );
+}
+
+/** A new course: a title and an address. The rest is edited after. */
+function NewCourseDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const navigate = useNavigate();
+  const ids = { title: useId(), slug: useId() };
+  const [title, setTitle] = useState("");
+  const [slug, setSlug] = useState("");
+  const [slugEdited, setSlugEdited] = useState(false);
+  const [error, setError] = useState<{
+    field: "title" | "slug";
+    message: string;
+  } | null>(null);
+  const create = useMutation({
+    mutationFn: () =>
+      adminCourses.create({ title: title.trim(), slug: finalSlug(slug) }),
+    onSuccess: (course) => {
+      void refreshCourses();
+      onOpenChange(false);
+      void navigate({
+        to: "/admin/courses/$courseId",
+        params: { courseId: course.id },
+      });
+    },
+    onError: (failure) => {
+      if (failure instanceof ApiError && failure.status === 409)
+        setError({ field: "slug", message: failure.message });
+      else if (failure instanceof ApiError && failure.status === 400)
+        setError({
+          field: /address/i.test(failure.message) ? "slug" : "title",
+          message: failure.message,
+        });
+      else toast.error(failure.message);
+    },
+  });
+  const reset = (next: boolean) => {
+    if (!next) {
+      setTitle("");
+      setSlug("");
+      setSlugEdited(false);
+      setError(null);
+    }
+    onOpenChange(next);
+  };
+  return (
+    <Dialog open={open} onOpenChange={reset}>
+      <DialogContent>
+        <form
+          className="grid gap-4"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!title.trim())
+              return setError({ field: "title", message: "Enter a title" });
+            if (!finalSlug(slug))
+              return setError({ field: "slug", message: "Enter an address" });
+            create.mutate();
+          }}
+        >
+          <div className="grid gap-1">
+            <DialogTitle>New course</DialogTitle>
+            <DialogDescription>
+              It starts as a draft with one module, so nobody sees it until you
+              publish it. Add lessons next: each one is a page you write in the
+              editor.
+            </DialogDescription>
+          </div>
+          <Field
+            label="Title"
+            htmlFor={ids.title}
+            error={error?.field === "title" ? error.message : null}
+          >
+            <Input
+              id={ids.title}
+              autoFocus
+              maxLength={courseLimits.title}
+              value={title}
+              aria-invalid={error?.field === "title" || undefined}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                if (!slugEdited) setSlug(slugify(event.target.value));
+                setError(null);
+              }}
+            />
+          </Field>
+          <Field
+            label="Address"
+            htmlFor={ids.slug}
+            error={error?.field === "slug" ? error.message : null}
+          >
+            <PrefixedInput
+              id={ids.slug}
+              prefix="/courses/"
+              maxLength={courseLimits.slug}
+              value={slug}
+              spellCheck={false}
+              aria-invalid={error?.field === "slug" || undefined}
+              onBlur={() => setSlug(finalSlug(slug))}
+              onChange={(event) => {
+                setSlug(typedSlug(event.target.value));
+                setSlugEdited(true);
+                setError(null);
+              }}
+            />
+          </Field>
+          <DialogFooter>
+            <Button
+              variant="secondary"
+              type="button"
+              onClick={() => reset(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" loading={create.isPending}>
+              Create course
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EmptyState({
+  onNew,
+  readOnly,
+}: {
+  onNew: () => void;
+  readOnly: boolean;
+}) {
+  return (
+    <div className="mx-auto grid max-w-[440px] justify-items-center gap-3 px-5 py-16 text-center">
+      <span className="grid size-10 place-content-center rounded-full bg-(--fr-input)">
+        <GraduationCap className="size-4 text-(--fr-component)" />
+      </span>
+      <h2 className="font-[550] text-[14px] text-foreground">
+        Teach a course on your site
+      </h2>
+      <p className="text-muted-foreground leading-[1.6]">
+        A course is modules of lessons, and each lesson is a page you write in
+        the editor, with video, forms and every block. Open it to anyone with an
+        account, to your email list, or to a plan.
+      </p>
+      {!readOnly && (
+        <Button onClick={onNew}>
+          <Plus />
+          New course
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** The Course and Course list pages, when the site lacks them. */
+function CoursePagesAlert({
+  pages,
+}: {
+  pages: { course: boolean; list: boolean };
+}) {
+  const readOnly = useReadOnly();
+  const add = useMutation({
+    mutationFn: adminCourses.addPages,
+    onSuccess: (list) => {
+      queryClient.setQueryData(adminCoursesOptions.queryKey, list);
+      toast.success("Added the course pages");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  if (pages.course && pages.list) return null;
+  const missing = [
+    !pages.course && "Course",
+    !pages.list && "Course list",
+  ].filter(Boolean) as string[];
+  return (
+    <Alert
+      tone="warning"
+      title={`Your site has no ${missing.join(" or ")} page yet`}
+      action={
+        !readOnly && (
+          <Button
+            size="sm"
+            loading={add.isPending}
+            onClick={() => add.mutate()}
+          >
+            Add {missing.length === 1 ? "it" : "them"}
+          </Button>
+        )
+      }
+    >
+      Every course is shown through the Course page, designed once in the
+      editor, and /courses lists them. Until they're there, those addresses
+      answer “not found”.
+    </Alert>
+  );
+}
+
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+
+export default function AdminCoursesPage() {
+  const navigate = useNavigate();
+  const readOnly = useReadOnly();
+  const [creating, setCreating] = useState(false);
+  const query = useQuery(adminCoursesOptions);
+  const data = query.data;
+  const empty = data && data.courses.length === 0;
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <ListToolbar
+        title="Courses"
+        total={data?.courses.length}
+        titleOnPhones={false}
+      >
+        {!readOnly && (
+          <Button onClick={() => setCreating(true)} aria-label="New course">
+            <Plus />
+            <span className="max-sm:hidden">New course</span>
+          </Button>
+        )}
+      </ListToolbar>
+      <div className="min-h-0 flex-1 overflow-auto">
+        {data && (
+          <div className="grid gap-3 px-5 pt-4 empty:hidden">
+            <CoursePagesAlert pages={data.pages} />
+          </div>
+        )}
+        {query.isError ? (
+          <div className="p-5">
+            <QueryError error={query.error} retry={() => query.refetch()} />
+          </div>
+        ) : !data ? (
+          <div className="p-5">
+            <Loading />
+          </div>
+        ) : empty ? (
+          <EmptyState onNew={() => setCreating(true)} readOnly={readOnly} />
+        ) : (
+          <Table className="mt-2">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Course</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Lessons</TableHead>
+                <TableHead className="text-right max-md:hidden">
+                  Enrolled
+                </TableHead>
+                <TableHead className="text-right max-md:hidden">
+                  Completed
+                </TableHead>
+                <TableHead className="max-lg:hidden">Access</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.courses.map((row) => (
+                <ClickableRow
+                  key={row.id}
+                  onActivate={() =>
+                    void navigate({
+                      to: "/admin/courses/$courseId",
+                      params: { courseId: row.id },
+                    })
+                  }
+                >
+                  <TableCell className="max-w-0 w-[40%]">
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <Cover src={row.cover?.src ?? null} />
+                      <span className="grid min-w-0">
+                        <Link
+                          to="/admin/courses/$courseId"
+                          params={{ courseId: row.id }}
+                          className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
+                        >
+                          {row.title}
+                        </Link>
+                        <span className="truncate text-(--fr-text-muted) text-[11px]">
+                          {coursePath(row.slug)}
+                          {row.sample ? " · Sample content" : ""}
+                        </span>
+                      </span>
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <CourseStatusBadge status={row.status} />
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-right tabular-nums">
+                    {row.published === row.lessons
+                      ? row.lessons
+                      : `${row.published} of ${row.lessons}`}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums max-md:hidden">
+                    {row.enrolments}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums max-md:hidden">
+                    {row.enrolments ? percent(row.completion) : "—"}
+                  </TableCell>
+                  <TableCell className="max-w-0 truncate text-muted-foreground max-lg:hidden">
+                    {courseAccessSentence(row.access)}
+                  </TableCell>
+                </ClickableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+      <NewCourseDialog open={creating} onOpenChange={setCreating} />
+    </div>
+  );
+}

@@ -71,6 +71,9 @@ const AdminStorePage = lazy(() => import("../features/store/admin/products"));
 const AdminStoreProductPage = lazy(
   () => import("../features/store/admin/product"),
 );
+// Courses (PRD 99, part A)
+const AdminCoursesPage = lazy(() => import("../features/courses/admin/list"));
+const AdminCoursePage = lazy(() => import("../features/courses/admin/course"));
 const AdminStoreCategoriesPage = lazy(
   () => import("../features/store/admin/categories"),
 );
@@ -215,6 +218,7 @@ import {
 } from "../features/auth/search";
 import { StepUpDialog } from "../features/auth/step-up-dialog";
 import { billingSearch } from "../features/billing/search";
+import { adminCourseSearch } from "../features/courses/search";
 import { docHead, docsHead, loadDoc, loadDocs } from "../features/docs/routes";
 import { docsSearch as publicDocsSearch } from "../features/docs/search";
 import { formSearch, newFormSearch } from "../features/forms/search";
@@ -1102,6 +1106,19 @@ const adminStoreProduct = createRoute({
   path: "store/products/$productId",
   component: AdminStoreProductPage,
 });
+// Courses (PRD 99, part A): the list, and a course's outline, details
+// and access, each tab at its own address.
+const adminCourses = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "courses",
+  component: AdminCoursesPage,
+});
+const adminCourse = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "courses/$courseId",
+  component: AdminCoursePage,
+  validateSearch: (search) => adminCourseSearch.parse(search),
+});
 // The landing pages of the audience's email links: never indexed.
 const landing = (page: "ConfirmPage" | "UnsubscribePage" | "DownloadPage") =>
   lazyRouteComponent(() => import("../features/audience/landing"), page);
@@ -1336,6 +1353,8 @@ const routeTree = root.addChildren([
     adminStoreCategories,
     adminStoreSettings,
     adminStoreProduct,
+    adminCourses,
+    adminCourse,
   ]),
   pageEditor,
   formEditor,
