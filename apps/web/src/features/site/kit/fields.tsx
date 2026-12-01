@@ -25,7 +25,6 @@ import {
   overlayNameFromHref,
   pageLimits,
   pagePath,
-  readingMinutes,
   storeImages,
 } from "@repo/contracts";
 import {
@@ -61,6 +60,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -370,9 +370,11 @@ function markdownSummary(markdown: string) {
   const words = countWords(markdownText(markdown));
   if (words === 0) return undefined;
   const sections = answerOutline(markdown).length;
+  // readingMinutes, from the words already counted.
+  const minutes = Math.max(1, Math.round(words / 230));
   return [
     `${words.toLocaleString("en-GB")} words`,
-    `${readingMinutes("", markdown)} min read`,
+    `${minutes} min read`,
     sections > 0 && `${sections} ${sections === 1 ? "section" : "sections"}`,
   ]
     .filter(Boolean)
@@ -390,6 +392,7 @@ function MarkdownField({ path, label }: { path: string; label: string }) {
   const [value, setValue] = usePath<string>(path);
   const id = markdownFieldId(node, path);
   const text = value ?? "";
+  const hint = useMemo(() => markdownSummary(text), [text]);
   // The page being edited, which its own text never links to: the editor
   // has it already, so this only reads its address.
   const { pageId } = useParams({ strict: false }) as { pageId?: string };
@@ -412,7 +415,7 @@ function MarkdownField({ path, label }: { path: string; label: string }) {
           commitDelay={250}
           minHeight={320}
           onChange={(markdown) => setValue(markdown, 0)}
-          hint={markdownSummary(text)}
+          hint={hint}
         />
       </FormField>
     </PanelSection>

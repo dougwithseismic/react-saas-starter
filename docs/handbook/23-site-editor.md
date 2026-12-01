@@ -590,7 +590,13 @@ sections. Double-clicking the body on the canvas focuses the field (`focusBox` i
 own guards. The
 body renders with the answers' `AnswerMarkdown` (GitHub tables and lists, `skipHtml`, internal
 links through the router), so it is in the server's first response like every block; `##` and `###`
-get the ids `answerOutline` lists. With two or more headings, "On this page" (`OnThisPage` in
+get the ids `answerOutline` lists. On the canvas it renders with `LiveMarkdown` instead: the same
+markup to the byte (`tests/live-markdown.test.tsx` checks the template, the answers and the docs),
+cut before each `#` heading line outside code (`markdownSections`) and rendered a section at a time,
+each memoised and keyed by its heading, from a deferred copy of the text (`useDeferredValue`), so
+a commit in a 60,000-character article re-renders the section being typed in, not the whole text.
+Text it can't cut (reference links, footnotes, HTML blocks) renders whole. The outline, reading
+time and "On this page" are memoised too. With two or more headings, "On this page" (`OnThisPage` in
 `features/answers/outline.tsx`) sits beside the text from 1280px and folds above it below that. A
 `markdown` prop may hold `pageLimits.markdown` (60,000) characters; every other string keeps
 `pageLimits.string`. The template's `guides/write-an-article` and `guides/get-found` use it

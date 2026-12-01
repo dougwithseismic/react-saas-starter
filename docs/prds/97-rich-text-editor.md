@@ -325,11 +325,21 @@ in link search. If 96A hasn't merged, part A ships the other five fields and the
   page. `answers.spec.ts` and `article.spec.ts` type into the editor.
 - **Measured** in the dev build on a 58,500-character article: switching to visual about 240 ms,
   serialising 6 ms, opening 153 ms.
+- **Typing in a long article.** A commit used to re-render the whole Article on the canvas, about
+  210 ms at 58,000 characters (dev build), so a key pressed during it waited up to 163 ms. The
+  canvas now renders the text with `LiveMarkdown` (`features/answers/markdown.tsx`): cut before each
+  `#` heading outside code, a memoised section at a time, from a deferred copy of the text, with
+  byte-identical markup (`tests/live-markdown.test.tsx` runs the template, answers and docs
+  through both). The outline, reading time, the field's summary and the shortcuts sheet no
+  longer re-render on every commit. Measured with `PerformanceObserver` event timing while typing
+  bursts into section 20 of a 58,066-character article, a commit landing mid-burst (Playwright
+  Chromium on an M-series Mac, CPU throttled through CDP): production build, worst input delay
+  3–9 ms at 1×, 7–11 ms at 2× and 21–25 ms at 3×, with no long task at 1× or 2×; dev build
+  25–27 ms at 1×. The PRD's target is 50 ms on a mid-range laptop, which 2–3× stands in for.
 - **Rough edges left:**
   - the answer being edited is offered as a link target, and topics show as "Answer" (the site
     search's kind);
   - the text's own headings rank first in link results, above pages;
-  - each commit of a long article re-renders the canvas (about 250 ms at 58,500 characters);
   - after Markdown → visual the cursor goes to the start;
   - on a phone the page editor has no Style panel, so the Article field is reachable on wide
     screens only (as before);
