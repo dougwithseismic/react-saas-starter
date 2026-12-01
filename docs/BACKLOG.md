@@ -200,7 +200,7 @@ audit rules, agent tools) resolve on rebase. Migrations are regenerated at merge
 - [x] PRD 73 — Form builder, submissions inbox and form results, with bulk actions and add/edit by hand (live 9298fdd, PR #56, migration 0043; verified 2026-11-29)
 - [x] PRD 74 — Form destinations: per-form webhooks, email, Slack, auto-replies, audience sync, agent tools (live f20b28d, PR #59, migration 0045; verified 2026-11-30)
 - [~] PRD 75 — Media library and uploads: part A live 3ce74b3 (PR #57, migration 0044, Railway Bucket `media`; verified 2026-11-30); part B (a private file field for forms) live f95d8b4 (PR #62, migration 0048, verified 2026-11-30); open: the rest of the library's polish in the PRD's notes
-- [~] PRD 77 (part A LIVE 2026-12-01 78c5ab7: copy/paste across pages and sites, multi-select, group/ungroup, zoom menu and shortcuts, quick actions palette; part B next: site styles, fonts, per-breakpoint section props) — Site styles (colours, text styles, fonts) and editor speed (copy/paste, multi-select, zoom, shortcuts)
+- [~] PRD 77 (part A LIVE 2026-12-01 78c5ab7: copy/paste across pages and sites, multi-select, group/ungroup, zoom menu and shortcuts, quick actions palette; part B building since 2026-12-01, side session: branch from main, ports 8240/8241, test DBs starter_gate_77b/starter_dev_77b, any migration regenerated at merge: site styles, fonts, per-breakpoint section props) — Site styles (colours, text styles, fonts) and editor speed (copy/paste, multi-select, zoom, shortcuts)
 - [ ] PRD 78 — Reusable components with variants (after 77)
 - [x] (live 2026-11-30) PRD 79 — Interactions, overlays with triggers, slideshows, embeds (part A: embeds, tabs, accordion, slideshow and lightbox live 0ee4b80, PR #70; part B: hover and pressed states, scroll effects live ab5a34c, PR #71; part C: overlays with triggers and frequency caps live aefc2bb, PR #78; no migrations; all verified in production 2026-11-30)
 - [x] PRD 80 — Site settings parity: custom code, redirects, passwords, cookie consent, headers, site search (part A live 14386b7, PR #60, migration 0046, verified 2026-11-30; part B live 2911f7d, PR #61, migration 0047, verified 2026-11-30; part C live 0dcb75a, PR #63, migration 0049, verified 2026-11-30; part D live 1546bb8, PR #64, migration 0050, verified 2026-11-30; part E live 44fe883, PR #65, migration 0051, verified 2026-11-30; part F live b6f8896, PR #66, migration 0052, verified 2026-11-30; part G live 1788d2a, PR #67, no migration, verified 2026-11-30 (search follow-up 2895320, PR #68; address lock 298d116, PR #69); part H live 36bdfbd, PR #72, migration 0053, verified 2026-11-30)
@@ -275,7 +275,7 @@ a cut."
   - Part C: sold alone or in bundles, affiliates, translations, replays as lessons, and imports
     from Kajabi and Teachable.
   - (User ask 2026-12-01; part A needs no checkout.)
-- [ ] PRD 100 — Newsletter:
+- [~] PRD 100 (part A building since 2026-12-01, side session: ports 8260/8261, test DBs starter_gate_100a/starter_dev_100a, migration regenerated at merge) — Newsletter:
   - Part A:
     - posts in the rich text editor with an archive, RSS and SEO;
     - sending through Resend (or SES) from a `news.` subdomain, blocked until SPF, DKIM and DMARC
