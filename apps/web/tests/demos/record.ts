@@ -75,10 +75,14 @@ async function main() {
     apiPort: Number(process.env.DEMOS_API_PORT ?? 5996),
     logs: join(out, ".logs"),
   });
-  // Production's name, here; its other names, nowhere.
+  // Production's name, here; its other names, nowhere. The browser trusts
+  // the run's certificate itself: leaving it to ignoreHTTPSErrors alone
+  // sometimes fails a stylesheet or font with ERR_TOO_MANY_RETRIES, and
+  // the page records unstyled.
   const browser = await chromium.launch({
     args: [
       `--host-resolver-rules=MAP ${demoSite} 127.0.0.1:${webPort}, MAP *.withseismic.com ~NOTFOUND, MAP withseismic.com ~NOTFOUND`,
+      `--ignore-certificate-errors-spki-list=${stack.certificateKey}`,
     ],
   });
   try {

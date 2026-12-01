@@ -13,7 +13,7 @@
  * withseismic.com name (the guard below), so nothing reaches production.
  */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, X509Certificate } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   mkdir,
@@ -32,6 +32,11 @@ import { startProxy } from "./proxy";
 export type Session = { name: string; value: string }[];
 export type Stack = {
   origin: string;
+  /**
+   * The front door's certificate key, as a base64 SHA-256 of its SPKI, for
+   * the browser to trust (--ignore-certificate-errors-spki-list).
+   */
+  certificateKey: string;
   sessions: { admin: Session; demo: Session };
   accounts: Record<"admin" | "demo", { name: string; email: string }>;
   stop: () => Promise<void>;
@@ -196,14 +201,20 @@ export async function startStack({
   const tls = certificate(work);
   const guard = join(work, "lookup-guard.mjs");
   await writeFile(guard, lookupGuard);
+  const cert = await readFile(tls.cert, "utf8");
+  const certificateKey = createHash("sha256")
+    .update(
+      new X509Certificate(cert).publicKey.export({
+        type: "spki",
+        format: "der",
+      }),
+    )
+    .digest("base64");
   const proxy = await startProxy({
     port: webPort,
     upstream: `127.0.0.1:${apiPort}`,
     root: join(root, "apps/web/dist"),
-    tls: {
-      cert: await readFile(tls.cert, "utf8"),
-      key: await readFile(tls.key, "utf8"),
-    },
+    tls: { cert, key: await readFile(tls.key, "utf8") },
   });
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH,
@@ -263,6 +274,7 @@ export async function startStack({
   }
   return {
     origin,
+    certificateKey,
     sessions,
     accounts,
     async stop() {
