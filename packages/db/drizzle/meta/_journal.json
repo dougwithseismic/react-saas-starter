@@ -491,6 +491,13 @@
       "when": 1796136636676,
       "tag": "0069_glossary",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796145697077,
+      "tag": "0070_courses",
+      "breakpoints": true
     }
   ]
 }
