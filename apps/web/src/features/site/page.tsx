@@ -16,6 +16,7 @@ import {
   paywallResumeParam,
   paywallReturnParam,
   roleSeesRealSite,
+  type SiteCourse,
   type SitePaywall,
   withoutSitePartBlocks,
 } from "@repo/contracts";
@@ -39,6 +40,7 @@ import { noteVisit } from "../../lib/visit";
 import { noteExperiments } from "../../lib/web-vitals";
 import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
+import { LessonPlayer } from "../courses/player";
 import {
   assignOptions,
   experimentIdsFor,
@@ -71,6 +73,24 @@ const ExperimentPreviewBar = lazy(() => import("../experiments/preview-bar"));
 // The site's status for admins while it isn't live (PRD 92). Not for the
 // read-only demo, which sees what visitors see.
 const SiteStatusPill = lazy(() => import("../site-status/site-pill"));
+
+/** A course's lesson plays inside the lesson player (PRD 99); any other page is itself. */
+function InPlayer({
+  course,
+  sealed,
+  children,
+}: {
+  course: SiteCourse | undefined;
+  sealed: boolean;
+  children: ReactNode;
+}) {
+  if (course?.kind !== "lesson") return children;
+  return (
+    <LessonPlayer site={course} sealed={sealed}>
+      {children}
+    </LessonPlayer>
+  );
+}
 
 export function Content({ content }: { content: PageContent }) {
   return (
@@ -302,14 +322,19 @@ export default function SiteView(): ReactNode {
                   {data.locked ? (
                     <PasswordGate path={pathname} page={data.page} />
                   ) : (
-                    <Content
-                      key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}-${sealed.map((lock) => lock.id).join(",")}`}
-                      content={withoutSitePartBlocks(
-                        pageVariant?.content ??
-                          audience?.content ??
-                          data.page.content,
-                      )}
-                    />
+                    <InPlayer
+                      course={data.course}
+                      sealed={sealed.some((lock) => lock.page)}
+                    >
+                      <Content
+                        key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}-${sealed.map((lock) => lock.id).join(",")}`}
+                        content={withoutSitePartBlocks(
+                          pageVariant?.content ??
+                            audience?.content ??
+                            data.page.content,
+                        )}
+                      />
+                    </InPlayer>
                   )}
                 </main>
               </SiteContext.Provider>

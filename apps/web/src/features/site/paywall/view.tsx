@@ -255,8 +255,22 @@ export function FallbackPaywall({ lock }: { lock: LockInfo }) {
   );
 }
 
+/**
+ * A lock's plans and sign-in on their own, outside any paywall: a course's
+ * offer (PRD 99) uses the same checkout.
+ */
+export function LockOffer({ lock }: { lock: LockInfo }) {
+  return (
+    <LockContext.Provider value={lock}>
+      <FallbackBlocks shown={offerBlocks} />
+    </LockContext.Provider>
+  );
+}
+const fallbackBlocks = ["why", "plans", "sign-in"];
+const offerBlocks = ["plans", "sign-in"];
+
 /** The paywall blocks drawn outside a canvas, for the fallback. */
-function FallbackBlocks() {
+function FallbackBlocks({ shown = fallbackBlocks }: { shown?: string[] }) {
   // The blocks connect to a canvas node when there is one; here there's
   // none, so they're drawn inside a tiny read-only editor of their own.
   const data = useMemo(
@@ -269,7 +283,7 @@ function FallbackBlocks() {
           displayName: "Fallback",
           custom: {},
           hidden: false,
-          nodes: ["why", "plans", "sign-in"],
+          nodes: shown,
           linkedNodes: {},
         },
         why: leaf("PaywallWhy", { text: "" }),
@@ -283,7 +297,7 @@ function FallbackBlocks() {
           label: "Sign in",
         }),
       }),
-    [],
+    [shown],
   );
   return (
     <Editor

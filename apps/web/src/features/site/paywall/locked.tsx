@@ -24,6 +24,7 @@ import {
 } from "@repo/contracts";
 import { Lock } from "lucide-react";
 import type { ReactNode } from "react";
+import { SealedLesson } from "../../courses/sealed";
 import { useBlockRoot, useEditing, useSite } from "../kit/editable";
 import { EmptyHint, useEmptyInEditor } from "../primitives/layer";
 import { useEditorViewing, usePagePaywalls } from "./context";
@@ -38,6 +39,8 @@ export type LockedProps = {
   sealed?: boolean;
   /** The page's own lock, standing in for the sections it hides. */
   page?: boolean;
+  /** A course lesson's lock (PRD 99): the course's offer shows instead. */
+  course?: string;
   children?: ReactNode;
 };
 
@@ -62,7 +65,7 @@ function usePageFill() {
 }
 
 /** For a visitor who doesn't pass: the paywall the server chose for it. */
-function Sealed({ rule, paywall, page }: LockedProps) {
+function Sealed({ rule, paywall, page, course }: LockedProps) {
   const found = usePagePaywalls();
   const { id } = useNode();
   const { query } = useEditor();
@@ -80,6 +83,7 @@ function Sealed({ rule, paywall, page }: LockedProps) {
     preview: !!preview,
   };
   const shown = found?.paywalls.find((item) => item.id === paywall);
+  if (course) return <SealedLesson path={found?.path} />;
   return (
     <div data-block="locked" data-sealed="">
       {shown ? (

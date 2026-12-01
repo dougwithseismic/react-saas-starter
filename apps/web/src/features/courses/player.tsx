@@ -1,0 +1,814 @@
+/*
+ * The lesson player (PRD 99, part A): a lesson's own page, in the site's
+ * styles, inside a quiet frame.
+ *
+ * - Desktop: the lesson on the left and the syllabus as a sticky rail on
+ *   the right, with module progress, ticks, the current lesson and locked
+ *   ones. Keys: ← and → for the previous and next lesson, M to mark it
+ *   complete, S for the syllabus.
+ * - Phone: the lesson full width, and a bottom bar (previous, Mark
+ *   complete or Next, the syllabus as a full-height sheet) that hides while
+ *   scrolling down and comes back on scrolling up.
+ *
+ * Opening a lesson enrols someone with access, once. A video's place is
+ * saved every ten seconds and on leaving, and picked up on return; 90%
+ * watched marks the lesson complete. Every write shows at once and is
+ * retried. The next lesson's page is fetched while the browser is idle.
+ */
+import {
+  type CourseProgress,
+  courseLessons,
+  coursePath,
+  formatMinutes,
+  type PublicCourse,
+  positionEverySeconds,
+  progressWords,
+  type SiteCourse,
+  watchedShare,
+} from "@repo/contracts";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  ListOrdered,
+  Lock,
+  PlayCircle,
+  X,
+} from "lucide-react";
+import {
+  type AnchorHTMLAttributes,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { siteOptions } from "../site/queries";
+import { clock, useCourseProgress } from "./offer";
+import { courseProgressKey, saveOnLeave, useLessonWrites } from "./queries";
+import "./courses.css";
+
+type Lesson = ReturnType<typeof courseLessons>[number];
+
+/** Whether a key press belongs to a field, a video or a menu, not the player. */
+function typing(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    !!target.closest("input, textarea, select, video, audio, [role=dialog]")
+  );
+}
+
+export function LessonPlayer({
+  site,
+  sealed,
+  children,
+}: {
+  site: SiteCourse;
+  /** The lesson arrived sealed: the course's offer shows in its place. */
+  sealed: boolean;
+  children: ReactNode;
+}) {
+  const course = site.course;
+  const lessons = course ? courseLessons(course) : [];
+  const at = lessons.findIndex((one) => one.id === site.lesson?.id);
+  const lesson = lessons[at];
+  if (!course || !lesson)
+    // A draft lesson an admin previews: not in the syllabus yet.
+    return (
+      <div className="site co-player" data-alone="">
+        {course && (
+          <p className="co-note co-player-note site-wrap" role="note">
+            This lesson isn't published yet, so it isn't in{" "}
+            <Go href={coursePath(course.slug)}>{course.title}</Go>'s syllabus.
+          </p>
+        )}
+        {children}
+      </div>
+    );
+  return (
+    <Player
+      course={course}
+      lessons={lessons}
+      at={at}
+      lesson={lesson}
+      sealed={sealed}
+    >
+      {children}
+    </Player>
+  );
+}
+
+function Player({
+  course,
+  lessons,
+  at,
+  lesson,
+  sealed,
+  children,
+}: {
+  course: PublicCourse;
+  lessons: Lesson[];
+  at: number;
+  lesson: Lesson;
+  sealed: boolean;
+  children: ReactNode;
+}) {
+  const client = useQueryClient();
+  const progress = useCourseProgress(course);
+  const writes = useLessonWrites(course.slug);
+  const state = progress.data;
+  const signedIn = !!state?.signedIn;
+  const open = state?.state === "open";
+  const done = new Set(state?.completed ?? []);
+  const complete = done.has(lesson.id);
+  const prev = lessons[at - 1] ?? null;
+  const next = lessons[at + 1] ?? null;
+  const module = course.modules.find((one) => one.id === lesson.moduleId);
+  const moduleIndex = course.modules.findIndex(
+    (one) => one.id === lesson.moduleId,
+  );
+  const lessonIndex =
+    module?.lessons.findIndex((one) => one.id === lesson.id) ?? 0;
+  // What a learner may do here: tick it, keep their place.
+  const tracks = signedIn && !sealed;
+  const [sheet, setSheet] = useState(false);
+  const [rail, setRail] = useState(true);
+  const [finished, setFinished] = useState(false);
+  const [said, setSaid] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+
+  // Opened: enrols someone with access, once, and keeps it as their place.
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!tracks || opened.current === lesson.id) return;
+    opened.current = lesson.id;
+    writes.open(lesson.id).catch(() => {
+      // Their place stays where it was; the lesson still plays.
+    });
+  }, [tracks, lesson.id, writes]);
+
+  const setComplete = useCallback(
+    async (on: boolean) => {
+      if (!tracks) return;
+      setProblem(null);
+      const before = client.getQueryData<CourseProgress>(
+        courseProgressKey(course.slug),
+      );
+      try {
+        const after = await writes.save(lesson.id, { complete: on });
+        if (after.completedAt && !before?.completedAt) setFinished(true);
+        else if (on) {
+          const left = course.totals.lessons - after.completed.length;
+          setSaid(
+            left > 0
+              ? `Lesson done. ${left} ${left === 1 ? "lesson" : "lessons"} left.`
+              : "Lesson done.",
+          );
+        } else setSaid("Marked as not done.");
+      } catch {
+        setProblem("That didn't save. Check your connection and try again.");
+      }
+    },
+    [tracks, client, course, lesson.id, writes],
+  );
+
+  // The video's place: picked up on return, saved as it plays and on leaving.
+  const lessonBox = useRef<HTMLDivElement>(null);
+  const completeRef = useRef(complete);
+  completeRef.current = complete;
+  const [resumeAt, setResumeAt] = useState<number | null>(null);
+  // Another lesson: its own messages, set while rendering so none flash.
+  const [shown, setShown] = useState(lesson.id);
+  if (shown !== lesson.id) {
+    setShown(lesson.id);
+    setResumeAt(null);
+    setSaid("");
+  }
+  useEffect(() => {
+    const root = lessonBox.current;
+    if (!root || !tracks) return;
+    const sought = new WeakSet<HTMLMediaElement>();
+    let current: HTMLMediaElement | null = null;
+    let lastSaved = -1;
+    let marked = false;
+    const media = (event: Event) =>
+      event.target instanceof HTMLMediaElement ? event.target : null;
+    const savedPlace = () =>
+      client.getQueryData<CourseProgress>(courseProgressKey(course.slug))
+        ?.positions[lesson.id] ?? 0;
+    const seek = (video: HTMLMediaElement) => {
+      if (sought.has(video)) return;
+      sought.add(video);
+      const place = savedPlace();
+      if (place < 5) return;
+      if (Number.isFinite(video.duration) && place > video.duration - 5) return;
+      if (video.currentTime > 1) return;
+      video.currentTime = place;
+      setResumeAt(place);
+    };
+    const onMeta = (event: Event) => {
+      const video = media(event);
+      if (video) seek(video);
+    };
+    const onPlay = (event: Event) => {
+      const video = media(event);
+      if (!video) return;
+      current = video;
+      seek(video);
+    };
+    const save = (video: HTMLMediaElement) => {
+      const seconds = Math.floor(video.currentTime);
+      if (seconds === lastSaved) return;
+      lastSaved = seconds;
+      writes.save(lesson.id, { seconds }).catch(() => {});
+    };
+    const onTime = (event: Event) => {
+      const video = media(event);
+      if (!video) return;
+      current = video;
+      const seconds = Math.floor(video.currentTime);
+      if (
+        !video.paused &&
+        Math.abs(seconds - lastSaved) >= positionEverySeconds
+      )
+        save(video);
+      if (
+        !marked &&
+        !completeRef.current &&
+        Number.isFinite(video.duration) &&
+        video.duration > 0 &&
+        video.currentTime / video.duration >= watchedShare
+      ) {
+        marked = true;
+        void setComplete(true);
+      }
+    };
+    const onPause = (event: Event) => {
+      const video = media(event);
+      if (video) save(video);
+    };
+    const leave = () => {
+      if (current) saveOnLeave(lesson.id, Math.floor(current.currentTime));
+    };
+    const hidden = () => {
+      if (document.visibilityState === "hidden") leave();
+    };
+    root.addEventListener("loadedmetadata", onMeta, true);
+    root.addEventListener("play", onPlay, true);
+    root.addEventListener("timeupdate", onTime, true);
+    root.addEventListener("pause", onPause, true);
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      // Moving to another lesson keeps this one's place too.
+      if (current && !current.paused) save(current);
+      root.removeEventListener("loadedmetadata", onMeta, true);
+      root.removeEventListener("play", onPlay, true);
+      root.removeEventListener("timeupdate", onTime, true);
+      root.removeEventListener("pause", onPause, true);
+      window.removeEventListener("pagehide", leave);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  }, [tracks, client, course.slug, lesson.id, writes, setComplete]);
+
+  // The next lesson loads while the browser has nothing else to do.
+  const prefetch = useCallback(
+    (path: string) => void client.prefetchQuery(siteOptions(path)),
+    [client],
+  );
+  useEffect(() => {
+    if (!next || typeof window === "undefined") return;
+    const idle =
+      window.requestIdleCallback ??
+      ((run: () => void) => window.setTimeout(run, 1200));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const handle = idle(() => prefetch(next.path));
+    return () => cancel(handle);
+  }, [next, prefetch]);
+
+  // Keys: ← → for the lessons, M to mark complete, S for the syllabus.
+  const go = useCallback((path: string) => {
+    const link = document.querySelector<HTMLAnchorElement>(
+      `a[data-co-go="${CSS.escape(path)}"]`,
+    );
+    link?.click();
+  }, []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+        return;
+      if (event.defaultPrevented || typing(event.target)) return;
+      if (event.key === "ArrowLeft" && prev) go(prev.path);
+      else if (event.key === "ArrowRight" && next) go(next.path);
+      else if (event.key.toLowerCase() === "m" && tracks)
+        void setComplete(!completeRef.current);
+      else if (event.key.toLowerCase() === "s") {
+        if (window.matchMedia("(min-width: 992px)").matches)
+          setRail((shown) => !shown);
+        else setSheet(true);
+      } else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [prev, next, tracks, go, setComplete]);
+
+  // The phone's bar hides while scrolling down and comes back going up.
+  const [barHidden, setBarHidden] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - last) < 8) return;
+      setBarHidden(y > last && y > 120);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const where = `Module ${moduleIndex + 1} · Lesson ${lessonIndex + 1}`;
+  const count = state?.enrolled
+    ? progressWords(state.completed.length, course.totals.lessons)
+    : null;
+  const share = state?.enrolled
+    ? state.completed.length / Math.max(1, course.totals.lessons)
+    : 0;
+  // A preview someone can't keep going from: the quiet enrol bar.
+  const enrol = !sealed && !open && lesson.preview && !!state;
+  const enrolHref = `${coursePath(course.slug)}#enrol`;
+
+  const markButton = (className: string) => (
+    <button
+      type="button"
+      className={className}
+      data-done={complete || undefined}
+      aria-pressed={complete}
+      aria-keyshortcuts="M"
+      onClick={() => void setComplete(!complete)}
+    >
+      {complete ? (
+        <CircleCheck aria-hidden="true" />
+      ) : (
+        <Check aria-hidden="true" />
+      )}
+      {complete ? "Completed" : "Mark complete"}
+    </button>
+  );
+
+  return (
+    <div className="site co-player" data-rail={rail || undefined}>
+      <div className="co-player-grid site-wrap">
+        <div className="co-player-main">
+          <div className="co-frame">
+            <div className="co-frame-where">
+              <Go href={coursePath(course.slug)} className="co-frame-course">
+                <ArrowLeft aria-hidden="true" />
+                <span>{course.title}</span>
+              </Go>
+              <span className="co-frame-lesson">
+                {where}
+                {lesson.minutes ? ` · ${formatMinutes(lesson.minutes)}` : ""}
+                {lesson.preview && !open ? " · Free preview" : ""}
+              </span>
+            </div>
+            <div className="co-frame-actions">
+              <NavLink lesson={prev} dir="prev" onPrefetch={prefetch} />
+              <NavLink lesson={next} dir="next" onPrefetch={prefetch} />
+              {tracks && markButton("co-mark")}
+            </div>
+          </div>
+          {enrol && (
+            <p className="co-enrol" role="note">
+              <span>
+                This lesson is a free preview.{" "}
+                {course.totals.lessons - course.totals.previews > 0
+                  ? `Enrol to keep going: ${course.totals.lessons - course.totals.previews} more lessons.`
+                  : "Enrol to keep going."}
+              </span>
+              <Go href={enrolHref} className="co-enrol-link">
+                Enrol <ArrowRight aria-hidden="true" />
+              </Go>
+            </p>
+          )}
+          {resumeAt !== null && (
+            <p className="co-resumed" role="status">
+              Picked up where you left off, at {clock(resumeAt)}.
+            </p>
+          )}
+          <div ref={lessonBox} className="co-lesson">
+            {children}
+          </div>
+          <div className="co-after">
+            {/* Done, it stays here to undo: on a phone, the only place. */}
+            {tracks && (
+              <div className="co-after-mark">
+                {complete
+                  ? markButton("co-mark")
+                  : markButton("site-btn co-after-btn")}
+                {!complete && <span className="t-sm co-muted">or press M</span>}
+              </div>
+            )}
+            {next ? (
+              <Go
+                href={next.path}
+                className="co-next-card"
+                onMouseEnter={() => prefetch(next.path)}
+                onFocus={() => prefetch(next.path)}
+              >
+                <span className="t-sm co-muted">Next lesson</span>
+                <span className="t-h6">{next.title}</span>
+                <ArrowRight aria-hidden="true" className="co-next-arrow" />
+              </Go>
+            ) : (
+              <Go href={coursePath(course.slug)} className="co-next-card">
+                <span className="t-sm co-muted">That's the last lesson</span>
+                <span className="t-h6">Back to the course</span>
+                <ArrowRight aria-hidden="true" className="co-next-arrow" />
+              </Go>
+            )}
+          </div>
+          <p className="co-sr" aria-live="polite">
+            {said}
+          </p>
+          {problem && (
+            <p className="co-problem" role="alert">
+              {problem}
+            </p>
+          )}
+        </div>
+        <aside className="co-rail" aria-label="Syllabus" hidden={!rail}>
+          <div className="co-rail-box">
+            <RailHead course={course} count={count} share={share} />
+            <Syllabus
+              course={course}
+              current={lesson.id}
+              done={done}
+              open={open}
+              onPrefetch={prefetch}
+            />
+          </div>
+        </aside>
+      </div>
+
+      <nav
+        className="co-bar"
+        aria-label="Lesson"
+        data-hidden={(barHidden && !sheet) || undefined}
+      >
+        {prev ? (
+          <Go
+            href={prev.path}
+            className="co-bar-btn"
+            aria-label={`Previous lesson: ${prev.title}`}
+          >
+            <ChevronLeft aria-hidden="true" />
+          </Go>
+        ) : (
+          <span className="co-bar-btn" aria-hidden="true" data-off="" />
+        )}
+        {enrol ? (
+          <Go href={enrolHref} className="co-bar-main" data-accent="">
+            Enrol to keep going
+          </Go>
+        ) : tracks && !complete ? (
+          <button
+            type="button"
+            className="co-bar-main"
+            onClick={() => void setComplete(true)}
+          >
+            <Check aria-hidden="true" /> Mark complete
+          </button>
+        ) : next ? (
+          <Go
+            href={next.path}
+            className="co-bar-main"
+            onTouchStart={() => prefetch(next.path)}
+          >
+            Next lesson <ChevronRight aria-hidden="true" />
+          </Go>
+        ) : (
+          <Go href={coursePath(course.slug)} className="co-bar-main">
+            Back to the course
+          </Go>
+        )}
+        <button
+          type="button"
+          className="co-bar-btn"
+          aria-label="Syllabus"
+          aria-haspopup="dialog"
+          onClick={() => setSheet(true)}
+        >
+          <ListOrdered aria-hidden="true" />
+        </button>
+      </nav>
+
+      <Sheet open={sheet} onClose={() => setSheet(false)} title={course.title}>
+        <RailHead course={course} count={count} share={share} />
+        <Syllabus
+          course={course}
+          current={lesson.id}
+          done={done}
+          open={open}
+          onPrefetch={prefetch}
+          onPick={() => setSheet(false)}
+        />
+      </Sheet>
+
+      {finished && (
+        <Completion course={course} onClose={() => setFinished(false)} />
+      )}
+    </div>
+  );
+}
+
+function NavLink({
+  lesson,
+  dir,
+  onPrefetch,
+}: {
+  lesson: Lesson | null;
+  dir: "prev" | "next";
+  onPrefetch: (path: string) => void;
+}) {
+  const label = dir === "prev" ? "Previous lesson" : "Next lesson";
+  const Icon = dir === "prev" ? ChevronLeft : ChevronRight;
+  if (!lesson)
+    return (
+      <span className="co-nav" aria-hidden="true" data-off="">
+        <Icon />
+      </span>
+    );
+  return (
+    <Go
+      href={lesson.path}
+      className="co-nav"
+      data-co-go={lesson.path}
+      aria-label={`${label}: ${lesson.title}`}
+      aria-keyshortcuts={dir === "prev" ? "ArrowLeft" : "ArrowRight"}
+      title={`${label} (${dir === "prev" ? "←" : "→"})`}
+      onMouseEnter={() => onPrefetch(lesson.path)}
+    >
+      <Icon aria-hidden="true" />
+    </Go>
+  );
+}
+
+function RailHead({
+  course,
+  count,
+  share,
+}: {
+  course: PublicCourse;
+  count: string | null;
+  share: number;
+}) {
+  return (
+    <div className="co-rail-head">
+      <Go href={coursePath(course.slug)} className="t-h6 co-rail-title">
+        {course.title}
+      </Go>
+      {count ? (
+        <>
+          <span className="t-sm co-muted">{count}</span>
+          <span className="co-progress" aria-hidden="true">
+            <span style={{ width: `${Math.round(share * 100)}%` }} />
+          </span>
+        </>
+      ) : (
+        <span className="t-sm co-muted">
+          {progressWords(0, course.totals.lessons).replace(/^0 of /, "")}
+          {course.totals.minutes
+            ? ` · ${formatMinutes(course.totals.minutes)}`
+            : ""}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function Syllabus({
+  course,
+  current,
+  done,
+  open,
+  onPrefetch,
+  onPick,
+}: {
+  course: PublicCourse;
+  current: string;
+  done: Set<string>;
+  open: boolean;
+  onPrefetch: (path: string) => void;
+  onPick?: () => void;
+}) {
+  let number = 0;
+  return (
+    <ol className="co-rail-modules">
+      {course.modules.map((module, index) => {
+        const finished = module.lessons.filter((one) =>
+          done.has(one.id),
+        ).length;
+        return (
+          <li key={module.id}>
+            <p className="co-rail-module">
+              <span>
+                {index + 1}. {module.title}
+              </span>
+              <span className="co-muted">
+                {finished}/{module.lessons.length}
+              </span>
+            </p>
+            <ol className="co-rail-lessons">
+              {module.lessons.map((lesson) => {
+                number += 1;
+                const here = lesson.id === current;
+                const ticked = done.has(lesson.id);
+                const playable = open || lesson.preview;
+                const mark = ticked ? (
+                  <CircleCheck aria-label="Done" />
+                ) : playable ? (
+                  <PlayCircle aria-hidden="true" />
+                ) : (
+                  <Lock aria-label="Locked" />
+                );
+                return (
+                  <li key={lesson.id}>
+                    <Go
+                      href={lesson.path}
+                      className="co-rail-lesson"
+                      aria-current={here ? "page" : undefined}
+                      data-done={ticked || undefined}
+                      data-locked={playable ? undefined : ""}
+                      onMouseEnter={() => onPrefetch(lesson.path)}
+                      onClick={() => onPick?.()}
+                    >
+                      <span className="co-rail-mark">{mark}</span>
+                      <span className="co-rail-name">
+                        <span className="co-muted">{number}.</span>{" "}
+                        {lesson.title}
+                      </span>
+                      {lesson.minutes ? (
+                        <span className="co-rail-minutes">
+                          {lesson.minutes}m
+                        </span>
+                      ) : null}
+                    </Go>
+                  </li>
+                );
+              })}
+            </ol>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** The phone's syllabus: a full-height sheet, closed with Escape or ✕. */
+function Sheet({
+  open,
+  onClose,
+  title,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      className="co-sheet"
+      aria-label={`${title}: syllabus`}
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === ref.current) onClose();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onClose();
+      }}
+    >
+      <div className="co-sheet-box">
+        <div className="co-sheet-top">
+          <span className="t-sm co-muted">Syllabus</span>
+          <button
+            type="button"
+            className="co-bar-btn"
+            aria-label="Close the syllabus"
+            onClick={onClose}
+          >
+            <X aria-hidden="true" />
+          </button>
+        </div>
+        {open && children}
+      </div>
+    </dialog>
+  );
+}
+
+/** The last lesson done: what's next, honestly. */
+function Completion({
+  course,
+  onClose,
+}: {
+  course: PublicCourse;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  const follow = course.followUp;
+  return (
+    <dialog
+      ref={ref}
+      className="co-done"
+      aria-labelledby="co-done-title"
+      onClose={onClose}
+    >
+      <div className="co-done-box">
+        <span className="co-done-mark" aria-hidden="true">
+          <Check />
+        </span>
+        <p className="t-sm co-muted">Course complete</p>
+        <h2 id="co-done-title" className="t-h3">
+          You finished {course.title}
+        </h2>
+        <p className="t-body co-muted">
+          {progressWords(course.totals.lessons, course.totals.lessons)} done.
+          Your progress stays here whenever you want to come back to a lesson.
+        </p>
+        {follow && (
+          <div className="co-done-next">
+            <p className="t-h6">{follow.heading}</p>
+            {follow.text && <p className="t-body">{follow.text}</p>}
+            <Go href={follow.href} className="site-btn">
+              {follow.label}
+            </Go>
+          </div>
+        )}
+        <div className="co-done-actions">
+          <Go href={coursePath(course.slug)} className="co-done-link">
+            Back to the course
+          </Go>
+          <button type="button" className="co-done-link" onClick={onClose}>
+            Stay on this lesson
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+/**
+ * A link in the player. The player sits around the page's content, outside
+ * its (read-only) editor, so it can't use the blocks' SiteLink; a link on
+ * the site goes through the router like theirs do.
+ */
+function Go({
+  href,
+  children,
+  onClick,
+  ...rest
+}: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
+  const router = useRouter();
+  return (
+    <a
+      href={href}
+      {...rest}
+      onClick={(event) => {
+        onClick?.(event);
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey ||
+          !href.startsWith("/") ||
+          href.startsWith("//")
+        )
+          return;
+        event.preventDefault();
+        void router.navigate({ href });
+      }}
+    >
+      {children}
+    </a>
+  );
+}
