@@ -1211,8 +1211,11 @@ patch (PRD 91, `modules/pages/template-patch.ts`, `apps/server/src/site-patch.ts
 template page against the stored one and, per page:
 
 - **Missing**: adds it, published, unless the site took it off: a `page_redirects` row from its
-  address means it was renamed, and a slug in `template-versions.json`'s `earlier` (every slug a
-  released template had: the commits on main) means it was deleted. Both are left alone.
+  address means it was renamed, and, on a site the template was installed on, a slug in
+  `template-versions.json`'s `earlier` (every slug a released template had: the commits on main)
+  means it was deleted. Both are left alone. On a site the template was never installed on (a
+  new, empty database) nothing was deleted, so every page is added, and the template's answers
+  library with them, as the Install site template button does.
 - **Matches the template**: up to date.
 - **Published copy is exactly an older template's** (known by fingerprint): replaced, keeping its
   head code, with the old copy saved as a version. Unless a person published a version after the
@@ -1228,6 +1231,15 @@ template page against the stored one and, per page:
 - **Anything else**: left alone with the reason: unpublished changes, a test running, paused,
   set up or scheduled to start, audience rules, translations, an agent's waiting edits, a
   scheduled change, no published copy, or `--skip <slug>` (repeatable, a slug or an address).
+
+Whether the template was installed (`templateInstalled`) is read from what the install leaves
+behind, not from whether template pages are there now, since an owner can delete every one of
+them: a `page.template_installed` entry in the audit log (the Install site template button; the
+log is append-only and never pruned), any entry by the site patch, or a page at a template
+address that is, or first was, a copy of the template's page (its draft, published copy or first
+version matches a fingerprint on record), which covers `site:reset` and installs from before the
+audit log. A page a person made at a template address isn't a copy, so it doesn't count. The
+report says when the template was never installed.
 
 Every add, replacement and draft is in the audit log in the same transaction, by the actor
 `site-patch` ("Site patch", `sitePatchActor`): `page.published` for adds and replacements (so
@@ -1789,11 +1801,17 @@ pnpm --filter @repo/server site:reset
   template's order (the home bands build, grow, run; /features' clip and groups; pages whose ids
   aren't the template's, or that have none of the sections before them) with fresh ids and the
   owner's words kept, nothing added twice, nothing offered again, a person's restored copy left,
-  renamed, deleted and skipped pages left, the reasons, the report) and
+  renamed, deleted and skipped pages left, the reasons, the report, and a site the template was
+  never installed on getting every page, renamed and skipped ones still left out) and
   `apps/server/tests/integration/site-patch.test.ts` (all of it against a database: the old copy
   kept as a version, head code kept, the audit entries and the publish notification's items, a
   redirect, an earlier slug, `--skip` and a scheduled draft test leaving pages alone, a second
-  run with nothing to do, then a person's restore and an owner's removed clip both kept).
+  run with nothing to do, then a person's restore and an owner's removed clip both kept; and, on
+  throwaway databases it creates and drops, a new empty one getting every page and the answers
+  library with a person's own page at a template address kept, then keeping them deleted once the
+  owner deletes them all, and a site installed with the button whose pages were all deleted
+  keeping them deleted). The throwaway databases need a `TEST_DATABASE_URL` user that can create
+  databases; without one that test is skipped.
 - States and scroll effects: `apps/server/tests/unit/pages.test.ts` (states, transitions and
   scroll effects accepted, and refused out of range or with unknown keys; the compiled hover,
   focus and press rules, the moves behind reduced motion, the spring's fallback, the canvas and
