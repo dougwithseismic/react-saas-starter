@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { draftState } from "../../src/modules/pages/service.js";
+import { draftState, publishedCopy } from "../../src/modules/pages/service.js";
 
 const content = {
   ROOT: { type: { resolvedName: "Container" }, props: {}, nodes: ["a"] },
@@ -68,4 +68,25 @@ test("an unpublished page saved since keeps its changes", () => {
       .hasUnpublishedChanges,
     true,
   );
+});
+
+test("locking or renaming a layer leaves nothing to publish, and both save", () => {
+  const named = structuredClone(content) as Record<
+    string,
+    Record<string, unknown>
+  >;
+  named.a = { ...named.a, custom: { locked: true, displayName: "Welcome" } };
+  const edited = { ...page, content: named, updatedAt: later };
+  assert.equal(draftState(edited).hasUnpublishedChanges, false);
+  // Unlocking and renaming back to the block's own name reads the same.
+  named.a = { ...named.a, custom: {} };
+  assert.equal(draftState(edited).hasUnpublishedChanges, false);
+  // Published with them, the live copy keeps them.
+  assert.deepEqual(
+    publishedCopy(edited, later).published.content,
+    edited.content,
+  );
+  // Anything else in `custom` still counts.
+  named.a = { ...named.a, custom: { locked: true, section: "pricing" } };
+  assert.equal(draftState(edited).hasUnpublishedChanges, true);
 });

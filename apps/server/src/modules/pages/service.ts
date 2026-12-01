@@ -43,6 +43,7 @@ import {
   starterPageContent,
   storiesAwaitingApproval,
   templateContent,
+  withoutEditorKeys,
 } from "@repo/contracts";
 import {
   and,
@@ -175,9 +176,14 @@ function draftChanged(row: Draft) {
   if (!row.publishedAt) return true;
   if (row.updatedAt.getTime() <= row.publishedAt.getTime()) return false;
   if (!row.published) return true;
+  // A layer locked or renamed in the editor changes nothing visitors see.
+  const visible = (copy: { content: unknown }) => ({
+    ...copy,
+    content: withoutEditorKeys(copy.content),
+  });
   return !isDeepStrictEqual(
-    publishedCopy(row, row.updatedAt).published,
-    row.published,
+    visible(publishedCopy(row, row.updatedAt).published),
+    visible(row.published),
   );
 }
 

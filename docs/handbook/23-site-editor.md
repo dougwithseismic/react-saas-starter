@@ -49,7 +49,7 @@ the page:
 | `published` | `{ title, description, content }` copied from the draft on publish, plus `headCode`, `shareImage` and `noindex` when set (PRD 80). Visitors only ever get this. `null` means unpublished. |
 | `head_code`, `share_image`, `noindex` | The page's own head code, share image and "Show in search engines" off (PRD 80): drafts, edited in the page's settings and published with it. |
 | `password_hash` | The page's password (PRD 80, part C), hashed with Better Auth's scrypt (`better-auth/crypto`). Not a draft: set or removed at once through `PUT /api/admin/pages/{id}/password`, which doesn't move `updatedAt`. The DTO's `passwordProtected` puts "Password" in the pages list. |
-| `publishedAt`, `updatedAt` | `updatedAt` moves on draft edits only. `hasUnpublishedChanges` is true when nothing is published, or when `updatedAt` is later than `publishedAt` and the draft (title, description, content and the settings that publish with it) no longer matches the published copy, so a save that changes nothing leaves the page reading as published (`draftState` in `pages/service.ts`; translations and overlays use the same rule). |
+| `publishedAt`, `updatedAt` | `updatedAt` moves on draft edits only. `hasUnpublishedChanges` is true when nothing is published, or when `updatedAt` is later than `publishedAt` and the draft (title, description, content and the settings that publish with it) no longer matches the published copy, so a save that changes nothing leaves the page reading as published (`draftState` in `pages/service.ts`; translations and overlays use the same rule). A layer's lock and its Layers name (`custom.locked`, `custom.displayName`) save and publish but are left out of that comparison (`withoutEditorKeys` in `packages/contracts/src/pages.ts`), as visitors see neither. |
 | `agent_drafted_at` | Set when `draft_article` (PRD 59) made the page; cleared by a person's save or by publishing. The DTO's `draftedByAgent` puts "Drafted by an agent" in the pages list and the editor's top bar. |
 | `imported_from` | The old site's URL when `import_page` (PRD 66) made the page; kept for good. The DTO's `importedFrom` puts "Imported" in the pages list and the editor's top bar (in place of "Drafted by an agent"), a details section with the one-step redirect, and the editor's list of images on other sites (the old host or its CDN). |
 
@@ -1157,7 +1157,18 @@ its first use in the site template.
   steps read "Step 1" and its fields their label, in Layers, the breadcrumb and the selection's
   label. Its optional `badges(props, context)` adds small marks after the name (the form's
   Required, Shown by a rule and Needs attention), with the context from `LayerContext`. With the
-  editor disabled (a viewer) rows select but don't drag, and the drag hint goes;
+  editor disabled (a viewer) rows select but don't drag, and the drag hint goes. In the page
+  editor (PRD 77, part A) ⌘/Ctrl-click toggles a row in the selection and ⇧-click selects the
+  range in the tree's visible order; dragging a selected row carries the whole selection
+  (`dragSet`), its outermost layers in tree order, as one move and one undo step; a drop into
+  one of the dragged layers (or a layer inside one) or into a locked layer is refused
+  (`dropsInto`, `lockedAt`), locked layers in the selection stay where they are, and grabbing a
+  locked row says so; double-click (or F2, or Rename in the menu) renames a layer in place into
+  `custom.displayName` (`renameLayer`: trimmed, at most 100 characters, an empty name gives the
+  block's own back; a linked layer isn't renamed); a lock mark shows on a locked row;
+  right-click, long-press or ⇧F10 opens the layer menu on the row it came from (a right-click
+  in the rename field keeps the browser's own menu); the selection's row opens its parents and
+  scrolls into view;
 - Insert (`insertGroups` in `features/editor/blocks.tsx`): Layout (`Section`, `Stack`, `Row`,
   `Grid`, `Spacer`, `Divider`), Basic (`Heading`, `Text`, `Button`, `Image`, `Icon`),
   Interactive (`Tabs`, `Accordion`, `Slideshow`, each with three items to edit), Embeds (`Video`,
@@ -1166,7 +1177,9 @@ its first use in the site template.
   container takes it (`isDroppable`); otherwise it goes after it. `Row` is a `Stack` named Row that runs
   horizontally and stacks on phones. Sections with a preset arrive as primitive trees with the
   template's content;
-- canvas: Desktop 1440, Tablet 810 and Phone 390 widths, zoom (fit, 50, 75, 100);
+- canvas: Desktop 1440, Tablet 810 and Phone 390 widths, and zoom from 10% to 400%: the
+  toolbar's zoom menu (it names the level, and "fit"), ⌘+ / ⌘- in steps, ⌘0 to fit, ⌘1 for
+  100%, ⌘/Ctrl and the wheel or a pinch around the pointer; Space-drag or a middle-drag pans;
 - right panel: the selected block's settings with a `Breadcrumb` of its parents (choosing one
   selects it), or the page's title, address and description when nothing is selected;
 - primitive Style panel (`PrimitivePanel` in `features/editor/layout-panel.tsx`): edits the
@@ -1187,8 +1200,12 @@ its first use in the site template.
   and step with the arrow keys (Shift for ten);
 - inserting: drag onto the canvas, or click to add into the selected container (sections go
   after the selected section; loose layers go into the last section);
-- keys: ⌘Z / ⇧⌘Z undo and redo, ⌫ deletes, Escape selects the parent, ⌘S saves now (none of
-  them while focus is in a dialog);
+- keys (the full list is the shortcuts sheet, `?`): ⌘Z / ⇧⌘Z undo and redo, ⌘S saves now,
+  ⌘C / ⌘X / ⌘V copy, cut and paste layers, ⌘D duplicates, ⌫ deletes, ⌥⌘G groups the
+  selection in a Stack and ⌥⇧⌘G ungroups one, ⇧⌘L locks or unlocks, F2 renames, ↑ / ↓ select
+  the previous or next sibling, Enter the first layer inside and Escape the parent, ⌥↑ / ⌥↓
+  move the selection among its siblings, ⌘K opens quick actions. Windows and Linux use Ctrl
+  for ⌘ and Alt for ⌥, and every label says so;
 - History (PRD 81) opens the page's versions over the editor;
 - Publish is a split button (`features/editor/publish-menu.tsx`, `PublishControls`): its menu
   schedules a publish or unpublish and shares a preview link, and a chip beside it shows
@@ -1200,6 +1217,107 @@ its first use in the site template.
 - Publish saves, then calls `POST /api/admin/pages/{id}/publish`.
 
 Selection outlines are drawn in screen space by `RenderNode` in `features/editor/overlay.tsx`.
+With several layers selected the outlines drop their name tags.
+
+**Editor speed (PRD 77, part A).** Each action below is one undo step (one `actions.setState`,
+or Craft's own `delete`/`move`), works in the page, overlay and variant editors where the
+blocks' rules allow, and lives in `useLayerToolsFor` (`features/editor/layer-actions.tsx`),
+which the page editor provides through `LayerToolsContext`. `useLayerTools()` only answers
+inside the editor that made the tools, so the forms editor in a sheet over the page doesn't
+pick them up.
+
+- Clipboard (`features/editor/clipboard.ts`): copying writes the selected trees (`pickLayers`,
+  the selection tidied to its outermost layers in tree order) to the system clipboard as
+  `application/x-site-layers+json`, as HTML carrying the same JSON in a `data-site-layers`
+  attribute (what browsers keep across tabs and sites), and as their words in plain text, with
+  the page and the site (`source.origin`) they came from. The copy events carry it; a keyboard
+  fallback uses the async clipboard and a copy held in the tab. A clipboard over `clipLimit`
+  (2 MB) is never parsed ("Copy fewer layers at a time"). `parseLayers` checks what's read
+  against `pageContentSchema`'s node rules and rebuilds each layer from its known fields only:
+  its `custom` keeps just a string `displayName` of 100 characters or fewer, since another site
+  can write anything there. `remapLayers` gives every layer, linked canvases included, a fresh
+  id and drops `locked`. From another site, `absoluteMedia` makes its `/media/` paths full
+  addresses there (the library serves public files to any site; a private file won't load) and
+  the result is checked again; on this site library references are kept as they are. Paste
+  goes after the selection, or into the selected container when it takes the layers
+  (`pasteTargets` in `layer-ops.ts`, using Craft's `canMoveIn`/`canDrop` rules), and selects
+  what it added. The copy a paste or duplicate just made counts as an original for the next
+  paste of the same layers, so ⌘V twice puts two copies side by side, not one inside the
+  other. `pasteIssue` refuses, with a toast
+  saying why, the header and footer blocks, a variant without its split test, a split test of
+  an experiment (on another page, or already on this one), a Close link outside an overlay and
+  going over `pageLimits.nodes`. Native copy and paste are left alone in a field, inline text
+  and a text selection outside the canvas. ⌘D duplicates the selection in place. Plain text
+  from anywhere else (`readClip`, `textLayers`) pastes as one new Text layer (body preset, a
+  `p`) in the same place, its line breaks kept, so a blank line still parts paragraphs; past
+  `pageLimits.string` characters a toast says to paste it in parts. "Nothing to paste" shows
+  only when the clipboard is empty or can't be read and the tab holds no copy; an image says to
+  drop it on the canvas.
+- Multi-select: `editorHandlers` (`features/editor/canvas-tools.tsx`) extends Craft's
+  `DefaultEventHandlers` so ⇧-click (and ⌘-click) on the canvas adds or removes a layer.
+  Dragging from the empty canvas draws an area (`marqueePick`; near or past the canvas's sides
+  it scrolls the canvas the way the area grows, `edgeScroll`): it selects the layers it
+  touches, all children of one parent (it looks inside a layer while the area touches only that
+  one and doesn't cover it whole), ⇧ adds it to the selection, and Escape mid-drag puts the
+  selection back. With several selected the right panel is `SelectionPanel`
+  (`features/editor/layer-menu.tsx`): "N layers selected", Group, Duplicate, Copy, Lock and
+  Delete, and each layer (choosing one selects only it). Delete, duplicate, copy, cut, group,
+  lock and ungroup work on the whole selection, and ⌥↑/⌥↓ on siblings of one parent.
+- Group and ungroup (`groupInto`, `ungroupFrom` in `layer-ops.ts`): Group wraps siblings in a
+  Stack named Group at the first one's place, laid out the way their parent runs. A toast says
+  why when it can't: layers of different parents, sections, layers on the page itself outside
+  an overlay (a split test, say: the stack would sit outside every section), a variant, a
+  layer that has to stay in its parent, or the nesting limit. Ungroup puts each selected
+  Stack's layers in its place and selects them.
+- Lock (`custom.locked`; `lockedAt` walks up from a layer to the outermost lock over it): on
+  the canvas a locked layer can't be selected, hovered, dragged or edited, and a press on it
+  goes to its parent (`layerAt` in `overlay.tsx` finds a press's layer from its element). A
+  canvas drag doesn't start while the selection holds a locked layer, and a drag over a locked
+  layer is placed among its parent's children, so it lands beside it. Nothing goes inside a
+  locked layer: a paste takes the next place in line, a block added from Insert or quick
+  actions goes next to a selected locked container, and a duplicate of a layer inside one is
+  refused, each with a toast. Selected from Layers, a locked layer and the layers inside it
+  aren't deleted, cut or moved by keys pressed on the canvas or by the settings panel's delete
+  (a toast says to unlock it or do it in Layers); from Layers they are, ⌥↑/⌥↓ included, but a
+  drag in Layers leaves them be. The menu, the panel and ⇧⌘L unlock it.
+- Zoom: the level is a UI preference (`editorZoom` in `stores/ui-store.ts`), so it stays
+  between pages. The frame is drawn with CSS `zoom`; a zoom around a point keeps the spot under
+  it still: the pointer for the wheel and a pinch, the canvas's middle for the keys. At any zoom
+  each edge of the page scrolls into view, ⌘0 fits and centres it, and ⌘1 keeps the middle.
+  Ctrl-wheel and Safari's gesture events are taken over on the canvas only (its scroller holds
+  the one non-passive wheel listener), so the panels, Layers and dialogs scroll as usual and the
+  browser's own zoom still works over them; the zoom keys never zoom the page anywhere in the
+  editor.
+- Quick actions (`features/editor/command-palette.tsx`, ⌘K): add any block, Publish, Preview,
+  page or overlay settings, save, viewports, zoom, the shortcuts sheet, every edit above, jump to
+  another page, and (once something is typed) select a layer by its name or text. It's
+  fuzzy-searched with cmdk and every action shows its keys.
+- The shortcuts sheet (`features/editor/shortcuts-sheet.tsx`, from `shortcutGroups` in
+  `shortcuts.ts`) opens from `?`, the toolbar's keyboard button (with a dot until it's been
+  seen, `shortcutsSeen`) and quick actions. Off a Mac the labels say Ctrl and Alt, joined with
+  "+" (Ctrl+Shift+L), except that a symbol or digit stands apart (Ctrl +, Ctrl −, Ctrl 0), so
+  zoom never reads "Ctrl++"; zoom out shows a minus sign everywhere.
+- The layer menu (`LayerMenuContent`): Copy, Cut, Paste, Duplicate, Group in a stack, Ungroup,
+  Rename, Lock and Delete, each with its keys, on a right-click on the canvas or in Layers.
+  A right-click on an unselected layer selects it first. Closed, it hands focus back where it
+  was. A right-click in a field or inline text keeps the browser's own menu (`keepTextMenu`).
+  The canvas menu is off on touch screens, in preview and in comment mode. Phones, without
+  Layers or a right-click, get the same items behind the toolbar's Layer button
+  (`LayerMenuButton`, under 810px wide), and Rename there opens a dialog (`RenameDialog` in
+  `layers.tsx`) with the same rules as renaming in Layers.
+- Keys go by the letter typed (`shortcutFor`), so a German keyboard's Ctrl+Y isn't undo; where
+  the key sits counts only with ⌥ held (⌥ changes a Mac's letters) or on a layout without
+  Latin letters. Space pans only with the pointer over the canvas and focus on the page, the
+  canvas or a link or button on the page itself; a focused toolbar button, Layers row, switch
+  or field takes Space as usual.
+
+The editor's key handler runs in this order: nothing while a `[data-workspace]` sheet is open
+or focus is in a dialog, menu or list box; Escape leaves preview, and nothing else runs in
+preview; the zoom keys (which also work from a field, as the browser's own zoom would); nothing
+while typing in a field or inline text; the comments `onKey`, and nothing inside the comments
+pane; ⌘K and `?`; nothing while the soft lock holds the page; undo, redo and save; nothing else
+in comment mode; then the layer shortcuts. Moving and selecting with the arrows wait while
+focus is on a toolbar or panel control.
 
 **Empty containers.** In the editor, an empty `Page`, `Section`, `Stack` or `Grid` shows a hint
 saying how to fill it ("Empty row. Drag blocks here, or select it and click a block in
@@ -1672,6 +1790,7 @@ The site patch adds both pages to a site installed before PRD 93 (template point
 - `apps/web/src/features/site/password-gate.tsx` (`PasswordGate`) and `PagePassword` in `features/editor/page-settings.tsx`.
 - `apps/server/scripts/site-reset.ts`: the reset script.
 - `apps/web/src/features/editor/`: `editor.tsx` (full editor, `EditorShell`), `blocks.tsx` (`insertables`, `insertGroups`), `spec-element.tsx` (`specElement`, a spec as Craft elements from the components given, also used by `items.tsx`), `panels.tsx` (attaches Style panels, re-exports `resolver`), `layout-panel.tsx` (`PrimitivePanel`, `BreakpointContext`, the state switch and `StateSection`), `effects-panel.tsx` (`TransitionSection`, `ScrollSection`, `NumberInput`), `style-state.tsx` (`StyleStateProvider`, `useStyleState`), `layers.tsx` (`LayersTab`, `Breadcrumb`), `settings.tsx` (`PageSettingsPanel`), `autosave.tsx`, `overlay.tsx`, `icons.tsx`.
+- Editor speed (PRD 77, part A): `apps/web/src/features/editor/layer-ops.ts` (the pure tree work: `treeOf`, `lockedAt`, `layerName`, `dragSet`, `dropsInto`, `tidySelection`, `pasteTargets`, `groupInto`, `ungroupFrom`, `moveAmongSiblings`, `marqueePick`, `edgeScroll`, `stepZoom`, `wheelZoom`), `clipboard.ts` (`layersType`, `clipLimit`, `pickLayers`, `parseLayers`, `absoluteMedia`, `remapLayers`, `pasteIssue`, `textLayers`, `readClip`, the readers and writers), `shortcuts.ts` (`shortcutGroups`, `shortcutFor`, `shortcutText`, `keyLabels`), `layer-actions.tsx` (`useLayerToolsFor`, `useLayerTools`, `useLayerClipboard`, `LayerToolsContext`, and the shared `layerRow`, `controls`, `keepTextMenu`, `scrollingParent` and lock messages), `canvas-tools.tsx` (`editorHandlers`, `CanvasTools`: pan, area, locks, the locked drag and drop checks), `layer-menu.tsx` (`LayerMenuContent`, `LayerMenuButton`, `SelectionPanel`), `layers.tsx` (`renameLayer`, `RenameDialog`), `overlay.tsx` (`layerAt`), `command-palette.tsx` (`CommandPalette`), `shortcuts-sheet.tsx` (`ShortcutsSheet`) and `insert.ts` (`useInsertBlock`, `blockLabel`, `pageLevel`); `ContextMenu` in `packages/ui/src/components/menu.tsx`; `editorZoom` and `shortcutsSeen` in `apps/web/src/stores/ui-store.ts`.
 - `apps/web/src/features/site/resolver.ts`: `resolver`, every block by the name pages store.
 - `apps/web/src/features/site/primitives/`: `index.tsx` (`Page` and the ten primitives, `upgradeContent`), `layer.tsx` (`useMotion`, `EmptyHint`), `embeds.tsx` (`VideoEmbed`, `MapEmbed`, `HtmlEmbed`), `interactive.tsx` (`Tabs`, `Accordion`, `Slideshow`, `Item`), `lightbox.tsx` (`LightboxTrigger`, `InsideLink`) and `lightbox-dialog.tsx`, `style.ts` (`useStyleClass`, `createStylePreview`, `StylePreviewContext`), `primitives.css`, `interactive.css`.
 - `packages/contracts/src/embeds.ts`: `parseVideoUrl`, `videoEmbedSrc`, `videoPoster`, `videoInput`, `parseMapPlace`, `mapEmbedSrc`, `mapOpenHref`, `mapInput`, `htmlEmbedSandbox`, `embedLimits`, `embedRatios`, `embedErrors`, `itemContainerNames`, `isItemContainer`, `embedIssue` (its numbers use `numberIn` from layout.ts).
@@ -1990,8 +2109,37 @@ pnpm --filter @repo/web exec vitest run tests/section-tests.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/plan-facts.test.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-plan-prices.test.tsx
 pnpm --filter @repo/web test:e2e tests/e2e/plan-prices.spec.ts
+pnpm --filter @repo/web exec vitest run tests/editor-speed.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/editor-speed.spec.ts
 pnpm --filter @repo/server site:reset
 ```
+
+- Editor speed (PRD 77, part A): `apps/web/tests/editor-speed.test.ts` (copied layers picked,
+  checked, given fresh ids and read back from HTML and text; a clipboard from anywhere: `custom`
+  kept to a short string name, nothing parsed past 2 MB, its origin read, its media paths made
+  full; what a paste reads first; pasted text as one Text layer, blank or too long; the paste
+  refusals; paste targets, the last paste's copy counted as an original; locks found walking
+  up, names trimmed; what a drag in Layers carries and where it may drop; tidy selections;
+  moving among siblings; grouping and ungrouping; the area pick and its edge scroll; zoom steps
+  and the wheel; the keys by the letter typed (German, Dvorak, Cyrillic) and their labels on a
+  Mac and elsewhere, Ctrl + and Ctrl − included); `apps/server/tests/unit/draft-state.test.ts`
+  (a lock or a Layers name leaves nothing to publish, and both save) and `apps/web/tests/e2e/editor-speed.spec.ts` (copy on one page and paste on
+  another after a reload, through the system clipboard; text pasted as a Text layer with its
+  lines, and "Nothing to paste"; ⌘D on two layers and one undo; an area from the empty canvas
+  and Escape; an area drawn to the canvas's side scrolling it; the arrows, Enter and Escape
+  walking the layers and ⌥↓ moving one; group and ungroup; rename and lock in Layers; the zoom
+  keys and Ctrl-wheel without page zoom; every edge in reach from fit to 400%, fit centring
+  and 100% keeping the middle; ⌘K adding a block; `?`; the labels off a Mac in the zoom menu,
+  the sheet, quick actions, the layer menu and a tooltip; the canvas's layer menu from the
+  keyboard; no shortcut while typing in a field or inline text; several Layers rows dragged as
+  one, undone in one step, never into themselves, a locked one left behind; a lock refusing a
+  canvas drag of the selection, a drop inside it, a paste, an insert and a duplicate inside it,
+  and the settings panel's delete; ⌘V twice making siblings; layers pasted from another site
+  with full media addresses and a bad name dropped; Space pressing a focused button and Layers
+  row; a right-click in the rename field and inline text keeping the browser's menu; the
+  keyboard's layer menu acting on the focused row and handing focus back; a layer loose on the
+  page refused a group; desktop; and on a phone the editor loads and edits, and the toolbar's
+  Layer button renames a layer, the toolbar still fitting).
 
 - Plan prices: `apps/server/tests/unit/plan-facts.test.ts` (tokens, matching a card by name or
   id, a stored pre-per-seat Team card, a dropped trial line, the template's plan ids and tokens),

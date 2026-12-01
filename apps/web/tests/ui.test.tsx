@@ -55,6 +55,7 @@ describe("UI preferences storage", () => {
       siteLanguage: null,
       tourResume: null,
       adminFolded: [],
+      shortcutsSeen: false,
     });
     useUiStore.getState().closeNavigation();
     useUiStore.getState().setCommandOpen(false);

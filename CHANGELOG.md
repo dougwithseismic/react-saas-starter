@@ -2,6 +2,37 @@
 
 ## 2026-12-01
 
+### Drive the page editor from the keyboard: copy between pages, select several, group, zoom and ⌘K (PRD 77, part A) · New
+- Copy, cut and paste layers with ⌘C, ⌘X and ⌘V, on the same page or another one, even after a
+  reload or in another tab. Paste goes after what's selected, or inside it when it's a container
+  that takes it. Text copied from anywhere else pastes as a new Text layer, line breaks kept.
+  ⌘D duplicates in place, and pasting twice puts the copies side by side. Layers copied in
+  another site's editor keep their public images. When a page can't take what you paste, such
+  as the site header or a split test that belongs to an experiment, a message says why.
+- Select several layers: Shift-click them on the canvas, ⌘-click or Shift-click in Layers, or
+  drag across the empty canvas around the page (it scrolls when you reach the edge). Delete,
+  duplicate, copy, cut, group and lock work on all of them, and the right panel shows how many
+  you've picked with those actions.
+- ⌥⌘G groups the selection into a stack and ⌥⇧⌘G ungroups it. The arrow keys move between
+  layers (Enter goes inside, Escape to the parent), and ⌥↑ and ⌥↓ move layers up and down.
+- In Layers, double-click a layer (or press F2) to rename it, and lock one with ⇧⌘L so it can't
+  be clicked, dragged or deleted on the canvas, and nothing gets pasted, added or dropped inside
+  it, while you work around it. Locking and renaming don't count as changes to publish.
+- Drag one of several selected rows in Layers and they all move together, in order; one undo
+  puts them back.
+- On a phone, tap a layer and use the ⋯ button in the toolbar to copy, duplicate, group, lock,
+  delete or rename it.
+- Zoom with ⌘+ and ⌘-, ⌘0 to fit and ⌘1 for 100%, or hold ⌘ and scroll (or pinch) to zoom where
+  the pointer is. Hold Space and drag, or drag with the middle button, to move around. The
+  browser's own zoom stays off the canvas, and the editor keeps your zoom from page to page.
+- ⌘K opens quick actions: add a block, jump to a page, publish, preview, switch width, zoom or
+  pick a layer by name, each with its shortcut. Press ? for every shortcut.
+- Right-click a layer on the canvas or in Layers for Copy, Cut, Paste, Duplicate, Group,
+  Ungroup, Rename, Lock and Delete.
+- On Windows and Linux every label says Ctrl and Alt (zoom reads Ctrl + and Ctrl −). None of
+  the shortcuts act while you're typing.
+- Try it: open a page in the editor and press ⌘K, or ? for the shortcuts
+
 ### Sell from your own site: products, categories and a page for each (PRD 93) · New
 - Add products in Admin → Store with images, a price and a "was" price, a description, tags and
   how they look in search and when shared.

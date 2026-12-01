@@ -31,11 +31,14 @@ import {
 import {
   Badge,
   Button,
+  ContextMenu,
+  ContextMenuTrigger,
   cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
   Feedback,
   FloatingToolbar,
@@ -70,6 +73,7 @@ import {
   Eye,
   FileText,
   History,
+  Keyboard,
   Languages,
   MousePointer2,
   Plus,
@@ -80,15 +84,19 @@ import {
 import {
   createElement,
   type ReactNode,
+  type Ref,
   type RefObject,
   useCallback,
   useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
+import { useUiStore } from "../../stores/ui-store";
 import { ImportedBadge } from "../admin/import-site";
 import { PageHistoryDialog } from "../admin/page-history";
 import { usePublishChecks } from "../admin/publish-checks";
@@ -122,7 +130,9 @@ import {
   useAutosave,
   workspaceOpen,
 } from "./autosave";
-import { insertables, insertGroups, siteInsertables } from "./blocks";
+import { insertables, insertGroups } from "./blocks";
+import { CanvasTools, editorHandlers } from "./canvas-tools";
+import { CommandPalette } from "./command-palette";
 import { CommentsLayer } from "./comments/layer";
 import { CommentsPanel, CommentTool } from "./comments/panel";
 import {
@@ -132,10 +142,28 @@ import {
   useSoftLock,
 } from "./comments/presence";
 import { useComments } from "./comments/state";
-import { iconFor } from "./icons";
+import { givenName, iconFor } from "./icons";
 import { useImageDrop } from "./image-drop";
 import { ImportedImages } from "./imported-images";
-import { Breadcrumb, LayersTab } from "./layers";
+import { blockLabel, pageLevel, useInsertBlock } from "./insert";
+import {
+  controls,
+  inLayers,
+  keepTextMenu,
+  LayerToolsContext,
+  layerRow,
+  scrollingParent,
+  useLayerClipboard,
+  useLayerTools,
+  useLayerToolsFor,
+} from "./layer-actions";
+import {
+  LayerMenuButton,
+  LayerMenuContent,
+  SelectionPanel,
+} from "./layer-menu";
+import { clampZoom, stepZoom, wheelZoom } from "./layer-ops";
+import { Breadcrumb, LayersTab, RenameDialog } from "./layers";
 import { BreakpointContext, FrameStyleSections } from "./layout-panel";
 import { OverlayContext, RenderNode } from "./overlay";
 import {
@@ -160,6 +188,8 @@ import {
 } from "./page-settings";
 import { resolver } from "./panels";
 import { PublishControls } from "./publish-menu";
+import { shortcutFor, shortcutText, zoomShortcuts } from "./shortcuts";
+import { ShortcutsSheet } from "./shortcuts-sheet";
 import { StyleStateProvider } from "./style-state";
 import { TranslateWithAgent } from "./translate";
 import {
@@ -190,70 +220,16 @@ export type TranslationMode = {
   reload?: () => void;
 };
 
-type InsertName = string;
-// Sections go on the page itself.
-const pageLevel = new Set(["Section", ...siteInsertables]);
-
-function blockLabel(name: string) {
-  const block = (
-    resolver as Record<string, { craft?: { displayName?: string } }>
-  )[name];
-  return block?.craft?.displayName ?? name;
-}
-
 /** The blocks to add; `hide` leaves some out (a form's screens, PRD 87). */
 export function InsertTab({ hide }: { hide?: ReadonlySet<string> } = {}) {
-  const { connectors, actions, query } = useEditor();
+  const { connectors } = useEditor();
   const groups = insertGroups
     .map(
       ([title, names]) => [title, names.filter((n) => !hide?.has(n))] as const,
     )
     .filter(([, names]) => names.length > 0);
   // A click adds into the selected container (or next to the selected block).
-  function insert(name: InsertName) {
-    const make = insertables[name];
-    if (!make) return;
-    const tree = query.parseReactElement(make()).toNodeTree();
-    const [selected] = query.getEvent("selected").all();
-    let parent = ROOT_NODE;
-    let index: number | undefined;
-    if (selected && pageLevel.has(name)) {
-      // A section goes after the section holding the selection.
-      let top = selected;
-      while (top !== ROOT_NODE) {
-        const parentId = query.node(top).get().data.parent;
-        if (!parentId || parentId === ROOT_NODE) break;
-        top = parentId;
-      }
-      if (top !== ROOT_NODE)
-        index = query.node(ROOT_NODE).get().data.nodes.indexOf(top) + 1;
-    } else if (selected) {
-      const node = query.node(selected).get();
-      const root = tree.nodes[tree.rootNodeId];
-      // A container that takes only some blocks (tabs take tabs) gets the
-      // new block next to it instead.
-      if (
-        node.data.isCanvas &&
-        (!root || query.node(selected).isDroppable(root))
-      )
-        parent = selected;
-      else if (node.data.parent) {
-        parent = node.data.parent;
-        index = query.node(parent).get().data.nodes.indexOf(selected) + 1;
-      }
-    }
-    if (!pageLevel.has(name) && parent === ROOT_NODE) {
-      // Loose blocks go in the last section rather than on the page itself.
-      const sections = query.node(ROOT_NODE).get().data.nodes;
-      const last = sections.at(-1);
-      if (last && query.node(last).get().data.isCanvas) {
-        parent = last;
-        index = undefined;
-      }
-    }
-    actions.addNodeTree(tree, parent, index);
-    actions.selectNode(tree.rootNodeId);
-  }
+  const insert = useInsertBlock();
   return (
     <>
       {groups.map(([title, names]) => (
@@ -566,16 +542,18 @@ function StylePanel({
   /** Saves what's typed, before the page is saved as a template. */
   saveDraft: () => Promise<unknown>;
 }) {
-  const { actions, selected } = useEditor((state, query) => {
+  const tools = useLayerTools();
+  const { actions, selected, several } = useEditor((state, query) => {
     const [id] = state.events.selected;
-    if (!id || !state.nodes[id]) return { selected: null };
+    // Several layers (PRD 77, part A): what they share instead.
+    const several = state.events.selected.size > 1;
+    if (!id || !state.nodes[id]) return { selected: null, several };
     const node = state.nodes[id];
     return {
+      several,
       selected: {
         id,
-        name:
-          (node.data.custom?.displayName as string | undefined) ??
-          node.data.displayName,
+        name: givenName(node.data),
         settings: node.related?.settings,
         deletable: query.node(id).isDeletable(),
         // A section on the page itself, outside any split test.
@@ -586,6 +564,7 @@ function StylePanel({
       },
     };
   });
+  if (several) return <SelectionPanel />;
   const isPage = !selected || selected.id === ROOT_NODE;
   // An overlay (PRD 79, part C; PRD 88): its frame, with its settings.
   const frame = isOverlaySlug(page.slug) && isPage && !variant && !translation;
@@ -609,12 +588,13 @@ function StylePanel({
           {isPage ? "Page" : selected.name}
         </span>
         {!isPage && selected.deletable && (
-          <Tooltip content="Delete (⌫)">
+          <Tooltip content={`Delete (${shortcutText("delete")})`}>
             <Button
               variant="ghost"
               size="icon"
               aria-label={`Delete ${selected.name}`}
-              onClick={() => actions.delete(selected.id)}
+              // The same checks as its key: a locked layer stays.
+              onClick={() => tools?.remove()}
             >
               <Trash2 />
             </Button>
@@ -688,12 +668,23 @@ function StylePanel({
   );
 }
 
+/** The page editor's handle on its canvas's zoom (PRD 77, part A). */
+export type CanvasView = {
+  /** The zoom it draws at, or is about to, in percent. */
+  percent: () => number;
+  /** Zooms around a point on screen (the canvas's middle by default). */
+  zoom: (next: number | "fit", at?: { x: number; y: number }) => void;
+};
+
 export function Canvas({
   page,
   viewport,
   height,
   note,
   zoom,
+  onZoom,
+  view,
+  menu,
   preview,
   aside,
   children,
@@ -708,6 +699,11 @@ export function Canvas({
   /** Said beside the frame's name, above it. */
   note?: ReactNode;
   zoom: number | "fit";
+  /** Lets ⌘/Ctrl and the wheel, or a pinch, zoom it around the pointer. */
+  onZoom?: (zoom: number | "fit") => void;
+  view?: Ref<CanvasView>;
+  /** A right-click menu on the canvas. */
+  menu?: { content: ReactNode; disabled: boolean };
   preview: boolean;
   /** Floats over the canvas, with the overlay layer to draw on. */
   aside?: ReactNode;
@@ -716,6 +712,7 @@ export function Canvas({
   const width = viewport.width;
   const scroller = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(1);
   useEffect(() => {
     const element = scroller.current;
@@ -737,70 +734,197 @@ export function Canvas({
     return () => observer.disconnect();
   }, [width, height]);
   const scale = zoom === "fit" ? fit : zoom / 100;
-  const { actions } = useEditor();
+  // Several selected: their outlines go without name tags.
+  const { actions, several } = useEditor((state) => ({
+    several: state.events.selected.size > 1,
+  }));
   const overlay = useMemo(() => ({ layer, viewport: scroller }), []);
   const dropping = useImageDrop(scroller, !preview);
-  // Clicking the empty canvas clears the selection, as in Framer.
+  // Clicking the empty canvas clears the selection, as in Framer (⇧ keeps
+  // it, to add an area to it).
   useEffect(() => {
     const element = scroller.current;
     if (!element) return;
     const clear = (event: MouseEvent) => {
       const target = event.target as HTMLElement;
+      if (event.shiftKey) return;
       if (target === element || target.dataset.canvas) actions.selectNode();
     };
     element.addEventListener("mousedown", clear);
     return () => element.removeEventListener("mousedown", clear);
   }, [actions]);
+
+  // Zooming around a point: the spot under it stays put as the scale
+  // changes. The point waits here until the new scale is drawn.
+  const live = useRef({ scale, fit, onZoom });
+  live.current = { scale, fit, onZoom };
+  const anchor = useRef<{
+    x: number;
+    y: number;
+    fx: number;
+    fy: number;
+    percent: number;
+  } | null>(null);
+  const zoomTo = useCallback(
+    (next: number | "fit", at?: { x: number; y: number }) => {
+      const { scale, fit, onZoom } = live.current;
+      if (!onZoom) return;
+      const resolved = next === "fit" ? "fit" : clampZoom(next);
+      const target = resolved === "fit" ? fit : resolved / 100;
+      const element = scroller.current;
+      const box = frame.current?.getBoundingClientRect();
+      const pending = anchor.current ? anchor.current.percent / 100 : scale;
+      if (element && box && Math.abs(target - pending) > 1e-4) {
+        const bounds = element.getBoundingClientRect();
+        const x = at?.x ?? bounds.left + element.clientWidth / 2;
+        const y = at?.y ?? bounds.top + element.clientHeight / 2;
+        anchor.current = {
+          x,
+          y,
+          fx: (x - box.left) / scale,
+          fy: (y - box.top) / scale,
+          percent: target * 100,
+        };
+      }
+      onZoom(resolved);
+    },
+    [],
+  );
+  useImperativeHandle(
+    view,
+    () => ({
+      percent: () => anchor.current?.percent ?? live.current.scale * 100,
+      zoom: zoomTo,
+    }),
+    [zoomTo],
+  );
+  useLayoutEffect(() => {
+    const point = anchor.current;
+    const element = scroller.current;
+    const box = frame.current?.getBoundingClientRect();
+    if (!point || Math.abs(point.percent - scale * 100) > 0.01) return;
+    anchor.current = null;
+    if (!element || !box) return;
+    element.scrollLeft += box.left + point.fx * scale - point.x;
+    element.scrollTop += box.top + point.fy * scale - point.y;
+  });
+  // The toolbar shows the zoom the canvas draws at.
+  const zoomable = !!onZoom;
+  useEffect(() => {
+    if (zoomable) useUiStore.getState().setEditorScale(scale * 100);
+  }, [zoomable, scale]);
+  // ⌘/Ctrl and the wheel, or a pinch (Safari's gestures too), zoom it.
+  useEffect(() => {
+    const element = scroller.current;
+    if (!element || !zoomable) return;
+    let gesture: number | null = null;
+    const percent = () => anchor.current?.percent ?? live.current.scale * 100;
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      if (gesture !== null) return;
+      const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+      zoomTo(wheelZoom(percent(), delta), {
+        x: event.clientX,
+        y: event.clientY,
+      });
+    };
+    type Gesture = Event & { scale: number; clientX: number; clientY: number };
+    const start = (event: Event) => {
+      event.preventDefault();
+      gesture = percent();
+    };
+    const change = (event: Event) => {
+      event.preventDefault();
+      const { scale, clientX, clientY } = event as Gesture;
+      if (gesture !== null)
+        zoomTo(clampZoom(gesture * scale), { x: clientX, y: clientY });
+    };
+    const end = (event: Event) => {
+      event.preventDefault();
+      gesture = null;
+    };
+    element.addEventListener("wheel", wheel, { passive: false });
+    element.addEventListener("gesturestart", start);
+    element.addEventListener("gesturechange", change);
+    element.addEventListener("gestureend", end);
+    return () => {
+      element.removeEventListener("wheel", wheel);
+      element.removeEventListener("gesturestart", start);
+      element.removeEventListener("gesturechange", change);
+      element.removeEventListener("gestureend", end);
+    };
+  }, [zoomable, zoomTo]);
+  const canvas = (
+    <div
+      ref={scroller}
+      // A field or inline text keeps the browser's own menu.
+      onContextMenuCapture={keepTextMenu}
+      // Space or the middle button pans (PRD 77): a hand, over the page too.
+      className="absolute inset-0 overflow-auto data-[pan=drag]:cursor-grabbing data-[pan=ready]:cursor-grab data-[pan]:**:pointer-events-none"
+    >
+      <div
+        data-canvas="true"
+        className="flex min-h-full w-max min-w-full flex-col items-center px-10 pt-10 pb-30"
+      >
+        {!preview && (
+          <div
+            data-canvas="true"
+            className="mb-2.5 flex h-7.5 items-center gap-2.5 self-center rounded-[10px] bg-[#9999991f] p-1.25 pr-2.5"
+            style={{ width: Math.round(width * scale) }}
+          >
+            <span className="flex size-5 items-center justify-center rounded-sm bg-button text-muted-foreground">
+              <viewport.icon className="size-3" />
+            </span>
+            <span className="truncate font-[550] text-muted-foreground">
+              {page.title}
+            </span>
+            {note && (
+              <span className="truncate text-muted-foreground opacity-72">
+                {note}
+              </span>
+            )}
+            <span className="ml-auto shrink-0 text-muted-foreground tabular-nums opacity-72">
+              {height ? `${width} × ${height}` : width}
+            </span>
+          </div>
+        )}
+        {/* Isolated, so the page's own stacking (a sticky nav, an
+            overlay's stage) stays under the selection layer. */}
+        <div
+          ref={frame}
+          className="page-editor-frame isolate shrink-0 shadow-[0_0_0_1px_#0000000d,0_2px_8px_#00000014]"
+          style={{
+            width,
+            zoom: scale,
+            ...(height
+              ? { height, position: "relative", overflow: "clip" }
+              : {}),
+          }}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
   return (
     <OverlayContext.Provider value={overlay}>
       <div className="relative min-w-0 flex-1 bg-canvas">
-        <div ref={scroller} className="absolute inset-0 overflow-auto">
-          <div
-            data-canvas="true"
-            className="flex min-h-full w-max min-w-full flex-col items-center px-10 pt-10 pb-30"
-          >
-            {!preview && (
-              <div
-                data-canvas="true"
-                className="mb-2.5 flex h-7.5 items-center gap-2.5 self-center rounded-[10px] bg-[#9999991f] p-1.25 pr-2.5"
-                style={{ width: Math.round(width * scale) }}
-              >
-                <span className="flex size-5 items-center justify-center rounded-sm bg-button text-muted-foreground">
-                  <viewport.icon className="size-3" />
-                </span>
-                <span className="truncate font-[550] text-muted-foreground">
-                  {page.title}
-                </span>
-                {note && (
-                  <span className="truncate text-muted-foreground opacity-72">
-                    {note}
-                  </span>
-                )}
-                <span className="ml-auto shrink-0 text-muted-foreground tabular-nums opacity-72">
-                  {height ? `${width} × ${height}` : width}
-                </span>
-              </div>
-            )}
-            {/* Isolated, so the page's own stacking (a sticky nav, an
-                overlay's stage) stays under the selection layer. */}
-            <div
-              className="page-editor-frame isolate shrink-0 shadow-[0_0_0_1px_#0000000d,0_2px_8px_#00000014]"
-              style={{
-                width,
-                zoom: scale,
-                ...(height
-                  ? { height, position: "relative", overflow: "clip" }
-                  : {}),
-              }}
-            >
-              {children}
-            </div>
-          </div>
-        </div>
+        {menu ? (
+          <ContextMenu>
+            <ContextMenuTrigger asChild disabled={menu.disabled}>
+              {canvas}
+            </ContextMenuTrigger>
+            {menu.content}
+          </ContextMenu>
+        ) : (
+          canvas
+        )}
         <div
           ref={layer}
           aria-hidden
-          className="pointer-events-none absolute inset-0 overflow-hidden"
+          data-several={several || undefined}
+          className="group/layer pointer-events-none absolute inset-0 overflow-hidden"
         />
         {dropping && (
           <div
@@ -815,6 +939,74 @@ export function Canvas({
         {aside}
       </div>
     </OverlayContext.Provider>
+  );
+}
+
+/** The page editor's canvas, at the zoom this tab keeps (PRD 77, part A). */
+function ZoomedCanvas(
+  props: Omit<Parameters<typeof Canvas>[0], "zoom" | "onZoom">,
+) {
+  const zoom = useUiStore((state) => state.editorZoom);
+  const setZoom = useUiStore((state) => state.setEditorZoom);
+  return <Canvas {...props} zoom={zoom} onZoom={setZoom} />;
+}
+
+type ZoomStep = "zoomIn" | "zoomOut" | "zoomFit" | "zoom100";
+
+/** Zooms the canvas a step, to fit or to 100%. */
+function zoomCanvas(view: CanvasView | null, step: ZoomStep) {
+  if (!view) return;
+  if (step === "zoomFit") view.zoom("fit");
+  else if (step === "zoom100") view.zoom(100);
+  else view.zoom(stepZoom(view.percent(), step === "zoomIn" ? 1 : -1));
+}
+
+/** The toolbar's zoom: the level it draws at, and the steps. */
+function ZoomMenu({ view }: { view: RefObject<CanvasView | null> }) {
+  const scale = Math.round(useUiStore((state) => state.editorScale));
+  const fitting = useUiStore((state) => state.editorZoom === "fit");
+  const item = (step: ZoomStep, label: string) => (
+    <DropdownMenuItem onSelect={() => zoomCanvas(view.current, step)}>
+      {label}
+      <DropdownMenuShortcut>{shortcutText(step)}</DropdownMenuShortcut>
+    </DropdownMenuItem>
+  );
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          className="w-17.5 justify-between px-2.5 tabular-nums"
+          aria-label={`Zoom: ${fitting ? "fit, " : ""}${scale}%`}
+        >
+          {scale}%
+          <ChevronDown className="size-2!" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="center" className="min-w-48">
+        {item("zoomIn", "Zoom in")}
+        {item("zoomOut", "Zoom out")}
+        {item("zoomFit", "Zoom to fit")}
+        {item("zoom100", "Zoom to 100%")}
+        <DropdownMenuSeparator />
+        {[50, 200].map((value) => (
+          <DropdownMenuItem
+            key={value}
+            onSelect={() => view.current?.zoom(value)}
+          >
+            {value}%
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Focus follows the selection in Layers, once its row is drawn. */
+function focusLayerRow(id: string | undefined) {
+  if (!id) return;
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => layerRow(id)?.focus()),
   );
 }
 
@@ -1052,9 +1244,7 @@ function EditorChrome({
       // Only the canvas scrolls (scrollIntoView would move the editor's
       // frame too): a short block to its middle, a tall one from its top
       // with its name tag in view.
-      let canvas = dom?.parentElement;
-      while (canvas && !/auto|scroll/.test(getComputedStyle(canvas).overflowY))
-        canvas = canvas.parentElement;
+      const canvas = dom && scrollingParent(dom);
       if (!canvas || !box) return;
       const top =
         box.top - canvas.getBoundingClientRect().top + canvas.scrollTop;
@@ -1066,7 +1256,6 @@ function EditorChrome({
     };
     requestAnimationFrame(settle);
   }, [focusNode, focusDrawn, query, actions]);
-  const [zoom, setZoom] = useState<number | "fit">("fit");
   const viewport =
     viewports.find((item) => item.id === viewportId) ?? viewports[0];
   // An overlay's stage (PRD 88): the page behind it, and Play's clicks.
@@ -1204,6 +1393,33 @@ function EditorChrome({
     await navigate({ to: "/admin/pages/$pageId/edit", params: { pageId: id } });
   }
 
+  // Copy, paste, group and the rest (PRD 77, part A): one undo step each.
+  const view = useRef<CanvasView | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const shortcutsSeen = useUiStore((state) => state.shortcutsSeen);
+  const tools = useLayerToolsFor({
+    pageId: page.id,
+    overlay,
+    pageLevel,
+    // Layers renames in its row; a phone, without Layers, in a dialog.
+    onRename: (id, start) => {
+      if (window.matchMedia?.("(max-width: 809px)").matches) setRenaming(id);
+      else {
+        setTab("layers");
+        requestAnimationFrame(start);
+      }
+    },
+  });
+  const editable = enabled && !lock.locked && !comments.mode;
+  const clipboardKey = useLayerClipboard(tools, () => editable);
+  // A touch screen keeps its own long-press on the canvas.
+  const [touch] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      !!window.matchMedia?.("(hover: none)").matches,
+  );
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       // Keys in a dialog (the page's history) aren't canvas shortcuts, nor
@@ -1213,39 +1429,110 @@ function EditorChrome({
         setPreview(false);
         return;
       }
-      if (isTyping(event.target) || preview) return;
-      if (comments.onKey(event) || lock.locked) return;
-      const mod = event.metaKey || event.ctrlKey;
-      if (mod && event.key.toLowerCase() === "z") {
+      if (preview) return;
+      const id = shortcutFor(event);
+      // Zooming works wherever focus is, so the browser's page zoom never
+      // takes the editor.
+      if (id && zoomShortcuts.has(id)) {
         event.preventDefault();
-        if (event.shiftKey) actions.history.redo();
+        zoomCanvas(view.current, id as ZoomStep);
+        return;
+      }
+      if (isTyping(event.target)) return;
+      if (comments.onKey(event)) return;
+      // The comments pane keeps its own keys.
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('[aria-label="Comments"]')) return;
+      if (id === "palette" || id === "sheet") {
+        event.preventDefault();
+        if (id === "palette") setPalette(true);
+        else setSheet(true);
+        return;
+      }
+      if (lock.locked || !id) return;
+      if (id === "undo" || id === "redo") {
+        event.preventDefault();
+        if (id === "redo") actions.history.redo();
         else actions.history.undo();
         return;
       }
-      if (mod && event.key.toLowerCase() === "s") {
+      if (id === "save") {
         event.preventDefault();
         void autosave.save().catch(() => undefined);
         return;
       }
-      const [selected] = query.getEvent("selected").all();
-      if (!selected) return;
-      if (
-        (event.key === "Backspace" || event.key === "Delete") &&
-        query.node(selected).isDeletable()
-      ) {
-        event.preventDefault();
-        actions.delete(selected);
+      if (comments.mode) return;
+      // The browser's own copy, cut and paste events carry the layers.
+      if (id === "copy" || id === "cut" || id === "paste") {
+        clipboardKey(id);
+        return;
       }
-      if (event.key === "Escape") {
-        const parent = query.node(selected).get().data.parent;
-        actions.selectNode(parent && parent !== ROOT_NODE ? parent : undefined);
+      const from = { inLayers: inLayers(target) };
+      // A control's own arrows and Enter win, except a layer's row and a
+      // link or button on the page itself.
+      const onControl =
+        !!target?.closest(controls) &&
+        !from.inLayers &&
+        !target.closest(".page-editor-frame");
+      const selected = query.getEvent("selected").all();
+      switch (id) {
+        case "delete":
+          if (selected.length === 0) return;
+          event.preventDefault();
+          tools.remove(from);
+          return;
+        case "duplicate":
+          event.preventDefault();
+          tools.duplicate();
+          return;
+        case "group":
+          event.preventDefault();
+          tools.group(from);
+          return;
+        case "ungroup":
+          event.preventDefault();
+          tools.ungroup(from);
+          return;
+        case "lock":
+          event.preventDefault();
+          tools.toggleLock();
+          return;
+        case "rename":
+          event.preventDefault();
+          tools.rename();
+          return;
+        case "moveUp":
+        case "moveDown":
+          if (onControl) return;
+          event.preventDefault();
+          tools.move(id === "moveUp" ? -1 : 1, from);
+          return;
+        case "selectPrevious":
+        case "selectNext":
+        case "selectChild":
+        case "selectParent": {
+          if (onControl && id !== "selectParent") return;
+          event.preventDefault();
+          const moved = tools.select(
+            id === "selectPrevious"
+              ? "previous"
+              : id === "selectNext"
+                ? "next"
+                : id === "selectChild"
+                  ? "child"
+                  : "parent",
+          );
+          if (from.inLayers) focusLayerRow(moved);
+          return;
+        }
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  return (
+  // The layer tools reach Layers, the panels, the menus and quick actions.
+  const chrome = (
     <div className="flex h-dvh flex-col bg-panel text-foreground">
       <TopBar
         // Phones hide the title, so the controls take its room and the
@@ -1447,7 +1734,12 @@ function EditorChrome({
                 </Tabs>
               </SidePanel>
             )}
-            <Canvas
+            <ZoomedCanvas
+              view={view}
+              menu={{
+                content: <LayerMenuContent from={{}} />,
+                disabled: !editable || touch,
+              }}
               page={
                 stage ? { title: behind.page?.title ?? "Plain canvas" } : page
               }
@@ -1460,20 +1752,24 @@ function EditorChrome({
                   ? "Not on phones: only its link opens it here"
                   : undefined
               }
-              zoom={zoom}
               preview={preview}
               aside={
-                // Agents' copy edits are for the page's own draft.
-                !preview && !variant && !language ? (
+                preview ? null : (
                   <>
-                    <CommentsLayer state={comments} locked={lock.locked} />
-                    <PageEditsReview page={page} autosave={autosave} />
-                    {/* An imported page's images still on the old site (PRD 66). */}
-                    {page.importedFrom && (
-                      <ImportedImages importedFrom={page.importedFrom} />
+                    <CanvasTools editable={editable} />
+                    {/* Agents' copy edits are for the page's own draft. */}
+                    {!variant && !language && (
+                      <>
+                        <CommentsLayer state={comments} locked={lock.locked} />
+                        <PageEditsReview page={page} autosave={autosave} />
+                        {/* An imported page's images still on the old site (PRD 66). */}
+                        {page.importedFrom && (
+                          <ImportedImages importedFrom={page.importedFrom} />
+                        )}
+                      </>
                     )}
                   </>
-                ) : null
+                )
               }
             >
               {stage ? (
@@ -1498,7 +1794,7 @@ function EditorChrome({
               ) : (
                 <Frame data={initialContent} />
               )}
-            </Canvas>
+            </ZoomedCanvas>
             {!preview && comments.mode && <CommentsPanel state={comments} />}
             {!preview && !comments.mode && (
               <BreakpointContext.Provider value={viewportId}>
@@ -1519,7 +1815,12 @@ function EditorChrome({
         </StyleStateProvider>
       </FormScreenScope.Provider>
       {!preview && (
-        <FloatingToolbar aria-label="Canvas" className="bottom-2.5 left-1/2">
+        <FloatingToolbar
+          aria-label="Canvas"
+          // A phone's width takes the toolbar with its Layer button when
+          // it sits closer; an overlay's stage controls scroll if need be.
+          className="bottom-2.5 left-1/2 max-[809px]:max-w-[calc(100vw-16px)] max-[809px]:gap-0.5 max-[809px]:overflow-x-auto max-[809px]:px-1.5"
+        >
           <Tooltip
             content={lock.locked ? "Select: viewing only, for now" : "Select"}
             side="top"
@@ -1566,31 +1867,9 @@ function EditorChrome({
             </Tooltip>
           ))}
           <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                className="w-17.5 justify-between px-2.5"
-                aria-label="Zoom"
-              >
-                {zoom === "fit" ? "Fit" : `${zoom}%`}
-                <ChevronDown className="size-2!" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="center">
-              <DropdownMenuItem onSelect={() => setZoom("fit")}>
-                Zoom to fit
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              {[50, 75, 100].map((value) => (
-                <DropdownMenuItem key={value} onSelect={() => setZoom(value)}>
-                  {value}%
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <ZoomMenu view={view} />
           <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
-          <Tooltip content="Undo (⌘Z)" side="top">
+          <Tooltip content={`Undo (${shortcutText("undo")})`} side="top">
             <Button
               variant="ghost"
               size="icon"
@@ -1601,7 +1880,7 @@ function EditorChrome({
               <Undo2 />
             </Button>
           </Tooltip>
-          <Tooltip content="Redo (⇧⌘Z)" side="top">
+          <Tooltip content={`Redo (${shortcutText("redo")})`} side="top">
             <Button
               variant="ghost"
               size="icon"
@@ -1612,9 +1891,82 @@ function EditorChrome({
               <Redo2 />
             </Button>
           </Tooltip>
+          {/* A phone has no Layers or right-click: the layer menu is here. */}
+          <span
+            aria-hidden
+            className="mx-0.5 h-4 w-px bg-border min-[810px]:hidden"
+          />
+          <LayerMenuButton
+            className="min-[810px]:hidden"
+            disabled={!editable}
+          />
+          {/* Phones have no keyboard to speak of. */}
+          <span
+            aria-hidden
+            className="mx-0.5 h-4 w-px bg-border max-md:hidden"
+          />
+          <Tooltip
+            content={`Keyboard shortcuts (${shortcutText("sheet")}) · Quick actions (${shortcutText("palette")})`}
+            side="top"
+          >
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Keyboard shortcuts"
+              className="max-md:hidden"
+              onClick={() => setSheet(true)}
+            >
+              <Keyboard />
+              {!shortcutsSeen && (
+                <span
+                  aria-hidden
+                  className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-tint"
+                />
+              )}
+            </Button>
+          </Tooltip>
         </FloatingToolbar>
       )}
+      <ShortcutsSheet open={sheet} onOpenChange={setSheet} />
+      <RenameDialog id={renaming} onClose={() => setRenaming(null)} />
+      {palette && (
+        <CommandPalette
+          onClose={() => setPalette(false)}
+          actions={{
+            pageId: page.id,
+            editable,
+            openPage: variant ? undefined : (id) => void open(id),
+            publish:
+              variant || lock.locked
+                ? undefined
+                : language
+                  ? () => publish.mutate([])
+                  : checks.start,
+            preview: () => setPreview(true),
+            previewOnPage:
+              !variant && overlay && !language
+                ? () => void previewOnPage()
+                : undefined,
+            pageSettings: () => {
+              actions.selectNode();
+              if (stage) setSearch({ panel: "overlay" });
+            },
+            viewportId,
+            setViewport: setViewportId,
+            zoom: (step) => zoomCanvas(view.current, step),
+            undo: () => actions.history.undo(),
+            redo: () => actions.history.redo(),
+            save: () => void autosave.save().catch(() => undefined),
+            sheet: () => setSheet(true),
+          }}
+        />
+      )}
     </div>
+  );
+  return (
+    <LayerToolsContext.Provider value={tools}>
+      {chrome}
+    </LayerToolsContext.Provider>
   );
 }
 
@@ -1756,6 +2108,8 @@ export function EditorShell({
             <Editor
               resolver={resolver}
               onRender={RenderNode}
+              // ⇧-click adds to the selection (PRD 77, part A).
+              handlers={editorHandlers}
               indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
               onNodesChange={(query) =>
                 changes.current?.(() => query.serialize())

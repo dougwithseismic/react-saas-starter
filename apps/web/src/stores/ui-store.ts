@@ -28,6 +28,14 @@ type UiState = {
   tourResume: TourStep | null;
   /** Admin sidebar groups this browser has folded away, by label. */
   adminFolded: string[];
+  /**
+   * The page editor's zoom (PRD 77, part A), in percent or fitting the
+   * canvas, and the scale it draws at now. Kept for the tab, not saved.
+   */
+  editorZoom: number | "fit";
+  editorScale: number;
+  /** This browser has opened the editor's keyboard shortcuts once. */
+  shortcutsSeen: boolean;
   setTheme: (theme: Theme) => void;
   toggleNavigation: () => void;
   closeNavigation: () => void;
@@ -38,6 +46,9 @@ type UiState = {
   setSiteLanguage: (language: string | null) => void;
   setTourResume: (step: TourStep | null) => void;
   toggleAdminGroup: (label: string) => void;
+  setEditorZoom: (zoom: number | "fit") => void;
+  setEditorScale: (scale: number) => void;
+  seeShortcuts: () => void;
 };
 export const useUiStore = create<UiState>()(
   persist(
@@ -51,6 +62,16 @@ export const useUiStore = create<UiState>()(
       siteLanguage: null,
       tourResume: null,
       adminFolded: [],
+      editorZoom: "fit",
+      editorScale: 100,
+      shortcutsSeen: false,
+      setEditorZoom: (zoom) => set({ editorZoom: zoom }),
+      setEditorScale: (scale) =>
+        set((state) =>
+          state.editorScale === scale ? state : { editorScale: scale },
+        ),
+      seeShortcuts: () =>
+        set((state) => (state.shortcutsSeen ? state : { shortcutsSeen: true })),
       setTheme: (theme) => set({ theme }),
       toggleNavigation: () =>
         set((state) => ({ navigationOpen: !state.navigationOpen })),
@@ -92,6 +113,7 @@ export const useUiStore = create<UiState>()(
         siteLanguage: state.siteLanguage,
         tourResume: state.tourResume,
         adminFolded: state.adminFolded,
+        shortcutsSeen: state.shortcutsSeen,
       }),
     },
   ),

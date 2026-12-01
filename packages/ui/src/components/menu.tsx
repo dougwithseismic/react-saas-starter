@@ -1,5 +1,6 @@
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import {
+  ContextMenu as ContextMenuPrimitive,
   DropdownMenu as DropdownMenuPrimitive,
   Select as SelectPrimitive,
   Tooltip as TooltipPrimitive,
@@ -171,6 +172,61 @@ export function DropdownMenuSubContent({
         {...props}
       />
     </DropdownMenuPrimitive.Portal>
+  );
+}
+
+// A right-click menu (and a long press on touch), styled as the menus above.
+export const ContextMenu = ContextMenuPrimitive.Root;
+export const ContextMenuTrigger = ContextMenuPrimitive.Trigger;
+
+export function ContextMenuContent({
+  className,
+  ...props
+}: ComponentProps<typeof ContextMenuPrimitive.Content>) {
+  return (
+    <ContextMenuPrimitive.Portal>
+      <ContextMenuPrimitive.Content
+        data-slot="context-menu-content"
+        className={cn(menuContent, className)}
+        {...props}
+      />
+    </ContextMenuPrimitive.Portal>
+  );
+}
+
+export function ContextMenuItem({
+  className,
+  variant,
+  ...props
+}: ComponentProps<typeof ContextMenuPrimitive.Item> & {
+  variant?: "destructive";
+}) {
+  return (
+    <ContextMenuPrimitive.Item
+      data-slot="context-menu-item"
+      className={cn(
+        menuItem,
+        variant === "destructive" && "text-destructive",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function ContextMenuSeparator({
+  className,
+  ...props
+}: ComponentProps<typeof ContextMenuPrimitive.Separator>) {
+  return (
+    <ContextMenuPrimitive.Separator
+      data-slot="context-menu-separator"
+      className={cn(
+        "-mx-[5px] my-[5px] h-px bg-(--fr-menu-separator)",
+        className,
+      )}
+      {...props}
+    />
   );
 }
 

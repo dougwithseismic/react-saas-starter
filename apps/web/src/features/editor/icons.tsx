@@ -106,12 +106,22 @@ export function layerIcon(data: NodeData): LucideIcon {
   return iconFor(data.name);
 }
 
+/**
+ * The name a layer was given in Layers, else its block's. Only a string
+ * counts: a saved page or a paste could hold anything there.
+ */
+export function givenName(
+  data: Pick<NodeData, "custom" | "displayName">,
+): string {
+  const given: unknown = data.custom?.displayName;
+  return typeof given === "string" && given ? given : data.displayName;
+}
+
 /** A layer's name (its own, else its type) and a hint from its content. */
 export function layerLabel(data: NodeData, nodes?: Nodes) {
   const own = ownLayer(data, nodes);
   if (own) return { name: own.name, hint: own.hint };
-  const name =
-    (data.custom?.displayName as string | undefined) ?? data.displayName;
+  const name = givenName(data);
   const hint = [data.props.text, data.props.label, data.props.alt].find(
     (value): value is string => typeof value === "string" && value !== "",
   );
