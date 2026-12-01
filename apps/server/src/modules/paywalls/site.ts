@@ -28,14 +28,19 @@ type OverlayRow = {
   published: { title: string; content: unknown } | null;
 };
 
-/** A page's own lock or its folder's, or null for an open page. */
+/**
+ * A page's own lock or its folder's, or null for an open page (or one whose
+ * early-access date has come, part B).
+ */
 export function lockOf(
   page: { slug: string; access: unknown },
   folders: FolderAccess,
+  now: Date = new Date(),
 ) {
   return effectiveAccess(
     { access: page.access, over: foldersOver(page.slug) },
     folders,
+    now,
   );
 }
 
@@ -56,12 +61,13 @@ export function sealTrees(
   viewer: AccessViewer,
   lock: PageLock | null,
   contents: readonly (PageContent | null | undefined)[],
+  now: Date = new Date(),
 ) {
   const sealed: SealedIn[] = [];
   const hidden: string[] = [];
   const out = contents.map((content, index) => {
     if (!content) return content;
-    const result = lockContent(content, viewer, index === 0 ? lock : null);
+    const result = lockContent(content, viewer, index === 0 ? lock : null, now);
     for (const each of result.sealed)
       sealed.push({ ...each, tree: result.content });
     hidden.push(...result.hidden);

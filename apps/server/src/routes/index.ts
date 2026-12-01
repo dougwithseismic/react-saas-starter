@@ -3,6 +3,7 @@ import type { Database } from "@repo/db";
 import type { Environment } from "../config/env.js";
 import type { AppEnv } from "../lib/context.js";
 import { createLogger } from "../lib/logger.js";
+import { requestSession } from "../lib/request-session.js";
 import { accountRoutes } from "../modules/account/routes.js";
 import { adminRoutes } from "../modules/admin/routes.js";
 import { createAdmin } from "../modules/admin/service.js";
@@ -131,6 +132,11 @@ import { createPageTranslations } from "../modules/pages/translations.js";
 import { pageVersionRoutes } from "../modules/pages/version-routes.js";
 import { createPageVersions } from "../modules/pages/versions.js";
 import { createViewers } from "../modules/paywalls/access.js";
+import {
+  answerTarget,
+  createReaders,
+  type Readers,
+} from "../modules/paywalls/readers.js";
 import { paywallRoutes } from "../modules/paywalls/routes.js";
 import { createPaywalls } from "../modules/paywalls/service.js";
 import { pageRuleRoutes } from "../modules/personalisation/routes.js";
@@ -273,6 +279,13 @@ export function apiRoutes(
         siteSettings.current().then((saved) => saved.name || env.APP_NAME),
       logger: createLogger(env),
     }),
+    readers = createReaders(db, {
+      auth,
+      secret: env.BETTER_AUTH_SECRET,
+      secure: env.NODE_ENV === "production",
+      timeZone: () => siteSettings.current().then((saved) => saved.timeZone),
+      subscribe: (input) => audience.subscribe(input),
+    }),
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -334,6 +347,9 @@ export function apiRoutes(
     meta?: MetaEventsService;
     // Product feeds (PRD 103); the server builds them on a schedule.
     feeds?: Feeds;
+    // Free reads and "Free with your email" (PRD 94, part B); shared with
+    // the page renderer, which counts a metered page's render.
+    readers?: Readers;
   } = {},
 ) {
   const gate =
@@ -421,6 +437,7 @@ export function apiRoutes(
     // When each course's clock started for them (PRD 99, part B1), for
     // lessons that open on a timer.
     clocks: (userId) => courses.clocksOf(userId),
+    subscriber: (c, user) => readers.subscriber(c, user),
   });
   // A quiz passed completes the lessons it's set to complete (part B1).
   forms.onQuizScored(async (scored) => {
@@ -429,7 +446,7 @@ export function apiRoutes(
   // A lesson's quiz opens with the lesson: its questions can't be read or
   // taken before then (admins excepted).
   forms.gateQuizzes((formId, userId) => courses.quizOpenTo(formId, userId));
-  const paywalls = createPaywalls(db, { pages, viewers, billing });
+  const paywalls = createPaywalls(db, { pages, viewers, billing, readers });
   // The store's cart and checkout (PRD 93, part B), on billing's Stripe.
   const cart = createCart(db, {
     settings: () => store.settings(),
@@ -541,6 +558,8 @@ export function apiRoutes(
           paywalls.lockCheck(c, access),
         ),
         viewer: (c) => viewers.of(c),
+        meter: (c, target) => readers.meter(c, target, { use: true }),
+        reader: (c) => readers.holds(c),
         // The glossary terms the page, its tests' variants and its
         // audiences' content mention (PRD 96).
         terms: async (shown) =>
@@ -595,7 +614,7 @@ export function apiRoutes(
     .route("/", newsletterTrackingRoutes(newsletter.sending))
     .route("/api", feedRoutes(auth, feeds, meta))
     .route("/", feedFileRoutes(feeds))
-    .route("/api", paywallRoutes(auth, paywalls, pages))
+    .route("/api", paywallRoutes(auth, paywalls, pages, readers))
     .route(
       "/api",
       siteStatusRoutes(auth, siteStatus, gate, {
@@ -633,6 +652,14 @@ export function apiRoutes(
       "/api",
       answerRoutes(auth, answers, {
         terms: (markdown) => glossary.termsFor({ markdown: [markdown] }),
+        // Locks on answers (PRD 94, part B), decided as a page's are.
+        reader: (c) => ({
+          viewer: () => viewers.of(c),
+          meter: (id) => readers.meter(c, answerTarget(id), { use: true }),
+          paywall: (id) => paywalls.paywallFor(id),
+        }),
+        personal: async (c) =>
+          readers.holds(c) || (await requestSession(c, auth)) !== null,
       }),
     )
     .route("/api", glossaryRoutes(auth, glossary))

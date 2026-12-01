@@ -455,6 +455,8 @@ export type SealedLock = {
   course?: string;
   /** When it opens to everyone, for an early-access lock (part B). */
   opensAt?: string | null;
+  /** The page's lock lets visitors use a free read on it (part B). */
+  meter?: boolean;
 };
 
 /**
@@ -464,7 +466,7 @@ export type SealedLock = {
  */
 export type PageLock = Pick<
   PageAccessSetting,
-  "rule" | "paywall" | "visible" | "opensAt"
+  "rule" | "paywall" | "visible" | "opensAt" | "meter"
 > & {
   course?: string;
   opens?: (viewer: AccessViewer) => boolean;
@@ -610,6 +612,9 @@ export function lockContent<T extends Record<string, unknown>>(
         page: true,
         ...(page.course ? { course: page.course } : {}),
         ...(page.opensAt ? { opensAt: page.opensAt } : {}),
+        // Free reads apply: a copy sealed without asking the meter (the
+        // shared render a crawler gets) is asked for again by a browser.
+        ...(page.meter && !page.course ? { meter: true } : {}),
       },
       displayName: lockedBlockName,
       custom: {},
@@ -626,6 +631,7 @@ export function lockContent<T extends Record<string, unknown>>(
       page: true,
       ...(page.course ? { course: page.course } : {}),
       opensAt: page.opensAt ?? null,
+      ...(page.meter && !page.course ? { meter: true } : {}),
     });
   }
   for (const [id] of blocked) {

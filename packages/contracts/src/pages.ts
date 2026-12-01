@@ -24,6 +24,7 @@ import {
   lockedBlockName,
   overlayLockedMessage,
   pageAccessSchema,
+  pageMeterSchema,
   readAccessRule,
 } from "./paywalls.js";
 import { imageAddressSchema, publicSiteSchema } from "./seo.js";
@@ -929,6 +930,9 @@ export const sitePageSchema = z.object({
   // The paywalls its sealed locks show, in the page's language, for a
   // visitor who doesn't pass them. Left out when there are none.
   paywalls: z.array(sitePaywallSchema).optional(),
+  // Free reads (PRD 94, part B): where this visitor stands, on a page whose
+  // lock allows one and doesn't pass them. `opened` when it's open on one.
+  meter: pageMeterSchema.optional(),
   // The glossary terms the page's text mentions or links (PRD 96), its
   // tests' variants and audiences' content included, for its term links
   // and their cards. None on a translation.

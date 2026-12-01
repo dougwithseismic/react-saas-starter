@@ -21,13 +21,33 @@ import type { SeoSource, SiteIdentity } from "./files.js";
 /**
  * Published pages, read once for every file and request within ten seconds,
  * so a crawler fetching the files back to back doesn't reload every page.
+ * Read again sooner when an early-access lock on one lifts (PRD 94, part
+ * B): from that moment, search and the llms files have what it opened.
  */
 export function publishedPages(pages: Pages, ttl = 10_000) {
-  let last: { at: number; list: ReturnType<Pages["publishedPages"]> } | null =
-    null;
+  let last: {
+    at: number;
+    until: number;
+    list: ReturnType<Pages["publishedPages"]>;
+  } | null = null;
   const read = () => {
-    if (!last || Date.now() - last.at > ttl)
-      last = { at: Date.now(), list: pages.publishedPages() };
+    const now = Date.now();
+    if (!last || now - last.at > ttl || now >= last.until) {
+      const entry = {
+        at: now,
+        until: Number.POSITIVE_INFINITY,
+        list: pages.publishedPages(),
+      };
+      void entry.list.then(
+        (list) => {
+          for (const page of list)
+            if (page.lifts)
+              entry.until = Math.min(entry.until, Date.parse(page.lifts));
+        },
+        () => undefined,
+      );
+      last = entry;
+    }
     const current = last;
     current.list.catch(() => {
       if (last === current) last = null;

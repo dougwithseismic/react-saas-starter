@@ -224,7 +224,8 @@ export async function plansOf(db: Database, userId: string): Promise<PlanId[]> {
  * their own organisations' plans: the shared demo login mustn't open
  * every members-only page. A preview link shows the locked state to both,
  * and both can pick a Viewing as there. Anyone else's `viewing` is
- * ignored.
+ * ignored. "Free with your email" (part B) asks `subscriber`, signed in
+ * or not.
  */
 export function createViewers(
   db: Database,
@@ -232,6 +233,7 @@ export function createViewers(
   {
     courses,
     clocks,
+    subscriber,
   }: {
     /**
      * The courses a person's own grants open (PRD 99): an admin's
@@ -248,6 +250,16 @@ export function createViewers(
      * part B1), for timed lessons.
      */
     clocks?: (userId: string) => Promise<Record<string, CourseClock>>;
+    /**
+     * Whether "Free with your email" opens for this visitor (PRD 94, part
+     * B): an address given in this browser session, or a confirmed
+     * subscriber behind their verified address (signed in) or behind this
+     * browser (signed out).
+     */
+    subscriber?: (
+      c: Context<AppEnv>,
+      user: { id: string; email: string; emailVerified: boolean } | null,
+    ) => Promise<boolean>;
   } = {},
 ) {
   async function of(
@@ -255,7 +267,10 @@ export function createViewers(
     { preview = false }: { preview?: boolean } = {},
   ): Promise<AccessViewer> {
     const session = await requestSession(c, auth);
-    if (!session) return everyoneViewer;
+    if (!session)
+      return (await subscriber?.(c, null))
+        ? { ...everyoneViewer, subscriber: true }
+        : everyoneViewer;
     const role = session.user.role;
     if (role === "admin" || (preview && opensAdmin(role))) {
       const viewing = viewingAsSchema.safeParse(c.req.query("viewing"));
@@ -268,10 +283,11 @@ export function createViewers(
         : { signedIn: true, plans: [], staff: true };
     }
     if (preview) return everyoneViewer;
-    const [plans, granted, started] = await Promise.all([
+    const [plans, granted, started, gave] = await Promise.all([
       plansOf(db, session.user.id),
       courses?.(session.user) ?? [],
       clocks?.(session.user.id) ?? {},
+      subscriber?.(c, session.user) ?? false,
     ]);
     return {
       signedIn: true,
@@ -279,6 +295,7 @@ export function createViewers(
       staff: false,
       ...(granted.length ? { courses: granted } : {}),
       ...(Object.keys(started).length ? { courseClocks: started } : {}),
+      ...(gave ? { subscriber: true } : {}),
     };
   }
   return { of };

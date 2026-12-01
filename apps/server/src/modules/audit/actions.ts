@@ -331,6 +331,19 @@ export const auditRules: AuditRule[] = [
     action: "paywall.default_changed",
     target: { type: "page", body: "paywall" },
   },
+  // Part B: the free reads a month, and who can read an answer (its
+  // setting before and after in the details).
+  {
+    method: "PUT",
+    path: "/api/admin/paywalls/meter",
+    action: "paywall.meter_changed",
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/answers/{answerId}/access",
+    action: "answer.access_changed",
+    target: { type: "answer", param: "answerId" },
+  },
   {
     method: "POST",
     path: "/api/admin/page-templates",

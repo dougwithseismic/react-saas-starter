@@ -62,13 +62,22 @@ type Deps = {
    * signed in (PRD 94): it's rendered for them alone, with their cookie.
    * `coded` asks for a coded page whose shared render asked about a
    * `<Locked>`. False past the visitor's limit of personal renders: they
-   * get the shared render, and the browser asks for theirs.
+   * get the shared render, and the browser asks for theirs. A metered page
+   * or answer (part B) is rendered for any visitor who isn't a bot, with
+   * the cookie it returns (one with a new reader in it, set on the answer
+   * too).
    */
   personal?: (
     path: string,
     c: Context<AppEnv>,
     options?: { coded?: boolean },
-  ) => Promise<boolean>;
+  ) => Promise<boolean | { cookie: string }>;
+  /**
+   * When what's drawn at this address next changes on its own: an
+   * early-access lock lifting (PRD 94, part B). Its shared render is kept
+   * no longer, so the page opens on time.
+   */
+  lifts?: (path: string) => Promise<string | null>;
   /**
    * Coming soon and maintenance mode (PRD 92): the site's status, and what
    * this request gets at an address while it isn't live.
@@ -357,11 +366,13 @@ export function seoRoutes(deps: Deps) {
     // to anyone.
     const url = pageUrl(c.req.url);
     const clientIp = c.req.header(CLIENT_IP_HEADER);
-    const personal = async () => {
+    const personal = async (asked: boolean | { cookie: string }) => {
       const page = await deps.renderer.page(url, {
         mode: "live",
-        cookie: c.req.header("cookie"),
+        cookie:
+          typeof asked === "object" ? asked.cookie : c.req.header("cookie"),
         clientIp,
+        userAgent: c.req.header("user-agent"),
       });
       return page
         ? c.body(page.html, page.status as 200, {
@@ -373,19 +384,28 @@ export function seoRoutes(deps: Deps) {
     };
     const tried = await deps.personal?.(clean, c);
     if (tried) {
-      const answer = await personal();
+      const answer = await personal(tried);
       if (answer) return answer;
     }
     // With the query a page reads (a search, a calculator's inputs), so the
     // first response matches what the browser hydrates. Kept only when it
-    // drew the page, not a system page from a status changed meanwhile.
-    const page = await deps.renderer.page(url, { mode: "live", clientIp });
+    // drew the page, not a system page from a status changed meanwhile,
+    // and only until an early-access lock on it lifts.
+    const lifts = await deps.lifts?.(clean);
+    const page = await deps.renderer.page(url, {
+      mode: "live",
+      clientIp,
+      ...(lifts ? { until: Date.parse(lifts) } : {}),
+    });
     if (!page) return off();
     // What a page locks shows once it's drawn: a coded page's `<Locked>`
     // (PRD 94) too. A signed-in visitor gets theirs.
     if (page.locks) {
-      if (!tried && (await deps.personal?.(clean, c, { coded: true }))) {
-        const answer = await personal();
+      const coded = tried
+        ? false
+        : await deps.personal?.(clean, c, { coded: true });
+      if (coded) {
+        const answer = await personal(coded);
         if (answer) return answer;
       }
       headers.Vary = "Cookie";

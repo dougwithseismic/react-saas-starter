@@ -5,24 +5,33 @@
  * page.access_changed and the default as paywall.default_changed, with
  * the setting before and after (see audit/actions.ts). Visitors start a
  * checkout from a paywall, ask which workspace would pay, and ask whether
- * a page has opened for them after it.
+ * a page has opened for them after it. Part B: the meter's settings
+ * (paywall.meter_changed), an answer's lock (answer.access_changed), the
+ * overview of everything locked and what it earns, and "Free with your
+ * email" from a paywall.
  */
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   analyticsWindowSchema,
+  answerAccessInputSchema,
   defaultPaywallInputSchema,
   folderAccessInputSchema,
   lockCheckInputSchema,
   lockCheckSchema,
   lockedPageListSchema,
+  meterSettingsSchema,
   pageAccessCheckSchema,
   pageAccessInputSchema,
   pageAccessStateSchema,
   paywallCheckoutInputSchema,
+  paywallEmailInputSchema,
+  paywallEmailSchema,
   paywallListSchema,
+  paywallOverviewSchema,
   paywallPayerSchema,
   paywallResultsSchema,
 } from "@repo/contracts";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import {
@@ -34,9 +43,11 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { authenticated } from "../../middleware/authenticated.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
+import { publicFormLimit } from "../audience/routes.js";
 import type { Auth } from "../auth/auth.js";
 import { publicLimit } from "../experiments/routes.js";
 import type { Pages } from "../pages/service.js";
+import type { Readers } from "./readers.js";
 import type { Paywalls } from "./service.js";
 
 const tags = ["Paywalls"];
@@ -52,6 +63,7 @@ export function paywallRoutes(
   auth: Auth,
   paywalls: Paywalls,
   pages: Pick<Pages, "get">,
+  readers?: Pick<Readers, "giveEmail">,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -60,6 +72,9 @@ export function paywallRoutes(
   app.use("/admin/paywalls/*", requireAdmin(auth));
   app.use("/admin/pages/:pageId/access", requireAdmin(auth));
   app.use("/admin/page-folders/access", requireAdmin(auth));
+  app.use("/admin/answers/:answerId/access", requireAdmin(auth));
+  // The audience's own limit for its public forms: an address is a signup.
+  app.use("/site/paywall-email", rateLimit(publicFormLimit));
   app.use("/site/paywall-checkout", rateLimit(publicLimit));
   app.use("/site/paywall-checkout", authenticated(auth));
   app.use("/site/paywall-payer", authenticated(auth));
@@ -131,6 +146,85 @@ export function paywallRoutes(
         const change = await paywalls.setDefault(c.req.valid("json").paywall);
         c.set("auditDetails", { before: change.before, after: change.paywall });
         return c.json({ paywall: change.paywall }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/paywalls/overview",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Everything a lock decides (pages and folders, sections with a Locked block, answers) with its rule and lead-ins (free reads, early access), the meter and this month's free reads, the addresses given on paywalls, and what paywalls earned in the last 30 UTC days from their own events.",
+            content: json(paywallOverviewSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        return c.json(await paywalls.overview(), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/paywalls/meter",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(meterSettingsSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Sets how many locked pages and answers a visitor without access may read free each month, on the locks that allow it. 0 turns free reads off.",
+            content: json(meterSettingsSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const change = await paywalls.setMeter(c.req.valid("json"));
+        c.set("auditDetails", { before: change.before, after: change.after });
+        return c.json(change.after, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/answers/{answerId}/access",
+        tags,
+        security: signedIn,
+        request: {
+          params: z.object({ answerId: z.string().min(1).max(200) }),
+          body: { required: true, content: json(answerAccessInputSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Sets who can read an answer's explanation, at once (not a draft change): a rule with its paywall, free reads and early access. Null opens it to everyone. The question and short answer always show.",
+            content: json(answerAccessInputSchema),
+          },
+          400: errorResponse("That isn't a paywall"),
+          404: errorResponse("No such answer"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { access } = c.req.valid("json");
+        const change = await paywalls.setAnswerAccess(
+          c.req.valid("param").answerId,
+          access,
+        );
+        c.set("auditDetails", {
+          slug: change.slug,
+          before: change.before,
+          after: change.after,
+        });
+        return c.json({ access: change.after }, 200);
       },
     )
     .openapi(
@@ -270,6 +364,32 @@ export function paywallRoutes(
           await paywalls.checkout(c.get("session"), c.req.valid("json")),
           200,
         );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/site/paywall-email",
+        tags,
+        request: {
+          body: { required: true, content: json(paywallEmailInputSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Free with your email: the address joins the audience through its double opt-in, and the lock opens for this browser session (confirmed: for good). Signed in, it's the account's address; one not verified yet gets state verify and nothing is sent. Public; never kept.",
+            content: json(paywallEmailSchema),
+          },
+          400: errorResponse("Enter a valid email address"),
+          429: errorResponse("Too many requests from this address"),
+          503: errorResponse("Email signups are off"),
+        },
+      }),
+      async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        if (!readers)
+          throw new HTTPException(503, { message: "Email signups are off" });
+        return c.json(await readers.giveEmail(c, c.req.valid("json")), 200);
       },
     )
     .openapi(

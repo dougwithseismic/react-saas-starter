@@ -64,8 +64,15 @@ export type RenderedPage = {
  * A request the render makes to the API. Only `cookie` carries who's
  * asking: a cookie in `headers` is dropped. `clientIp` is the visitor's
  * address, so the API's per-address limits count their render as theirs.
+ * `userAgent` is the visitor's browser, for a page rendered for them alone
+ * (PRD 94, part B: a crawler uses no free reads); a shared render sends
+ * none.
  */
-export type ApiInit = RequestInit & { cookie?: string; clientIp?: string };
+export type ApiInit = RequestInit & {
+  cookie?: string;
+  clientIp?: string;
+  userAgent?: string;
+};
 
 type Options = {
   origin: string;
@@ -263,7 +270,10 @@ export function createRenderer(options: Options) {
   const now = options.now ?? Date.now;
   let template: { value: Template; at: number } | null = null;
   let renderFn: Promise<RenderFunction | null> | null = null;
-  const cache = new Map<string, { page: RenderedPage; at: number }>();
+  const cache = new Map<
+    string,
+    { page: RenderedPage; at: number; until?: number }
+  >();
 
   async function readTemplate(): Promise<Template | null> {
     if (!options.templateUrl) return null;
@@ -355,6 +365,8 @@ export function createRenderer(options: Options) {
         mode,
         cookie,
         clientIp,
+        userAgent,
+        until,
       }: {
         key?: string;
         mode?: string;
@@ -363,12 +375,22 @@ export function createRenderer(options: Options) {
         cookie?: string;
         // The visitor's address, for the API's per-address limits.
         clientIp?: string;
+        // The visitor's browser, with their cookie (PRD 94, part B).
+        userAgent?: string;
+        // When what it draws changes on its own (an early-access lock
+        // lifting, PRD 94 part B), in ms: it's kept no longer than that.
+        until?: number;
       } = {},
     ): Promise<RenderedPage | null> {
       const value = await readTemplate();
       if (!value) return null;
       const hit = cookie ? undefined : cache.get(key);
-      if (hit && now() - hit.at < pageTtl) return hit.page;
+      if (
+        hit &&
+        now() - hit.at < pageTtl &&
+        (hit.until === undefined || now() < hit.until)
+      )
+        return hit.page;
       const [render, site] = await Promise.all([renderer(), siteHtml()]);
       if (!render)
         return { status: 200, html: composeShell(value, false, site) };
@@ -377,7 +399,7 @@ export function createRenderer(options: Options) {
           url,
           origin: options.origin,
           fetch: (path, init) =>
-            options.fetchApi(path, { ...init, cookie, clientIp }),
+            options.fetchApi(path, { ...init, cookie, clientIp, userAgent }),
         });
         const page: RenderedPage = {
           status: result.status,
@@ -390,7 +412,11 @@ export function createRenderer(options: Options) {
         if (!url.includes("?") && asDecided && !cookie) {
           if (cache.size >= maxPages)
             cache.delete(cache.keys().next().value as string);
-          cache.set(key, { page, at: now() });
+          cache.set(key, {
+            page,
+            at: now(),
+            ...(until !== undefined ? { until } : {}),
+          });
         }
         return page;
       } catch (error) {
