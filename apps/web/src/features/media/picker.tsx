@@ -56,6 +56,12 @@ const words: Record<
     use: "Use captions",
     empty: "Drop a WebVTT (.vtt) file here or upload one.",
   },
+  font: {
+    one: "a font",
+    many: "fonts",
+    use: "Use font",
+    empty: "Drop a WOFF2, WOFF, TTF or OTF file here or upload one.",
+  },
   document: {
     one: "a document",
     many: "documents",

@@ -32,6 +32,10 @@ Admins can:
   the real site (Admin → Site settings → Site status).
 - design how every product and every category looks, once, on the store's Product and Category
   pages, and put product cards, grids and category lists on any page (see [Store](store)).
+- set the site's colours, text styles, link styles and fonts once, in the editor's Styles tab,
+  and publish them to every page at once: a Google font is copied into the media library, so
+  visitors never load anything from Google, and dark mode can follow each visitor's setting.
+- hide a section, or change its spacing, on tablets or phones only.
 
 Published pages are served as finished HTML with their head tags and structured data, and listed
 in the sitemap and llms files; see [Search engines and assistants](seo-and-crawlers). A page's
@@ -1985,6 +1989,51 @@ product, products or a category (the `store` field type, `features/store/pick-fi
 field can now show only while another prop has one of some values (`when` in `kit/fields.tsx`).
 The site patch adds both pages to a site installed before PRD 93 (template point 26).
 
+
+**Site styles (PRD 77, part B).** The site's look is one set of styles in the `site_styles`
+table: a `draft` the editor's Styles tab saves (debounced, 400 ms) and a `published` copy
+visitors get, like a page's content. The template is the starting point: its tokens in
+`kit/site.css` are the built-in colour styles (`builtInColors`: Primary is `--primary`, Page is
+the new `--page` behind `.site`, and so on), its type presets are the built-in text styles
+(`templateType` measures each at the 1440, 810 and 390 frames) and "Text links" is the one
+built-in link style. A built-in can be renamed and changed, never removed; the site's own
+styles get ids like `c-k3x9a2` (colour, `--c-k3x9a2`), `x-…` (text, class `.t-x-…`) and `l-…`
+(link, class `.ls-l-…`). `resolveSiteStyles` lays stored styles over the template's, so a
+built-in added later appears, and anything unreadable renders as the template.
+`siteStylesCss` turns a set into CSS that holds only what differs from the template: a site
+that never touched its styles gets no stylesheet at all (`stylesEdited`). Every rule is
+`:where(…)` and unlayered, so it beats the template's layered CSS while any layer's own class
+(`lp-…`) still beats it, wherever the sheets sit. Colours are variables on `.site`, so every
+layer, block and picker value that says `var(--primary)` follows an edit; a text style's sizes
+go in `@container page` queries at the editor's breakpoints, a built-in's desktop size only
+above tablet so the template's smaller sizes stay; a link style colours `a:not([class])` in
+written text (`p`, `li`, `blockquote`…) or inside a section that picked it. Dark mode is a
+`prefers-color-scheme` block with each colour's dark value, and `[data-scheme]` overrides
+after it: the canvas frame always carries `data-scheme` (the Styles tab's Light and Dark
+buttons, `editorScheme` in the UI store), so the canvas shows what it's told, not the admin's
+own setting. Fonts are media files only (`/media/<id>/<file>?v=…`, checked by
+`siteFontSchema`); the Headings and Body roles set `--font-display` and `--font-body`. Adding a
+Google family (`POST /api/admin/site/fonts/google`, 20 in 10 minutes) asks Google's css2 API
+once with a browser's user agent, keeps the latin and latin-ext faces, downloads each WOFF2
+(2 MB at most) from `fonts.gstatic.com` only and uploads it to the library's Fonts folder; the
+editor then adds the returned font to the draft. Neither the canvas nor the live site ever
+requests a file from Google. An uploaded WOFF2, WOFF, TTF or OTF (see [Media library](media))
+is used as a variable font (`100 900`).
+
+The editor wraps the canvas in `DraftSiteStyles`, which renders `SiteStylesSheet` with the
+draft; the live site (`SiteView`) renders it with `site.styles` from `GET /api/pages`, which
+`siteInfo` fills from `siteStyles.published()` (cached 10 s in-process, reset on every write)
+and leaves out when nothing differs. A server render puts the sheet in the head as
+`<style data-site-styles="server">` before the layer styles; the browser's own copy replaces
+it, so the full editor shows the draft over a published render. Publishing is an admin write,
+so the rendered cache clears and the next request gets the new styles. The editor's colour
+pickers list the site's colour styles (`useSitePalette`), Text and Heading layers list its text
+styles by name in Preset, and a section's Style panel gains "Layout on <breakpoint>": Show or
+Hide, padding and margin top and bottom for the breakpoint in view (stored in the block's
+`style` prop like a primitive's, checked by `sectionLayoutIssue`), and a link style when the
+site has its own. Hiding then showing again at a smaller breakpoint stores `revert-layer`, so
+the block's own display comes back. `Block` in `kit/ui.tsx` applies both to every section.
+
 ## Where it lives
 
 - `packages/contracts/src/pages.ts`: `basicBlockNames`, `experimentBlockNames`, `pageComponentNames`, `pageLimits`, `isSafeUrl`, `pageContentSchema`, `starterPageContent`, slug and page DTOs.
@@ -2034,6 +2083,7 @@ The site patch adds both pages to a site installed before PRD 93 (template point
 - Members-only content (PRD 94, part A): `packages/contracts/src/paywalls.ts` (`accessRuleSchema`, `accessRuleKinds`, `passes`, `plansFor`, `ruleSentence`, `whyLockedText`, `viewingAsValues`, `viewerFor`, `pageAccessSchema`, `effectiveAccess`, `lockContent`, `lockedPageNode`, `paywallWords`, the checkout, check, results and list DTOs) and the paywall starters in `overlay-starters.ts`; `sitePaywallSchema`, `paywalled` and `paywalls` in `pages.ts`; `pages.access`, `page_folder_access` and `site_settings.default_paywall` in `packages/db/src/schema/pages.ts`; `apps/server/src/modules/paywalls/` (`access.ts`: `createFolderAccess`, `plansOf`, `createViewers`; `site.ts`: `lockOf`, `sealTrees`, `paywallsFor`; `service.ts`: `createPaywalls` with `seal`, `sealVariant`, `sealPreview`, `accessCheck`, `lockCheck`, `checkout`, `locked`, `setPageAccess`, `setFolderAccess`, `setDefault`; `results.ts`; `attribution.ts`; `routes.ts`); `apps/web/src/features/site/paywall/` (`locked.tsx`, `view.tsx`, `blocks.tsx`, `context.ts`, `actions.ts`, `return.tsx`, `code.tsx`, `paywall.css`); `apps/web/src/features/editor/locked-block.tsx`, `viewing-as.tsx` and `paywall-panel.tsx`; `apps/web/src/features/paywalls/` (`access.tsx`, `queries.ts`, `results.tsx`).
 - Coming soon and maintenance mode (PRD 92): `packages/contracts/src/site-status.ts` (`siteModes`, `siteStatusFolder`, `comingSoonSlug`, `maintenanceSlug`, `modePageSlugs`, `isModePageSlug`, `roleSeesRealSite`, `isLegalSlug`, `siteStatusLimits`, `retryAfterSeconds`, `zonedPickerValue`, `zonedPickerMoment`, `siteTimeLabel`, `siteModeCopy`, `siteStatusInputSchema`, `shownSiteStatusSchema` and the DTOs) and `site-template/pages/site-status.ts`; `packages/db/src/schema/site-status.ts` and `pages.keepOpen`; `apps/server/src/modules/site-status/` (`service.ts`: `createSiteStatus`, `launchDue`, the preview links; `gate.ts`: `siteGate` with its `feed` middleware, `modePageAnswer`, `sitePreviewCookie`; `routes.ts`); `shareCardPath` in `contracts/seo.ts`; the closed branch of the catch-all, `/og/*` and the list headers in `modules/seo/routes.ts`, `card`'s `siteOnly` in `og.ts`, and the renderer's `key` and `mode` (with `siteMode` from `entry-server.tsx`); the health check in `deploy/Caddyfile`; `apps/web/src/features/site-status/` (`queries.ts`, `closed.tsx`, `admin-bar.tsx`, `site-pill.tsx`); `features/admin/site-status.tsx`; `features/site/blocks/site-status.tsx` and `.css`; `PageKeepOpen` in `features/editor/page-settings.tsx`.
 - The store's pages (PRD 93): `storePageSlugs`, `isStorePageSlug`, `storePageAddress` and `SiteStore` in `packages/contracts/src/store.ts`; `site-template/pages/store.ts`; the `store` hook in `modules/pages/routes.ts` and the delete guard in `pages/service.ts`; `apps/web/src/features/store/blocks/` and `pick-field.tsx`; `store` in `features/site/kit/editable.tsx`, `page.tsx` and `live-editor.tsx`; the `store` field and `when` in `kit/fields.tsx`; the Store group in `features/editor/blocks.tsx`; the badge in `features/admin/pages.tsx`.
+- Site styles (PRD 77, part B): `packages/contracts/src/site-styles.ts` (`siteStylesSchema`, `defaultSiteStyles`, `builtInColors`, `templateType`, `textStyleNames`, `resolveSiteStyles`, `stylesEdited`, `siteStylesCss`, `colorRef`, `colorStyleOf`, `textStyleClass`, `linkStyleClass`, `fontStack`, `siteStyleLimits`, `googleFontFamilies`, the state and Google font DTOs); `sectionStyleKeys`, `sectionLayoutIssue` and the `x-`/`l-` id patterns in `layout.ts`; `styles` in `publicSiteSchema` (`seo.ts`); the `site_styles` table in `packages/db/src/schema/pages.ts`; `apps/server/src/modules/site-styles/` (`service.ts`: `createSiteStyles`; `google-fonts.ts`: `createGoogleFonts`, `googleCssUrl`, `parseGoogleCss`; `routes.ts`); `siteInfo` in `modules/seo/sources.ts` and `siteCss` in `modules/seo/renderer.ts` and `apps/web/src/entry-server.tsx`; `apps/web/src/features/site-styles/` (`sheet.tsx`: `SiteStylesSheet`, `SiteStylesContext`, `useSiteStyles`; `draft.tsx`: `DraftSiteStyles`; `queries.ts`: `useSiteStylesDraft`, `addGoogleFont`; `styles-tab.tsx`: `StylesTab`); `useSitePalette`, `useTextStyleOptions` and `SectionLayoutPanel` in `features/editor/layout-panel.tsx`; `editorScheme` in `stores/ui-store.ts`; `Block` in `features/site/kit/ui.tsx`.
 
 ## Change it
 
@@ -2103,8 +2153,12 @@ Use this when a section is plain layout, so editors can select and restyle its p
 
 ### Change the theme
 
-1. Colours, fonts, sizes and easing: edit the variables on `.site` (and its tiers) in
-   `apps/web/src/features/site/kit/site.css`.
+1. On a running site, use the editor's Styles tab first (see "Change the site's styles"
+   below): it changes colours, type and fonts without a deploy. To change the template every
+   new install starts from, edit the variables on `.site` (and its tiers) in
+   `apps/web/src/features/site/kit/site.css`, and keep `builtInColors` and `templateType` in
+   `packages/contracts/src/site-styles.ts` matching it, since they're what the Styles tab
+   compares against.
 2. Fonts: self-host the files in `features/site/kit/fonts/` with their licence and an
    `@font-face` in `site.css`, or add a Fontsource package with
    `pnpm --filter @repo/web add <pkg>@latest` and import it in `features/site/registry.ts`;
@@ -2120,6 +2174,26 @@ Use this when a section is plain layout, so editors can select and restyle its p
 5. Images: upload them in Admin → Media or from an image field's Upload (see
    [Media library](media)). Images every new install should ship with go in
    `apps/web/public/site/`, with their names in `siteImages` in `kit/fields.tsx`.
+
+### Change the site's styles
+
+1. Open any page in the editor and pick the Styles tab. Changes show on the canvas at once and
+   save to the draft; visitors see nothing until you press Publish styles (Discard goes back to
+   what's live).
+2. Colours: open one to change its value; the template's pastel tints fold under Tints. Add a
+   colour with +; it shows in every colour picker by name. With dark mode on, give each colour
+   a dark value (start with Page and Text) and use the Light and Dark buttons to check the
+   canvas.
+3. Fonts: Add Google font copies a family into Media → Fonts and can set it for Headings or
+   Body at once. Use uploaded takes a font file already in the library.
+4. Text: open a style to change its font, sizes per breakpoint, weight, line height, letter
+   spacing or case; a blank field keeps the template's value. A new text style appears in
+   every Text and Heading layer's Preset list.
+5. A section's look on one screen size: select it, switch the canvas to Tablet or Phone, and use
+   "Layout on Phone" in its Style panel.
+6. To add a property a style can set: add it to the schema in `site-styles.ts`, emit it in
+   `siteStylesCss`, give it a field in `styles-tab.tsx`, and a case to
+   `apps/server/tests/unit/site-styles.test.ts`.
 
 ### Edit a page inline
 
@@ -2319,6 +2393,12 @@ handbook 32).
   run no overlays, tests or audiences. A whole-site preview token is stored only as its sha256.
   Only admins see the real site from their session; anything public that shows the site's
   content (cards, feeds, lists) answers through the gate too.
+- Site styles emit nothing for a value the template already has, and every rule they emit is
+  `:where(…)` and outside any cascade layer; keep both, or a layer's own size or colour stops
+  winning and untouched sites change. A font's file comes from the media library only (the
+  schema refuses anything else), and only `fonts.googleapis.com` and `fonts.gstatic.com` are
+  ever fetched to copy one. Visitors get `published` styles only; the draft reaches the canvas
+  through `DraftSiteStyles`, never the pages API.
 
 ## Check it
 
@@ -2344,6 +2424,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/page-folders.spec.ts
 pnpm --filter @repo/web exec vitest run tests/page-folders.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/site-nav.spec.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/site-styles.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/site-styles.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/site-styles.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/article.spec.ts
 pnpm --filter @repo/web exec vitest run tests/article.test.tsx
 pnpm --filter @repo/server exec tsx --test tests/unit/embeds.test.ts
@@ -2625,5 +2708,15 @@ pnpm --filter @repo/server site:reset
   launch time in another time zone, Go live, a preview link made and revoked, the read-only demo
   seeing coming soon, the warning when the server doesn't render, the coming soon countdown and
   waitlist, and maintenance at pages, docs and tools with no overlay requests.
+- Site styles (PRD 77, part B): `apps/server/tests/unit/site-styles.test.ts` (no CSS for the
+  template's own styles, Primary's variable, dark mode and the forced schemes, text sizes per
+  breakpoint, link styles, fonts from the library only, stored styles over the template's, the
+  section props, font sniffing, reading Google's stylesheet and copying a family with Google
+  stubbed) and `tests/integration/site-styles.test.ts` (needs `TEST_DATABASE_URL`: admins only,
+  the draft kept off `/api/pages` until published, publish, discard, the audit rows, an
+  off-site font refused, and a Google family's file landing in the library's Fonts folder).
+  `apps/web/tests/e2e/site-styles.spec.ts`: Primary changed in the Styles tab repaints the
+  canvas and publishes, dark mode on the canvas, a section hidden on Phone and shown on
+  Desktop, and the live site loading a picked font from `/media/` with no request to Google.
 - By hand: install the template, edit a heading on `/`, publish, and reload signed out. In the
   editor, switch to Phone, change a stack's direction, and check Desktop is unchanged.

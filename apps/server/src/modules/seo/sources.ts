@@ -8,6 +8,7 @@ import {
   pageText,
   type SiteConsentInput,
   type SiteSettingsInput,
+  type SiteStyles,
   siteDefaults,
   toolPagePath,
   toolPages,
@@ -151,6 +152,8 @@ export function siteInfo(
   settings?: {
     current(): Promise<SiteSettingsInput & { consent?: SiteConsentInput }>;
   },
+  /** Site styles (PRD 77): null while they're the template's own. */
+  styles?: { published(): Promise<SiteStyles | null> },
 ) {
   async function resolve() {
     const [list, saved] = await Promise.all([published(), settings?.current()]);
@@ -172,13 +175,16 @@ export function siteInfo(
     },
     /** For every public page's head. */
     async publicSite(): Promise<PublicSite> {
-      const { name, shareImage, googleVerification, consent } = await resolve();
+      const [{ name, shareImage, googleVerification, consent }, look] =
+        await Promise.all([resolve(), styles?.published()]);
       return {
         name,
         shareImage,
         googleVerification,
         // The banner's words and link, only when it shows.
         ...(consent && consent.mode !== "off" ? { consent } : {}),
+        // The site's styles, only once they differ from the template's.
+        ...(look ? { styles: look } : {}),
       };
     },
     /** What empty settings fall back to, for the admin form. */

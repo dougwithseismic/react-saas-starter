@@ -505,6 +505,13 @@
       "when": 1796158571059,
       "tag": "0071_store-checkout",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796165120858,
+      "tag": "0072_site-styles",
+      "breakpoints": true
     }
   ]
 }

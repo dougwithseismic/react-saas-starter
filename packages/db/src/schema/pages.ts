@@ -367,6 +367,25 @@ export const siteSettings = pgTable("site_settings", {
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 
+// The site's styles (PRD 77, part B): one row, id "site". `draft` is what
+// the editor's Styles tab edits and its canvas shows; `published` is what
+// visitors get, null until the first publish (the template's own styles).
+// Both are a SiteStyles; reading merges in any built-in style a later
+// template adds (resolveSiteStyles in site-styles.ts).
+export const siteStyles = pgTable("site_styles", {
+  id: text("id").primaryKey(),
+  draft: jsonb("draft").$type<Record<string, unknown>>().notNull(),
+  published: jsonb("published").$type<Record<string, unknown>>(),
+  publishedAt: at("published_at"),
+  publishedBy: text("published_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
 // Files served at fixed addresses (PRD 80, part E): /ads.txt,
 // /.well-known/security.txt and the like, which outside services look for
 // there. Text only; the content type comes from the address.

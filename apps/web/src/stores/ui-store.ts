@@ -34,6 +34,8 @@ type UiState = {
    */
   editorZoom: number | "fit";
   editorScale: number;
+  /** The canvas's colours with the site's dark mode on (PRD 77, part B). */
+  editorScheme: "light" | "dark";
   /** This browser has opened the editor's keyboard shortcuts once. */
   shortcutsSeen: boolean;
   /** Kinds of text field this browser writes as Markdown (PRD 97). */
@@ -50,6 +52,7 @@ type UiState = {
   toggleAdminGroup: (label: string) => void;
   setEditorZoom: (zoom: number | "fit") => void;
   setEditorScale: (scale: number) => void;
+  setEditorScheme: (scheme: "light" | "dark") => void;
   seeShortcuts: () => void;
   setMarkdownKind: (kind: string, markdown: boolean) => void;
 };
@@ -67,6 +70,7 @@ export const useUiStore = create<UiState>()(
       adminFolded: [],
       editorZoom: "fit",
       editorScale: 100,
+      editorScheme: "light",
       shortcutsSeen: false,
       markdownKinds: [],
       setMarkdownKind: (kind, markdown) =>
@@ -80,6 +84,7 @@ export const useUiStore = create<UiState>()(
               },
         ),
       setEditorZoom: (zoom) => set({ editorZoom: zoom }),
+      setEditorScheme: (scheme) => set({ editorScheme: scheme }),
       setEditorScale: (scale) =>
         set((state) =>
           state.editorScale === scale ? state : { editorScale: scale },

@@ -13,6 +13,9 @@ export const mediaKinds = [
   "video",
   "document",
   "captions",
+  // Fonts (PRD 77, part B): uploaded, or copied from Google Fonts, for
+  // the site's styles.
+  "font",
   "other",
 ] as const;
 export type MediaKind = (typeof mediaKinds)[number];
@@ -21,6 +24,7 @@ export const mediaKindLabels: Record<MediaKind, string> = {
   video: "Videos",
   document: "Documents",
   captions: "Captions",
+  font: "Fonts",
   other: "Other",
 };
 export const mediaVisibilities = ["public", "private"] as const;
@@ -41,6 +45,11 @@ export const mediaTypes = {
   "video/webm": { kind: "video", extension: "webm", label: "WebM" },
   // A video's captions (PRD 89), checked as WebVTT (see captions.ts).
   "text/vtt": { kind: "captions", extension: "vtt", label: "WebVTT" },
+  // Web fonts for the site's styles (PRD 77, part B).
+  "font/woff2": { kind: "font", extension: "woff2", label: "WOFF2" },
+  "font/woff": { kind: "font", extension: "woff", label: "WOFF" },
+  "font/ttf": { kind: "font", extension: "ttf", label: "TrueType" },
+  "font/otf": { kind: "font", extension: "otf", label: "OpenType" },
 } as const satisfies Record<
   string,
   { kind: MediaKind; extension: string; label: string }
@@ -58,6 +67,7 @@ export const mediaLimits = {
     document: megabytes(25),
     video: megabytes(100),
     captions: megabytes(1),
+    font: megabytes(5),
     other: 0,
   } satisfies Record<MediaKind, number>,
   /** The largest upload of any kind, checked before the type is known. */
@@ -289,6 +299,7 @@ export const mediaListSchema = z.object({
     video: z.number().int(),
     document: z.number().int(),
     captions: z.number().int(),
+    font: z.number().int(),
     other: z.number().int(),
     missingAlt: z.number().int(),
   }),

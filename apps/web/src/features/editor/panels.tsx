@@ -5,14 +5,17 @@
  * public site never downloads them.
  */
 import type { UserComponent } from "@craftjs/core";
+import { siteBlockNames } from "@repo/contracts";
 import { SchemaSettings } from "../site/kit/fields";
 import type { BlockSchema } from "../site/kit/ui";
 import { primitives } from "../site/primitives";
 import { resolver } from "../site/resolver";
-import { PrimitivePanel } from "./layout-panel";
+import { PrimitivePanel, SectionLayoutPanel } from "./layout-panel";
 import { PageSettingsPanel } from "./settings";
 
 type Block = UserComponent<never> & { schema?: BlockSchema };
+// Site sections get their own layout at each breakpoint (PRD 77, part B).
+const sections = new Set<string>(siteBlockNames);
 
 for (const [name, component] of Object.entries(resolver) as [string, Block][]) {
   const craft = component.craft ?? {};
@@ -21,8 +24,12 @@ for (const [name, component] of Object.entries(resolver) as [string, Block][]) {
   else if (name in primitives) settings = () => <PrimitivePanel name={name} />;
   else if (component.schema) {
     const { label, fields, bound } = component.schema;
+    const layout = sections.has(name);
     settings = () => (
-      <SchemaSettings title={label} fields={fields} bound={bound} />
+      <>
+        <SchemaSettings title={label} fields={fields} bound={bound} />
+        {layout && <SectionLayoutPanel />}
+      </>
     );
   } else continue;
   component.craft = { ...craft, related: { ...craft.related, settings } };

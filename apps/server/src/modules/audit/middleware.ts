@@ -156,7 +156,9 @@ export function auditChanges(auth: Auth, audit: Audit) {
         ? await audit.snapshot(plan.targetType, plan.targetId)
         : null;
 
-    let details: Record<string, unknown> = summarizeBody(body);
+    let details: Record<string, unknown> = plan.rule?.routeDetails
+      ? {}
+      : summarizeBody(body);
     if (plan.action === "user.role_changed")
       details = { from: before?.state.role ?? null, to: pick(body, "role") };
     // Better Auth takes one role or several.

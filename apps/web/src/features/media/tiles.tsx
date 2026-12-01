@@ -12,6 +12,7 @@ import {
   ImageIcon,
   Play,
   RotateCcw,
+  Type as TypeIcon,
   Upload,
   X,
 } from "lucide-react";
@@ -48,7 +49,9 @@ export function AssetThumb({
         ? FileText
         : asset.kind === "captions"
           ? Captions
-          : ImageIcon;
+          : asset.kind === "font"
+            ? TypeIcon
+            : ImageIcon;
   // A video shows its poster (PRD 89), marked as a video.
   const poster = asset.kind === "video" ? asset.video?.poster : null;
   return (

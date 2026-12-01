@@ -10,6 +10,7 @@ import { useEditor, useNode } from "@craftjs/core";
 import {
   type Breakpoint,
   breakpointMax,
+  colorRef,
   effectiveStyle,
   embedErrors,
   embedLimits,
@@ -18,6 +19,7 @@ import {
   isItemContainer,
   isSafeStyleValue,
   itemNames,
+  linkStyleIdPattern,
   mapInput,
   motionTypes,
   primitiveTags,
@@ -26,6 +28,7 @@ import {
   scrollLimits,
   stateStyleKeys,
   styleStates,
+  textStyleNames,
   typePresets,
   videoInput,
   videoOwnRatio,
@@ -59,6 +62,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useState,
 } from "react";
 import { type Field, Fields } from "../site/kit/fields";
@@ -68,6 +72,7 @@ import {
   sitePalette,
 } from "../site/kit/palette";
 import { iconNames } from "../site/primitives";
+import { useSiteStyles } from "../site-styles/sheet";
 import {
   Note,
   NumberInput,
@@ -76,6 +81,7 @@ import {
   useLayerStyles,
 } from "./effects-panel";
 import { ItemsSection } from "./items";
+import { Pick } from "./overlay-fields";
 import { ColorProp } from "./settings";
 import { type EditState, useStyleState } from "./style-state";
 
@@ -210,6 +216,39 @@ function ColorSwatch({ value }: { value: string }) {
   );
 }
 
+/**
+ * The colours the menus offer: the site's colour styles once they load
+ * (PRD 77, part B), by the names they were given, else the template's.
+ */
+function useSitePalette(): readonly Swatch[] {
+  const styles = useSiteStyles();
+  return useMemo(
+    () =>
+      styles
+        ? [
+            ...styles.colors.map(
+              (color) => [colorRef(color.id), color.name] as const,
+            ),
+            ["#ffffff", "White"],
+            ["transparent", "None"],
+          ]
+        : sitePalette,
+    [styles],
+  );
+}
+
+/** The text styles a Text or Heading may take: the site's, else the template's. */
+function useTextStyleOptions(): [string, string][] {
+  const styles = useSiteStyles();
+  return useMemo(
+    () =>
+      styles
+        ? styles.text.map((style) => [style.id, style.name])
+        : typePresets.map((preset) => [preset, textStyleNames[preset]]),
+    [styles],
+  );
+}
+
 /** One CSS property: a typed value, optional presets, and the override dot. */
 function StyleRow({
   label,
@@ -228,9 +267,10 @@ function StyleRow({
   const id = useId();
   const style = useStyles();
   const extra = useContext(PaletteContext);
-  const presets = color ? [...extra, ...sitePalette] : given;
+  const palette = useSitePalette();
+  const presets = color ? [...extra, ...palette] : given;
   // Names the field shows: the presets, and older names for the same colours.
-  const named = color ? [...extra, ...sitePalette, ...siteColorAliases] : given;
+  const named = color ? [...extra, ...palette, ...siteColorAliases] : given;
   const { value, inherited, overridden } = style.read(property);
   const shown = value === undefined ? "" : String(value);
   // In a state, an unset value shows what it inherits.
@@ -919,26 +959,6 @@ const motionLabels: Record<(typeof motionTypes)[number], string> = {
   zoom: "Zoom on scroll",
   "zoom-out": "Zoom out on scroll",
 };
-/** The type presets (kit/site.css .t-*), named for what they're for. */
-const presetLabels: Record<(typeof typePresets)[number], string> = {
-  display: "Display (404)",
-  hero: "Hero title",
-  h1: "Heading 1",
-  h2: "Heading 2",
-  h3: "Heading 3",
-  h4: "Heading 4",
-  h5: "Heading 5",
-  h6: "Heading 6",
-  "stat-lg": "Big number",
-  stat: "Number",
-  step: "Step label",
-  lg: "Large text",
-  body: "Body",
-  sm: "Small text",
-  tag: "Tag",
-  btn: "Button text",
-  kicker: "• Label",
-};
 const motionField: Field[] = [
   {
     type: "choice",
@@ -962,7 +982,11 @@ const tagField = (name: keyof typeof primitiveTags): Field => ({
 });
 
 /** What a primitive's own props are, by type: content first. */
-function contentFields(name: string, hasImage: boolean): Field[] {
+function contentFields(
+  name: string,
+  hasImage: boolean,
+  textStyles: [string, string][],
+): Field[] {
   switch (name) {
     case "Text":
     case "Heading":
@@ -973,12 +997,7 @@ function contentFields(name: string, hasImage: boolean): Field[] {
           type: "choice",
           key: "preset",
           label: "Style",
-          options: [
-            ["__none", "None"],
-            ...typePresets.map(
-              (preset) => [preset, presetLabels[preset]] as [string, string],
-            ),
-          ],
+          options: [["__none", "None"], ...textStyles],
         },
         {
           type: "choice",
@@ -1362,6 +1381,69 @@ export function FrameStyleSections() {
   );
 }
 
+/**
+ * A site section's own layout at the breakpoint the canvas shows (PRD 77,
+ * part B): whether it shows there, the room above and below it, and the
+ * link style its text links take. Its content stays in its own panel.
+ */
+export function SectionLayoutPanel() {
+  const breakpoint = useContext(BreakpointContext);
+  return (
+    <PanelSection title={`Layout on ${breakpointLabel[breakpoint]}`}>
+      <VisibilityRow display="revert-layer" />
+      <StyleRow
+        label="Padding top"
+        property="paddingTop"
+        presets={spaces}
+        placeholder="Auto"
+      />
+      <StyleRow
+        label="Padding bottom"
+        property="paddingBottom"
+        presets={spaces}
+        placeholder="Auto"
+      />
+      <StyleRow
+        label="Margin top"
+        property="marginTop"
+        presets={spaces}
+        placeholder="0"
+      />
+      <StyleRow
+        label="Margin bottom"
+        property="marginBottom"
+        presets={spaces}
+        placeholder="0"
+      />
+      <LinkStyleRow />
+    </PanelSection>
+  );
+}
+
+/** The section's link style, when the site has more than its own. */
+function LinkStyleRow() {
+  const styles = useSiteStyles();
+  const { linkStyle, actions } = useNode((node) => ({
+    linkStyle: node.data.props.linkStyle as string | undefined,
+  }));
+  const own = styles?.links.filter((link) => linkStyleIdPattern.test(link.id));
+  const site = styles?.links[0];
+  if (!site || !own?.length) return null;
+  return (
+    <Pick
+      label="Links"
+      value={linkStyle ?? site.id}
+      options={[site, ...own].map((link) => [link.id, link.name] as const)}
+      onChange={(next) =>
+        actions.setProp((props: { linkStyle?: string }) => {
+          if (next === site.id) delete props.linkStyle;
+          else props.linkStyle = next;
+        })
+      }
+    />
+  );
+}
+
 export function PrimitivePanel({ name }: { name: string }) {
   // A new selection starts on Default, and a Spacer never leaves it.
   const { state } = useStyleState();
@@ -1394,8 +1476,11 @@ function DefaultSections({ name }: { name: string }) {
     parentName: parent ? state.nodes[parent]?.data.name : undefined,
   }));
   const holder = isItemContainer(parentName) ? parentName : null;
+  const textStyles = useTextStyleOptions();
   const content =
-    name === "Item" ? itemFields(holder) : contentFields(name, hasImage);
+    name === "Item"
+      ? itemFields(holder)
+      : contentFields(name, hasImage, textStyles);
   const title =
     name === "Item" && holder ? itemNames[holder] : (panelTitles[name] ?? name);
   const effects = hasEffects(name);

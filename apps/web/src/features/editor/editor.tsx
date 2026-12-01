@@ -122,6 +122,8 @@ import { PageAccess } from "../paywalls/access";
 import { SiteContext, useSite } from "../site/kit/editable";
 import { FormScreenScope, forgetFormScreens } from "../site/kit/form-screen";
 import { primitives, upgradeContent } from "../site/primitives";
+import { DraftSiteStyles } from "../site-styles/draft";
+import { StylesTab } from "../site-styles/styles-tab";
 import {
   type Changes,
   inOverlay,
@@ -868,6 +870,7 @@ export function Canvas({
       element.removeEventListener("gestureend", end);
     };
   }, [zoomable, zoomTo]);
+  const scheme = useUiStore((state) => state.editorScheme);
   const canvas = (
     <div
       ref={scroller}
@@ -906,6 +909,8 @@ export function Canvas({
             overlay's stage) stays under the selection layer. */}
         <div
           ref={frame}
+          // Light, or dark when previewing the site's dark mode (PRD 77).
+          data-scheme={scheme}
           className="page-editor-frame isolate shrink-0 shadow-[0_0_0_1px_#0000000d,0_2px_8px_#00000014]"
           style={{
             width,
@@ -1752,6 +1757,7 @@ function EditorChrome({
                     {!variant && <TabsTrigger value="pages">Pages</TabsTrigger>}
                     <TabsTrigger value="layers">Layers</TabsTrigger>
                     <TabsTrigger value="insert">Insert</TabsTrigger>
+                    <TabsTrigger value="styles">Styles</TabsTrigger>
                   </TabsList>
                   <TabsContent value="pages">
                     <PagesTab current={page.id} onOpen={open} />
@@ -1761,6 +1767,9 @@ function EditorChrome({
                   </TabsContent>
                   <TabsContent value="insert">
                     <InsertTab hide={lockBlocksHidden(overlaySettings?.kind)} />
+                  </TabsContent>
+                  <TabsContent value="styles">
+                    <StylesTab />
                   </TabsContent>
                 </Tabs>
               </SidePanel>
@@ -2139,31 +2148,33 @@ export function EditorShell({
           }}
         >
           <EditorMedia>
-            {/* Any edit may mention any term; a translation links none
+            <DraftSiteStyles>
+              {/* Any edit may mention any term; a translation links none
                 until PRD 96 part B. */}
-            <GlossaryTerms terms={translation ? null : "all"}>
-              <Editor
-                resolver={resolver}
-                onRender={RenderNode}
-                // ⇧-click adds to the selection (PRD 77, part A).
-                handlers={editorHandlers}
-                indicator={{
-                  success: "#0099ff",
-                  error: "#f24a58",
-                  thickness: 2,
-                }}
-                onNodesChange={(query) =>
-                  changes.current?.(() => query.serialize())
-                }
-              >
-                <EditorChrome
-                  page={page}
-                  changes={changes}
-                  variant={variant}
-                  translation={translation}
-                />
-              </Editor>
-            </GlossaryTerms>
+              <GlossaryTerms terms={translation ? null : "all"}>
+                <Editor
+                  resolver={resolver}
+                  onRender={RenderNode}
+                  // ⇧-click adds to the selection (PRD 77, part A).
+                  handlers={editorHandlers}
+                  indicator={{
+                    success: "#0099ff",
+                    error: "#f24a58",
+                    thickness: 2,
+                  }}
+                  onNodesChange={(query) =>
+                    changes.current?.(() => query.serialize())
+                  }
+                >
+                  <EditorChrome
+                    page={page}
+                    changes={changes}
+                    variant={variant}
+                    translation={translation}
+                  />
+                </Editor>
+              </GlossaryTerms>
+            </DraftSiteStyles>
           </EditorMedia>
         </SiteContext.Provider>
       </main>

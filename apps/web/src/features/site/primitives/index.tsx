@@ -12,6 +12,7 @@ import { Element, type UserComponent } from "@craftjs/core";
 import {
   hasOverlay,
   isSafeUrl,
+  isTextStyleId,
   type Motion,
   type NavMode,
   overlayAnchorRule,
@@ -20,7 +21,7 @@ import {
   primitiveTags,
   type StyleMap,
   type Styles,
-  type TypePreset,
+  textStyleClass,
 } from "@repo/contracts";
 import { Check } from "lucide-react";
 import type { CSSProperties, ElementType, ReactNode } from "react";
@@ -447,7 +448,8 @@ Grid.craft = { displayName: "Grid", props: {} };
 export type TextProps = {
   text?: string;
   tag?: string;
-  preset?: TypePreset;
+  /** A text style (PRD 77, part B): the template's, or the site's own. */
+  preset?: string;
   style?: Styles;
   motion?: Motion;
   effect?: "fill" | "chars" | "count";
@@ -455,8 +457,12 @@ export type TextProps = {
   placeholder?: string;
 };
 
-const presetClass = (preset: TypePreset | undefined) =>
-  preset === "kicker" ? "site-kicker t-body" : preset ? `t-${preset}` : "";
+const presetClass = (preset: string | undefined) =>
+  preset === "kicker"
+    ? "site-kicker t-body"
+    : isTextStyleId(preset)
+      ? textStyleClass(preset as string)
+      : "";
 
 // A heading's size from PRD 20 shrank with the page, down to 60% on a phone.
 const fluid = (size: number) =>

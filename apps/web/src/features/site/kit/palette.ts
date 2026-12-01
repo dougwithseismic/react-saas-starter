@@ -1,9 +1,11 @@
 /*
  * The site's colours as the editor names them (PRD 87, part A): the
- * palette of kit/site.css (the neutrals and orange, then the pastel card
- * fills) and the earlier template's names, which are aliases of these, so
- * a layer set to var(--ink) reads "Black" rather than its code. Theme
- * tokens live here, beside site.css, not in the editor.
+ * palette of kit/site.css (the neutrals and the primary orange, then the
+ * pastel card fills) and the earlier template's names, which are aliases
+ * of these, so a layer set to var(--ink) reads "Black" rather than its
+ * code. Theme tokens live here, beside site.css, not in the editor. Once
+ * the site's styles load (PRD 77, part B), the editor lists those instead,
+ * with the names they were given.
  */
 
 /** A colour's value and its name in the editor. */
@@ -21,8 +23,8 @@ export const sitePalette: readonly Swatch[] = [
   ["var(--card)", "Card"],
   ["var(--off-white)", "Off-white"],
   ["#ffffff", "White"],
-  ["var(--primary)", "Orange"],
-  ["var(--primary-2)", "Orange (hover)"],
+  ["var(--primary)", "Primary"],
+  ["var(--primary-2)", "Primary hover"],
   ["var(--sky)", "Sky"],
   ["var(--mint)", "Mint"],
   ["var(--rose)", "Rose"],
@@ -49,7 +51,7 @@ export const siteColorAliases: readonly Swatch[] = [
   ["var(--fog)", "Light text"],
   ["var(--deep)", "Black"],
   ["var(--deep-2)", "Graphite"],
-  ["var(--lime)", "Orange"],
+  ["var(--lime)", "Primary"],
   ["var(--paper)", "Card"],
   ["var(--field)", "Field"],
   ["var(--disable)", "Disabled"],

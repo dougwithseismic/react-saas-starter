@@ -116,6 +116,7 @@ import {
   createSiteStatus,
   type SiteStatusService,
 } from "./modules/site-status/service.js";
+import { createSiteStyles } from "./modules/site-styles/service.js";
 import { storeOrderHooks } from "./modules/store/orders.js";
 import { storeOpens } from "./modules/store/routes.js";
 import { checkoutOn, createStore } from "./modules/store/service.js";
@@ -285,6 +286,8 @@ export function createApp(
   // Public pages rendered on the server (PRD 33), cached for a minute. Any
   // admin change (a publish, a test started) clears them, so it shows at once.
   const siteSettings = createSiteSettings(db);
+  // Site styles (PRD 77, part B): every public page's info carries them.
+  const siteStyles = createSiteStyles(db);
   const renderer = createRenderer({
     origin: env.APP_ORIGIN,
     templateUrl: env.WEB_TEMPLATE_URL,
@@ -342,7 +345,7 @@ export function createApp(
   });
   // A course's old address follows its new one, as a page's does.
   const redirects = publishedRedirects([pages, answers, glossary, courses]);
-  const site = siteInfo(published, siteSettings);
+  const site = siteInfo(published, siteSettings, siteStyles);
   // Coming soon and maintenance mode (PRD 92): a change of status shows on
   // the next request, rendered or not.
   const siteStatus =
@@ -476,6 +479,7 @@ export function createApp(
       audit,
       pages,
       siteSettings,
+      siteStyles,
       site,
       redirects,
       answers,

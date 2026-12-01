@@ -10,13 +10,13 @@ order: 37
 Admins upload their own files and use them on the site without a deploy:
 
 - **Admin → Media** (`/admin/media`) lists every file in a grid or a list, with search (name and
-  alt text), a kind filter (images, videos, documents, captions, with counts), "Missing alt text", and
+  alt text), a kind filter (images, videos, documents, captions, fonts, with counts), "Missing alt text", and
   folders. Drop files anywhere on the page or use Upload: each file shows straight away as a tile
   with its progress, then "Making sizes…", and a refused file says why with Retry and Dismiss.
 - Selecting a file opens its details: the preview (click it to set the focal point, or focus it
   and use the arrow keys), Copy address, open, download the original (admins only), alt text,
   name, folder, type, size, the WebP sizes made, who uploaded it, **Used on** (every page,
-  answer, translation, download, form, author, store product or category, or setting that
+  answer, translation, download, form, author, store product or category, setting or site style that
   shows it, and agents' edits and calls waiting for approval, each linking to its editor), Replace file and Delete. Delete is
   offered only while nothing uses the file; otherwise the panel says to take it off those places
   first. The file's changes link to the audit log.
@@ -66,12 +66,13 @@ can report progress (`features/media/upload.ts`). Three files go at a time
    to set) before reading a byte, when there's nowhere lasting to keep it (see Storage);
 2. refuses a `Content-Length` over 100 MB at once, and reads the type from the first 4 KB
    (`modules/media/sniff.ts`), never the name or the type the browser claimed. It takes JPEG,
-   PNG, WebP, AVIF, GIF, SVG, PDF, MP4, WebM and WebVTT captions (a file whose first line is
-   `WEBVTT`, after at most a byte-order mark), and names what it refuses (an SRT file is told to
+   PNG, WebP, AVIF, GIF, SVG, PDF, MP4, WebM, WebVTT captions (a file whose first line is
+   `WEBVTT`, after at most a byte-order mark) and WOFF2, WOFF, TrueType and OpenType fonts (by
+   their first four bytes: `wOF2`, `wOFF`, `OTTO`, `00 01 00 00` or `true`), and names what it refuses (an SRT file is told to
    export WebVTT instead) ("a HEIC photo", "an
    MP3 audio file", "a ZIP archive (or a Word, Excel or PowerPoint file)") with what to upload
    instead (415). A PDF must start with `%PDF-` (after at most a byte-order mark and blank space);
-3. checks the size for that kind, images 20 MB, PDFs 25 MB, video 100 MB (413), from the
+3. checks the size for that kind, images 20 MB, PDFs 25 MB, video 100 MB, fonts 5 MB (413), from the
    `Content-Length` before reading the rest, or while reading when there's none, with the same
    message the browser shows before sending (`mediaSizeProblem` in contracts). With a length, the
    body is read into one buffer of that size;
@@ -224,6 +225,13 @@ type and size, never its bytes. The demo publisher records its writes the same w
 `demo-publisher` ("Demo publisher"): `media.uploaded` for a new file, `media.replaced` (with the
 revision it replaced as `from`) and `media.updated` for a new name or a video's companions.
 
+**Fonts (PRD 77, part B).** A font is kind `font`, kept and served as uploaded like a PDF (no
+sizes made). The site's styles use one by its address (see [Site editor](site-editor)): the
+Styles tab's "Use uploaded" picks one, and "Add Google font" copies a Google family's WOFF2
+files into the **Fonts** folder, named `<family>-<weight>[-italic]-<subset>.woff2`, uploaded
+by the admin who asked. A font the styles' draft or published copy uses shows "Site styles" in
+Used on, so it can't be deleted.
+
 ## Where it lives
 
 - `packages/contracts/src/media.ts`: kinds, accepted types, limits, rendition widths, the DTOs
@@ -234,7 +242,7 @@ revision it replaced as `from`) and `media.updated` for a new name or a video's 
   alt, focus, folder, renditions, placeholder, colour, revision, uploaded by, and a video's
   `poster_id`, `captions_id` and `alternate_id`, each indexed (migration `0063_video-companions`).
 - `packages/contracts/src/captions.ts`: `parseVtt`, `formatVtt`, `vttTime`.
-- `apps/server/src/modules/media/sniff.ts`: type detection and the SVG check.
+- `apps/server/src/modules/media/sniff.ts`: type detection (fonts too) and the SVG check.
 - `apps/server/src/modules/media/images.ts`: `sharp`: renditions, placeholder, colour.
 - `apps/server/src/modules/media/storage.ts`: the disk and S3 stores (`put`, `get`, `head`,
   `remove`, `list`) and the key and folder patterns.
@@ -339,7 +347,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/media.spec.ts tests/e2e/video.spec.ts
   reference blocking delete (pages, downloads, forms, authors, answer translations, pending agent
   edits and calls, a store product's images, share image and variant image, a category's
   image), replace keeping the address and removing the old files after the delay, and
-  the audit entries. `tests/integration/setup.test.ts` covers the "Media storage" item. `tests/unit/agent-tools.test.ts` covers `list_media` and `set_media_alt`.
+  the audit entries. `tests/integration/site-styles.test.ts` covers a Google font landing in
+  the Fonts folder and the site's styles keeping it. `tests/integration/setup.test.ts` covers the "Media storage" item. `tests/unit/agent-tools.test.ts` covers `list_media` and `set_media_alt`.
 - `apps/server/tests/integration/video-companions.test.ts`: captions upload, poster, captions
   and other format set and refused, Used on and delete blocked by them, the manifest's sources
   (and a same-type other format dropped), replace refusing the other format's type both ways,

@@ -10,7 +10,7 @@ export type Sniffed =
   | { ok: false; reason: string };
 
 const takes =
-  "JPEG, PNG, WebP, AVIF, GIF, SVG, PDF, MP4, WebM or WebVTT captions";
+  "JPEG, PNG, WebP, AVIF, GIF, SVG, PDF, MP4, WebM, WebVTT captions or a WOFF2, WOFF, TTF or OTF font";
 const refuse = (what: string, instead = `Upload ${takes}.`): Sniffed => ({
   ok: false,
   reason: `This is ${what}, which the library doesn't take. ${instead}`,
@@ -103,6 +103,15 @@ export function sniff(bytes: Uint8Array): Sniffed {
       "Check the file and upload it again.",
     );
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return found("image/jpeg");
+  // Fonts (PRD 77, part B), by their signatures.
+  if (ascii(bytes, 0, 4) === "wOF2") return found("font/woff2");
+  if (ascii(bytes, 0, 4) === "wOFF") return found("font/woff");
+  if (ascii(bytes, 0, 4) === "OTTO") return found("font/otf");
+  if (
+    startsWith(bytes, [0x00, 0x01, 0x00, 0x00]) ||
+    ascii(bytes, 0, 4) === "true"
+  )
+    return found("font/ttf");
   if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
     return found("image/png");
   if (ascii(bytes, 0, 6) === "GIF87a" || ascii(bytes, 0, 6) === "GIF89a")
