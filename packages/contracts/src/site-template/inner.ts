@@ -19,6 +19,7 @@ import {
   privacyPage,
   termsPage,
 } from "./pages/contact.js";
+import { courseListPage, coursePage } from "./pages/courses.js";
 import { featurePages, featuresPage } from "./pages/features.js";
 import { guidePages, guidesPage } from "./pages/guides.js";
 import { partnersPage } from "./pages/partners.js";
@@ -58,4 +59,7 @@ export const innerPages: TemplatePage[] = [
   // The store's system pages (PRD 93, part A).
   productPage,
   categoryPage,
+  // The courses' system pages (PRD 99, part A).
+  coursePage,
+  courseListPage,
 ];

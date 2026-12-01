@@ -32,6 +32,9 @@
  *   rules, translations, an agent's edits waiting, a scheduled publish, or
  *   named with --skip): left alone and listed.
  *
+ * A site without courses also gets the sample course (PRD 99), its lessons
+ * published, unless an admin deleted it before.
+ *
  * Every page it adds, replaces or drafts is in the audit log, by the "Site
  * patch" actor, in the same transaction: page.published for adds and
  * replacements (so the publish notification hears of them), page.updated
@@ -49,6 +52,7 @@ import {
   type PageContent,
   pageContentSchema,
   pagePath,
+  sampleCourseId,
   siteTemplate,
   templateContent,
 } from "@repo/contracts";
@@ -715,6 +719,8 @@ export type SitePatch = {
   hidden?: string[];
   /** Its line about the store's sample products (PRD 98), if it looked. */
   store?: string;
+  /** The sample course it adds (PRD 99), by address: only to a site without courses. */
+  courses?: string[];
 };
 
 /**
@@ -736,6 +742,7 @@ export async function runSitePatch(
     answers,
     glossary,
     store,
+    courses,
     at = new Date(),
   }: {
     apply: boolean;
@@ -772,6 +779,15 @@ export async function runSitePatch(
      * is being added to.
      */
     store?: (tx: Transaction, apply: boolean) => Promise<string>;
+    /**
+     * Adds the sample course (PRD 99) to a site that has no courses,
+     * returning its address; without `apply`, says whether it would. Run in
+     * the transaction, after the answers library its teacher is from.
+     */
+    courses?: (
+      tx: Transaction,
+      options: { apply: boolean; at: Date },
+    ) => Promise<string[]>;
     at?: Date;
   },
 ): Promise<SitePatch> {
@@ -869,6 +885,7 @@ export async function runSitePatch(
         hidden,
         ...(withGlossary ? { glossary: await withGlossary(tx, false) } : {}),
         ...(withStore ? { store: await withStore(tx, false) } : {}),
+        courses: (await courses?.(tx, { apply, at })) ?? [],
       };
 
     const bySlug = new Map(template.map((page) => [page.slug, page]));
@@ -980,6 +997,20 @@ export async function runSitePatch(
     const added = !installed && answers && adds.length ? await answers(tx) : [];
     const terms = withGlossary ? await withGlossary(tx, true) : undefined;
     const shop = withStore ? await withStore(tx, true) : undefined;
+    const course = (await courses?.(tx, { apply, at })) ?? [];
+    if (course.length)
+      await tx.insert(schema.auditLog).values(
+        course.map((path) => ({
+          id: randomUUID(),
+          createdAt: at,
+          ...sitePatchActor,
+          action: "course.created",
+          targetType: "course",
+          targetId: sampleCourseId,
+          targetLabel: path,
+          details: { sitePatch: true, templatePoint: point, sample: true },
+        })),
+      );
     return {
       actions,
       installed,
@@ -988,6 +1019,7 @@ export async function runSitePatch(
       hidden,
       ...(terms ? { glossary: terms } : {}),
       ...(shop ? { store: shop } : {}),
+      courses: course,
     };
   });
 }
@@ -1003,6 +1035,7 @@ export function describeSitePatch(
     glossary = [],
     hidden = [],
     store,
+    courses = [],
   }: {
     apply: boolean;
     installed?: boolean;
@@ -1011,6 +1044,7 @@ export function describeSitePatch(
     glossary?: string[];
     hidden?: string[];
     store?: string;
+    courses?: string[];
   },
 ): string {
   const count = (kind: PatchAction["kind"]) =>
@@ -1036,6 +1070,12 @@ export function describeSitePatch(
   )
     lines.push(
       "Nothing here says which release this site's template is from (no install or patch recorded it, and no page is still a copy of a template page), so a missing page an earlier release had counts as deleted. Add one with --replace <slug>.",
+    );
+  for (const path of courses)
+    lines.push(
+      apply
+        ? `The site had no courses, so the sample course was added at ${path}, published, with its lessons.`
+        : `The site has no courses, so the sample course would be added at ${path}, with its lessons.`,
     );
   const order: PatchAction["kind"][] = ["add", "replace", "draft", "leave"];
   for (const kind of order)
