@@ -227,6 +227,12 @@ Agents draft. Publishing a lesson is the admin's choice in the editor, as with p
     - the course page as an A/B test target.
   - **Emails:** welcome to the course, a nudge after 7 days inactive, and completion.
   - The sample course's short narrated clips.
+- Part B ships in two PRs (2026-12-02):
+  - **B1:** timed release with cohorts and the "Opens on" state, quizzes built with forms and
+    "complete when quiz passed", the Students tab, and the course emails (welcome, lesson opens,
+    a nudge after 7 days inactive, completion).
+  - **B2:** certificates, the completion funnel and revenue per course in Analytics, the course
+    page as an A/B test target, and the sample course's narrated clips.
 - **Part C: sell it** (after PRD 93 parts B and D).
   - A course as a store product of kind `course`, through checkout.
   - The order grants enrolment, and a refund revokes it.
