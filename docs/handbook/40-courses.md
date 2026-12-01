@@ -74,8 +74,11 @@ public `PublicCourse` and `CourseProgress`.
 `lessonAddress(slug)` says whether a slug is one. "courses" is a reserved first segment for
 other pages (`pageSlugSchema` refuses it; `anyPageSlugSchema` accepts it). Pages are published,
 versioned and translated as any page. The editor shows Lesson settings for any page at a lesson
-address; there's no separate page kind column. Changing a course's address moves its lessons,
-and the old addresses answer 301.
+address; there's no separate page kind column. Changing a course's address saves the course
+first (so a save made meanwhile wins), then moves its lessons; if they can't move, the save is
+undone. Each published lesson's old address answers 301, and the course's old address follows
+from them (`redirectMap`), so a course renamed before any lesson was published gets no redirect.
+Deleting a course holds its row, deletes its lesson pages, then the course.
 
 **Sealing.** `modules/courses/locks.ts` reads a lock for every lesson that isn't an open
 preview, and the pages service uses it in place of the page's own access (PRD 94). A visitor
@@ -94,7 +97,8 @@ writes forget them at once.
 - `POST /api/courses/lessons/{lessonId}/open`: enrols someone who can take the course, once,
   and keeps the lesson as where they are;
 - `PUT /api/courses/lessons/{lessonId}/progress`: `{ seconds }` and/or `{ complete }`.
-  Completing the last lesson marks the course completed, once;
+  Completing the last lesson marks the course completed; unticking a lesson after that clears
+  it until every lesson is done again;
 - `POST /api/courses/{slug}/join`: free with email. A confirmed address is in; otherwise the
   audience's double opt-in sends the email.
 
@@ -108,14 +112,15 @@ passkey step-up and the audit log (`course.created`, `course.updated`, `course.d
 `GET`/`PUT`/`DELETE /api/admin/courses/{courseId}`, `PUT …/outline`, `POST …/lessons`,
 `PUT`/`DELETE …/lessons/{lessonId}`, `GET /api/admin/lesson-pages/{pageId}` (the editor's
 Lesson section) and `POST /api/admin/course-pages`. Saves send `baseUpdatedAt` and get 409 when
-someone else saved first.
+someone else saved first. The Outline tab sends its own writes one after another, each with the
+copy the last one left, so quick moves in a row aren't taken for someone else's change.
 
 **The site.** The site template's Course page (`courses/course`) and Course list page
 (`courses/list`) are designed once in the editor. Their blocks are in
 `apps/web/src/features/courses/blocks.tsx`: Course hero, Outcomes, Syllabus, What's included,
 Teacher, FAQ, Offer and Course list. The renderer passes the course as `SiteContext.course`.
 Courses are in the sitemap, llms files and site search (`sources.ts`); a locked lesson is
-noindex.
+noindex, and a draft course's lessons are kept out of site search too.
 
 **The player** (`apps/web/src/features/courses/player.tsx`) wraps a lesson's page:
 
