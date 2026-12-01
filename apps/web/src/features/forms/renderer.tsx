@@ -756,8 +756,18 @@ function OtherBox({
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!focus.current) return;
-    focus.current = false;
-    input.current?.focus();
+    const box = input.current;
+    // At once, inside the click, so a phone brings its keyboard up.
+    box?.focus();
+    // Then again once the click has finished: WebKit on Linux focuses a
+    // label's control after the label's click has picked it, which takes
+    // focus from the box back to the Other option. The flag is cleared
+    // here, not above, so StrictMode's second run still focuses.
+    const settled = setTimeout(() => {
+      focus.current = false;
+      if (box && document.activeElement !== box) box.focus();
+    });
+    return () => clearTimeout(settled);
   }, [focus]);
   return (
     <div className="fm-other aud-in">
