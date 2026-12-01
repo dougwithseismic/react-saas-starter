@@ -1432,8 +1432,11 @@ export function createPages(
             locked: partsLock || anyLocks(lock, treesOf(row)),
             ...pageSeo(row, asksForPassword || lesson),
             asksForPassword,
-            // Its translations too (PRD 80, part F).
-            inSiteSearch: row.published?.inSiteSearch !== false,
+            // Its translations too (PRD 80, part F). A draft course's
+            // lessons (PRD 99) aren't found either.
+            inSiteSearch:
+              row.published?.inSiteSearch !== false &&
+              !lessonLocks.get(row.id)?.hidden,
             updatedAt: (row.publishedAt as Date).toISOString(),
             translations,
             alternates: pageAlternates(

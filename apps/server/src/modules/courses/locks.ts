@@ -16,7 +16,11 @@ import { type Database, eq, schema } from "@repo/db";
 /** How long a server keeps the lessons' locks before reading them again. */
 const lessonLocksTtl = 10_000;
 
-export type LessonLock = PageLock & { course: string };
+export type LessonLock = PageLock & {
+  course: string;
+  /** Its course is a draft: kept out of the site's search too. */
+  hidden: boolean;
+};
 export type LessonLockMap = ReadonlyMap<string, LessonLock>;
 
 /** The locks, by the lesson page's id: none for an open preview. */
@@ -46,6 +50,7 @@ export async function readLessonLocks(
       paywall: null,
       visible: 0,
       course: row.courseId,
+      hidden: !live,
       opens: live
         ? (viewer) => opensCourse(course, viewer)
         : (viewer) => viewer.staff,

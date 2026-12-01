@@ -405,6 +405,16 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
     const draft = await shown(`/courses/${slug}`, admin.cookie);
     assert.equal(draft.body.course.preview, true);
     assert.equal(draft.cache, "private, no-store");
+    // Nor does the site's search find its published lessons.
+    const searched = await ok(
+      await call("GET", `/api/site/search?q=${encodeURIComponent("Welcome")}`),
+    );
+    assert.equal(
+      searched.results.some(
+        (result: { path: string }) => result.path === `/${intro.slug}`,
+      ),
+      false,
+    );
 
     // Pro only, on the site. Adding lessons changed the course since the
     // outline was saved, so that copy is out of date.
@@ -585,6 +595,26 @@ test("courses: admin, lessons as pages, sealing, enrolment, progress and complet
       (await eventsOf(member.id, "course.lesson_completed")).length,
       3,
     );
+    // A lesson unticked: not finished until it's done again.
+    const unticked = await ok(
+      await call(
+        "PUT",
+        `/api/courses/lessons/${loop.id}/progress`,
+        member.cookie,
+        { complete: false },
+      ),
+    );
+    assert.equal(unticked.completed.length, 2);
+    assert.equal(unticked.completedAt, null);
+    const redone = await ok(
+      await call(
+        "PUT",
+        `/api/courses/lessons/${loop.id}/progress`,
+        member.cookie,
+        { complete: true },
+      ),
+    );
+    assert.ok(redone.completedAt);
 
     // The plan lapses: sealed again, their progress kept for its return.
     await db
