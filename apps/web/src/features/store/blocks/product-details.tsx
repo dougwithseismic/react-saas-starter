@@ -5,9 +5,12 @@
  * picked (with its "was" price), option pickers built as radio groups that
  * grey out combinations that aren't offered or are sold out, how many are
  * left, a quantity, and the description. Buying mounts in ProductPurchase
- * (part B); part A sells nothing.
+ * (part B); part A sells nothing. A product with one option whose values
+ * cost different amounts (a guide's editions) lists each with its price;
+ * a digital product has no quantity and no "In stock" (PRD 98).
  */
 import {
+  formatPrice,
   type PublicProduct,
   type PublicVariant,
   priceRange,
@@ -335,8 +338,34 @@ function Crumbs({ trail }: { trail: { name: string; path: string }[] }) {
   );
 }
 
+/** The price of each value of a product's one option, when they differ. */
+function pricedValues(product: PublicProduct) {
+  if (product.options.length !== 1) return null;
+  const byValue = new Map(
+    product.variants.map((variant) => [
+      variant.options[0],
+      {
+        price: variantPrice(product, variant),
+        compareAt: variantCompareAt(product, variant),
+      },
+    ]),
+  );
+  const prices = new Set([...byValue.values()].map((each) => each.price));
+  return prices.size > 1 ? byValue : null;
+}
+
 /** How many of the picked combination are left, in words. */
-function StockNote({ variant }: { variant: PublicVariant | undefined }) {
+function StockNote({
+  variant,
+  digital,
+}: {
+  variant: PublicVariant | undefined;
+  digital: boolean;
+}) {
+  // A download is never "in stock"; it's only worth saying when it can't
+  // be had.
+  if (digital && variant?.available && variant.inStock && variant.left === null)
+    return null;
   const [state, text] = !variant?.available
     ? (["out", "This combination isn't available"] as const)
     : !variant.inStock
@@ -478,6 +507,8 @@ function Details({
       ];
   const Title = store?.product ? "h1" : "h2";
   const choices = product.options.filter((option) => option.values.length);
+  const priced = pricedValues(product);
+  const digital = product.kind === "digital";
   return (
     <>
       {shown.note && editing && (
@@ -533,7 +564,10 @@ function Details({
                   {option.name}
                   {chosen[index] ? <span>: {chosen[index]}</span> : null}
                 </legend>
-                <div className="st-values">
+                <div
+                  className="st-values"
+                  data-priced={priced ? "" : undefined}
+                >
                   {option.values.map((value) => {
                     const state = valueState(product, chosen, index, value);
                     const note =
@@ -544,6 +578,17 @@ function Details({
                           : state === "none"
                             ? ", not available"
                             : "";
+                    // A priced list says each value's price, and its "was".
+                    const offer = priced?.get(value);
+                    const cost =
+                      offer?.price != null
+                        ? `${formatPrice(offer.price, currency)}${
+                            offer.compareAt !== null &&
+                            offer.compareAt > offer.price
+                              ? `, was ${formatPrice(offer.compareAt, currency)}`
+                              : ""
+                          }`
+                        : "";
                     return (
                       <label
                         key={value}
@@ -556,10 +601,19 @@ function Details({
                           value={value}
                           checked={chosen[index] === value}
                           disabled={state === "none"}
-                          aria-label={`${value}${note}`}
+                          aria-label={`${value}${cost ? `, ${cost}` : ""}${note}`}
                           onChange={() => pick(index, value)}
                         />
                         <span aria-hidden="true">{value}</span>
+                        {offer?.price != null && (
+                          <span className="st-value-price" aria-hidden="true">
+                            {offer.compareAt !== null &&
+                              offer.compareAt > offer.price && (
+                                <s>{formatPrice(offer.compareAt, currency)}</s>
+                              )}
+                            {formatPrice(offer.price, currency)}
+                          </span>
+                        )}
                       </label>
                     );
                   })}
@@ -567,8 +621,8 @@ function Details({
               </fieldset>
             );
           })}
-          <StockNote variant={variant} />
-          {showQuantity && (
+          <StockNote variant={variant} digital={digital} />
+          {showQuantity && !digital && (
             <Quantity
               value={quantity}
               max={max}

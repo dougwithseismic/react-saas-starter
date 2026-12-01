@@ -713,6 +713,8 @@ export type SitePatch = {
    * pages answer in front of (PRD 96), by slug.
    */
   hidden?: string[];
+  /** Its line about the store's sample products (PRD 98), if it looked. */
+  store?: string;
 };
 
 /**
@@ -733,6 +735,7 @@ export async function runSitePatch(
     replace = [],
     answers,
     glossary,
+    store,
     at = new Date(),
   }: {
     apply: boolean;
@@ -762,6 +765,13 @@ export async function runSitePatch(
      * the answers, only on a site the template is on or is being added to.
      */
     glossary?: (tx: Transaction, apply: boolean) => Promise<string[]>;
+    /**
+     * Adds the template's sample products to a store with nothing in it,
+     * once (PRD 98); with `apply` false, says whether it would. Returns the
+     * report's line. Like the answers, only on a site the template is on or
+     * is being added to.
+     */
+    store?: (tx: Transaction, apply: boolean) => Promise<string>;
     at?: Date;
   },
 ): Promise<SitePatch> {
@@ -845,6 +855,11 @@ export async function runSitePatch(
     )
       .map((row) => row.slug)
       .sort();
+    // The sample store goes where the template is, or is about to be.
+    const withStore =
+      store && (installed || actions.some((action) => action.kind === "add"))
+        ? store
+        : undefined;
     if (!apply)
       return {
         actions,
@@ -853,6 +868,7 @@ export async function runSitePatch(
         answers: [],
         hidden,
         ...(withGlossary ? { glossary: await withGlossary(tx, false) } : {}),
+        ...(withStore ? { store: await withStore(tx, false) } : {}),
       };
 
     const bySlug = new Map(template.map((page) => [page.slug, page]));
@@ -963,6 +979,7 @@ export async function runSitePatch(
     // the header, footer and pricing page link to.
     const added = !installed && answers && adds.length ? await answers(tx) : [];
     const terms = withGlossary ? await withGlossary(tx, true) : undefined;
+    const shop = withStore ? await withStore(tx, true) : undefined;
     return {
       actions,
       installed,
@@ -970,6 +987,7 @@ export async function runSitePatch(
       answers: added,
       hidden,
       ...(terms ? { glossary: terms } : {}),
+      ...(shop ? { store: shop } : {}),
     };
   });
 }
@@ -984,6 +1002,7 @@ export function describeSitePatch(
     answers = [],
     glossary = [],
     hidden = [],
+    store,
   }: {
     apply: boolean;
     installed?: boolean;
@@ -991,6 +1010,7 @@ export function describeSitePatch(
     answers?: string[];
     glossary?: string[];
     hidden?: string[];
+    store?: string;
   },
 ): string {
   const count = (kind: PatchAction["kind"]) =>
@@ -1050,6 +1070,8 @@ export function describeSitePatch(
     );
     for (const slug of hidden) lines.push(`  hidden   ${pagePath(slug)}`);
   }
+  // The store's sample products (PRD 98), in one line.
+  if (store) lines.push(store);
   lines.push(
     apply
       ? "Done. Pages with new sections in the draft wait for a person to publish them."

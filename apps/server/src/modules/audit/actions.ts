@@ -519,6 +519,13 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/store/pages",
     action: "store.pages_added",
   },
+  // Removing the template's unedited sample products (PRD 98); details
+  // hold the counts removed and kept.
+  {
+    method: "DELETE",
+    path: "/api/admin/store/samples",
+    action: "store.samples_removed",
+  },
   // Site settings and redirects (the redirect's old address is in the
   // request's query).
   {

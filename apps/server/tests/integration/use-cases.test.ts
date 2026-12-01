@@ -10,6 +10,7 @@ import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { sampleStoreCleanup } from "./sample-store.js";
 
 const solutionSlugs = [
   "use-cases",
@@ -48,6 +49,8 @@ test("the site template publishes use-case and integration pages", {
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   const users: string[] = [];
   const pageSlugs: string[] = [];
+  // The template adds the sample store to an empty one (PRD 98).
+  const removeSamples = await sampleStoreCleanup(db);
   const seed = templateAnswers;
   const before = {
     answers: [] as string[],
@@ -185,6 +188,7 @@ test("the site template publishes use-case and integration pages", {
       await db.delete(schema.topics).where(inArray(schema.topics.slug, topics));
     if (users.length)
       await db.delete(schema.user).where(inArray(schema.user.id, users));
+    await removeSamples();
     await pool.end();
   }
 });

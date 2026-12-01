@@ -1,7 +1,8 @@
 /*
  * What Admin → Store's pages share (PRD 93, part A): the tabs between
  * products, categories and settings, the note that adds the two system
- * pages a shop needs, and the field an amount of money is typed in.
+ * pages a shop needs, the template's sample products (PRD 98), and the
+ * field an amount of money is typed in.
  */
 import {
   currencySymbol,
@@ -10,10 +11,20 @@ import {
   moneyInput,
   moneyProblem,
   parseMoney,
+  type StoreSamplesRemoved,
+  storeArt,
   storeOverviewSchema,
+  storeSamplesRemovedSchema,
 } from "@repo/contracts";
 import {
   Alert,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  Badge,
   Button,
   cn,
   Field,
@@ -35,7 +46,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { post } from "../../../lib/api";
+import { post, remove } from "../../../lib/api";
 import { sessionOptions } from "../../auth/queries";
 import { MediaPicker } from "../../media/picker";
 import { refreshStore, storeOverviewOptions } from "../queries";
@@ -86,6 +97,125 @@ export function priceText(
   if (min === null) return "No price";
   if (max === null || max === min) return formatPrice(min, currency);
   return `${formatPrice(min, currency)}–${formatPrice(max, currency)}`;
+}
+
+/**
+ * A sample from the site template that nobody has edited (PRD 98): Remove
+ * sample products deletes it. Editing it makes it the admin's, and the
+ * badge goes.
+ */
+export function SampleBadge() {
+  return (
+    <Badge
+      variant="outline"
+      className="shrink-0"
+      title="A sample from the site template. Edit it to keep it."
+    >
+      Sample
+    </Badge>
+  );
+}
+
+const counted = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+/** "12 products and 5 categories", leaving out a count of none. */
+function sampleSummary({
+  products,
+  categories,
+}: {
+  products: number;
+  categories: number;
+}) {
+  return [
+    products && counted(products, "product", "products"),
+    categories && counted(categories, "category", "categories"),
+  ]
+    .filter(Boolean)
+    .join(" and ");
+}
+
+function removedMessage(result: StoreSamplesRemoved) {
+  const kept = result.kept.products + result.kept.categories;
+  const removed = sampleSummary(result.removed);
+  return `${removed ? `Removed ${removed}` : "Nothing to remove"}${
+    kept
+      ? `. Kept ${counted(kept, "sample", "samples")} with your changes in them.`
+      : ""
+  }`;
+}
+
+/**
+ * While the template's samples remain unedited, says so, and offers to
+ * remove them all, asking first with the count. Viewers see the note
+ * without the button; the server allows only admins anyway.
+ */
+export function SamplesNotice() {
+  const overview = useQuery(storeOverviewOptions);
+  const readOnly = useReadOnly();
+  const [confirming, setConfirming] = useState(false);
+  const removal = useMutation({
+    mutationFn: () =>
+      remove("/api/admin/store/samples", storeSamplesRemovedSchema),
+    onSuccess: (result) => {
+      refreshStore();
+      toast.success(removedMessage(result));
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const samples = overview.data?.samples;
+  if (!samples || samples.products + samples.categories === 0) return null;
+  const summary = sampleSummary(samples);
+  return (
+    <>
+      <Alert
+        tone="info"
+        title="Your store has sample products"
+        action={
+          !readOnly && (
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={removal.isPending}
+              onClick={() => setConfirming(true)}
+            >
+              Remove sample products
+            </Button>
+          )
+        }
+      >
+        {summary} from the site template{" "}
+        {samples.products + samples.categories === 1 ? "is" : "are"} marked
+        Sample, to show how the shop looks. Edit one and it’s yours: removing
+        the samples keeps it.
+      </Alert>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogTitle>
+            Remove{" "}
+            {samples.products
+              ? counted(samples.products, "sample product", "sample products")
+              : counted(
+                  samples.categories,
+                  "sample category",
+                  "sample categories",
+                )}
+            ?
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            This deletes the {summary} marked Sample, and their pages stop
+            working. Samples you’ve edited stay, as your own. This can’t be
+            undone.
+          </AlertDialogDescription>
+          <div className="flex justify-end gap-2.5">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => removal.mutate()}>
+              Remove sample products
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
 }
 
 /**
@@ -334,6 +464,8 @@ export function ImageField({
         open={picking}
         onOpenChange={setPicking}
         onPick={(asset) => onChange(asset.url)}
+        bundled={storeArt}
+        onPickBundled={(image) => onChange(image.src)}
       />
     </Field>
   );

@@ -2,6 +2,26 @@
 
 ## 2026-12-01
 
+### A stocked demo store, led by the Fit for Business guide (PRD 98, part A) · New
+- The site template now comes with a shop to explore: twelve products in five categories
+  (Guides, Templates and tools, and Merch with Apparel and Desk), each with its own cover art.
+  The guides and templates are digital; a hardback, a tee, a notebook and a mug are physical.
+- Fit for Business leads it: its cover, the ten chapters, and three editions with their prices
+  side by side, the guide with its workbook at a "was" price. The tee's Bone in XXL is sold out,
+  so is the mug, the notebook is running low and The Hiring Handbook is a draft, so every state
+  a shop shows has an example.
+- Admin → Store marks each one Sample, with a note at the top. Remove sample products deletes the
+  ones you haven't changed, after asking, and the audit log records how many went. Edit a sample
+  and it's yours: it loses the badge and removing the samples keeps it.
+- New sites get the samples with the template, and existing sites with an empty store get them
+  once. A store that already has products or categories never does, and once removed they
+  don't come back. The image picker offers the samples' art for your own products.
+- Digital products no longer show a quantity or an in-stock note, and when editions are priced
+  differently each choice shows its price.
+- The shop's sort menu and In stock toggle keep their rounded shape, cards fill their column,
+  and a long row of category chips scrolls sideways on a phone instead of widening the page.
+- Try it: open /shop and pick Fit for Business, then go to Admin → Store and remove the samples.
+
 ### Define your terms, and every mention links to the definition (PRD 96) · New
 - `/glossary` lists your terms A to Z with a letter bar, search as you type (other names match,
   so "MRR" finds Monthly recurring revenue) and topic chips. Each term has its own page with a

@@ -20,6 +20,7 @@ import {
   storeOverviewSchema,
   storePagePath,
   storePageSlugs,
+  storeSamplesRemovedSchema,
   storeSettingsSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
@@ -242,6 +243,27 @@ export function storeRoutes(
           });
           c.set("auditDetails", { added });
           return c.json(await store.overview(), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/store/samples",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "Deletes the site template's sample products and categories nobody has edited (PRD 98). Edited ones stay, as the admin's own. Admins only.",
+              content: json(storeSamplesRemovedSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const result = await store.removeSamples();
+          c.set("auditDetails", result);
+          return c.json(result, 200);
         },
       )
       // --- Admin: products ----------------------------------------------

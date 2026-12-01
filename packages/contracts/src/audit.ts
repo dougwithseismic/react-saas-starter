@@ -233,6 +233,9 @@ export const auditActions = {
   "store.categories_reordered": "Reordered the categories",
   "store.settings_updated": "Changed the store settings",
   "store.pages_added": "Added the store's pages",
+  // The template's sample products (PRD 98).
+  "store.samples_added": "Added the sample products",
+  "store.samples_removed": "Removed the sample products",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
