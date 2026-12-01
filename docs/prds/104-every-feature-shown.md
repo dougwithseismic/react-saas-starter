@@ -120,13 +120,13 @@ on a site where Stripe isn't connected yet.
   - is driven on the client from `info.enabled === false`;
   - renders Add to cart, the basket drawer and the checkout layout;
   - never calls the create-session route, whose 503 stays as the server's guard.
-- **Who sees the preview** (default chosen 2026-12-01, the user can change it):
-  - Admins always see it, so they can check the flow before connecting Stripe.
-  - Visitors see it only when the site setting "Show a checkout preview while payments are off"
-    is on.
-  - The setting is on by default while the store holds only sample products (PRD 98) and on the
-    demo site, and off for a store with real products. A real shop without keys keeps hiding
-    checkout from visitors, as PRD 93B does, unless its owner turns the preview on.
+- **Who sees the preview** (the user, 2026-12-01: "Everyone"):
+  - Everyone does, on any store without Stripe keys: visitors and admins, real products or
+    samples.
+  - The label stays on every view, and nothing can be paid for or ordered.
+  - Admins also see "Connect Stripe" with the settings to set.
+  - An owner who'd rather hide checkout until payments work can turn off "Show a checkout preview
+    while payments are off" in store settings. It's on by default.
 - The demo site (starter.withseismic.com) shows the preview until the user sets the Stripe
   keys. The recorded clip keeps the preview label, because it's honest.
 
