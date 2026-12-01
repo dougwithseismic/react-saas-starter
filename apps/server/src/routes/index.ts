@@ -100,6 +100,9 @@ import { translationRoutes } from "../modules/pages/translation-routes.js";
 import { createPageTranslations } from "../modules/pages/translations.js";
 import { pageVersionRoutes } from "../modules/pages/version-routes.js";
 import { createPageVersions } from "../modules/pages/versions.js";
+import { createViewers } from "../modules/paywalls/access.js";
+import { paywallRoutes } from "../modules/paywalls/routes.js";
+import { createPaywalls } from "../modules/paywalls/service.js";
 import { pageRuleRoutes } from "../modules/personalisation/routes.js";
 import {
   createPageRules,
@@ -309,6 +312,10 @@ export function apiRoutes(
     countryHeader,
   });
   const tracking = consent.middleware();
+  // Members-only content (PRD 94): who a visitor is to a lock, and the
+  // paywalls, for the page answers and the admin alike.
+  const viewers = createViewers(db, auth);
+  const paywalls = createPaywalls(db, { pages, viewers, billing });
   return new OpenAPIHono<AppEnv>()
     .use("/api/*", tracking)
     .route("/api", consentRoutes(consent, env.NODE_ENV === "production"))
@@ -341,7 +348,15 @@ export function apiRoutes(
     .route("/", mediaRoutes(auth, media))
     .route(
       "/api",
-      pageRuleRoutes(auth, pageRules, env, undefined, countryHeader, access),
+      pageRuleRoutes(
+        auth,
+        pageRules,
+        env,
+        undefined,
+        countryHeader,
+        access,
+        (c, slug, content) => paywalls.seal(c, { slug }, content),
+      ),
     )
     .route(
       "/api",
@@ -354,9 +369,11 @@ export function apiRoutes(
         forms,
         siteGate: gate,
         store: storePages(store, auth),
+        viewer: (c) => viewers.of(c),
       }),
     )
     .route("/api", storeRoutes(auth, store, pages))
+    .route("/api", paywallRoutes(auth, paywalls, pages))
     .route(
       "/api",
       siteStatusRoutes(auth, siteStatus, gate, {
@@ -370,6 +387,7 @@ export function apiRoutes(
       "/api",
       previewRoutes(auth, createPreviewLinks(db), {
         media: (site) => media.siteManifest(site),
+        seal: (c, preview) => paywalls.sealPreview(c, preview),
       }),
     )
     .route("/api", scheduleRoutes(auth, pageSchedules))
@@ -400,6 +418,8 @@ export function apiRoutes(
         undefined,
         countryHeader,
         opportunities,
+        (c, experimentId, content) =>
+          paywalls.sealVariant(c, experimentId, content),
       ),
     )
     .route(
@@ -442,6 +462,7 @@ export function apiRoutes(
             siteStatus,
             origin: env.APP_ORIGIN,
             overlays,
+            paywalls,
           },
           {
             logger: createLogger(env),

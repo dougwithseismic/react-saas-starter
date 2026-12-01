@@ -1,6 +1,6 @@
 {
-  "commits": 112,
-  "point": 26,
+  "commits": 113,
+  "point": 27,
   "earlier": [
     "about",
     "alternatives",
@@ -40,6 +40,8 @@
     "site-header",
     "site-status/coming-soon",
     "site-status/maintenance",
+    "store/category",
+    "store/product",
     "use-cases",
     "use-cases/affiliate-launch",
     "use-cases/agent-run-growth",
@@ -162,6 +164,7 @@
     "features": [
       "26fc738c3c5b4db8",
       "4c30cf2e7bebf6ea",
+      "9d2c7e180bc1d667",
       "bbe4b6dae445cc28",
       "d27efbbe55e87086",
       "d92085377c03c1e9",
@@ -259,6 +262,7 @@
       "a56779af40e446bc",
       "a6250056cb30c6f6",
       "ab40df5298ff3c31",
+      "ca53f4ef85fed255",
       "dbc80d7d45dd8559",
       "e49978ec91242063",
       "eb10793607df792b",
@@ -313,6 +317,7 @@
       "cb0ff4a58228c39a"
     ],
     "pricing": [
+      "19cf8a6ebcbd7e31",
       "2c2c6d02657d1efc",
       "2e9cd4b6fc0ebe1b",
       "34eff8b75e3faede",
@@ -443,6 +448,7 @@
     "features": {
       "26fc738c3c5b4db8": 24,
       "4c30cf2e7bebf6ea": 19,
+      "9d2c7e180bc1d667": 27,
       "bbe4b6dae445cc28": 16,
       "d27efbbe55e87086": 23,
       "d92085377c03c1e9": 1,
@@ -540,6 +546,7 @@
       "a56779af40e446bc": 20,
       "a6250056cb30c6f6": 14,
       "ab40df5298ff3c31": 9,
+      "ca53f4ef85fed255": 27,
       "dbc80d7d45dd8559": 3,
       "e49978ec91242063": 13,
       "eb10793607df792b": 11,
@@ -598,6 +605,7 @@
       "cb0ff4a58228c39a": 3
     },
     "pricing": {
+      "19cf8a6ebcbd7e31": 27,
       "2c2c6d02657d1efc": 1,
       "2e9cd4b6fc0ebe1b": 24,
       "34eff8b75e3faede": 2,

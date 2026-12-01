@@ -51,6 +51,14 @@ export const pages = pgTable("pages", {
   // Shown as it is while the site is in coming soon or maintenance mode
   // (PRD 92), like the legal pages. Not a draft: it takes effect at once.
   keepOpen: boolean("keep_open").default(false).notNull(),
+  // Who may read the page (PRD 94): null follows its folder; a rule of
+  // null opens it to everyone, even inside a locked folder. Not a draft:
+  // it takes effect at once, like the password.
+  access: jsonb("access").$type<{
+    rule: Record<string, unknown> | null;
+    paywall: string | null;
+    visible: number;
+  }>(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),
@@ -147,6 +155,25 @@ export const pageEdits = pgTable(
 export const pageFolderPasswords = pgTable("page_folder_passwords", {
   folder: text("folder").primaryKey(),
   passwordHash: text("password_hash").notNull(),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// Folder locks (PRD 94), kept like folder passwords: every page in the
+// folder, its own page included, follows the deepest locked folder over it
+// unless the page sets its own access. Dropped when the folder has no pages
+// left.
+export const pageFolderAccess = pgTable("page_folder_access", {
+  folder: text("folder").primaryKey(),
+  access: jsonb("access")
+    .$type<{
+      rule: Record<string, unknown> | null;
+      paywall: string | null;
+      visible: number;
+    }>()
+    .notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),
@@ -331,6 +358,9 @@ export const siteSettings = pgTable("site_settings", {
     }>()
     .default({ quiet: "off", minutes: 10, order: [] })
     .notNull(),
+  // The paywall (PRD 94) every lock without its own uses: its page id.
+  // Empty is none, which falls back to the first paywall.
+  defaultPaywall: text("default_paywall").default("").notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),

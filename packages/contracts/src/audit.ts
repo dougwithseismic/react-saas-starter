@@ -56,6 +56,10 @@ export const auditActions = {
   "page.duplicated": "Duplicated a page",
   // Folder passwords and page templates (PRD 80, part H).
   "page.folder_password_changed": "Changed a folder's password",
+  // Members-only content (PRD 94): a page's or a folder's access, by an
+  // admin or an agent, and the site's default paywall.
+  "page.access_changed": "Changed who can see a page",
+  "paywall.default_changed": "Changed the site's default paywall",
   "page.template_saved": "Saved a page as a template",
   "page.template_updated": "Renamed a page template",
   "page.template_deleted": "Deleted a page template",

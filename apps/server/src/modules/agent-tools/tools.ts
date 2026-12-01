@@ -85,10 +85,12 @@ import type { Overlays } from "../overlays/service.js";
 import type { PageEdits } from "../pages/edits.js";
 import type { Pages } from "../pages/service.js";
 import type { PageTranslations } from "../pages/translations.js";
+import type { Paywalls } from "../paywalls/service.js";
 import type { PageRules } from "../personalisation/service.js";
 import type { SiteStatusService } from "../site-status/service.js";
 import { refusedLinks } from "./links.js";
 import { overlayTools } from "./overlay-tools.js";
+import { paywallTools } from "./paywall-tools.js";
 import {
   type AgentTool,
   AgentToolFailure,
@@ -132,6 +134,8 @@ export type AgentToolServices = {
   origin?: string;
   // Overlays (PRD 88, part C): list, start from a starter, change settings.
   overlays?: Overlays;
+  // Members-only content (PRD 94): list paywalls and locks, set access.
+  paywalls?: Paywalls;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1604,5 +1608,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     }),
     // Overlays (PRD 88, part C).
     ...overlayTools({ overlays: services.overlays, pages }),
+    // Members-only content (PRD 94).
+    ...paywallTools({ paywalls: services.paywalls }),
   ];
 }

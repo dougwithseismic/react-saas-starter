@@ -877,7 +877,11 @@ test("the site patch adds the store's Product and Category pages to a site from 
   ]);
   if (!made) return t.skip("the test database's user can't create databases");
   const storeSlugs = Object.values(storePageSlugs) as string[];
-  const previous = templateVersions.point - 1;
+  // The release before the store's pages came in (PRD 93). Later releases
+  // still add them, marked as having come in after the site's.
+  const storeSince = templateVersions.since[storePageSlugs.product] as number;
+  const previous = storeSince - 1;
+  const later = templateVersions.point > storeSince;
   const installedAt = async (db: Database) =>
     db.insert(schema.auditLog).values({
       id: crypto.randomUUID(),
@@ -902,8 +906,8 @@ test("the site patch adds the store's Product and Category pages to a site from 
       const dry = await runSitePatch(db, { apply: false });
       assert.equal(dry.reached, previous);
       assert.deepEqual(store(dry.actions), [
-        { slug: storePageSlugs.product, kind: "add", later: false },
-        { slug: storePageSlugs.category, kind: "add", later: false },
+        { slug: storePageSlugs.product, kind: "add", later },
+        { slug: storePageSlugs.category, kind: "add", later },
       ]);
       // Every other page was the site's and it deleted them.
       for (const action of dry.actions)

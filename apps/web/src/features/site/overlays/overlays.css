@@ -20,6 +20,10 @@
     --overlay-from: none;
     --overlay-from-opacity: 0;
     --overlay-origin: center;
+    /* A spring's linear() curve where the browser reads it, else its
+       cubic-bezier: decided here, so the server's HTML and the browser's
+       first render are the same. */
+    --overlay-easing: var(--overlay-easing-plain);
     position: fixed;
     inset: 0;
     z-index: 65;
@@ -27,6 +31,11 @@
     font-family: var(--font-body);
     /* Over .site's white: the page shows through around the box. */
     background: transparent;
+  }
+  @supports (animation-timing-function: linear(0, 1)) {
+    .site-overlay-root {
+      --overlay-easing: var(--overlay-easing-linear);
+    }
   }
   .site-overlay-root[data-stage] {
     position: absolute;

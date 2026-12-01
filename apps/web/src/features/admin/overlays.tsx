@@ -38,6 +38,7 @@ import {
   overlayStatusLabels,
   overlayStatusOf,
   overlayWhoSummary,
+  paywallDisplayLabels,
 } from "@repo/contracts";
 import {
   Badge,
@@ -73,6 +74,7 @@ import { post } from "../../lib/api";
 import { relativeTime } from "../account/shared";
 import { sessionOptions } from "../auth/queries";
 import { count, percent } from "../experiments/queries";
+import { paywallsOptions } from "../paywalls/queries";
 import { ListToolbar } from "./list";
 import {
   DeleteOverlayDialog,
@@ -427,6 +429,13 @@ function OverlayCard({
 }) {
   const settings = overlay.settings;
   const status = overlayStatusOf(overlay);
+  // A paywall (PRD 94) shows where locks put it, not by rules: its card
+  // says how, and whether it's the site's default.
+  const paywall = settings?.kind === "paywall";
+  const paywalls = useQuery({ ...paywallsOptions, enabled: paywall });
+  const isDefault = !!paywalls.data?.paywalls.find(
+    (item) => item.id === overlay.id,
+  )?.isDefault;
   return (
     <li
       aria-label={overlay.title}
@@ -466,9 +475,15 @@ function OverlayCard({
                 {overlay.title}
               </Link>
             </h2>
-            <span className="truncate font-mono text-(--fr-text-muted) text-[11px]">
-              {overlayHref(overlay.name)}
-            </span>
+            {paywall ? (
+              <span className="truncate text-(--fr-text-muted) text-[11px]">
+                Shown where a page is locked
+              </span>
+            ) : (
+              <span className="truncate font-mono text-(--fr-text-muted) text-[11px]">
+                {overlayHref(overlay.name)}
+              </span>
+            )}
           </div>
           <StatusBadges overlay={overlay} />
         </div>
@@ -477,16 +492,30 @@ function OverlayCard({
             <li className="truncate text-foreground">
               {overlayDesignSummary(settings)}
             </li>
-            <li className="truncate text-muted-foreground">
-              {status === "paused"
-                ? settings.pausedLinks === "open"
-                  ? "Paused: opens only from its link"
-                  : "Paused: nothing opens it"
-                : overlayOpensSummary(settings)}
-            </li>
-            <li className="truncate text-muted-foreground">
-              {overlayWhoSummary(settings, { overlays: titles })}
-            </li>
+            {settings.kind === "paywall" ? (
+              <li className="truncate text-muted-foreground">
+                {[
+                  "Paywall",
+                  paywallDisplayLabels[settings.paywall.display],
+                  isDefault ? "default" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </li>
+            ) : (
+              <>
+                <li className="truncate text-muted-foreground">
+                  {status === "paused"
+                    ? settings.pausedLinks === "open"
+                      ? "Paused: opens only from its link"
+                      : "Paused: nothing opens it"
+                    : overlayOpensSummary(settings)}
+                </li>
+                <li className="truncate text-muted-foreground">
+                  {overlayWhoSummary(settings, { overlays: titles })}
+                </li>
+              </>
+            )}
           </ul>
         ) : (
           <p className="text-[12px] text-destructive">

@@ -32,6 +32,7 @@ import {
   formLimits,
   inflateFormLayout,
   isContentField,
+  lockBlockNames,
   newFormId,
   type PageContent,
   reconcileFormLayout,
@@ -111,6 +112,7 @@ const hidden: ReadonlySet<string> = new Set([
   "Section",
   ...siteInsertables,
   "SplitTest",
+  ...lockBlockNames,
 ]);
 const fieldGroups = ["Text", "Choice", "Other", "Content"] as const;
 // The canvas is a form's column on a page, as on the site.

@@ -9,6 +9,7 @@
 import {
   type AnalyticsWindow,
   analyticsWindows,
+  isPopupKind,
   isReadOnly,
   type OverlayCloseHow,
   type OverlayResults,
@@ -50,6 +51,7 @@ import { type ReactNode, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { sessionOptions } from "../auth/queries";
 import { count, percent, shortDay } from "../experiments/queries";
+import { PaywallReport } from "../paywalls/results";
 import { EmptyRow, Tile } from "./list";
 import {
   DeleteOverlayDialog,
@@ -402,6 +404,8 @@ function Header({
   onDelete: () => void;
 }) {
   const status = overlay ? overlayStatusOf(overlay) : null;
+  // A paywall (PRD 94) has no link: locks show it.
+  const popup = !overlay?.settings || isPopupKind(overlay.settings.kind);
   return (
     <div className="flex min-h-12.75 shrink-0 flex-wrap items-center gap-2.5 border-border border-b px-2.5 py-2">
       <Button variant="ghost" size="icon" asChild>
@@ -415,7 +419,7 @@ function Header({
         <h1 className="truncate font-[550] text-[12px] text-foreground">
           {overlay ? `Results: ${overlay.title}` : "Results"}
         </h1>
-        {overlay && (
+        {overlay && popup && (
           <span className="truncate font-mono text-(--fr-text-muted) text-[11px]">
             {overlayHref(overlay.name)}
           </span>
@@ -447,15 +451,17 @@ function Header({
       </Segmented>
       {overlay && (
         <>
-          <Button variant="secondary" asChild>
-            <a
-              href={`/api/admin/overlays/${encodeURIComponent(overlay.id)}/results/export?days=${days}`}
-              download
-            >
-              <Download />
-              <span className="max-sm:sr-only">Export CSV</span>
-            </a>
-          </Button>
+          {popup && (
+            <Button variant="secondary" asChild>
+              <a
+                href={`/api/admin/overlays/${encodeURIComponent(overlay.id)}/results/export?days=${days}`}
+                download
+              >
+                <Download />
+                <span className="max-sm:sr-only">Export CSV</span>
+              </a>
+            </Button>
+          )}
           {!readOnly && <PauseButton overlay={overlay} />}
           <OverlayActions
             overlay={overlay}
@@ -477,8 +483,13 @@ export default function OverlayResultsPage() {
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
   const list = useQuery(overlaysOptions);
-  const results = useQuery(overlayResultsOptions(overlayId, days));
   const overlay = list.data?.overlays.find((item) => item.id === overlayId);
+  // A paywall's results are its own (PRD 94): clicks, subscriptions, revenue.
+  const paywall = !!overlay?.settings && !isPopupKind(overlay.settings.kind);
+  const results = useQuery({
+    ...overlayResultsOptions(overlayId, days),
+    enabled: list.isSuccess && !paywall,
+  });
   const [deleting, setDeleting] = useState<OverlaySummary | null>(null);
   const gone =
     (list.isSuccess && !overlay) ||
@@ -512,6 +523,8 @@ export default function OverlayResultsPage() {
               <Link to="/admin/overlays">All overlays</Link>
             </Button>
           </div>
+        ) : paywall ? (
+          <PaywallReport id={overlayId} days={days} />
         ) : results.isError ? (
           <div className="p-5">
             <QueryError error={results.error} retry={() => results.refetch()} />

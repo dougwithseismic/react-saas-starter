@@ -7,7 +7,9 @@
  */
 import {
   type NavMode,
+  pagePath,
   previewExpiryCopy,
+  type ViewingAs,
   withoutSitePartBlocks,
 } from "@repo/contracts";
 import { Button, EmptyState, toast } from "@repo/ui";
@@ -21,6 +23,7 @@ import { ExperimentContext } from "../experiments/split-test";
 import { SiteContext } from "./kit/editable";
 import { MediaContext } from "./kit/media";
 import { Content } from "./page";
+import { PagePaywallsContext } from "./paywall/context";
 import { previewOptions } from "./preview-query";
 
 const noTests = {};
@@ -132,10 +135,32 @@ function holdSubmit(event: FormEvent) {
   toast("This is a preview, so forms don't send anything.");
 }
 
-export default function PreviewView({ token }: { token: string }) {
-  const preview = useQuery(previewOptions(token));
+export default function PreviewView({
+  token,
+  viewing,
+}: {
+  token: string;
+  viewing?: ViewingAs;
+}) {
+  const preview = useQuery(previewOptions(token, viewing));
   const data = preview.data;
   const media = useMemo(() => ({ entries: data?.media ?? {} }), [data?.media]);
+  // A locked page's paywalls (PRD 94), shown as the site shows them.
+  const paywalls = useMemo(
+    () =>
+      data
+        ? {
+            paywalls: data.paywalls ?? [],
+            pageTitle: data.page.title,
+            path: pagePath(data.page.slug),
+            // A preview draws every paywall in place, so none goes over
+            // the page.
+            dialog: null,
+            home: null,
+          }
+        : null,
+    [data],
+  );
   if (preview.isPending) return <PageLoading />;
   if (preview.isError || !data)
     return (
@@ -148,35 +173,37 @@ export default function PreviewView({ token }: { token: string }) {
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";
   return (
     <MediaContext.Provider value={media}>
-      {/* Split tests show their first variant; no one is assigned. */}
-      <ExperimentContext.Provider value={noTests}>
-        <div onSubmitCapture={holdSubmit} className="contents">
-          {data.header && (
-            <SiteContext.Provider value={{ nav, part: true, preview: true }}>
-              <Content
-                key={`header-${data.header.publishedAt}`}
-                content={data.header.content}
-              />
+      <PagePaywallsContext.Provider value={paywalls}>
+        {/* Split tests show their first variant; no one is assigned. */}
+        <ExperimentContext.Provider value={noTests}>
+          <div onSubmitCapture={holdSubmit} className="contents">
+            {data.header && (
+              <SiteContext.Provider value={{ nav, part: true, preview: true }}>
+                <Content
+                  key={`header-${data.header.publishedAt}`}
+                  content={data.header.content}
+                />
+              </SiteContext.Provider>
+            )}
+            <SiteContext.Provider value={{ nav, part: false, preview: true }}>
+              <main id="main-content">
+                <Content
+                  key={`${data.page.slug}-${data.page.publishedAt}`}
+                  content={withoutSitePartBlocks(data.page.content)}
+                />
+              </main>
             </SiteContext.Provider>
-          )}
-          <SiteContext.Provider value={{ nav, part: false, preview: true }}>
-            <main id="main-content">
-              <Content
-                key={`${data.page.slug}-${data.page.publishedAt}`}
-                content={withoutSitePartBlocks(data.page.content)}
-              />
-            </main>
-          </SiteContext.Provider>
-          {data.footer && (
-            <SiteContext.Provider value={{ nav, part: true, preview: true }}>
-              <Content
-                key={`footer-${data.footer.publishedAt}`}
-                content={data.footer.content}
-              />
-            </SiteContext.Provider>
-          )}
-        </div>
-      </ExperimentContext.Provider>
+            {data.footer && (
+              <SiteContext.Provider value={{ nav, part: true, preview: true }}>
+                <Content
+                  key={`footer-${data.footer.publishedAt}`}
+                  content={data.footer.content}
+                />
+              </SiteContext.Provider>
+            )}
+          </div>
+        </ExperimentContext.Provider>
+      </PagePaywallsContext.Provider>
       <PreviewMark expiresAt={data.expiresAt} />
     </MediaContext.Provider>
   );

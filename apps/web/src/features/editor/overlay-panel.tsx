@@ -10,6 +10,7 @@
 import { ROOT_NODE, useEditor } from "@craftjs/core";
 import {
   defaultOverlaySettings,
+  isPopupKind,
   isReadOnly,
   type OverlayAfterSubmit,
   type OverlayCap,
@@ -31,7 +32,6 @@ import {
   overlayHasBackdrop,
   overlayHref,
   overlayKindLabels,
-  overlayKinds,
   overlayLimits,
   overlayName,
   overlayOftenSummary,
@@ -54,6 +54,7 @@ import {
   overlayWhoSummary,
   type Page,
   pagePath,
+  popupKinds,
   type TransitionEasing,
   transitionEasings,
 } from "@repo/contracts";
@@ -84,6 +85,7 @@ import {
 } from "./overlay-fields";
 import { RuleBuilder, RuleChecker, useRuleLists } from "./overlay-rules";
 import { useEditorSearch } from "./overlay-stage";
+import { PaywallDesign } from "./paywall-panel";
 
 /** The overlay settings on the canvas's root layer, as saved; null on a page. */
 export function useOverlaySettings(): OverlaySettings | null {
@@ -189,6 +191,7 @@ function KindPicture({ kind }: { kind: OverlayKind }) {
     banner: { x: 2, y: 21, width: 36, height: 5 },
     fullscreen: { x: 2, y: 2, width: 36, height: 24 },
     corner: { x: 25, y: 16, width: 13, height: 10 },
+    paywall: { x: 6, y: 12, width: 28, height: 14 },
   }[kind];
   return (
     <svg
@@ -224,6 +227,8 @@ function KindTiles({
   onChange: (kind: OverlayKind) => void;
 }) {
   const group = useRef<HTMLDivElement>(null);
+  // A paywall is started from the gallery and stays one (PRD 94).
+  const kinds: readonly OverlayKind[] = popupKinds;
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step =
       event.key === "ArrowRight" || event.key === "ArrowDown"
@@ -233,9 +238,8 @@ function KindTiles({
           : 0;
     if (!step) return;
     event.preventDefault();
-    const at = overlayKinds.indexOf(value);
-    const next =
-      overlayKinds[(at + step + overlayKinds.length) % overlayKinds.length];
+    const at = kinds.indexOf(value);
+    const next = kinds[(at + step + kinds.length) % kinds.length];
     if (!next) return;
     onChange(next);
     group.current?.querySelector<HTMLElement>(`[data-kind="${next}"]`)?.focus();
@@ -248,7 +252,7 @@ function KindTiles({
       onKeyDown={onKeyDown}
       className="grid grid-cols-3 gap-1.25 px-2.5 pb-2"
     >
-      {overlayKinds.map((kind) => {
+      {kinds.map((kind) => {
         const on = kind === value;
         return (
           // biome-ignore lint/a11y/useSemanticElements: a styled radio group, with a picture of each kind
@@ -469,16 +473,63 @@ export function OverlayTab({ page }: { page: Page }) {
       }
     },
   });
+  const backdropRows = (
+    <>
+      <h4 className="px-2.5 pt-2.5 pb-1 font-[550] text-[11px] text-(--fr-text-muted)">
+        Backdrop
+      </h4>
+      <ColourField
+        label="Colour"
+        value={backdrop.color}
+        onChange={(color) => color && set("backdrop", { ...backdrop, color })}
+      />
+      <NumberField
+        label="Opacity"
+        unit="%"
+        value={backdrop.opacity}
+        onCommit={(opacity) => set("backdrop", { ...backdrop, opacity })}
+      />
+      <Problem>{at("backdrop.opacity")}</Problem>
+      <NumberField
+        label="Blur"
+        unit="px"
+        value={backdrop.blur}
+        onCommit={(blur) => set("backdrop", { ...backdrop, blur })}
+      />
+      <Problem>{at("backdrop.blur")}</Problem>
+    </>
+  );
+  const notSaved = issues.length > 0 && (
+    <p
+      role="status"
+      className="mx-2.5 mb-2 rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive leading-[1.5]"
+    >
+      Not saved yet: {issues[0]?.message}
+    </p>
+  );
+  // A paywall (PRD 94) shows where a lock asks for it: its design is all.
+  if (!isPopupKind(kind))
+    return (
+      <div>
+        {notSaved}
+        <Part {...part("design")}>
+          <Rows readOnly={readOnly}>
+            <PaywallDesign
+              id={page.id}
+              settings={draft}
+              readOnly={readOnly}
+              set={(paywall) => set("paywall", paywall)}
+              setWidth={(width) => set("width", width)}
+              problem={at}
+              backdrop={backdropRows}
+            />
+          </Rows>
+        </Part>
+      </div>
+    );
   return (
     <div>
-      {issues.length > 0 && (
-        <p
-          role="status"
-          className="mx-2.5 mb-2 rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive leading-[1.5]"
-        >
-          Not saved yet: {issues[0]?.message}
-        </p>
-      )}
+      {notSaved}
       <Part {...part("design")}>
         <Rows readOnly={readOnly}>
           <KindTiles
@@ -556,36 +607,7 @@ export function OverlayTab({ page }: { page: Page }) {
               )}
             </>
           )}
-          {overlayHasBackdrop(kind) && (
-            <>
-              <h4 className="px-2.5 pt-2.5 pb-1 font-[550] text-[11px] text-(--fr-text-muted)">
-                Backdrop
-              </h4>
-              <ColourField
-                label="Colour"
-                value={backdrop.color}
-                onChange={(color) =>
-                  color && set("backdrop", { ...backdrop, color })
-                }
-              />
-              <NumberField
-                label="Opacity"
-                unit="%"
-                value={backdrop.opacity}
-                onCommit={(opacity) =>
-                  set("backdrop", { ...backdrop, opacity })
-                }
-              />
-              <Problem>{at("backdrop.opacity")}</Problem>
-              <NumberField
-                label="Blur"
-                unit="px"
-                value={backdrop.blur}
-                onCommit={(blur) => set("backdrop", { ...backdrop, blur })}
-              />
-              <Problem>{at("backdrop.blur")}</Problem>
-            </>
-          )}
+          {overlayHasBackdrop(kind) && backdropRows}
           <h4 className="px-2.5 pt-2.5 pb-1 font-[550] text-[11px] text-(--fr-text-muted)">
             Entrance
           </h4>

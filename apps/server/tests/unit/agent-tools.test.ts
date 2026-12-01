@@ -137,6 +137,9 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "list_overlays",
     "create_overlay",
     "update_overlay_settings",
+    "list_paywalls",
+    "list_locked_pages",
+    "set_page_access",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -156,6 +159,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "save_page_translation",
     "set_experiment_status",
     "set_media_alt",
+    "set_page_access",
     "set_site_status",
     "show_variant_to_audience",
     "update_overlay_settings",

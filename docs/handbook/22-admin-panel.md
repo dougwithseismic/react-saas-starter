@@ -28,6 +28,15 @@ place an admin can:
 - create, edit, publish and delete site pages, and translate them into the site's other
   languages (Admin → Site settings → Languages, then a page's Languages section in Admin → Pages;
   see [Site editor and pages](site-editor));
+- make a page or a folder members-only and design the paywall the rest see (PRD 94, part A):
+  a page row's or folder's menu has "Make it members-only" (an Access dialog: Everyone, Signed
+  in, Any paid plan, These plans or a plan feature, the paywall, and for a page how many
+  sections show above it), locked rows carry a Members badge and the page's details an Access
+  line; Admin → Overlays → New → Paywall starts one from four starters, and a paywall's card
+  reads "Paywall · In place" (or "Over the page", with "· default" for the site's default),
+  "Shown where a page is locked" under its title, and opens results of shows, clicks,
+  subscriptions (trials counted, without monthly revenue until they pay) and new monthly revenue
+  (see [Site editor and pages](site-editor));
 - write and publish answers, and manage their authors and topics (see [Answers library](answers));
 - see traffic, bounces and every event the product sends (see [Analytics](analytics));
 - run experiments (see [Experiments](experiments));
@@ -39,6 +48,11 @@ place an admin can:
 Only accounts whose `role` is `admin` or `viewer` can use it. A viewer sees everything an admin
 sees and can't change anything, which suits a shared demo account. Everyone else is told
 "Admins only".
+
+**A viewer can read every page's draft, members-only parts included.** On the live site a viewer
+gets what a visitor on its own plans gets (only admins pass every lock, PRD 94), but the editor
+and Admin → Pages show the whole draft. Don't hand a viewer or demo login to anyone who shouldn't
+read your members' content.
 
 Every admin change needs a passkey sign-in from the last 15 minutes, so a stolen password or
 session cookie can't make one.
@@ -278,6 +292,14 @@ add `overlay.paused` (with the links choice in the details), `overlay.resumed`,
 drafts were rewritten and wait to publish, and the page tests and audiences relinked at once,
 counted in `relinked` and named in `relinkedItems`) and `overlay.test_created` (with the experiment's id; `experiment.created`
 is recorded beside it).
+Members-only content (PRD 94, part A) adds `page.access_changed`, a page's access
+(`PUT /api/admin/pages/{pageId}/access`, the page as target) or a folder's
+(`PUT /api/admin/page-folders/access`, with its `scope`), and `paywall.default_changed`, the
+site's default paywall (`PUT /api/admin/paywalls/default`). Each has the setting `before` and
+`after` in the details. The agent tool `set_page_access` records the same action, also with
+before and after. A paywall's card
+has no Pause, Copy link or Change link name (a lock shows it, not an address), and its Test it
+counts the subscribe goal.
 
 The store (PRD 93) adds `store.product_created`, `store.product_updated` and
 `store.product_deleted` (target `product`, labelled with its title, address, status and price),

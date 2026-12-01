@@ -1,18 +1,24 @@
 import { isDeepStrictEqual } from "node:util";
 import {
+  type AccessViewer,
   anyPageSlugSchema,
   backendPath,
   defaultSiteLanguages,
+  everyoneViewer,
+  type FolderAccess,
   foldersOver,
   formIdsIn,
+  hasLockedBlocks,
   homeSlug,
   type ImportRedirect,
   importOldPath,
   inFolder,
   isModePageSlug,
+  isOverlaySlug,
   isStorePageSlug,
   localisedPath,
   type OverlaySiteRulesInput,
+  overlayLockedMessage,
   type Page,
   type PageBulk,
   type PageBulkResult,
@@ -30,6 +36,7 @@ import {
   pagePath,
   pageSlugSchema,
   passwordFolderOf,
+  readPageAccess,
   reservedPaths,
   type SiteCodeInput,
   type SiteLanguagesInput,
@@ -74,6 +81,12 @@ import {
   overlaysInLanguage,
   publishedOverlays,
 } from "../overlays/site.js";
+import {
+  createFolderAccess,
+  dropEmptyFolderAccess,
+  renameFolderAccess,
+} from "../paywalls/access.js";
+import { anyLocks, lockOf, paywallsFor, sealTrees } from "../paywalls/site.js";
 import {
   locks,
   type PageAllows,
@@ -216,7 +229,22 @@ export function publishedCopy(row: Draft, now: Date) {
   };
 }
 
-function summary(row: Row, folders: FolderPasswords): PageSummary {
+/** The deepest folder over a page that sets access (PRD 94), if any. */
+function accessFolderOf(slug: string, folders: FolderAccess) {
+  const over = foldersOver(slug);
+  for (let at = over.length - 1; at >= 0; at--) {
+    const folder = over[at] as string;
+    const access = folders.get(folder);
+    if (access) return { folder, access };
+  }
+  return null;
+}
+
+function summary(
+  row: Row,
+  folders: FolderPasswords,
+  access: FolderAccess = new Map(),
+): PageSummary {
   return {
     id: row.id,
     slug: row.slug,
@@ -230,12 +258,19 @@ function summary(row: Row, folders: FolderPasswords): PageSummary {
     passwordProtected: row.passwordHash !== null,
     passwordFolder: passwordFolderOf(row.slug, folders),
     keepOpen: row.keepOpen,
+    // Who gets in (PRD 94): its own setting, and its folder's.
+    access: readPageAccess(row.access),
+    accessFolder: accessFolderOf(row.slug, access),
   };
 }
 
-function detail(row: Row, folders: FolderPasswords): Page {
+function detail(
+  row: Row,
+  folders: FolderPasswords,
+  access: FolderAccess = new Map(),
+): Page {
   return {
-    ...summary(row, folders),
+    ...summary(row, folders, access),
     description: row.description,
     content: row.content as PageContent,
     headCode: row.headCode,
@@ -396,7 +431,10 @@ export function createPages(
   /** The password a page asks for (PRD 80, parts C and H), if any. */
   const gateFor = async (page: Pick<Row, "id" | "slug" | "passwordHash">) =>
     gateIn(page, page.passwordHash ? new Map() : await folderPasswords());
-  const pageDetail = async (row: Row) => detail(row, await folderPasswords());
+  /** The folders that set access (PRD 94), kept like the passwords. */
+  const folderAccess = createFolderAccess(db);
+  const pageDetail = async (row: Row) =>
+    detail(row, await folderPasswords(), await folderAccess.read());
   /**
    * A folder exists while a page is inside it, so its password goes when
    * the last one leaves or is deleted: a page made there later is open
@@ -553,6 +591,7 @@ export function createPages(
           | "noindex"
           | "inSiteSearch"
           | "passwordHash"
+          | "access"
         >
       >;
     } = {},
@@ -729,8 +768,10 @@ export function createPages(
       if (!row) throw notFound();
       // Its folder may have no pages left (PRD 80, part H).
       await dropEmptyFolderPasswords(tx, [row.slug]);
+      await dropEmptyFolderAccess(tx, [row.slug]);
     });
     forgetFolderPasswords();
+    folderAccess.forget();
   }
 
   return {
@@ -741,7 +782,7 @@ export function createPages(
      * part H). Overlays (PRD 79, part C) have their own list.
      */
     async list() {
-      const [rows, folders, schedules] = await Promise.all([
+      const [rows, folders, schedules, access] = await Promise.all([
         db
           .select()
           .from(pages)
@@ -756,6 +797,7 @@ export function createPages(
             failedAt: schema.pageSchedules.failedAt,
           })
           .from(schema.pageSchedules),
+        folderAccess.read({ fresh: true }),
       ]);
       // What each page has scheduled (PRD 81, part B).
       const scheduled = new Map<string, NonNullable<PageSummary["schedule"]>>();
@@ -775,7 +817,7 @@ export function createPages(
         pages: rows.map((row) => {
           const schedule = scheduled.get(row.id);
           return {
-            ...summary(row, folders),
+            ...summary(row, folders, access),
             ...(schedule ? { schedule } : {}),
           };
         }),
@@ -820,6 +862,14 @@ export function createPages(
               before.overlay,
               input.content,
             );
+          // An overlay can't hold a Locked block (PRD 94), known by its
+          // address: content sent without its settings is refused too.
+          if (
+            input.content &&
+            isOverlaySlug(before.slug) &&
+            hasLockedBlocks(input.content)
+          )
+            throw new HTTPException(400, { message: overlayLockedMessage });
           // Saved elsewhere since this editor loaded it (an agent's split
           // test, another tab): refused, so nothing is lost silently.
           if (
@@ -861,12 +911,18 @@ export function createPages(
             .where(eq(pages.id, id))
             .returning();
           // Its old folder may have no pages left (PRD 80, part H).
-          if (moved) await dropEmptyFolderPasswords(tx, [before.slug]);
+          if (moved) {
+            await dropEmptyFolderPasswords(tx, [before.slug]);
+            await dropEmptyFolderAccess(tx, [before.slug]);
+          }
           return saved;
         }),
       );
       if (!row) throw notFound();
-      if (moved) forgetFolderPasswords();
+      if (moved) {
+        forgetFolderPasswords();
+        folderAccess.forget();
+      }
       return pageDetail(row);
     },
     /** Old addresses of pages, newest first, with where each now goes. */
@@ -1097,7 +1153,13 @@ export function createPages(
             .where(inArray(pages.id, ids))
             .returning();
           if (folder) await renameFolderPasswords(tx, actorId, folder);
+          // A folder's access goes with it too (PRD 94).
+          if (folder) await renameFolderAccess(tx, actorId, folder, now());
           await dropEmptyFolderPasswords(
+            tx,
+            before.map((row) => row.slug),
+          );
+          await dropEmptyFolderAccess(
             tx,
             before.map((row) => row.slug),
           );
@@ -1106,9 +1168,13 @@ export function createPages(
       );
       // Read again: a renamed folder's password went with it, and an
       // emptied one's is gone.
-      const folders = await folderPasswords({ fresh: true });
+      folderAccess.forget();
+      const [folders, access] = await Promise.all([
+        folderPasswords({ fresh: true }),
+        folderAccess.read({ fresh: true }),
+      ]);
       return {
-        pages: rows.map((row) => summary(row, folders)),
+        pages: rows.map((row) => summary(row, folders, access)),
         folderPasswords: [...folders.keys()],
       };
     },
@@ -1133,6 +1199,22 @@ export function createPages(
         folderGate && !inFolder(slug, folderGate.id)
           ? folderGate.passwordHash
           : source.passwordHash;
+      // Who gets in (PRD 94) is kept the same way: the page's own setting,
+      // or, for a copy that lands outside the folder whose access the page
+      // follows, that folder's as its own.
+      const followed = readPageAccess(source.access)
+        ? null
+        : await (async () => {
+            const folders = await folderAccess.read();
+            const folder = foldersOver(source.slug)
+              .reverse()
+              .find((each) => folders.has(each));
+            return folder ? { folder, access: folders.get(folder) } : null;
+          })();
+      const access = (slug: string) =>
+        followed && !foldersOver(slug).includes(followed.folder)
+          ? followed.access
+          : source.access;
       // Room for "-copy-99" within an address's 200 characters.
       const trimmed = source.slug
         .replace(/-copy(?:-\d+)?$/, "")
@@ -1177,6 +1259,7 @@ export function createPages(
                 noindex: source.noindex,
                 inSiteSearch: source.inSiteSearch,
                 passwordHash: passwordHash(slug),
+                access: access(slug),
               },
             },
           );
@@ -1211,7 +1294,7 @@ export function createPages(
      */
     async publishedPages() {
       const site = await languages();
-      const [rows, folders, copies] = await Promise.all([
+      const [rows, folders, copies, access] = await Promise.all([
         db.select().from(pages),
         folderPasswords(),
         site.languages.length === 0
@@ -1230,6 +1313,7 @@ export function createPages(
                   isNotNull(pageTranslations.publishedAt),
                 ),
               ),
+        folderAccess.read(),
       ]);
       const byPage = new Map<string, typeof copies>();
       for (const copy of copies)
@@ -1237,24 +1321,52 @@ export function createPages(
           byPage.set(copy.pageId, [...(byPage.get(copy.pageId) ?? []), copy]);
       const order = (language: string) =>
         site.languages.indexOf(language as never);
+      // Every published tree of a row: its own and its translations'.
+      const treesOf = (row: Row) => [
+        (row.published as Published | null)?.content,
+        ...(byPage.get(row.id) ?? []).map(
+          (copy) => (copy.published as Published).content,
+        ),
+      ];
+      // A Locked block in the header or footer, in any language, decides
+      // what a visitor sees on every page (PRD 94).
+      const partsLock = rows.some(
+        (row) =>
+          (row.slug === siteParts.header || row.slug === siteParts.footer) &&
+          anyLocks(null, treesOf(row)),
+      );
       return rows
         .filter(
           (row) => row.published && row.publishedAt && pageHasAddress(row.slug),
         )
         .map((row) => {
+          // Members-only content (PRD 94): search, the sitemap's readers and
+          // the llms files get what everyone sees, never what's locked.
+          const lock = lockOf(row, access);
+          const asEveryone = (content: PageContent) =>
+            sealTrees(everyoneViewer, lock, [content])
+              .contents[0] as PageContent;
           const translations = (byPage.get(row.id) ?? [])
             .sort((a, b) => order(a.language) - order(b.language))
             .map((copy) => ({
               language: copy.language,
               title: (copy.published as Published).title,
               description: (copy.published as Published).description,
-              content: (copy.published as Published).content as PageContent,
+              content: asEveryone(
+                (copy.published as Published).content as PageContent,
+              ),
               updatedAt: (copy.publishedAt as Date).toISOString(),
             }));
           // Its own password or its folder's (PRD 80, parts C and H).
           const asksForPassword = gateIn(row, folders) !== null;
+          const own = publicPage(row);
           return {
-            ...publicPage(row),
+            ...own,
+            content: asEveryone(own.content),
+            // Whether a lock decides what a visitor sees here: its own or
+            // its folder's, or a Locked block on it, in a translation of
+            // it, or in the header or footer.
+            locked: partsLock || anyLocks(lock, treesOf(row)),
             ...pageSeo(row, asksForPassword),
             asksForPassword,
             // Its translations too (PRD 80, part F).
@@ -1280,16 +1392,20 @@ export function createPages(
       {
         language = null,
         allows,
+        viewer,
       }: {
         language?: string | null;
         // Whether this visitor may see a password-protected page (PRD 80,
         // part C). Without it, none may.
         allows?: PageAllows;
+        // Who's looking, asked only when something on the page is locked
+        // (PRD 94). Without it, they're seen as everyone: signed out.
+        viewer?: () => Promise<AccessViewer>;
       } = {},
     ): Promise<SitePage> {
       if (slug === siteParts.header || slug === siteParts.footer)
         throw notFound();
-      const [rows, site, folders] = await Promise.all([
+      const [rows, site, folders, access] = await Promise.all([
         db
           .select()
           .from(pages)
@@ -1298,6 +1414,7 @@ export function createPages(
           ),
         languages(),
         folderPasswords(),
+        folderAccess.read(),
       ]);
       const find = (wanted: string) =>
         rows.find((row) => row.slug === wanted && row.published);
@@ -1357,7 +1474,7 @@ export function createPages(
       if (!shown) throw notFound();
       // The header and footer, in the page's language where they have it.
       const parts = [find(siteParts.header), find(siteParts.footer)];
-      const [header = null, footer = null] = parts.map((row) =>
+      const [unsealedHeader = null, unsealedFooter = null] = parts.map((row) =>
         row ? publicPage((language && inLanguage(row)) || row) : null,
       );
       // Every language the page is published in, when there's more than one.
@@ -1383,6 +1500,40 @@ export function createPages(
         pageHead: locked ? "" : (page.published?.headCode ?? ""),
       };
       const pageCode = Object.values(code).some(Boolean) ? { code } : {};
+      // Members-only content (PRD 94): what this visitor doesn't pass is
+      // cut out of the page (its own lock or its folder's, and its Locked
+      // blocks) and the header and footer, before anything reads them.
+      const unsealed = publicPage(shown);
+      const lock = addressed ? lockOf(page, access) : null;
+      const paywalled = anyLocks(lock, [
+        unsealed.content,
+        unsealedHeader?.content,
+        unsealedFooter?.content,
+      ]);
+      const who =
+        paywalled && !locked
+          ? ((await viewer?.()) ?? everyoneViewer)
+          : everyoneViewer;
+      const sealing = sealTrees(who, locked ? null : lock, [
+        unsealed.content,
+        unsealedHeader?.content,
+        unsealedFooter?.content,
+      ]);
+      const sealed = locked ? [] : sealing.sealed;
+      const [sealedContent, headerContent, footerContent] = sealing.contents;
+      const header = unsealedHeader && {
+        ...unsealedHeader,
+        content: headerContent as PageContent,
+      };
+      const footer = unsealedFooter && {
+        ...unsealedFooter,
+        content: footerContent as PageContent,
+      };
+      const paywalls = await paywallsFor(db, sealed, overlayRows);
+      const paywallParts = {
+        ...(paywalled ? { paywalled: true, signedIn: who.signedIn } : {}),
+        ...(paywalls.length ? { paywalls } : {}),
+      };
       if (locked)
         return {
           ...localised,
@@ -1395,7 +1546,8 @@ export function createPages(
           locked: true,
         };
       const shownPage = {
-        ...publicPage(shown),
+        ...unsealed,
+        content: sealedContent as PageContent,
         ...pageSeo(page, gate !== null),
       };
       // Highest priority first, with the site-wide rules (PRD 88, part B).
@@ -1438,14 +1590,17 @@ export function createPages(
           personalised: false,
           ...localised,
           ...(overlays.length ? { overlays, overlayRules } : {}),
+          ...paywallParts,
         };
       }
       const [experiments, rules] = await Promise.all([
         // Ids only, so the response stays the same for every visitor. A
         // section under test inside an overlay counts too.
+        // A section under test in a paywall counts too (PRD 94).
         runningExperimentIds(db, page.id, [
           ...contents,
           ...carry(contents).map((overlay) => overlay.content),
+          ...paywalls.map((paywall) => paywall.content),
         ]),
         // Its audiences' content matters only with overlays to find in it.
         overlayRows.length
@@ -1483,6 +1638,7 @@ export function createPages(
         footer,
         experiments,
         personalised: rules.length > 0,
+        ...paywallParts,
       };
     },
     /**
@@ -1514,6 +1670,93 @@ export function createPages(
     gateFor,
     /** Forgets the folders with a password, after an admin change elsewhere. */
     forgetFolderPasswords,
+    /** The folders that set access (PRD 94). */
+    folderAccess,
+    /**
+     * A page's lock (its own or its folder's) by id or slug, for answers
+     * outside the page's own: a test's variant, an audience's content, a
+     * preview. Null when it's open or there's no such page.
+     */
+    async lockOf(where: { id: string } | { slug: string }) {
+      const [[row], access] = await Promise.all([
+        db
+          .select({ slug: pages.slug, access: pages.access })
+          .from(pages)
+          .where(
+            "id" in where ? eq(pages.id, where.id) : eq(pages.slug, where.slug),
+          ),
+        folderAccess.read(),
+      ]);
+      return row ? lockOf(row, access) : null;
+    },
+    /**
+     * The locks still closed for this viewer at a page's address (PRD 94):
+     * the page as published in its language, with its own lock or its
+     * folder's, and the header and footer, sealed as `site` seals them.
+     * Node ids, `locked-page` for the page's own; hidden blocks count.
+     */
+    async closedLocks(
+      slug: string,
+      {
+        language = null,
+        viewer,
+      }: { language?: string | null; viewer: AccessViewer },
+    ): Promise<string[]> {
+      if (!pageHasAddress(slug)) return [];
+      const [rows, access] = await Promise.all([
+        db
+          .select({
+            id: pages.id,
+            slug: pages.slug,
+            access: pages.access,
+            published: pages.published,
+          })
+          .from(pages)
+          .where(
+            inArray(pages.slug, [slug, siteParts.header, siteParts.footer]),
+          ),
+        folderAccess.read(),
+      ]);
+      const page = rows.find((row) => row.slug === slug && row.published);
+      if (!page) return [];
+      const copies = language
+        ? await db
+            .select({
+              pageId: pageTranslations.pageId,
+              published: pageTranslations.published,
+            })
+            .from(pageTranslations)
+            .where(
+              and(
+                inArray(
+                  pageTranslations.pageId,
+                  rows.map((row) => row.id),
+                ),
+                eq(pageTranslations.language, language),
+                isNotNull(pageTranslations.publishedAt),
+              ),
+            )
+        : [];
+      // In the language where it's translated; the page must be.
+      const contentOf = (row: (typeof rows)[number], own: boolean) => {
+        const copy = copies.find((item) => item.pageId === row.id);
+        const published = (copy?.published ??
+          (own && language ? null : row.published)) as Published | null;
+        return (published?.content ?? null) as PageContent | null;
+      };
+      const part = (wanted: string) => {
+        const row = rows.find((item) => item.slug === wanted);
+        return row ? contentOf(row, false) : null;
+      };
+      const content = contentOf(page, true);
+      if (!content) return [];
+      const { sealed, hidden } = sealTrees(viewer, lockOf(page, access), [
+        content,
+        part(siteParts.header),
+        part(siteParts.footer),
+      ]);
+      return [...sealed.map((lock) => lock.node), ...hidden];
+    },
     /**
      * Sets the page's password (PRD 80, part C), or removes it with null.
      * Not a draft change: it takes effect at once, and changing it signs

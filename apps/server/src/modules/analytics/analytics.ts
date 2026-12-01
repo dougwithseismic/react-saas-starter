@@ -13,6 +13,14 @@ export type AnalyticsProperties = {
   currency?: string;
   // In the currency's smallest unit.
   amount?: number;
+  // A subscription that started from a paywall (PRD 94): the paywall's id,
+  // the page it was on, and the visitor's device and source; and whether
+  // it started as a trial, which brings no revenue yet.
+  paywall?: string;
+  path?: string;
+  device?: string;
+  source?: string;
+  trial?: boolean;
 };
 export interface AnalyticsSink {
   capture(
@@ -99,6 +107,14 @@ export function protectAnalytics(
           safeProperties.currency = properties.currency;
         if (Number.isInteger(properties?.amount))
           safeProperties.amount = properties?.amount;
+        // A paywall's attribution (PRD 94), on its own events only.
+        if (event.startsWith("paywall_")) {
+          for (const key of ["paywall", "path", "device", "source"] as const)
+            if (typeof properties?.[key] === "string")
+              safeProperties[key] = properties[key];
+          if (typeof properties?.trial === "boolean")
+            safeProperties.trial = properties.trial;
+        }
         sink.capture(
           event,
           userId,

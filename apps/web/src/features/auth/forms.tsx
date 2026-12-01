@@ -36,7 +36,7 @@ import { parseTourParam } from "../tour/steps";
 import { friendlyAuthError } from "./errors";
 import { useResetAuthState } from "./hooks";
 import { AuthLayout } from "./layout";
-import { authMethodsOptions, safeRedirect } from "./queries";
+import { authMethodsOptions, newUserCallback, safeRedirect } from "./queries";
 
 type Mode = "sign-in" | "sign-up" | "forgot-password" | "reset-password";
 type Provider = "google" | "github";
@@ -107,7 +107,10 @@ function QuickSignIn({ mode }: { mode: "sign-in" | "sign-up" }) {
         await authClient.signIn.social({
           provider,
           callbackURL,
-          newUserCallbackURL: `${window.location.origin}/onboarding`,
+          newUserCallbackURL: newUserCallback(
+            window.location.origin,
+            readSearch().redirect,
+          ),
           errorCallbackURL: `${window.location.origin}/sign-in`,
         }),
       ),
@@ -341,7 +344,10 @@ function SignIn() {
         await authClient.signIn.magicLink({
           email,
           callbackURL: `${window.location.origin}${safeRedirect(readSearch().redirect)}`,
-          newUserCallbackURL: `${window.location.origin}/onboarding`,
+          newUserCallbackURL: newUserCallback(
+            window.location.origin,
+            readSearch().redirect,
+          ),
           errorCallbackURL: `${window.location.origin}/sign-in`,
         }),
       ),
@@ -356,7 +362,10 @@ function SignIn() {
         await authClient.signIn.sso({
           email,
           callbackURL: `${window.location.origin}${safeRedirect(readSearch().redirect)}`,
-          newUserCallbackURL: `${window.location.origin}/onboarding`,
+          newUserCallbackURL: newUserCallback(
+            window.location.origin,
+            readSearch().redirect,
+          ),
           errorCallbackURL: `${window.location.origin}/sign-in?method=sso`,
         }),
       ),

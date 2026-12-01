@@ -205,7 +205,12 @@ import { docsSearch as publicDocsSearch } from "../features/docs/search";
 import { formSearch, newFormSearch } from "../features/forms/search";
 import { leaveSiteCode } from "../features/site/code";
 import { siteHead } from "../features/site/head";
-import { previewHead, previewOptions } from "../features/site/preview-query";
+import { forgetShown } from "../features/site/paywall/shown";
+import {
+  previewHead,
+  previewOptions,
+  previewSearch,
+} from "../features/site/preview-query";
 import { loadSite } from "../features/site/queries";
 import {
   closedGuard,
@@ -466,15 +471,25 @@ const sitePage = createRoute({
 });
 // A preview link (PRD 81, part B): a page's draft for anyone with the link.
 // The loader fetches it for the title; the view says when it's expired.
+// `viewing` (PRD 94) shows an admin a locked page as that visitor.
 const previewPage = createRoute({
   getParentRoute: () => root,
   path: "/preview/$token",
+  validateSearch: (search) => previewSearch.parse(search),
   component: function Preview() {
-    return <PreviewView token={previewPage.useParams().token} />;
+    return (
+      <PreviewView
+        token={previewPage.useParams().token}
+        viewing={previewPage.useSearch().viewing}
+      />
+    );
   },
   pendingMs: 60_000,
-  loader: ({ params }) =>
-    queryClient.ensureQueryData(previewOptions(params.token)).catch(() => null),
+  loaderDeps: ({ search }) => ({ viewing: search.viewing }),
+  loader: ({ params, deps }) =>
+    queryClient
+      .ensureQueryData(previewOptions(params.token, deps.viewing))
+      .catch(() => null),
   head: ({ loaderData }) => previewHead(loaderData),
 });
 // Free tools: public, inputs in the search params, nothing stored.
@@ -1286,10 +1301,15 @@ if (typeof document !== "undefined" && document.startViewTransition) {
     return transition;
   }) as typeof document.startViewTransition;
 }
-if (isBrowser)
+if (isBrowser) {
   router.subscribe("onResolved", ({ toLocation }) =>
     reportVisit(toLocation.pathname),
   );
+  // A paywall counts as shown once per page view (PRD 94).
+  router.subscribe("onBeforeNavigate", ({ pathChanged }) => {
+    if (pathChanged) forgetShown();
+  });
+}
 declare module "@tanstack/react-router" {
   interface Register {
     router: AppRouter;

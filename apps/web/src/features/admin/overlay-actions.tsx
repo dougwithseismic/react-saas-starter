@@ -6,6 +6,7 @@
  * get the reading part only: edit (read-only), results and the link.
  */
 import {
+  isPopupKind,
   type OverlayLinkedElsewhere,
   type OverlayPausedLinks,
   type OverlayRenameResult,
@@ -552,6 +553,8 @@ export function PauseButton({ overlay }: { overlay: OverlaySummary }) {
   const [pausing, setPausing] = useState(false);
   const resume = useResume(overlay);
   const status = overlayStatusOf(overlay);
+  // A paywall (PRD 94) shows wherever a lock asks for it: nothing to pause.
+  if (overlay.settings && !isPopupKind(overlay.settings.kind)) return null;
   if (status === "paused")
     return (
       <Button
@@ -683,6 +686,8 @@ export function OverlayActions({
     resume.isPending;
   const upToDate =
     overlay.status === "published" && !overlay.hasUnpublishedChanges;
+  // A paywall (PRD 94) has no link and no pause: locks show it.
+  const paywall = !!overlay.settings && !isPopupKind(overlay.settings.kind);
   return (
     <>
       {publish.dialog}
@@ -719,20 +724,22 @@ export function OverlayActions({
               </Link>
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onSelect={() => copyOverlayLink(overlay.name)}>
-            <Copy />
-            Copy link to open it
-          </DropdownMenuItem>
+          {!paywall && (
+            <DropdownMenuItem onSelect={() => copyOverlayLink(overlay.name)}>
+              <Copy />
+              Copy link to open it
+            </DropdownMenuItem>
+          )}
           {!readOnly && (
             <>
               <DropdownMenuSeparator />
-              {status === "live" && (
+              {status === "live" && !paywall && (
                 <DropdownMenuItem onSelect={() => setDialog("pause")}>
                   <Pause />
                   Pause…
                 </DropdownMenuItem>
               )}
-              {status === "paused" && (
+              {status === "paused" && !paywall && (
                 <DropdownMenuItem
                   disabled={busy}
                   onSelect={() => resume.mutate()}
@@ -748,10 +755,12 @@ export function OverlayActions({
                 <CopyPlus />
                 Duplicate
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setDialog("rename")}>
-                <Link2 />
-                Change link name…
-              </DropdownMenuItem>
+              {!paywall && (
+                <DropdownMenuItem onSelect={() => setDialog("rename")}>
+                  <Link2 />
+                  Change link name…
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onSelect={() => setDialog("test")}>
                 <FlaskConical />
                 Test it…

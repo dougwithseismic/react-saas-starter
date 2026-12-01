@@ -2,12 +2,15 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   deviceClass,
   opensAdmin,
+  type PageContent,
   pagePersonaliseRequestSchema,
   pagePersonaliseSchema,
   pageRuleCreateSchema,
   pageRuleListQuerySchema,
   pageRuleListSchema,
+  type SitePaywall,
 } from "@repo/contracts";
+import type { Context } from "hono";
 import { z } from "zod";
 import type { Environment } from "../../config/env.js";
 import type { AppEnv } from "../../lib/context.js";
@@ -42,6 +45,13 @@ export function pageRuleRoutes(
   countryHeader?: CountryHeader,
   // Who may see a password-protected page (PRD 80).
   access?: PageAccess,
+  // Members-only content (PRD 94): an audience's content is sealed as its
+  // page is, with the paywalls its locks show.
+  seal?: (
+    c: Context<AppEnv>,
+    slug: string,
+    content: PageContent,
+  ) => Promise<{ content: PageContent; paywalls: SitePaywall[] }>,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -139,17 +149,24 @@ export function pageRuleRoutes(
         // Shared with the password check, so it's looked up once.
         const session = await requestSession(c, auth);
         c.header("Cache-Control", "no-store");
+        const matched = await rules.match({
+          slug: body.slug,
+          allows: access && ((gate) => access.allows(c, gate)),
+          visitorId: who.id,
+          bot: who.bot,
+          admin: opensAdmin(session?.user.role),
+          device: deviceClass(headers.get("user-agent")),
+          referrer: body.referrer,
+          country: await visitorCountry(headers, countryHeader),
+        });
+        if (!matched.content || !seal) return c.json(matched, 200);
+        const sealed = await seal(c, body.slug, matched.content);
         return c.json(
-          await rules.match({
-            slug: body.slug,
-            allows: access && ((gate) => access.allows(c, gate)),
-            visitorId: who.id,
-            bot: who.bot,
-            admin: opensAdmin(session?.user.role),
-            device: deviceClass(headers.get("user-agent")),
-            referrer: body.referrer,
-            country: await visitorCountry(headers, countryHeader),
-          }),
+          {
+            ...matched,
+            content: sealed.content,
+            ...(sealed.paywalls.length ? { paywalls: sealed.paywalls } : {}),
+          },
           200,
         );
       },

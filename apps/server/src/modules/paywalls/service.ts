@@ -1,0 +1,573 @@
+/*
+ * Members-only content (PRD 94), for the admin, agents and the site: who
+ * gets into a page, the paywalls and the pages they lock, what a paywall
+ * earned, and a checkout started from one. Locking itself happens where
+ * content is answered (pages.site, a test's variant, an audience's content,
+ * a preview) through `seal`.
+ */
+import {
+  type AccessRule,
+  type AnalyticsWindow,
+  accessRuleKind,
+  accessRuleKindLabels,
+  everyoneViewer,
+  isOverlaySlug,
+  type LockCheck,
+  type LockedPageList,
+  lockContent,
+  lockedBlockCount,
+  overlaySettingsOf,
+  type PageAccessCheck,
+  type PageAccessSetting,
+  type PageContent,
+  type PaywallCheckoutInput,
+  type PaywallPayer,
+  pageHasAddress,
+  pageSlugSchema,
+  passes,
+  paywallMetadataKeys,
+  paywallPayerCodes,
+  paywallResumeParam,
+  paywallReturnParam,
+  readPageAccess,
+  ruleSentence,
+  type SitePaywall,
+} from "@repo/contracts";
+import { and, asc, type Database, eq, isNotNull, schema, sql } from "@repo/db";
+import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
+import type { AppEnv, Session } from "../../lib/context.js";
+import { organizationSubscriptions } from "../billing/queries.js";
+import type { Billing } from "../billing/service.js";
+import { overlayPages } from "../overlays/site.js";
+import type { Pages } from "../pages/service.js";
+import type { Viewers } from "./access.js";
+import { paywallCounts, paywallWeeks } from "./results.js";
+import {
+  anyLocks,
+  defaultPaywallId,
+  lockOf,
+  paywallsFor,
+  paywallsIn,
+  sealTrees,
+} from "./site.js";
+
+const { pages, pageFolderAccess } = schema;
+
+/**
+ * A page's address without a paywall's return or resume params, or null
+ * when what's left isn't a page of the site: `/.//evil.com` reads as
+ * `//evil.com` once the dot goes.
+ */
+export function withoutPaywallParams(path: string) {
+  const url = new URL(path, "http://site.invalid");
+  url.searchParams.delete(paywallReturnParam);
+  url.searchParams.delete(paywallResumeParam);
+  const clean = `${url.pathname}${url.search}`;
+  return url.origin === "http://site.invalid" && /^\/(?!\/)/.test(clean)
+    ? clean
+    : null;
+}
+
+/** Whether a member's role manages the organisation (and so pays for it). */
+const managerRoles = (role: string) =>
+  role.split(",").some((each) => each === "owner" || each === "admin");
+
+const notFound = (message = "There's no page with that id") =>
+  new HTTPException(404, { message });
+
+export function createPaywalls(
+  db: Database,
+  {
+    pages: pageService,
+    viewers,
+    billing,
+    now = () => new Date(),
+  }: {
+    pages: Pick<Pages, "folderAccess" | "lockOf" | "address" | "closedLocks">;
+    viewers: Viewers;
+    billing?: Pick<Billing, "startCheckout">;
+    now?: () => Date;
+  },
+) {
+  /**
+   * Content as this visitor may see it: the page's own lock (or its
+   * folder's) and every Locked block in it. Used for answers that carry a
+   * page's content outside the page's own: a test's variant, an audience's
+   * content, a preview. `preview` shows the locked state unless an admin
+   * picks a Viewing as.
+   */
+  async function seal(
+    c: Context<AppEnv>,
+    where: { id: string } | { slug: string },
+    content: PageContent,
+    { preview = false }: { preview?: boolean } = {},
+  ) {
+    const lock = await pageService.lockOf(where);
+    if (!anyLocks(lock, [content]))
+      return { content, paywalls: [] as SitePaywall[] };
+    const viewer = await viewers.of(c, { preview });
+    const { contents, sealed } = sealTrees(viewer, lock, [content]);
+    // The paywalls its sealed locks show, each pointed at its own as the
+    // page's are, so the browser finds them by id.
+    const paywalls = sealed.length
+      ? await paywallsFor(db, sealed, await publishedRows())
+      : [];
+    return { content: contents[0] as PageContent, paywalls };
+  }
+
+  /** The published overlays, oldest first, for the paywalls among them. */
+  function publishedRows() {
+    return db
+      .select({ id: pages.id, slug: pages.slug, published: pages.published })
+      .from(pages)
+      .where(and(overlayPages, isNotNull(pages.publishedAt)))
+      .orderBy(asc(pages.createdAt), asc(pages.slug));
+  }
+
+  /** The published paywalls, oldest first. */
+  async function publishedPaywalls() {
+    return paywallsIn(await publishedRows());
+  }
+
+  /**
+   * Refuses a paywall id that isn't a paywall. A draft one is allowed: the
+   * editor says visitors see another until it's published.
+   */
+  async function assertPaywall(id: string | null) {
+    if (!id) return;
+    const [row] = await db
+      .select({ slug: pages.slug, content: pages.content })
+      .from(pages)
+      .where(eq(pages.id, id));
+    if (
+      !row ||
+      !isOverlaySlug(row.slug) ||
+      overlaySettingsOf(row.content)?.kind !== "paywall"
+    )
+      throw new HTTPException(400, {
+        message:
+          "That isn't a paywall. Choose one from Admin → Overlays, or leave it on the site's default.",
+      });
+  }
+
+  /**
+   * Whether anything at the address is still locked for this visitor: the
+   * page in its language with its own lock, its folder's and its blocks,
+   * and the header and footer, sealed as the page's render seals them.
+   */
+  async function accessCheck(
+    c: Context<AppEnv>,
+    path: string,
+  ): Promise<PageAccessCheck> {
+    const viewer = await viewers.of(c);
+    const at = await pageService.address(path);
+    const closed = at
+      ? await pageService.closedLocks(at.slug, {
+          language: at.language,
+          viewer,
+        })
+      : [];
+    return { open: closed.length === 0, signedIn: viewer.signedIn, closed };
+  }
+
+  /**
+   * Whether the visitor passes a coded page's `<Locked>` rule, with the
+   * paywall to show when they don't (its own when published, else the
+   * default, else the first published one). Nothing is cut: a coded page
+   * ships its locked parts in its bundle, so they're for upsells, not
+   * secrets; the docs say so.
+   */
+  async function lockCheck(
+    c: Context<AppEnv>,
+    input: { rule: AccessRule; paywall: string | null },
+  ): Promise<LockCheck> {
+    const viewer = await viewers.of(c);
+    const open = passes(input.rule, viewer);
+    if (open) return { open, signedIn: viewer.signedIn, paywall: null };
+    const all = await publishedPaywalls();
+    const byId = new Map(all.map((paywall) => [paywall.id, paywall]));
+    const chosen =
+      (input.paywall ? byId.get(input.paywall) : undefined) ??
+      byId.get((await defaultPaywallId(db)) ?? "") ??
+      all[0] ??
+      null;
+    return { open, signedIn: viewer.signedIn, paywall: chosen };
+  }
+
+  /**
+   * The workspace a paywall's checkout bills: one the person manages (owns
+   * or administers) without an open subscription, their active one first.
+   * Without one, why not: they manage none, or each already pays (with
+   * that workspace's billing page, to change plans in).
+   */
+  async function payer(session: Session): Promise<PaywallPayer> {
+    const rows = await db
+      .select({
+        organizationId: schema.member.organizationId,
+        role: schema.member.role,
+        name: schema.organization.name,
+      })
+      .from(schema.member)
+      .innerJoin(
+        schema.organization,
+        eq(schema.organization.id, schema.member.organizationId),
+      )
+      .where(eq(schema.member.userId, session.user.id))
+      .orderBy(asc(schema.member.createdAt));
+    const active = (session.session as { activeOrganizationId?: string | null })
+      .activeOrganizationId;
+    const manages = rows
+      .filter((row) => managerRoles(row.role))
+      .sort(
+        (a, b) =>
+          Number(b.organizationId === active) -
+          Number(a.organizationId === active),
+      );
+    const workspaces = rows.length;
+    const first = manages[0];
+    if (!first)
+      return {
+        workspace: null,
+        workspaces,
+        reason: "no-workspace",
+        billing: null,
+      };
+    for (const row of manages) {
+      const { open } = await organizationSubscriptions(db, row.organizationId);
+      if (!open)
+        return {
+          workspace: { id: row.organizationId, name: row.name },
+          workspaces,
+          reason: null,
+          billing: null,
+        };
+    }
+    return {
+      workspace: { id: first.organizationId, name: first.name },
+      workspaces,
+      reason: "already-subscribed",
+      billing: `/organisation/billing?organisationId=${encodeURIComponent(first.organizationId)}`,
+    };
+  }
+
+  return {
+    seal,
+    accessCheck,
+    lockCheck,
+    publishedPaywalls,
+    payer,
+
+    /** A page test's variant, sealed as its page is (PRD 94). */
+    async sealVariant(
+      c: Context<AppEnv>,
+      experimentId: string,
+      content: PageContent,
+    ) {
+      const [row] = await db
+        .select({ pageId: schema.experiments.pageId })
+        .from(schema.experiments)
+        .where(eq(schema.experiments.id, experimentId));
+      // A variant whose page is gone shows to nobody: seal it as everyone.
+      if (!row?.pageId)
+        return {
+          content: lockContent(content, everyoneViewer, null).content,
+          paywalls: [] as SitePaywall[],
+        };
+      return seal(c, { id: row.pageId }, content);
+    },
+
+    /**
+     * A preview link's draft, sealed: the locked state, unless an admin
+     * opening it picks a Viewing as; with the paywalls its locks show.
+     */
+    async sealPreview<
+      T extends {
+        page: { slug: string; content: PageContent };
+        header: { content: PageContent } | null;
+        footer: { content: PageContent } | null;
+      },
+    >(c: Context<AppEnv>, preview: T) {
+      const lock = await pageService.lockOf({ slug: preview.page.slug });
+      const trees = [
+        preview.page.content,
+        preview.header?.content,
+        preview.footer?.content,
+      ];
+      if (!anyLocks(lock, trees)) return preview;
+      const viewer = await viewers.of(c, { preview: true });
+      const { contents, sealed } = sealTrees(viewer, lock, trees);
+      const paywalls = await paywallsFor(db, sealed, await publishedRows());
+      return {
+        ...preview,
+        page: { ...preview.page, content: contents[0] as PageContent },
+        header: preview.header && {
+          ...preview.header,
+          content: contents[1] as PageContent,
+        },
+        footer: preview.footer && {
+          ...preview.footer,
+          content: contents[2] as PageContent,
+        },
+        paywalled: true,
+        ...(paywalls.length ? { paywalls } : {}),
+      };
+    },
+
+    /** Every paywall overlay (drafts too), for the admin and agents. */
+    async paywalls() {
+      const [rows, weeks, fallback] = await Promise.all([
+        db
+          .select()
+          .from(pages)
+          .where(overlayPages)
+          .orderBy(asc(pages.createdAt), asc(pages.id)),
+        paywallWeeks(db),
+        defaultPaywallId(db),
+      ]);
+      const list = rows.flatMap((row) => {
+        const settings = overlaySettingsOf(
+          (row.published as { content?: unknown } | null)?.content ??
+            row.content,
+        );
+        if (settings?.kind !== "paywall") return [];
+        const display = settings.paywall.display;
+        return [
+          {
+            id: row.id,
+            title: row.title,
+            status: row.publishedAt
+              ? ("published" as const)
+              : ("draft" as const),
+            display:
+              display === "page" ? ("page" as const) : ("inline" as const),
+            week: weeks.get(row.id) ?? { shows: 0, clicks: 0, conversions: 0 },
+            updatedAt: row.updatedAt.toISOString(),
+          },
+        ];
+      });
+      // The default, or the first published one when none is chosen. A
+      // draft default is marked so; until it's published, visitors see the
+      // first published one (the editor says so).
+      const firstLive = list.find((item) => item.status === "published");
+      const chosen = list.find((item) => item.id === fallback) ?? firstLive;
+      return list.map((item) => ({
+        ...item,
+        isDefault: item.id === chosen?.id,
+      }));
+    },
+
+    /** Every page a lock decides, and the folders that set access. */
+    async locked(): Promise<LockedPageList> {
+      const [rows, folders, fallback] = await Promise.all([
+        db
+          .select({
+            id: pages.id,
+            slug: pages.slug,
+            title: pages.title,
+            access: pages.access,
+            content: pages.content,
+            publishedAt: pages.publishedAt,
+          })
+          .from(pages)
+          .orderBy(asc(pages.slug)),
+        pageService.folderAccess.read({ fresh: true }),
+        defaultPaywallId(db),
+      ]);
+      const list = rows
+        .filter((row) => pageHasAddress(row.slug))
+        .flatMap((row) => {
+          const lock = lockOf(row, folders);
+          const blocks = lockedBlockCount(row.content);
+          if (!lock && blocks === 0) return [];
+          const access: PageAccessSetting | null = lock
+            ? { rule: lock.rule, paywall: lock.paywall, visible: lock.visible }
+            : null;
+          return [
+            {
+              id: row.id,
+              slug: row.slug,
+              title: row.title,
+              status: row.publishedAt
+                ? ("published" as const)
+                : ("draft" as const),
+              access,
+              from: lock ? lock.from.scope : null,
+              folder:
+                lock && lock.from.scope === "folder" ? lock.from.folder : null,
+              blocks,
+              rule: lock?.rule
+                ? `${accessRuleKindLabels[accessRuleKind(lock.rule)]}: ${ruleSentence(lock.rule)}`
+                : `${blocks} Locked block${blocks === 1 ? "" : "s"}`,
+            },
+          ];
+        });
+      return {
+        pages: list,
+        folders: [...folders.entries()].map(([folder, access]) => ({
+          folder,
+          access,
+        })),
+        defaultPaywall: fallback,
+      };
+    },
+
+    /**
+     * Sets who gets into a page, at once (not a draft change), or with null
+     * makes it follow its folder again. Returns what it was, for the audit.
+     */
+    async setPageAccess(
+      actorId: string,
+      pageId: string,
+      access: PageAccessSetting | null,
+    ) {
+      await assertPaywall(access?.paywall ?? null);
+      const [before] = await db
+        .select({ slug: pages.slug, access: pages.access })
+        .from(pages)
+        .where(eq(pages.id, pageId));
+      if (!before) throw notFound();
+      if (!pageHasAddress(before.slug))
+        throw new HTTPException(400, {
+          message:
+            "The header, footer, overlays and system pages can't be locked. Lock the pages they're on instead.",
+        });
+      await db
+        .update(pages)
+        .set({ access, updatedBy: actorId })
+        .where(eq(pages.id, pageId));
+      return {
+        slug: before.slug,
+        before: readPageAccess(before.access),
+        after: access,
+      };
+    },
+
+    /**
+     * Sets a folder's access, or removes it with null. A folder inside a
+     * locked one can be set to Everyone (`rule: null`), which opens it.
+     * Returns what it was, for the audit.
+     */
+    async setFolderAccess(
+      actorId: string,
+      folder: string,
+      access: PageAccessSetting | null,
+    ) {
+      await assertPaywall(access?.paywall ?? null);
+      if (!pageSlugSchema.safeParse(folder).success)
+        throw new HTTPException(400, { message: "Choose a folder" });
+      const [previous] = await db
+        .select({ access: pageFolderAccess.access })
+        .from(pageFolderAccess)
+        .where(eq(pageFolderAccess.folder, folder));
+      // A folder exists while a page is in it.
+      const [any] = await db
+        .select({ id: pages.id })
+        .from(pages)
+        .where(sql`starts_with(${pages.slug}, ${`${folder}/`})`)
+        .limit(1);
+      if (!any) throw notFound("There's no folder with that address");
+      if (access === null)
+        await db
+          .delete(pageFolderAccess)
+          .where(eq(pageFolderAccess.folder, folder));
+      else
+        await db
+          .insert(pageFolderAccess)
+          .values({ folder, access, updatedBy: actorId, updatedAt: now() })
+          .onConflictDoUpdate({
+            target: pageFolderAccess.folder,
+            set: { access, updatedBy: actorId, updatedAt: now() },
+          });
+      pageService.folderAccess.forget();
+      return {
+        folder,
+        before: previous ? readPageAccess(previous.access) : null,
+        after: access,
+      };
+    },
+
+    /**
+     * Chooses the site's default paywall, or clears it with null. Returns
+     * what it was, for the audit.
+     */
+    async setDefault(paywall: string | null) {
+      await assertPaywall(paywall);
+      const [row] = await db
+        .select({
+          id: schema.siteSettings.id,
+          before: schema.siteSettings.defaultPaywall,
+        })
+        .from(schema.siteSettings)
+        .limit(1);
+      if (row)
+        await db
+          .update(schema.siteSettings)
+          .set({ defaultPaywall: paywall ?? "" })
+          .where(eq(schema.siteSettings.id, row.id));
+      else
+        await db
+          .insert(schema.siteSettings)
+          .values({ id: "site", defaultPaywall: paywall ?? "" });
+      return { paywall, before: row?.before || null };
+    },
+
+    /** A paywall's results in the window. */
+    async results(id: string, days: AnalyticsWindow) {
+      const [row] = await db
+        .select({ slug: pages.slug })
+        .from(pages)
+        .where(eq(pages.id, id));
+      if (!row || !isOverlaySlug(row.slug))
+        throw notFound("There's no paywall with that id");
+      return paywallCounts(db, id, days, now());
+    },
+
+    /**
+     * A checkout from a paywall for the signed-in visitor, billed to the
+     * workspace `payer` picks; a 409 with NO_WORKSPACE or
+     * ALREADY_SUBSCRIBED when there's none. It comes back to the page with
+     * ?paywall=done, and carries the paywall (or "default" for the plain
+     * message shown while none is published), page, device and source for
+     * the webhook's paywall_converted.
+     */
+    async checkout(session: Session, input: PaywallCheckoutInput) {
+      if (!billing)
+        throw new HTTPException(503, { message: "Billing is switched off" });
+      // Back to the page it was on, without a checkout's own params.
+      const path = withoutPaywallParams(input.path);
+      if (!path)
+        throw new HTTPException(400, { message: "Choose a page of the site" });
+      const paying = await payer(session);
+      if (paying.reason || !paying.workspace)
+        throw new HTTPException(409, {
+          message:
+            paying.reason === "already-subscribed" && paying.workspace
+              ? `${paying.workspace.name} already has a subscription. Change its plan in billing.`
+              : "You need a workspace of your own to subscribe. Name one, and you'll come straight back here.",
+          cause: { code: paywallPayerCodes[paying.reason ?? "no-workspace"] },
+        });
+      const url = await billing.startCheckout(
+        paying.workspace.id,
+        { id: session.user.id, email: session.user.email },
+        input.plan,
+        input.language,
+        {
+          path,
+          metadata: {
+            [paywallMetadataKeys.paywall]: input.paywall ?? "default",
+            [paywallMetadataKeys.path]: path.split("?")[0] ?? "/",
+            ...(input.device
+              ? { [paywallMetadataKeys.device]: input.device }
+              : {}),
+            ...(input.source
+              ? { [paywallMetadataKeys.source]: input.source.slice(0, 40) }
+              : {}),
+          },
+        },
+      );
+      return { url };
+    },
+  };
+}
+export type Paywalls = ReturnType<typeof createPaywalls>;

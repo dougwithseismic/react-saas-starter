@@ -22,6 +22,7 @@ import {
   type PageContent,
   pageComponentNames,
 } from "./pages.js";
+import { lockedBlockName } from "./paywalls.js";
 import { siteBlockNames } from "./site.js";
 
 /** The form's own blocks, on top of the page's. */
@@ -42,8 +43,13 @@ export const formLayoutLimits = {
 
 // Between the fields go a page's basic and layout blocks, never a site
 // section: several hold a form of their own (an email signup, a booking,
-// a search), and a form can't sit inside a form. Nor a split test.
-const refused = new Set<string>([...siteBlockNames, ...experimentBlockNames]);
+// a search), and a form can't sit inside a form. Nor a split test, nor a
+// Locked block (PRD 94): a form goes to every visitor as it is.
+const refused = new Set<string>([
+  ...siteBlockNames,
+  ...experimentBlockNames,
+  lockedBlockName,
+]);
 
 type Node = {
   type: { resolvedName: string };

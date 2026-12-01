@@ -1,0 +1,338 @@
+/*
+ * Members-only content (PRD 94). A paywall in place sits in the page's
+ * flow where the locked content was, in the overlay's own box, with the
+ * text above fading into the page's fill. Over the page it's the overlay's
+ * card (a bottom sheet on phones) over a faded page. Nothing here hides
+ * locked content: the server never sent it. Reduced motion: no movement.
+ */
+@layer components {
+  .site-locked {
+    position: relative;
+  }
+  /* Open to this visitor: its blocks, laid out as if it weren't there. */
+  .site-locked-open {
+    display: contents;
+  }
+
+  /* The last lines above fade into the page. */
+  .site-paywall-fade {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    height: 200px;
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--paywall-fade-to, #ffffff) 0%, transparent),
+      var(--paywall-fade-to, #ffffff) 85%
+    );
+    pointer-events: none;
+  }
+
+  /* In place: the overlay's box in the page's flow, never fixed. */
+  .site-overlay-root[data-layout="inline"]:not([data-stage]) {
+    position: relative;
+    inset: auto;
+    z-index: 1;
+  }
+  :where([data-layout="inline"]:not([data-stage])) > .site-overlay-place {
+    position: relative;
+    inset: auto;
+    padding: 24px 24px 96px;
+  }
+  /* On a paywall's own canvas: low on the screen, the page above fading. */
+  .site-overlay-root[data-layout="inline"][data-stage]::before {
+    content: "";
+    position: absolute;
+    inset: 30% 0 0;
+    background: linear-gradient(to bottom, transparent, #ffffff 45%);
+    pointer-events: none;
+  }
+  :where([data-layout="inline"][data-stage]) > .site-overlay-place {
+    align-items: flex-end;
+    padding-bottom: 56px;
+  }
+  /* It's part of the page: it arrives with it, and doesn't play in. */
+  :where([data-layout="inline"]) .site-overlay-box {
+    animation: none;
+  }
+  @container page (max-width: 809.98px) {
+    :where([data-layout="inline"]:not([data-stage])) > .site-overlay-place {
+      padding: 16px 16px 64px;
+    }
+  }
+  /* Viewing as in the editor: over the page shows as a card on a faded page. */
+  .site-locked[data-preview][data-display="page"] {
+    background: color-mix(in srgb, #111111 32%, transparent);
+  }
+
+  /* The paywall's blocks ------------------------------------------- */
+
+  .site-paywall-why {
+    max-width: 46ch;
+    margin: 0 auto;
+    font-size: 16px;
+    line-height: 1.5;
+    opacity: 0.78;
+  }
+  .site-paywall-plans {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+    gap: 12px;
+    width: 100%;
+    margin-top: 6px;
+    text-align: left;
+  }
+  .site-paywall-plans[data-count="1"] {
+    max-width: 340px;
+    margin-inline: auto;
+  }
+  .site-paywall-plans[data-free] {
+    display: flex;
+    justify-content: center;
+  }
+  .site-paywall-plan {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px;
+    border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    border-radius: var(--radius-m, 16px);
+  }
+  .site-paywall-plan-head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .site-paywall-plan-name {
+    font-family: var(--font-display);
+    font-size: 22px;
+    line-height: 1.2;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+  }
+  .site-paywall-plan-price {
+    font-size: 15px;
+    line-height: 1.4;
+    opacity: 0.72;
+  }
+  .site-paywall-plan-points {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    font-size: 14px;
+    line-height: 1.4;
+    list-style: none;
+  }
+  .site-paywall-plan-points li {
+    position: relative;
+    padding-left: 22px;
+  }
+  .site-paywall-plan-points li::before {
+    content: "";
+    position: absolute;
+    top: 0.3em;
+    left: 2px;
+    width: 10px;
+    height: 6px;
+    border-bottom: 2px solid currentColor;
+    border-left: 2px solid currentColor;
+    transform: rotate(-45deg);
+    opacity: 0.8;
+  }
+  .site-paywall-plan .site-btn {
+    width: 100%;
+    margin-top: auto;
+    padding-inline: 20px;
+  }
+  .site-paywall-plans[data-free] .site-btn {
+    padding-inline: 20px;
+  }
+  .site-paywall-plans .site-btn[aria-busy] {
+    cursor: progress;
+    opacity: 0.8;
+  }
+  /* Which workspace checkout bills, or why it can't. */
+  .site-paywall-billed {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.45;
+    text-align: center;
+    opacity: 0.75;
+  }
+  .site-paywall-problem {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: #b42318;
+    font-size: 14px;
+    line-height: 1.45;
+    text-align: center;
+  }
+  .site-paywall-sign-in {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.5;
+    opacity: 0.85;
+  }
+  .site-paywall-link {
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .site-paywall-fallback {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 40px;
+    text-align: center;
+  }
+  .site-paywall-fallback-blocks {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+  }
+  @container page (max-width: 809.98px) {
+    .site-paywall-fallback {
+      padding: 24px;
+    }
+  }
+
+  /* Over the page: the way out, under what it offers. */
+  .site-paywall-back {
+    margin: 0;
+    padding: 0 24px 24px;
+    font-size: 14px;
+    line-height: 1.5;
+    text-align: center;
+  }
+  .site-paywall-back a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    opacity: 0.8;
+  }
+  .site-paywall-back a:hover {
+    opacity: 1;
+  }
+  /*
+   * Another lock already shows its paywall over the page: this one shows
+   * only its place.
+   */
+  .site-locked-place {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    max-width: 560px;
+    margin: 24px auto;
+    padding: 16px 20px;
+    border: 1px dashed color-mix(in srgb, currentColor 28%, transparent);
+    border-radius: var(--radius-m, 16px);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .site-locked-place p {
+    margin: 0;
+  }
+  .site-locked-place svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 0.2em;
+    opacity: 0.7;
+  }
+
+  /* After checkout: "You're in", and the page opens where it was. */
+  .site-paywall-notice {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    z-index: 70;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: min(440px, calc(100vw - 32px));
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: #111111;
+    box-shadow: 0 12px 40px rgb(0 0 0 / 0.24);
+    color: #ffffff;
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.4;
+    transform: translateX(-50%);
+    animation: site-paywall-notice 0.32s var(--ease-out-quad, ease-out) both;
+  }
+  .site-paywall-notice a {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .site-paywall-notice button {
+    flex: none;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #111111;
+    font-weight: 600;
+  }
+  @keyframes site-paywall-notice {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 12px);
+    }
+  }
+
+  /* In the page editor: the Locked block's outline and badge. */
+  .site-locked-edit {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    gap: inherit;
+    min-height: 72px;
+    outline: 1px dashed color-mix(in srgb, #7c3aed 70%, transparent);
+    outline-offset: -1px;
+  }
+  .site-locked-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px 3px 6px;
+    border-radius: 999px;
+    background: #7c3aed;
+    color: #ffffff;
+    font-family: var(--font-body);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    pointer-events: none;
+  }
+  .site-locked-badge svg {
+    width: 11px;
+    height: 11px;
+  }
+  .site-locked-hidden {
+    margin: 0;
+    padding: 40px 24px;
+    font-family: var(--font-body);
+    font-size: 14px;
+    text-align: center;
+    opacity: 0.6;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site-paywall-notice {
+      animation: none;
+    }
+  }
+}

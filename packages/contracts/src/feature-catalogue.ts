@@ -460,6 +460,23 @@ export const featureCatalogue: CatalogueFeature[] = [
     icon: "handshake",
     lead: true,
   },
+  {
+    key: "paywalls",
+    name: "Members-only content",
+    pitch:
+      "Lock a page, a folder or a section to a plan, and design its paywall like an overlay.",
+    group: "grow",
+    docs: "members-only-content",
+    clip: "paywalls",
+    pages: [],
+    points: [
+      "Lock pages and folders from Page settings, and any section with the Locked block.",
+      "Start a paywall from one of 4 designs, in place or over the page, with your plans and prices.",
+      "Visitors sign up and pay without leaving the page, and it opens when they're back.",
+      "Locked parts never reach the page, search or assistants, and search engines get the paywall markup.",
+    ],
+    icon: "lock",
+  },
   // ------------------------------------------------------------------ Run
   {
     key: "sign-in",

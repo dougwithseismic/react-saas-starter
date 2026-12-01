@@ -23,6 +23,11 @@ export interface BillingGateway {
     cancelUrl: string;
     /** A Stripe Checkout locale (PRD 54); none lets Stripe choose. */
     locale?: string;
+    /**
+     * More metadata for the session and its subscription: a paywall's
+     * checkout names the paywall, page, device and source (PRD 94).
+     */
+    metadata?: Record<string, string>;
   }): Promise<string>;
   createPortal(input: {
     customerId: string;
@@ -101,6 +106,7 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
     },
     async createCheckout(input) {
       const metadata = {
+        ...input.metadata,
         organizationId: input.organizationId,
         userId: input.userId,
         plan: input.plan,

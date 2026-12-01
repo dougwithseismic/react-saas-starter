@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { countryCodes, countryName, isCountryCode } from "./countries.js";
 import { experimentSegmentLabel } from "./experiments.js";
-import { pageContentSchema } from "./pages.js";
+import { pageContentSchema, sitePaywallSchema } from "./pages.js";
 
 // Personalisation (PRD 49): show a tested variant to one audience without
 // running the test. The audiences are the ones the By audience panel reads
@@ -72,5 +72,7 @@ export const pagePersonaliseRequestSchema = z.object({
 export const pagePersonaliseSchema = z.object({
   ruleId: z.string().nullable(),
   content: pageContentSchema.nullable(),
+  // The paywalls its sealed locks show (PRD 94), left out when none.
+  paywalls: z.array(sitePaywallSchema).optional(),
 });
 export type PagePersonalise = z.infer<typeof pagePersonaliseSchema>;

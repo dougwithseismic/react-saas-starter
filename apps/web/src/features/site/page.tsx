@@ -5,16 +5,25 @@
  */
 import { Editor, Frame } from "@craftjs/core";
 import {
+  homeSlug,
+  localisedPath,
   type NavMode,
   opensAdmin,
   overlayAddressParam,
   overlayPreviewParam,
   type PageContent,
   pagePath,
+  paywallResumeParam,
+  paywallReturnParam,
   roleSeesRealSite,
+  type SitePaywall,
   withoutSitePartBlocks,
 } from "@repo/contracts";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   lazy,
@@ -45,6 +54,9 @@ import { type PreviewMarkMap, PreviewMarks } from "./kit/preview-marks";
 import { useOverlayRequests, useOverlaysWanted } from "./overlays/context";
 import { BannerRoom, overlayRoomOn } from "./overlays/room";
 import { PasswordGate } from "./password-gate";
+import { pageOpened } from "./paywall/actions";
+import { type PagePaywalls, PagePaywallsContext } from "./paywall/context";
+import { PaywallReturn, type SealedLock, sealedLocks } from "./paywall/return";
 import { upgradeContent } from "./primitives";
 import { personaliseOptions, siteOptions } from "./queries";
 import { resolver } from "./resolver";
@@ -194,61 +206,123 @@ export default function SiteView(): ReactNode {
       },
     [data],
   );
+  // Members-only content (PRD 94): what's still locked for this visitor in
+  // what the page shows (a test's variant, an audience's content or the
+  // page), the header and the footer, and the paywalls the server chose
+  // for them.
+  const shownContent =
+    pageVariant?.content ?? audience?.content ?? data?.page.content;
+  const sealed = useMemo(
+    () =>
+      data && !data.locked
+        ? [
+            ...sealedLocks(data.header?.content),
+            ...sealedLocks(shownContent),
+            ...sealedLocks(data.footer?.content),
+          ]
+        : [],
+    [data, shownContent],
+  );
+  const variantPaywalls = pageVariant?.paywalls;
+  const audiencePaywalls = audience?.paywalls;
+  const homePath = localisedPath(
+    translated && language ? language : null,
+    homeSlug,
+  );
+  const paywalls = useMemo((): PagePaywalls | null => {
+    if (!data) return null;
+    const byId = new Map<string, SitePaywall>();
+    for (const paywall of [
+      ...(data.paywalls ?? []),
+      ...(variantPaywalls ?? []),
+      ...(audiencePaywalls ?? []),
+    ])
+      byId.set(paywall.id, paywall);
+    // One lock draws its paywall over the page: the page's own, else the
+    // first that would, header first. The others show only their place.
+    const overPage = (lock: SealedLock) =>
+      !!lock.paywall &&
+      byId.get(lock.paywall)?.settings.paywall.display === "page";
+    const own = sealed.find((lock) => lock.page && overPage(lock));
+    return {
+      paywalls: [...byId.values()],
+      pageTitle: data.page.title,
+      path: pathname,
+      dialog: (own ?? sealed.find(overPage))?.id ?? null,
+      home:
+        pathname === homePath
+          ? null
+          : { name: data.site?.name || "the home page", path: homePath },
+    };
+  }, [data, pathname, sealed, variantPaywalls, audiencePaywalls, homePath]);
+  const client = useQueryClient();
+  const paywallParams = new URLSearchParams(search);
+  const backFromPaywall =
+    paywallParams.has(paywallReturnParam) ||
+    paywallParams.has(paywallResumeParam);
+  // Kept once it's there, so "You're in" stays after the page opens.
+  const wantsPaywallReturn = sealed.length > 0 || backFromPaywall;
+  const [paywallPath, setPaywallPath] = useState<string | null>(null);
+  useEffect(() => {
+    if (wantsPaywallReturn) setPaywallPath(pathname);
+  }, [wantsPaywallReturn, pathname]);
   if (!data) return <NoSite />;
   const nav =
     (data.page.content.ROOT?.props.nav as NavMode | undefined) ?? "light";
   const site = (
-    <MediaContext.Provider value={media}>
-      <ExperimentContext.Provider value={variants}>
-        <PreviewMarks.Provider value={admin ? previewMarks : null}>
-          {data.header && (
-            <SiteContext.Provider
-              value={{ nav, part: true, languages, language }}
-            >
-              <Content
-                key={`header-${language ?? ""}-${data.header.publishedAt}`}
-                content={data.header.content}
-              />
-            </SiteContext.Provider>
-          )}
-          <SiteContext.Provider
-            value={{
-              nav,
-              part: false,
-              languages,
-              language,
-              siteStatus: data.siteStatus,
-              store: data.store,
-            }}
-          >
-            <main id="main-content">
-              {data.locked ? (
-                <PasswordGate path={pathname} page={data.page} />
-              ) : (
+    <PagePaywallsContext.Provider value={paywalls}>
+      <MediaContext.Provider value={media}>
+        <ExperimentContext.Provider value={variants}>
+          <PreviewMarks.Provider value={admin ? previewMarks : null}>
+            {data.header && (
+              <SiteContext.Provider
+                value={{ nav, part: true, languages, language }}
+              >
                 <Content
-                  key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}`}
-                  content={withoutSitePartBlocks(
-                    pageVariant?.content ??
-                      audience?.content ??
-                      data.page.content,
-                  )}
+                  key={`header-${language ?? ""}-${data.header.publishedAt}-${sealed.length}`}
+                  content={data.header.content}
                 />
-              )}
-            </main>
-          </SiteContext.Provider>
-          {data.footer && (
+              </SiteContext.Provider>
+            )}
             <SiteContext.Provider
-              value={{ nav, part: true, languages, language }}
+              value={{
+                nav,
+                part: false,
+                languages,
+                language,
+                siteStatus: data.siteStatus,
+                store: data.store,
+              }}
             >
-              <Content
-                key={`footer-${language ?? ""}-${data.footer.publishedAt}`}
-                content={data.footer.content}
-              />
+              <main id="main-content">
+                {data.locked ? (
+                  <PasswordGate path={pathname} page={data.page} />
+                ) : (
+                  <Content
+                    key={`${language ?? ""}-${data.page.slug}-${data.page.publishedAt}-${JSON.stringify(variants)}-${audience?.ruleId ?? ""}-${sealed.map((lock) => lock.id).join(",")}`}
+                    content={withoutSitePartBlocks(
+                      pageVariant?.content ??
+                        audience?.content ??
+                        data.page.content,
+                    )}
+                  />
+                )}
+              </main>
             </SiteContext.Provider>
-          )}
-        </PreviewMarks.Provider>
-      </ExperimentContext.Provider>
-    </MediaContext.Provider>
+            {data.footer && (
+              <SiteContext.Provider
+                value={{ nav, part: true, languages, language }}
+              >
+                <Content
+                  key={`footer-${language ?? ""}-${data.footer.publishedAt}-${sealed.length}`}
+                  content={data.footer.content}
+                />
+              </SiteContext.Provider>
+            )}
+          </PreviewMarks.Provider>
+        </ExperimentContext.Provider>
+      </MediaContext.Provider>
+    </PagePaywallsContext.Provider>
   );
   // A variant preview shows the page as that variant's visitors see it;
   // the editing tools would edit the page itself, not the variant. A
@@ -278,6 +352,31 @@ export default function SiteView(): ReactNode {
       )}
       {editing && tools ? null : site}
       {!editing && <ConsentBanner consent={data.site?.consent} />}
+      {hydrated &&
+        !data.locked &&
+        !editing &&
+        (wantsPaywallReturn || paywallPath === pathname) && (
+          <PaywallReturn
+            key={pathname}
+            sealed={sealed.length > 0}
+            paywall={
+              (sealed.find((lock) => lock.page) ?? sealed[0])?.paywall ?? null
+            }
+            check={() => pageOpened(pathname, sealed)}
+            // What the page shows, as it is for them now: the page, and
+            // the variant or audience content it shows instead.
+            reopen={() =>
+              Promise.all([
+                client.refetchQueries({
+                  queryKey: siteOptions(pathname).queryKey,
+                }),
+                pageVariant ? assigned.refetch() : null,
+                audience ? personal.refetch() : null,
+              ])
+            }
+            signedOutCopy={!!data.paywalled && data.signedIn === false}
+          />
+        )}
       {hydrated && overlaysOn && (
         // Images and split tests inside overlays work as on the page.
         <MediaContext.Provider value={media}>

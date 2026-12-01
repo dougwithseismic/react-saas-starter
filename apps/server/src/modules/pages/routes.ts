@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  type AccessViewer,
   formIdsIn,
   homeSlug,
   importRedirectSchema,
@@ -32,6 +33,7 @@ import {
   json,
   signedIn,
 } from "../../lib/openapi.js";
+import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
@@ -82,6 +84,7 @@ export function pageRoutes(
     forms,
     siteGate,
     store,
+    viewer,
   }: {
     // Other content the template ships (the answers library) installs too.
     onTemplateInstall?: (actorId: string) => Promise<unknown>;
@@ -108,6 +111,9 @@ export function pageRoutes(
       path: string;
       private: boolean;
     } | null>;
+    // Who's looking, for members-only content (PRD 94). Without it, every
+    // visitor is seen as signed out.
+    viewer?: (c: Context<AppEnv>) => Promise<AccessViewer>;
   },
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -191,6 +197,7 @@ export function pageRoutes(
                 gated = true;
                 return access ? access.allows(c, gate) : false;
               },
+              viewer: viewer && (() => viewer(c)),
             }),
             site.publicSite(),
           ]);
@@ -198,9 +205,20 @@ export function pageRoutes(
             ? { ...shown, store: shop.store, path: shop.path }
             : shown;
           const assets = media ? await media(page) : {};
+          // Members-only content (PRD 94): a signed-in visitor's answer is
+          // theirs alone; a signed-out one's is the locked page everyone
+          // gets, checked again each time so it isn't kept past a sign-in.
+          // Either varies by cookie, so no cache mixes them up.
+          const personal =
+            page.paywalled === true && (await requestSession(c, auth)) !== null;
+          if (page.paywalled) c.header("Vary", "Cookie", { append: true });
           c.header(
             "Cache-Control",
-            gated ? "private, no-store" : "public, max-age=60",
+            gated || personal
+              ? "private, no-store"
+              : page.paywalled
+                ? "public, max-age=0, must-revalidate"
+                : "public, max-age=60",
           );
           if (shop?.private) c.header("X-Robots-Tag", "noindex");
           return c.json(

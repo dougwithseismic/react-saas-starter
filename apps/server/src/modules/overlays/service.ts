@@ -11,6 +11,7 @@ import {
   type ExperimentSegment,
   experimentLimits,
   isOverlaySlug,
+  isPopupKind,
   type OverlayChecks,
   type OverlayCreate,
   type OverlayGoal,
@@ -73,7 +74,7 @@ import { withoutSplitTests } from "../experiments/tree.js";
 import type { Forms } from "../forms/service.js";
 import { draftState, type Pages } from "../pages/service.js";
 import type { SiteSettingsStore } from "../seo/settings.js";
-import { overlayCounts, overlayWeeks } from "./results.js";
+import { overlayCounts, weekCounts } from "./results.js";
 import {
   overlayByName,
   overlayPages,
@@ -89,6 +90,24 @@ const noExtras: Extras = {
   goal: "announce",
   week: { shows: 0, conversions: 0 },
 };
+
+/**
+ * Each overlay's last 7 days, read for its kind: a paywall's (PRD 94) from
+ * paywall_shown and paywall_converted, the rest from their overlay events.
+ */
+async function weeksOf(db: Database) {
+  const [overlays, paywalls] = await Promise.all([
+    weekCounts(db, "overlay"),
+    weekCounts(db, "paywall"),
+  ]);
+  return (row: Row): Extras["week"] => {
+    const kind = overlaySettingsOf(row.content)?.kind;
+    const week = (kind && !isPopupKind(kind) ? paywalls : overlays).get(row.id);
+    return week
+      ? { shows: week.shows, conversions: week.conversions }
+      : noExtras.week;
+  };
+}
 
 function summary(row: Row, extras: Extras = noExtras): OverlaySummary {
   return {
@@ -209,13 +228,13 @@ export function createOverlays(
             eq(schema.pageSchedules.action, "publish"),
           ),
         ),
-      overlayWeeks(db),
+      weeksOf(db),
       goalsOf(db, [row]),
     ]);
     return summary(row, {
       scheduledAt: schedule[0]?.runAt.toISOString() ?? null,
       goal: goals.get(row.id) ?? "announce",
-      week: weeks.get(row.id) ?? noExtras.week,
+      week: weeks(row),
     });
   };
   /**
@@ -409,7 +428,7 @@ export function createOverlays(
           })
           .from(schema.pageSchedules)
           .where(eq(schema.pageSchedules.action, "publish")),
-        overlayWeeks(db),
+        weeksOf(db),
       ]);
       const goals = await goalsOf(db, rows);
       const scheduled = new Map(
@@ -419,7 +438,7 @@ export function createOverlays(
         summary(row, {
           scheduledAt: scheduled.get(row.id) ?? null,
           goal: goals.get(row.id) ?? "announce",
-          week: weeks.get(row.id) ?? noExtras.week,
+          week: weeks(row),
         }),
       );
     },
@@ -671,23 +690,28 @@ export function createOverlays(
       } catch (error) {
         refuse(error);
       }
-      const suffix = " overlay test";
+      // A paywall (PRD 94) is tested on the subscriptions it starts.
+      const paywall = overlaySettingsOf(tree)?.kind === "paywall";
+      const suffix = paywall ? " paywall test" : " overlay test";
       const experiment = await experiments.create(actorId, {
         name: `${row.title.slice(0, experimentLimits.name - suffix.length)}${suffix}`,
-        hypothesis:
-          "A new version of this overlay gets more of the visitors who see it to act on it.",
+        hypothesis: paywall
+          ? "A new version of this paywall gets more of the visitors who see it to subscribe."
+          : "A new version of this overlay gets more of the visitors who see it to act on it.",
         kind: "block",
         pageId: row.id,
-        goal: {
-          type: "events",
-          match: "any",
-          events: [
-            {
-              name: "overlay_converted",
-              filter: { op: "equals", value: row.id },
+        goal: paywall
+          ? { type: "subscribe" }
+          : {
+              type: "events",
+              match: "any",
+              events: [
+                {
+                  name: "overlay_converted",
+                  filter: { op: "equals", value: row.id },
+                },
+              ],
             },
-          ],
-        },
         allocation: "split",
         reward: "conversions",
         context: null,

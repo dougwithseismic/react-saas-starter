@@ -450,7 +450,18 @@ type SitePageInput = {
   publishedAt?: string;
   /** The page's library assets, for its videos' VideoObject (PRD 89). */
   media?: MediaManifest;
+  /**
+   * Members-only content (PRD 94): the page or a block on it is locked, so
+   * it's marked as Google asks for paywalled content, not cloaking.
+   */
+  paywalled?: boolean;
 };
+
+/**
+ * The CSS class every lock's place on a page carries, which the paywalled
+ * markup's `hasPart` points at (PRD 94).
+ */
+export const lockedPartClass = "site-locked";
 
 /** A library video a page or doc plays, by id, with the title it gives it. */
 export type VideoMention = { id: string; title?: string };
@@ -582,6 +593,21 @@ export function sitePageStructuredData(input: SitePageInput) {
           unitText: priceParts(plan).unit.slice(1).replaceAll("/", " per "),
         },
       })),
+    });
+  // Google's markup for paywalled content (PRD 94): the page isn't free,
+  // and the locked parts are where the class says.
+  if (input.paywalled)
+    data.push({
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      name: input.title,
+      url: absoluteUrl(origin, pagePath(input.slug)),
+      isAccessibleForFree: false,
+      hasPart: {
+        "@type": "WebPageElement",
+        isAccessibleForFree: false,
+        cssSelector: `.${lockedPartClass}`,
+      },
     });
   data.push(
     ...solutionStructuredData(

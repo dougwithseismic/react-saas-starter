@@ -115,6 +115,7 @@ import { sessionOptions } from "../auth/queries";
 import { TestWithAgent } from "../experiments/test-with-agent";
 import { formsQueryKey } from "../forms/api";
 import { EditorMedia } from "../media/editor-media";
+import { PageAccess } from "../paywalls/access";
 import { SiteContext, useSite } from "../site/kit/editable";
 import { FormScreenScope, forgetFormScreens } from "../site/kit/form-screen";
 import { primitives, upgradeContent } from "../site/primitives";
@@ -165,6 +166,7 @@ import {
 import { clampZoom, stepZoom, wheelZoom } from "./layer-ops";
 import { Breadcrumb, LayersTab, RenameDialog } from "./layers";
 import { BreakpointContext, FrameStyleSections } from "./layout-panel";
+import { lockBlocksHidden } from "./locked-block";
 import { OverlayContext, RenderNode } from "./overlay";
 import {
   OverlayTab,
@@ -197,6 +199,7 @@ import {
   knowDraft,
   useTranslationSave,
 } from "./translation-save";
+import { ViewingAsCanvas, ViewingAsSwitch } from "./viewing-as";
 import { type ViewportId, viewports } from "./viewports";
 
 /** Editing an experiment's variant instead of the page's draft. */
@@ -613,6 +616,7 @@ function StylePanel({
         <>
           <PageSharing page={page} />
           <PagePassword page={page} />
+          <PageAccess page={page} />
           <PageKeepOpen page={page} />
           <PageTemplate page={page} saveDraft={saveDraft} />
         </>
@@ -1729,7 +1733,7 @@ function EditorChrome({
                     <LayersTab />
                   </TabsContent>
                   <TabsContent value="insert">
-                    <InsertTab />
+                    <InsertTab hide={lockBlocksHidden(overlaySettings?.kind)} />
                   </TabsContent>
                 </Tabs>
               </SidePanel>
@@ -1792,7 +1796,9 @@ function EditorChrome({
                   </SiteContext.Provider>
                 </OverlayStage>
               ) : (
-                <Frame data={initialContent} />
+                <ViewingAsCanvas page={page}>
+                  <Frame data={initialContent} />
+                </ViewingAsCanvas>
               )}
             </ZoomedCanvas>
             {!preview && comments.mode && <CommentsPanel state={comments} />}
@@ -1839,6 +1845,7 @@ function EditorChrome({
           </Tooltip>
           <CommentTool state={comments} />
           <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
+          {!stage && <ViewingAsSwitch page={page} />}
           {stage && (
             <>
               <StageControls

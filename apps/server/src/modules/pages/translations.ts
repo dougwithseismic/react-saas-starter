@@ -6,6 +6,9 @@
  * it's published and the language is on in Site settings.
  */
 import {
+  hasLockedBlocks,
+  isOverlaySlug,
+  overlayLockedMessage,
   type PageContent,
   type PageTranslation,
   type PageTranslationSummary,
@@ -179,6 +182,15 @@ export function createPageTranslations(
       language: string,
       input: PageTranslationUpdate,
     ) {
+      // An overlay's translation can't hold a Locked block (PRD 94) either.
+      if (input.content && hasLockedBlocks(input.content)) {
+        const [owner] = await db
+          .select({ slug: pages.slug })
+          .from(pages)
+          .where(eq(pages.id, pageId));
+        if (owner && isOverlaySlug(owner.slug))
+          throw new HTTPException(400, { message: overlayLockedMessage });
+      }
       const [row] = await db
         .update(pageTranslations)
         .set({ ...input, updatedBy: actorId, updatedAt: now() })

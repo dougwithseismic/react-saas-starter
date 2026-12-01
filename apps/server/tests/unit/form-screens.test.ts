@@ -101,7 +101,8 @@ test("screens refuse forms, site parts, overlays and unsafe links", () => {
       parent: "ROOT",
     },
   });
-  for (const name of ["Form", "SiteNav", "SiteFooter", "SplitTest"])
+  // A Locked block (PRD 94) too: a form goes to every visitor as it is.
+  for (const name of ["Form", "SiteNav", "SiteFooter", "SplitTest", "Locked"])
     assert.equal(
       formScreensSchema.safeParse({ closed: withBlock(name) }).success,
       false,
