@@ -1,8 +1,10 @@
 /*
  * The cart and checkout routes (PRD 93, part B): /cart, /checkout and
  * /checkout/complete. The server sends them the plain shell (they're a
- * visitor's own, never indexed), so each loader only fetches the site's
- * header and footer for the frame around the page.
+ * visitor's own, never indexed), so each loader fetches the site's header
+ * and footer for the frame around the page, and the cart (with checkout's
+ * settings, on /checkout) so the page draws once, with no skeleton that
+ * the form or the preview then pushes about.
  */
 import { headFor } from "@repo/contracts";
 import { z } from "zod";
@@ -11,6 +13,7 @@ import { queryClient } from "../../../lib/query-client";
 import { siteOrigin } from "../../../lib/ssr";
 import { chromePath } from "../../answers/queries";
 import { siteOptions } from "../../site/queries";
+import { cartOptions, checkoutInfoOptions } from "./queries";
 
 export const checkoutCompleteSearch = z.object({
   session: z.string().max(255).optional().catch(undefined),
@@ -21,6 +24,22 @@ export async function loadCartChrome() {
   await queryClient
     .ensureQueryData(siteOptions(chromePath()))
     .catch(() => null);
+}
+
+/** The frame and the cart; the page says so itself if the cart fails. */
+export async function loadCart() {
+  await Promise.all([
+    loadCartChrome(),
+    queryClient.ensureQueryData(cartOptions).catch(() => null),
+  ]);
+}
+
+/** The frame, the cart and checkout's settings (on, a preview, or off). */
+export async function loadCheckout() {
+  await Promise.all([
+    loadCart(),
+    queryClient.ensureQueryData(checkoutInfoOptions).catch(() => null),
+  ]);
 }
 
 export const cartHead = (title: string, description: string, path: string) =>

@@ -74,6 +74,7 @@ export function createSetup(db: Database, env: SetupEnv) {
         settings,
         agentToken,
         mcpCall,
+        storeSettings,
       ] = await Promise.all([
         db
           .execute<{ n: number }>(
@@ -116,6 +117,12 @@ export function createSetup(db: Database, env: SetupEnv) {
           .select({ id: schema.agentToolCalls.id })
           .from(schema.agentToolCalls)
           .where(eq(schema.agentToolCalls.source, "mcp"))
+          .limit(1),
+        // Whether the store shows its checkout preview without Stripe.
+        db
+          .select({ checkoutPreview: schema.storeSettings.checkoutPreview })
+          .from(schema.storeSettings)
+          .where(eq(schema.storeSettings.id, "store"))
           .limit(1),
       ]);
 
@@ -225,7 +232,9 @@ export function createSetup(db: Database, env: SetupEnv) {
         title: "Store checkout",
         status: checkoutOn && orderEmail ? "done" : "optional",
         detail: !checkoutOn
-          ? "Off: Add to cart and Buy now are hidden"
+          ? (storeSettings[0]?.checkoutPreview ?? true)
+            ? "Off: visitors see a checkout preview and can't pay"
+            : "Off: Add to cart and Buy now are hidden"
           : `On, ${/^pk_live_/.test(publishable) ? "live" : "test"} mode${orderEmail ? "" : " · no confirmation email"}`,
         unlocks: "Visitors buy from the store with Stripe's form on /checkout.",
         step: !checkoutOn

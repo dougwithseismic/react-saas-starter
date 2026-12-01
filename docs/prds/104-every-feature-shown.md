@@ -182,3 +182,40 @@ re-rendered at the end.
 ## Implementation Notes
 
 (Filled in as each part ships.)
+
+### Part B: the checkout preview and the store clip
+
+- **One flag, three ways.** `store_settings.checkout_preview` (migration
+  `0074_store-checkout-preview.sql`, on by default) is in `storeSettingsSchema` and saved with
+  the rest of the store's settings, so it's admin-only and audited (`store.settings_updated`
+  records `checkoutPreview`). The server sends "checkout off and the setting on" as the cart's
+  `preview`, `CheckoutInfo.preview` and, on product pages, `SiteStore.checkoutPreview`, so the
+  first HTML already has Add to cart, Buy now and the label.
+- **The basket is the real one.** The preview uses PRD 93B's cart routes unchanged: real
+  stock caps, sold-out refusals, codes and the signed cookie. A cart is not an order, payment,
+  customer or stock hold, so nothing new is written. Checkout is the client's
+  (`cart/preview.tsx`): it draws the order beside a disabled lookalike of Stripe's form and
+  never calls `POST /api/store/checkout`, whose 503 stays the guard.
+- **Who hears the settings.** `GET /api/store/checkout` returns `missing` only for
+  `role === "admin"`. Viewers are excluded too, because the public demo account is a viewer. The
+  route reads the session only when a cookie came, so a visitor's request stays cheap.
+- **Stripe.js only when it's used.** `checkout-page.tsx` now imports `@stripe/stripe-js/pure`:
+  the main entry injects Stripe.js on import, which would have loaded it in the preview.
+  It's loaded early only while checkout is on.
+- **Quantity follows buying.** With checkout and the preview both off, ProductDetails hides
+  the quantity too (`usePurchaseMode`), since there's nothing to buy with it.
+- **Phones.** The drawer's close, stepper, Remove and code buttons are 44px on touch screens
+  and below 480px, and the drawer and checkout respect the safe areas. Checkout's selects
+  gained a chevron (the site's reset removes the native one).
+- **No skeleton.** `/cart` and `/checkout` load the cart and checkout's info in their route
+  loaders, so the page draws once.
+- **The clip.** `apps/web/tests/demos/store-recipe.ts` exports `storeRecipe` (feature
+  `store`, docs `the-store`): the shop, Fit for Business, the Guide + workbook edition, Add to
+  cart, the drawer with its label, then checkout's preview and Pay. It's recorded as a signed-out
+  visitor, on a stack with no Stripe keys. It sits in its own file because part A splits
+  `recipes.ts` into `recipes/` and owns the `store` feature's catalogue entry and docs page;
+  `recipes.ts` on main has no `store` feature, and the catalogue test fails on a recipe without
+  one. `demos-stage.ts` now adds the sample products. Published from part A's `recipes/sell.ts`
+  once both are in.
+- **Not in this part.** Publishing the clip, and the store's feature page (part A's catalogue
+  entry and `/features/store`).

@@ -2,6 +2,21 @@
 
 ## 2026-12-02
 
+### Try the basket and checkout before Stripe is connected (PRD 104, part B) · Improved
+- Until Stripe is connected, your shop still works up to the payment. Add to cart, Buy now, the
+  cart drawer and /cart use real prices, stock, quantities and options, each marked "Preview:
+  payments aren't connected yet".
+- Checkout opens in its real layout: the order beside contact, delivery and card fields. The
+  fields are switched off, Pay reads "Preview only", and a line says nothing can be paid and no
+  order is made. No order, payment or stock hold is ever made from the preview.
+- Admins also see Connect Stripe on checkout, listing the settings still to set. Visitors never
+  see them.
+- It's on for a new store. Switch it off in Admin → Store → Settings → Checkout to hide buying
+  until Stripe is connected, as before. Once Stripe is connected, checkout is Stripe's own form.
+- On a phone, the product's quantity buttons, the cart drawer's buttons and the checkout page's
+  controls are all at least 44px, big enough to tap.
+- Try it: open the shop, add Fit for Business to your cart, then press Checkout.
+
 ### Put your store on Google, Pinterest and TikTok with the same feeds (PRD 103, part C1) · New
 - **New feed** now asks where the feed goes: Meta, Google Merchant Center, Pinterest or TikTok.
   Each gets the files its platform reads (XML and TSV for Google, CSV for Pinterest and TikTok)

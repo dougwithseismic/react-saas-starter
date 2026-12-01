@@ -4,6 +4,7 @@ import {
   type CartLine,
   type CheckoutInfo,
   type CheckoutSession,
+  checkoutPreviewLabel,
   type PublicOrder,
   type PublicProduct,
   type SiteStore,
@@ -19,9 +20,11 @@ import {
 // checkout asks where to ship and opens Stripe's form beside the order (and
 // says so when payment can't start, or the page can't load), and the order
 // page waits for the webhook before thanking the buyer. Nothing scrolls
-// sideways on a 375px phone. The API and Stripe.js are stubbed: what the
-// server does with a cart, an order and Stripe's webhook is tested against
-// a database in apps/server.
+// sideways on a 375px phone. Without Stripe's keys (PRD 104, part B) the
+// basket works the same and checkout opens as a labelled preview that
+// starts nothing, or, with the preview switched off, nothing is for sale.
+// The API and Stripe.js are stubbed: what the server does with a cart, an
+// order and Stripe's webhook is tested against a database in apps/server.
 const now = new Date().toISOString();
 const errorsOf = new WeakMap<BrowserPage, string[]>();
 test.beforeEach(async ({ page, isMobile }) => {
@@ -128,6 +131,7 @@ function cartOf(lines: CartLine[], changes: Partial<Cart> = {}): Cart {
     pricesIncludeTax: true,
     note: "",
     checkout: true,
+    preview: false,
     shipping: lines.some((each) => each.kind === "physical"),
     codes: true,
     discount: null,
@@ -157,13 +161,20 @@ async function shop(
       publishableKey: "pk_test_e2e",
       countries: null,
       country: null,
+      preview: false,
+      missing: null,
     } as CheckoutInfo,
   } = {},
 ) {
+  // Without Stripe's keys the server says whether the cart opens the preview.
+  const mode = {
+    checkout: info.enabled,
+    preview: !info.enabled && info.preview,
+  };
   // The code applied, if any: TEN takes 10% off, as the server works it out.
   let code: string | null = null;
   const remake = (next: CartLine[]): Cart => {
-    const made = cartOf(next);
+    const made = cartOf(next, mode);
     return code
       ? {
           ...made,
@@ -175,8 +186,9 @@ async function shop(
         }
       : made;
   };
-  let cart = cartOf(lines);
+  let cart = cartOf(lines, mode);
   const sent: { method: string; path: string; body: unknown }[] = [];
+  let stripeLoads = 0;
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({ contentType: "application/json", body: "null" }),
   );
@@ -184,8 +196,9 @@ async function shop(
     route.fulfill({ json: { mode: "off", regional: false, required: false } }),
   );
   // Stripe.js, standing in for Stripe's embedded form.
-  await page.route("https://js.stripe.com/**", (route) =>
-    route.fulfill({
+  await page.route("https://js.stripe.com/**", (route) => {
+    stripeLoads += 1;
+    return route.fulfill({
       contentType: "text/javascript",
       body: `window.Stripe = Object.assign(function () {
         return {
@@ -200,8 +213,8 @@ async function shop(
           }),
         };
       }, { version: "endive" });`,
-    }),
-  );
+    });
+  });
   await page.route(
     (url) => url.pathname === "/api/pages",
     (route) => {
@@ -218,6 +231,7 @@ async function shop(
               currency: "GBP",
               pricesIncludeTax: true,
               checkout: info.enabled,
+              checkoutPreview: mode.preview,
               product: tee,
             } satisfies SiteStore,
           },
@@ -326,6 +340,8 @@ async function shop(
   });
   return {
     sent,
+    /** How many times Stripe.js was asked for. */
+    stripeLoads: () => stripeLoads,
     /** The next checkout start's answer, instead of a session. */
     failNextStart: (status: number, message: string) =>
       failures.push({ status, json: { error: { message } } }),
@@ -417,13 +433,18 @@ test("a sold-out combination can't be added, and Buy now goes straight to checko
   ]);
 });
 
-test("no Add to cart while checkout is off", async ({ page }) => {
+test("with the preview switched off, nothing is for sale until Stripe is connected", async ({
+  page,
+}) => {
   await shop(page, {
+    lines: [line()],
     info: {
       enabled: false,
       publishableKey: null,
       countries: null,
       country: null,
+      preview: false,
+      missing: null,
     },
   });
   await page.goto("/products/linen-tee");
@@ -434,6 +455,24 @@ test("no Add to cart while checkout is off", async ({ page }) => {
     0,
   );
   await expect(page.getByRole("button", { name: "Buy now" })).toHaveCount(0);
+  // No quantity with nothing to buy it with, and no preview label.
+  await expect(page.getByRole("spinbutton", { name: "Quantity" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByText(checkoutPreviewLabel)).toHaveCount(0);
+  // A cart from before can't go to checkout, which says it's closed.
+  await page.goto("/cart");
+  await expect(
+    page.getByText("This shop isn't taking payments online yet."),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Checkout" })).toHaveCount(0);
+  await page.goto("/checkout");
+  await expect(
+    page.getByText("This shop isn't taking payments online yet."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preview only" })).toHaveCount(
+    0,
+  );
 });
 
 test("the cart page: a sold-out item holds back checkout until the cart is updated", async ({
@@ -533,6 +572,8 @@ test("checkout asks where to ship, says so when payment can't start, then opens 
         { code: "GB", name: "United Kingdom" },
       ],
       country: "GB",
+      preview: false,
+      missing: null,
     },
   });
   failNextStart(502, "Payment couldn't start. Try again in a moment.");
@@ -653,3 +694,212 @@ test("the order page waits for the payment, then thanks the buyer", async ({
   await expect(page.getByText("1 High Street")).toBeVisible();
   expect(await noSideScroll(page)).toBe(true);
 });
+
+// --- Without Stripe: the checkout preview (PRD 104, part B) -----------------
+
+const previewInfo: CheckoutInfo = {
+  enabled: false,
+  publishableKey: null,
+  countries: null,
+  country: "GB",
+  preview: true,
+  missing: null,
+};
+
+test("without Stripe, the basket works and checkout opens as a labelled preview nobody can pay through", async ({
+  page,
+  isMobile,
+}) => {
+  const { sent, stripeLoads } = await shop(page, { info: previewInfo });
+  // An empty cart has no checkout to preview.
+  await page.goto("/checkout");
+  await expect(page.getByText("Your cart is empty.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preview only" })).toHaveCount(
+    0,
+  );
+
+  // The product: both buttons, labelled, and the real stock.
+  await page.goto("/products/linen-tee");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Linen tee" }),
+  ).toBeVisible();
+  await expect(page.getByText(checkoutPreviewLabel)).toBeVisible();
+  await expect(page.getByText("Only 3 left")).toBeVisible();
+  const size = page.getByRole("group", { name: /^Size/ });
+  await size.getByRole("radio", { name: "M, sold out" }).check();
+  await expect(
+    page.getByRole("button", { name: "Add to cart" }),
+  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "One more" })).toBeDisabled();
+  await size.getByRole("radio", { name: "S", exact: true }).check();
+  await page.getByRole("button", { name: "One more" }).click();
+  await expect(page.getByLabel("Quantity")).toHaveValue("2");
+  await page.getByRole("button", { name: "Add to cart" }).click();
+
+  // The drawer: the real cart, quantities and subtotal, labelled.
+  const drawer = page.getByRole("dialog", { name: /Your cart/ });
+  await expect(drawer.getByRole("link", { name: "Linen tee" })).toBeVisible();
+  const quantity = drawer.getByRole("status", { name: /Quantity of/ });
+  await expect(quantity).toHaveText("2");
+  await drawer.getByRole("button", { name: "One fewer Linen tee, S" }).click();
+  await expect(quantity).toHaveText("1");
+  await drawer.getByRole("button", { name: "One more Linen tee, S" }).click();
+  await expect(quantity).toHaveText("2");
+  await expect(drawer.getByText("£50.00").first()).toBeVisible();
+  await expect(drawer.getByText(checkoutPreviewLabel)).toBeVisible();
+  expect(await noSideScroll(page)).toBe(true);
+  await drawer.getByRole("button", { name: "Checkout" }).click();
+
+  // Checkout's layout: the order, the label, the lookalike form, disabled.
+  await expect(page).toHaveURL(/\/checkout$/);
+  const heading = page.getByRole("heading", { level: 1, name: "Checkout" });
+  await expect(heading).toBeFocused();
+  await expect(
+    page.getByRole("region", { name: checkoutPreviewLabel }),
+  ).toContainText("nothing here can be paid for");
+  const form = page.getByRole("form", { name: "Payment, a preview" });
+  await expect(form).toHaveAccessibleDescription(checkoutPreviewLabel);
+  for (const field of [
+    "Email",
+    "Full name",
+    "Address",
+    "City",
+    "Postcode",
+    "Card number",
+    "Expiry",
+    "Security code",
+  ])
+    await expect(
+      form.getByRole("textbox", { name: field, exact: true }),
+    ).toBeDisabled();
+  await expect(
+    form.getByRole("textbox", { name: "Address line 2 (optional)" }),
+  ).toBeDisabled();
+  const countries = form.getByRole("combobox", { name: "Country or region" });
+  await expect(countries).toHaveCount(2);
+  await expect(countries.first()).toBeDisabled();
+  await expect(countries.first()).toHaveValue("GB");
+  const pay = form.getByRole("button", { name: "Preview only" });
+  await expect(pay).toHaveAttribute("aria-disabled", "true");
+  await expect(pay).toHaveAccessibleDescription(
+    /nothing is charged and no order is made/,
+  );
+  if (!isMobile) {
+    // From the heading, the keyboard skips the disabled fields and reaches
+    // Pay, which says why it does nothing.
+    await page.keyboard.press("Tab");
+    await expect(pay).toBeFocused();
+  }
+  // aria-disabled, so it stays in the tab order: pressing it does nothing.
+  await pay.click({ force: true });
+  await expect(page).toHaveURL(/\/checkout$/);
+  const order = page.getByRole("complementary", { name: "Your order" });
+  await expect(order).toContainText("Linen tee, S × 2");
+  await expect(order).toContainText("£50.00");
+  // A visitor never sees the server's settings.
+  await expect(page.getByText(/STRIPE_/)).toHaveCount(0);
+  await expect(page.getByText("Connect Stripe")).toHaveCount(0);
+  expect(await noSideScroll(page)).toBe(true);
+
+  // Nothing started a payment: no checkout session, no Stripe.js.
+  expect(sent.map((each) => each.path)).not.toContain("/api/store/checkout");
+  expect(stripeLoads()).toBe(0);
+});
+
+test("Buy now opens the checkout preview, and the cart page goes there too", async ({
+  page,
+}) => {
+  const { sent } = await shop(page, { info: previewInfo });
+  await page.goto("/products/linen-tee");
+  await page.getByRole("button", { name: "Buy now" }).click();
+  await expect(page).toHaveURL(/\/checkout$/);
+  await expect(
+    page.getByRole("button", { name: "Preview only" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Edit cart" }).click();
+  await expect(page).toHaveURL(/\/cart$/);
+  const summary = page.getByRole("complementary", { name: "Summary" });
+  await expect(summary.getByText(checkoutPreviewLabel)).toBeVisible();
+  await page.getByRole("link", { name: "Checkout" }).click();
+  await expect(page).toHaveURL(/\/checkout$/);
+  await expect(
+    page.getByRole("button", { name: "Preview only" }),
+  ).toBeVisible();
+  expect(sent.map((each) => each.path)).toEqual(["/api/store/cart/items"]);
+});
+
+test("an admin's checkout preview says which settings connect Stripe", async ({
+  page,
+}) => {
+  await shop(page, {
+    lines: [line({ kind: "digital" })],
+    info: {
+      ...previewInfo,
+      missing: [
+        "STRIPE_SECRET_KEY",
+        "STRIPE_WEBHOOK_SECRET",
+        "STRIPE_PUBLISHABLE_KEY",
+      ],
+    },
+  });
+  await page.goto("/checkout");
+  const connect = page.getByRole("region", { name: "Connect Stripe" });
+  await expect(connect).toBeVisible();
+  for (const name of [
+    "STRIPE_SECRET_KEY",
+    "STRIPE_WEBHOOK_SECRET",
+    "STRIPE_PUBLISHABLE_KEY",
+  ])
+    await expect(connect.getByText(name, { exact: true })).toBeVisible();
+  // Nothing posted: no delivery to ask for.
+  await expect(page.getByRole("heading", { name: "Delivery" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Preview only" }),
+  ).toBeVisible();
+});
+
+for (const width of [390, 360])
+  test(`the checkout preview fits a ${width}px phone, with 44px targets`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, "A phone's widths");
+    await page.setViewportSize({ width, height: 800 });
+    await shop(page, { info: previewInfo });
+    await page.goto("/products/linen-tee");
+    await page.getByRole("button", { name: "Add to cart" }).click();
+    const drawer = page.getByRole("dialog", { name: /Your cart/ });
+    await expect(drawer.getByText(checkoutPreviewLabel)).toBeVisible();
+    // Measured where it comes to rest, not partway through sliding in.
+    await drawer.evaluate((panel) =>
+      Promise.all(
+        panel.getAnimations({ subtree: true }).map((each) => each.finished),
+      ),
+    );
+    expect(await noSideScroll(page)).toBe(true);
+    for (const target of [
+      drawer.getByRole("button", { name: "Close cart" }).last(),
+      drawer.getByRole("button", { name: "One more Linen tee, S" }),
+      drawer.getByRole("button", { name: "Remove Linen tee, S" }),
+      drawer.getByRole("button", { name: "Checkout" }),
+    ]) {
+      const box = await target.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+    }
+    await drawer.getByRole("button", { name: "Checkout" }).click();
+    const form = page.getByRole("form", { name: "Payment, a preview" });
+    await expect(form).toBeVisible();
+    expect(await noSideScroll(page)).toBe(true);
+    for (const target of [
+      form.getByRole("textbox", { name: "Card number" }),
+      form.getByRole("textbox", { name: "Expiry" }),
+      form.getByRole("textbox", { name: "Security code" }),
+      form.getByRole("combobox").first(),
+      form.getByRole("button", { name: "Preview only" }),
+    ]) {
+      const box = await target.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+    }
+  });

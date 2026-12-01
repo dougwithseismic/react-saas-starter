@@ -47,7 +47,7 @@ import "../../site/primitives/interactive.css";
 import { analytics } from "../../../lib/analytics";
 import { metaEventId, trackMeta } from "../../feeds/pixel";
 import { productListOptions, productOptions } from "../queries";
-import { ProductPurchase } from "./purchase";
+import { ProductPurchase, usePurchaseMode } from "./purchase";
 import { sampleProduct } from "./sample";
 import { addProducts, Price, StoreNote, WithMedia } from "./shared";
 import { choose, firstChoice, valueState, variantFor } from "./summary";
@@ -447,6 +447,8 @@ function Details({
 }: Required<Omit<ProductDetailsProps, "product">> & { shown: Shown }) {
   const { product, currency, store } = shown;
   const editing = useEditing();
+  // Nothing to buy with (no Stripe, no preview): no quantity either.
+  const buying = usePurchaseMode(editing) !== "off";
   const router = useRouter();
   const search = useRouterState({ select: (s) => s.location.searchStr });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -650,7 +652,7 @@ function Details({
             );
           })}
           <StockNote variant={variant} digital={digital} />
-          {showQuantity && !digital && (
+          {showQuantity && !digital && buying && (
             <Quantity
               value={quantity}
               max={max}

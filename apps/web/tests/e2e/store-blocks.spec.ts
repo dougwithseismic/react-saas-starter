@@ -260,7 +260,6 @@ test("a product's page: gallery and options by keyboard, each combination's pric
   await expect(info).not.toContainText("£30.00");
   await expect(page.locator(".st-stock")).toHaveText("Sold out");
   await expect(page).toHaveURL(/variant=m-sand/);
-  await expect(page.getByRole("button", { name: "One more" })).toBeDisabled();
 
   // A combination with its own image shows it.
   const colour = page.getByRole("group", { name: /^Colour/ });
@@ -317,9 +316,8 @@ test("a product's page: gallery and options by keyboard, each combination's pric
   await expect(full).toBeHidden();
   await expect(zoom).toBeFocused();
 
-  // Quantity, by its buttons.
-  await page.getByRole("button", { name: "One more" }).click();
-  await expect(page.getByLabel("Quantity")).toHaveValue("2");
+  // Nothing to buy it with (no Stripe, no checkout preview): no quantity.
+  await expect(page.getByLabel("Quantity")).toHaveCount(0);
 
   // More from its category, this product left out, with its badges.
   const more = page.getByRole("heading", { name: "You might also like" });

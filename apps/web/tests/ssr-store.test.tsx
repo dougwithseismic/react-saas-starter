@@ -5,10 +5,11 @@
  * product the pages API sends beside it: its title as the heading, price,
  * option pickers as radio groups, the head's Product and BreadcrumbList
  * structured data, and Add to cart and Buy now only while checkout is on
- * (part B). An address the
+ * (part B) or shows its preview (PRD 104, part B), labelled. An address the
  * pages API doesn't know, a draft's for a visitor, answers 404.
  */
 import {
+  checkoutPreviewLabel,
   notFoundSlug,
   type PublicProduct,
   type SiteStore,
@@ -147,8 +148,10 @@ describe("store pages in the server render", () => {
     expect(html).toMatch(
       /type="radio"[^>]*disabled=""[^>]*aria-label="L, not available"|aria-label="L, not available"[^>]*disabled=""/,
     );
-    // Checkout is off (no Stripe keys): nothing to buy.
+    // Checkout is off (no Stripe keys) without its preview: nothing to buy,
+    // so no quantity either.
     expect(html).not.toMatch(/Add to cart|Buy now/i);
+    expect(html).not.toContain(">Quantity<");
     const title = head.meta.find((entry) => "title" in entry) as
       | { title: string }
       | undefined;
@@ -194,6 +197,22 @@ describe("store pages in the server render", () => {
     expect(status).toBe(200);
     expect(html).toMatch(/<button[^>]*>Add to cart<\/button>/);
     expect(html).toMatch(/<button[^>]*>Buy now<\/button>/);
+  });
+
+  it("draws the buttons and the preview's label while checkout shows its preview", async () => {
+    const { status, html } = await renderAt("/products/linen-tee", {
+      "/products/linen-tee": {
+        ...productPage,
+        store: { ...store, checkout: false, checkoutPreview: true },
+      },
+    });
+    expect(status).toBe(200);
+    expect(html).toMatch(/<button[^>]*>Add to cart<\/button>/);
+    expect(html).toMatch(/<button[^>]*>Buy now<\/button>/);
+    expect(html).toContain(">Quantity<");
+    expect(html).toContain(
+      `<span>${checkoutPreviewLabel.replace("'", "&#x27;")}</span>`,
+    );
   });
 
   it("answers 404 where the pages API has no product (a draft, for a visitor)", async () => {

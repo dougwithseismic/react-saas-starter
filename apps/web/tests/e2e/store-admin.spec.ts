@@ -238,6 +238,8 @@ async function stubStore(
         publishableKey: "pk_test_e2e",
         countries: null,
         country: null,
+        preview: false,
+        missing: null,
       },
     }),
   );
@@ -782,6 +784,10 @@ test("a deleted category drops out of the product editor instead of holding back
   await page.getByRole("button", { name: "Reload" }).click();
   await expect(page.getByLabel("Hats", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Tops", { exact: true })).toBeChecked();
+  // Typed only once Reload has put the saved title back, or it's undone.
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
+    "Everyday tote",
+  );
   await page.getByLabel("Title", { exact: true }).fill("Everyday tote bag");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("All changes saved.")).toBeVisible();
@@ -916,6 +922,50 @@ test("checkout settings: a shipping zone with its rates, Stripe Tax and discount
       ],
       taxMode: "stripe",
       promotionCodes: true,
+    });
+});
+
+test("checkout settings: without Stripe, the checkout preview is on until it's switched off", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const sent = await stubStore(page);
+  // No Stripe keys: checkout is off and shows its preview.
+  await page.route("**/api/store/checkout", (route) =>
+    route.fulfill({
+      json: {
+        enabled: false,
+        publishableKey: null,
+        countries: null,
+        country: null,
+        preview: true,
+        missing: ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"],
+      },
+    }),
+  );
+  await page.goto("/admin/store/settings");
+  const checkout = page.locator("section", {
+    has: page.getByRole("heading", { name: "Checkout" }),
+  });
+  await expect(checkout.getByText("Payments aren't connected")).toBeVisible();
+  await expect(
+    checkout.getByText(/^Visitors can fill a basket and see checkout/),
+  ).toBeVisible();
+  const preview = checkout.getByRole("switch", {
+    name: /Show a checkout preview while payments are off/,
+  });
+  await expect(preview).toBeChecked();
+  await preview.click();
+  await expect(
+    checkout.getByText(/products show no Add to cart or Buy now/),
+  ).toBeVisible();
+  await checkout.getByRole("button", { name: "Save" }).click();
+  await expect
+    .poll(() => sent.find((each) => each.path === "settings")?.body)
+    .toEqual({
+      ...storeSettingsDefaults,
+      currency: "GBP",
+      checkoutPreview: false,
     });
 });
 

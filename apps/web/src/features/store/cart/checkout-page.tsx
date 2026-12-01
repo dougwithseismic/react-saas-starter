@@ -2,6 +2,9 @@
  * Checkout (/checkout, PRD 93 part B): where it ships, when the store has
  * shipping zones, then Stripe's embedded form beside the order. The order is
  * created pending when the form opens; only Stripe's webhook marks it paid.
+ * Without Stripe's keys, while the store shows its preview (PRD 104), the
+ * same layout holds a disabled lookalike of the form, labelled, and nothing
+ * starts: no session, order or payment.
  */
 import {
   type CheckoutSession,
@@ -11,7 +14,9 @@ import {
   formatPrice,
   shopPath,
 } from "@repo/contracts";
-import { loadStripe } from "@stripe/stripe-js";
+// The pure entry: Stripe.js loads when checkout asks for it, never on
+// import, so the preview (and a shop without Stripe) never fetches it.
+import { loadStripe } from "@stripe/stripe-js/pure";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "../../../lib/auth-client";
@@ -19,6 +24,7 @@ import { trackMeta } from "../../feeds/pixel";
 import { StoreFrame } from "./frame";
 import { CartDiscount, CartProblems, DiscountRows } from "./lines";
 import { CartLink } from "./link";
+import { PreviewForm, PreviewNotice } from "./preview";
 import {
   cartKey,
   checkoutInfoOptions,
@@ -68,6 +74,7 @@ function StripeForm({ session }: { session: CheckoutSession }) {
 
 export default function CheckoutPage() {
   const id = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
   const client = useQueryClient();
   const cart = useCart();
   const info = useQuery(checkoutInfoOptions);
@@ -80,9 +87,22 @@ export default function CheckoutPage() {
   const data = cart.data;
   const details = info.data;
   const needsCountry = Boolean(data?.shipping && details?.countries);
+  // Checkout's layout without Stripe: shown, labelled, never started.
+  const preview = Boolean(details && !details.enabled && details.preview);
+  // Arriving from the drawer leaves focus nowhere: start it at the top.
+  useEffect(() => {
+    if (document.activeElement === document.body)
+      heading.current?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     if (details?.country && !country) setCountry(details.country);
   }, [details?.country, country]);
+  // Checkout takes payments: fetch Stripe.js now, beside the session the
+  // form waits for (the preview never does).
+  const publishableKey = details?.enabled ? details.publishableKey : null;
+  useEffect(() => {
+    if (publishableKey) void loadStripe(publishableKey).catch(() => null);
+  }, [publishableKey]);
 
   const initiated = useRef(false);
   const start = async (shipTo: string | null) => {
@@ -160,7 +180,7 @@ export default function CheckoutPage() {
           </button>
         </div>
       );
-    if (!details?.enabled)
+    if (!details?.enabled && !preview)
       return (
         <div className="ck-state">
           <p className="t-lg">This shop isn't taking payments online yet.</p>
@@ -179,8 +199,12 @@ export default function CheckoutPage() {
         </div>
       );
     if (!cartReady(data)) return <CartProblems cart={data} />;
+    if (preview && details)
+      return (
+        <PreviewForm cart={data} info={details} labelId={`${id}-preview`} />
+      );
     if (session) return <StripeForm session={session} />;
-    if (needsCountry && !chosen)
+    if (needsCountry && !chosen && details)
       return (
         <form
           className="ck-card ck-step"
@@ -226,7 +250,12 @@ export default function CheckoutPage() {
   return (
     <StoreFrame>
       <div className="ck-page">
-        <h1 className="ck-title">Checkout</h1>
+        <h1 ref={heading} className="ck-title" tabIndex={-1}>
+          Checkout
+        </h1>
+        {preview && details && data && data.lines.length > 0 && (
+          <PreviewNotice info={details} labelId={`${id}-preview`} />
+        )}
         {error && (
           <div className="ck-error" role="alert">
             <p>{error}</p>

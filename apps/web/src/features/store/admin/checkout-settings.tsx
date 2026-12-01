@@ -3,7 +3,9 @@
  * ships and for how much (flat rates by group of countries, free over an
  * amount), whether Stripe Tax works tax out, whether checkout asks for a
  * discount code, and for a phone number. Checkout itself is Stripe's form;
- * these decide what it offers.
+ * these decide what it offers. Until Stripe is connected, the store shows
+ * the basket and a labelled checkout preview, or, switched off, no buying
+ * at all (PRD 104, part B).
  */
 import {
   type CountryCode,
@@ -17,25 +19,30 @@ import {
   unshippableCountries,
 } from "@repo/contracts";
 import { Alert, Button, Field, Input, Switch, toast } from "@repo/ui";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus, Trash2, X } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { CountryPicker } from "../../../components/country-picker";
 import { post } from "../../../lib/api";
-import { checkoutInfoOptions } from "../cart/queries";
+import { cartKey, checkoutInfoOptions } from "../cart/queries";
 import { refreshStore } from "../queries";
 import { MoneyInput, useValidity } from "./shared";
 
 type Draft = Pick<
   StoreSettings,
-  "shippingZones" | "taxMode" | "promotionCodes" | "collectPhone"
+  | "shippingZones"
+  | "taxMode"
+  | "promotionCodes"
+  | "collectPhone"
+  | "checkoutPreview"
 >;
 const draftOf = (settings: StoreSettings): Draft => ({
   shippingZones: settings.shippingZones,
   taxMode: settings.taxMode,
   promotionCodes: settings.promotionCodes,
   collectPhone: settings.collectPhone,
+  checkoutPreview: settings.checkoutPreview,
 });
 const limits = { zones: 20, rates: 5 };
 const newZone = (): ShippingZone => ({
@@ -302,6 +309,7 @@ export function CheckoutSettings({
 }) {
   const settings = overview.settings;
   const currency = settings.currency;
+  const client = useQueryClient();
   const info = useQuery(checkoutInfoOptions);
   const [draft, setDraft] = useState<Draft>(() => draftOf(settings));
   const [attempted, setAttempted] = useState(false);
@@ -321,6 +329,8 @@ export function CheckoutSettings({
     onSuccess: () => {
       refreshStore();
       void info.refetch();
+      // The cart says whether it opens the preview.
+      void client.invalidateQueries({ queryKey: cartKey });
       setAttempted(false);
       toast.success("Checkout settings saved");
     },
@@ -340,8 +350,11 @@ export function CheckoutSettings({
       }}
     >
       {info.data && !info.data.enabled && (
-        <Alert tone="warning" title="Checkout is off">
-          Product pages show no Add to cart until Stripe's keys are set. See{" "}
+        <Alert tone="warning" title="Payments aren't connected">
+          {settings.checkoutPreview
+            ? "Visitors can fill a basket and see checkout, labelled as a preview; nobody can pay until Stripe's keys are set."
+            : "Product pages show no Add to cart until Stripe's keys are set."}{" "}
+          See{" "}
           <Link to="/admin/setup" className="underline">
             Setup
           </Link>{" "}
@@ -435,6 +448,19 @@ export function CheckoutSettings({
         disabled={readOnly}
         onChange={(collectPhone) =>
           setDraft((current) => ({ ...current, collectPhone }))
+        }
+      />
+      <Toggle
+        label="Show a checkout preview while payments are off"
+        hint={
+          draft.checkoutPreview
+            ? "Until Stripe is connected, visitors can use the basket and see checkout, labelled as a preview, with a card form nobody can pay through."
+            : "Until Stripe is connected, products show no Add to cart or Buy now."
+        }
+        checked={draft.checkoutPreview}
+        disabled={readOnly}
+        onChange={(checkoutPreview) =>
+          setDraft((current) => ({ ...current, checkoutPreview }))
         }
       />
       {attempted && !parsed.success && (

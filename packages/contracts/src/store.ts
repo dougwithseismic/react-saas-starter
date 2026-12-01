@@ -899,6 +899,12 @@ export const storeSettingsSchema = z
     /** Whether checkout takes discount codes (Admin → Store → Discounts). */
     promotionCodes: z.boolean().default(false),
     collectPhone: z.boolean().default(false),
+    /**
+     * While Stripe isn't connected (PRD 104): the basket works and checkout
+     * opens in its layout, labelled as a preview, with a disabled card form
+     * nobody can pay through. Off hides buying until Stripe is connected.
+     */
+    checkoutPreview: z.boolean().default(true),
   })
   .superRefine((value, context) => {
     // By position, not name: two zones may share a name.
@@ -924,6 +930,7 @@ export const storeSettingsDefaults: StoreSettings = {
   taxMode: "off",
   promotionCodes: false,
   collectPhone: false,
+  checkoutPreview: true,
 };
 
 /** Admin → Store's overview: the settings, counts, and the system pages. */
@@ -1207,6 +1214,11 @@ export const siteStoreSchema = z.object({
   pricesIncludeTax: z.boolean(),
   /** Whether checkout is on (part B): Stripe's keys are set. */
   checkout: z.boolean().optional(),
+  /**
+   * Checkout is off but the store shows its preview (PRD 104): Add to cart,
+   * the basket and checkout's layout, with nothing to pay through.
+   */
+  checkoutPreview: z.boolean().optional(),
   product: publicProductSchema.optional(),
   category: publicCategorySchema.nullable().optional(),
   preview: z.boolean().optional(),

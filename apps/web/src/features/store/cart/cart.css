@@ -3,7 +3,9 @@
  * white drawer from the right on a dimmed page (full screen on phones),
  * 72px whitesmoke image wells, Tanker headings, Inter figures, pill
  * steppers. The checkout page sets Stripe's form beside the order summary
- * from 992px, and the summary folds above it on smaller screens.
+ * from 992px, and the summary folds below it on smaller screens. Without
+ * Stripe, the checkout preview (PRD 104, part B) draws a disabled lookalike
+ * of Stripe's form in the same place. On phones every control is 44px.
  */
 @layer components {
   /* --- The drawer -------------------------------------------------------- */
@@ -61,7 +63,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 20px 24px;
+    padding: max(20px, env(safe-area-inset-top)) 24px 20px;
     border-bottom: 1px solid var(--line-soft);
   }
   .ct-heading {
@@ -151,6 +153,10 @@
     padding: 20px 24px calc(20px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line-soft);
     background: #fff;
+  }
+  .ct-foot > .st-preview,
+  .ck-aside > .st-preview {
+    justify-self: center;
   }
   .ct-checkout {
     width: 100%;
@@ -408,7 +414,9 @@
     width: 100%;
     max-width: 1200px;
     margin: 0 auto;
-    padding: 40px 24px 96px;
+    padding: 40px max(24px, env(safe-area-inset-right))
+      calc(96px + env(safe-area-inset-bottom))
+      max(24px, env(safe-area-inset-left));
     color: var(--ink);
     font-family: var(--font-body);
   }
@@ -419,6 +427,10 @@
     font-weight: 400;
     line-height: 1.05;
     text-transform: uppercase;
+  }
+  /* Focused on arrival so a screen reader starts here; not a control. */
+  .ck-title:focus {
+    outline: none;
   }
   .ck-lede {
     margin: 0 0 32px;
@@ -469,7 +481,12 @@
   }
   .ck-select {
     height: 48px;
-    padding: 0 12px;
+    padding: 0 40px 0 12px;
+    /* The site's reset drops the native arrow: draw one. */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23878787' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 14px center;
+    background-repeat: no-repeat;
+    background-size: 16px;
   }
   .ck-form {
     min-height: 520px;
@@ -563,5 +580,202 @@
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
+  }
+
+  /* --- The checkout preview (PRD 104, part B) ---------------------------- */
+  .ck-preview-top {
+    display: grid;
+    gap: 12px;
+    margin: 8px 0 32px;
+  }
+  .ck-preview {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+  }
+  .ck-preview-text {
+    max-width: 62ch;
+    margin: 0;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  /* For an admin: the settings Stripe needs. */
+  .ck-connect {
+    display: grid;
+    gap: 8px;
+    max-width: 640px;
+    padding: 16px 18px;
+    border: 1px dashed var(--line);
+    border-radius: var(--radius);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .ck-connect p {
+    margin: 0;
+  }
+  .ck-connect-title {
+    margin: 0;
+    font: 600 15px / 1.4 var(--font-body);
+  }
+  .ck-connect-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ck-connect code {
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--card);
+    font:
+      13px / 1.5 ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      monospace;
+    overflow-wrap: anywhere;
+  }
+  .ck-connect .ct-link {
+    padding: 0;
+  }
+  /* Stripe's form, drawn in the site's type: there, but nothing takes input. */
+  .ck-pv {
+    display: grid;
+    gap: 16px;
+  }
+  .ck-pv-fields {
+    display: grid;
+    gap: 28px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .ck-pv-section {
+    display: grid;
+    gap: 12px;
+  }
+  .ck-pv-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .ck-pv-field {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .ck-pv-field[data-wide] {
+    grid-column: 1 / -1;
+  }
+  .ck-pv-field label {
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .ck-pv-hint {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .ck-pv-control {
+    position: relative;
+    display: block;
+  }
+  .ck-pv-control input {
+    width: 100%;
+    height: 48px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--field);
+    color: var(--ink);
+    font: 16px / 1.45 var(--font-body);
+  }
+  .ck-pv-control:has(.ck-pv-icon) input {
+    padding-right: 40px;
+  }
+  .ck-pv-control input::placeholder {
+    color: var(--grey);
+    opacity: 1;
+  }
+  .ck-pv-fields:disabled input,
+  .ck-pv-fields:disabled select {
+    cursor: not-allowed;
+  }
+  .ck-pv-fields:disabled select {
+    color: var(--ink);
+    opacity: 1;
+  }
+  .ck-pv-icon {
+    position: absolute;
+    top: 50%;
+    right: 14px;
+    translate: 0 -50%;
+    color: var(--grey);
+    pointer-events: none;
+  }
+  .ck-pv-card {
+    display: grid;
+    gap: 16px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  /* Card, picked: Stripe's payment method tab. */
+  .ck-pv-method {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    width: min(160px, 100%);
+    margin: 0;
+    padding: 10px 14px;
+    border: 1px solid var(--ink);
+    border-radius: var(--radius);
+    box-shadow: 0 0 0 1px var(--ink);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .ck-pv-pay {
+    width: 100%;
+  }
+  .ck-pv-pay[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .ck-pv-pay:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .ck-pv-fine {
+    text-align: center;
+  }
+
+  /* --- Phones: 44px to touch ---------------------------------------------- */
+  @media (max-width: 480px), (pointer: coarse) {
+    .ct-close {
+      width: 44px;
+      height: 44px;
+      margin-right: -10px;
+    }
+    .st-qty.ct-qty button {
+      width: 44px;
+      height: 44px;
+    }
+    .ct-remove,
+    .ct-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding-block: 0;
+    }
+    .ck-connect .ct-link {
+      min-height: 0;
+    }
+    .ct-code-row input {
+      height: 44px;
+    }
+    .ct-code-row .site-btn {
+      min-height: 44px;
+    }
   }
 }

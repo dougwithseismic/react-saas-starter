@@ -373,10 +373,12 @@ export function createCart(db: Database, deps: CartDeps) {
   /** A cart as the browser shows it, priced and checked now. */
   async function read(cart: CartRow | null): Promise<Cart> {
     const saved = await deps.settings();
+    const checkout = deps.checkout();
     const base = {
       currency: saved.currency,
       pricesIncludeTax: saved.pricesIncludeTax,
-      checkout: deps.checkout(),
+      checkout,
+      preview: !checkout && saved.checkoutPreview,
       codes: saved.promotionCodes,
     };
     if (!cart)

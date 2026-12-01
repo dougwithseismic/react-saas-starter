@@ -1450,10 +1450,13 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       { admin }: { admin: boolean },
     ): Promise<{ slug: string; store: SiteStore }> {
       const saved = await settings();
+      const checkout = deps.checkout?.() ?? false;
       const base = {
         currency: saved.currency,
         pricesIncludeTax: saved.pricesIncludeTax,
-        checkout: deps.checkout?.() ?? false,
+        checkout,
+        // Without Stripe, the basket and a labelled preview (PRD 104).
+        checkoutPreview: !checkout && saved.checkoutPreview,
       };
       if (at.kind === "product") {
         const [row] = await db

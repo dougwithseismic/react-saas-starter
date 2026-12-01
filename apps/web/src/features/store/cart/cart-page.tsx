@@ -1,7 +1,8 @@
 /*
  * The cart as a page (/cart): the drawer's items and totals with room to
  * breathe, for a link to the cart from anywhere (an email, the header on a
- * phone without the drawer).
+ * phone without the drawer). Without Stripe, labelled as a preview, its
+ * Checkout opens checkout's preview (PRD 104).
  */
 import { cartReady, checkoutPath, shopPath } from "@repo/contracts";
 import { ShoppingBag } from "lucide-react";
@@ -14,6 +15,7 @@ import {
   CartTotals,
 } from "./lines";
 import { CartLink } from "./link";
+import { PreviewLabel } from "./preview-label";
 import { useCart } from "./queries";
 
 export default function CartPage() {
@@ -59,7 +61,8 @@ export default function CartPage() {
             <aside className="ck-aside ck-card" aria-label="Summary">
               <CartDiscount cart={data} />
               <CartTotals cart={data} />
-              {data.checkout ? (
+              {data.preview && <PreviewLabel />}
+              {data.checkout || data.preview ? (
                 cartReady(data) ? (
                   <CartLink
                     href={checkoutPath}
