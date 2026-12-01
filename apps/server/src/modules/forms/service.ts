@@ -680,6 +680,11 @@ export function createForms(
       parts.push(
         sql`${formSubmissions.createdAt} < ${parsed.to}::date + interval '1 day'`,
       );
+    // Sent from inside one overlay (PRD 88, part C).
+    if (parsed.overlay)
+      parts.push(
+        sql`${formSubmissions.context} -> 'overlay' ->> 'id' = ${parsed.overlay}`,
+      );
     return and(...parts) as SQL;
   }
 

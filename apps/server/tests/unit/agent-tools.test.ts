@@ -134,6 +134,9 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "get_site_audit",
     "get_site_status",
     "set_site_status",
+    "list_overlays",
+    "create_overlay",
+    "update_overlay_settings",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -141,6 +144,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     .map((entry) => entry.name);
   assert.deepEqual(writers.sort(), [
     "create_experiment",
+    "create_overlay",
     "decide_affiliate_application",
     "draft_answer",
     "draft_article",
@@ -154,6 +158,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "set_media_alt",
     "set_site_status",
     "show_variant_to_audience",
+    "update_overlay_settings",
   ]);
   // No tool calls a model from the server.
   assert.equal(names.includes("write_variants"), false);

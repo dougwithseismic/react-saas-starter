@@ -70,6 +70,7 @@ export function OverlayShell({
   closing = false,
   frame,
   stage = false,
+  teaser = false,
   boxRef,
   frameRef,
   onClose,
@@ -88,6 +89,11 @@ export function OverlayShell({
    * a dialog (the editor's keys work in it).
    */
   stage?: boolean;
+  /**
+   * The editor's Teaser screen (PRD 88, part C): the tab at its corner as
+   * the site draws it, with no backdrop, close button or frame.
+   */
+  teaser?: boolean;
   boxRef?: Ref<HTMLDivElement>;
   frameRef?: Ref<HTMLDivElement>;
   onClose?: () => void;
@@ -100,6 +106,7 @@ export function OverlayShell({
   const { closeLook } = settings;
   // Outside the box where there's room for it; a phone has none.
   const closeOutside =
+    !teaser &&
     settings.closeButton &&
     closeLook.placement === "outside" &&
     overlayCloseCanSitOutside(settings.kind) &&
@@ -125,9 +132,10 @@ export function OverlayShell({
       data-state={closing ? "closing" : "open"}
       data-close={closeOutside ? "outside" : undefined}
       data-stage={stage || undefined}
+      data-teaser={teaser || undefined}
       style={shellVariables(settings)}
     >
-      {behaviour.backdrop && (
+      {behaviour.backdrop && !teaser && (
         <div
           className="site-overlay-backdrop"
           aria-hidden="true"
@@ -143,7 +151,7 @@ export function OverlayShell({
           className="site-overlay-box"
           style={{ color: frame.color ?? "#111111" }}
         >
-          {settings.closeButton && (
+          {settings.closeButton && !teaser && (
             <button
               type="button"
               className="site-overlay-close"

@@ -79,6 +79,12 @@ export const auditActions = {
   // Overlay priority and quiet time (PRD 88, part B).
   "overlay.reordered": "Changed the overlays' priority",
   "overlay.rules_updated": "Changed the overlays' quiet time",
+  // Managing overlays (PRD 88, part C).
+  "overlay.paused": "Paused an overlay",
+  "overlay.resumed": "Resumed an overlay",
+  "overlay.duplicated": "Duplicated an overlay",
+  "overlay.renamed": "Changed an overlay's link name",
+  "overlay.test_created": "Made a split test of an overlay",
   "site.settings_updated": "Changed the site settings",
   "site.redirect_removed": "Stopped a redirect",
   // Custom code and redirects (PRD 80).

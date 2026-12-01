@@ -500,6 +500,9 @@ async function adminSite(
     publishedAt: null,
     updatedAt: now,
     settings: overlaySettingsOf(state.overlay.content),
+    scheduledAt: null,
+    goal: "announce",
+    week: { shows: 0, conversions: 0 },
   });
   await page.route("**/api/admin/overlays", (route) => {
     if (route.request().method() === "POST") {
@@ -726,6 +729,9 @@ test("the list's Publish checks the overlay and says why it didn't publish", asy
       publishedAt: null,
       updatedAt: now,
       settings: overlaySettingsOf(state.overlay.content),
+      scheduledAt: null,
+      goal: "announce",
+      week: { shows: 0, conversions: 0 },
     },
   ];
   let tries = 0;
@@ -811,6 +817,9 @@ test("an admin gives an overlay a timer and links a page's button to it", async 
       publishedAt: now,
       updatedAt: now,
       settings: overlaySettingsOf(state.overlay.content),
+      scheduledAt: null,
+      goal: "announce",
+      week: { shows: 0, conversions: 0 },
     },
   ];
   const settings = () => overlaySettingsOf(state.overlay.content);

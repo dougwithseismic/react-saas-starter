@@ -51,10 +51,14 @@ Browser events: `page_viewed`, `page_engaged` (10 seconds visible, once per page
 `billing_plans_viewed`, `affiliate_referral_visit`, `affiliate_applied`, `tool_used` (`slug`, once per
 tool visit), `booking_opened` (`slug` on a tool page), and for overlays (PRD 79, part C, by the
 overlay's page id) `overlay_shown` (`overlay`; `trigger`: click, address, api, anchor, load,
-exit, delay, scroll, view, idle, pages, time, form, country or preview; and `path`, the page it
-opened on, PRD 88 part B), `overlay_closed` (`overlay`, `how`: button, escape, backdrop, link,
-form) and
-`overlay_converted` (`overlay`, `action`: form or link, once per showing). Server events: `account.*`, `session.*`,
+exit, delay, scroll, view, idle, pages, time, form, country, preview or teaser; and `path`, the
+page it opened on, PRD 88 part B; from part C `device`, desktop, tablet or phone, and `source`,
+search, social, email, direct or referral by `overlaySourceOf`), `overlay_closed` (`overlay`,
+`how`: button, escape, backdrop, link, form) and `overlay_converted` (`overlay`, `action`: form or
+link, once per showing; from part C also the showing's `trigger`, `device` and `source`). An
+overlay's results page (Admin → Overlays → Results, `modules/overlays/results.ts`) counts these
+from the start of the window's first UTC day, as the metrics below do, so its totals match Admin →
+Analytics for the same window; see [Site editor](site-editor). Server events: `account.*`, `session.*`,
 `organization.*`, `billing.*`, `affiliate.*` (the table in Admin → Analytics lists each with
 its meaning).
 

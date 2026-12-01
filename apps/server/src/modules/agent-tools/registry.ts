@@ -6,7 +6,7 @@ import type {
 } from "@repo/contracts";
 import { agentToolNameSchema, opensAdmin } from "@repo/contracts";
 import { z } from "zod";
-import type { Session } from "../../lib/context.js";
+import type { AuditAlso, Session } from "../../lib/context.js";
 
 /** Who is calling: the Better Auth session (or none) and the request's headers. */
 export type AgentCaller = {
@@ -19,6 +19,11 @@ export type AgentToolContext<A extends AgentToolAudience> = {
   // user and admin tools only run with a session.
   session: A extends "public" ? Session | null : Session;
   headers: Headers;
+  /**
+   * Another audit entry the call makes besides its own (a draft form made
+   * with an overlay), recorded with it once the call succeeds.
+   */
+  auditAlso: (entry: AuditAlso) => void;
 };
 
 export type AgentTool<

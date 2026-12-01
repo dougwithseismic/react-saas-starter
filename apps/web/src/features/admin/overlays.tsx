@@ -1,96 +1,88 @@
 /*
  * Admin → Overlays (PRD 79, part C; PRD 88): every modal, slide-in,
- * banner, corner card and full-screen takeover, what opens it, who sees it
- * and how often, in priority order: when several would open at once, the
- * higher one goes first (drag a row, or Alt+Arrow on its handle, to move
- * it). Quiet time above the list keeps them from piling up. Each opens in
- * the page editor; a row's menu copies the link that opens it, publishes
- * (after the same checks as the editor), unpublishes or deletes it.
- * Viewers read the list and browse the starters.
+ * banner, corner card and full-screen takeover as a card: a live thumbnail,
+ * whether it's Live, Scheduled, Paused or a Draft, how it shows, what opens
+ * it and who sees it in plain words, and its last 7 days' shows and rate.
+ * Filters for status, kind and goal, the search and the sort are in the URL.
+ * In priority order (drag a card, or Alt+Arrow on its handle, to move it),
+ * the higher one goes first when several would open at once; quiet time
+ * above the list keeps them from piling up. Each card pauses or resumes it,
+ * opens its results, and its menu does the rest (PRD 88, part C). Viewers
+ * read everything and browse the starters.
  */
 import {
+  filterOverlays,
   isReadOnly,
+  type OverlayGoal,
+  type OverlayKind,
   type OverlayList,
   type OverlayQuietMode,
   type OverlayRules,
   type OverlaySiteRulesInput,
+  type OverlaySort,
+  type OverlayStatus,
   type OverlaySummary,
-  overlayCapLabels,
+  overlayDesignSummary,
+  overlayGoalLabels,
+  overlayGoals,
   overlayHref,
   overlayKindLabels,
-  overlayPositionLabels,
+  overlayKinds,
+  overlayOpensSummary,
+  overlayRate,
   overlayRuleLimits,
   overlayRulesSchema,
-  overlaySettingsSchema,
-  overlayTriggerSummary,
+  overlaySortLabels,
+  overlaySorts,
+  overlayStatuses,
+  overlayStatusLabels,
+  overlayStatusOf,
   overlayWhoSummary,
-  pageSchema,
 } from "@repo/contracts";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
   Badge,
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
   Input,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Skeleton,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
-  ArrowDown,
-  ArrowUp,
-  Copy,
-  EyeOff,
+  BarChart3,
   GripVertical,
   LayoutGrid,
-  MoreHorizontal,
   PanelsTopLeft,
-  Pencil,
   Plus,
-  Send,
-  Trash2,
 } from "lucide-react";
 import {
   type KeyboardEvent,
   type SyntheticEvent,
   useEffect,
   useId,
+  useRef,
   useState,
 } from "react";
 import { Loading, QueryError } from "../../components/query-state";
-import { post, remove } from "../../lib/api";
+import { post } from "../../lib/api";
 import { relativeTime } from "../account/shared";
 import { sessionOptions } from "../auth/queries";
-import { formsQueryKey } from "../forms/api";
-import { ClickableRow, EmptyRow, ListToolbar } from "./list";
-import { usePublishChecks } from "./publish-checks";
+import { count, percent } from "../experiments/queries";
+import { ListToolbar } from "./list";
 import {
-  adminKey,
-  overlayRulesOptions,
-  overlaysOptions,
-  pageOptions,
-  pagesKey,
-} from "./queries";
+  DeleteOverlayDialog,
+  OverlayActions,
+  overlayStatusBadge,
+  PauseButton,
+} from "./overlay-actions";
+import { OverlayPreview } from "./overlay-preview";
+import { overlayRulesOptions, overlaysOptions, pageOptions } from "./queries";
+import type { OverlayListSearch } from "./search";
 
 const stop = (event: SyntheticEvent) => event.stopPropagation();
 
@@ -328,199 +320,373 @@ function PriorityHandle({
   );
 }
 
-function OverlayStatus({ overlay }: { overlay: OverlaySummary }) {
-  if (overlay.status === "draft") return <Badge variant="neutral">Draft</Badge>;
+function StatusBadges({ overlay }: { overlay: OverlaySummary }) {
+  const status = overlayStatusOf(overlay);
   return (
-    <span className="flex items-center gap-2">
-      <Badge variant="tint">Published</Badge>
-      {overlay.hasUnpublishedChanges && <Badge variant="label">Edited</Badge>}
+    <span className="flex shrink-0 items-center gap-1.5">
+      <Badge variant={overlayStatusBadge[status]}>
+        {overlayStatusLabels[status]}
+      </Badge>
+      {overlay.status === "published" && overlay.hasUnpublishedChanges && (
+        <Badge variant="label">Edited</Badge>
+      )}
     </span>
   );
 }
 
-/** Copies the link that opens an overlay, for a button on any page. */
-export function copyOverlayLink(name: string) {
-  void navigator.clipboard
-    .writeText(overlayHref(name))
-    .then(() => toast.success(`Copied ${overlayHref(name)}`))
-    .catch(() => toast.error("Couldn't copy the link"));
+/** Whether the element has come near the screen, once. */
+function useNearScreen<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || near) return;
+    if (typeof IntersectionObserver === "undefined") return setNear(true);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) setNear(true);
+      },
+      { rootMargin: "200px" },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [near]);
+  return { ref, near };
 }
 
-function RowActions({
-  overlay,
-  readOnly,
-  onDelete,
-  onMove,
-}: {
-  overlay: OverlaySummary;
-  readOnly: boolean;
-  onDelete: () => void;
-  /** Moves it up or down the priority order; absent when it can't move. */
-  onMove?: { up?: () => void; down?: () => void };
-}) {
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const path = `/api/admin/pages/${encodeURIComponent(overlay.id)}`;
-  const unpublish = useMutation({
-    mutationFn: () => post(`${path}/unpublish`, pageSchema),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: adminKey });
-      toast.success(`Unpublished ${overlay.title}: visitors no longer see it`);
-    },
-    onError: (error) => toast.error(error.message),
-  });
-  // The same checks as the editor's Publish, on the saved draft.
-  const publish = usePublishChecks({
-    pageId: overlay.id,
-    title: overlay.title,
-    prepare: async () => {
-      const { content } = await queryClient.fetchQuery({
-        ...pageOptions(overlay.id),
-        staleTime: 0,
-      });
-      return {
-        overlay: true,
-        settings:
-          overlaySettingsSchema.safeParse(content.ROOT?.props.overlay).data ??
-          null,
-        content,
-      };
-    },
-    publish: async (forms) => {
-      await post(`${path}/publish`, pageSchema, forms.length ? { forms } : {});
-      void queryClient.invalidateQueries({ queryKey: adminKey });
-      if (forms.length)
-        void queryClient.invalidateQueries({ queryKey: formsQueryKey });
-      toast.success(
-        forms.length === 0
-          ? `Published ${overlay.title}`
-          : `Published ${overlay.title} and its ${forms.length === 1 ? "form" : "forms"}`,
-      );
-    },
-    fix: (section) =>
-      void navigate({
-        to: "/admin/pages/$pageId/edit",
-        params: { pageId: overlay.id },
-        search: { panel: "overlay", section },
-      }),
-  });
-  const failed = publish.error;
-  useEffect(() => {
-    if (failed) toast.error(failed.message);
-  }, [failed]);
-  const busy = publish.pending || unpublish.isPending;
-  const upToDate =
-    overlay.status === "published" && !overlay.hasUnpublishedChanges;
+/** Its draft as visitors would meet it, loaded once the card is near. */
+function Thumbnail({ overlay }: { overlay: OverlaySummary }) {
+  const { ref, near } = useNearScreen<HTMLDivElement>();
+  const page = useQuery({ ...pageOptions(overlay.id), enabled: near });
   return (
-    <>
-      {publish.dialog}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Actions for ${overlay.title}`}
-            onClick={stop}
-            onKeyDown={stop}
-          >
-            <MoreHorizontal />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-48" onClick={stop}>
-          <DropdownMenuItem asChild>
-            <Link
-              to="/admin/pages/$pageId/edit"
-              params={{ pageId: overlay.id }}
-            >
-              <Pencil />
-              Edit overlay
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => copyOverlayLink(overlay.name)}>
-            <Copy />
-            Copy link to open it
-          </DropdownMenuItem>
-          {!readOnly && onMove && (onMove.up || onMove.down) && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem disabled={!onMove.up} onSelect={onMove.up}>
-                <ArrowUp />
-                Move up
-              </DropdownMenuItem>
-              <DropdownMenuItem disabled={!onMove.down} onSelect={onMove.down}>
-                <ArrowDown />
-                Move down
-              </DropdownMenuItem>
-            </>
-          )}
-          {!readOnly && !upToDate && (
-            <DropdownMenuItem disabled={busy} onSelect={publish.start}>
-              <Send />
-              {overlay.status === "published" ? "Publish changes" : "Publish"}
-            </DropdownMenuItem>
-          )}
-          {!readOnly && overlay.status === "published" && (
-            <DropdownMenuItem
-              disabled={busy}
-              onSelect={() => unpublish.mutate()}
-            >
-              <EyeOff />
-              Unpublish
-            </DropdownMenuItem>
-          )}
-          {!readOnly && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-                <Trash2 />
-                Delete…
-              </DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </>
+    <div
+      ref={ref}
+      aria-hidden="true"
+      inert
+      className="pointer-events-none relative aspect-[1080/675] overflow-hidden border-(--fr-card-border) border-b bg-white"
+    >
+      {page.data ? (
+        <OverlayPreview content={page.data.content} />
+      ) : page.isError ? (
+        <div className="absolute inset-0 grid place-items-center bg-(--fr-input) text-[12px] text-muted-foreground">
+          No preview
+        </div>
+      ) : (
+        <Skeleton className="absolute inset-0 rounded-none" />
+      )}
+    </div>
   );
 }
 
-function DeleteOverlayDialog({
-  overlay,
-  onClose,
-}: {
-  overlay: OverlaySummary | null;
-  onClose: () => void;
-}) {
-  const queryClient = useQueryClient();
-  const destroy = useMutation({
-    mutationFn: (id: string) =>
-      remove(`/api/admin/pages/${encodeURIComponent(id)}`),
-    onSuccess: (_, id) => {
-      queryClient.removeQueries({ queryKey: [...pagesKey, id] });
-      void queryClient.invalidateQueries({ queryKey: adminKey });
-      toast.success("Overlay deleted");
-    },
-    onError: (error) => toast.error(error.message),
-  });
+function WeekStats({ overlay }: { overlay: OverlaySummary }) {
+  const { shows, conversions } = overlay.week;
+  if (!shows)
+    return (
+      <span className="text-(--fr-text-muted)">
+        No shows in the last 7 days
+      </span>
+    );
   return (
-    <AlertDialog open={!!overlay} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent>
-        <AlertDialogTitle>Delete “{overlay?.title}”?</AlertDialogTitle>
-        <AlertDialogDescription>
-          Visitors stop seeing it at once, and buttons that open it do nothing.
-          Its submissions stay with their form. This can't be undone.
-        </AlertDialogDescription>
-        <div className="flex justify-end gap-2.5">
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
+    <span className="text-muted-foreground tabular-nums">
+      <span className="font-[550] text-foreground">{count(shows)}</span>{" "}
+      {shows === 1 ? "show" : "shows"} ·{" "}
+      <span className="font-[550] text-foreground">
+        {percent(overlayRate(shows, conversions))}
+      </span>{" "}
+      acted · last 7 days
+    </span>
+  );
+}
+
+function OverlayCard({
+  overlay,
+  place,
+  total,
+  movable,
+  dragging,
+  readOnly,
+  titles,
+  onDragStart,
+  onDragEnd,
+  onDrop,
+  onMove,
+  onDelete,
+}: {
+  overlay: OverlaySummary;
+  place: number;
+  total: number;
+  movable: boolean;
+  dragging: boolean;
+  readOnly: boolean;
+  titles: Record<string, string>;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+  onDrop: () => void;
+  onMove: (to: number) => void;
+  onDelete: () => void;
+}) {
+  const settings = overlay.settings;
+  const status = overlayStatusOf(overlay);
+  return (
+    <li
+      aria-label={overlay.title}
+      data-overlay={overlay.id}
+      data-dragging={dragging || undefined}
+      draggable={movable}
+      onDragStart={(event) => {
+        onDragStart();
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", overlay.name);
+      }}
+      onDragEnd={onDragEnd}
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => {
+        event.preventDefault();
+        onDrop();
+      }}
+      className="group/card relative grid content-start overflow-hidden rounded-(--fr-radius-lg,12px) border border-(--fr-card-border) bg-panel shadow-card transition-[border-color,opacity] duration-200 hover:border-tint/60 has-focus-visible:border-tint data-dragging:opacity-50 motion-reduce:transition-none"
+    >
+      <Thumbnail overlay={overlay} />
+      <div className="grid min-w-0 gap-2 px-3 pt-2.5 pb-3">
+        <div className="flex min-w-0 items-start gap-2">
+          <PriorityHandle
+            overlay={overlay}
+            place={place}
+            total={total}
+            movable={movable}
+            onMove={onMove}
+          />
+          <div className="grid min-w-0 flex-1">
+            <h2 className="min-w-0 truncate font-[550] text-foreground">
+              <Link
+                to="/admin/pages/$pageId/edit"
+                params={{ pageId: overlay.id }}
+                className="outline-none hover:underline focus-visible:underline"
+              >
+                {overlay.title}
+              </Link>
+            </h2>
+            <span className="truncate font-mono text-(--fr-text-muted) text-[11px]">
+              {overlayHref(overlay.name)}
+            </span>
+          </div>
+          <StatusBadges overlay={overlay} />
+        </div>
+        {settings ? (
+          <ul className="grid gap-0.5 text-[12px] leading-[1.5]">
+            <li className="truncate text-foreground">
+              {overlayDesignSummary(settings)}
+            </li>
+            <li className="truncate text-muted-foreground">
+              {status === "paused"
+                ? settings.pausedLinks === "open"
+                  ? "Paused: opens only from its link"
+                  : "Paused: nothing opens it"
+                : overlayOpensSummary(settings)}
+            </li>
+            <li className="truncate text-muted-foreground">
+              {overlayWhoSummary(settings, { overlays: titles })}
+            </li>
+          </ul>
+        ) : (
+          <p className="text-[12px] text-destructive">
+            Its settings need fixing in the editor
+          </p>
+        )}
+        <div className="text-[12px]">
+          <WeekStats overlay={overlay} />
+          {status === "scheduled" && overlay.scheduledAt && (
+            <span className="block text-(--fr-text-muted)">
+              Publishes{" "}
+              {new Date(overlay.scheduledAt).toLocaleString("en-GB", {
+                day: "numeric",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Button size="sm" variant="secondary" asChild>
+            <Link
+              to="/admin/overlays/$overlayId"
+              params={{ overlayId: overlay.id }}
+              aria-label={`Results for ${overlay.title}`}
+            >
+              <BarChart3 />
+              Results
+            </Link>
+          </Button>
+          {!readOnly && <PauseButton overlay={overlay} />}
+          <span
+            className="min-w-0 flex-1 truncate text-right text-(--fr-text-muted) text-[11px]"
+            title={new Date(overlay.updatedAt).toLocaleString("en-GB")}
+          >
+            Edited {relativeTime(overlay.updatedAt)}
+          </span>
+          <OverlayActions
+            overlay={overlay}
+            readOnly={readOnly}
+            onDelete={onDelete}
+            onMove={
+              movable
+                ? {
+                    up: place > 0 ? () => onMove(place - 1) : undefined,
+                    down:
+                      place < total - 1 ? () => onMove(place + 1) : undefined,
+                  }
+                : undefined
+            }
+          />
+        </div>
+      </div>
+    </li>
+  );
+}
+
+const chip =
+  "inline-flex h-7.5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-(--fr-card-border) px-3 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:border-transparent aria-[current=page]:bg-foreground aria-[current=page]:text-background";
+
+/** Kind, goal and sort: side by side, sharing a phone's width. */
+const filterSelect = "w-36 max-sm:w-0 max-sm:min-w-0 max-sm:flex-1";
+
+/** Status chips, kind and goal menus, and the sort, all in the URL. */
+function Filters({
+  all,
+  search,
+}: {
+  all: OverlaySummary[];
+  search: OverlayListSearch;
+}) {
+  const navigate = useNavigate({ from: "/admin/overlays" });
+  const set = (change: Partial<OverlayListSearch>) =>
+    void navigate({
+      search: (prev) => ({ ...prev, ...change }),
+      replace: true,
+      viewTransition: false,
+    });
+  const statusCount = (status?: OverlayStatus) =>
+    status
+      ? all.filter((item) => overlayStatusOf(item) === status).length
+      : all.length;
+  const kinds = overlayKinds.filter((kind) =>
+    all.some((item) => item.settings?.kind === kind),
+  );
+  const goals = overlayGoals.filter((goal) =>
+    all.some((item) => item.goal === goal),
+  );
+  const filtered = !!(search.status || search.kind || search.goal || search.q);
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-border border-b px-5 py-2.5 text-[13px]">
+      <nav
+        aria-label="Status"
+        className="-mx-5 sm:mx-0 min-w-0 max-sm:basis-full"
+      >
+        <ul className="flex gap-1.5 overflow-x-auto px-5 sm:px-0">
+          {[undefined, ...overlayStatuses].map((status) => (
+            <li key={status ?? "all"}>
+              <Link
+                to="."
+                search={(prev: OverlayListSearch) => ({ ...prev, status })}
+                replace
+                viewTransition={false}
+                // Current only when the whole search matches: the router
+                // marks it so (aria-current="page").
+                activeOptions={{ exact: true, includeSearch: true }}
+                className={chip}
+              >
+                {status ? overlayStatusLabels[status] : "All"}
+                <span className="text-[11px] opacity-60">
+                  {statusCount(status)}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {/* One row that moves under the chips when they don't fit side by
+          side; on a phone it takes the full width, a third each. */}
+      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 max-sm:basis-full">
+        <Select
+          value={search.kind ?? "all"}
+          onValueChange={(value) =>
+            set({ kind: value === "all" ? undefined : (value as OverlayKind) })
+          }
+        >
+          <SelectTrigger aria-label="Kind" className={filterSelect}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Every kind</SelectItem>
+            {(search.kind && !kinds.includes(search.kind)
+              ? [...kinds, search.kind]
+              : kinds
+            ).map((kind) => (
+              <SelectItem key={kind} value={kind}>
+                {overlayKindLabels[kind]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={search.goal ?? "all"}
+          onValueChange={(value) =>
+            set({ goal: value === "all" ? undefined : (value as OverlayGoal) })
+          }
+        >
+          <SelectTrigger aria-label="Goal" className={filterSelect}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Every goal</SelectItem>
+            {(search.goal && !goals.includes(search.goal)
+              ? [...goals, search.goal]
+              : goals
+            ).map((goal) => (
+              <SelectItem key={goal} value={goal}>
+                {overlayGoalLabels[goal]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={search.sort ?? "priority"}
+          onValueChange={(value) =>
+            set({
+              sort: value === "priority" ? undefined : (value as OverlaySort),
+            })
+          }
+        >
+          <SelectTrigger aria-label="Sort by" className={filterSelect}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {overlaySorts.map((sort) => (
+              <SelectItem key={sort} value={sort}>
+                {overlaySortLabels[sort]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {filtered && (
+          <Button
+            size="sm"
+            variant="ghost"
             onClick={() =>
-              overlay && destroy.mutate(overlay.id, { onSettled: onClose })
+              set({
+                status: undefined,
+                kind: undefined,
+                goal: undefined,
+                q: undefined,
+              })
             }
           >
-            Delete overlay
-          </AlertDialogAction>
-        </div>
-      </AlertDialogContent>
-    </AlertDialog>
+            Clear filters
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -537,21 +703,17 @@ export default function AdminOverlaysPage() {
   const titles = Object.fromEntries(
     all.map((overlay) => [overlay.id, overlay.title]),
   );
-  const term = search.q?.toLowerCase() ?? "";
-  const overlays = term
-    ? all.filter(
-        (overlay) =>
-          overlay.title.toLowerCase().includes(term) ||
-          overlay.name.includes(term),
-      )
-    : all;
-  const open = (overlay: OverlaySummary) =>
-    void navigate({
-      to: "/admin/pages/$pageId/edit",
-      params: { pageId: overlay.id },
-    });
-  // The order changes on the whole list only, never a search's part of it.
-  const movable = !readOnly && !term && all.length > 1;
+  const overlays = filterOverlays(all, search);
+  const filtered = !!(
+    search.status ||
+    search.kind ||
+    search.goal ||
+    search.q?.trim() ||
+    (search.sort && search.sort !== "priority")
+  );
+  // The order changes on the whole list in priority order only, never a
+  // filtered or re-sorted part of it.
+  const movable = !readOnly && !filtered && all.length > 1;
   const move = (id: string, to: number) => {
     const ids = all.map((overlay) => overlay.id);
     const from = ids.indexOf(id);
@@ -574,6 +736,7 @@ export default function AdminOverlaysPage() {
         title="Overlays"
         total={query.data?.overlays.length}
         search={search.q}
+        searchLabel="Search overlays"
         onSearch={
           all.length
             ? (q) =>
@@ -586,6 +749,7 @@ export default function AdminOverlaysPage() {
         {readOnly ? <BrowseStartersButton /> : <NewOverlayButton />}
       </ListToolbar>
       {all.length > 0 && <QuietTime readOnly={readOnly} />}
+      {all.length > 0 && <Filters all={all} search={search} />}
       <div className="min-h-0 flex-1 overflow-auto">
         {query.isError ? (
           <div className="p-5">
@@ -597,135 +761,56 @@ export default function AdminOverlaysPage() {
           </div>
         ) : all.length === 0 ? (
           <EmptyState readOnly={readOnly} />
+        ) : overlays.length === 0 ? (
+          <div className="grid justify-items-center gap-3 px-5 py-16 text-center">
+            <p className="text-muted-foreground">No overlays match.</p>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                void navigate({
+                  search: (prev) => ({
+                    ...prev,
+                    status: undefined,
+                    kind: undefined,
+                    goal: undefined,
+                    q: undefined,
+                  }),
+                })
+              }
+            >
+              Clear filters
+            </Button>
+          </div>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-12">
-                  <span title="When several would open at once, the higher one goes first">
-                    Priority
-                  </span>
-                </TableHead>
-                <TableHead>Overlay</TableHead>
-                <TableHead className="max-sm:hidden">Kind</TableHead>
-                <TableHead className="max-md:hidden">Shows</TableHead>
-                <TableHead className="max-lg:hidden">How often</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="max-lg:hidden">Edited</TableHead>
-                <TableHead className="w-10">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {overlays.length === 0 && (
-                <EmptyRow columns={8}>No overlays match.</EmptyRow>
-              )}
-              {overlays.map((overlay) => {
-                const settings = overlay.settings;
-                const place = all.indexOf(overlay);
-                return (
-                  <ClickableRow
-                    key={overlay.id}
-                    aria-label={`Edit ${overlay.title}`}
-                    onActivate={() => open(overlay)}
-                    draggable={movable}
-                    data-dragging={dragging === overlay.id || undefined}
-                    className="data-dragging:opacity-50"
-                    onDragStart={(event) => {
-                      setDragging(overlay.id);
-                      event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", overlay.name);
-                    }}
-                    onDragEnd={() => setDragging(null)}
-                    onDragOver={(event) => {
-                      if (dragging) event.preventDefault();
-                    }}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      if (dragging) move(dragging, place);
-                      setDragging(null);
-                    }}
-                  >
-                    <TableCell>
-                      <PriorityHandle
-                        overlay={overlay}
-                        place={place}
-                        total={all.length}
-                        movable={movable}
-                        onMove={(to) => move(overlay.id, to)}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <div className="grid min-w-0">
-                        <span className="truncate font-[550] text-foreground">
-                          {overlay.title}
-                        </span>
-                        <span className="truncate font-mono text-(--fr-text-muted) text-[11px]">
-                          {overlayHref(overlay.name)}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground max-sm:hidden">
-                      {settings
-                        ? `${overlayKindLabels[settings.kind]} · ${overlayPositionLabels[settings.position]}`
-                        : "—"}
-                    </TableCell>
-                    <TableCell className="max-md:hidden">
-                      {settings ? (
-                        <div className="grid min-w-0">
-                          <span className="truncate text-foreground">
-                            {overlayTriggerSummary(settings)}
-                          </span>
-                          <span className="truncate text-(--fr-text-muted)">
-                            {overlayWhoSummary(settings, { overlays: titles })}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="text-destructive">
-                          Settings need fixing
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground max-lg:hidden">
-                      {settings
-                        ? settings.frequency.cap === "days"
-                          ? `Every ${settings.frequency.days} ${settings.frequency.days === 1 ? "day" : "days"}`
-                          : overlayCapLabels[settings.frequency.cap]
-                        : "—"}
-                    </TableCell>
-                    <TableCell>
-                      <OverlayStatus overlay={overlay} />
-                    </TableCell>
-                    <TableCell className="text-muted-foreground max-lg:hidden">
-                      {relativeTime(overlay.updatedAt)}
-                    </TableCell>
-                    <TableCell>
-                      <RowActions
-                        overlay={overlay}
-                        readOnly={readOnly}
-                        onDelete={() => setDeleting(overlay)}
-                        onMove={
-                          movable
-                            ? {
-                                up:
-                                  place > 0
-                                    ? () => move(overlay.id, place - 1)
-                                    : undefined,
-                                down:
-                                  place < all.length - 1
-                                    ? () => move(overlay.id, place + 1)
-                                    : undefined,
-                              }
-                            : undefined
-                        }
-                      />
-                    </TableCell>
-                  </ClickableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+          <ul
+            aria-label="Overlays"
+            className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4 p-5"
+          >
+            {overlays.map((overlay) => {
+              const place = all.indexOf(overlay);
+              return (
+                <OverlayCard
+                  key={overlay.id}
+                  overlay={overlay}
+                  place={place}
+                  total={all.length}
+                  movable={movable}
+                  dragging={dragging === overlay.id}
+                  readOnly={readOnly}
+                  titles={titles}
+                  onDragStart={() => setDragging(overlay.id)}
+                  onDragEnd={() => setDragging(null)}
+                  onDrop={() => {
+                    if (dragging && movable) move(dragging, place);
+                    setDragging(null);
+                  }}
+                  onMove={(to) => move(overlay.id, to)}
+                  onDelete={() => setDeleting(overlay)}
+                />
+              );
+            })}
+          </ul>
         )}
       </div>
       <DeleteOverlayDialog

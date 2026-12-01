@@ -107,7 +107,7 @@ import { sessionOptions } from "../auth/queries";
 import { TestWithAgent } from "../experiments/test-with-agent";
 import { formsQueryKey } from "../forms/api";
 import { EditorMedia } from "../media/editor-media";
-import { SiteContext } from "../site/kit/editable";
+import { SiteContext, useSite } from "../site/kit/editable";
 import { FormScreenScope, forgetFormScreens } from "../site/kit/form-screen";
 import { primitives, upgradeContent } from "../site/primitives";
 import {
@@ -181,6 +181,11 @@ export type VariantMode = {
 export type TranslationMode = {
   language: SiteLanguageCode;
   persist: Persist;
+  /**
+   * An overlay's own settings (PRD 88, part C): its translation is drawn
+   * with them, as the site shows it, whatever its copy kept.
+   */
+  overlay?: unknown;
   // Set when a newer draft was saved elsewhere: loads it onto the canvas.
   reload?: () => void;
 };
@@ -999,7 +1004,15 @@ function EditorChrome({
     : pagePath(page.slug);
   // An overlay (PRD 79, part C): drawn at its own size, opened by its link.
   const overlay = isOverlaySlug(page.slug);
-  const overlaySettings = useOverlaySettings();
+  const ownSettings = useOverlaySettings();
+  const pageSettings = translation?.overlay;
+  const overlaySettings = useMemo(
+    () =>
+      pageSettings === undefined
+        ? ownSettings
+        : (overlaySettingsSchema.safeParse(pageSettings).data ?? null),
+    [ownSettings, pageSettings],
+  );
   const pages = useQuery({ ...pagesOptions, enabled: overlay });
   const [tab, setTab] = useState("layers");
   const [viewportId, setViewportId] = useState<ViewportId>("desktop");
@@ -1059,7 +1072,8 @@ function EditorChrome({
   // An overlay's stage (PRD 88): the page behind it, and Play's clicks.
   const behind = useBehind(overlaySettings);
   const [played, setPlayed] = useState(0);
-  const stage = overlay && !variant && !language;
+  // A translation's too (PRD 88, part C): its words, over the page.
+  const stage = overlay && !variant;
   // The canvas reads its content once, as it starts.
   const [initialContent] = useState(() =>
     JSON.stringify(upgradeContent(page.content)),
@@ -1145,7 +1159,14 @@ function EditorChrome({
   });
   // The draft is checked before it goes live (PRD 88): an overlay's way
   // in, its pages and its forms; a page's forms.
-  const [, setSearch] = useEditorSearch();
+  const [editorSearch, setSearch] = useEditorSearch();
+  // Its teaser's screen (PRD 88, part C): the same canvas, its Page root
+  // drawing the teaser instead of the overlay.
+  const site = useSite();
+  const teaserScreen =
+    stage &&
+    Boolean(overlaySettings?.teaser.on) &&
+    editorSearch.screen === "teaser";
   const checks = usePublishChecks({
     pageId: page.id,
     title: page.title,
@@ -1269,23 +1290,32 @@ function EditorChrome({
         }
         center={
           <span className="flex min-w-0 items-center gap-2 max-md:hidden">
-            {stage ? (
+            {stage && !language ? (
               <>
                 <OverlayTitle page={page} />
                 <OverlayLinkBadge name={overlayName(page.slug)} />
+                {overlaySettings?.paused && (
+                  <Tooltip content="Nothing opens it by itself on the site until it's resumed in Admin → Overlays">
+                    <Badge variant="warning">Paused</Badge>
+                  </Tooltip>
+                )}
               </>
             ) : (
               <>
                 <span className="truncate">{variant?.title ?? page.title}</span>
-                <Badge
-                  variant="label"
-                  className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
-                >
-                  {/* The coming soon and maintenance pages (PRD 92) have no
-                      address: they show at every one while the site isn't
-                      live. */}
-                  {isModePageSlug(page.slug) ? "Every address" : livePath}
-                </Badge>
+                {stage ? (
+                  <OverlayLinkBadge name={overlayName(page.slug)} />
+                ) : (
+                  <Badge
+                    variant="label"
+                    className="h-4.5 rounded-sm bg-button px-1.25 text-muted-foreground"
+                  >
+                    {/* The coming soon and maintenance pages (PRD 92) have no
+                        address: they show at every one while the site isn't
+                        live. */}
+                    {isModePageSlug(page.slug) ? "Every address" : livePath}
+                  </Badge>
+                )}
               </>
             )}
             {!variant &&
@@ -1294,7 +1324,7 @@ function EditorChrome({
               ) : (
                 page.draftedByAgent && <DraftedByAgent short />
               ))}
-            {!variant && !overlay && (
+            {!variant && (
               <LanguageMenu
                 page={page}
                 current={language}
@@ -1341,7 +1371,7 @@ function EditorChrome({
                 Done
               </Button>
             )}
-            {!variant && overlay && (
+            {!variant && overlay && !language && (
               <Button variant="secondary" onClick={() => void previewOnPage()}>
                 <ExternalLink />
                 <span className="max-md:hidden">Preview on page</span>
@@ -1453,8 +1483,17 @@ function EditorChrome({
                   viewportId={viewportId}
                   behindId={behind.page?.id ?? null}
                   play={played}
+                  teaser={
+                    teaserScreen
+                      ? (overlaySettings?.teaser.position ?? null)
+                      : null
+                  }
                 >
-                  <Frame data={initialContent} />
+                  <SiteContext.Provider
+                    value={teaserScreen ? { ...site, teaser: true } : site}
+                  >
+                    <Frame data={initialContent} />
+                  </SiteContext.Provider>
                 </OverlayStage>
               ) : (
                 <Frame data={initialContent} />
@@ -1630,9 +1669,17 @@ function TranslationEditor({
     knowDraft(page.id, language, latest);
     setLoaded(latest);
   }, [page.id, language, latest]);
+  const overlay = isOverlaySlug(page.slug)
+    ? (page.content.ROOT?.props.overlay ?? null)
+    : undefined;
   const mode = useMemo(
-    () => ({ language, persist, reload: newer ? reload : undefined }),
-    [language, persist, newer, reload],
+    () => ({
+      language,
+      persist,
+      reload: newer ? reload : undefined,
+      overlay,
+    }),
+    [language, persist, newer, reload, overlay],
   );
   if (translation.isPending) return <Loading />;
   if (translation.isError)

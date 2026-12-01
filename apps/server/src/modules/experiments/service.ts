@@ -65,6 +65,7 @@ import type {
   InvoicePaid,
   InvoiceRefunded,
 } from "../billing/hooks.js";
+import { keepOverlayPause } from "../overlays/site.js";
 import { groupCountries } from "./country.js";
 import { afterRefund, netAfterRefunds, nothingTaken } from "./refunds.js";
 import {
@@ -521,16 +522,33 @@ export function createExperiments(
   }
 
   // Writes content as a normal draft save does, so the page shows unpublished
-  // changes.
+  // changes. An overlay keeps the paused state it has now (PRD 88, part C):
+  // only Pause and Resume change it, so a variant copied before a pause
+  // can't undo it.
   async function saveDraft(
     actorId: string,
     pageId: string,
     content: PageContent,
   ) {
-    await db
-      .update(schema.pages)
-      .set({ content, updatedBy: actorId, updatedAt: now() })
-      .where(eq(schema.pages.id, pageId));
+    await db.transaction(async (tx) => {
+      const [stored] = await tx
+        .select({
+          slug: schema.pages.slug,
+          overlay: sql<unknown>`${schema.pages.content} #> '{ROOT,props,overlay}'`,
+        })
+        .from(schema.pages)
+        .where(eq(schema.pages.id, pageId))
+        .for("update");
+      if (!stored) return;
+      await tx
+        .update(schema.pages)
+        .set({
+          content: keepOverlayPause(stored.slug, stored.overlay, content),
+          updatedBy: actorId,
+          updatedAt: now(),
+        })
+        .where(eq(schema.pages.id, pageId));
+    });
   }
 
   // Server-side goals: convert the users' assignments in running

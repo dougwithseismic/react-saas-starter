@@ -2,6 +2,32 @@
 
 ## 2026-12-01
 
+### See what each overlay does, pause it in a click, and leave a teaser (PRD 88, part C) · New
+- Admin → Overlays is now cards: a picture of each overlay, whether it's Live, a Draft,
+  Scheduled or Paused, what opens it and who sees it in plain words, and its shows and how many
+  acted on it in the last 7 days. Filter by status, kind and goal, search, and sort by priority,
+  last edited, most shown, best rate or name. The filters stay in the address.
+- Pause stops a live overlay opening by itself straight away, with no publish. Choose whether
+  links still open it while it's paused. Resume brings it back as it was. Both are in the audit
+  log.
+- Duplicate makes a draft copy. Change link name changes its `#overlay-` link, updates the drafts
+  of every page that links to it, and tells you which of those to publish. Page tests and
+  audience content that link to it change at once, as they have no publish step.
+- Each overlay has a results page: shows, closes, conversions and rate by day, by what opened it,
+  by page, by device and by where visitors came from, how it was closed, a link to its form's
+  answers, and a CSV export. The numbers match Admin → Analytics.
+- Test it turns an overlay into an A/B test of two versions with the goal "Acted on this
+  overlay". Change the copy, publish and start it.
+- A teaser is a small tab that stays in a corner after a visitor closes the overlay without
+  acting, for the rest of the visit, and opens it again. Design it on the editor's Teaser
+  screen. It never takes the keyboard by itself, fades in for visitors who prefer less motion,
+  and visitors can hide it.
+- Overlays translate like pages, and a French page carries the French overlay.
+- Agents can list overlays, start one from a starter and change a draft's settings
+  (`list_overlays`, `create_overlay`, `update_overlay_settings`). An agent's new overlay says
+  it was drafted by an agent until a person edits or publishes it. Pausing stays with a person.
+- Try it: Admin → Overlays, then Results on a card, or Overlay → Teaser in the editor
+
 ### The home page leads with "The hard parts, already built" again · Improved
 - The home page headline is back to "The hard parts already built, ship your SaaS", as it was
   before the feature pages went up. The line under it, the feature chips and the numbers stay.

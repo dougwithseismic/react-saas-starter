@@ -66,7 +66,9 @@ import { withoutSplitTests } from "../experiments/tree.js";
 import {
   assertOverlaySettings,
   carriedOverlays,
+  keepOverlayPause,
   overlayPages,
+  overlaysInLanguage,
   publishedOverlays,
 } from "../overlays/site.js";
 import {
@@ -783,11 +785,21 @@ export function createPages(
               slug: pages.slug,
               publishedAt: pages.publishedAt,
               updatedAt: pages.updatedAt,
+              // An overlay's stored settings, for its paused state.
+              overlay: sql<unknown>`${pages.content} #> '{ROOT,props,overlay}'`,
             })
             .from(pages)
             .where(eq(pages.id, id))
             .for("update");
           if (!before) return [];
+          // Pause and Resume (PRD 88, part C) own an overlay's paused
+          // state: a save from an editor opened before either keeps it.
+          if (input.content)
+            input.content = keepOverlayPause(
+              before.slug,
+              before.overlay,
+              input.content,
+            );
           // Saved elsewhere since this editor loaded it (an agent's split
           // test, another tab): refused, so nothing is lost silently.
           if (
@@ -1303,7 +1315,10 @@ export function createPages(
               )
           : [],
         locks(gate, allows),
-        publishedOverlays(db),
+        // In the page's language where they're translated (PRD 88, part C).
+        publishedOverlays(db).then((rows) =>
+          overlaysInLanguage(db, rows, language),
+        ),
       ]);
       const inLanguage = (row: Row) => {
         const copy = copies.find((item) => item.pageId === row.id);

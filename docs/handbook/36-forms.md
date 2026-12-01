@@ -294,7 +294,10 @@ A form inside an overlay (PRD 79, part C) also posts `overlay`, the overlay page
 server stores `context.overlay` (`{ id, title }`) only when that id is a published overlay, so
 anything else is dropped. The inbox's source column adds the overlay's title, the drawer has an
 Overlay row, the CSV an Overlay column, and Slack, email and webhook payloads carry it. Sending
-it marks the overlay done for that visitor and counts as `overlay_converted`.
+it marks the overlay done for that visitor and counts as `overlay_converted`. The inbox shows
+only one overlay's answers with `?overlay=<id>` (PRD 88, part C; `overlay` in the submissions
+query, matching `context.overlay.id`), which an overlay's results page links to; a "From
+<title>" chip clears it.
 
 ### Files
 
@@ -353,7 +356,7 @@ Submissions (`?tab=submissions`) lists `form_submissions` newest first.
 
 - **Filters**, each with a count: Inbox (new and read), Starred, New, Archived, Spam, All. A date
   range (any time, or the last 7, 30 or 90 days) and a search across the answers. Filter, range,
-  search, page and the open answer are in the URL.
+  search, page, the overlay it was sent from (`?overlay=`) and the open answer are in the URL.
 - **Columns**: the first three answer fields, the source (campaign, referrer or "Direct") and when
   it arrived. New answers are bold with a dot.
 - **Keyboard**: `j`/`k` move, `x` selects, `s` stars, `e` archives (or restores) and moves on,

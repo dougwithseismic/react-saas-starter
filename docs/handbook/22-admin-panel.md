@@ -266,9 +266,16 @@ reason, otherwise the request body with secrets removed and long values shortene
 switching session or organisation, analytics, experiment bookkeeping, the page editor's presence
 beats and comment reads) aren't recorded. Agent
 write tools are recorded by `auditAgentToolWrites` in `modules/audit/agent-tools.ts` through the
-agent tools service's `onWrite` hook. A database trigger refuses any `UPDATE` or `DELETE` on
+agent tools service's `onWrite` hook, with any other entries the tool's handler added through
+its context's `auditAlso` (as a route's `auditAlso`: `create_overlay`'s draft form is recorded as
+`form.created` too). A database trigger refuses any `UPDATE` or `DELETE` on
 `audit_log`; trimming old rows means an operator disabling it in a migration. The labels for
-each action are `auditActions` in `packages/contracts/src/audit.ts`.
+each action are `auditActions` in `packages/contracts/src/audit.ts`. Overlays (PRD 88, part C)
+add `overlay.paused` (with the links choice in the details), `overlay.resumed`,
+`overlay.duplicated` (the new overlay, with `from`), `overlay.renamed` (`from`, `to`, how many
+drafts were rewritten and wait to publish, and the page tests and audiences relinked at once,
+counted in `relinked` and named in `relinkedItems`) and `overlay.test_created` (with the experiment's id; `experiment.created`
+is recorded beside it).
 
 The site's status (PRD 92) adds `site.status_changed` (details `from`, `to` and the launch or
 back-by time; a launch at its set time adds `scheduled: true` and is recorded as the admin who set

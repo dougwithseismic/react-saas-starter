@@ -13,6 +13,7 @@ import {
 } from "./forms.js";
 import {
   defaultOverlaySettings,
+  type OverlayGoal,
   type OverlayKind,
   type OverlaySettings,
   type OverlayStarter,
@@ -28,16 +29,6 @@ import {
   sx,
   text,
 } from "./site-template/presets/kit.js";
-
-/** What a starter is for, as the gallery filters them. */
-export const overlayGoals = ["list", "announce", "convert", "ask"] as const;
-export type OverlayGoal = (typeof overlayGoals)[number];
-export const overlayGoalLabels: Record<OverlayGoal, string> = {
-  list: "Grow your list",
-  announce: "Announce",
-  convert: "Convert",
-  ask: "Ask",
-};
 
 type Look = { background?: string; color?: string };
 type Starter = {

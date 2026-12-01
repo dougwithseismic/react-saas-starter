@@ -397,6 +397,146 @@
   }
 
   /*
+   * A teaser (PRD 88, part C): a small tab in a corner that opens its
+   * overlay again. Its root covers the screen as a `page` container (the
+   * tab's breakpoints follow the screen) and lets clicks through; the tab
+   * takes them. Under any overlay, above the page. Reduced motion: it
+   * appears without moving.
+   */
+  .site-overlay-teaser-root {
+    position: fixed;
+    inset: 0;
+    z-index: 64;
+    container: page / inline-size;
+    pointer-events: none;
+    font-family: var(--font-body);
+  }
+  .site-overlay-teaser-root[data-stage] {
+    position: absolute;
+    z-index: 2;
+  }
+  .site-overlay-teaser-root[hidden] {
+    display: none;
+  }
+  .site-overlay-teaser {
+    position: absolute;
+    max-width: calc(100% - 40px);
+    pointer-events: auto;
+    animation: site-overlay-teaser-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  [data-position^="bottom-"] > .site-overlay-teaser {
+    bottom: 20px;
+  }
+  [data-position^="top-"] > .site-overlay-teaser {
+    top: calc(20px + var(--site-banner-offset, 0px));
+  }
+  [data-position$="-left"] > .site-overlay-teaser {
+    left: 20px;
+  }
+  [data-position$="-right"] > .site-overlay-teaser {
+    right: 20px;
+  }
+  [data-stage] > .site-overlay-teaser {
+    animation: none;
+  }
+  /* The editor's Teaser screen: the tab where the site puts it, as it is. */
+  .site-overlay-root[data-teaser] .site-overlay-box {
+    width: auto;
+    max-width: 100%;
+    animation: none;
+  }
+  .site-overlay-root[data-teaser] .site-overlay-frame {
+    overflow: visible;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  /*
+   * As on the site, the tab's breakpoints follow the screen (the root), and
+   * the box takes the tab's own width: a size container would have none.
+   */
+  .site-overlay-root[data-teaser] .site-overlay-scroll {
+    overflow: visible;
+    container-type: normal;
+  }
+  /* The tab's layers are a picture; the button over them opens it. */
+  .site-overlay-teaser-art {
+    pointer-events: none;
+  }
+  .site-overlay-teaser-open {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    cursor: pointer;
+  }
+  .site-overlay-teaser-open:focus-visible {
+    outline: 2px solid var(--primary, #0099ff);
+    outline-offset: 3px;
+  }
+  .site-overlay-teaser-hide {
+    position: absolute;
+    top: -10px;
+    right: -10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 2px solid #ffffff;
+    border-radius: 999px;
+    background: #111111;
+    color: #ffffff;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s var(--ease-out-quad);
+  }
+  [data-position$="-right"] .site-overlay-teaser-hide {
+    right: auto;
+    left: -10px;
+  }
+  .site-overlay-teaser:hover .site-overlay-teaser-hide,
+  .site-overlay-teaser:focus-within .site-overlay-teaser-hide {
+    opacity: 1;
+  }
+  .site-overlay-teaser-hide:focus-visible {
+    outline: 2px solid var(--primary, #0099ff);
+    outline-offset: 2px;
+  }
+  .site-overlay-teaser-hide svg {
+    width: 12px;
+    height: 12px;
+  }
+  /* A touch screen has no hover: its Hide button always shows. */
+  @media (hover: none) {
+    .site-overlay-teaser-hide {
+      opacity: 1;
+    }
+  }
+  @keyframes site-overlay-teaser-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  [data-position^="top-"] > .site-overlay-teaser {
+    animation-name: site-overlay-teaser-in-top;
+  }
+  @keyframes site-overlay-teaser-in-top {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .site-overlay-teaser-root:not([data-stage]) .site-overlay-teaser {
+      animation: site-overlay-fade 0.2s ease-out both;
+    }
+  }
+
+  /*
    * A top banner that makes room, held from the server's first paint
    * (room.tsx): the banner in the page's flow, unseen and out of reach,
    * at its live size. The runtime draws it over its room. A phone that

@@ -973,6 +973,8 @@ export const submissionListQuerySchema = adminListQuerySchema.extend({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
+  // Only answers sent from inside this overlay (PRD 88, part C), by its id.
+  overlay: z.string().min(1).max(200).optional(),
 });
 export type SubmissionListQuery = z.input<typeof submissionListQuerySchema>;
 
