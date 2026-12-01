@@ -24,6 +24,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
+  EmptyState,
   Select,
   SelectContent,
   SelectItem,
@@ -67,6 +68,17 @@ function runBadge(run: Pick<HookRun, "status" | "running" | "attemptCount">) {
     : ({ label: "Waiting", variant: "neutral" } as const);
 }
 
+/** When a run that failed tries again by its schedule, or null. */
+const nextTry = (
+  run: Pick<HookRun, "status" | "running" | "attemptCount" | "nextAttemptAt">,
+) =>
+  run.status === "pending" &&
+  !run.running &&
+  run.nextAttemptAt &&
+  run.attemptCount
+    ? relativeTime(run.nextAttemptAt)
+    : null;
+
 const outcomeBadge = {
   succeeded: { label: "Succeeded", variant: "success" },
   failed: { label: "Threw", variant: "destructive" },
@@ -79,10 +91,19 @@ const statusLabels: Record<HookRunStatus, string> = {
   failed: "Failed",
 };
 
+/** The overview and the runs lists; an open run polls for itself. */
 function useRefresh() {
   const queryClient = useQueryClient();
   return () =>
-    queryClient.invalidateQueries({ queryKey: [...adminKey, "developers"] });
+    Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: developersOptions.queryKey,
+        exact: true,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: [...adminKey, "developers", "runs"],
+      }),
+    ]);
 }
 
 const example = `// apps/server/src/app/index.ts
@@ -442,17 +463,15 @@ function RunsCard({ overview }: { overview: DevelopersOverview }) {
       ) : runs.isError ? (
         <QueryError error={runs.error} retry={() => runs.refetch()} />
       ) : runs.data.runs.length === 0 ? (
-        <div className="grid justify-items-center gap-1.5 px-4 py-6 text-center">
-          <ScrollText aria-hidden className="size-5 text-(--fr-text-muted)" />
-          <p className="text-foreground">
-            {filtered ? "No runs match" : "No runs yet"}
-          </p>
-          <p className="max-w-[44ch] text-(--fr-text-muted) leading-[1.6]">
-            {filtered
+        <EmptyState
+          icon={<ScrollText aria-hidden />}
+          title={filtered ? "No runs match" : "No runs yet"}
+          description={
+            filtered
               ? "Try another event or status."
-              : "Each time a hook runs it shows here, with every attempt."}
-          </p>
-        </div>
+              : "Each time a hook runs it shows here, with every attempt."
+          }
+        />
       ) : (
         <ul aria-label="Runs" className="grid">
           {runs.data.runs.map((run) => {
@@ -481,12 +500,7 @@ function RunsCard({ overview }: { overview: DevelopersOverview }) {
                     <span className="text-(--fr-text-muted)">
                       {relativeTime(run.createdAt)} · {run.attemptCount}{" "}
                       {run.attemptCount === 1 ? "attempt" : "attempts"}
-                      {run.status === "pending" &&
-                      !run.running &&
-                      run.nextAttemptAt &&
-                      run.attemptCount
-                        ? ` · next ${relativeTime(run.nextAttemptAt)}`
-                        : ""}
+                      {nextTry(run) ? ` · next ${nextTry(run)}` : ""}
                     </span>
                   </span>
                   <Badge variant={badge.variant}>{badge.label}</Badge>
@@ -541,6 +555,7 @@ function AttemptLine({
 
 function RunDetail({ runId, readOnly }: { runId: string; readOnly: boolean }) {
   const refresh = useRefresh();
+  const queryClient = useQueryClient();
   const run = useQuery(hookRunOptions(runId));
   const retry = useMutation({
     mutationFn: () =>
@@ -549,7 +564,9 @@ function RunDetail({ runId, readOnly }: { runId: string; readOnly: boolean }) {
         hookRunDetailSchema,
         undefined,
       ),
-    onSuccess: () => {
+    onSuccess: (detail) => {
+      // The answer is the run as it now stands; the lists catch up.
+      queryClient.setQueryData(hookRunOptions(runId).queryKey, detail);
       void refresh();
       toast.success("Running it again");
     },
@@ -579,12 +596,7 @@ function RunDetail({ runId, readOnly }: { runId: string; readOnly: boolean }) {
         <DialogDescription>
           On {eventLabel(detail.event)} ({detail.event}),{" "}
           {relativeTime(detail.occurredAt)}.
-          {detail.status === "pending" &&
-          !detail.running &&
-          detail.nextAttemptAt &&
-          detail.attemptCount
-            ? ` Tries again ${relativeTime(detail.nextAttemptAt)}.`
-            : ""}
+          {nextTry(detail) ? ` Tries again ${nextTry(detail)}.` : ""}
         </DialogDescription>
       </div>
       {!readOnly && detail.canRetry && (

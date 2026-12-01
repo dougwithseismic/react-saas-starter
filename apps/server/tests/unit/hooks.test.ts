@@ -16,7 +16,6 @@ import {
   type Hook,
 } from "../../src/modules/hooks/index.js";
 import { payloads } from "../../src/modules/hooks/payloads.js";
-import { webhookBackoff } from "../../src/modules/webhooks/service.js";
 
 // PRD 105: the event catalogue, defineApp and the test helper. The
 // outbox, the worker and the guards are in tests/integration/hooks.test.ts.
@@ -27,7 +26,6 @@ test("every event's sample matches its schema", () => {
     assert.ok(event.schema.safeParse(event.sample).success, name);
     assert.ok(event.label && event.sentWhen && event.description, name);
   }
-  assert.deepEqual(hookLimits.retryDelaysMs, webhookBackoff);
   assert.equal(hookLimits.retryDelaysMs.length, hookLimits.attempts - 1);
 });
 

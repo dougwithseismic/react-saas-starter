@@ -21,6 +21,8 @@ export const webhookEventIds = [
   "form.submitted",
 ] as const satisfies readonly (keyof typeof appEvents)[];
 export type WebhookEvent = (typeof webhookEventIds)[number];
+export const isWebhookEvent = (name: string): name is WebhookEvent =>
+  (webhookEventIds as readonly string[]).includes(name);
 export const webhookEvents = Object.fromEntries(
   webhookEventIds.map((id) => [
     id,

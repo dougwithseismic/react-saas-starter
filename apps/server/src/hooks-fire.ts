@@ -8,20 +8,14 @@
 //   pnpm hooks:fire --list
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import {
-  appEventNames,
-  appEvents,
-  entitlementsFor,
-  isAppEventName,
-  resolvePlan,
-} from "@repo/contracts";
+import { appEventNames, appEvents, isAppEventName } from "@repo/contracts";
 import { createDatabase } from "@repo/db";
 import app from "./app/index.js";
 import { readEnvironment } from "./config/env.js";
 import { createLogger } from "./lib/logger.js";
 import { createEventStore } from "./modules/analytics/store.js";
 import { createTemplateEmail } from "./modules/auth/email.js";
-import { organizationSubscriptions } from "./modules/billing/queries.js";
+import { organizationEntitlements } from "./modules/billing/queries.js";
 import { signHookFileLinks } from "./modules/forms/files.js";
 import { createAppEvents } from "./modules/hooks/service.js";
 
@@ -84,12 +78,8 @@ const appEventsService = createAppEvents(db, {
   events,
   email: createTemplateEmail(env),
   beforeRun: signHookFileLinks(env),
-  entitlements: async (organizationId) =>
-    entitlementsFor(
-      resolvePlan(
-        (await organizationSubscriptions(db, organizationId)).current,
-      ),
-    ),
+  entitlements: (organizationId) =>
+    organizationEntitlements(db, organizationId),
 });
 let failures = 0;
 try {

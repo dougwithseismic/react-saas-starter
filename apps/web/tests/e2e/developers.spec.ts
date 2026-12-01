@@ -5,7 +5,7 @@ import {
   type DevelopersOverview,
   type HookRun,
   type HookRunDetail,
-  webhookEventIds,
+  isWebhookEvent,
 } from "@repo/contracts";
 
 // Admin → Developers (PRD 105). The API is stubbed: the outbox, retries,
@@ -21,7 +21,7 @@ function overview(
       name,
       label: appEvents[name].label,
       sentWhen: appEvents[name].sentWhen,
-      webhook: (webhookEventIds as readonly string[]).includes(name),
+      webhook: isWebhookEvent(name),
       hooks: (hooks[name] ?? []).map((hook) => ({
         event: name,
         name: hook,

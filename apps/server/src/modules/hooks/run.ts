@@ -1,12 +1,11 @@
 /*
  * Running the buyer's code with a deadline (PRD 105): a hook or a guard
  * gets an AbortSignal that fires when its time is up, and whatever it was
- * doing stops counting. Shared by the worker, `pnpm hooks:fire` and the
- * test helper.
+ * doing stops counting. Shared by the worker and the test helper.
  */
 import { hookLimits } from "@repo/contracts";
 
-export class TimedOut extends Error {
+class TimedOut extends Error {
   constructor(ms: number) {
     super(`Took longer than ${ms / 1000} s, its time limit`);
     this.name = "TimedOut";
@@ -14,7 +13,7 @@ export class TimedOut extends Error {
 }
 
 /** Runs `task`, rejecting with TimedOut (and aborting) after `ms`. */
-export async function withDeadline<T>(
+async function withDeadline<T>(
   task: (signal: AbortSignal) => T | Promise<T>,
   ms: number,
 ): Promise<Awaited<T>> {
@@ -38,7 +37,7 @@ export async function withDeadline<T>(
 }
 
 /** The error's message for the log, cut short. */
-export function describeError(error: unknown) {
+function describeError(error: unknown) {
   const text =
     error instanceof Error
       ? error.name && error.name !== "Error"
@@ -49,7 +48,7 @@ export function describeError(error: unknown) {
 }
 
 /** The top of the error's stack, for Admin → Developers. */
-export function trimStack(error: unknown) {
+function trimStack(error: unknown) {
   if (!(error instanceof Error) || !error.stack) return null;
   return error.stack
     .split("\n")

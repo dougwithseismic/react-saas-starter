@@ -30,9 +30,9 @@ import {
   type HookRunQuery,
   type HookRunStatus,
   hookLimits,
+  isWebhookEvent,
   parseAppEventPayload,
   signUpRefusedCode,
-  webhookEventIds,
 } from "@repo/contracts";
 import {
   and,
@@ -76,6 +76,7 @@ import {
   type CourseMoment,
   coursePayload,
   type FinishedExperiment,
+  firstPaymentKey,
   payloads,
   type ReceivedEnquiry,
   type SignedUpUser,
@@ -185,23 +186,27 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       .values({ id, name, key: key ?? null, payload, test, occurredAt: at })
       .onConflictDoNothing({ target: events.key })
       .returning({ id: events.id });
-    if (!event) return { eventId: null, runs: 0 };
+    if (!event) return { eventId: null, runs: 0, rows: [] };
     const hooks = app.forEvent(name);
-    if (hooks.length)
-      await runner.insert(runs).values(
-        hooks.map((hook) => ({
-          id: prefixed("hkr"),
-          eventId: id,
-          eventName: name,
-          hook: hook.name,
-          test,
-          nextAttemptAt: at,
-          createdAt: at,
-          // Claimed as it's written, for a caller that runs it itself.
-          ...(claimToken ? { claimToken, leaseUntil: lease } : {}),
-        })),
-      );
-    return { eventId: id, runs: hooks.length };
+    const rows = hooks.length
+      ? await runner
+          .insert(runs)
+          .values(
+            hooks.map((hook) => ({
+              id: prefixed("hkr"),
+              eventId: id,
+              eventName: name,
+              hook: hook.name,
+              test,
+              nextAttemptAt: at,
+              createdAt: at,
+              // Claimed as it's written, for a caller that runs it itself.
+              ...(claimToken ? { claimToken, leaseUntil: lease } : {}),
+            })),
+          )
+          .returning()
+      : [];
+    return { eventId: id, runs: rows.length, rows };
   }
 
   /** Raises an event after its change has committed. Never throws. */
@@ -395,8 +400,8 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
           stack: null,
         };
     const done = now();
-    // Written back only while the claim is still ours: the row is locked,
-    // so the attempt number and the scheduled count can't race.
+    // Written back only while the claim is still ours, so no one else has
+    // added an attempt since `tried` was counted.
     const saved = await db.transaction(async (tx) => {
       const [current] = await tx
         .select({ attempts: runs.attempts, status: runs.status })
@@ -404,14 +409,10 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
         .where(held)
         .for("update");
       if (!current) return null;
-      const [{ total = 0 } = {}] = await tx
-        .select({ total: count() })
-        .from(attempts)
-        .where(eq(attempts.runId, row.id));
       await tx.insert(attempts).values({
         id: prefixed("hka"),
         runId: row.id,
-        attempt: total + 1,
+        attempt: tried + 1,
         manual,
         outcome: result.outcome,
         durationMs: result.durationMs,
@@ -611,12 +612,25 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     };
   }
 
-  async function manualCount(runId: string) {
-    const [{ manual = 0 } = {}] = await db
-      .select({ manual: count() })
-      .from(attempts)
-      .where(and(eq(attempts.runId, runId), eq(attempts.manual, true)));
-    return manual;
+  /** Why Retry now can't run, or null when it can. */
+  function retryRefusal(row: RunRow, manual: number) {
+    if (row.status === "succeeded") return "This run already succeeded";
+    if (!app.find(row.eventName, row.hook))
+      return "This hook is no longer registered in apps/server/src/app/index.ts, so it can't run";
+    if (manual >= hookLimits.manualRetries)
+      return `This run has been retried ${hookLimits.manualRetries} times, the most it allows`;
+    return null;
+  }
+
+  /** Saves a test event; there's always one, since it has no key. */
+  async function insertTest<N extends AppEventName>(
+    name: N,
+    payload: AppEventPayload<N>,
+    claimToken?: string,
+  ) {
+    const saved = await insert(db, name, payload, { test: true, claimToken });
+    if (!saved.eventId) throw new Error("Saving a test event returned nothing");
+    return { eventId: saved.eventId, rows: saved.rows };
   }
 
   const appEvents = {
@@ -644,16 +658,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
      */
     async fire<N extends AppEventName>(name: N, payload: AppEventPayload<N>) {
       const token = randomUUID();
-      const { eventId } = await insert(db, name, payload, {
-        test: true,
-        claimToken: token,
-      });
-      if (!eventId) throw new Error("Saving a test event returned nothing");
-      const claimed = await db
-        .select()
-        .from(runs)
-        .where(and(eq(runs.eventId, eventId), eq(runs.claimToken, token)))
-        .orderBy(asc(runs.hook));
+      const { eventId, rows: claimed } = await insertTest(name, payload, token);
       await runAll(token, claimed);
       const ended = await Promise.all(
         claimed.map((row) => appEvents.run(row.id, true)),
@@ -695,26 +700,23 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       const cutoff = new Date(at.getTime() - hookLimits.retentionDays * day);
       const gone = await db
         .delete(runs)
-        .where(and(ne(runs.status, "pending"), lte(runs.createdAt, cutoff)))
-        .returning({ id: runs.id });
+        .where(and(ne(runs.status, "pending"), lte(runs.createdAt, cutoff)));
       const orphans = await db
         .delete(events)
         .where(
           and(
-            or(isNull(events.key), notLike(events.key, "payment.first:%")),
+            or(isNull(events.key), notLike(events.key, firstPaymentKey("%"))),
             lte(events.occurredAt, cutoff),
             sql`not exists (select 1 from ${runs} where ${runs.eventId} = ${events.id})`,
           ),
-        )
-        .returning({ id: events.id });
+        );
       const guarded = await db
         .delete(guardRuns)
-        .where(lte(guardRuns.createdAt, cutoff))
-        .returning({ id: guardRuns.id });
+        .where(lte(guardRuns.createdAt, cutoff));
       return {
-        runs: gone.length,
-        events: orphans.length,
-        guards: guarded.length,
+        runs: gone.rowCount ?? 0,
+        events: orphans.rowCount ?? 0,
+        guards: guarded.rowCount ?? 0,
       };
     },
 
@@ -777,7 +779,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
           name,
           label: catalogue[name].label,
           sentWhen: catalogue[name].sentWhen,
-          webhook: (webhookEventIds as readonly string[]).includes(name),
+          webhook: isWebhookEvent(name),
           hooks: app.forEvent(name).map((hook) => {
             const row = lastRun.get(id(name, hook.name));
             return {
@@ -858,11 +860,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
             createdAt: each.createdAt.toISOString(),
           }),
         ),
-        canRetry:
-          row.status !== "succeeded" &&
-          !isRunning(row) &&
-          manual < hookLimits.manualRetries &&
-          Boolean(app.find(row.eventName, row.hook)),
+        canRetry: !isRunning(row) && !retryRefusal(row, manual),
       };
     },
 
@@ -874,17 +872,12 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     async retry(id: string) {
       const [row] = await db.select().from(runs).where(eq(runs.id, id));
       if (!row) throw notFound();
-      if (row.status === "succeeded")
-        throw new HTTPException(409, { message: "This run already succeeded" });
-      if (!app.find(row.eventName, row.hook))
-        throw new HTTPException(409, {
-          message:
-            "This hook is no longer registered in apps/server/src/app/index.ts, so it can't run",
-        });
-      if ((await manualCount(id)) >= hookLimits.manualRetries)
-        throw new HTTPException(409, {
-          message: `This run has been retried ${hookLimits.manualRetries} times, the most it allows`,
-        });
+      const [{ manual = 0 } = {}] = await db
+        .select({ manual: count() })
+        .from(attempts)
+        .where(and(eq(attempts.runId, id), eq(attempts.manual, true)));
+      const refusal = retryRefusal(row, manual);
+      if (refusal) throw new HTTPException(409, { message: refusal });
       const token = randomUUID();
       const [claimed] = await db
         .update(runs)
@@ -913,16 +906,8 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
         throw new HTTPException(400, {
           message: `No hook runs on ${name} yet: register one in apps/server/src/app/index.ts`,
         });
-      const { eventId } = await insert(db, name, catalogue[name].sample, {
-        test: true,
-      });
-      if (!eventId) throw new Error("Saving a test event returned nothing");
+      const { eventId, rows } = await insertTest(name, catalogue[name].sample);
       kick();
-      const rows = await db
-        .select()
-        .from(runs)
-        .where(eq(runs.eventId, eventId))
-        .orderBy(asc(runs.hook));
       return { eventId, runs: rows.map(runDto) };
     },
 
@@ -931,14 +916,10 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       name: N,
       payload: AppEventPayload<N>,
     ) {
-      const { eventId } = await insert(db, name, payload, { test: true });
-      if (!eventId) throw new Error("Saving a test event returned nothing");
-      return eventId;
+      return (await insertTest(name, payload)).eventId;
     },
 
     /* Guards, at Better Auth's own hooks ------------------------------- */
-
-    guard,
 
     /** Better Auth's `user.create.before`: the beforeSignUp guard. */
     async beforeSignUp(
@@ -966,7 +947,6 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
 
     /** The organisation plugin's `beforeCreateOrganization`. */
     async beforeOrganizationCreate(name: string, userId: string) {
-      if (!app.guards.beforeOrganizationCreate) return;
       const verdict = await guard("beforeOrganizationCreate", { name, userId });
       if (!verdict.allow)
         throw new APIError("FORBIDDEN", { message: verdict.message });
@@ -1098,7 +1078,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
                       savepoint,
                       "payment.first",
                       payloads.paymentFirst(paid, name),
-                      { key: `payment.first:${paid.organizationId}` },
+                      { key: firstPaymentKey(paid.organizationId) },
                     )
                   : { runs: 0 };
               return invoice.runs + first.runs;

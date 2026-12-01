@@ -58,7 +58,10 @@ export const hookRuns = pgTable(
   (t) => [
     unique("hook_runs_event_hook_unique").on(t.eventId, t.hook),
     index("hook_runs_due_idx").on(t.status, t.nextAttemptAt),
-    index("hook_runs_hook_idx").on(t.hook, t.createdAt),
+    // The overview's last run and failures per hook, and the runs by event.
+    index("hook_runs_event_hook_idx").on(t.eventName, t.hook, t.createdAt),
+    // The runs list, newest first, and the prune.
+    index("hook_runs_created_idx").on(t.createdAt),
   ],
 );
 
@@ -100,5 +103,5 @@ export const guardRuns = pgTable(
     durationMs: integer("duration_ms").notNull(),
     createdAt: at("created_at").defaultNow().notNull(),
   },
-  (t) => [index("guard_runs_guard_idx").on(t.guard, t.createdAt)],
+  (t) => [index("guard_runs_created_idx").on(t.createdAt)],
 );

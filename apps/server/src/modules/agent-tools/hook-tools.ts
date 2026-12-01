@@ -8,9 +8,8 @@ import {
   appEventNames,
   appEvents,
   hookRunQuerySchema,
-  webhookEventIds,
+  isWebhookEvent,
 } from "@repo/contracts";
-import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEvents } from "../hooks/service.js";
 import {
@@ -65,7 +64,7 @@ export function hookTools({
             label: appEvents[name].label,
             description: appEvents[name].description,
             sentWhen: appEvents[name].sentWhen,
-            webhook: (webhookEventIds as readonly string[]).includes(name),
+            webhook: isWebhookEvent(name),
             sample: appEvents[name].sample,
           })),
           file: "apps/server/src/app/index.ts",
@@ -101,16 +100,10 @@ export function hookTools({
       async handler(input, { session }) {
         const { runId, ...query } = input;
         if (!runId) return hooks().runs(query);
-        try {
-          return {
-            ...(await hooks().run(runId, session.user.role === "admin")),
-            admin: `/admin/developers?run=${encodeURIComponent(runId)}`,
-          };
-        } catch (error) {
-          if (error instanceof HTTPException && error.status === 404)
-            throw new AgentToolFailure("NOT_FOUND", "No run has that id", 404);
-          throw error;
-        }
+        return {
+          ...(await hooks().run(runId, session.user.role === "admin")),
+          admin: `/admin/developers?run=${encodeURIComponent(runId)}`,
+        };
       },
     }),
   ];

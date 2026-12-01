@@ -303,4 +303,6 @@ export function coursePayload(
   return { event: moment, payload: { course, user } };
 }
 
-export type AnyPayload = AppEventPayload<AppEventName>;
+/** The key that keeps an organisation's first payment first. */
+export const firstPaymentKey = (organizationId: string) =>
+  `payment.first:${organizationId}`;

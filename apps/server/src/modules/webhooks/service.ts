@@ -7,6 +7,7 @@
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import {
+  hookLimits,
   type WebhookAttempt,
   type WebhookDelivery,
   type WebhookDeliveryStatus,
@@ -63,17 +64,9 @@ const {
 /**
  * The wait after each failed scheduled attempt: 1 min, 5 min, 30 min, 2 h,
  * 5 h, 8 h, 10 h. The eighth attempt, about 26 hours after the first, is
- * the last.
+ * the last. Hooks retry on the same schedule, which lives in contracts.
  */
-export const webhookBackoff = [
-  60_000,
-  5 * 60_000,
-  30 * 60_000,
-  2 * 60 * 60_000,
-  5 * 60 * 60_000,
-  8 * 60 * 60_000,
-  10 * 60 * 60_000,
-];
+export const webhookBackoff: readonly number[] = hookLimits.retryDelaysMs;
 /**
  * How long a claimed delivery is held (on the database's clock) before
  * another run may take it. An attempt is bounded by its 10-second deadline,
