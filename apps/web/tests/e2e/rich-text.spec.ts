@@ -373,6 +373,83 @@ test("the link box lists the best match first, names topics and never offers the
   await page.keyboard.press("Escape");
 });
 
+test("the link box finds glossary terms by other names, and searches a dotted word as well as offering it", async ({
+  page,
+}) => {
+  const { state, field } = await openAnswer(page, "Our MRR grew.");
+  await page.route("**/api/glossary-links", (route) =>
+    route.fulfill({
+      json: {
+        terms: [
+          [
+            "term_mrr",
+            "monthly-recurring-revenue",
+            "Monthly recurring revenue",
+            ["MRR"],
+          ],
+          ["term_node", "node-js", "Node.js", []],
+        ].map(([id, slug, name, aliases]) => ({
+          id,
+          slug,
+          name,
+          aliases,
+          shortDefinition: "A definition.",
+          autoLink: true,
+        })),
+      },
+    }),
+  );
+  await toEnd(page, field);
+  // Select "MRR", before " grew.".
+  for (let step = 0; step < 6; step += 1)
+    await page.keyboard.press("ArrowLeft");
+  for (let step = 0; step < 3; step += 1)
+    await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("ControlOrMeta+k");
+  const input = page.getByTestId("rich-text-link-input");
+  const places = page.getByRole("listbox", { name: "Places to link to" });
+  // A word with a dot is searched, and offered as an address after.
+  await input.fill("Node.js");
+  await expect(places.getByRole("option")).toHaveText([
+    /^Node\.js\/glossary\/node-jsTerm/,
+    /Link$/,
+  ]);
+  await input.fill("mrr");
+  await expect(places.getByRole("option").first()).toContainText(
+    "Monthly recurring revenue",
+  );
+  await expect(places.getByRole("option").first()).toContainText("Term");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(savedBody(state))
+    .toBe("Our [MRR](/glossary/monthly-recurring-revenue) grew.");
+});
+
+test("aligning a table column aligns all of it", async ({ page, isMobile }) => {
+  test.skip(isMobile, "The table menu is a submenu of More on a phone");
+  const { state, field } = await openAnswer(
+    page,
+    "| Plan | Price |\n| --- | --- |\n| Pro | 20 |",
+  );
+  await field.getByRole("cell", { name: "20" }).click();
+  await toolbar(page).getByRole("button", { name: "Table options" }).click();
+  await page.getByRole("menuitem", { name: "Align column right" }).click();
+  await expect
+    .poll(savedBody(state))
+    .toBe("| Plan | Price |\n| --- | ---: |\n| Pro | 20 |");
+});
+
+test("in Markdown the switch back is a Tab stop", async ({ page }) => {
+  const { field } = await openAnswer(page, "Hello.");
+  const markdown = toolbar(page).getByRole("button", { name: "Markdown" });
+  await markdown.click();
+  await page.getByTestId("rich-text-source").focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(markdown).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(field).toBeVisible();
+});
+
 test("an image from the library stores its address and alt text", async ({
   page,
 }) => {
@@ -402,7 +479,7 @@ test("an image's menu shows its own alt text, and typing adds to it", async ({
     .getByRole("toolbar", { name: "Image" })
     .getByRole("textbox", { name: "Alt text" });
   await expect(alt).toHaveValue("Grey sofa");
-  await alt.press("End");
+  await alt.press(textEnd);
   await alt.pressSequentially(" by a window");
   await expect(alt).toHaveValue("Grey sofa by a window");
   await expect
@@ -442,7 +519,7 @@ test("an uploaded image is one undo step, and Markdown waits for it", async ({
   // Mid-upload, the Markdown switch waits: the image has no address yet.
   const mode = toolbar(page).getByRole("button", { name: "Markdown" });
   await expect(mode).toHaveAttribute("aria-disabled", "true");
-  await mode.click();
+  await mode.click({ force: true });
   await expect(mode).toHaveAttribute("aria-pressed", "false");
 
   finish();

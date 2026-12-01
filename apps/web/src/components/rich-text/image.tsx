@@ -278,10 +278,17 @@ export function ImageMenu({
   const alt = node?.alt ?? "";
   const uploading = node?.uploading ?? false;
   useEffect(() => {
-    if (node && imageStorage(editor).askAlt) {
-      imageStorage(editor).askAlt = false;
-      requestAnimationFrame(() => input.current?.focus());
-    }
+    if (!node || !imageStorage(editor).askAlt) return;
+    imageStorage(editor).askAlt = false;
+    // The menu shows a beat after the selection (its update delay): keep
+    // trying for about a second until the box can take focus.
+    let tries = 0;
+    const focus = () => {
+      input.current?.focus();
+      if (document.activeElement !== input.current && tries++ < 60)
+        requestAnimationFrame(focus);
+    };
+    requestAnimationFrame(focus);
   });
   // A dialog round the field hears Escape first, and would close: in the
   // alt box it goes back to the text instead (onKeyDown below).

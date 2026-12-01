@@ -612,6 +612,38 @@ test("categories nest one level, reorder and take products", async ({
   });
 });
 
+test("in the category dialog the description's slash menu takes clicks, and Escape closes only it", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const sent = await stubStore(page);
+  await page.goto("/admin/store/categories");
+  await page.getByRole("button", { name: "New category" }).click();
+  const dialog = page.getByRole("dialog", { name: "New category" });
+  await dialog.getByLabel("Title", { exact: true }).fill("Bags");
+  const description = dialog.getByRole("textbox", {
+    name: "Description",
+    exact: true,
+  });
+  await description.click();
+  await page.keyboard.type("/");
+  const menu = page.getByRole("listbox", { name: "Add a block" });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("/quo");
+  await menu.getByRole("option", { name: /Quote/ }).click();
+  await page.keyboard.type("Carry it all");
+  await dialog.getByRole("button", { name: "Add category" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.find((each) => each.path === "categories")?.body).toMatchObject({
+    title: "Bags",
+    description: "> Carry it all",
+  });
+});
+
 test("renaming an option's value keeps its variants; taking one out drops only its own", async ({
   page,
 }) => {
