@@ -120,6 +120,68 @@ CSS presets and only ⌘Z/⌘S. Make the editor quick to drive, and the look edi
 
 (Filled in as each part ships.)
 
+**Part B (built 2026-12-01)**
+
+- Migration `0072_site-styles` adds one table, `site_styles` (one row, id `site`: `draft`,
+  `published`, who and when), generated with drizzle on top of 0071 store checkout. No template page
+  changed (`site:versions` still gives point 30), and no dependency was added.
+- The styles are one zod document (`packages/contracts/src/site-styles.ts`): colours (name,
+  light, dark), text styles (font, size per breakpoint, weight, line height, letter spacing,
+  case), link styles (colour, hover colour, underline, weight), fonts (family, source, faces)
+  and the Headings and Body roles, plus `dark`. Limits: 80 colours, 40 text styles, 12 link
+  styles, 12 fonts, 48 files a font, sizes 6 to 400 px. The template's tokens and presets are
+  the defaults (`builtInColors`, 25 colours from `site.css`; `templateType`, the 17 presets
+  measured at each breakpoint), and stored styles are laid over them, so a site that never
+  edits its styles gets no stylesheet and looks exactly as before.
+- `siteStylesCss` emits only what differs from the template, as unlayered `:where(…)` rules:
+  colours as the variables the template already reads (so every `var(--primary)` follows),
+  text styles as classes with `@container page` sizes, link styles on written text, `@font-face`
+  for media fonts, a `prefers-color-scheme` block and `[data-scheme]` overrides for dark mode.
+  The same function makes the canvas's draft sheet, the live page's sheet and the server
+  render's `<style data-site-styles="server">`.
+- Routes (admin, passkey step-up): `GET`/`PUT /api/admin/site/styles` (the draft, debounced
+  400 ms from the tab), `POST …/publish`, `POST …/discard` and `POST /api/admin/site/fonts/google`
+  (20 in 10 minutes). Audit actions `site.styles_saved`, `_published`, `_discarded` and
+  `site.font_added`. `GET /api/pages` carries `site.styles` only when the published copy
+  differs from the template; it's cached 10 s in-process and cleared on every write.
+- Google Fonts: the server asks the css2 API once, keeps latin and latin-ext faces, downloads
+  each WOFF2 (2 MB each at most) from `fonts.gstatic.com` only and uploads it to the media
+  library's Fonts folder. The media library took a `font` kind (WOFF2, WOFF, TTF, OTF, sniffed
+  by their first bytes, 5 MB), and a font the styles use shows in Used on, so it can't be
+  deleted. The picker lists 53 popular families; any family name can be typed.
+- Per-breakpoint section props: `sectionStyleKeys` (display, padding and margin top and bottom)
+  in a section block's existing `style` prop, checked by `sectionLayoutIssue` and applied by
+  `Block` in `kit/ui.tsx`; the Style panel's "Layout on <breakpoint>" edits the one in view.
+- The editor: a Styles tab beside Layers and Insert (colours with the tints folded away, text,
+  links, fonts, dark mode with a Light/Dark canvas switch); colour pickers list the colour
+  styles, Text and Heading presets list the text styles.
+- Tests: 11 unit tests (`tests/unit/site-styles.test.ts`), one integration test that walks the
+  whole flow against a database (`tests/integration/site-styles.test.ts`), and three e2e tests
+  (`tests/e2e/site-styles.spec.ts`: Primary across the canvas and publish, a section hidden on
+  phones, a Google font served from `/media/` with no request to Google). Both acceptance
+  criteria were also checked by hand on the dev server.
+- Open:
+  - styles publish with their own button, not the page's Publish;
+  - page preview links and the in-place live editor show the published styles, not the draft;
+  - a Google import that fails partway leaves the files it already copied in the library;
+  - only latin and latin-ext are copied, so a site in another script falls back to the stack;
+  - removing a custom text style leaves its class on the layers that used it (they fall back
+    to the template's type);
+  - the template's hover shades (`--primary-hover` and the like) are their own colour styles
+    and don't follow Primary;
+  - two admins adding the same Google family at once get two copies;
+  - removing a custom colour checks only link styles, so layers that used it lose that colour
+    (the fix is a usage check over page content, like the media library's Used on);
+  - an uploaded font is always declared as variable (`100 900`), so a static file's bold
+    headings render at its own weight;
+  - when Google lacks a chosen weight the import falls back to the regular style without
+    saying so, and a family with no latin subset (CJK) copies only its first 48 slices;
+  - a published styles copy is cached 10 s per server, so with several instances one may
+    render the old styles for that long;
+  - a change made less than 400 ms before closing the tab isn't saved;
+  - the draft is saved whole with no version check, so two admins editing styles at once
+    overwrite each other (forms' `updatedAt` check would fit).
+
 **In production (part A, 2026-12-01)**: merged as 78c5ab7 (#113); server and web deployed at 12:59Z with no migration. Checked as the demo viewer on a live page: the zoom menu offers in, out, fit, 100%, 50% and 200%, and Ctrl+K opens the quick-actions palette with blocks, layers and actions.
 
 **Part A (built 2026-12-01)**

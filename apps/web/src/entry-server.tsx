@@ -23,6 +23,7 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { renderToString } from "react-dom/server";
 import { createAppRouter } from "./app/router";
 import type { SiteResult } from "./features/site/queries";
+import { siteSheetKey } from "./features/site-styles/sheet";
 import { type SsrContext, setSsrContextGetter } from "./lib/ssr";
 
 const store = new AsyncLocalStorage<SsrContext>();
@@ -34,6 +35,8 @@ export type RenderResult = {
   head: Head;
   /** Layer styles the page used, as one stylesheet. */
   css: string;
+  /** The site's published styles (PRD 77), as their own stylesheet. */
+  siteCss?: string;
   /** The query cache, for the browser to hydrate before its first render. */
   state: unknown;
   /** The page runs an experiment, so its main content waits for the client. */
@@ -127,7 +130,11 @@ export async function render(input: RenderInput): Promise<RenderResult> {
       status: notFound ? 404 : 200,
       html,
       head: headOf(router),
-      css: [...context.styles.values()].join(""),
+      css: [...context.styles]
+        .filter(([key]) => key !== siteSheetKey)
+        .map(([, css]) => css)
+        .join(""),
+      siteCss: context.styles.get(siteSheetKey),
       state: dehydrate(queryClient),
       holdMain:
         (site?.experiments?.length ?? 0) > 0 || Boolean(site?.personalised),

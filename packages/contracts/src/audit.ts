@@ -111,6 +111,11 @@ export const auditActions = {
   // Coming soon and maintenance mode (PRD 92). A launch at its set time is
   // recorded as site.status_changed, as the admin who set it.
   "site.status_changed": "Changed the site's status",
+  // Site styles (PRD 77, part B).
+  "site.styles_saved": "Changed the site's draft styles",
+  "site.styles_published": "Published the site's styles",
+  "site.styles_discarded": "Discarded the site's draft styles",
+  "site.font_added": "Added a Google font to the media library",
   "site.preview_link_created": "Made a whole-site preview link",
   "site.preview_link_revoked": "Revoked a whole-site preview link",
   "page.keep_open_changed": "Kept a page open, or stopped",

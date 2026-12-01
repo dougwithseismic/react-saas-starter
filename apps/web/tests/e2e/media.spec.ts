@@ -92,6 +92,7 @@ const listOf = (
     video: 0,
     document: 0,
     captions: 0,
+    font: 0,
     other: 0,
     missingAlt: assets.filter((each) => each.kind === "image" && !each.alt)
       .length,

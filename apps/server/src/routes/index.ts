@@ -150,6 +150,15 @@ import {
   createSiteStatus,
   type SiteStatusService,
 } from "../modules/site-status/service.js";
+import {
+  createGoogleFonts,
+  type GoogleFonts,
+} from "../modules/site-styles/google-fonts.js";
+import { siteStylesRoutes } from "../modules/site-styles/routes.js";
+import {
+  createSiteStyles,
+  type SiteStylesStore,
+} from "../modules/site-styles/service.js";
 import { ssoRoutes } from "../modules/sso/routes.js";
 import { createSso } from "../modules/sso/service.js";
 import { createCart } from "../modules/store/cart.js";
@@ -173,11 +182,12 @@ export function apiRoutes(
   experiments: Experiments = createExperiments(db),
   {
     siteSettings = createSiteSettings(db),
+    siteStyles = createSiteStyles(db),
     pages = createPages(db, { languages: () => siteSettings.current() }),
     handbook,
     events = createEventStore(db),
     audit = createAudit(db),
-    site = siteInfo(publishedPages(pages), siteSettings),
+    site = siteInfo(publishedPages(pages), siteSettings, siteStyles),
     answers = createAnswers(db, { languages: () => siteSettings.current() }),
     glossary = createGlossary(db, {
       sources: glossaryLinkSources({
@@ -233,12 +243,15 @@ export function apiRoutes(
       events,
       subscribe: (input) => audience.subscribe(input),
     }),
+    googleFonts = createGoogleFonts({ media }),
   }: {
     pages?: Pages;
     handbook?: Handbook;
     events?: EventStore;
     audit?: Audit;
     siteSettings?: SiteSettingsStore;
+    // Site styles (PRD 77, part B); shared with the public site's info.
+    siteStyles?: SiteStylesStore;
     site?: SiteInfo;
     redirects?: (path: string) => Promise<string | null>;
     answers?: Answers;
@@ -281,6 +294,8 @@ export function apiRoutes(
     store?: Store;
     // Courses (PRD 99), sharing the pages' lesson locks.
     courses?: Courses;
+    // Google families copied into the library (PRD 77); tests stub Google.
+    googleFonts?: GoogleFonts;
   } = {},
 ) {
   const gate =
@@ -480,6 +495,7 @@ export function apiRoutes(
         rendering: Boolean(env.WEB_TEMPLATE_URL),
       }),
     )
+    .route("/api", siteStylesRoutes(auth, siteStyles, googleFonts))
     .route("/api", pageTemplateRoutes(auth, pageTemplates))
     .route("/api", pageVersionRoutes(auth, createPageVersions(db, pages)))
     .route("/api", pageCommentRoutes(auth, comments, presence))

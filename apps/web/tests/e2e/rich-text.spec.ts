@@ -220,6 +220,7 @@ async function openAnswer(
           video: 0,
           document: 0,
           captions: 0,
+          font: 0,
           other: 0,
           missingAlt: 0,
         },

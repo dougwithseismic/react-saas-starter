@@ -113,6 +113,7 @@ const kindWords: Record<MediaKind, string> = {
   video: "a video",
   document: "a document",
   captions: "a captions file",
+  font: "a font",
   other: "a file",
 };
 
@@ -510,6 +511,7 @@ export function createMedia(db: Database, options: MediaOptions) {
       storeProducts,
       storeVariants,
       storeCategories,
+      siteStyles,
     } = schema;
     const proposalsSince = new Date(
       now().getTime() - agentProposalLimits.days * 24 * 60 * 60 * 1000,
@@ -554,6 +556,7 @@ export function createMedia(db: Database, options: MediaOptions) {
       productRows,
       variantRows,
       categoryRows,
+      styleRows,
     ] = await Promise.all([
       db
         .select({
@@ -779,6 +782,11 @@ export function createMedia(db: Database, options: MediaOptions) {
         .where(
           or(has(storeCategories.image), has(storeCategories.description)),
         ),
+      // The site's styles (PRD 77, part B): a font's files.
+      db
+        .select({ draft: siteStyles.draft, published: siteStyles.published })
+        .from(siteStyles)
+        .where(or(has(siteStyles.draft), has(siteStyles.published))),
     ]);
     for (const row of own)
       add([row.content, row.published, row.shareImage], page(row));
@@ -896,6 +904,14 @@ export function createMedia(db: Database, options: MediaOptions) {
         title: `${row.title} (category)`,
         path: categoryPath(row.slug),
         edit: `/admin/store/categories?category=${encodeURIComponent(row.id)}`,
+      });
+    for (const row of styleRows)
+      add([row.draft, row.published], {
+        type: "site",
+        id: "site-styles",
+        title: "Site styles (a font, in the editor's Styles tab)",
+        path: "/",
+        edit: "/admin/pages",
       });
     for (const doc of docRows)
       for (const id of doc.ids)
@@ -1147,6 +1163,7 @@ export function createMedia(db: Database, options: MediaOptions) {
         video: 0,
         document: 0,
         captions: 0,
+        font: 0,
         other: 0,
         missingAlt: missing?.value ?? 0,
       };

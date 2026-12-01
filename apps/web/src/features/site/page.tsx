@@ -49,6 +49,7 @@ import {
 } from "../experiments/runtime";
 import { ExperimentContext } from "../experiments/split-test";
 import { GlossaryTerms } from "../glossary/links";
+import { SiteStylesContext, SiteStylesSheet } from "../site-styles/sheet";
 import { useSiteCode } from "./code";
 import { ConsentBanner } from "./consent/banner";
 import { useDocumentLanguage } from "./document-language";
@@ -389,7 +390,10 @@ export default function SiteView(): ReactNode {
   // tools' code or the page list arrived moved it, so React drew the whole
   // page again each time and every entrance played over.
   return (
-    <>
+    // The published styles (PRD 77, part B), and for the editing tools'
+    // pickers. Always here, so the page's place in the tree never moves.
+    <SiteStylesContext.Provider value={data.site?.styles ?? null}>
+      <SiteStylesSheet styles={data.site?.styles} />
       {room && (
         <BannerRoom
           key={pathname}
@@ -480,6 +484,6 @@ export default function SiteView(): ReactNode {
           />
         </Suspense>
       )}
-    </>
+    </SiteStylesContext.Provider>
   );
 }

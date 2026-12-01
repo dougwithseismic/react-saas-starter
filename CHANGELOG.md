@@ -2,6 +2,26 @@
 
 ## 2026-12-01
 
+### Set your site's colours, type and fonts once, with Google fonts served from your own site (PRD 77, part B) · New
+- The page editor has a Styles tab. Change a colour, such as Primary, and every button, heading
+  and section that uses it changes on the canvas at once. Visitors see nothing until you press
+  Publish styles, then every page changes together; Discard goes back to what's live.
+- Text styles set the font, the size on desktops, tablets and phones, weight, line height,
+  letter spacing and case. Add your own colours and text styles and they appear by name in
+  every colour picker and every Text and Heading layer's Preset list. Link styles set how links
+  in your text look and hover.
+- Add any Google font for headings or body text. It's copied into Media → Fonts, so your pages
+  load it from your own site and never from Google. You can also upload a WOFF2, WOFF, TTF or
+  OTF font, and a font your styles use can't be deleted by mistake.
+- Turn on dark mode and give each colour a dark value: your site follows each visitor's own
+  setting, and the canvas switches between light and dark to check it.
+- Your site starts with the template's own colours and type as its styles, so nothing changes
+  until you edit one.
+- Sections can now differ by screen size: hide one on phones, or give it less padding on
+  tablets, from "Layout on Phone" in its Style panel.
+- Try it: open any page in the editor, pick Styles, open Primary and choose a new colour: the
+  canvas changes at once. Press Publish styles and open the live page to see it there.
+
 ### Sell from your store: a cart, and Stripe's checkout on your own site (PRD 93, part B) · New
 - Product pages get Add to cart and Buy now. Add to cart opens a cart drawer on the item, and
   the header's cart button counts what's in it. Buy now goes straight to checkout.

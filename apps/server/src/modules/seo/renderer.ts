@@ -24,6 +24,11 @@ export type RenderResult = {
   html: string;
   head: Head;
   css: string;
+  /**
+   * The site's published styles (PRD 77, part B), apart from the layers'
+   * so the browser can take them over when the editor opens.
+   */
+  siteCss?: string;
   state: unknown;
   holdMain: boolean;
   /** The page's language tag for `<html lang>` (PRD 54). */
@@ -199,6 +204,9 @@ export function composePage(
     iconLinks(code) +
     consentMeta(code) +
     links +
+    (result.siteCss
+      ? `<style data-site-styles="server">${result.siteCss}</style>`
+      : "") +
     (result.css ? `<style data-layers-ssr>${result.css}</style>` : "") +
     (result.holdMain ? holdStyle : "") +
     // Custom code last, so it can rely on what the page already has.

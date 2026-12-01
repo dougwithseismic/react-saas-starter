@@ -1,3 +1,5 @@
+import { siteBlockNames } from "./site.js";
+
 // The layout primitives pages are built from (PRD 23): their names, the tags
 // each may render as, the style model (desktop, tablet, phone, hover and
 // pressed buckets of CSS properties from a fixed list, plus a layer's
@@ -347,6 +349,19 @@ export const typePresets = [
   "kicker",
 ] as const;
 export type TypePreset = (typeof typePresets)[number];
+/**
+ * A site's own text style (PRD 77, part B), which a Text or Heading's
+ * preset may name beside the template's, and its own link style, which a
+ * site section's `linkStyle` may name (site-styles.ts holds the rest).
+ */
+export const textStyleIdPattern = /^x-[a-z0-9]{6}$/;
+export const linkStyleIdPattern = /^l-[a-z0-9]{6}$/;
+const presetOk = (value: unknown) =>
+  oneOf(typePresets, value) ||
+  (typeof value === "string" && textStyleIdPattern.test(value));
+const linkStyleOk = (value: unknown) =>
+  value === undefined ||
+  (typeof value === "string" && linkStyleIdPattern.test(value));
 
 export const buttonVariants = [
   "accent",
@@ -706,7 +721,8 @@ export type LayoutIssue =
   | "preset"
   | "variant"
   | "motion"
-  | "effect";
+  | "effect"
+  | "linkStyle";
 
 const isRecord = (value: unknown): value is Props =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -793,16 +809,50 @@ export const primitiveNames = [
 ] as const;
 const primitiveNameSet = new Set<string>(primitiveNames);
 
+/**
+ * What a site section's Layout panel sets at each breakpoint (PRD 77, part
+ * B): whether it shows, and the room around and inside it.
+ */
+export const sectionStyleKeys = [
+  "display",
+  "paddingTop",
+  "paddingBottom",
+  "marginTop",
+  "marginBottom",
+] as const satisfies readonly StyleKey[];
+const sectionKeySet = new Set<string>(sectionStyleKeys);
+const siteBlockNameSet = new Set<string>(siteBlockNames);
+
+/** What's wrong with a site section's `style` and `linkStyle`, or null. */
+export function sectionLayoutIssue(props: Props): LayoutIssue | null {
+  if (!linkStyleOk(props.linkStyle)) return "linkStyle";
+  const style = props.style;
+  if (style === undefined) return null;
+  if (!isRecord(style)) return "style";
+  for (const [bucket, map] of Object.entries(style)) {
+    if (!(breakpoints as readonly string[]).includes(bucket)) return "style";
+    if (map === undefined) continue;
+    if (!isRecord(map)) return "style";
+    for (const [key, value] of Object.entries(map))
+      if (!sectionKeySet.has(key) || !isSafeStyleValue(value)) return "style";
+  }
+  return null;
+}
+
 /** What's wrong with a primitive's props, by block name. Other blocks pass. */
 export function layoutIssues(name: string, props: Props): LayoutIssue[] {
   const issues: LayoutIssue[] = [];
+  if (siteBlockNameSet.has(name)) {
+    const section = sectionLayoutIssue(props);
+    return section ? [section] : issues;
+  }
   if (!primitiveNameSet.has(name)) return issues;
   const style = styleIssue(props.style);
   if (style) issues.push(style);
   const tags = (primitiveTags as Record<string, readonly string[]>)[name];
   if (props.tag !== undefined && (!tags || !oneOf(tags, props.tag)))
     issues.push("tag");
-  if (!oneOf(typePresets, props.preset)) issues.push("preset");
+  if (!presetOk(props.preset)) issues.push("preset");
   if (name === "Button" && props.variant !== undefined) {
     // "primary" and "secondary" are the editor's first buttons (PRD 20).
     if (!oneOf([...buttonVariants, "primary", "secondary"], props.variant))

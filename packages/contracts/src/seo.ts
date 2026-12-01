@@ -11,6 +11,7 @@ import { type MediaManifest, mediaIdOf } from "./media.js";
 import { timeZoneSchema } from "./overlay-rules.js";
 import { livePlanProps } from "./plan-facts.js";
 import { homeSlug, notFoundSlug, pagePath } from "./site.js";
+import { siteStylesSchema } from "./site-styles.js";
 
 /** A head entry in TanStack Router's `head` format. */
 export type HeadMeta =
@@ -159,6 +160,9 @@ export const publicSiteSchema = z.object({
   googleVerification: z.string(),
   // The cookie banner (PRD 80, part D), when it's on.
   consent: siteConsentInputSchema.optional(),
+  // The site's published styles (PRD 77, part B), when they differ from
+  // the template's.
+  styles: siteStylesSchema.optional(),
 });
 export type PublicSite = z.infer<typeof publicSiteSchema>;
 

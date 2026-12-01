@@ -28,6 +28,9 @@ export type AuditRule = {
   // Recorded for every user, not just admins (personal access tokens,
   // organisation changes).
   everyone?: true;
+  // The route says what to record (`auditDetails`), not a summary of the
+  // body: a whole document, like the site's styles.
+  routeDetails?: true;
 };
 
 /**
@@ -666,6 +669,29 @@ export const auditRules: AuditRule[] = [
     method: "PUT",
     path: "/api/admin/site/country",
     action: "site.country_updated",
+  },
+  // Site styles (PRD 77, part B): the draft's counts, and the Google
+  // family copied into the library.
+  {
+    method: "PUT",
+    path: "/api/admin/site/styles",
+    action: "site.styles_saved",
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/site/styles/publish",
+    action: "site.styles_published",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/site/styles/discard",
+    action: "site.styles_discarded",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/site/fonts/google",
+    action: "site.font_added",
   },
   // Coming soon and maintenance mode (PRD 92). The status's details say
   // what it was and is; a preview link's token is never recorded. A launch

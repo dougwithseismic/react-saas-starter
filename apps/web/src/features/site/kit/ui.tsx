@@ -3,12 +3,19 @@
  * kicker label, and the block definition helper that wires a section into the
  * editor with its generated Style panel.
  */
-import type { UserComponent } from "@craftjs/core";
+import { type UserComponent, useNode } from "@craftjs/core";
+import { isLinkStyleId, linkStyleClass, type Styles } from "@repo/contracts";
 import type { CSSProperties, ElementType, ReactNode } from "react";
+import { useStyleClass } from "../primitives/style";
 import { EText, useBlockRoot } from "./editable";
 import type { Field } from "./fields";
 
-/** A section's root element, connected to the editor for select and drag. */
+/**
+ * A section's root element, connected to the editor for select and drag.
+ * It carries the section's own layout at each breakpoint (whether it shows,
+ * its padding and margins) and link style (PRD 77, part B), from the
+ * section's `style` and `linkStyle` props.
+ */
 export function Block({
   as: Tag = "section",
   id,
@@ -23,8 +30,25 @@ export function Block({
   children?: ReactNode;
 }) {
   const ref = useBlockRoot<HTMLElement>();
+  const { layout, linkStyle } = useNode((node) => ({
+    layout: node.data.props.style as Styles | undefined,
+    linkStyle: node.data.props.linkStyle as string | undefined,
+  }));
+  const layoutClass = useStyleClass(layout);
+  const classes = [
+    className,
+    isLinkStyleId(linkStyle) && linkStyleClass(linkStyle as string),
+    layoutClass,
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
-    <Tag ref={ref} id={id || undefined} className={className} style={style}>
+    <Tag
+      ref={ref}
+      id={id || undefined}
+      className={classes || undefined}
+      style={style}
+    >
       {children}
     </Tag>
   );

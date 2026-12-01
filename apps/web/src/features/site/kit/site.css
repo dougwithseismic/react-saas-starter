@@ -28,6 +28,8 @@
     --neutral: #111111;
     --secondary: #1e1e1e;
     --off-white: #fefefe;
+    /* The page behind every section: a colour style (PRD 77), for dark mode. */
+    --page: #ffffff;
     --dark-text: #000000b3;
     --light-text: #a3a3a3;
     --grey: #878787;
@@ -87,7 +89,7 @@
     font-size: 16px;
     line-height: 1.5;
     color: var(--dark-text);
-    background: #fff;
+    background: var(--page);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
