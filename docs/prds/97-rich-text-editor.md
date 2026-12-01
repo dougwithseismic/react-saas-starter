@@ -305,7 +305,7 @@ in link search. If 96A hasn't merged, part A ships the other five fields and the
   pressed buttons white. Grid columns are `minmax(0, 1fr)`, so a wide table scrolls instead of
   widening the panel.
 - `biome.json` skips `**/tests/fixtures/paste`: they are raw clipboard captures, and Word's
-  conditional comments don't parse. `docs/public/54-writing-formatted-text.md` is listed in the
+  conditional comments don't parse. `docs/public/55-writing-formatted-text.md` is listed in the
   feature catalogue test's `docsSellingNone`, as it explains fields of several features.
 - **Tests.** Unit: `rich-text-dialect.test.ts` (68, the corpus included), `rich-text-paste.test.ts`
   (13: Google Docs, Notion, Word and web-page fixtures in `apps/web/tests/fixtures/paste/`),
