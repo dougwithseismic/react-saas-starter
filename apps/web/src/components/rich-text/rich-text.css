@@ -21,9 +21,10 @@
     border-color: var(--fr-input-border-active);
   }
 
-  /* The toolbar: stays at the top of the panel as the text scrolls. Its
-     tools scroll sideways when they don't fit, fading at the edge that has
-     more; the Markdown switch stays put on the right. */
+  /* The toolbar: stays at the top of the panel as the text scrolls. In a
+     narrow field its less-used tools fold into a More menu (below); in one
+     too narrow even for that, the tools scroll sideways, fading at the edge
+     that has more. The Markdown switch stays put on the right. */
   .rich-text {
     container: rich-text / inline-size;
   }
@@ -83,6 +84,89 @@
   }
   .rich-text-tool {
     flex-shrink: 0;
+  }
+  /* The style menu's button names the style; folded, it shows its icon. */
+  .rich-text-style {
+    width: 112px;
+    gap: 4px;
+  }
+  .rich-text-style-icon {
+    display: none;
+  }
+
+  /* Folding by the field's width, each step only when the bar would
+     otherwise not fit: the task list, table and image go into More first,
+     then the other lists, then the style button shrinks to its icon, and in
+     the narrowest field (under 230px) Italic goes too. Touch screens' 40px
+     buttons fold sooner. The page editor's Style panel (about 232px) keeps
+     the style, Bold, Italic, Link and More. */
+  .rich-text-fold {
+    display: contents;
+  }
+  .rich-text-more {
+    display: none;
+  }
+  @container rich-text (max-width: 449px) {
+    .rich-text-fold[data-fold="1"] {
+      display: none;
+    }
+    .rich-text-more {
+      display: contents;
+    }
+  }
+  @container rich-text (max-width: 379px) {
+    .rich-text-fold[data-fold="2"] {
+      display: none;
+    }
+  }
+  @container rich-text (max-width: 304px) {
+    .rich-text-style {
+      width: auto;
+    }
+    .rich-text-style-icon {
+      display: block;
+    }
+    .rich-text-style-label,
+    .rich-text-style-divider {
+      display: none;
+    }
+  }
+  @container rich-text (max-width: 229px) {
+    .rich-text-fold[data-fold="3"] {
+      display: none;
+    }
+  }
+  @media (pointer: coarse) {
+    @container rich-text (max-width: 589px) {
+      .rich-text-fold[data-fold="1"] {
+        display: none;
+      }
+      .rich-text-more {
+        display: contents;
+      }
+    }
+    @container rich-text (max-width: 449px) {
+      .rich-text-fold[data-fold="2"] {
+        display: none;
+      }
+    }
+    @container rich-text (max-width: 354px) {
+      .rich-text-style {
+        width: auto;
+      }
+      .rich-text-style-icon {
+        display: block;
+      }
+      .rich-text-style-label,
+      .rich-text-style-divider {
+        display: none;
+      }
+    }
+    @container rich-text (max-width: 284px) {
+      .rich-text-fold[data-fold="3"] {
+        display: none;
+      }
+    }
   }
   .rich-text-tool[aria-pressed="true"],
   .rich-text-tool[data-state="on"] {
@@ -202,13 +286,30 @@
     cursor: text;
   }
   .rich-text .site .rich-text-content h4 {
-    margin-top: 28px;
     font-family: var(--font-display);
-    font-size: 20px;
     font-weight: 400;
-    line-height: 1.35;
     text-transform: uppercase;
     color: var(--neutral);
+  }
+  /* Headings in proportion to the field: the page's sizes (32, 26 and 20px)
+     in a wide one, smaller in the Style panel or on a phone. */
+  .rich-text .site .rich-text-content h2 {
+    margin-top: clamp(24px, calc(12px + 4.8cqi), 40px);
+    font-size: clamp(20px, calc(12px + 3.4cqi), 32px);
+    line-height: 1.35;
+  }
+  .rich-text .site .rich-text-content h3 {
+    margin-top: clamp(20px, calc(10px + 3.8cqi), 32px);
+    font-size: clamp(17px, calc(10px + 2.8cqi), 26px);
+    line-height: 1.35;
+  }
+  .rich-text .site .rich-text-content h4 {
+    margin-top: clamp(18px, calc(8px + 3.4cqi), 28px);
+    font-size: clamp(16px, calc(10px + 1.7cqi), 20px);
+    line-height: 1.35;
+  }
+  .rich-text .site .rich-text-content > :first-child {
+    margin-top: 0;
   }
   .rich-text .site .rich-text-content pre {
     background: var(--fr-button);

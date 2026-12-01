@@ -172,7 +172,8 @@ and GFM on the server (`agent-tools/links.ts`) and with `react-markdown` and `re
 
 ### Phones, speed and safety
 
-- On a 390px phone, the toolbar scrolls sideways and stays visible above the keyboard. The bubble
+- On a 390px phone, the toolbar fits without scrolling (the less-used tools fold into a More
+  menu) and stays visible above the keyboard. The bubble
   toolbar never covers the selected text. Every control is at least 40px to tap.
 - Typing stays smooth in a 60,000-character article: no input delay over 50 ms on a mid-range
   laptop. The Markdown is serialised after a pause, not on every keystroke.
@@ -298,9 +299,17 @@ in link search. If 96A hasn't merged, part A ships the other five fields and the
   length from 85% of the limit. A paste that would go over pastes nothing and says by how much.
 - **Uploads** keep their progress outside the document, so progress isn't an edit or an undo
   step. A fresh upload without alt text selects the image, and its menu focuses the alt field.
-- **Narrow fields.** The tools scroll sideways with an edge fade and the Markdown switch stays
-  pinned at the right, icon-only under 560px (a container query). Quote and Code block moved
-  from buttons into the text style menu, so the switch fits in the 260px Style panel. Menus are
+- **Narrow fields.** Container queries on the field's own width fold the less-used tools into
+  a More menu (`.rich-text-fold[data-fold]`): task list, table and image under 450px, the other
+  lists under 380px, the style button to its icon under 305px and Italic under 230px, with
+  touch screens' 40px buttons folding sooner (590, 450, 355 and 285px). The breakpoints are the
+  measured widths each step needs plus about 10px. The menu lists whichever folds are hidden
+  when it opens, and the arrow keys skip hidden buttons. The 260px Style panel shows the style
+  icon, Bold, Italic, Link, More and Markdown with no scrolling; the sideways scroll with an
+  edge fade stays as a fallback under about 195px. The Markdown switch stays pinned at the
+  right, icon-only under 560px. Headings scale with the field (`cqi`): 32, 26 and 20px in a
+  wide field, 20, 17 and 16px in the Style panel. Quote and Code block are in the text style
+  menu. Menus are
   appended to the field's root (`menuHost`), not inside the `.site` surface, whose tokens turned
   pressed buttons white. Grid columns are `minmax(0, 1fr)`, so a wide table scrolls instead of
   widening the panel.
@@ -320,7 +329,6 @@ in link search. If 96A hasn't merged, part A ships the other five fields and the
   - the answer being edited is offered as a link target, and topics show as "Answer" (the site
     search's kind);
   - the text's own headings rank first in link results, above pages;
-  - in the 260px Style panel the tools scroll sideways, and the site's `##` size is large there;
   - each commit of a long article re-renders the canvas (about 250 ms at 58,500 characters);
   - after Markdown → visual the cursor goes to the start;
   - on a phone the page editor has no Style panel, so the Article field is reachable on wide

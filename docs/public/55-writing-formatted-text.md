@@ -79,4 +79,4 @@ A few things in Markdown can't be shown formatted: raw HTML, footnotes, referenc
 
 Each field has a limit, counted on the Markdown the way the server counts it. A count appears when you're near it, and at the limit typing stops and the field says why. An Article holds up to 60,000 characters.
 
-On a phone, the toolbar scrolls sideways when it doesn't fit, and every button is big enough to tap. The text editor loads only in Admin, so it never slows your public pages.
+In a narrow field, like the Style panel or a phone, the less-used tools (lists, table and image) move into the **More** menu (⋯) at the end of the toolbar, and headings shrink to fit the field. On a phone every button is big enough to tap. The text editor loads only in Admin, so it never slows your public pages.

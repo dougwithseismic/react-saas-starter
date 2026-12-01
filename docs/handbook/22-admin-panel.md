@@ -543,9 +543,13 @@ passes the media library and the site's link search into the generic `RichTextEd
   `*italic*`, `-` bullets, `1.` numbers, fenced code, unpadded tables) and drops empty
   paragraphs, so a field resaved without an edit keeps its bytes.
 - **Writing.** Markdown input rules, a slim toolbar (`toolbar.tsx`: text style, bold, italic,
-  link, lists, table, image and the Markdown switch, which stays pinned at the right while the
-  tools scroll sideways in a narrow field), a bubble toolbar over a selection, and a slash menu
-  (`slash.tsx`). All their actions come from one list in `commands.ts`. Menus are appended to the
+  link, lists, table, image and the Markdown switch, pinned at the right), a bubble toolbar over
+  a selection, and a slash menu (`slash.tsx`). In a narrow field the less-used tools fold into a
+  More menu by container query on the field's width (`.rich-text-fold[data-fold]` in
+  `rich-text.css`): task list, table and image first, then the other lists, then the style
+  button shrinks to its icon, then Italic, sooner on touch screens. The More menu lists the
+  folds hidden when it opens; arrow keys skip hidden buttons. Headings in the field scale with
+  its width (`cqi`), so the Style panel's `##` isn't the page's 32px. All their actions come from one list in `commands.ts`. Menus are appended to the
   field's `.rich-text` root (`menuHost`), so they take the admin's colours, not the `.site`
   surface's.
 - **Pasting** (`paste.ts`) tidies Google Docs, Notion, Word, Pages and web-page HTML into the

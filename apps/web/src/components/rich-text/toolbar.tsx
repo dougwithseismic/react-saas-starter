@@ -2,8 +2,10 @@
  * The slim toolbar over the field, and the bubble toolbar over a selection.
  * Both are toolbars to assistive tech: one stop on Tab, arrow keys between
  * buttons, each button named, its shortcut in its tooltip, and its state
- * (pressed) announced. On a phone the bar scrolls sideways and every button
- * is 40px.
+ * (pressed) announced. In a narrow field (the page editor's Style panel, a
+ * phone) the less-used tools fold into a More menu, by the field's own width
+ * (a container query), so the bar fits without scrolling; on a touch screen
+ * every button is 40px.
  */
 import type { HeadingLevel } from "@repo/contracts";
 import {
@@ -13,6 +15,9 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   Tooltip,
 } from "@repo/ui";
@@ -36,6 +41,8 @@ import {
   ListChecks,
   ListOrdered,
   type LucideIcon,
+  MoreHorizontal,
+  Pilcrow,
   Strikethrough,
   Table2,
   Trash2,
@@ -50,11 +57,13 @@ import {
 } from "react";
 import { blockActions, keyLabel, menuHost, textStyle } from "./commands";
 
-/** Arrow keys move between a toolbar's buttons; Tab leaves it. */
+/** Arrow keys move between a toolbar's buttons (the ones showing); Tab leaves it. */
 const toolbarItems = (bar: HTMLElement | null) =>
   Array.from(
     bar?.querySelectorAll<HTMLElement>("[data-toolbar-item]") ?? [],
-  ).filter((item) => !item.hasAttribute("disabled"));
+  ).filter(
+    (item) => !item.hasAttribute("disabled") && item.getClientRects().length,
+  );
 
 function useRovingFocus() {
   const bar = useRef<HTMLDivElement>(null);
@@ -159,12 +168,28 @@ function keyShortcut(keys: readonly string[]) {
     .join("+");
 }
 
-function Divider() {
+function Divider({ className }: { className?: string }) {
   return (
     <span
       aria-hidden
-      className="mx-0.5 h-4 w-px shrink-0 bg-(--fr-panel-divider)"
+      className={`mx-0.5 h-4 w-px shrink-0 bg-(--fr-panel-divider) ${className ?? ""}`}
     />
+  );
+}
+
+/**
+ * Tools that fold into the More menu when the field is narrow: `1` first
+ * (task list, table, image), then `2` (the other lists), then `3` (Italic,
+ * in the narrowest field). `rich-text.css` hides a fold by the field's
+ * width; the More menu lists what's hidden.
+ */
+type FoldLevel = 1 | 2 | 3;
+
+function Fold({ level, children }: { level: FoldLevel; children: ReactNode }) {
+  return (
+    <span className="rich-text-fold" data-fold={level}>
+      {children}
+    </span>
   );
 }
 
@@ -225,7 +250,8 @@ export function Toolbar({
       onFocus={roving.onFocus}
       className="rich-text-toolbar"
     >
-      {/* The tools scroll sideways when the field is narrow; Markdown stays. */}
+      {/* A narrow field folds tools into More (rich-text.css); in one too
+          narrow even for that they scroll sideways. Markdown stays put. */}
       <div
         ref={tools.ref}
         onScroll={tools.update}
@@ -320,9 +346,9 @@ function Tools({
   const holders = actions.filter(
     (action) => action.id === "quote" || action.id === "code-block",
   );
-  const current = [...styles, ...holders].find(
-    (action) => action.id === state.style,
-  );
+  const current =
+    [...styles, ...holders].find((action) => action.id === state.style) ??
+    styles[0];
   const holding = (id: string) =>
     id === "quote" ? state.blockquote : state.codeBlock;
   const run = (fn: (chain: ReturnType<Editor["chain"]>) => unknown) => () =>
@@ -332,6 +358,50 @@ function Tools({
     id === "paragraph"
       ? editor.chain().focus().setParagraph().lift("blockquote").run()
       : action.run(editor, { pickImage: onImage });
+  const italic = {
+    tool: "italic",
+    fold: 3 as const,
+    label: "Italic",
+    keys: ["mod", "i"],
+    icon: Italic,
+    pressed: state.italic,
+    onClick: run((chain) => chain.toggleItalic().run()),
+  };
+  const lists = [
+    {
+      tool: "bullet-list",
+      fold: 2 as const,
+      label: "Bulleted list",
+      keys: ["mod", "shift", "8"],
+      icon: List,
+      pressed: state.bulletList,
+      onClick: run((chain) => chain.toggleBulletList().run()),
+    },
+    {
+      tool: "ordered-list",
+      fold: 2 as const,
+      label: "Numbered list",
+      keys: ["mod", "shift", "7"],
+      icon: ListOrdered,
+      pressed: state.orderedList,
+      onClick: run((chain) => chain.toggleOrderedList().run()),
+    },
+    {
+      tool: "task-list",
+      fold: 1 as const,
+      label: "Task list",
+      keys: ["mod", "shift", "9"],
+      icon: ListChecks,
+      pressed: state.taskList,
+      onClick: run((chain) => chain.toggleTaskList().run()),
+    },
+  ];
+  const insertTable = run((chain) =>
+    chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+  );
+  const CurrentIcon = current?.icon ?? Pilcrow;
+  const more = useRef<HTMLSpanElement>(null);
+  const [folded, setFolded] = useState<ReadonlySet<number>>(new Set());
   return (
     <>
       <DropdownMenu modal={false}>
@@ -345,9 +415,12 @@ function Tools({
               tabIndex={0}
               aria-label={`Text style: ${current?.label ?? "Paragraph"}`}
               onMouseDown={(event) => event.preventDefault()}
-              className="rich-text-tool rich-text-style w-28 justify-between"
+              className="rich-text-tool rich-text-style justify-between"
             >
-              <span className="truncate">{current?.label ?? "Paragraph"}</span>
+              <CurrentIcon aria-hidden className="rich-text-style-icon" />
+              <span className="rich-text-style-label truncate">
+                {current?.label ?? "Paragraph"}
+              </span>
               <ChevronDown aria-hidden />
             </Button>
           </DropdownMenuTrigger>
@@ -356,7 +429,7 @@ function Tools({
           align="start"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            editor.commands.focus();
+            editor.view.focus();
           }}
         >
           {styles.map((action) => (
@@ -394,7 +467,7 @@ function Tools({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Divider />
+      <Divider className="rich-text-style-divider" />
       <ToolButton
         label="Bold"
         keys={["mod", "b"]}
@@ -402,13 +475,9 @@ function Tools({
         pressed={state.bold}
         onClick={run((chain) => chain.toggleBold().run())}
       />
-      <ToolButton
-        label="Italic"
-        keys={["mod", "i"]}
-        icon={Italic}
-        pressed={state.italic}
-        onClick={run((chain) => chain.toggleItalic().run())}
-      />
+      <Fold level={3}>
+        <ToolButton {...italic} />
+      </Fold>
       <ToolButton
         label="Link"
         keys={["mod", "k"]}
@@ -416,51 +485,154 @@ function Tools({
         pressed={state.link}
         onClick={onLink}
       />
-      <Divider />
-      <ToolButton
-        label="Bulleted list"
-        keys={["mod", "shift", "8"]}
-        icon={List}
-        pressed={state.bulletList}
-        onClick={run((chain) => chain.toggleBulletList().run())}
-      />
-      <ToolButton
-        label="Numbered list"
-        keys={["mod", "shift", "7"]}
-        icon={ListOrdered}
-        pressed={state.orderedList}
-        onClick={run((chain) => chain.toggleOrderedList().run())}
-      />
-      <ToolButton
-        label="Task list"
-        keys={["mod", "shift", "9"]}
-        icon={ListChecks}
-        pressed={state.taskList}
-        onClick={run((chain) => chain.toggleTaskList().run())}
-      />
-      <Divider />
-      {state.table ? (
-        <TableMenu editor={editor} />
-      ) : (
-        <ToolButton
-          label="Table"
-          icon={Table2}
-          onClick={run((chain) =>
-            chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
-          )}
-        />
-      )}
-      {canImage && (
-        <ToolButton label="Image" icon={ImageIcon} onClick={onImage} />
-      )}
+      <Fold level={2}>
+        <Divider />
+      </Fold>
+      {lists.map((button) => (
+        <Fold key={button.tool} level={button.fold}>
+          <ToolButton {...button} />
+        </Fold>
+      ))}
+      <Fold level={1}>
+        <Divider />
+        {state.table ? (
+          <TableMenu editor={editor} />
+        ) : (
+          <ToolButton label="Table" icon={Table2} onClick={insertTable} />
+        )}
+        {canImage && (
+          <ToolButton label="Image" icon={ImageIcon} onClick={onImage} />
+        )}
+      </Fold>
+      <span ref={more} className="rich-text-more">
+        <DropdownMenu
+          modal={false}
+          onOpenChange={(open) => {
+            if (open) setFolded(foldedAt(more.current));
+          }}
+        >
+          <Tooltip content="More formatting">
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                data-toolbar-item
+                tabIndex={-1}
+                aria-label="More formatting"
+                onMouseDown={(event) => event.preventDefault()}
+                className="rich-text-tool"
+              >
+                <MoreHorizontal aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+          </Tooltip>
+          <MoreMenu
+            editor={editor}
+            folded={folded}
+            items={[italic, ...lists]}
+            table={state.table}
+            onTable={insertTable}
+            onImage={canImage ? onImage : undefined}
+          />
+        </DropdownMenu>
+      </span>
     </>
+  );
+}
+
+/** Which `Fold`s rich-text.css has hidden at the field's current width. */
+function foldedAt(from: HTMLElement | null): ReadonlySet<number> {
+  const folds =
+    from
+      ?.closest(".rich-text-toolbar")
+      ?.querySelectorAll<HTMLElement>(".rich-text-fold") ?? [];
+  return new Set(
+    Array.from(folds)
+      .filter((fold) => getComputedStyle(fold).display === "none")
+      .map((fold) => Number(fold.dataset.fold)),
+  );
+}
+
+/** The tools folded away in a narrow field, in a menu at the bar's end. */
+function MoreMenu({
+  editor,
+  folded,
+  items,
+  table,
+  onTable,
+  onImage,
+}: {
+  editor: Editor;
+  folded: ReadonlySet<number>;
+  items: {
+    tool: string;
+    fold: FoldLevel;
+    label: string;
+    keys: string[];
+    icon: LucideIcon;
+    pressed: boolean;
+    onClick: () => void;
+  }[];
+  table: boolean;
+  onTable: () => void;
+  onImage?: () => void;
+}) {
+  return (
+    <DropdownMenuContent
+      align="end"
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        editor.view.focus();
+      }}
+    >
+      {items
+        .filter((item) => folded.has(item.fold))
+        .map((item) => (
+          <DropdownMenuItem
+            key={item.tool}
+            onSelect={item.onClick}
+            data-active={item.pressed || undefined}
+            className="data-[active]:font-[550]"
+          >
+            <item.icon aria-hidden />
+            {item.label}
+            <DropdownMenuShortcut>{keyLabel(item.keys)}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        ))}
+      {folded.has(1) && (
+        <>
+          <DropdownMenuSeparator />
+          {table ? (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Table2 aria-hidden />
+                Table
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <TableItems editor={editor} />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ) : (
+            <DropdownMenuItem onSelect={onTable}>
+              <Table2 aria-hidden />
+              Table
+            </DropdownMenuItem>
+          )}
+          {onImage && (
+            <DropdownMenuItem onSelect={onImage}>
+              <ImageIcon aria-hidden />
+              Image
+            </DropdownMenuItem>
+          )}
+        </>
+      )}
+    </DropdownMenuContent>
   );
 }
 
 /** Rows, columns and alignment of the table the cursor is in. */
 function TableMenu({ editor }: { editor: Editor }) {
-  const run = (fn: (chain: ReturnType<Editor["chain"]>) => unknown) => () =>
-    fn(editor.chain().focus());
   return (
     <DropdownMenu modal={false}>
       <Tooltip content="Table">
@@ -485,47 +657,56 @@ function TableMenu({ editor }: { editor: Editor }) {
         align="start"
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
-        <DropdownMenuItem onSelect={run((chain) => chain.addRowAfter().run())}>
-          <ArrowDownToLine aria-hidden />
-          Add a row below
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={run((chain) => chain.addColumnAfter().run())}
-        >
-          <ArrowRightToLine aria-hidden />
-          Add a column to the right
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => align(editor, "left")}>
-          <AlignLeft aria-hidden />
-          Align column left
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => align(editor, "center")}>
-          <AlignCenter aria-hidden />
-          Centre column
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => align(editor, "right")}>
-          <AlignRight aria-hidden />
-          Align column right
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={run((chain) => chain.deleteRow().run())}>
-          <Trash2 aria-hidden />
-          Delete this row
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={run((chain) => chain.deleteColumn().run())}>
-          <Trash2 aria-hidden />
-          Delete this column
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          variant="destructive"
-          onSelect={run((chain) => chain.deleteTable().run())}
-        >
-          <Trash2 aria-hidden />
-          Delete the table
-        </DropdownMenuItem>
+        <TableItems editor={editor} />
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** What can be done to the table the cursor is in, as menu items. */
+function TableItems({ editor }: { editor: Editor }) {
+  const run = (fn: (chain: ReturnType<Editor["chain"]>) => unknown) => () =>
+    fn(editor.chain().focus());
+  return (
+    <>
+      <DropdownMenuItem onSelect={run((chain) => chain.addRowAfter().run())}>
+        <ArrowDownToLine aria-hidden />
+        Add a row below
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={run((chain) => chain.addColumnAfter().run())}>
+        <ArrowRightToLine aria-hidden />
+        Add a column to the right
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={() => align(editor, "left")}>
+        <AlignLeft aria-hidden />
+        Align column left
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => align(editor, "center")}>
+        <AlignCenter aria-hidden />
+        Centre column
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => align(editor, "right")}>
+        <AlignRight aria-hidden />
+        Align column right
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={run((chain) => chain.deleteRow().run())}>
+        <Trash2 aria-hidden />
+        Delete this row
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={run((chain) => chain.deleteColumn().run())}>
+        <Trash2 aria-hidden />
+        Delete this column
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        variant="destructive"
+        onSelect={run((chain) => chain.deleteTable().run())}
+      >
+        <Trash2 aria-hidden />
+        Delete the table
+      </DropdownMenuItem>
+    </>
   );
 }
 

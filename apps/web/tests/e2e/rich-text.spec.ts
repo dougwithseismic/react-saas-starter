@@ -238,6 +238,14 @@ const savedBody = (state: { answer: Answer }) => () => state.answer.body;
 const toolbar = (page: BrowserPage) =>
   page.getByRole("toolbar", { name: "Formatting" });
 
+/** A toolbar tool, from the bar or, in a narrow field, from its More menu. */
+async function useTool(page: BrowserPage, name: string) {
+  const button = toolbar(page).getByRole("button", { name, exact: true });
+  if (await button.isVisible()) return button.click();
+  await toolbar(page).getByRole("button", { name: "More formatting" }).click();
+  await page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).click();
+}
+
 /** The key to the end of a text box: macOS has no Ctrl+End. */
 const textEnd =
   process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End";
@@ -370,7 +378,7 @@ test("an image from the library stores its address and alt text", async ({
   const { state, field } = await openAnswer(page, "Before.");
   await toEnd(page, field);
   await page.keyboard.press("Enter");
-  await toolbar(page).getByRole("button", { name: "Image" }).click();
+  await useTool(page, "Image");
   const dialog = page.getByRole("dialog", { name: "Choose an image" });
   await dialog.getByRole("button", { name: /^lounge\.jpg/ }).click();
   await dialog.getByRole("button", { name: "Use image" }).click();
@@ -479,19 +487,25 @@ test("an edit in Markdown shows formatted back in the visual editor", async ({
     .toBe("Intro.\n\n## Added\n\n- one\n- two");
 });
 
-test("on a phone the toolbar fits the screen and every control has a name", async ({
+test("on a phone the toolbar fits without scrolling, the rest is under More, and every control has a name", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "The phone's layout");
-  const { field } = await openAnswer(page, "## A section\n\nText.");
+  const { state, field } = await openAnswer(page, "## A section\n\nText.");
   await expect(field.getByRole("heading", { level: 2 })).toBeVisible();
   const bar = await toolbar(page).boundingBox();
   const width = page.viewportSize()?.width ?? 0;
   expect(bar?.x).toBeGreaterThanOrEqual(0);
   expect((bar?.x ?? 0) + (bar?.width ?? 0)).toBeLessThanOrEqual(width);
-  const controls = await toolbar(page).locator("button").all();
-  expect(controls.length).toBeGreaterThan(8);
+  // Nothing scrolls sideways: what doesn't fit folds into More.
+  expect(
+    await toolbar(page)
+      .locator(".rich-text-tools")
+      .evaluate((tools) => tools.scrollWidth - tools.clientWidth),
+  ).toBeLessThanOrEqual(0);
+  const controls = await toolbar(page).locator("button:visible").all();
+  expect(controls.length).toBeGreaterThanOrEqual(6);
   for (const control of controls) {
     const name =
       (await control.getAttribute("aria-label")) ??
@@ -501,9 +515,27 @@ test("on a phone the toolbar fits the screen and every control has a name", asyn
     const box = await control.boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(36);
   }
+  // A heading is sized to the field, not the page's 32px.
+  const size = await field
+    .getByRole("heading", { level: 2 })
+    .evaluate((heading) =>
+      Number.parseFloat(getComputedStyle(heading).fontSize),
+    );
+  expect(size).toBeLessThan(28);
   // The text itself takes the field's width.
   const text = await field.boundingBox();
   expect(text?.width ?? 0).toBeGreaterThan(width - 120);
+
+  // A folded tool works from More.
+  await field.getByText("Text.").click();
+  await toolbar(page).getByRole("button", { name: "More formatting" }).click();
+  const more = page.getByRole("menu");
+  await expect(
+    more.getByRole("menuitem", { name: /^Task list/ }),
+  ).toBeVisible();
+  await expect(more.getByRole("menuitem", { name: /^Table/ })).toBeVisible();
+  await more.getByRole("menuitem", { name: /^Bulleted list/ }).click();
+  await expect.poll(savedBody(state)).toBe("## A section\n\n- Text.");
 });
 
 test("a public page never loads the editor", async ({ page }) => {

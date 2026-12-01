@@ -21,8 +21,9 @@
 - Choose Markdown to edit the Markdown itself, and back. A field with something the editor
   can't show exactly, like raw HTML or a footnote, opens as Markdown and says why, and saving
   leaves it as it was. Opening a field never counts as a change.
-- On a phone the toolbar scrolls sideways and every button is big enough to tap. Public pages
-  never load the editor.
+- In a narrow field, like the page editor's Style panel or a phone, the less-used tools fold
+  into a More menu so the toolbar fits, and headings shrink to the field. On a phone every
+  button is big enough to tap. Public pages never load the editor.
 - Try it: open an answer in Admin → Answers, select a word in the full answer and press ⌘K
 
 ### A stocked demo store, led by the Fit for Business guide (PRD 98, part A) · New

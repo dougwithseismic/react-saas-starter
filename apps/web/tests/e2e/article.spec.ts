@@ -178,6 +178,32 @@ test("an admin writes the article and the canvas shows it as they type", async (
   expect(saves).toEqual([]);
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
 
+  // The Style panel is narrow: the toolbar fits without scrolling, the
+  // less-used tools are under More, and headings are sized to the field.
+  const toolbar = page.getByRole("toolbar", { name: "Formatting" });
+  expect(
+    await toolbar
+      .locator(".rich-text-tools")
+      .evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBe(0);
+  await expect(toolbar.getByRole("button", { name: "Italic" })).toBeVisible();
+  await expect(
+    toolbar.getByRole("button", { name: "Table", exact: true }),
+  ).toBeHidden();
+  await toolbar.getByRole("button", { name: "More formatting" }).click();
+  await expect(
+    page.getByRole("menu").getByRole("menuitem", { name: /^Numbered list/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  const heading = box.getByRole("heading", { level: 2 }).first();
+  expect(
+    await heading.evaluate((el) =>
+      Number.parseFloat(getComputedStyle(el).fontSize),
+    ),
+  ).toBeLessThan(24);
+  expect(saves).toEqual([]);
+
   // To the end of the text, out of its closing quote, and a new section.
   await page.keyboard.press(
     process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End",
