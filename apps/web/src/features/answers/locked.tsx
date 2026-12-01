@@ -116,8 +116,12 @@ export function AnswerLock({
             {meter && (
               <p data-meter="">
                 {meterWords(meter)}{" "}
-                {meter.left <= 0 &&
-                  `Free reads start again on ${meterResetWords(meter.resets, page.timeZone)}.`}
+                {meter.left <= 0 && (
+                  <span className="site-lock-notes-reset">
+                    Free reads start again on{" "}
+                    {meterResetWords(meter.resets, page.timeZone)}.
+                  </span>
+                )}
               </p>
             )}
             {sealed.opensAt && (

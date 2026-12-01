@@ -455,6 +455,10 @@
   .site-lock-notes p {
     margin: 0;
   }
+  /* "Free reads start again on 1 January." wraps as one piece. */
+  .site-lock-notes-reset {
+    display: inline-block;
+  }
   .site-meter-note {
     display: flex;
     flex-wrap: wrap;

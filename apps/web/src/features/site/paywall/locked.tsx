@@ -102,7 +102,12 @@ function LockNotes({
     <div className="site-lock-notes">
       {meter && (
         <p data-meter="">
-          {meterWords(meter)} {meter.left <= 0 && resetWords(meter, zone)}
+          {meterWords(meter)}{" "}
+          {meter.left <= 0 && (
+            <span className="site-lock-notes-reset">
+              {resetWords(meter, zone)}
+            </span>
+          )}
         </p>
       )}
       {opensAt && (
