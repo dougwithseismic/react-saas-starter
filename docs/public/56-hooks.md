@@ -45,7 +45,7 @@ The payload is the event's, and the second argument has what most hooks need:
 | `ctx.track(event, properties, userId)` | An event in the app's own analytics |
 | `ctx.entitlements(organizationId)` | An organisation's plan's features and limits |
 | `ctx.event` | `id`, `name`, `occurredAt`, `attempt`, and `test` for a test event |
-| `ctx.signal` | Aborted when the hook's time is up; pass it to `fetch` |
+| `ctx.signal` | Aborted when the hook's time is up; pass it to `fetch` and stop when it fires |
 
 ## The events
 
@@ -80,7 +80,7 @@ A hook never slows down or breaks what the person is doing. The event is saved w
 
 A hook that throws, or runs past its time limit (30 seconds unless you set `timeoutMs`, up to 5 minutes), is tried 8 times in all, waiting 1 minute, 5 minutes, 30 minutes, 2 hours, 5 hours, 8 hours and 10 hours: about a day, the same as webhooks. Then it's marked **Failed**.
 
-Because of retries, a hook can run more than once for the same event. Use `ctx.event.id` to skip work you've already done, for example as the idempotency key you send to another service. With more than one server running, each hook runs for each event once at a time.
+Because of retries, a hook can run more than once for the same event. Use `ctx.event.id` to skip work you've already done, for example as the idempotency key you send to another service. A time limit stops the waiting, not your code: a hook that ignores `ctx.signal` keeps going, and its retry can start while it's still running, so pass the signal to `fetch` and anything else that takes one. With more than one server running, each hook runs for each event once at a time.
 
 ## Watch the runs
 

@@ -61,6 +61,7 @@ import type {
   BillingHookContext,
   BillingHooks,
   BillingTransaction,
+  InvoicePaid,
 } from "../billing/hooks.js";
 import {
   type App,
@@ -218,9 +219,10 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     key?: string,
   ) {
     try {
-      const { eventId, runs: queued } = await insert(db, name, payload, {
-        key,
-      });
+      // One transaction, so an event is never saved without its runs.
+      const { eventId, runs: queued } = await db.transaction((tx) =>
+        insert(tx, name, payload, { key }),
+      );
       if (queued) kick();
       return eventId;
     } catch (error) {
@@ -249,6 +251,25 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     } catch (error) {
       failed(what, error);
     }
+  }
+
+  /**
+   * Whether webhooks marked an earlier invoice as this organisation's first
+   * payment: an older server, between the backfill and this code, writes
+   * only that marker. Webhooks' listener marks this invoice too, earlier in
+   * the same transaction, so it doesn't count.
+   */
+  async function paidBefore(runner: Runner, paid: InvoicePaid) {
+    const [marker] = await runner
+      .select({ key: schema.webhookEvents.key })
+      .from(schema.webhookEvents)
+      .where(
+        and(
+          eq(schema.webhookEvents.key, firstPaymentKey(paid.organizationId)),
+          sql`${schema.webhookEvents.payload} -> 'data' -> 'invoice' ->> 'id' is distinct from ${paid.invoiceId}`,
+        ),
+      );
+    return Boolean(marker);
   }
 
   async function organizationName(runner: Runner, id: string) {
@@ -398,7 +419,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
           outcome: "failed",
           durationMs: 0,
           error:
-            "This hook is no longer registered in apps/server/src/app/index.ts",
+            "This server doesn't have this hook in apps/server/src/app/index.ts; it's tried again on the usual schedule",
           stack: null,
         };
     const done = now();
@@ -444,8 +465,9 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
           .where(held);
         return { scheduled, gaveUp: false };
       }
-      // A test, or a hook that's gone, is tried once.
-      const gaveUp = row.test || !hook || scheduled >= hookLimits.attempts;
+      // A test is tried once. A hook this server doesn't have waits like
+      // any failure: in a rolling deploy, a newer server may have it.
+      const gaveUp = row.test || scheduled >= hookLimits.attempts;
       const wait =
         hookLimits.retryDelaysMs[scheduled - 1] ??
         hookLimits.retryDelaysMs.at(-1) ??
@@ -523,13 +545,16 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
    */
   async function guard<G extends GuardName>(
     name: G,
-    input: GuardInput[G],
+    read: () => GuardInput[G] | Promise<GuardInput[G]>,
   ): Promise<GuardResult> {
     const run = app.guards[name] as Guard<G> | undefined;
     if (!run) return { allow: true };
     const log = logger.child({ guard: name });
     let verdict: GuardResult | undefined;
+    let input: GuardInput[G] | undefined;
+    // Reading the input (a country lookup) counts towards the deadline.
     const result = await attemptTask(async (signal) => {
+      input = await read();
       const answer = await run(input, { db, logger: log, signal });
       if (answer?.allow === true) verdict = { allow: true };
       else if (
@@ -557,7 +582,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
         "A guard failed, so it refused",
       );
     // Recorded on its own connection: a refused sign-up rolls back.
-    const { ip: _ip, ...kept } = input as Record<string, unknown>;
+    const { ip: _ip, ...kept } = (input ?? {}) as Record<string, unknown>;
     await db
       .insert(guardRuns)
       .values({
@@ -567,7 +592,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
         message: refusal.message,
         error: result.error,
         stack: result.stack,
-        input: kept,
+        input: input ? kept : null,
         durationMs: result.durationMs,
         createdAt: now(),
       })
@@ -618,7 +643,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
   function retryRefusal(row: RunRow, manual: number) {
     if (row.status === "succeeded") return "This run already succeeded";
     if (!app.find(row.eventName, row.hook))
-      return "This hook is no longer registered in apps/server/src/app/index.ts, so it can't run";
+      return "This server doesn't have this hook in apps/server/src/app/index.ts, so it can't run it";
     if (manual >= hookLimits.manualRetries)
       return `This run has been retried ${hookLimits.manualRetries} times, the most it allows`;
     return null;
@@ -630,7 +655,9 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     payload: AppEventPayload<N>,
     claimToken?: string,
   ) {
-    const saved = await insert(db, name, payload, { test: true, claimToken });
+    const saved = await db.transaction((tx) =>
+      insert(tx, name, payload, { test: true, claimToken }),
+    );
     if (!saved.eventId) throw new Error("Saving a test event returned nothing");
     return { eventId: saved.eventId, rows: saved.rows };
   }
@@ -674,10 +701,23 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
         await Promise.allSettled([claiming, ...active, ...retries]);
     },
 
-    /** Claims nothing more and waits for what's running (shutdown). */
-    async drain() {
+    /**
+     * Claims nothing more and waits for what's running, for at most
+     * `limitMs` (shutdown). A hook still going is claimed again once its
+     * lease runs out.
+     */
+    async drain(limitMs?: number) {
       stopped = true;
-      await appEvents.settled();
+      const settled = appEvents.settled();
+      if (limitMs === undefined) return settled;
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([
+        settled,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, limitMs);
+        }),
+      ]);
+      clearTimeout(timer);
     },
 
     /**
@@ -929,7 +969,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       headers: Headers | undefined,
     ) {
       if (!app.guards.beforeSignUp) return;
-      const verdict = await guard("beforeSignUp", {
+      const verdict = await guard("beforeSignUp", async () => ({
         email: user.email,
         name: user.name,
         ip: headers?.get(CLIENT_IP_HEADER) ?? null,
@@ -937,7 +977,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
           headers && options.country
             ? await options.country(headers).catch(() => null)
             : null,
-      });
+      }));
       // 400, not 403: with email verification required, Better Auth answers
       // a 403 at sign-up as an existing account, hiding the message.
       if (!verdict.allow)
@@ -949,7 +989,10 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
 
     /** The organisation plugin's `beforeCreateOrganization`. */
     async beforeOrganizationCreate(name: string, userId: string) {
-      const verdict = await guard("beforeOrganizationCreate", { name, userId });
+      const verdict = await guard("beforeOrganizationCreate", () => ({
+        name,
+        userId,
+      }));
       if (!verdict.allow)
         throw new APIError("FORBIDDEN", { message: verdict.message });
     },
@@ -1106,7 +1149,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
               );
               // The first invoice with money in it, once per organisation.
               const first =
-                paid.amountPaid > 0
+                paid.amountPaid > 0 && !(await paidBefore(savepoint, paid))
                   ? await insert(
                       savepoint,
                       "payment.first",

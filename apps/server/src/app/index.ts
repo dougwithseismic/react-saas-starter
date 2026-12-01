@@ -11,7 +11,9 @@
  *   pnpm hooks:fire user.signed_up
  *
  * Hooks run at least once: use `ctx.event.id` to skip work you've already
- * done. Docs: /docs/hooks, and docs/handbook/41-hooks.md.
+ * done. Pass `ctx.signal` to `fetch` and stop when it fires: at its time
+ * limit a hook is retried, and one that keeps going can overlap its retry.
+ * Docs: /docs/hooks, and docs/handbook/41-hooks.md.
  */
 import { defineApp, type Guard, type Hook } from "../modules/hooks/index.js";
 

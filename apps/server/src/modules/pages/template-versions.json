@@ -1,6 +1,6 @@
 {
-  "commits": 122,
-  "point": 31,
+  "commits": 126,
+  "point": 32,
   "earlier": [
     "about",
     "alternatives",
@@ -19,6 +19,7 @@
     "features/affiliates",
     "features/authentication",
     "features/billing",
+    "features/newsletter",
     "features/organisations",
     "features/page-editor",
     "guides",
@@ -35,6 +36,8 @@
     "integrations/stripe",
     "legal/privacy",
     "legal/terms",
+    "newsletter/archive",
+    "newsletter/post",
     "not-found",
     "partners",
     "pricing",
@@ -68,6 +71,7 @@
     "features/affiliates": 1,
     "features/authentication": 1,
     "features/billing": 1,
+    "features/hooks": 32,
     "features/newsletter": 31,
     "features/organisations": 1,
     "features/page-editor": 1,
@@ -178,8 +182,10 @@
       "26fc738c3c5b4db8",
       "4c30cf2e7bebf6ea",
       "8e0ba04b0011d5a9",
+      "99b873cec17fc8cd",
       "9d2c7e180bc1d667",
       "bbe4b6dae445cc28",
+      "c760ac116be05763",
       "d27efbbe55e87086",
       "d92085377c03c1e9",
       "dbdf8a5064b66810",
@@ -210,6 +216,7 @@
       "c6495e878cf4383b",
       "f5edbabdf439f131"
     ],
+    "features/hooks": ["d42fe1b98c282628", "fb4dad12ebcc1674"],
     "features/newsletter": ["b0f2e227441540ae"],
     "features/organisations": [
       "138b3d341d80bc80",
@@ -283,6 +290,7 @@
       "a56779af40e446bc",
       "a6250056cb30c6f6",
       "ab40df5298ff3c31",
+      "c02781676a9cca70",
       "ca53f4ef85fed255",
       "dbc80d7d45dd8559",
       "e49978ec91242063",
@@ -351,6 +359,7 @@
       "67991399ac798dc3",
       "6f46f2e8781850eb",
       "992117c8d358dcad",
+      "aca3922b7a63ce8c",
       "d8f40c5a62338c7e"
     ],
     "site-footer": [
@@ -486,8 +495,10 @@
       "26fc738c3c5b4db8": 24,
       "4c30cf2e7bebf6ea": 19,
       "8e0ba04b0011d5a9": 31,
+      "99b873cec17fc8cd": 32,
       "9d2c7e180bc1d667": 27,
       "bbe4b6dae445cc28": 16,
+      "c760ac116be05763": 32,
       "d27efbbe55e87086": 23,
       "d92085377c03c1e9": 1,
       "dbdf8a5064b66810": 2,
@@ -517,6 +528,10 @@
       "9820a57b3d379fce": 19,
       "c6495e878cf4383b": 2,
       "f5edbabdf439f131": 23
+    },
+    "features/hooks": {
+      "d42fe1b98c282628": 32,
+      "fb4dad12ebcc1674": 32
     },
     "features/newsletter": {
       "b0f2e227441540ae": 31
@@ -593,6 +608,7 @@
       "a56779af40e446bc": 20,
       "a6250056cb30c6f6": 14,
       "ab40df5298ff3c31": 9,
+      "c02781676a9cca70": 32,
       "ca53f4ef85fed255": 27,
       "dbc80d7d45dd8559": 3,
       "e49978ec91242063": 13,
@@ -669,6 +685,7 @@
       "67991399ac798dc3": 15,
       "6f46f2e8781850eb": 28,
       "992117c8d358dcad": 31,
+      "aca3922b7a63ce8c": 32,
       "d8f40c5a62338c7e": 19
     },
     "site-footer": {

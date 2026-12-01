@@ -191,12 +191,14 @@ test("hooks run after the change, retry, and guards refuse", {
     undefined,
     undefined,
     undefined,
+    undefined,
     appEvents,
   );
 
   const users: string[] = [];
   const orgs: string[] = [];
   const stripeEvents: string[] = [];
+  const webhookMarkers: string[] = [];
   const email = (name: string) => `${name}-${suffix}@example.com`;
   async function signUp(name: string) {
     return auth.api.signUpEmail({
@@ -638,6 +640,71 @@ test("hooks run after the change, retry, and guards refuse", {
     await waitFor(() => published.length === 1, "page.published");
     await appEvents.settled();
 
+    // An organisation webhooks marked as paid on an older server, after
+    // the backfill ran, doesn't get payment.first again. Webhooks marking
+    // this same invoice, earlier in its transaction, doesn't stop it.
+    const paidInvoice = (organizationId: string, invoiceId: string) => ({
+      eventId: `evt_${invoiceId}`,
+      invoiceId,
+      organizationId,
+      stripeCustomerId: "cus_marked",
+      subscriptionId: null,
+      plan: "pro" as const,
+      amountPaid: 1900,
+      tax: 0,
+      currency: "usd",
+      billingReason: "subscription_cycle",
+      paidAt: new Date(),
+    });
+    const markPaid = (
+      runner: Pick<typeof db, "insert">,
+      organizationId: string,
+      invoiceId: string,
+    ) => {
+      webhookMarkers.push(`payment.first:${organizationId}`);
+      return runner.insert(schema.webhookEvents).values({
+        id: `evt_marker_${invoiceId}`,
+        type: "payment.first",
+        key: `payment.first:${organizationId}`,
+        payload: {
+          id: `evt_marker_${invoiceId}`,
+          type: "payment.first",
+          created: 0,
+          data: { invoice: { id: invoiceId } },
+        },
+      });
+    };
+    const firstPaymentRaised = async (organizationId: string) =>
+      (
+        await db
+          .select({ id: schema.appEvents.id })
+          .from(schema.appEvents)
+          .where(eq(schema.appEvents.key, `payment.first:${organizationId}`))
+      ).length;
+    const paidOnOlder = `org-older-${suffix}`;
+    await markPaid(db, paidOnOlder, `in_older_${suffix}`);
+    await db.transaction(async (tx) => {
+      await appEvents.hooks.invoicePaid[0]?.(
+        paidInvoice(paidOnOlder, `in_newer_${suffix}`),
+        tx,
+        { afterCommit() {} },
+      );
+    });
+    assert.equal(await firstPaymentRaised(paidOnOlder), 0);
+    const paidNow = `org-now-${suffix}`;
+    await db.transaction(async (tx) => {
+      await markPaid(tx, paidNow, `in_now_${suffix}`);
+      await appEvents.hooks.invoicePaid[0]?.(
+        paidInvoice(paidNow, `in_now_${suffix}`),
+        tx,
+        { afterCommit() {} },
+      );
+    });
+    assert.equal(await firstPaymentRaised(paidNow), 1);
+    await db
+      .delete(schema.appEvents)
+      .where(eq(schema.appEvents.key, `payment.first:${paidNow}`));
+
     // Two workers on one database: every run runs once.
     const counted = new Map<string, number>();
     const together = defineApp({
@@ -737,6 +804,43 @@ test("hooks run after the change, retry, and guards refuse", {
       [["quickOne", "succeeded", 1]],
     );
 
+    // A rolling deploy: a server without a newer hook claims its run, and
+    // the run waits for the schedule instead of giving up; a server that
+    // has the hook runs it when it's due.
+    const withNewHook = defineApp({
+      hooks: { "enquiry.received": [async function addedLater() {}] },
+    });
+    const newer = createAppEvents(db, { app: withNewHook });
+    await newer.drain(); // Saves runs without running them.
+    const deployed = await newer.raise(
+      "enquiry.received",
+      catalogue["enquiry.received"].sample,
+    );
+    assert.ok(deployed);
+    await createAppEvents(db).work();
+    const deployedRun = async () =>
+      (
+        await db
+          .select()
+          .from(schema.hookRuns)
+          .where(eq(schema.hookRuns.eventId, deployed))
+      )[0];
+    const waiting = await deployedRun();
+    assert.equal(waiting?.status, "pending");
+    assert.equal(waiting?.attempts, 1);
+    assert.match(waiting?.lastError ?? "", /doesn't have this hook/);
+    assert.ok(
+      waiting?.nextAttemptAt &&
+        waiting.nextAttemptAt.getTime() > Date.now() + 30_000,
+      "it waits for the schedule",
+    );
+    const firstDelay = hookLimits.retryDelaysMs[0] ?? 0;
+    await createAppEvents(db, {
+      app: withNewHook,
+      now: () => new Date(Date.now() + firstDelay + 1_000),
+    }).work();
+    assert.equal((await deployedRun())?.status, "succeeded");
+
     // The daily prune: old finished runs go, the first-payment marker stays.
     const later = new Date(
       Date.now() + (hookLimits.retentionDays + 1) * 86_400_000,
@@ -756,6 +860,10 @@ test("hooks run after the change, retry, and guards refuse", {
     await db
       .delete(schema.jobRuns)
       .where(eq(schema.jobRuns.name, "hooks.prune"));
+    if (webhookMarkers.length)
+      await db
+        .delete(schema.webhookEvents)
+        .where(inArray(schema.webhookEvents.key, webhookMarkers));
     if (stripeEvents.length)
       await db
         .delete(schema.billingEvents)

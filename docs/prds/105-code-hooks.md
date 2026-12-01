@@ -221,8 +221,9 @@ Decisions made while building:
   Developers and the agent tools, without payloads, errors, stacks or guard input, and can't
   retry or send tests.
 - Retry now is a manual attempt that doesn't count toward the schedule; a success ends the run.
-  It's capped at 20 per run, like webhook redeliveries. A test event and a hook no longer in
-  code are tried once.
+  It's capped at 20 per run, like webhook redeliveries. A test event is tried once. A run whose
+  hook the claiming server doesn't have waits for the schedule like any failure, so an older
+  server in a rolling deploy can't end a newer hook's run.
 - `ctx.track` writes first-party analytics events with up to 20 scalar properties. They're
   stored, but the analytics dashboards don't list custom events yet.
 - The form example tags the sender with a Loops `userGroup` (`form:<slug>`).
@@ -231,8 +232,12 @@ Decisions made while building:
   event, hook, template and address, so a retry after a timeout doesn't send twice.
 - `pnpm hooks:fire` writes its runs already claimed, so a server on the same database doesn't
   take them.
-- The worker runs up to 10 hooks at once, each independently, and shutdown drains them within
-  the existing 10-second limit.
+- The worker runs up to 10 hooks at once, each independently, and shutdown waits up to 7
+  seconds for them, alongside analytics' flush, within the existing 10-second limit.
+- A time limit stops the waiting, not the hook: the docs and the example file say to honour
+  `ctx.signal`, since a hook that doesn't can overlap its retry.
+- `payment.first` isn't raised when webhooks already marked an earlier invoice as the first
+  (an organisation that first paid on an older server after the backfill ran).
 - `order.paid` and `order.refunded` are in part A: PRD 93 part B went live while this was being
   built. The store's order writer raises them inside Stripe's webhook transaction, `order.paid`
   once per order and `order.refunded` each time what came back changes. They aren't webhook

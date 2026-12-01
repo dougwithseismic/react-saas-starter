@@ -564,10 +564,10 @@ async function shutdown() {
   clearInterval(readyTests);
   clearInterval(slowPages);
   server.close(async () => {
-    // Hooks still running get to finish (inside the 10 s below); one that
-    // doesn't is claimed again once its lease runs out.
-    await appEvents.drain();
-    await analytics.shutdown();
+    // Hooks still running get up to 7 s, alongside analytics' flush, inside
+    // the 10 s below; one that doesn't finish is claimed again once its
+    // lease runs out.
+    await Promise.all([appEvents.drain(7_000), analytics.shutdown()]);
     await pool.end();
     process.exit(0);
   });

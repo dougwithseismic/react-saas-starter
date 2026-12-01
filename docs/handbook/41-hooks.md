@@ -60,7 +60,7 @@ same `data` for the same event.
 | `organization.created` | the organisation plugin's `afterCreateOrganization` |
 | `member.joined` | `afterAcceptInvitation` |
 | `subscription.started`, `.changed`, `.cancelled` | billing's `planChanged` listener: from Free to paid, paid to paid (plan or seats), paid to Free |
-| `payment.first` | billing's `invoicePaid`, keyed `payment.first:<orgId>` so it's once per organisation |
+| `payment.first` | billing's `invoicePaid`, keyed `payment.first:<orgId>` so it's once per organisation, and not raised when webhooks marked an earlier invoice as the first |
 | `invoice.paid`, `payment.failed` | billing's `invoicePaid` and `invoicePaymentFailed` |
 | `order.paid` | the store's order writer (`storeOrderHooks`' `onPaid`), keyed `order.paid:<orderId>` |
 | `order.refunded` | the order writer's `onRefunded`, each time a paid order's refund or lost dispute changes (a refund Stripe sent before the payment shows in `order.paid`'s status instead) |
@@ -77,7 +77,8 @@ schema) and one `hook_runs` row per hook registered for it, `pending` and due no
 no hooks is still saved, for part B's replay. A keyed event is inserted with
 `on conflict do nothing`, so it's raised once. Two ways in:
 
-- `raise` (straight after the change commits) never throws: a failure is logged.
+- `raise` (straight after the change commits) never throws: a failure is logged. It writes the
+  event and its runs in one transaction, so an event is never saved without them.
 - `within(tx, …)` raises inside the caller's transaction in a savepoint, so the event is saved
   only if the change is, and a failed insert can't fail the change. Billing's listeners use it
   inside the Stripe webhook's transaction (and kick the worker with `afterCommit`), and so do the
@@ -101,7 +102,9 @@ database's.
 
 **Running a hook.** `run.ts`'s `attemptTask` gives the hook an `AbortSignal` (`ctx.signal`) and
 rejects with "Took longer than N s, its time limit" at its deadline: 30 seconds by default,
-`timeoutMs` between 1 second and 5 minutes. The context has `db`, a child `logger` tagged with
+`timeoutMs` between 1 second and 5 minutes. The deadline stops the waiting, not the hook: one
+that ignores `ctx.signal` keeps going, and its retry can overlap it, so the docs and the example
+file tell buyers to pass the signal on and stop when it fires. The context has `db`, a child `logger` tagged with
 the hook and event, `email.send` (Loops transactional, through `createTemplateEmail` in
 `auth/email.ts`; throws when Loops isn't set up so the run retries; stopped by the hook's
 deadline, with an `Idempotency-Key` from the event, hook, template and address, so a retry
@@ -109,14 +112,17 @@ doesn't send it twice), `track` (first-party
 analytics, scalar properties, 20 at most), `entitlements(orgId)` and `event` (`id`, `name`,
 `occurredAt`, `attempt`, `test`). A `form.submitted` payload's file links are stored unsigned
 and signed as each run starts (`beforeRun`, `signHookFileLinks`), as webhooks sign them as each
-is sent. On shutdown the server stops claiming and waits for running hooks (`drain`) inside its
-10-second limit; one that doesn't finish is claimed again once its lease runs out.
+is sent. On shutdown the server stops claiming and waits up to 7 seconds for running hooks
+(`drain(7_000)`), alongside analytics' flush, inside its 10-second limit; one that doesn't
+finish is claimed again once its lease runs out.
 
 **Retries.** 8 attempts, waiting 1 minute, 5 minutes, 30 minutes, 2 hours, 5 hours, 8 hours and
 10 hours (`hookLimits.retryDelaysMs`, the same as `webhookBackoff`; a unit test holds them
 equal), then `failed`. Delivery is at least once: the docs tell buyers to use `event.id` as
-their idempotency key. A test event, and a hook no longer registered when its run comes up, are
-tried once. **Retry now** claims the run like the worker does (409 while another run holds it or
+their idempotency key. A test event is tried once. A run whose hook this server doesn't have (in a rolling
+deploy, an older server can claim a newer hook's run) fails like any attempt and waits for the
+schedule, so a server that has it runs it; a hook taken out for good ends failed after about a
+day. **Retry now** claims the run like the worker does (409 while another run holds it or
 after 20 manual retries, 404 for an unknown run), makes one attempt marked `manual` that doesn't
 move the schedule, and a success ends the run.
 
@@ -130,7 +136,8 @@ names (`keepNames` in `tsdown.config.ts`), so the names survive minifying.
 `/admin/create-user`. It gets `{ email, name, ip, country }`: the IP the server resolved through its trusted proxies
 (`CLIENT_IP_HEADER`), the country from the header named in Site settings.
 `beforeOrganizationCreate` runs in the organisation plugin's `beforeCreateOrganization` with
-`{ name, userId }`. A guard has 5 seconds. A no refuses with its message (trimmed, 300
+`{ name, userId }`. A guard has 5 seconds, and reading its input (the country lookup) counts
+towards them. A no refuses with its message (trimmed, 300
 characters at most). A throw, a timeout or an answer that's neither shape refuses with a plain
 message ("Sign-up is paused, try again shortly"), and the error goes to the log. Refusals and
 failures are written to `guard_runs` on their own connection (a refused sign-up rolls back),
@@ -148,7 +155,10 @@ it), finished runs older than 30 days go with their attempts, then events older 
 that no run points at, then old guard records. The `payment.first:<orgId>` markers are never
 deleted: they're how "first" stays first. Migration `0075_hooks-payment-first-backfill.sql`
 copies the existing markers from `webhook_events`, so an organisation that already paid doesn't
-send `payment.first` to hooks.
+send `payment.first` to hooks. An organisation that first pays on an older server after the
+migration gets only webhooks' marker, so `invoicePaid` also skips `payment.first` when webhooks
+marked another invoice (`paidBefore`); webhooks' marker for this invoice, written earlier in the
+same transaction, doesn't count.
 
 **Admin access.** `/api/admin/developers/*` sits behind `requireAdmin`: 401 signed out, 403 for
 anyone without an admin-panel role, and viewers can only read. Payloads, errors, stacks and guard
