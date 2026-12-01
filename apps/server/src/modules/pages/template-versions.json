@@ -58,6 +58,8 @@
     "changelog": 4,
     "compare/starter-vs-building-it-yourself": 10,
     "contact": 1,
+    "courses/course": 29,
+    "courses/list": 29,
     "customers/this-site": 10,
     "features": 1,
     "features/admin-panel": 1,
@@ -149,12 +151,15 @@
       "e77556fa3ac1a3f2",
       "fc9273b65e2a4c5c"
     ],
+    "courses/course": ["be1f94445f8370d1"],
+    "courses/list": ["a6011ad61681cafb"],
     "customers/this-site": [
       "066c68afc5b3f973",
       "2fb307c846d80b5f",
       "5883ec80dc03c690",
       "59bc25b2c57e1d28",
       "5c8d3d5cef915573",
+      "5ece4aa0dfb0d376",
       "6f5ab83ce587575c",
       "78c959a454ebf018",
       "79818a6177785adb",
@@ -265,6 +270,7 @@
       "6f42372c55233309",
       "70038c40856a0b88",
       "898dc27c4f38a863",
+      "8f972054b0279a23",
       "a56779af40e446bc",
       "a6250056cb30c6f6",
       "ab40df5298ff3c31",
@@ -442,12 +448,19 @@
       "e77556fa3ac1a3f2": 9,
       "fc9273b65e2a4c5c": 15
     },
+    "courses/course": {
+      "be1f94445f8370d1": 29
+    },
+    "courses/list": {
+      "a6011ad61681cafb": 29
+    },
     "customers/this-site": {
       "066c68afc5b3f973": 23,
       "2fb307c846d80b5f": 11,
       "5883ec80dc03c690": 20,
       "59bc25b2c57e1d28": 24,
       "5c8d3d5cef915573": 16,
+      "5ece4aa0dfb0d376": 29,
       "6f5ab83ce587575c": 10,
       "78c959a454ebf018": 18,
       "79818a6177785adb": 13,
@@ -558,6 +571,7 @@
       "6f42372c55233309": 16,
       "70038c40856a0b88": 15,
       "898dc27c4f38a863": 18,
+      "8f972054b0279a23": 29,
       "a56779af40e446bc": 20,
       "a6250056cb30c6f6": 14,
       "ab40df5298ff3c31": 9,
