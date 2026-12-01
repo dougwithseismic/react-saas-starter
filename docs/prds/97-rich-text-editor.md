@@ -336,9 +336,7 @@ in link search. If 96A hasn't merged, part A ships the other five fields and the
   Chromium on an M-series Mac, CPU throttled through CDP): production build, worst input delay
   3–9 ms at 1×, 7–11 ms at 2× and 21–25 ms at 3×, with no long task at 1× or 2×; dev build
   25–27 ms at 1×. The PRD's target is 50 ms on a mid-range laptop, which 2–3× stands in for.
-- **Rough edges left:**
-  - the answer being edited is offered as a link target, and topics show as "Answer" (the site
-    search's kind);
-  - the text's own headings rank first in link results, above pages;
-  - on a phone the page editor has no Style panel, so the Article field is reachable on wide
-    screens only (as before).
+- **Open items:**
+  - On a phone the page editor has no Style panel, so the Article field can be edited on wide
+    screens only, as before. That's the page editor on phones, PRD 77 part B, not this PRD.
+  - Glossary terms (PRD 96, part A) aren't offered in the link box until 96A merges.
