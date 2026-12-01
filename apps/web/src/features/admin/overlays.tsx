@@ -506,9 +506,11 @@ function OverlayCard({
               <>
                 <li className="truncate text-muted-foreground">
                   {status === "paused"
-                    ? settings.pausedLinks === "open"
-                      ? "Paused: opens only from its link"
-                      : "Paused: nothing opens it"
+                    ? settings.kind === "inline"
+                      ? "Paused: off its pages"
+                      : settings.pausedLinks === "open"
+                        ? "Paused: opens only from its link"
+                        : "Paused: nothing opens it"
                     : overlayOpensSummary(settings)}
                 </li>
                 <li className="truncate text-muted-foreground">

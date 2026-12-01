@@ -17,7 +17,6 @@ import {
   type Feature,
   featureIds,
   featureLabels,
-  isPopupKind,
   type LockedOtherwise,
   lockedBlockName,
   type OverlayKind,
@@ -199,7 +198,7 @@ const neither: ReadonlySet<string> = new Set([
 export function lockBlocksHidden(
   kind: OverlayKind | null | undefined,
 ): ReadonlySet<string> {
-  if (kind && !isPopupKind(kind)) return notInPaywall;
+  if (kind === "paywall") return notInPaywall;
   if (kind) return neither;
   return paywallOnly;
 }

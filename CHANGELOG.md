@@ -2,6 +2,36 @@
 
 ## 2026-12-01
 
+### Over 40 ready-made overlays, from NPS to a content upgrade, with the score that matters (PRD 95, part A) · New
+- New overlay now opens a library of 49 starting points, grouped by what they're for: grow your
+  list, ask your visitors, convert, announce and engage, plus a blank of each kind. Search them,
+  or filter by kind and by where they fit (any page, pricing, articles and docs, after sign-up).
+  Each card is drawn in your site's look and says what opens it.
+- New starters include NPS, How did you hear about us? (with Other and a box), CSAT, Was this
+  page helpful?, What stopped you today?, product–market fit, a content upgrade after your
+  articles, a waitlist, a two-step opt-in, a limited-time offer and an event countdown bar,
+  scheduled maintenance, holiday hours, we're hiring, refer a friend and more.
+- Each one is ready to publish: its form and thank-you are built, and it opens at a sensible
+  moment, on the right pages, for the right visitors, as often as suits it. NPS asks signed-in
+  or returning visitors at most every 90 days, and asks "What would make it a 10?" or "What do
+  you love most?" depending on the score.
+- Starters never make up facts. Where one needs something only you know, it says `{code}` or
+  `{date}` for you to fill in; the gallery shows a sample in its place, and Publish reminds you
+  of any left.
+- Ratings can be numbers, stars, faces or thumbs, with words at each end. Single and multiple
+  choice questions can end with Other and a box to say what.
+- A form's results, and an overlay's, now show the number the question is for: NPS with
+  promoters, passives, detractors and a line by week, CSAT, product–market fit against the 40%
+  line, thumbs up by page, or each choice's share, with the follow-up answers grouped by score.
+- A Countdown block counts to a date on your site's clock. When it's over it says so, hides, or
+  stops its overlay showing, so an ended offer goes away by itself.
+- In place overlays sit inside the page, after the article or at the end, part of the page
+  rather than over it, so nothing jumps.
+- Text typed on the editor's canvas is no longer lost when you finish by clicking another layer
+  or the space around the page.
+- Try it: Admin → Overlays → New overlay, search "NPS", choose Use this and publish both. Signed
+  in, open any page: it asks after 20 seconds. Answer it, then open its Results for the score.
+
 ### Teach courses on your site: lessons made in the editor, free previews and plan access (PRD 99, part A) · New
 - Admin → Courses holds your courses. Each has an outline of modules and lessons: rename them in
   place, drag lessons into order, mark free previews and set each lesson's length. Add a lesson

@@ -1,6 +1,7 @@
 import {
   checkAdminAnswers,
   checkFormAnswers,
+  computeFormScores,
   deviceClass,
   everyoneViewer,
   type FormCreate,
@@ -8,6 +9,7 @@ import {
   type FormDetail,
   type FormLayout,
   type FormResults,
+  type FormScores,
   type FormScreenKind,
   type FormScreens,
   type FormSubmitInput,
@@ -802,17 +804,20 @@ export function createForms(
       return detail(await row(id));
     },
 
-    // An agent's draft (PRD 74) brings its own definition.
+    // An agent's draft (PRD 74) brings its own definition; an overlay's
+    // starter (PRD 95), its Thank you screen too.
     async create(
       input: FormCreate,
       actorId: string | null,
       definition?: FormDefinition,
+      screens?: FormScreens,
     ) {
       return insertDraft(
         input.name,
         input.slug ?? input.name,
         definition ?? formTemplate(input.template).definition(),
         actorId,
+        screens,
       );
     },
 
@@ -1552,6 +1557,56 @@ export function createForms(
           source: entry.source,
           submissions: Number(entry.submissions),
         })),
+      };
+    },
+
+    /**
+     * Its scored questions' scores (PRD 95): NPS, CSAT, PMF, thumbs and
+     * each choice's share, from every answer in the window not filed as
+     * spam, newest 5,000 at most. With an overlay, only the answers sent
+     * from it.
+     */
+    async scores(
+      formId: string,
+      days: number,
+      overlayId?: string,
+    ): Promise<FormScores> {
+      const form = await row(formId);
+      const until = now();
+      const since = new Date(until.getTime() - days * 86_400_000);
+      const rows = await db
+        .select({
+          answers: formSubmissions.answers,
+          createdAt: formSubmissions.createdAt,
+          page: sql<string | null>`${formSubmissions.context} ->> 'page'`,
+        })
+        .from(formSubmissions)
+        .where(
+          and(
+            eq(formSubmissions.formId, form.id),
+            ne(formSubmissions.status, "spam"),
+            sql`${formSubmissions.createdAt} >= ${since}`,
+            // Not one an admin typed in, as Results leaves those out too.
+            sql`${formSubmissions.context} ->> 'addedBy' is null`,
+            overlayId
+              ? sql`${formSubmissions.context} -> 'overlay' ->> 'id' = ${overlayId}`
+              : undefined,
+          ),
+        )
+        .orderBy(desc(formSubmissions.createdAt))
+        .limit(5000);
+      return {
+        days,
+        submissions: rows.length,
+        scores: computeFormScores(
+          liveDefinition(form),
+          rows.map((entry) => ({
+            answers: (entry.answers ?? {}) as Record<string, unknown>,
+            createdAt: entry.createdAt,
+            page: entry.page,
+          })),
+          { since, now: until },
+        ),
       };
     },
   };

@@ -981,7 +981,7 @@ test("an admin starts a paywall from the gallery and sets how it shows", async (
   // The gallery's paywalls: four starting points.
   await page.goto("/admin/overlays/new?kind=paywall");
   const cards = page
-    .getByRole("list", { name: "Starting points" })
+    .getByRole("region", { name: "Starting points" })
     .getByRole("listitem");
   await expect(cards).toHaveCount(4);
   await expect(cards.first()).toContainText("Paywall");

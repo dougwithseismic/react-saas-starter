@@ -7,9 +7,12 @@
 import {
   everyoneViewer,
   isOverlaySlug,
+  isPopupKind,
   lockContent,
+  overlayCountdownEnded,
   overlayFolder,
   overlayHasPageTrigger,
+  overlayInPlacePerPage,
   overlayLimits,
   overlayName,
   overlayNamesIn,
@@ -139,10 +142,11 @@ export function overlayByName(
   const row = sorted[index];
   const overlay = row ? siteOverlay(row, index, false) : null;
   // Paused with its links off (PRD 88, part C): nothing opens it. A
-  // paywall only shows where a lock asks for it (PRD 94).
+  // paywall only shows where a lock asks for it (PRD 94), and an in-place
+  // one where its pages put it (PRD 95).
   return overlay &&
     !linksOff(overlay.settings) &&
-    overlay.settings.kind !== "paywall"
+    isPopupKind(overlay.settings.kind)
     ? overlay
     : null;
 }
@@ -177,9 +181,12 @@ export function carriedOverlays(
       const name = overlayName(row.slug);
       if (!row.published || carried.has(name)) continue;
       const settings = overlaySettingsOf(row.published.content);
-      // A paywall shows where a lock asks for it (PRD 94), never by itself.
-      if (!settings || linksOff(settings) || settings.kind === "paywall")
+      // A paywall shows where a lock asks for it (PRD 94), and an in-place
+      // one where its pages put it (PRD 95), never by itself.
+      if (!settings || linksOff(settings) || !isPopupKind(settings.kind))
         continue;
+      // Its countdown has ended, set to stop it showing (PRD 95).
+      if (overlayCountdownEnded(row.published.content, Date.now())) continue;
       // Something on the page opens it by itself (its rule's page
       // conditions allow it here), or a click on a layer with its anchor.
       // Paused (PRD 88, part C), only a link to it does.
@@ -199,6 +206,35 @@ export function carriedOverlays(
   return [...carried.values()].sort(
     (a, b) => (a.priority ?? 0) - (b.priority ?? 0),
   );
+}
+
+/**
+ * The in-place overlays (PRD 95) the page with this slug shows, highest
+ * priority first: published, not paused, set for this page, and not
+ * stopped by a countdown that has ended.
+ */
+export function inPlaceOverlays(
+  rows: OverlayRow[],
+  slug: string,
+  order: readonly string[] = [],
+): SiteOverlay[] {
+  if (!rows.length) return [];
+  const placed: SiteOverlay[] = [];
+  for (const [priority, row] of overlayPriorityOrder(rows, order).entries()) {
+    if (placed.length === overlayInPlacePerPage) break;
+    if (!row.published) continue;
+    const settings = overlaySettingsOf(row.published.content);
+    if (
+      settings?.kind !== "inline" ||
+      settings.paused ||
+      !overlayShowsOn(settings, slug) ||
+      overlayCountdownEnded(row.published.content, Date.now())
+    )
+      continue;
+    const overlay = siteOverlay(row, priority, true);
+    if (overlay) placed.push(overlay);
+  }
+  return placed;
 }
 
 /**

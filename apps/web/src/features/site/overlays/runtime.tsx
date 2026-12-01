@@ -45,6 +45,8 @@ import {
   overlayAddressParam,
   overlayBehaviour,
   overlayCloseHref,
+  overlayCountdownEnd,
+  overlayCountdownEnded,
   overlayHasAutoTrigger,
   overlayNameFromHref,
   overlayOpensOnLoad,
@@ -627,6 +629,12 @@ export default function OverlayRuntime({
 
   const show = useCallback(
     (next: Opened) => {
+      // Its countdown has run out and stops it (PRD 95): it's over.
+      if (
+        !next.preview &&
+        overlayCountdownEnded(next.overlay.content, Date.now())
+      )
+        return;
       // A link in one overlay can open another in its place (its close is
       // counted already if it was on its way out).
       const was = current.current;
@@ -747,6 +755,11 @@ export default function OverlayRuntime({
         (a, b) => (a.overlay.priority ?? 999) - (b.overlay.priority ?? 999),
       );
       for (const { overlay, trigger } of waiting) {
+        // Its countdown has run out and stops it (PRD 95).
+        if (overlayCountdownEnded(overlay.content, Date.now())) {
+          pending.current.delete(overlay.id);
+          continue;
+        }
         const verdict = await decide(overlay);
         if (!live.current || current.current) return;
         if (verdict.show) {
@@ -865,6 +878,34 @@ export default function OverlayRuntime({
     },
     [finish, later],
   );
+
+  // One whose countdown stops it (PRD 95) closes when the time comes, as
+  // quietly as it came: that isn't the visitor saying no, so it isn't
+  // counted as closed. A preview stays.
+  const endsAt =
+    opened && !opened.preview
+      ? overlayCountdownEnd(opened.overlay.content)
+      : null;
+  useEffect(() => {
+    if (endsAt === null) return;
+    const wait = endsAt - Date.now();
+    // Further off than a timer can wait (24 days): nobody stays that long.
+    if (wait > 2_147_483_647) return;
+    const timer = window.setTimeout(
+      () => {
+        const was = current.current;
+        if (!was || leavingNow.current) return;
+        leavingNow.current = true;
+        if (prefersReducedMotion()) finish();
+        else {
+          setClosing(true);
+          later(finish, overlayExitSeconds(was.overlay.settings) * 1000);
+        }
+      },
+      Math.max(0, wait),
+    );
+    return () => window.clearTimeout(timer);
+  }, [endsAt, finish, later]);
 
   const convert = useCallback((action: "form" | "link") => {
     const was = current.current;
@@ -1122,6 +1163,8 @@ export default function OverlayRuntime({
       const { settings } = overlay;
       if (!settings.teaser.on || settings.paused) return false;
       if (phone && settings.phone === "hidden") return false;
+      if (!preview.data && overlayCountdownEnded(overlay.content, Date.now()))
+        return false;
       if (preview.data) return closedHere === overlay.id;
       if (!overlay.targeted && closedHere !== overlay.id) return false;
       return teaserDue(overlay.id);

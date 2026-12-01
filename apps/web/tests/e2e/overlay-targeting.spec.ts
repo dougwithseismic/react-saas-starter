@@ -1224,7 +1224,7 @@ test("a viewer browses the starters and reads every rule, changing nothing", asy
   await page.getByRole("link", { name: "Browse starters" }).click();
   await expect(page).toHaveURL(/\/admin\/overlays\/new$/);
   await expect(
-    page.getByRole("list", { name: "Starting points" }).getByRole("listitem"),
+    page.getByRole("region", { name: "Starting points" }).getByRole("listitem"),
   ).not.toHaveCount(0);
 
   if (test.info().project.name !== "desktop") return;

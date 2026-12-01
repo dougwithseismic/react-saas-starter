@@ -23,6 +23,7 @@ import {
   Square,
   SquarePlay,
   SquareStack,
+  Timer,
   Type,
 } from "lucide-react";
 import { createContext } from "react";
@@ -51,6 +52,7 @@ export const blockIcons: Record<string, LucideIcon> = {
   Tabs: PanelsTopLeft,
   Accordion: ListCollapse,
   Slideshow: GalleryHorizontalEnd,
+  Countdown: Timer,
   Item: Square,
 };
 

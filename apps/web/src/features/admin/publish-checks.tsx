@@ -121,7 +121,12 @@ export function usePublishChecks({
           : null,
       ]);
       return {
-        problems: overlayPublishProblems(draft.settings, checks, height),
+        problems: overlayPublishProblems(
+          draft.settings,
+          checks,
+          height,
+          draft.content,
+        ),
         drafts: checks.forms.filter((form) => form.status === "draft"),
       };
     }

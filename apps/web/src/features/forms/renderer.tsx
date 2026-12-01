@@ -19,17 +19,32 @@ import {
   type FormScreenAction,
   type FormScreens,
   type FormValue,
+  formOtherMax,
+  formOtherValue,
   formScreenActionsFor,
   formScreenContent,
   formVisibility,
   isContentField,
   isFilled,
+  isOtherAnswer,
   layoutHasBlocks,
   type PageContent,
+  ratingPointLabel,
   ratingRange,
+  ratingStyle,
 } from "@repo/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, Star } from "lucide-react";
+import {
+  Angry,
+  ChevronDown,
+  Frown,
+  Laugh,
+  Meh,
+  Smile,
+  Star,
+  ThumbsDown,
+  ThumbsUp,
+} from "lucide-react";
 import {
   type FormEvent,
   type ReactNode,
@@ -712,6 +727,55 @@ export function Progress({
   );
 }
 
+/** Faces from very unhappy (1) to very happy (5). */
+const faces = [Angry, Frown, Meh, Smile, Laugh];
+
+/** The Other box a visitor just asked for, which takes focus as it shows. */
+let otherPicked: string | null = null;
+
+/**
+ * The box under a picked "Other": takes focus when it appears, and keeps
+ * what they typed as they typed it.
+ */
+function OtherBox({
+  id,
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  disabled: boolean;
+  onChange: (text: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    // Only when the visitor just picked Other, not when a step comes back.
+    if (otherPicked !== id) return;
+    otherPicked = null;
+    input.current?.focus();
+  }, [id]);
+  return (
+    <div className="fm-other aud-in">
+      <label htmlFor={id} className="sr-only">
+        {label}: tell us more
+      </label>
+      <input
+        ref={input}
+        id={id}
+        className="fm-input t-body"
+        value={value}
+        maxLength={formOtherMax}
+        disabled={disabled}
+        placeholder="Tell us more (optional)"
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
+  );
+}
+
 function FieldInput({
   id,
   field,
@@ -838,6 +902,24 @@ function FieldInput({
       : typeof value === "string"
         ? [value]
         : [];
+    // "Other" with a box (PRD 95): stored as `other`, or `other:` and what
+    // they typed, kept as typed until the server tidies it.
+    const other = field.other ? picked.find(isOtherAnswer) : undefined;
+    const otherLabel = field.otherLabel || "Other";
+    const otherText =
+      other?.startsWith(`${formOtherValue}:`) === true
+        ? other.slice(formOtherValue.length + 1)
+        : "";
+    const withOther = (text: string | null) => {
+      const rest = picked.filter((item) => !isOtherAnswer(item));
+      const mine =
+        text === null
+          ? []
+          : [text ? `${formOtherValue}:${text}` : formOtherValue];
+      if (!many) return mine[0];
+      const next = [...rest, ...mine];
+      return next.length ? next : undefined;
+    };
     return (
       <fieldset {...aria} aria-describedby={described}>
         <legend>{label}</legend>
@@ -861,62 +943,132 @@ function FieldInput({
               {option.label || option.value}
             </label>
           ))}
+          {field.other && (
+            <label className="fm-chip">
+              <input
+                type={many ? "checkbox" : "radio"}
+                name={id}
+                value={formOtherValue}
+                checked={other !== undefined}
+                disabled={disabled}
+                onChange={(event) => {
+                  const on = !many || event.target.checked;
+                  if (on) otherPicked = `${id}-other`;
+                  onChange(withOther(on ? otherText : null));
+                }}
+              />
+              {otherLabel}
+            </label>
+          )}
         </div>
+        {other !== undefined && (
+          <OtherBox
+            id={`${id}-other`}
+            label={otherLabel}
+            value={otherText}
+            disabled={disabled || readOnly}
+            onChange={(text) => onChange(withOther(text))}
+          />
+        )}
         {after}
       </fieldset>
     );
   }
 
   if (field.type === "rating") {
+    const style = ratingStyle(field);
     const { min, max } = ratingRange(field);
     const numbers = Array.from({ length: max - min + 1 }, (_, at) => min + at);
     const current =
-      typeof value === "number" ? value : value ? Number(value) : null;
-    const stars = min === 1 && max <= 5;
+      typeof value === "number"
+        ? value
+        : typeof value === "string" && value.trim() !== ""
+          ? Number(value)
+          : null;
+    const option = (number: number, face: ReactNode, className: string) => {
+      const name = ratingPointLabel(field, number);
+      return (
+        <label
+          key={number}
+          className={className}
+          data-on={
+            style === "stars"
+              ? current !== null && number <= current
+              : current === number
+          }
+          title={name}
+        >
+          <input
+            type="radio"
+            name={id}
+            value={number}
+            checked={current === number}
+            disabled={disabled}
+            aria-label={name}
+            onChange={() => onChange(number)}
+          />
+          {face}
+        </label>
+      );
+    };
+    const ends = style !== "thumbs" && (field.lowLabel || field.highLabel);
     return (
-      <fieldset aria-describedby={described}>
+      <fieldset aria-describedby={described} data-rating={style}>
         <legend>{label}</legend>
-        {stars ? (
+        {style === "stars" ? (
           <div className="fm-stars">
-            {numbers.map((number) => (
-              <label
-                key={number}
-                className="fm-star"
-                data-on={current !== null && number <= current}
-                title={`${number} of ${max}`}
-              >
-                <input
-                  type="radio"
-                  name={id}
-                  value={number}
-                  checked={current === number}
-                  disabled={disabled}
-                  aria-label={`${number} of ${max}`}
-                  onChange={() => onChange(number)}
-                />
-                <Star size={26} fill="currentColor" strokeWidth={0} />
-              </label>
-            ))}
+            {numbers.map((number) =>
+              option(
+                number,
+                <Star
+                  size={26}
+                  fill="currentColor"
+                  strokeWidth={0}
+                  aria-hidden="true"
+                />,
+                "fm-star",
+              ),
+            )}
+          </div>
+        ) : style === "faces" ? (
+          <div className="fm-faces">
+            {numbers.map((number) => {
+              const Face = faces[number - 1] ?? Meh;
+              return option(
+                number,
+                <Face size={28} strokeWidth={1.6} aria-hidden="true" />,
+                "fm-face",
+              );
+            })}
+          </div>
+        ) : style === "thumbs" ? (
+          <div className="fm-thumbs t-body">
+            {numbers.map((number) => {
+              const Thumb = number >= 1 ? ThumbsUp : ThumbsDown;
+              const words = number >= 1 ? field.highLabel : field.lowLabel;
+              return option(
+                number,
+                <>
+                  <Thumb size={20} strokeWidth={1.8} aria-hidden="true" />
+                  {words && <span>{words}</span>}
+                </>,
+                "fm-chip fm-thumb",
+              );
+            })}
           </div>
         ) : (
-          <div className="fm-scale t-sm">
-            {numbers.map((number) => (
-              <label key={number} className="fm-chip">
-                <input
-                  type="radio"
-                  name={id}
-                  value={number}
-                  checked={current === number}
-                  disabled={disabled}
-                  onChange={() => onChange(number)}
-                />
-                {number}
-              </label>
-            ))}
+          <div className="fm-scale t-sm" data-count={numbers.length}>
+            {numbers.map((number) =>
+              option(
+                number,
+                <span aria-hidden="true">{number}</span>,
+                "fm-chip",
+              ),
+            )}
           </div>
         )}
-        {(field.lowLabel || field.highLabel) && (
-          <div className="fm-scale-ends t-sm">
+        {ends && (
+          <div className="fm-scale-ends t-sm" aria-hidden="true">
             <span>{field.lowLabel}</span>
             <span>{field.highLabel}</span>
           </div>

@@ -2,7 +2,7 @@
 title: Forms
 summary: Build forms with steps and show/hide rules in Admin, drop them on any page, and work every answer in an inbox with the page, campaign and first visit it came from.
 section: Your site
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 Admin → Forms builds the forms your site needs: contact, lead capture, demo requests, job applications, feedback, RSVPs. Forms can have several steps and rules that show or hide questions. You don't need a form tool, and answers stay in your own database.
@@ -20,6 +20,9 @@ Admin → Forms builds the forms your site needs: contact, lead capture, demo re
 On the forms list, tick several forms to close, reopen, duplicate or delete them at once. Each form's menu also has **Rename**.
 
 Question types: short and long text, email, phone, number, web address, dropdown, single and multiple choice, a consent checkbox, date, rating (good for NPS), file upload, and hidden fields filled from a link (`?plan=pro`) or a fixed value. Headings and paragraphs break a form up.
+
+- A **rating** can show as **Numbers** (0 to 10 for NPS, or 1 to 5), **Stars**, **Faces** (1 to 5) or **Thumbs** (up or down), with words under each end like "Not likely" and "Very likely". Every style works with the keyboard and a screen reader, and is easy to tap on a phone.
+- **Single** and **multiple choice** can end with **Other, with a box**. Picking it shows a short box to say what, and the answer reads "Other: what they typed" in the inbox, the CSV and notifications.
 
 ## Take files
 
@@ -75,3 +78,15 @@ The Submissions tab lists answers newest first. New ones are bold.
 The **Results** tab shows how many visitors saw the form, started it and sent it, for the last 7, 30 or 90 days. Visitors who found it closed count too, and **Saw it** says how many. It shows conversion from seeing it and finishing once started, answers each day, and the sources the answers came from. Multi-step forms show where people stop between steps.
 
 Admins aren't counted, so test it signed out. To test a change against the form, choose **Submitted a form** as an A/B test's goal and pick the form. See [A/B and bandit tests](/docs/ab-and-bandit-tests).
+
+### Scores
+
+Questions with a score show it on the **Results** tab too:
+
+- a 0 to 10 rating shows its **NPS** (the share of promoters, 9 or 10, minus the share of detractors, 0 to 6), the three groups and the score week by week;
+- faces or a 1 to 5 rating show **CSAT**, the share who gave 4 or 5, and the average;
+- "How would you feel if you could no longer use us?" shows the **product–market fit** score, the share who'd be very disappointed, against the 40% line;
+- thumbs show the share of thumbs up, by page;
+- other choices show each option's share, with what people wrote under Other.
+
+Follow-up questions shown because of the score, like "What would make it a 10?", are listed under it, grouped by answer. The score is worked out from each question's settings; to change it or turn it off, choose the question on the **Build** tab and set its **Score**. Spam and answers you added yourself aren't counted.

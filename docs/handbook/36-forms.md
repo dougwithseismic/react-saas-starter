@@ -43,6 +43,23 @@ A form is a definition: `{ steps, settings }`, typed and validated by `formDefin
   checkbox (consent), date, rating (1–5 by default; set the range for NPS), file (see "Files"
   below), hidden (filled from a URL parameter or a fixed value), and two content items, heading
   and paragraph, that take no answer.
+- **Rating styles (PRD 95).** A rating's `style` (`formRatingStyles`) is `numbers` (a row of
+  buttons, 0–10 or 1–5), `stars`, `faces` (always 1–5) or `thumbs` (0 down, 1 up), with
+  `lowLabel` and `highLabel` under the ends. Unset, it's stars for 1 to 5 or fewer and numbers
+  otherwise, as before (`ratingStyle`, `ratingRange`). Every style is a group of native radio
+  inputs, so arrow keys move along it, each point has a name (`ratingPointLabel`: "9 of 10",
+  "Very happy", "Thumbs up", with the end labels), and each target is at least 44px on a phone.
+  The inbox, CSV and notifications show faces and thumbs by those names.
+- **Other with a box (PRD 95).** A radio or checkboxes field with `other: true` gets a last
+  option, `otherLabel` ("Other" by default). Picking it shows a text box (up to `formOtherMax`,
+  180 characters) that takes focus, and the answer is stored as `other`, or `other:` and the
+  text (`otherAnswer`, `isOtherAnswer`, `otherAnswerText`). A field with Other can't also have an
+  option whose value is `other`. A rule on "equals other" matches either form, and the inbox, CSV
+  and notifications show "Other: <text>".
+- **Score (PRD 95).** A field's `score` (`formScoreTypes`: `nps`, `csat`, `pmf`, `thumbs`,
+  `choices`, or `off`) picks the number its results show; unset, `formFieldScore` finds one from
+  its settings (see "Scores" below). The Inspector's Score menu offers Auto and the ones that
+  suit it (`formScoreOptions`).
 - **Rules**: `showIf` is `{ match: "all" | "any", conditions: [{ field, op, value? }] }`, with the
   ops equals, not equals, contains, is filled, is empty, greater than and less than.
   `formVisibility` works out what is showing. A hidden field is never required, and the server
@@ -107,7 +124,10 @@ from the same blocks.
   blocks with the form's own wording: Thank you is a tick, `successTitle`, `successMessage` and a
   "Send another" link; Error is a heading, a line, "Try again" and "Back to your answers";
   Closed is a heading and `closedMessage`. Nothing is migrated: existing forms show their old
-  messages until someone designs a screen, and the first edit stores it.
+  messages until someone designs a screen, and the first edit stores it. A form an overlay
+  starter makes (PRD 95) is created with its Thank you stored already, from
+  `defaultFormScreen("success", settings, { again: false })`: no Send another, since a second
+  NPS from the same visitor would count twice.
 - **Saving.** The screen editor sends `{ screens }` in the same autosaving `PATCH
   /api/admin/forms/{formId}` as the fields, with the same stale-save check, audited as
   `form.updated`. Publish copies `screens` to `published_screens` with the definition, and like a
@@ -464,6 +484,28 @@ The analytics endpoint drops events from bots, signed-in admins and impersonated
 [Analytics](analytics)). So views and starts stay at zero while you test signed in as an admin.
 Test signed out, or in a private window.
 
+### Scores (PRD 95)
+
+`GET /admin/forms/{formId}/scores?days=7|30|90[&overlay=<id>]` (`forms.scores`,
+`computeFormScores` in `packages/contracts/src/form-scores.ts`) reads up to 5,000 non-spam
+answers in the window, leaving out those an admin added by hand, and returns a score for each
+question that has one (`formScoresSchema`):
+
+- **NPS** for a 0–10 rating: promoters (9–10), passives (7–8) and detractors (0–6), the score
+  (% promoters minus % detractors, -100 to 100, `npsOf`) and the score week by week (`weekOf`,
+  Monday-based, UTC);
+- **CSAT** for faces or a 1–5 rating: % satisfied (4–5), the average and the split;
+- **PMF** for a choice whose options say "very" and "not disappointed": % very disappointed,
+  against `pmfBenchmark` (40%);
+- **Thumbs**: % thumbs up, and by page (`context.page`);
+- **Choices**: each option's share, Other's texts listed.
+
+Each score carries its follow-ups (`formFollowUps`): the text questions whose `showIf` depends on
+it ("What would make it a 10?"), their answers grouped by the scored answer (up to
+`formScoreQuotes`, 20, per group, newest first). The form's Results tab shows the cards
+(`FormScoresSection` in `features/forms/admin/scores.tsx`), and an overlay's results page shows
+the same for the answers sent from it (`overlay=<id>`, matching `context.overlay.id`).
+
 ### Tests
 
 `form.submitted` is in the analytics registry with `goalFilter: "form"`. An experiment's goal
@@ -488,6 +530,10 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
     migration `0045_form-destinations.sql`.
   - `form_files` (PRD 75, part B): id, form, submission (null until sent), field key, name,
     mime, size, storage key. Migration `0048_form-files.sql`.
+- Scores (PRD 95): `packages/contracts/src/form-scores.ts` (`formScoreOptions`,
+  `formFieldScore`, `formFollowUps`, `computeFormScores`, `npsOf`, `formScoresSchema`), the
+  rating styles and Other in `forms.ts`, `forms.scores` in the service, and
+  `features/forms/admin/scores.tsx` (`FormScoresSection`, also on an overlay's results page).
 - Destinations contract: `packages/contracts/src/form-destinations.ts` (kinds, limits, config
   schemas, DTOs, `fillFormTemplate`, `formAnswerLines`).
 - Server: `apps/server/src/modules/forms/`. `routes.ts` holds the public definition and submit

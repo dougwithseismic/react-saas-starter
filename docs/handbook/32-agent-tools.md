@@ -148,8 +148,9 @@ service, so the editor's checks hold. `list_overlays` lists them in priority ord
 one's id, name and link, status (Live, Draft, Scheduled or Paused), goal, plain-words summaries,
 last 7 days' shows, conversions and rate, and its `settings` and `updatedAt`. `create_overlay`
 (`{ starter, title?, formId? }`, as `POST /api/admin/overlays`) starts a draft from a gallery
-starter, marked "Drafted by an agent" as `draft_article`'s pages are; a draft form it makes for
-the starter is recorded as `form.created` beside the call's `agent_tool.called`, as the route
+starter (any of the 49 in `overlayStarters`, PRD 95; words in braces like `{code}` in its copy
+are for the agent or an admin to fill in before it goes live), marked "Drafted by an agent" as
+`draft_article`'s pages are; a draft form it makes for the starter is recorded as `form.created` beside the call's `agent_tool.called`, as the route
 records it (the handler's `auditAlso`). `update_overlay_settings` (`{ pageId, settings, baseUpdatedAt? }`) changes the draft's
 settings: a top-level setting sent replaces it, and inside an object (triggers, frequency, pages,
 audience, teaser, backdrop) only the keys sent change; unknown names are refused, the result is

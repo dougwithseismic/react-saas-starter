@@ -1,0 +1,139 @@
+/*
+ * The Countdown block (PRD 95): days, hours, minutes and seconds to a time
+ * in the site's time zone, as tiles or one line, for a webinar, an offer
+ * or a launch. It takes the colour of what it's in, so it reads on light
+ * and dark overlays alike.
+ *
+ * The server's HTML and the browser's first render show the same dashes,
+ * in the same room, with the time it counts to for screen readers; it
+ * starts ticking once the page has hydrated, so the two never disagree.
+ * The digits don't announce themselves every second (a timer is quiet).
+ * Once the time has passed it says so, or shows nothing: an overlay set
+ * to stop with it isn't shown at all (the page and the runtime leave it
+ * out). Its settings are the editor's (editor/countdown-block.tsx).
+ */
+import type { UserComponent } from "@craftjs/core";
+import {
+  type CountdownProps,
+  countdownDefaults,
+  countdownLeft,
+  countdownTarget,
+  siteTimeLabel,
+} from "@repo/contracts";
+import { useEffect, useState } from "react";
+import { useHydrated } from "../../../lib/ssr";
+import { useBlockRoot, useEditing } from "../kit/editable";
+import "./countdown.css";
+
+const units = [
+  ["days", "Days", "d"],
+  ["hours", "Hours", "h"],
+  ["minutes", "Minutes", "m"],
+  ["seconds", "Seconds", "s"],
+] as const;
+
+/**
+ * Ticks every second while `on`, from the browser's clock: from the first
+ * render when nothing is hydrating (an overlay, the editor), else from the
+ * render after hydration.
+ */
+function useNow(on: boolean) {
+  const [now, setNow] = useState<number | null>(() => (on ? Date.now() : null));
+  useEffect(() => {
+    if (!on) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [on]);
+  return on ? now : null;
+}
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+export const Countdown: UserComponent<Partial<CountdownProps>> = (given) => {
+  const props = { ...countdownDefaults, ...given };
+  const connect = useBlockRoot<HTMLDivElement>();
+  const editing = useEditing();
+  const hydrated = useHydrated();
+  const target = countdownTarget(props);
+  const now = useNow(hydrated && target !== null);
+  const iso = target === null ? null : new Date(target).toISOString();
+  if (iso === null || target === null) {
+    if (!editing) return null;
+    return (
+      <div ref={connect} className="site-countdown" data-align={props.align}>
+        <p className="site-countdown-empty t-sm">
+          Pick the time it counts down to in its settings.
+        </p>
+      </div>
+    );
+  }
+  // Until the browser has its clock, the server's dashes.
+  const left = now === null ? null : countdownLeft(target, now);
+  const label = siteTimeLabel(iso, props.zone);
+  if (left?.over) {
+    if (props.ending === "text" && props.endedText.trim())
+      return (
+        <div ref={connect} className="site-countdown" data-align={props.align}>
+          <p className="site-countdown-ended t-h6" role="status">
+            {props.endedText}
+          </p>
+        </div>
+      );
+    if (!editing) return null;
+    return (
+      <div ref={connect} className="site-countdown" data-align={props.align}>
+        <p className="site-countdown-empty t-sm">
+          {props.ending === "overlay"
+            ? "The time has passed, so visitors don't see this overlay."
+            : "The time has passed, so visitors don't see the countdown."}
+        </p>
+      </div>
+    );
+  }
+  const values = units.map(([key, name, short]) => ({
+    key,
+    name,
+    short,
+    text: left ? pad(left[key]) : "--",
+  }));
+  return (
+    <div
+      ref={connect}
+      className="site-countdown"
+      data-style={props.style}
+      data-align={props.align}
+      role="timer"
+      aria-live="off"
+      aria-atomic="true"
+    >
+      <span className="sr-only">
+        Counts down to <time dateTime={iso}>{label}</time>
+      </span>
+      {props.style === "line" ? (
+        <p className="site-countdown-line t-h6" aria-hidden="true">
+          {values.map((value) => (
+            <span key={value.key} className="site-countdown-part">
+              <span className="site-countdown-value">{value.text}</span>
+              <span className="site-countdown-short">{value.short}</span>
+            </span>
+          ))}
+        </p>
+      ) : (
+        <div className="site-countdown-tiles" aria-hidden="true">
+          {values.map((value) => (
+            <span key={value.key} className="site-countdown-tile">
+              <span className="site-countdown-value t-h4">{value.text}</span>
+              <span className="site-countdown-unit t-sm">{value.name}</span>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+Countdown.craft = {
+  displayName: "Countdown",
+  props: { ...countdownDefaults },
+};

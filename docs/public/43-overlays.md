@@ -1,19 +1,32 @@
 ---
 title: Overlays
-summary: Design modals, slide-ins, banners, full-screen takeovers and corner cards right over your pages, open them from any button or by themselves for the visitors you choose, collect sign-ups with a form inside, and see what each one does.
+summary: Start from over 40 ready-made overlays, from NPS to a content upgrade, or design modals, slide-ins, banners, full-screen takeovers, corner cards and boxes in the page yourself. Open them from any button or by themselves for the visitors you choose, collect answers with a form inside, and see the score that matters.
 section: Your site
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
-An overlay sits over your pages: a **modal** in the middle of the screen, a **slide-in** from a side or the bottom, a **banner** along the top or bottom, a **full screen** takeover, or a small **corner** card that leaves the page usable. You design it in the page editor, over a real page of your site, from text, images, buttons and forms. It opens when a visitor clicks a button, or by itself when the moment is right.
+An overlay sits over your pages: a **modal** in the middle of the screen, a **slide-in** from a side or the bottom, a **banner** along the top or bottom, a **full screen** takeover, or a small **corner** card that leaves the page usable. An **In place** overlay sits inside the page instead, after an article say. You design it in the page editor, over a real page of your site, from text, images, buttons and forms. It opens when a visitor clicks a button, or by itself when the moment is right.
 
 ::video{demo="overlays" title="Overlays"}
 
 ## Start from the gallery
 
-Go to **Admin → Overlays** and choose **New overlay**. The gallery shows every starting point in your site's own styles, over a sketch of a page. Filter by what it's **For** (growing your list, announcing something, converting, asking a question, or starting blank) and how it **Shows as**. The filters stay in the address, so a view can be bookmarked or shared. Point at a card, or tab to it, to see it arrive.
+Go to **Admin → Overlays** and choose **New overlay**. The gallery shows over 40 starting points in your site's own styles, over a sketch of a page, grouped by what they're for:
 
-Choose **Use this** and the overlay is made and opens in the editor, named after its starter. Starters that collect something (a sign-up, a download, a demo request, a rating) also make a draft form named after the overlay. Nothing is live until you publish.
+- **Grow your list**: a newsletter signup, a free guide, a discount for an email, a content upgrade after an article, a "before you go" signup, a waitlist, an event sign-up with a countdown, a two-step opt-in and a signup bar.
+- **Ask your visitors**: NPS, how did you hear about us, quick feedback, what brings you here, CSAT, was this page helpful, what stopped you today, pricing clarity, which best describes you, what should we build next, and product–market fit.
+- **Convert**: book a demo, a pricing nudge, an exit offer, a bottom bar, start free, switching from another tool, talk to a human, a limited-time offer with a countdown, pick up where you left off, and four paywalls.
+- **Announce**: a launch, a top bar, a new feature with a video, an event countdown bar, scheduled maintenance, holiday hours, we're hiring, and launch day.
+- **Engage**: refer a friend, and follow along on social.
+- **Start blank**: one of each kind.
+
+Search by name or what it does, or filter by what it's **For**, how it **Shows as**, and where it **Fits** (any page, pricing, articles and docs, or after sign-up). The search and filters stay in the address, so a view can be bookmarked or shared. Each card says what opens it. Point at a card, or tab to it, to see it arrive.
+
+Choose **Use this** and the overlay is made and opens in the editor, named after its starter. Each starter comes set up to suit it: what opens it, on which pages, for whom and how often. NPS, for example, is a corner that opens after 20 seconds for visitors who are signed in or have been before, at most once every 90 days, and its follow-up question changes with the score. Starters that collect something (a sign-up, a download, a demo request, a rating) also make a draft form named after the overlay, with its questions and thank-you ready. Nothing is live until you publish.
+
+### Fill in the words in braces
+
+Starters never make up facts about you. Where one needs something only you know, its words say so in braces, like `{code}`, `{date}`, `{download}` or `{event}`: "Get {download} for this post". The gallery shows a sample in their place, so you can see how it reads. Double-click the words in the editor to fill them in. **Publish** reminds you of any still in braces, as visitors would read them as written.
 
 ## Design it over your page
 
@@ -43,6 +56,16 @@ On your site the teaser:
 - is a button that says what it opens, and never takes the keyboard by itself; visitors who've asked for less motion see it fade in without moving;
 - steps aside while an overlay or your cookie banner is open, and only the highest priority one shows at a time;
 - goes when you pause the overlay.
+
+## Put it in the page
+
+An **In place** overlay is part of the page rather than over it: a content upgrade after an article, say. Under **Design**, choose where it **Sits**: **After the article** (after a blog post, case study or the page's Article block, or at the end of a page without one) or **At the end of the page**. Under **Who sees it**, choose its pages with page conditions, like "in /blog".
+
+It's in the page's HTML, so it shows at once and nothing on the page jumps. It has no trigger, close button or teaser, as it's there to read like the rest of the page. It counts as shown when it scrolls into view, and as acted on when its form is sent or a link in it is followed. A page shows up to three.
+
+## Count down to a date
+
+Add a **Countdown** from **Insert** to count to a webinar, the end of an offer or a launch. In its settings, pick the date and time on your site's clock (**Site settings → General** sets the time zone), and choose **Tiles** or **One line**. Choose what happens when the time comes: **Say it's over** (with your words), **Hide the countdown**, or **Stop showing the overlay**, so an offer that's ended stops appearing without you unpublishing it. The webinar, limited-time offer and event countdown bar starters have one, set to a week from today at 5pm.
 
 ## Forms in overlays
 
@@ -165,7 +188,8 @@ Under **Design**, choose how visitors close it: the **Close button** (an icon, o
 - nothing can open it yet: it has nothing under Opens when and no published page links to it;
 - a page or folder it's chosen for has gone;
 - a banner takes up more than a third of a phone's screen (checked at a phone's size, whatever the editor shows);
-- its form is a draft, closed or deleted.
+- its form is a draft, closed or deleted;
+- its words still have something in braces to fill in, like `{code}`.
 
 **Fix** takes you to the setting to change. A draft form can publish with the overlay: leave **Publish the form too** ticked and choose **Publish both**, and the two go live together, or neither does. These are warnings, so you can publish anyway. Pages with a Form block get the same check for a draft or deleted form. **Schedule** runs the checks too; a scheduled publish can't ask, so it won't go ahead while a form on it is a draft, and the checks offer to publish the form now. Unpublishing takes the overlay off every page; buttons that link to it stay, so change them too.
 
@@ -174,7 +198,7 @@ Under **Design**, choose how visitors close it: the **Close button** (an icon, o
 - Modals, slide-ins and full screen hold the page still behind them, keep the keyboard inside until they close, close with Escape when you allow it, and put the visitor back where they were.
 - Banners and corners leave the page scrolling and usable, and one that opens by itself doesn't take the keyboard away from what the visitor was doing.
 - Visitors who've asked their device for less motion see overlays appear without moving.
-- Overlays aren't part of your page's HTML, so search engines see the page as you published it, and pages without overlays load nothing extra. The one exception is a top banner that **Makes room** and opens **As the page opens** with nothing else: a hidden copy keeps its room from the first paint, so the page never jumps. Visitors it won't show to (they've seen it, sent its form, or quiet time holds it back) get no room, and if a higher priority overlay opens first, the room goes until the banner's turn. Opened any other way, the page moves down as it arrives.
+- Overlays aren't part of your page's HTML (except In place ones, which are part of the page), so search engines see the page as you published it, and pages without overlays load nothing extra. The one exception is a top banner that **Makes room** and opens **As the page opens** with nothing else: a hidden copy keeps its room from the first paint, so the page never jumps. Visitors it won't show to (they've seen it, sent its form, or quiet time holds it back) get no room, and if a higher priority overlay opens first, the room goes until the banner's turn. Opened any other way, the page moves down as it arrives.
 
 ## Measure and test
 
@@ -186,6 +210,7 @@ Your analytics count each time an overlay shows (what opened it, on which page, 
 - shows, conversions and rate by what opened it, by page, by device and by where visitors came from;
 - how visitors closed it: the close button, Escape, a click outside, or a link inside it;
 - a link to its form's answers, in the form's inbox, showing only those sent from this overlay;
+- the score its questions add up to, from the answers sent from this overlay: an NPS with its promoters, passives and detractors and a line by week, a CSAT, a product–market fit score against the 40% line, the share of thumbs up by page, or each choice's share, with what people wrote when asked why;
 - **Export CSV** to download the same numbers.
 
 The numbers match **Admin → Analytics** for the same window. Shows from before this page existed have no device or source, and appear as "Not recorded".

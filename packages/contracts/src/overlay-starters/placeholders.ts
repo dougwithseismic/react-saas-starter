@@ -1,0 +1,117 @@
+/*
+ * Words in braces (PRD 95). A starter that needs a fact it can't know,
+ * like a discount code or an event's date, says {code} or {date} for the
+ * admin to fill in, rather than making one up. Publishing warns while any
+ * are left, and the gallery shows a sample in their place, so its cards
+ * read like the real thing. A paywall's `{page title}` and `{plan}` are
+ * filled in on the page (PRD 94): the gallery shows samples for those too,
+ * and a draft made from a starter keeps them as they are.
+ */
+import { paidPlanIds, plans } from "../billing.js";
+import type { PageContent } from "../pages.js";
+
+/** Filled in on the page by a paywall, from the page and its lock. */
+export const overlayLiveTokens = ["{page title}", "{plan}"] as const;
+
+/** What the gallery shows in place of each word in braces. */
+export const overlaySamples: Record<string, string> = {
+  "{page title}": "This guide",
+  // The entry paid plan, as a lock that asks for any paid plan says it.
+  "{plan}": plans[paidPlanIds[0]].name,
+  "{download}": "the launch checklist",
+  "{product}": "the beta",
+  "{topic}": "planning a launch",
+  "{event}": "Planning your first launch",
+  "{date}": "Tuesday 9 December",
+  "{time}": "9am to 10am UTC",
+  "{discount}": "20%",
+  "{code}": "WELCOME20",
+  "{first day}": "24 December",
+  "{last day}": "2 January",
+  "{feature}": "Projects",
+};
+
+/** A word in braces: lower case letters and spaces, like {first day}. */
+const braces = /\{[a-z][a-z ]{0,30}\}/g;
+
+function eachString(value: unknown, visit: (text: string) => void) {
+  if (typeof value === "string") visit(value);
+  else if (Array.isArray(value))
+    for (const item of value) eachString(item, visit);
+  else if (value && typeof value === "object")
+    for (const item of Object.values(value)) eachString(item, visit);
+}
+
+function mapStrings(value: unknown, change: (text: string) => string): unknown {
+  if (typeof value === "string") return change(value);
+  if (Array.isArray(value))
+    return value.map((item) => mapStrings(item, change));
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        mapStrings(item, change),
+      ]),
+    );
+  return value;
+}
+
+/**
+ * The words in braces an overlay's layers still have, in order, each once.
+ * A paywall's live tokens aren't among them: the page fills those in.
+ */
+export function overlayPlaceholdersIn(
+  content: PageContent,
+  { paywall = false }: { paywall?: boolean } = {},
+): string[] {
+  const found = new Set<string>();
+  for (const node of Object.values(content))
+    eachString(node.props, (value) => {
+      for (const match of value.matchAll(braces)) found.add(match[0]);
+    });
+  if (paywall) for (const token of overlayLiveTokens) found.delete(token);
+  return [...found];
+}
+
+/**
+ * The content with a sample in place of each word in braces it knows: the
+ * gallery's previews, never a draft. Plans says `{plan}` with each plan's
+ * own name, so its label is left alone. An empty Video block shows as the
+ * room it takes: on a page it shows nothing until it has a link.
+ */
+export function withOverlaySamples(content: PageContent): PageContent {
+  const fill = (value: string) =>
+    value.includes("{")
+      ? value.replace(braces, (word) => overlaySamples[word] ?? word)
+      : value;
+  const out: PageContent = {};
+  for (const [id, node] of Object.entries(content)) {
+    const name = node.type.resolvedName;
+    if (name === "PaywallPlans") {
+      out[id] = node;
+      continue;
+    }
+    const props = node.props as Record<string, unknown>;
+    if (name === "VideoEmbed" && !props.url && !props.src && !props.demo) {
+      out[id] = {
+        ...node,
+        type: { resolvedName: "Stack" },
+        isCanvas: true,
+        nodes: [],
+        props: {
+          style: {
+            desktop: {
+              width: "100%",
+              aspectRatio: "16 / 9",
+              borderRadius: 12,
+              background: "color-mix(in srgb, currentColor 8%, transparent)",
+            },
+          },
+        },
+      };
+      continue;
+    }
+    out[id] = { ...node, props: mapStrings(props, fill) as typeof node.props };
+  }
+  return out;
+}

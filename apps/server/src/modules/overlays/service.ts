@@ -8,10 +8,10 @@
  */
 import {
   type AnalyticsWindow,
+  defaultFormScreen,
   type ExperimentSegment,
   experimentLimits,
   isOverlaySlug,
-  isPopupKind,
   type OverlayChecks,
   type OverlayCreate,
   type OverlayGoal,
@@ -102,7 +102,7 @@ async function weeksOf(db: Database) {
   ]);
   return (row: Row): Extras["week"] => {
     const kind = overlaySettingsOf(row.content)?.kind;
-    const week = (kind && !isPopupKind(kind) ? paywalls : overlays).get(row.id);
+    const week = (kind === "paywall" ? paywalls : overlays).get(row.id);
     return week
       ? { shows: week.shows, conversions: week.conversions }
       : noExtras.week;
@@ -835,14 +835,24 @@ export function createOverlays(
         taken.map((row) => row.title),
       );
       const starterSettings = overlayStarterSettings(starter);
-      // A starter's pages ("Pricing nudge" on /pricing) that this site
-      // doesn't have: it shows on every page instead.
+      // A starter's pages ("Pricing nudge" on /pricing, a content upgrade
+      // on /blog/* and /guides/*) that this site doesn't have are left
+      // out; with none left it shows on every page instead.
       const slugs = await pageSlugs(db);
-      if (
-        starterSettings.pages.show === "only" &&
-        missingTargets(starterSettings.pages.include, slugs).length
-      )
-        starterSettings.pages = { show: "all", include: [], exclude: [] };
+      const present = (targets: string[]) => {
+        const missing = new Set(missingTargets(targets, slugs));
+        return targets.filter((target) => !missing.has(target));
+      };
+      const { pages: starterPages } = starterSettings;
+      const include = present(starterPages.include);
+      starterSettings.pages =
+        starterPages.show === "only" && include.length === 0
+          ? { show: "all", include: [], exclude: [] }
+          : {
+              ...starterPages,
+              include,
+              exclude: present(starterPages.exclude),
+            };
       starterSettings.audience = {
         ...starterSettings.audience,
         conditions: starterSettings.audience.conditions.filter(
@@ -867,13 +877,29 @@ export function createOverlays(
           { name: name.slice(0, 120) },
           actorId,
           definition,
+          // Asked once, in an overlay: its Thank you offers no Send another,
+          // which would count a second NPS score from the same visitor.
+          {
+            success: defaultFormScreen("success", definition.settings, {
+              again: false,
+            }),
+          },
         );
         form = { id: made.id, name: made.name, made: true };
       }
+      // A Countdown in it counts to a week from now, on the site's clock.
+      const zone = settings
+        ? await settings
+            .current()
+            .then((saved) => saved.timeZone)
+            .catch(() => "UTC")
+        : "UTC";
       const content = overlayStarterContent(starter, {
         title: name,
         formId: form?.id,
         settings: starterSettings,
+        now: Date.now(),
+        zone,
       });
       const page = await pageService
         .create(

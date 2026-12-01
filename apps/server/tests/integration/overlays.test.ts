@@ -222,11 +222,21 @@ test("admins make overlays, pages carry them, and forms in them say so", {
     assert.ok(formNode, "the starter has a Form");
     const formId = formNode.props.formId;
     formIds.push(formId);
-    const form = await ok<{ slug: string; status: string; name: string }>(
-      await call("GET", `/api/admin/forms/${formId}`, admin.cookie),
-    );
+    const form = await ok<{
+      slug: string;
+      status: string;
+      name: string;
+      screens: { success?: Record<string, { props?: { href?: string } }> };
+    }>(await call("GET", `/api/admin/forms/${formId}`, admin.cookie));
     assert.equal(form.status, "draft");
     assert.equal(form.name, `Newsletter ${suffix}`);
+    // Asked once, in an overlay (PRD 95): its Thank you has no Send another.
+    const thanks = Object.values(form.screens.success ?? {});
+    assert.ok(thanks.length > 0, "the form has its own Thank you screen");
+    assert.ok(
+      thanks.every((node) => node.props?.href !== "#form-reset"),
+      "no Send another",
+    );
     // Made with the overlay, it's in the form's own history.
     const formLog = () =>
       db

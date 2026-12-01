@@ -277,9 +277,17 @@
     flex: 1 1 0;
     justify-content: center;
     min-width: 0;
+    min-height: 44px;
     padding: 8px 0;
     border-radius: 8px;
     font-variant-numeric: tabular-nums;
+  }
+  /* 0–10 (NPS) stays on one row on a phone. */
+  .fm-scale[data-count="11"] {
+    gap: 4px;
+  }
+  .fm-scale[data-count="11"] .fm-chip {
+    border-radius: 6px;
   }
   .fm-scale-ends {
     display: flex;
@@ -296,8 +304,8 @@
     position: relative;
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     color: var(--fm-line);
     cursor: pointer;
     transition:
@@ -323,6 +331,69 @@
     outline: 2px solid var(--fm-ink);
     outline-offset: 2px;
     border-radius: 6px;
+  }
+  /* Faces from very unhappy to very happy, and thumbs (PRD 95). */
+  .fm-faces {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .fm-face {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: 0 1 52px;
+    min-width: 44px;
+    height: 52px;
+    border: 1px solid var(--fm-line);
+    border-radius: 12px;
+    background: var(--fm-chip);
+    color: var(--fm-muted);
+    cursor: pointer;
+    transition:
+      background 0.2s var(--ease-tween),
+      border-color 0.2s var(--ease-tween),
+      color 0.2s var(--ease-tween),
+      transform 0.15s var(--ease-tween);
+  }
+  .fm-face:hover {
+    border-color: var(--fm-ink);
+    color: var(--fm-ink);
+    transform: translateY(-1px);
+  }
+  .fm-face[data-on="true"] {
+    background: var(--fm-chip-on);
+    border-color: var(--fm-chip-on);
+    color: var(--fm-chip-on-text);
+  }
+  .fm-face input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+  .fm-face:has(input:focus-visible) {
+    outline: 2px solid var(--fm-ink);
+    outline-offset: 2px;
+  }
+  .fm-thumbs {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .fm-thumb {
+    min-height: 44px;
+    min-width: 64px;
+    justify-content: center;
+  }
+  .fm-other {
+    margin-top: 8px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fm-face,
+    .fm-face:hover {
+      transform: none;
+    }
   }
   .fm-consent {
     display: flex;

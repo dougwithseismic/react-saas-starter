@@ -232,6 +232,8 @@ export function EText({
   }));
   const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLElement | null>(null);
+  // Saves what's being typed (set below, while editing).
+  const finish = useRef(() => {});
   const heading =
     headingProp ?? (typeof Tag === "string" && /^h[1-6]$/.test(Tag));
   // Glossary terms this text links (PRD 96): the page's plan decides, so
@@ -256,8 +258,10 @@ export function EText({
     />
   ) : null;
 
+  // Choosing something else ends the edit and keeps what was typed: the
+  // selection moves before the blur that would have saved it.
   useEffect(() => {
-    if (!selected) setEditing(false);
+    if (!selected) finish.current();
   }, [selected]);
   useEffect(() => {
     const element = ref.current;
@@ -335,6 +339,7 @@ export function EText({
     setValue(multiline ? next : next.replace(/\n+/g, " ").trim());
     setEditing(false);
   }
+  finish.current = () => editing && commit();
   return (
     <Tag
       ref={mergeRefs(ref, rootRef)}

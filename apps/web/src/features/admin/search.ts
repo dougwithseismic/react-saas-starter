@@ -12,6 +12,7 @@ import {
   mediaKinds,
   mediaLimits,
   monthSchema,
+  overlayFits,
   overlayGoals,
   overlayKinds,
   overlaySorts,
@@ -97,10 +98,20 @@ export const pagesSearch = adminListSearch.extend(pageHistorySearch.shape);
 export type PagesSearch = z.infer<typeof pagesSearch>;
 
 /** The new-overlay gallery's filters: what it's for and how it shows. */
-export const overlayGalleryGoals = [...overlayGoals, "blank"] as const;
+// In the order the gallery groups them (PRD 95), then the blanks.
+export const overlayGalleryGoals = [
+  "list",
+  "ask",
+  "convert",
+  "announce",
+  "engage",
+  "blank",
+] as const satisfies readonly ((typeof overlayGoals)[number] | "blank")[];
 export const overlayGallerySearch = z.object({
+  q: z.string().max(200).optional().catch(undefined),
   goal: z.enum(overlayGalleryGoals).optional().catch(undefined),
   kind: z.enum(overlayKinds).optional().catch(undefined),
+  fit: z.enum(overlayFits).optional().catch(undefined),
 });
 export type OverlayGallerySearch = z.infer<typeof overlayGallerySearch>;
 

@@ -84,6 +84,7 @@ import { withoutSplitTests } from "../experiments/tree.js";
 import {
   assertOverlaySettings,
   carriedOverlays,
+  inPlaceOverlays,
   keepOverlayPause,
   overlayPages,
   overlaysInLanguage,
@@ -1623,6 +1624,12 @@ export function createPages(
           gate !== null || lessonLockOf(page, lessonLocks) !== undefined,
         ),
       };
+      // In-place overlays (PRD 95): the page draws each where it sits, in
+      // whichever version of the page the visitor gets.
+      const inPlace = addressed
+        ? inPlaceOverlays(overlayRows, slug, site.overlayRules?.order ?? [])
+        : [];
+      const inPlaceParts = inPlace.length ? { inPlace } : {};
       // Highest priority first, with the site-wide rules (PRD 88, part B).
       const carry = (contents: unknown[]) =>
         carriedOverlays(
@@ -1642,6 +1649,7 @@ export function createPages(
         shownPage.content,
         header?.content,
         footer?.content,
+        ...inPlace.map((overlay) => overlay.content),
       ];
       const contents = overlayRows.length
         ? [
@@ -1664,6 +1672,7 @@ export function createPages(
           ...localised,
           ...(overlays.length ? { overlays, overlayRules } : {}),
           ...paywallParts,
+          ...inPlaceParts,
         };
       }
       const [experiments, rules] = await Promise.all([
@@ -1712,6 +1721,7 @@ export function createPages(
         experiments,
         personalised: rules.length > 0,
         ...paywallParts,
+        ...inPlaceParts,
       };
     },
     /**
