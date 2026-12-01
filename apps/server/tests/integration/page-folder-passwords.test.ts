@@ -4,6 +4,7 @@ import { and, createDatabase, eq, inArray, like, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { testIp } from "./client-ip.js";
 
 // Folder passwords (PRD 80, part H), against a database.
 test("a folder's password covers the pages in it, deepest first, and goes with it when renamed", {
@@ -37,7 +38,7 @@ test("a folder's password covers the pages in it, deepest first, and goes with i
       headers: {
         "content-type": "application/json",
         origin: env.APP_ORIGIN,
-        "x-forwarded-for": `203.0.113.${Math.floor(Math.random() * 200)}`,
+        "x-forwarded-for": testIp(),
         "user-agent":
           "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
         ...(cookie ? { cookie } : {}),

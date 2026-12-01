@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
@@ -25,6 +24,7 @@ import { overlayRoutes } from "../../src/modules/overlays/routes.js";
 import type { Overlays } from "../../src/modules/overlays/service.js";
 import { createPageSchedules } from "../../src/modules/pages/schedules.js";
 import { createPages } from "../../src/modules/pages/service.js";
+import { testIp } from "./client-ip.js";
 
 // Overlays (PRD 79, part C; PRD 88), against a database: admins make them
 // from the gallery's starters and publish them with their forms, a public
@@ -99,7 +99,7 @@ test("admins make overlays, pages carry them, and forms in them say so", {
         "content-type": "application/json",
         origin: env.APP_ORIGIN,
         "user-agent": browser,
-        [CLIENT_IP_HEADER]: `198.51.100.${randomInt(1, 250)}`,
+        [CLIENT_IP_HEADER]: testIp(),
         ...(cookie ? { cookie } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

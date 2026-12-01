@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
 import test from "node:test";
 import {
   defaultFormScreen,
@@ -20,6 +19,7 @@ import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { testIp } from "./client-ip.js";
 
 // PRD 87, part A: a form's designed Thank you, Error and Closed screens
 // save with the draft, go live with Publish, and reach visitors only then.
@@ -64,7 +64,7 @@ function harness() {
         "content-type": "application/json",
         origin: env.APP_ORIGIN,
         "user-agent": browser,
-        [CLIENT_IP_HEADER]: `198.51.100.${randomInt(1, 250)}`,
+        [CLIENT_IP_HEADER]: testIp(),
         ...(cookie ? { cookie } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

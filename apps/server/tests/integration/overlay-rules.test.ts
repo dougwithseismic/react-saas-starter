@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
 import test from "node:test";
 import {
   type OverlayRules,
@@ -18,6 +17,7 @@ import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { overlayRoutes } from "../../src/modules/overlays/routes.js";
 import type { Overlays } from "../../src/modules/overlays/service.js";
+import { testIp } from "./client-ip.js";
 
 // Overlay targeting (PRD 88, part B), against a database: admins set the
 // priority order and quiet time (viewers read them), the site's time zone
@@ -64,7 +64,7 @@ test("overlay priority, quiet time, links by name and the visitor's flags", {
         "content-type": "application/json",
         origin: env.APP_ORIGIN,
         "user-agent": browser,
-        [CLIENT_IP_HEADER]: `198.51.100.${randomInt(1, 250)}`,
+        [CLIENT_IP_HEADER]: testIp(),
         ...(cookie ? { cookie } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

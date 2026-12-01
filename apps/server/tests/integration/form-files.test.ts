@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,6 +25,7 @@ import {
   withFileLinks,
 } from "../../src/modules/forms/files.js";
 import { diskStorage } from "../../src/modules/media/storage.js";
+import { testIp } from "./client-ip.js";
 
 // PRD 75, part B: a form's file upload field. Visitors' files are stored
 // when picked, claimed when the form is sent, downloaded only by admins
@@ -82,7 +83,7 @@ test("file upload fields: upload, send, download, links and clean-up", {
   const suffix = randomUUID().replaceAll("-", "").slice(0, 10);
   const users: string[] = [];
   const formIds: string[] = [];
-  const ip = `198.51.100.${randomInt(1, 250)}`;
+  const ip = testIp();
 
   async function call(
     method: string,
