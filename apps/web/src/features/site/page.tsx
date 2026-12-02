@@ -422,14 +422,7 @@ export default function SiteView(): ReactNode {
     // pickers. Always here, so the page's place in the tree never moves.
     <SiteStylesContext.Provider value={data.site?.styles ?? null}>
       <SiteStylesSheet styles={data.site?.styles} />
-      {room && (
-        <BannerRoom
-          key={pathname}
-          overlay={room}
-          nav={nav}
-          rules={data.overlayRules}
-        />
-      )}
+      {room && <BannerRoom key={pathname} overlay={room} nav={nav} />}
       {editing && tools ? null : site}
       {!editing && <ConsentBanner consent={data.site?.consent} />}
       {hydrated &&

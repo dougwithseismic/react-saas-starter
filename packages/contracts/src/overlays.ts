@@ -160,16 +160,22 @@ export const overlayKindLabels: Record<OverlayKind, string> = {
  * triggers, targeting, a frequency and a close, and its results count
  * opens and closes; a paywall (PRD 94) shows where a lock asks for it and
  * stays until the visitor has access. `backdrop`: it can dim the page.
+ * `interrupts`: it takes the page's one place for an overlay, so one opens
+ * at a time and quiet time counts it; a banner sits at the page's edge
+ * beside it, and neither waits for quiet time nor starts it (PRD 106).
  */
 export const overlayKindTraits = {
-  modal: { popup: true, backdrop: true },
-  drawer: { popup: true, backdrop: true },
-  banner: { popup: true, backdrop: false },
-  fullscreen: { popup: true, backdrop: true },
-  corner: { popup: true, backdrop: false },
-  inline: { popup: false, backdrop: false },
-  paywall: { popup: false, backdrop: true },
-} as const satisfies Record<OverlayKind, { popup: boolean; backdrop: boolean }>;
+  modal: { popup: true, backdrop: true, interrupts: true },
+  drawer: { popup: true, backdrop: true, interrupts: true },
+  banner: { popup: true, backdrop: false, interrupts: false },
+  fullscreen: { popup: true, backdrop: true, interrupts: true },
+  corner: { popup: true, backdrop: false, interrupts: true },
+  inline: { popup: false, backdrop: false, interrupts: false },
+  paywall: { popup: false, backdrop: true, interrupts: false },
+} as const satisfies Record<
+  OverlayKind,
+  { popup: boolean; backdrop: boolean; interrupts: boolean }
+>;
 type PopupKind = {
   [K in OverlayKind]: (typeof overlayKindTraits)[K]["popup"] extends true
     ? K
@@ -181,6 +187,12 @@ export const isPopupKind = (
 ): kind is PopupKind => !!kind && overlayKindTraits[kind].popup;
 /** The kinds that open by themselves or from a link. */
 export const popupKinds = overlayKinds.filter(isPopupKind);
+/**
+ * Whether it takes the page's one place for an overlay and counts towards
+ * quiet time (every popup but the banner).
+ */
+export const overlayInterrupts = (kind: OverlayKind) =>
+  overlayKindTraits[kind].interrupts;
 
 /**
  * Where an in-place overlay sits on its pages: after the article (the

@@ -5,16 +5,14 @@
  * the banner in the page's flow, unseen and out of reach, above the
  * header: its height is the room. A line of script right after it reads
  * this browser's storage before the first paint: a banner not due this
- * visit (how often it shows, or the site's quiet time) takes no room, and
- * the fixed header moves below one that is. The runtime weighs the banner
- * with the page's other overlays, by priority, and opens it over its room,
- * or gives the room back when another opens first or it won't show; it
- * also goes as the banner closes.
+ * visit (how often it shows; quiet time leaves banners be) takes no room,
+ * and the fixed header moves below one that is. The runtime opens it over
+ * its room, or gives the room back when another banner opens first or it
+ * won't show; it also goes as the banner closes.
  */
 import { Editor, Frame } from "@craftjs/core";
 import {
   type NavMode,
-  type OverlaySiteRules,
   overlayConditionsOf,
   overlayOpensOnlyOnLoad,
   overlayPushesPage,
@@ -32,7 +30,7 @@ import { SiteContext } from "../kit/editable";
 import { upgradeContent } from "../primitives";
 import { resolver } from "../resolver";
 import { roomScript } from "./room-script";
-import { due, quietLets } from "./seen";
+import { due } from "./seen";
 import { type OverlayFrameProps, OverlayShell } from "./shell";
 import "./overlays.css";
 
@@ -88,22 +86,59 @@ export const bannerRoomHeld = (id: string) =>
  * measures it (room-script.ts), so the room taking over from the script
  * and the banner opening over its room write nothing new.
  */
-export function setBannerOffset(height: number) {
+function setBannerOffset(height: number) {
   const { style } = document.documentElement;
   const value = `${height}px`;
   if (style.getPropertyValue("--site-banner-offset") !== value)
     style.setProperty("--site-banner-offset", value);
 }
 
+/**
+ * Follows a banner's height, and keeps the fixed header below a top one
+ * (`offset`). One that scrolls away gives the header its place back as
+ * the page scrolls: measured only when its size changes, never on scroll,
+ * and written at most once a frame, only when the offset changes.
+ */
+export function followBanner(
+  element: HTMLElement,
+  { away, offset }: { away: boolean; offset: boolean },
+  onHeight?: (height: number) => void,
+) {
+  let height = 0;
+  let frame = 0;
+  const place = () => {
+    frame = 0;
+    if (offset)
+      setBannerOffset(away ? Math.max(0, height - window.scrollY) : height);
+  };
+  const measure = () => {
+    height = element.getBoundingClientRect().height;
+    onHeight?.(height);
+    place();
+  };
+  measure();
+  const observer = new ResizeObserver(measure);
+  observer.observe(element);
+  const onScroll = () => {
+    frame ||= window.requestAnimationFrame(place);
+  };
+  if (away && offset)
+    window.addEventListener("scroll", onScroll, { passive: true });
+  return {
+    stop() {
+      observer.disconnect();
+      window.removeEventListener("scroll", onScroll);
+      window.cancelAnimationFrame(frame);
+    },
+  };
+}
+
 export function BannerRoom({
   overlay,
   nav,
-  rules,
 }: {
   overlay: SiteOverlay;
   nav: NavMode;
-  /** The site-wide rules: quiet time can say no too. */
-  rules?: OverlaySiteRules;
 }) {
   const { id, settings } = overlay;
   const room = useRef<HTMLDivElement>(null);
@@ -116,7 +151,7 @@ export function BannerRoom({
   const held = useSyncExternalStore(
     subscribe,
     () => {
-      decided.current ??= due(overlay) && quietLets(rules);
+      decided.current ??= due(overlay);
       return decided.current && !released.has(id);
     },
     () => true,
@@ -132,17 +167,9 @@ export function BannerRoom({
   useLayoutEffect(() => {
     const element = room.current;
     if (!held || !element) return;
-    const place = () => {
-      const height = element.getBoundingClientRect().height;
-      setBannerOffset(away ? Math.max(0, height - window.scrollY) : height);
-    };
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(element);
-    if (away) window.addEventListener("scroll", place, { passive: true });
+    const follow = followBanner(element, { away, offset: true });
     return () => {
-      observer.disconnect();
-      window.removeEventListener("scroll", place);
+      follow.stop();
       document.documentElement.style.removeProperty("--site-banner-offset");
     };
   }, [held, away]);
@@ -179,7 +206,7 @@ export function BannerRoom({
       </div>
       <script
         // biome-ignore lint/security/noDangerouslySetInnerHtml: our own script, built from the overlay's id and frequency
-        dangerouslySetInnerHTML={{ __html: roomScript(overlay, rules) }}
+        dangerouslySetInnerHTML={{ __html: roomScript(overlay) }}
         // It runs from the server's HTML only; the browser's build words it
         // differently.
         suppressHydrationWarning

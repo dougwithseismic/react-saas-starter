@@ -5,8 +5,11 @@ import {
   formDestinationConfigSchema,
   isTemplateOwned,
   overlayFolder,
+  overlayHasAutoTrigger,
+  overlayInterrupts,
   overlayIssue,
   overlaySettingsOf,
+  overlayShowsOn,
   showcaseForms,
   showcaseOverlayIds,
   showcasePages,
@@ -59,25 +62,46 @@ test("each showcase overlay's settings save, and each is one of the known ids", 
     assert.equal(overlayIssue(root?.props), null, page.slug);
     assert.ok(overlaySettingsOf(content), page.slug);
   }
-  // A modal or slide-in never opens by itself on every page: at most one
-  // opens on its own, and only on load-quiet rules (PRD 106's hard limits).
-  const popups = overlays.filter((page) => {
+});
+
+test("on every template page, at most one overlay can interrupt by itself, at most once a visit, and banners never take its place", () => {
+  const overlays = siteTemplate.flatMap((page) => {
+    if (!page.slug.startsWith(`${overlayFolder}/`)) return [];
     const settings = overlaySettingsOf(templateContent(page));
-    return (
-      settings &&
-      (settings.kind === "modal" || settings.kind === "drawer") &&
-      (settings.triggers.load ||
-        settings.triggers.exitIntent ||
-        settings.triggers.delay !== null ||
-        settings.triggers.scroll !== null ||
-        settings.triggers.view !== null ||
-        settings.triggers.idle !== null ||
-        settings.triggers.visitPages !== null ||
-        settings.triggers.siteTime !== null ||
-        settings.triggers.afterForm !== null)
-    );
+    return settings ? [{ slug: page.slug, id: page.id, settings }] : [];
   });
-  assert.ok(popups.length <= 1, popups.map((page) => page.slug).join(", "));
+  // Every kind but In place, which is part of the page.
+  const automatic = overlays.filter(
+    ({ settings }) =>
+      settings.kind !== "inline" &&
+      !settings.paused &&
+      overlayHasAutoTrigger(settings),
+  );
+  const interrupting = automatic.filter(({ settings }) =>
+    overlayInterrupts(settings.kind),
+  );
+  // Welcome back is one, and What's new is a banner beside it: this counts
+  // something.
+  assert.deepEqual(
+    interrupting.map((each) => each.id),
+    [showcaseOverlayIds.welcomeBack],
+  );
+  assert.ok(automatic.some((each) => each.id === showcaseOverlayIds.whatsNew));
+  for (const each of automatic)
+    if (each.settings.kind === "banner")
+      assert.equal(overlayInterrupts(each.settings.kind), false, each.slug);
+  for (const page of siteTemplate) {
+    const here = interrupting.filter(({ settings }) =>
+      overlayShowsOn(settings, page.slug),
+    );
+    assert.ok(
+      here.length <= 1,
+      `${page.slug}: ${here.map((each) => each.slug).join(", ")}`,
+    );
+  }
+  // And each opens by itself at most once a visit.
+  for (const { slug, settings } of interrupting)
+    assert.notEqual(settings.frequency.cap, "always", slug);
 });
 
 test("each showcase form is valid, and installed with a page that has its Form block", () => {
