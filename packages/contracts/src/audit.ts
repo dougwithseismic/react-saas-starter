@@ -250,6 +250,13 @@ export const auditActions = {
   "course.lesson_updated": "Edited a lesson",
   "course.lesson_deleted": "Deleted a lesson",
   "course.pages_added": "Added the course pages",
+  // Courses (PRD 99, part B1): cohorts and students.
+  "course.cohort_created": "Added a cohort",
+  "course.cohort_updated": "Edited a cohort",
+  "course.cohort_deleted": "Deleted a cohort",
+  "course.student_enrolled": "Enrolled a student",
+  "course.student_updated": "Moved a student to a cohort",
+  "course.student_removed": "Removed a student from a course",
   "store.discount_created": "Added a discount code",
   "store.discount_updated": "Switched a discount code on or off",
   // The newsletter (PRD 100, part A). Every send, schedule, cancel and
@@ -338,6 +345,8 @@ export const auditTargetTypes = [
   // Courses (PRD 99).
   "course",
   "lesson",
+  "cohort",
+  "enrolment",
   "discount",
   // The newsletter (PRD 100).
   "newsletter_post",

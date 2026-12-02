@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   foreignKey,
@@ -12,9 +13,15 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
+import { forms } from "./forms.js";
 import { pages } from "./pages.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
+// releaseRuleSchema in @repo/contracts (PRD 99, part B1): when a module or
+// lesson opens. Null opens it when someone enrols.
+type ReleaseRule =
+  | { after: "enrolment" | "cohort"; days: number }
+  | { after: "date"; at: string };
 
 // Courses (PRD 99, part A). Shapes are in packages/contracts/src/courses.ts;
 // the server parses them on the way in. A lesson is a page (in the course's
@@ -76,6 +83,8 @@ export const courseModules = pgTable(
       .references(() => courses.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     position: integer("position").notNull().default(0),
+    // When its lessons open (part B1); a lesson's own rule wins.
+    release: jsonb("release").$type<ReleaseRule | null>(),
   },
   (t) => [
     index("course_modules_course_idx").on(t.courseId, t.position),
@@ -104,6 +113,14 @@ export const courseLessons = pgTable(
     preview: boolean("preview").notNull().default(false),
     // The admin's estimate of its length.
     minutes: integer("minutes"),
+    // When it opens (part B1); null follows its module's rule.
+    release: jsonb("release").$type<ReleaseRule | null>(),
+    // marked (ticked, or most of its video watched) or quiz (passing the
+    // form in quiz mode below completes it).
+    completeWhen: text("complete_when").notNull().default("marked"),
+    quizFormId: text("quiz_form_id").references(() => forms.id, {
+      onDelete: "set null",
+    }),
   },
   (t) => [
     index("course_lessons_module_idx").on(t.moduleId, t.position),
@@ -115,6 +132,31 @@ export const courseLessons = pgTable(
       columns: [t.moduleId, t.courseId],
       foreignColumns: [courseModules.id, courseModules.courseId],
     }).onDelete("no action"),
+  ],
+);
+
+// A cohort (part B1): a class that starts together, on its own date.
+// Lessons timed "N days after the cohort starts" open from it for its
+// members only. New enrolments join the course's enrolling cohort.
+export const courseCohorts = pgTable(
+  "course_cohorts",
+  {
+    id: text("id").primaryKey(),
+    courseId: text("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    startsAt: at("starts_at").notNull(),
+    enrolling: boolean("enrolling").notNull().default(false),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("course_cohorts_course_idx").on(t.courseId, t.startsAt),
+    // One enrolling cohort per course.
+    uniqueIndex("course_cohorts_enrolling_idx")
+      .on(t.courseId)
+      .where(sql`${t.enrolling}`),
   ],
 );
 
@@ -141,10 +183,42 @@ export const courseEnrolments = pgTable(
     completedAt: at("completed_at"),
     // The first time, which stays: the completion is counted once.
     firstCompletedAt: at("first_completed_at"),
+    // Their cohort (part B1), always one of the course's; the service
+    // checks it.
+    cohortId: text("cohort_id").references(() => courseCohorts.id, {
+      onDelete: "set null",
+    }),
   },
   (t) => [
     uniqueIndex("course_enrolments_member_idx").on(t.courseId, t.userId),
     index("course_enrolments_user_idx").on(t.userId),
+    index("course_enrolments_cohort_idx").on(t.cohortId),
+  ],
+);
+
+// The course emails (part B1), one row per email: claimed before it's
+// sent, so a second run or a second server finds the claim and sends
+// nothing. welcome and completed once per enrolment; lesson once per
+// enrolment and opening (the key is when the lessons opened, so a module's
+// lessons opening together are one email); nudge once per spell without a
+// visit (the key is when they were last active).
+export const courseEmails = pgTable(
+  "course_emails",
+  {
+    id: text("id").primaryKey(),
+    enrolmentId: text("enrolment_id")
+      .notNull()
+      .references(() => courseEnrolments.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    key: text("key").notNull().default(""),
+    // claimed, sent, failed or skipped (they'd lost the course, or had
+    // nothing open to pick up). Neither of the last two is tried again.
+    status: text("status").notNull().default("claimed"),
+    createdAt: at("created_at").defaultNow().notNull(),
+    sentAt: at("sent_at"),
+  },
+  (t) => [
+    uniqueIndex("course_emails_claim_idx").on(t.enrolmentId, t.kind, t.key),
   ],
 );
 

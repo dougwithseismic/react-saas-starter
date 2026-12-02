@@ -12,6 +12,7 @@ import {
   plans,
   resolvePlan,
 } from "./billing.js";
+import type { CourseClock } from "./course-release.js";
 
 /*
  * Members-only content (PRD 94). One system in two halves:
@@ -114,6 +115,11 @@ export type AccessViewer = {
    * them, or they joined the list for a free-with-email course.
    */
   courses?: readonly string[];
+  /**
+   * When this person's clock started in each course they're enrolled in
+   * (PRD 99, part B1), by course id: timed lessons open from it.
+   */
+  courseClocks?: Readonly<Record<string, CourseClock>>;
 };
 export const everyoneViewer: AccessViewer = {
   signedIn: false,
