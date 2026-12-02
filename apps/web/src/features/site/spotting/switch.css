@@ -1,0 +1,52 @@
+/* "What's built in?": a small switch that takes the colour around it. */
+@layer components {
+  .spot-switch {
+    display: inline-flex;
+    min-height: 32px;
+    align-items: center;
+    gap: 10px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .spot-switch-track {
+    position: relative;
+    width: 30px;
+    height: 18px;
+    flex: none;
+    border-radius: 999px;
+    background: color-mix(in srgb, currentColor 28%, transparent);
+    transition: background-color 0.2s ease;
+  }
+  .spot-switch-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+    transition: transform 0.2s var(--ease-out-quad, ease);
+  }
+  .spot-switch[aria-checked="true"] .spot-switch-track {
+    background: var(--primary, #ff5600);
+  }
+  .spot-switch[aria-checked="true"] .spot-switch-thumb {
+    transform: translateX(12px);
+  }
+  .spot-switch:focus-visible {
+    outline: 2px solid var(--primary, #ff5600);
+    outline-offset: 4px;
+    border-radius: 4px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spot-switch-track,
+    .spot-switch-thumb {
+      transition: none;
+    }
+  }
+}

@@ -1,0 +1,41 @@
+/*
+ * Which feature each site block shows, for Feature spotting (PRD 106):
+ * a section drawn by one of these carries `data-spot="<feature>"`, and
+ * the spotting layer outlines it with the feature's name. Parts that
+ * aren't blocks (an overlay's box, the search button, the cookie banner)
+ * carry the attribute themselves. A key the catalogue doesn't list as
+ * live is ignored, so a feature being built never shows.
+ */
+import type { SiteBlockName } from "@repo/contracts";
+
+const blockFeatures: Partial<Record<SiteBlockName, string>> = {
+  Form: "forms",
+  SiteSearch: "site-search",
+  // The contact form and the email signups feed the audience.
+  ConsultForm: "audience",
+  ContactIntro: "audience",
+  EmailSignup: "audience",
+  GatedDownload: "audience",
+  AnswerCards: "answers",
+  Glossary: "glossary",
+  Comparison: "comparisons",
+  Alternatives: "comparisons",
+  CustomerStory: "comparisons",
+  AffiliateProgram: "affiliates",
+  PricingPlans: "billing",
+  ProductGrid: "store",
+  ProductCard: "store",
+  ProductDetails: "store",
+  CategoryList: "store",
+  CourseHero: "courses",
+  CourseSyllabus: "courses",
+  CourseList: "courses",
+  NewsletterArchive: "newsletter",
+  NewsletterSignup: "newsletter",
+  NewsletterPost: "newsletter",
+  Community: "community",
+};
+
+/** The feature a block shows, as its section's `data-spot`. */
+export const spotOf = (block: string | undefined) =>
+  block ? blockFeatures[block as SiteBlockName] : undefined;

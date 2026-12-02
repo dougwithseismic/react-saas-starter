@@ -61,6 +61,7 @@ import { MediaImg } from "../kit/media";
 import { Block, defineBlock } from "../kit/ui";
 import { useScrollLock } from "../scroll-lock";
 import { NavSearchButton } from "../search/dialog";
+import { SpotSwitch } from "../spotting/switch";
 import "./nav.css";
 
 type MenuItem = LinkValue & { text?: string; icon?: string };
@@ -394,7 +395,6 @@ function FeaturesMenuContent({
           placeholder="A line about the features"
           className="t-sm nav-fm-intro"
         />
-        {/* PRD 106 adds its "What's built in?" switch to this row. */}
         <div className="nav-fm-links">
           {link.href && (
             <SiteLink href={link.href} className="nav-fm-link">
@@ -408,6 +408,8 @@ function FeaturesMenuContent({
               <EText path={`${base}.demos.label`} placeholder="Demos" />
             </SiteLink>
           )}
+          {/* Feature spotting: what's built in, on the page behind (PRD 106). */}
+          <SpotSwitch className="nav-fm-link nav-fm-spot" />
         </div>
       </div>
     </div>
@@ -507,6 +509,7 @@ function FeaturesFold({
             {link.demos.label || "Watch the demos"}
           </SiteLink>
         )}
+        <SpotSwitch className="t-btn min-h-11 text-(--off-white)" />
       </div>
     </div>
   );
@@ -644,11 +647,14 @@ function SiteNavView({ links = [], search = false }: NavProps) {
     );
   }
 
-  // Escape closes the open menu or the drawer, wherever focus is.
+  // Escape closes the open menu or the drawer, wherever focus is, and
+  // only that: it's handled before the window's listeners (Feature
+  // spotting's Escape), which see it's taken.
   useEffect(() => {
     if (active === null && !open) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      event.preventDefault();
       if (active !== null) {
         if (headerRef.current?.contains(document.activeElement))
           triggerRefs.current[active]?.focus();
@@ -660,8 +666,8 @@ function SiteNavView({ links = [], search = false }: NavProps) {
         setOpen(false);
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [active, open]);
 
   function onBlur(event: FocusEvent<HTMLElement>) {
@@ -878,7 +884,8 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                         position: "absolute",
                         insetInline: 0,
                         top: "calc(100% + 8px)",
-                        maxHeight: "calc(100dvh - var(--nav-space) - 16px)",
+                        maxHeight:
+                          "calc(100dvh - var(--nav-space) - var(--site-banner-offset, 0px) - 16px)",
                         overflowY: "auto",
                         overscrollBehavior: "contain",
                       }

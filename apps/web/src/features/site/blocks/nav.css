@@ -171,10 +171,15 @@
 
   /* The Features menu (PRD 104): the groups as columns, a group of more
      than eleven over two, then a row with the intro and the links. It
-     scrolls inside the panel on a short screen. */
+     scrolls inside the panel on a short screen, or under a banner. */
   .nav-fm {
     display: flex;
-    max-height: calc(100dvh - var(--nav-space) - 16px);
+    max-height: calc(
+      100dvh -
+      var(--nav-space) -
+      var(--site-banner-offset, 0px) -
+      16px
+    );
     flex-direction: column;
   }
   .nav-fm-cols {
@@ -290,6 +295,11 @@
   }
   .nav-fm-link:hover {
     text-decoration-color: currentColor;
+  }
+  .nav-fm-link.nav-fm-spot {
+    gap: 10px;
+    font-size: 15px;
+    font-weight: 600;
   }
 
   .nav-drawer {

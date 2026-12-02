@@ -142,7 +142,12 @@ export function InPlaceView({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only listens for clicks on the links inside, which are the controls
     // biome-ignore lint/a11y/useKeyWithClickEvents: links fire click from the keyboard too
-    <div ref={wrapper} className="site-in-place" onClick={onClick}>
+    <div
+      ref={wrapper}
+      className="site-in-place"
+      onClick={onClick}
+      data-spot="overlays"
+    >
       <OverlayShell
         settings={settings}
         title={overlay.title}

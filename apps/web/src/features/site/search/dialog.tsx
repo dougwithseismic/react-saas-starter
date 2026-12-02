@@ -324,6 +324,7 @@ export function NavSearchButton() {
       <button
         type="button"
         className="nav-search"
+        data-spot="site-search"
         aria-label="Search"
         aria-haspopup="dialog"
         title={shortcut ? `Search (${shortcut})` : "Search"}

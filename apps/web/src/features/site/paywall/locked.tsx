@@ -129,7 +129,7 @@ function Sealed({ rule, paywall, page, course, opensAt, meter }: LockedProps) {
   const shown = found?.paywalls.find((item) => item.id === paywall);
   if (course) return <SealedLesson path={found?.path} />;
   return (
-    <div data-block="locked" data-sealed="">
+    <div data-block="locked" data-sealed="" data-spot="paywalls">
       <LockNotes
         meter={meter && page ? found?.meter : undefined}
         rule={readable}

@@ -16,6 +16,7 @@ import type { Field } from "../kit/fields";
 import { LanguageSwitcher } from "../kit/languages";
 import { SocialMark, socialIconOptions } from "../kit/social";
 import { Block, defineBlock } from "../kit/ui";
+import { SpotHost, SpotSwitch } from "../spotting/switch";
 
 import { signup } from "./audience";
 import "./footer.css";
@@ -38,6 +39,8 @@ type FooterProps = {
   ticker?: string;
   copyright?: string;
   credit?: string;
+  /** "What's built in?": Feature spotting's switch (PRD 106). */
+  spotting?: boolean;
 };
 
 function SiteFooterView({
@@ -48,6 +51,7 @@ function SiteFooterView({
   columns = [],
   ticker = "",
   credit = "",
+  spotting = false,
 }: FooterProps) {
   const editing = useEditing();
   return (
@@ -76,7 +80,7 @@ function SiteFooterView({
             </div>
           ))}
           <div className="site-footer-wrap">
-            <div className="site-footer-card">
+            <div className="site-footer-card" data-spot="audience">
               <EText
                 path="newsletterTitle"
                 as="h2"
@@ -127,8 +131,11 @@ function SiteFooterView({
             </>
           )}
           <LanguageSwitcher className="site-footer-languages" />
+          {spotting && <SpotSwitch className="site-footer-spot" />}
         </div>
       </div>
+      {/* Feature spotting's outlines, once it's on (PRD 106). */}
+      <SpotHost />
     </Block>
   );
 }
@@ -151,6 +158,11 @@ export const SiteFooter = defineBlock(SiteFooterView, {
     { type: "text", key: "ticker", label: "Wordmark" },
     { type: "text", key: "copyright", label: "Copyright" },
     { type: "text", key: "credit", label: "Credit" },
+    {
+      type: "toggle",
+      key: "spotting",
+      label: "Show the What's built in? switch",
+    },
     {
       type: "list",
       key: "socials",

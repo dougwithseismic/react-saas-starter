@@ -274,6 +274,8 @@ export const footerProps = {
   ticker: "REACT SAAS STARTER",
   copyright: `© ${new Date().getUTCFullYear()} ${brand}. All rights reserved.`,
   credit: "Built with React SaaS Starter",
+  // Feature spotting's switch (PRD 106): every feature on the page, named.
+  spotting: true,
 };
 
 export const globalParts: TemplatePage[] = [

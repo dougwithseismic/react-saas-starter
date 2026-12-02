@@ -422,7 +422,11 @@ function Player({
   const more = course.totals.lessons - course.totals.previews;
 
   return (
-    <div className="site co-player" data-rail={rail || undefined}>
+    <div
+      className="site co-player"
+      data-rail={rail || undefined}
+      data-spot="courses"
+    >
       <div className="co-player-grid site-wrap">
         <div className="co-player-main">
           <div className="co-frame">

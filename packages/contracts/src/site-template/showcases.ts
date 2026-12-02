@@ -306,11 +306,11 @@ const showcases: Showcase[] = [
     title: "What's new",
     look: dark,
     // Across the top as the page opens, making room so nothing jumps,
-    // until it's closed once.
+    // scrolling away with the page, until it's closed once.
     settings: {
       ...banner,
       position: "top",
-      banner: { scroll: "stays", push: true },
+      banner: { scroll: "away", push: true },
       triggers: { ...banner.triggers, load: true, delay: null },
       frequency: { ...banner.frequency, cap: "always", closes: 1 },
       pages: { show: "all", include: [], exclude: [sitemap.changelog] },
@@ -318,7 +318,7 @@ const showcases: Showcase[] = [
     blocks: [
       bar("What's new", [
         line(
-          "New: every feature runs live on this site. Turn on What's built in? in the footer to spot them.",
+          "New: every feature runs live on this site. Switch on “What's built in?” in the footer to spot them.",
         ),
         button(
           { label: "See what's changed", href: sitemap.changelog },

@@ -6,7 +6,8 @@
  * from the feature catalogue as the page renders, and a feature that isn't
  * live (or is gone) draws nothing. On its own between sections it sits in
  * the page's column like a footnote; inside an overlay or a layout it's
- * just the line. Feature spotting (spotting.tsx) reads the region it marks.
+ * just the line. Feature spotting (spotting/) outlines the section a
+ * mark between sections sits under.
  */
 
 import { useNode } from "@craftjs/core";
