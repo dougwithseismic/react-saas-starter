@@ -1,14 +1,19 @@
 /*
  * Admin → Developers (PRD 105): the hooks, guards and jobs written in
- * apps/server/src/app/index.ts, and how each run went. The code is the
+ * apps/server/src/app/index.ts, and how each run went, and the delivery log:
+ * every event the app raised and what read it (the hooks, the webhooks in
+ * Admin → Integrations and the automations, part B2). The code is the
  * developer's, so nothing here edits it: admins send a test event, retry a
- * failed run, replay an event from the outbox or run a job now; viewers
- * read it all but payloads and errors. The open run and the lists' filters
- * are in the URL (?run=, ?event=, ?status=, ?outbox=, ?job=, ?jobStatus=).
+ * failed run, replay an event or run a job now; viewers read it all but
+ * payloads, errors and answers. The open run or event and the lists'
+ * filters are in the URL (?run=, ?log=, ?event=, ?status=, ?outbox=, ?job=,
+ * ?jobStatus=).
  */
 import {
   type AppEventName,
+  type AutomationRunStatus,
   appEvents,
+  automationRecipes,
   type DevelopersOverview,
   type HookAttempt,
   type HookRun,
@@ -18,7 +23,11 @@ import {
   hookRunDetailSchema,
   hookTestResultSchema,
   isReadOnly,
+  isWebhookEvent,
+  type OutboxDelivery,
   type OutboxEvent,
+  type OutboxEventDetail,
+  type WebhookAttempt,
 } from "@repo/contracts";
 import {
   AlertDialog,
@@ -65,6 +74,7 @@ import {
   developersOptions,
   hookRunOptions,
   hookRunsOptions,
+  outboxEventOptions,
   outboxOptions,
 } from "./queries";
 
@@ -123,9 +133,22 @@ function useRefresh() {
     ]);
 }
 
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+
+/** "1 hook and 2 integrations": what a replay reaches. */
+const reach = (hooks: number, integrations: number) =>
+  [
+    hooks && plural(hooks, "hook", "hooks"),
+    integrations && plural(integrations, "integration", "integrations"),
+  ]
+    .filter(Boolean)
+    .join(" and ") || "nothing";
+
 /**
- * Replays an event to the hooks registered for it now: a new run each,
- * marked as a replay. The first runs stay as they were; no webhook goes.
+ * Replays an event to what hears it now: a new run for each hook
+ * registered for it and a new delivery to each integration subscribed to
+ * it, all marked as a replay. The first ones stay as they were.
  */
 function useReplay(eventId: string) {
   const refresh = useRefresh();
@@ -140,20 +163,24 @@ function useReplay(eventId: string) {
     onSuccess: (result) => {
       void refresh();
       const hooks = result.runs.length;
+      const sent = result.deliveries;
       toast.success(
-        `Replayed to ${hooks} ${hooks === 1 ? "hook" : "hooks"}: ${hooks === 1 ? "it shows" : "they show"} as a replay`,
+        `Replayed to ${reach(hooks, sent)}: ${hooks + sent === 1 ? "it shows" : "they show"} as a replay`,
       );
       const [only] = result.runs;
       void navigate({
         search: (prev) =>
-          hooks === 1 && only
-            ? { ...prev, run: only.id }
-            : {
-                ...prev,
-                run: undefined,
-                event: only?.event,
-                status: undefined,
-              },
+          // Deliveries show in the event's log; one run opens itself.
+          prev.log || sent
+            ? { ...prev, run: undefined, log: eventId }
+            : hooks === 1 && only
+              ? { ...prev, run: only.id }
+              : {
+                  ...prev,
+                  run: undefined,
+                  event: only?.event,
+                  status: undefined,
+                },
       });
     },
     onError: (error) => toast.error(error.message),
@@ -166,25 +193,86 @@ const listNames = (names: string[]) =>
     : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 
 /**
- * Replay, after a confirmation naming the hooks that will run and saying
- * that what they do happens again; plainly so for an event raised once.
+ * What a replay would do, as the server plans it: the hooks that run
+ * again, the integrations that get the event again, and what that means;
+ * or why it can't.
+ */
+function ReplayPlan({ detail }: { detail: OutboxEventDetail }) {
+  const { hooks, webhooks, refusal } = detail.replay;
+  if (refusal) return <p className="text-foreground">{refusal}.</p>;
+  return (
+    <>
+      {hooks.length > 0 && (
+        <p>
+          It runs again in {hooks.length === 1 ? "the hook" : "the hooks"}{" "}
+          registered for it now:{" "}
+          <code className="font-mono text-[12px]">{listNames(hooks)}</code>,
+          each as a new run marked as a replay. Whatever they do happens again:
+          emails are sent again and other services are called again.
+        </p>
+      )}
+      {webhooks.length > 0 && (
+        <>
+          <p>
+            {webhooks.length === 1
+              ? "This integration gets it again, as a new delivery"
+              : "These integrations get it again, each as a new delivery"}{" "}
+            marked as a replay:
+          </p>
+          <ul
+            aria-label="Integrations that get it again"
+            className="grid list-disc gap-0.5 pl-5"
+          >
+            {webhooks.map((each) => (
+              <li key={each.id} className="break-all text-foreground">
+                {each.endpoint}
+              </li>
+            ))}
+          </ul>
+          <p>
+            It's the same event with the same id, so a receiver that skips
+            events it has already seen will skip it.
+          </p>
+        </>
+      )}
+      {detail.once && (
+        <p className="font-[550] text-foreground">
+          Your app raises {detail.name} only once for the same thing (an
+          organisation's first payment, an order's payment), so{" "}
+          {hooks.length ? "its hooks" : "what hears it"} may count on{" "}
+          {hooks.length ? "running" : "getting it"} once for it. A replay{" "}
+          {hooks.length ? "runs them" : "sends it"} again anyway.
+        </p>
+      )}
+      {detail.automations.length > 0 && (
+        <p>Automations, like the publish notification, don't run again.</p>
+      )}
+      <p>
+        An event can be replayed {hookLimits.replaysPerEvent} times, one replay
+        at a time.
+      </p>
+    </>
+  );
+}
+
+/**
+ * Replay, after a confirmation naming the hooks that will run and the
+ * integrations that will get it, and saying that what they do happens
+ * again; plainly so for an event raised once.
  */
 function ReplayButton({
   eventId,
   event,
-  once,
-  hooks,
   label,
 }: {
   eventId: string;
   event: AppEventName;
-  once: boolean;
-  hooks: string[];
   label: string;
 }) {
   const replay = useReplay(eventId);
   const [open, setOpen] = useState(false);
-  const many = hooks.length === 1 ? "hook" : "hooks";
+  const plan = useQuery({ ...outboxEventOptions(eventId), enabled: open });
+  const detail = plan.data;
   return (
     <>
       <Button
@@ -201,37 +289,26 @@ function ReplayButton({
           <AlertDialogTitle>Replay “{eventLabel(event)}”?</AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="grid gap-2">
-              <p>
-                It runs again in {hooks.length === 1 ? "the" : "these"} {many}{" "}
-                registered for it now:{" "}
-                <code className="font-mono text-[12px]">
-                  {listNames(hooks)}
-                </code>
-                , each as a new run marked as a replay.
-              </p>
-              <p>
-                Whatever they do happens again: emails are sent again and other
-                services are called again. Webhooks aren't sent again.
-              </p>
-              {once && (
-                <p className="font-[550] text-foreground">
-                  Your app raises {event} only once for the same thing (an
-                  organisation's first payment, an order's payment), so its
-                  hooks may count on running once for it. A replay runs them
-                  again anyway.
-                </p>
+              {plan.isPending ? (
+                <Loading />
+              ) : plan.isError ? (
+                <QueryError error={plan.error} retry={() => plan.refetch()} />
+              ) : (
+                <ReplayPlan detail={plan.data} />
               )}
-              <p>
-                An event can be replayed {hookLimits.replaysPerEvent} times, one
-                replay at a time.
-              </p>
             </div>
           </AlertDialogDescription>
           <div className="flex justify-end gap-2">
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => replay.mutate()}>
-              Replay to {hooks.length} {many}
-            </AlertDialogAction>
+            {detail && !detail.replay.refusal && (
+              <AlertDialogAction onClick={() => replay.mutate()}>
+                Replay to{" "}
+                {reach(
+                  detail.replay.hooks.length,
+                  detail.replay.webhooks.length,
+                )}
+              </AlertDialogAction>
+            )}
           </div>
         </AlertDialogContent>
       </AlertDialog>
@@ -239,17 +316,43 @@ function ReplayButton({
   );
 }
 
-const tally = (runs: OutboxEvent["runs"]) =>
+const counted = (label: string, parts: [number, string][]) => {
+  const said = parts.filter(([n]) => n).map(([n, what]) => `${n} ${what}`);
+  return said.length ? `${label} ${said.join(", ")}` : null;
+};
+
+/** What read an event: its hooks' runs, its deliveries, its automations. */
+const summary = (
+  event: Pick<OutboxEvent, "runs" | "deliveries" | "automations">,
+) =>
   [
-    runs.succeeded && `${runs.succeeded} succeeded`,
-    runs.failed && `${runs.failed} failed`,
-    runs.pending && `${runs.pending} waiting or retrying`,
+    counted("Hooks:", [
+      [event.runs.succeeded, "succeeded"],
+      [event.runs.failed, "failed"],
+      [event.runs.pending, "waiting or retrying"],
+    ]),
+    counted("Webhooks:", [
+      [event.deliveries.delivered, "delivered"],
+      [event.deliveries.failed, "failed"],
+      [event.deliveries.pending, "waiting or retrying"],
+    ]),
+    event.automations
+      ? plural(event.automations, "automation", "automations")
+      : null,
   ]
     .filter(Boolean)
-    .join(" · ") || "No hook ran on it";
+    .join(" · ") || "No hook, webhook or automation ran on it";
 
-/** The outbox: every event the app raised lately, to replay one. */
-function OutboxCard({
+const delivered = (event: OutboxEvent) =>
+  event.deliveries.pending +
+  event.deliveries.delivered +
+  event.deliveries.failed;
+
+/**
+ * The delivery log: every event the app raised lately and what read it,
+ * to open one or replay it.
+ */
+function DeliveryLogCard({
   overview,
   readOnly,
 }: {
@@ -259,15 +362,15 @@ function OutboxCard({
   const search = useSearch({ from: "/admin/developers" });
   const navigate = useNavigate({ from: "/admin/developers" });
   const events = useQuery(outboxOptions({ event: search.outbox }));
-  const hooked = new Map(
+  const hooked = new Set(
     overview.events
       .filter((event) => event.hooks.length)
-      .map((event) => [event.name, event.hooks.map((hook) => hook.name)]),
+      .map((event) => event.name),
   );
   return (
     <SettingsCard
-      title="Events"
-      description={`The latest ${hookLimits.recentRuns} events your app raised, hooked or not, kept for ${hookLimits.retentionDays} days. Replay one to run the hooks registered for it now again: each makes a new run marked as a replay, the first runs stay as they were, and no webhook is sent again. What the hooks do (an email, a call to another service) happens again.`}
+      title="Delivery log"
+      description={`The latest ${hookLimits.recentRuns} events your app raised, kept for ${hookLimits.retentionDays} days, and what read each one: your hooks, the webhooks in Integrations and the automations. Open one for every attempt. Replay one to send it again to what hears it now: its hooks run again and its integrations get it again, each marked as a replay, and the first ones stay as they were.`}
     >
       <div className="flex flex-wrap gap-2">
         <Select
@@ -281,7 +384,7 @@ function OutboxCard({
             })
           }
         >
-          <SelectTrigger aria-label="Outbox event" className="w-auto min-w-40">
+          <SelectTrigger aria-label="Logged event" className="w-auto min-w-40">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -305,18 +408,22 @@ function OutboxCard({
           description={
             search.outbox
               ? "Try another event."
-              : "Each time something happens in your app, the event shows here."
+              : "Each time something happens in your app, the event shows here with what read it."
           }
         />
       ) : (
-        <ul aria-label="Outbox" className="grid">
+        <ul aria-label="Delivery log" className="grid">
           {events.data.events.map((event) => (
             <li
               key={event.id}
               aria-label={`${event.name} ${event.id}`}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-(--fr-card-border) border-b py-2 last:border-b-0"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-(--fr-card-border) border-b py-1.5 last:border-b-0"
             >
-              <span className="grid min-w-0 flex-1 gap-0.5">
+              <Link
+                to="/admin/developers"
+                search={(prev) => ({ ...prev, run: undefined, log: event.id })}
+                className="grid min-w-0 flex-1 gap-0.5 rounded-md px-1 py-0.5 hover:bg-(--fr-input)"
+              >
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="font-[550] text-foreground">
                     {eventLabel(event.name)}
@@ -327,21 +434,20 @@ function OutboxCard({
                   {event.test && <Badge variant="outline">Test</Badge>}
                 </span>
                 <span className="text-(--fr-text-muted)">
-                  {relativeTime(event.occurredAt)} · {tally(event.runs)}
+                  {relativeTime(event.occurredAt)} · {summary(event)}
                   {event.replays
-                    ? ` · replayed to ${event.replays} ${event.replays === 1 ? "run" : "runs"}`
+                    ? ` · ${plural(event.replays, "replay", "replays")}`
                     : ""}
                 </span>
-              </span>
-              {!readOnly && hooked.has(event.name) && (
-                <ReplayButton
-                  eventId={event.id}
-                  event={event.name}
-                  once={event.once}
-                  hooks={hooked.get(event.name) ?? []}
-                  label="Replay"
-                />
-              )}
+              </Link>
+              {!readOnly &&
+                (hooked.has(event.name) || delivered(event) > 0) && (
+                  <ReplayButton
+                    eventId={event.id}
+                    event={event.name}
+                    label="Replay"
+                  />
+                )}
             </li>
           ))}
         </ul>
@@ -836,11 +942,10 @@ function RunDetail({ runId, readOnly }: { runId: string; readOnly: boolean }) {
     );
   const detail = run.data;
   const badge = runBadge(detail);
-  const hooks =
-    overview.data?.events
-      .find((event) => event.name === detail.event)
-      ?.hooks.map((hook) => hook.name) ?? [];
-  const hooked = hooks.length > 0;
+  const hooked = Boolean(
+    overview.data?.events.find((event) => event.name === detail.event)?.hooks
+      .length,
+  );
   return (
     <div className="grid min-w-0 gap-3">
       <div className="grid gap-1">
@@ -856,28 +961,36 @@ function RunDetail({ runId, readOnly }: { runId: string; readOnly: boolean }) {
           {nextTry(detail) ? ` Tries again ${nextTry(detail)}.` : ""}
         </DialogDescription>
       </div>
-      {!readOnly && (detail.canRetry || hooked) && (
-        <div className="flex flex-wrap gap-2">
-          {detail.canRetry && (
-            <Button
-              size="sm"
-              loading={retry.isPending}
-              onClick={() => retry.mutate()}
-            >
-              <RotateCcw /> Retry now
-            </Button>
-          )}
-          {hooked && (
-            <ReplayButton
-              eventId={detail.eventId}
-              event={detail.event}
-              once={detail.once}
-              hooks={hooks}
-              label="Replay event"
-            />
-          )}
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {!readOnly && detail.canRetry && (
+          <Button
+            size="sm"
+            loading={retry.isPending}
+            onClick={() => retry.mutate()}
+          >
+            <RotateCcw /> Retry now
+          </Button>
+        )}
+        {!readOnly && hooked && (
+          <ReplayButton
+            eventId={detail.eventId}
+            event={detail.event}
+            label="Replay event"
+          />
+        )}
+        <Button size="sm" variant="ghost" asChild>
+          <Link
+            to="/admin/developers"
+            search={(prev) => ({
+              ...prev,
+              run: undefined,
+              log: detail.eventId,
+            })}
+          >
+            <ScrollText /> Everything that read it
+          </Link>
+        </Button>
+      </div>
       <section aria-label="Attempts" className="grid gap-1">
         <h3 className="font-[550] text-[13px] text-foreground">
           Attempts, newest first
@@ -914,6 +1027,260 @@ function RunDetail({ runId, readOnly }: { runId: string; readOnly: boolean }) {
   );
 }
 
+function deliveryBadge(delivery: OutboxDelivery) {
+  if (delivery.status === "delivered")
+    return { label: "Delivered", variant: "success" } as const;
+  if (delivery.status === "failed")
+    return { label: "Failed", variant: "destructive" } as const;
+  if (delivery.running) return { label: "Sending", variant: "tint" } as const;
+  return delivery.attemptCount
+    ? ({ label: "Retrying", variant: "warning" } as const)
+    : ({ label: "Waiting", variant: "neutral" } as const);
+}
+
+const automationBadges: Record<
+  AutomationRunStatus,
+  { label: string; variant: "success" | "warning" | "destructive" | "neutral" }
+> = {
+  sent: { label: "Sent", variant: "success" },
+  partial: { label: "Partly sent", variant: "warning" },
+  failed: { label: "Failed", variant: "destructive" },
+  skipped: { label: "Skipped", variant: "neutral" },
+};
+
+function DeliveryAttempt({ attempt }: { attempt: WebhookAttempt }) {
+  const ok =
+    attempt.statusCode !== null &&
+    attempt.statusCode >= 200 &&
+    attempt.statusCode < 300;
+  return (
+    <li className="grid gap-0.5 py-1.5">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-[550] text-foreground">
+          Attempt {attempt.attempt}
+          {attempt.manual ? " (redelivered)" : ""}
+        </span>
+        <Badge variant={ok ? "success" : "destructive"}>
+          {attempt.statusCode ?? "No answer"}
+        </Badge>
+        <span className="text-(--fr-text-muted)">
+          {relativeTime(attempt.createdAt)} · {attempt.durationMs} ms
+        </span>
+      </span>
+      {attempt.error && (
+        <span className="break-words text-destructive">{attempt.error}</span>
+      )}
+      {attempt.responseSnippet && (
+        <code className="block truncate text-(--fr-text-muted) text-[12px]">
+          {attempt.responseSnippet}
+        </code>
+      )}
+    </li>
+  );
+}
+
+const sectionTitle = "font-[550] text-[13px] text-foreground";
+
+/**
+ * One event in the delivery log: each hook's run, each integration's
+ * delivery and each automation that reacted, with every attempt, the
+ * payload for admins, and Replay.
+ */
+function EventDetail({
+  eventId,
+  readOnly,
+}: {
+  eventId: string;
+  readOnly: boolean;
+}) {
+  const event = useQuery(outboxEventOptions(eventId));
+  if (event.isPending || event.isError)
+    return (
+      <>
+        <DialogTitle className="sr-only">Event</DialogTitle>
+        {event.isPending ? (
+          <Loading />
+        ) : (
+          <QueryError error={event.error} retry={() => event.refetch()} />
+        )}
+      </>
+    );
+  const detail = event.data;
+  const { hooks, webhooks, refusal } = detail.replay;
+  const hears = hooks.length + webhooks.length > 0;
+  return (
+    <div className="grid min-w-0 gap-3">
+      <div className="grid gap-1">
+        <DialogTitle className="flex flex-wrap items-center gap-2">
+          {eventLabel(detail.name)}
+          <code className="font-mono font-normal text-(--fr-text-muted) text-[12px]">
+            {detail.name}
+          </code>
+          {detail.test && <Badge variant="outline">Test</Badge>}
+        </DialogTitle>
+        <DialogDescription>
+          Raised {relativeTime(detail.occurredAt)} ·{" "}
+          {summary({ ...detail, automations: detail.automations.length })}
+          {detail.replays
+            ? ` · ${plural(detail.replays, "replay", "replays")}`
+            : ""}
+        </DialogDescription>
+      </div>
+      {!readOnly &&
+        (hears ? (
+          <ReplayButton
+            eventId={detail.id}
+            event={detail.name}
+            label="Replay event"
+          />
+        ) : (
+          refusal && <p className="text-(--fr-text-muted)">{refusal}.</p>
+        ))}
+      <section aria-label="Hooks" className="grid gap-1">
+        <h3 className={sectionTitle}>Hooks</h3>
+        {detail.hooks.length ? (
+          <ul className="grid divide-y divide-(--fr-card-border)">
+            {detail.hooks.map((run) => {
+              const badge = runBadge(run);
+              return (
+                <li key={run.id}>
+                  <Link
+                    to="/admin/developers"
+                    search={(prev) => ({
+                      ...prev,
+                      log: undefined,
+                      run: run.id,
+                    })}
+                    aria-label={`${run.hook} run`}
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-1 py-1.5 hover:bg-(--fr-input)"
+                  >
+                    <code className="min-w-0 truncate font-mono font-[550] text-[12px] text-foreground">
+                      {run.hook}
+                    </code>
+                    <Badge variant={badge.variant}>{badge.label}</Badge>
+                    {run.replay && <Badge variant="outline">Replay</Badge>}
+                    <span className="text-(--fr-text-muted)">
+                      {plural(run.attemptCount, "attempt", "attempts")}
+                      {nextTry(run) ? ` · next ${nextTry(run)}` : ""}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-(--fr-text-muted)">No hook ran on it.</p>
+        )}
+      </section>
+      <section aria-label="Webhooks" className="grid gap-1">
+        <h3 className={sectionTitle}>Webhooks</h3>
+        {detail.webhooks.length ? (
+          <ul className="grid divide-y divide-(--fr-card-border)">
+            {detail.webhooks.map((delivery) => {
+              const badge = deliveryBadge(delivery);
+              return (
+                <li
+                  key={delivery.id}
+                  aria-label={`Delivery to ${delivery.endpoint}`}
+                  className="grid gap-1 px-1 py-1.5"
+                >
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="min-w-0 break-all font-[550] text-foreground">
+                      {delivery.endpoint}
+                    </span>
+                    <Badge variant={badge.variant}>{badge.label}</Badge>
+                    {delivery.replay && <Badge variant="outline">Replay</Badge>}
+                  </span>
+                  <span className="text-(--fr-text-muted)">
+                    {relativeTime(delivery.createdAt)} ·{" "}
+                    {plural(delivery.attempts.length, "attempt", "attempts")}
+                    {delivery.status === "pending" &&
+                    !delivery.running &&
+                    delivery.nextAttemptAt &&
+                    delivery.attemptCount
+                      ? ` · next ${relativeTime(delivery.nextAttemptAt)}`
+                      : ""}{" "}
+                    ·{" "}
+                    <Link
+                      to="/admin/integrations"
+                      search={{ endpoint: delivery.endpointId }}
+                      className="text-foreground underline-offset-2 hover:underline"
+                    >
+                      Its deliveries
+                    </Link>
+                  </span>
+                  {delivery.attempts.length > 0 && (
+                    <details>
+                      <summary className="cursor-pointer text-(--fr-text-muted) hover:text-foreground">
+                        Attempts
+                      </summary>
+                      <ol className="grid divide-y divide-(--fr-card-border)">
+                        {delivery.attempts.map((attempt) => (
+                          <DeliveryAttempt key={attempt.id} attempt={attempt} />
+                        ))}
+                      </ol>
+                    </details>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-(--fr-text-muted)">
+            {!isWebhookEvent(detail.name)
+              ? "Integrations can't subscribe to this event."
+              : detail.test
+                ? "Integrations never get a test event."
+                : "No integration was subscribed to it."}
+          </p>
+        )}
+      </section>
+      <section aria-label="Automations" className="grid gap-1">
+        <h3 className={sectionTitle}>Automations</h3>
+        {detail.automations.length ? (
+          <ul className="grid divide-y divide-(--fr-card-border)">
+            {detail.automations.map((run) => {
+              const badge = automationBadges[run.status];
+              return (
+                <li
+                  key={run.id}
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 py-1.5"
+                >
+                  <Link
+                    to="/admin/automations"
+                    search={{ recipe: run.recipe }}
+                    className="font-[550] text-foreground hover:underline"
+                  >
+                    {automationRecipes[run.recipe].label}
+                  </Link>
+                  <Badge variant={badge.variant}>{badge.label}</Badge>
+                  <span className="min-w-0 text-(--fr-text-muted)">
+                    {relativeTime(run.createdAt)} · {run.summary}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-(--fr-text-muted)">No automation ran on it.</p>
+        )}
+      </section>
+      <section aria-label="Payload" className="grid gap-1">
+        <h3 className={sectionTitle}>Payload</h3>
+        {detail.payload ? (
+          <pre className="max-h-72 overflow-auto rounded-lg border border-(--fr-card-border) bg-(--fr-input) p-2.5 font-mono text-[12px] text-foreground leading-[1.6]">
+            {JSON.stringify(detail.payload, null, 2)}
+          </pre>
+        ) : (
+          <p className="text-(--fr-text-muted)">
+            Payloads, errors and answers are shown to admins only.
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
+
 export default function AdminDevelopersPage() {
   const overview = useQuery(developersOptions);
   const session = useQuery(sessionOptions);
@@ -924,7 +1291,7 @@ export default function AdminDevelopersPage() {
     <div className="flex-1 overflow-y-auto">
       <SettingsPage
         title="Developers"
-        description="Run your own code when things happen or on a schedule: a welcome email on sign-up, a Slack message on a first payment, a rule for who may sign up, a nightly clean-up. Hooks, guards and jobs live in your code; every run shows here."
+        description="Run your own code when things happen or on a schedule: a welcome email on sign-up, a Slack message on a first payment, a rule for who may sign up, a nightly clean-up. Hooks, guards and jobs live in your code; every run shows here, and the delivery log shows what read each event."
       >
         {overview.isPending ? (
           <Loading />
@@ -936,7 +1303,7 @@ export default function AdminDevelopersPage() {
             <RunsCard overview={overview.data} />
             <GuardsCard overview={overview.data} />
             <JobsSection readOnly={readOnly} />
-            <OutboxCard overview={overview.data} readOnly={readOnly} />
+            <DeliveryLogCard overview={overview.data} readOnly={readOnly} />
           </>
         )}
       </SettingsPage>
@@ -952,6 +1319,23 @@ export default function AdminDevelopersPage() {
             <RunDetail
               key={search.run}
               runId={search.run}
+              readOnly={readOnly}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={Boolean(search.log && !search.run)}
+        onOpenChange={(open) => {
+          if (!open)
+            void navigate({ search: (prev) => ({ ...prev, log: undefined }) });
+        }}
+      >
+        <DialogContent className="max-w-[640px]">
+          {search.log && !search.run && (
+            <EventDetail
+              key={search.log}
+              eventId={search.log}
               readOnly={readOnly}
             />
           )}

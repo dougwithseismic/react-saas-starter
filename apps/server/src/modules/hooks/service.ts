@@ -2,11 +2,13 @@
  * The app's events and the buyer's hooks (PRD 105). Each event is written
  * to the app_events outbox (in the same transaction as the change where
  * the module has one, straight after it commits otherwise), with a run for
- * every hook registered for it. A worker claims due runs with FOR UPDATE
- * SKIP LOCKED and a lease, runs each hook with a deadline, records every
- * attempt and retries on the webhooks' schedule. Guards run inline and can
- * say no; a guard that throws or takes too long refuses. Nothing here ever
- * throws into the work that raised the event.
+ * every hook registered for it and, in the same transaction, whatever the
+ * outbox's other consumers queue for it (outbound webhooks' deliveries,
+ * part B2). A worker claims due runs with FOR UPDATE SKIP LOCKED and a
+ * lease, runs each hook with a deadline, records every attempt and retries
+ * on the webhooks' schedule. Guards run inline and can say no; a guard that
+ * throws or takes too long refuses. Nothing here ever throws into the work
+ * that raised the event.
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -32,6 +34,7 @@ import {
   hookLimits,
   isWebhookEvent,
   type OutboxEvent,
+  type OutboxEventDetail,
   type OutboxQuery,
   parseAppEventPayload,
   signUpRefusedCode,
@@ -74,6 +77,7 @@ import {
   type HookContext,
   type RegisteredHook,
 } from "./define.js";
+import { createDeliveryLog } from "./delivery-log.js";
 import { createAppJobs } from "./jobs.js";
 import {
   type ApprovedAffiliate,
@@ -88,6 +92,7 @@ import {
   type ReceivedEnquiry,
   type RefundedOrder,
   type SignedUpUser,
+  type SiteStatusChanged,
   type SubmittedForm,
 } from "./payloads.js";
 import { attemptTask, type Outcome } from "./run.js";
@@ -99,8 +104,61 @@ const {
   guardRuns,
 } = schema;
 type RunRow = typeof runs.$inferSelect;
+type EventRow = typeof events.$inferSelect;
 type Runner = Database | BillingTransaction;
 type Person = { id: string; email: string; name: string };
+
+/** An event as it's raised, as the outbox's consumers are handed it. */
+export type RaisedEvent = {
+  id: string;
+  name: AppEventName;
+  key: string | null;
+  payload: unknown;
+  occurredAt: Date;
+  test: boolean;
+};
+
+/**
+ * Something else that reads the outbox (PRD 105, part B2): outbound
+ * webhooks. It queues its own work for each event in the event's own
+ * transaction, so the event, its hooks' runs and its deliveries are saved
+ * together or not at all, and sends it with its own worker.
+ */
+export type OutboxConsumer = {
+  /** Queues its work for an event as it's raised; how much it queued. */
+  enqueue(runner: Runner, event: RaisedEvent): Promise<number>;
+  /**
+   * Who would hear the event were it raised now, for a replay and its
+   * confirmation; `full` is false for viewers, who see less of each.
+   */
+  targets(
+    runner: Runner,
+    event: RaisedEvent,
+    full: boolean,
+  ): Promise<{ id: string; label: string }[]>;
+  /** Its earlier replays of an event, per target. */
+  replays(
+    runner: Runner,
+    eventId: string,
+  ): Promise<{ target: string; pending: boolean; total: number }[]>;
+  /** Queues a replay of the event for each target; how many it queued. */
+  replay(
+    runner: Runner,
+    event: RaisedEvent,
+    targets: string[],
+  ): Promise<number>;
+  /** Sends what's due, in the background. */
+  kick(): void;
+};
+
+const raisedFrom = (row: EventRow): RaisedEvent => ({
+  id: row.id,
+  name: row.name as AppEventName,
+  key: row.key,
+  payload: row.payload,
+  occurredAt: row.occurredAt,
+  test: row.test,
+});
 
 /** Runs going at once per process, each on its own. */
 const batch = 10;
@@ -139,6 +197,11 @@ export type AppEventsOptions = {
   entitlements?: (organizationId: string) => Promise<Entitlements>;
   /** The visitor's country, from the header named in Site settings. */
   country?: (headers: Headers) => Promise<string | null>;
+  /**
+   * False to write events and their runs but run nothing: a command (the
+   * site patch) leaves them to the server's worker.
+   */
+  worker?: boolean;
 };
 
 export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
@@ -173,7 +236,14 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
 
   /* Raising ------------------------------------------------------------ */
 
-  /** Writes the event, and a run for each hook registered for it. */
+  // The outbox's other readers: outbound webhooks (createApp adds them).
+  const consumers = new Set<OutboxConsumer>();
+
+  /**
+   * Writes the event, a run for each hook registered for it, and what each
+   * other consumer queues for it (a test is for hooks only). `queued` is
+   * all of it, so the caller knows whether to nudge anyone.
+   */
   async function insert<N extends AppEventName>(
     runner: Runner,
     name: N,
@@ -194,7 +264,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       .values({ id, name, key: key ?? null, payload, test, occurredAt: at })
       .onConflictDoNothing({ target: events.key })
       .returning({ id: events.id });
-    if (!event) return { eventId: null, runs: 0, rows: [] };
+    if (!event) return { eventId: null, runs: 0, rows: [], queued: 0 };
     const hooks = app.forEvent(name);
     const rows = hooks.length
       ? await runner
@@ -214,7 +284,32 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
           )
           .returning()
       : [];
-    return { eventId: id, runs: rows.length, rows };
+    let delivered = 0;
+    if (!test) {
+      const raised: RaisedEvent = {
+        id,
+        name,
+        key: key ?? null,
+        payload,
+        occurredAt: at,
+        test,
+      };
+      for (const consumer of consumers)
+        delivered += await consumer.enqueue(runner, raised);
+    }
+    return {
+      eventId: id,
+      runs: rows.length,
+      rows,
+      queued: rows.length + delivered,
+    };
+  }
+
+  /** Nudges the worker, and every consumer's, once an event is saved. */
+  function nudge() {
+    if (stopped) return;
+    kick();
+    for (const consumer of consumers) consumer.kick();
   }
 
   /** Raises an event after its change has committed. Never throws. */
@@ -224,11 +319,12 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     key?: string,
   ) {
     try {
-      // One transaction, so an event is never saved without its runs.
-      const { eventId, runs: queued } = await db.transaction((tx) =>
+      // One transaction, so an event is never saved without its runs and
+      // deliveries.
+      const { eventId, queued } = await db.transaction((tx) =>
         insert(tx, name, payload, { key }),
       );
-      if (queued) kick();
+      if (queued) nudge();
       return eventId;
     } catch (error) {
       failed(name, error);
@@ -251,8 +347,8 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     try {
       const queued = await tx.transaction(work);
       if (!queued) return;
-      if (context) context.afterCommit(kick);
-      else setTimeout(kick, 1_000).unref();
+      if (context) context.afterCommit(nudge);
+      else setTimeout(nudge, 1_000).unref();
     } catch (error) {
       failed(what, error);
     }
@@ -260,9 +356,10 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
 
   /**
    * Whether webhooks marked an earlier invoice as this organisation's first
-   * payment: an older server, between the backfill and this code, writes
-   * only that marker. Webhooks' listener marks this invoice too, earlier in
-   * the same transaction, so it doesn't count.
+   * payment: an older server (before part B2, webhooks kept their own
+   * events) writes that marker, and this code writes it too, beside its
+   * own, for an older server mid-deploy. This invoice's own marker doesn't
+   * count.
    */
   async function paidBefore(runner: Runner, paid: InvoicePaid) {
     const [marker] = await runner
@@ -292,7 +389,8 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
   // while claiming claims again, and each run that ends makes room.
   let claiming: Promise<void> | null = null;
   let again = false;
-  let stopped = false;
+  // A command that only raises events (`worker: false`) never runs any.
+  let stopped = options.worker === false;
   const active = new Set<Promise<void>>();
   const retries = new Set<Promise<void>>();
   function kick() {
@@ -674,6 +772,146 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     return { eventId: saved.eventId, rows: saved.rows };
   }
 
+  /* The delivery log and replays (parts B and B2) ---------------------- */
+
+  const log = createDeliveryLog(db, now);
+  const gone = () =>
+    new HTTPException(404, {
+      message: "That event isn't in the outbox (it keeps 30 days)",
+    });
+
+  function attemptDto(
+    each: typeof attempts.$inferSelect,
+    full: boolean,
+  ): HookAttempt {
+    return {
+      id: each.id,
+      attempt: each.attempt,
+      manual: each.manual,
+      outcome: each.outcome as HookAttempt["outcome"],
+      durationMs: each.durationMs,
+      error: full ? each.error : null,
+      stack: full ? each.stack : null,
+      createdAt: each.createdAt.toISOString(),
+    };
+  }
+
+  /** Events as the log lists them, with each consumer's tallies. */
+  async function summarise(rows: EventRow[]): Promise<OutboxEvent[]> {
+    const ids = rows.map((row) => row.id);
+    const [tallies, theirs] = ids.length
+      ? await Promise.all([
+          db
+            .select({
+              eventId: runs.eventId,
+              status: runs.status,
+              replay: runs.replay,
+              total: count(),
+            })
+            .from(runs)
+            .where(inArray(runs.eventId, ids))
+            .groupBy(runs.eventId, runs.status, runs.replay),
+          log.tallies(ids),
+        ])
+      : [[], new Map()];
+    return rows.map((row) => {
+      const mine = tallies.filter((tally) => tally.eventId === row.id);
+      const total = (status: HookRunStatus) =>
+        mine
+          .filter((tally) => tally.status === status)
+          .reduce((sum, tally) => sum + tally.total, 0);
+      const other = theirs.get(row.id);
+      return {
+        id: row.id,
+        name: row.name as AppEventName,
+        occurredAt: row.occurredAt.toISOString(),
+        test: row.test,
+        runs: {
+          pending: total("pending"),
+          succeeded: total("succeeded"),
+          failed: total("failed"),
+        },
+        deliveries: other?.deliveries ?? {
+          pending: 0,
+          delivered: 0,
+          failed: 0,
+        },
+        automations: other?.automations ?? 0,
+        replays:
+          mine
+            .filter((tally) => tally.replay)
+            .reduce((sum, tally) => sum + tally.total, 0) +
+          (other?.replays ?? 0),
+        once: row.key !== null,
+      };
+    });
+  }
+
+  /**
+   * What replaying an event would do now: the hooks registered for it, the
+   * targets each consumer would send it to (none for a test, which only
+   * hooks hear), and why it can't, when it can't. Not while an earlier
+   * replay is still waiting or retrying anywhere; each replay reaches each
+   * target once, so the most any target has is how many times the event
+   * was replayed, which can't pass the limit.
+   */
+  async function replayPlan(runner: Runner, event: EventRow, full: boolean) {
+    const name = event.name as AppEventName;
+    const hooks = app.forEvent(name).map((hook) => hook.name);
+    const raised = raisedFrom(event);
+    const reached = event.test
+      ? []
+      : await Promise.all(
+          [...consumers].map(async (consumer) => ({
+            consumer,
+            targets: await consumer.targets(runner, raised, full),
+          })),
+        );
+    const refuse = (status: 400 | 409, message: string) => ({
+      hooks,
+      reached,
+      refusal: { status, message },
+    });
+    if (!hooks.length && reached.every(({ targets }) => !targets.length))
+      return refuse(
+        400,
+        isWebhookEvent(name) && !event.test
+          ? `Nothing hears ${name} now: register a hook in apps/server/src/app/index.ts, or add an integration for it in Admin → Integrations`
+          : `No hook runs on ${name} yet: register one in apps/server/src/app/index.ts`,
+      );
+    const [earlier, theirs] = await Promise.all([
+      runner
+        .select({ hook: runs.hook, status: runs.status, total: count() })
+        .from(runs)
+        .where(and(eq(runs.eventId, event.id), eq(runs.replay, true)))
+        .groupBy(runs.hook, runs.status),
+      Promise.all(
+        [...consumers].map((consumer) => consumer.replays(runner, event.id)),
+      ),
+    ]);
+    if (
+      earlier.some((each) => each.status === "pending") ||
+      theirs.flat().some((each) => each.pending)
+    )
+      return refuse(
+        409,
+        "This event's last replay is still running or retrying; replay it again once that's done",
+      );
+    const perTarget = new Map<string, number>();
+    const add = (target: string, total: number) =>
+      perTarget.set(target, (perTarget.get(target) ?? 0) + total);
+    for (const each of earlier) add(`hook\u0000${each.hook}`, each.total);
+    theirs.forEach((list, index) => {
+      for (const each of list) add(`${index}\u0000${each.target}`, each.total);
+    });
+    if (Math.max(0, ...perTarget.values()) >= hookLimits.replaysPerEvent)
+      return refuse(
+        409,
+        `This event has been replayed ${hookLimits.replaysPerEvent} times, the most it can be`,
+      );
+    return { hooks, reached, refusal: null };
+  }
+
   // Scheduled jobs (part B), with the same email, analytics and plans.
   const jobs = createAppJobs(db, {
     app,
@@ -764,8 +1002,9 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     /**
      * Once a day (claimed in job_runs, so one replica does it): finished
      * runs older than the retention go, with their attempts, then events
-     * nothing points at, and old guard records. The "first payment" markers
-     * are never deleted: they are how it stays first.
+     * nothing points at (no run, no webhook delivery), and old guard
+     * records. The "first payment" markers are never deleted: they are how
+     * it stays first.
      */
     async prune(at = now()) {
       const today = new Date(at);
@@ -784,15 +1023,15 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       const gone = await db
         .delete(runs)
         .where(and(ne(runs.status, "pending"), lte(runs.createdAt, cutoff)));
-      const orphans = await db
-        .delete(events)
-        .where(
-          and(
-            or(isNull(events.key), notLike(events.key, firstPaymentKey("%"))),
-            lte(events.occurredAt, cutoff),
-            sql`not exists (select 1 from ${runs} where ${runs.eventId} = ${events.id})`,
-          ),
-        );
+      const orphans = await db.delete(events).where(
+        and(
+          or(isNull(events.key), notLike(events.key, firstPaymentKey("%"))),
+          lte(events.occurredAt, cutoff),
+          sql`not exists (select 1 from ${runs} where ${runs.eventId} = ${events.id})`,
+          // Webhook deliveries go on webhooks' own retention, then this.
+          sql`not exists (select 1 from ${schema.webhookDeliveries} where ${schema.webhookDeliveries.appEventId} = ${events.id})`,
+        ),
+      );
       const guarded = await db
         .delete(guardRuns)
         .where(lte(guardRuns.createdAt, cutoff));
@@ -932,18 +1171,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
         ...runDto(row),
         payload: full ? (event.payload as Record<string, unknown>) : null,
         occurredAt: event.occurredAt.toISOString(),
-        attempts: tries.map(
-          (each): HookAttempt => ({
-            id: each.id,
-            attempt: each.attempt,
-            manual: each.manual,
-            outcome: each.outcome as HookAttempt["outcome"],
-            durationMs: each.durationMs,
-            error: full ? each.error : null,
-            stack: full ? each.stack : null,
-            createdAt: each.createdAt.toISOString(),
-          }),
-        ),
+        attempts: tries.map((each) => attemptDto(each, full)),
         canRetry: !isRunning(row) && !retryRefusal(row, manual),
         once: event.key !== null,
       };
@@ -997,8 +1225,9 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     },
 
     /**
-     * The outbox, newest first: every event raised in the last 30 days,
-     * hooked or not, with how its runs went.
+     * The delivery log, newest first: every event raised in the last 30
+     * days, hooked or not, with how each consumer did with it: its hooks'
+     * runs, its webhook deliveries and the automations that reacted to it.
      */
     async outbox(query: OutboxQuery = {}): Promise<{ events: OutboxEvent[] }> {
       const rows = await db
@@ -1007,113 +1236,133 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
         .where(query.event ? eq(events.name, query.event) : undefined)
         .orderBy(desc(events.occurredAt), desc(events.id))
         .limit(hookLimits.recentRuns);
-      const tallies = rows.length
-        ? await db
-            .select({
-              eventId: runs.eventId,
-              status: runs.status,
-              replay: runs.replay,
-              total: count(),
-            })
+      return { events: await summarise(rows) };
+    },
+
+    /**
+     * One event from the outbox with everything that consumed it, each with
+     * every attempt, and what Replay would do now. Viewers see no payload,
+     * errors or answers, and each address masked.
+     */
+    async event(eventId: string, full: boolean): Promise<OutboxEventDetail> {
+      const [event] = await db
+        .select()
+        .from(events)
+        .where(eq(events.id, eventId));
+      if (!event) throw gone();
+      const [[summary], hookRows, webhooks, automations, plan] =
+        await Promise.all([
+          summarise([event]),
+          db
+            .select()
             .from(runs)
+            .where(eq(runs.eventId, eventId))
+            .orderBy(asc(runs.createdAt), asc(runs.id)),
+          log.deliveries(eventId, full),
+          log.automations(eventId),
+          replayPlan(db, event, full),
+        ]);
+      const tries = hookRows.length
+        ? await db
+            .select()
+            .from(attempts)
             .where(
               inArray(
-                runs.eventId,
-                rows.map((row) => row.id),
+                attempts.runId,
+                hookRows.map((row) => row.id),
               ),
             )
-            .groupBy(runs.eventId, runs.status, runs.replay)
+            .orderBy(asc(attempts.attempt))
         : [];
+      if (!summary) throw gone();
       return {
-        events: rows.map((row) => {
-          const mine = tallies.filter((tally) => tally.eventId === row.id);
-          const total = (status: HookRunStatus) =>
-            mine
-              .filter((tally) => tally.status === status)
-              .reduce((sum, tally) => sum + tally.total, 0);
-          return {
-            id: row.id,
-            name: row.name as AppEventName,
-            occurredAt: row.occurredAt.toISOString(),
-            test: row.test,
-            runs: {
-              pending: total("pending"),
-              succeeded: total("succeeded"),
-              failed: total("failed"),
-            },
-            replays: mine
-              .filter((tally) => tally.replay)
-              .reduce((sum, tally) => sum + tally.total, 0),
-            once: row.key !== null,
-          };
-        }),
+        ...summary,
+        payload: full ? (event.payload as Record<string, unknown>) : null,
+        hooks: hookRows.map((row) => ({
+          ...runDto(row),
+          attempts: tries
+            .filter((each) => each.runId === row.id)
+            .map((each) => attemptDto(each, full)),
+        })),
+        webhooks,
+        automations,
+        replay: {
+          hooks: plan.hooks,
+          webhooks: plan.reached.flatMap(({ targets }) =>
+            targets.map((target) => ({
+              id: target.id,
+              endpoint: target.label,
+            })),
+          ),
+          refusal: plan.refusal?.message ?? null,
+        },
       };
     },
 
     /**
-     * Replays an event from the outbox: a new run, marked as a replay, for
-     * each hook registered for it now, run in the background like any
-     * other (a test event's are tried once). Its first runs stay as they
-     * were. Only hooks: webhooks and automations aren't sent again. Not
-     * while an earlier replay of it is still waiting or retrying, and at
-     * most `hookLimits.replaysPerEvent` times, like Retry now. The event's
-     * row is locked while it's checked, so two replays can't both pass.
+     * Replays an event from the outbox, to everything that hears it now: a
+     * new run, marked as a replay, for each hook registered for it, and a
+     * new delivery for each integration that's on and subscribed (for a
+     * form's answer, to that form), sent in the background like any other
+     * (a test event's runs are tried once; integrations never hear a
+     * test). Its first runs and deliveries stay as they were. Automations
+     * aren't run again. Not while an earlier replay of it is still waiting
+     * or retrying, and at most `hookLimits.replaysPerEvent` times, like
+     * Retry now. The event's row is locked while it's checked, so two
+     * replays can't both pass.
      */
     async replay(eventId: string) {
-      const rows = await db.transaction(async (tx) => {
+      const { rows, deliveries } = await db.transaction(async (tx) => {
         const [event] = await tx
           .select()
           .from(events)
           .where(eq(events.id, eventId))
           .for("update");
-        if (!event)
-          throw new HTTPException(404, {
-            message: "That event isn't in the outbox (it keeps 30 days)",
-          });
-        const name = event.name as AppEventName;
-        const hooks = app.forEvent(name);
-        if (!hooks.length)
-          throw new HTTPException(400, {
-            message: `No hook runs on ${name} yet: register one in apps/server/src/app/index.ts`,
-          });
-        const earlier = await tx
-          .select({ hook: runs.hook, status: runs.status, total: count() })
-          .from(runs)
-          .where(and(eq(runs.eventId, event.id), eq(runs.replay, true)))
-          .groupBy(runs.hook, runs.status);
-        if (earlier.some((each) => each.status === "pending"))
-          throw new HTTPException(409, {
-            message:
-              "This event's last replay is still running or retrying; replay it again once that's done",
-          });
-        // Each replay is one run per hook, so the most a hook has is how
-        // many times the event was replayed.
-        const perHook = new Map<string, number>();
-        for (const each of earlier)
-          perHook.set(each.hook, (perHook.get(each.hook) ?? 0) + each.total);
-        if (Math.max(0, ...perHook.values()) >= hookLimits.replaysPerEvent)
-          throw new HTTPException(409, {
-            message: `This event has been replayed ${hookLimits.replaysPerEvent} times, the most it can be`,
+        if (!event) throw gone();
+        const plan = await replayPlan(tx, event, true);
+        if (plan.refusal)
+          throw new HTTPException(plan.refusal.status, {
+            message: plan.refusal.message,
           });
         const at = now();
-        return tx
-          .insert(runs)
-          .values(
-            hooks.map((hook) => ({
-              id: prefixed("hkr"),
-              eventId: event.id,
-              eventName: name,
-              hook: hook.name,
-              test: event.test,
-              replay: true,
-              nextAttemptAt: at,
-              createdAt: at,
-            })),
-          )
-          .returning();
+        const rows = plan.hooks.length
+          ? await tx
+              .insert(runs)
+              .values(
+                plan.hooks.map((hook) => ({
+                  id: prefixed("hkr"),
+                  eventId: event.id,
+                  eventName: event.name,
+                  hook,
+                  test: event.test,
+                  replay: true,
+                  nextAttemptAt: at,
+                  createdAt: at,
+                })),
+              )
+              .returning()
+          : [];
+        let deliveries = 0;
+        for (const { consumer, targets } of plan.reached)
+          if (targets.length)
+            deliveries += await consumer.replay(
+              tx,
+              raisedFrom(event),
+              targets.map((target) => target.id),
+            );
+        return { rows, deliveries };
       });
-      kick();
-      return { eventId, runs: rows.map(runDto) };
+      nudge();
+      return { eventId, runs: rows.map(runDto), deliveries };
+    },
+
+    /**
+     * Adds a reader of the outbox: from now on it queues its own work for
+     * each event raised, in the event's transaction (createApp adds
+     * outbound webhooks).
+     */
+    addConsumer(consumer: OutboxConsumer) {
+      consumers.add(consumer);
     },
 
     /** Raises an event as a test, for the worker to run (tests). */
@@ -1218,8 +1467,11 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
           { ...page, publishedAt: page.publishedAt ?? now() },
           actorId,
         );
-        return (await insert(savepoint, "page.published", payload)).runs;
+        return (await insert(savepoint, "page.published", payload)).queued;
       }),
+    /** The site's status (PRD 92), after each change is saved. */
+    siteStatusChanged: (changed: SiteStatusChanged) =>
+      raise("site.status_changed", payloads.siteStatusChanged(changed)),
     /** The store's order writer, inside Stripe's webhook transaction. */
     orderPaid: (tx: Runner, paid: PaidOrder, context: BillingHookContext) =>
       within(
@@ -1230,7 +1482,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
             await insert(savepoint, "order.paid", payloads.orderPaid(paid), {
               key: `order.paid:${paid.order.id}`,
             })
-          ).runs,
+          ).queued,
         context,
       ),
     orderRefunded: (
@@ -1248,7 +1500,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
               "order.refunded",
               payloads.orderRefunded(refunded),
             )
-          ).runs,
+          ).queued,
         context,
       ),
     /** Admin → Store → Orders (and paying for downloads), in their transaction. */
@@ -1358,8 +1610,8 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
                       payloads.paymentFirst(paid, name),
                       { key: firstPaymentKey(paid.organizationId) },
                     )
-                  : { runs: 0 };
-              return invoice.runs + first.runs;
+                  : { queued: 0 };
+              return invoice.queued + first.queued;
             },
             context,
           ),
@@ -1376,7 +1628,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
                   "payment.failed",
                   payloads.paymentFailed(failure),
                 )
-              ).runs,
+              ).queued,
             context,
           ),
       ],
@@ -1390,7 +1642,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
                 changed,
                 await organizationName(savepoint, changed.organizationId),
               );
-              return (await insert(savepoint, event, payload)).runs;
+              return (await insert(savepoint, event, payload)).queued;
             },
             context,
           ),

@@ -395,3 +395,98 @@ Decisions made while building:
   registered, as designed.
 - Open: part B2 (webhooks and automations on the outbox) and part C (blocks and tools in code).
 
+### Part B2 (2026-12-02)
+
+Where things live:
+
+- **Contracts**: `app-events.ts` gains `site.status_changed` (23 events; the six webhook events
+  already had entries), deliveries, automations and replays on an outbox row, and `deliveries`
+  on a replay's result. `delivery-log.ts` holds an event's detail (`outboxEventDetailSchema`:
+  hook runs and deliveries with their attempts, automation runs, and Replay's plan). A webhook
+  delivery's DTO gains `replay`.
+- **Database**: migration `0080_deliveries-on-outbox`. `webhook_deliveries.event_id` becomes
+  nullable; `app_event_id` (a foreign key to `app_events`, cascading) and `replay` are added,
+  with a check that exactly one of the two event columns is set
+  (`webhook_deliveries_one_event`), a unique index on `(endpoint_id, app_event_id)` for
+  deliveries that aren't replays and a plain index on `app_event_id`.
+  `automation_runs.event_ids` lists the events a run reacted to.
+- **Server**: `modules/hooks/service.ts` gains outbox consumers (`OutboxConsumer`,
+  `addConsumer`), handed each event in its own transaction, and a `replayPlan` shared by the
+  detail and the replay. `modules/hooks/delivery-log.ts` reads the consumers' rows per event.
+  `modules/webhooks/service.ts` swaps its listeners and event builders for `outbox` (enqueue,
+  targets, replays, replay) and `outboxDelivery`, keeping `queueOne` for tests and samples.
+  `modules/automations/publishes.ts` reads `page.published` and `site.status_changed` from
+  `app_events`. `site-status/service.ts` gains `onStatusChanged`, and the site patch command
+  raises `page.published` through `runSitePatch`'s `onPublished`. Wiring in `app.ts`:
+  `appEvents.addConsumer(webhooks.outbox)` and `siteStatus.onStatusChanged`. Removed:
+  `createAuth`'s `onSignUp`, `webhooks.hooks` in billing's `combineHooks`, and the webhooks'
+  own listeners in `app.ts` and `forms/destinations.ts`. The route
+  `GET /api/admin/developers/events/{eventId}` is new.
+- **Web**: the Delivery log card and the event dialog in `developers.tsx` (`?log=<id>`), Replay
+  naming the integrations, and the Replay badge in `integrations.tsx`.
+- **Tests**: `webhook-wire.test.ts` with `fixtures/webhook-wire.json` (captured from the
+  previous release before the move) and `outbox-deliveries.test.ts`; `webhooks.test.ts`,
+  `automations.test.ts`, `hooks-jobs.test.ts` and `site-patch.test.ts` updated.
+- **Docs**: handbook 35, 38 and 42; public docs `webhooks-and-alerts` and `hooks`.
+
+Decisions made while building:
+
+- Webhooks didn't move to the hooks' worker or tables. A delivery stays a `webhook_deliveries`
+  row, sent by the webhooks' own worker, claim and lease, with the same retries, auto-disable,
+  redelivery and per-attempt log. Only who queues it changed: the outbox, in the event's own
+  transaction, so an event, its hook runs and its deliveries are saved together or not at all,
+  inside the module's own transaction where the event is raised in one (billing's, the store's,
+  pages').
+- The body is built from the outbox row on each send: `id` is the outbox id with `aev_` swapped
+  for `evt_`, `created` is its time in Unix seconds, `data` is its payload, in the key order the
+  old stored events came out of jsonb with (`{ id, data, type, created }`). The webhook-wire
+  test compares each event's body, headers and signature byte for byte with ones captured from
+  the previous release.
+- Only `isWebhookEvent` events are queued, and never a test event; tests and samples from
+  Admin → Integrations and a form's Connect tab still write their own `webhook_events` row and
+  are sent in the request, once.
+- **In flight at the deploy**: nothing is copied. A delivery the previous release queued
+  (`event_id` set) is drained in place by the same worker from its stored `webhook_events` body,
+  keeping its attempts and count. The new release queues only `app_event_id` rows, so no
+  delivery has two sources and none is queued twice.
+- **The previous release on the new schema** (the minute or two both run): the SQL only adds
+  nullable or defaulted columns, a check and indexes. What the old server queues the old way is
+  sent once by whichever server claims it. When it claims a new row, its join finds no
+  `webhook_events` row; it writes nothing and the delivery waits out that claim's 2-minute
+  lease, then the new release sends it, once. Its Integrations lists skip new rows until it
+  stops. Its publish notification reads the audit log as before, and the two share one cursor,
+  so at the switchover an item whose audit entry and event fall either side of the cursor (a
+  few milliseconds apart) can be sent twice or not at all, and a status change the old server
+  saves in that window isn't in the outbox, so the new server's notification misses it. Tests
+  replay the old server's insert and claim against the new schema.
+- **First payments**: the outbox key `payment.first:<orgId>` makes it once. Webhooks also write
+  their old marker, a keyed `webhook_events` row with no deliveries, so an old server's own
+  check (an insert with the same key, on conflict nothing) finds the organisation already paid,
+  and hooks' `paidBefore` keeps working. One case isn't covered: two different first invoices
+  of one organisation paid at the same moment, one on each release, take the two markers in
+  opposite orders; Postgres ends the deadlock by failing one savepoint, and if that's the old
+  server's outbox insert, both releases send `payment.first`. It needs two first payments at
+  once within the minute or two of overlap.
+- **Replay** reaches integrations: one new delivery per endpoint that hears the event now (on,
+  subscribed, and for a form answer, listening to that form), marked `replay`, with the same id
+  and body, freshly signed. The limits are the hooks': refused while any replay of the event is
+  pending (a run or a delivery), and at 20 per hook or endpoint, counted under the event row's
+  lock. The confirmation lists the integrations from the same plan the write uses. Automations
+  aren't replayed: they read on a cursor, and a second publish note for an old publish would
+  confuse more than help. Deliveries queued before the outbox can't be replayed.
+- The automations' publish notification reads the outbox on its own cursor over `occurred_at`
+  (the same five-second settling window and 500-event batches), so it reads `page.published`,
+  which every publish already raised in its transaction, and the new `site.status_changed`,
+  raised once a status change is saved. A run stores the events it read; the delivery log
+  lists it under each. The audit log's "(changed)" fallback for long bulk publishes is gone:
+  each published page is its own event.
+- `site.status_changed` was added because the publish notification already reported status
+  changes from the audit log; it's in the catalogue so hooks hear it too. It isn't a webhook
+  event.
+- The hooks' daily prune keeps an outbox event while a delivery still points at it; webhooks'
+  own prune drops deliveries after 30 days as before, and the cascade then frees the event.
+- Admin → Integrations keeps its log per endpoint, now with a Replay badge. Admin → Developers'
+  Events card became the delivery log: per event, its hook runs and deliveries by status, its
+  automation runs and its replays, opening to everything with attempts and links back to the
+  run, the endpoint's deliveries and the automation. Viewers get no payloads, errors or
+  receivers' answers, and addresses masked.

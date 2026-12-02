@@ -61,7 +61,7 @@ Product
 - [Answers library](answers): buyer questions answered on their own pages, by topic and author, with search, RSS and structured data.
 - [Glossary](glossary): a page per term, an A–Z index, and every mention across answers, docs and site pages linked to its definition with a hover card.
 - [Audience](audience): email signups with double opt-in, the contact form's enquiries and gated downloads.
-- [Outbound webhooks](webhooks): Admin → Integrations sends product events to Zapier, Make or your server, signed, retried and logged.
+- [Outbound webhooks](webhooks): Admin → Integrations sends product events to Zapier, Make or your server, signed, retried and logged, queued from the app's event outbox beside the hooks.
 - [Forms](forms): Admin → Forms builds forms with steps and rules, the Form block shows them on pages, and each form has an inbox and results.
 - [Media library](media): Admin → Media and the editor's Upload and Library: files checked by their bytes, WebP sizes, srcset, stored in a bucket or on disk.
 - [Automations](automations): Admin → Automations sends a weekly report and publish notices by email, Slack or webhook, claimed once and logged run by run.

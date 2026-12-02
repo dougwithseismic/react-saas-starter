@@ -1,6 +1,6 @@
 ---
 title: Outbound webhooks
-summary: Admin → Integrations sends sign-ups, first payments, finished tests, enquiries, approved affiliates and form answers to Zapier, Make or your own server, signed, retried for about a day and logged attempt by attempt.
+summary: Admin → Integrations sends sign-ups, first payments, finished tests, enquiries, approved affiliates and form answers to Zapier, Make or your own server, signed, retried for about a day and logged attempt by attempt. Deliveries are queued from the app's event outbox, so Admin → Developers' delivery log shows them beside the hooks, and an event can be replayed to them.
 area: Product
 order: 35
 ---
@@ -12,14 +12,18 @@ events it wants, and the app POSTs each event to it as JSON when it happens. It'
 business connects the product to the tools it already runs on: a Zapier "Catch Hook", a Make
 "Custom webhook", or its own server.
 
-| Event | Sent when | Raised by |
+| Event | Sent when | Raised into the outbox by |
 | --- | --- | --- |
-| `user.signed_up` | an account is created | Better Auth's `user.create.after`, through `createAuth`'s `onSignUp` |
-| `payment.first` | an organisation's first paid invoice (amount above zero) | billing's `invoicePaid` listener, once per organisation |
+| `user.signed_up` | an account is created | Better Auth's `user.create.after`, once its transaction commits |
+| `payment.first` | an organisation's first paid invoice (amount above zero) | billing's `invoicePaid` listener, keyed `payment.first:<orgId>`, once per organisation |
 | `experiment.finished` | a test is completed, with or without a winner (a test paused at its end date isn't) | `experiments.onFinished` |
 | `enquiry.received` | the contact form sends an enquiry | `audience.onEnquiry` |
 | `affiliate.approved` | an admin approves an affiliate application | `affiliates.onApproved` |
-| `form.submitted` | a visitor sends one of the admin-built forms (not spam; once more if a caught answer is restored) | `forms.onSubmitted`, through `webhooks.formSubmitted` |
+| `form.submitted` | a visitor sends one of the admin-built forms (not spam; once more if a caught answer is restored) | `forms.onSubmitted`, keyed `form.submitted:<submissionId>` |
+
+These are six of the app's events (see [Hooks](hooks)). Since PRD 105 part B2, webhooks have no
+listeners of their own: they read the same outbox (`app_events`) as the buyer's hooks, so an
+event's hooks, deliveries and automation runs are one entry in Admin → Developers' delivery log.
 
 An endpoint subscribed to `form.submitted` has a `formIds` list (`form_ids`, up to 50): empty
 means every form, otherwise only those. The endpoint form in Integrations asks "Which forms" when
@@ -30,7 +34,8 @@ it.
 The page lists each endpoint with its events and the last delivery's result, turns it on or off,
 sends a test (`webhook.test`), and opens a log of its last 50 deliveries (`?endpoint=<id>`), each
 with every attempt (status code, time taken, error, the start of the response) and the payload.
-Any delivery can be sent again with Redeliver.
+Any delivery can be sent again with Redeliver. A delivery made by replaying its event from Admin →
+Developers is a delivery of its own, marked **Replay**.
 
 This is separate from Admin → Alerts (see [Admin panel](admin-panel)), which posts moments that
 need an admin to one Slack or webhook address. Admin → Automations (see [Automations](automations))
@@ -108,23 +113,36 @@ returns it in the create and roll-secret answers only; every other answer has `s
 (`whsec_…` and the last four characters). Rolling replaces it at once. The secret is stored as is,
 because deliveries are signed with it, and it never goes into the audit log.
 
-**Delivery (outbox).** `createWebhooks` (`modules/webhooks/service.ts`) never sends on the
-request path. `emit` writes one `webhook_events` row and one `webhook_deliveries` row per enabled,
-subscribed endpoint, then nudges the worker; it never throws, so a webhook can't fail the work that
-raised it. An event with no subscribers isn't stored, except `payment.first`, whose event row
-(`key = payment.first:<orgId>`, unique) is what makes "first" first. The billing listener only
-reads the organisation's name and inserts that event inside the Stripe webhook's transaction, in a
-savepoint, and kicks the worker after commit. It never writes subscription state.
+**Delivery (the outbox).** `createWebhooks` (`modules/webhooks/service.ts`) never sends on the
+request path. `createApp` adds `webhooks.outbox` to the app's event outbox
+(`appEvents.addConsumer`), so raising an event (see [Hooks](hooks)) calls `outbox.enqueue` in the
+event's own transaction: one `webhook_deliveries` row per enabled, subscribed endpoint (a form's
+answer only to endpoints for every form or that form), with `app_event_id` set and due at the
+event's time. The worker is nudged after the commit. A rollback raises nothing, so nothing is sent
+for a change that didn't happen, and a failed insert can't fail the change: the outbox raises in a
+savepoint. Only the six webhook events (`isWebhookEvent`) are queued, and never a test event
+(Developers' **Send a test event**), which only hooks hear.
 
-**First payments.** An organisation is "first" once: its marker is the keyed event row, which is
-never deleted. Two caveats:
+The body is built from the outbox row each time it's sent (`outboxDelivery`): `id` is the event's
+id with `aev_` swapped for `evt_`, `type` its name, `created` its time in Unix seconds and `data`
+its payload as stored, in the key order the old stored events had (`{ id, data, type, created }`,
+jsonb's). Receivers get the same bytes, headers and signature as before the outbox;
+`tests/integration/webhook-wire.test.ts` pins them byte for byte. A test (`webhook.test`) and a
+form's **Send a sample** aren't app events: each gets its own `webhook_events` row and delivery
+(`queueOne`) and is sent in the request, once.
+
+**First payments.** An organisation is "first" once: its marker is the keyed outbox event
+(`app_events.key = payment.first:<orgId>`), which is never deleted. Webhooks also write their old
+marker, a `webhook_events` row with the same key and the envelope as its payload but no
+deliveries, so a server still on the previous release (mid-deploy) finds the organisation already
+paid and doesn't send it again, and hooks' `paidBefore` check keeps working. Two caveats:
 
 - Organisations that had paid before webhooks shipped were marked by the migration
   `0040_payment-first-backfill.sql`: any subscription not `trialing`, `incomplete` or
   `incomplete_expired`, and any referred payment above zero. So an organisation on a 100%-off
   coupon counts as already paid, and won't send `payment.first` when it later pays real money.
-- The marker is written in the savepoint. If that savepoint fails (the database refuses the
-  insert), the marker goes with it and the organisation's next paid invoice sends
+- The markers are written in the outbox's savepoint. If that savepoint fails (the database
+  refuses an insert), they go with it and the organisation's next paid invoice sends
   `payment.first` instead. The Stripe event itself is never failed for a webhook.
 
 **The worker.** One run at a time per process (`kick`): new events nudge it, and the server
@@ -137,7 +155,9 @@ that outlived its lease records nothing over the new one. Attempt numbers are un
 delivery (`webhook_attempts_delivery_attempt_unique`). An attempt, DNS included, has one
 10-second deadline, well inside the lease. When a delivery falls due is the app's schedule (the
 backoff below); only the lease uses the database's clock. Every attempt is a `webhook_attempts`
-row.
+row. A claimed delivery is sent from its event: the outbox row for one the outbox queued
+(`app_event_id`), the stored body for a test, a sample or one queued before the outbox
+(`event_id`).
 
 **Retries.** A 2xx is delivered. Anything else, a timeout (10 seconds) or a refused address is a
 failed attempt. Up to 8 attempts, waiting 1 minute, 5 minutes, 30 minutes, 2 hours, 5 hours,
@@ -147,10 +167,42 @@ schedules more. Tests and redeliveries take the same claim as the worker (409 wh
 holds the delivery), wait 5 seconds between sends to one endpoint (429), and a delivery can be
 redelivered 20 times at most (409).
 
+**Replay.** Admin → Developers' **Replay** (see [Hooks](hooks)) queues one new delivery per
+endpoint that hears the event now (on, subscribed, and for a form's answer, listening to that
+form), marked `replay`, due at once and retried on the same schedule. It's the same event: the
+same `X-Webhook-Id` and body, freshly signed, so a receiver that drops ids it has seen drops it.
+The first deliveries stay as they were; a partial unique index
+(`webhook_deliveries_endpoint_app_event_once`, `where not replay`) keeps those once per endpoint
+and event and lets replays repeat. It's refused (409) while any replay of the event, a hook's run
+or a delivery, is still waiting or retrying, and once an endpoint has had 20 replays of it
+(`hookLimits.replaysPerEvent`, as for a hook). The confirmation names each integration it will
+reach (`replay.webhooks` in the event's detail). Test events and deliveries queued before the
+outbox can't be replayed to integrations.
+
+**Deliveries queued before the outbox.** Migration `0080_deliveries-on-outbox` doesn't move or
+copy anything: `webhook_deliveries.event_id` becomes nullable, `app_event_id` and `replay` are
+added, and a check (`webhook_deliveries_one_event`) makes every row point at exactly one of the
+two. A delivery the previous release queued (pending or retrying, `event_id` set) is drained where
+it is, by the same worker and claim, from its stored `webhook_events` body, so it's sent once,
+with its earlier attempts kept and its attempt count carrying on. The SQL only adds nullable or
+defaulted columns and indexes, so the previous release keeps working against it for the minute or
+two both run:
+
+- What it queues the old way (an `event_id` row) is sent once, by whichever server claims it.
+- When it claims a new row (an `app_event_id` row), it finds no `webhook_events` row to send and
+  lets it be without writing anything; the delivery waits until that claim's 2-minute lease runs
+  out, then the new release sends it, once. A bounded delay, never a loss or a second send.
+- Its lists and logs skip new rows, and its own `payment.first` check finds the marker above.
+
+`tests/integration/outbox-deliveries.test.ts` builds the schema before 0080 on a fresh database,
+queues a retrying and an untried delivery the old way, migrates, and checks each is sent once with
+its stored bytes, then plays the previous release's insert and claim against the new schema.
+
 **Retention.** Once a day (`prune`, claimed in `job_runs` as `webhooks.prune`, so one replica
 does it), delivered and failed deliveries older than 30 days are deleted with their attempts, then
-events without a key that no delivery points at. Pending deliveries and keyed events (the
-first-payment markers) stay.
+webhooks' own events (tests, samples, deliveries queued before the outbox) without a key that no
+delivery points at. Pending deliveries and keyed events (the first-payment markers) stay. Outbox
+events go on the hooks' daily prune, which keeps any event a delivery still points at.
 
 **Viewers.** The `viewer` role can open Admin → Integrations, but the list gives it each address
 masked to the host and the last four characters of the path (`https://hooks.zapier.com/…abc/`),
@@ -195,19 +247,24 @@ networks stay refused.
   every DTO.
 - `packages/db/src/schema/webhooks.ts`: `webhook_endpoints`, `webhook_events`,
   `webhook_deliveries`, `webhook_attempts` (migration `0039_outbound-webhooks`); `form_ids`
-  came with `0045_form-destinations`.
+  came with `0045_form-destinations`; `app_event_id`, `replay`, the one-event check and the
+  once-per-endpoint index with `0080_deliveries-on-outbox`.
 - `packages/db/drizzle/0040_payment-first-backfill.sql`: a custom migration that marks
   organisations that had already paid. Keep it after the schema migration if that one is
   regenerated.
-- `apps/server/src/modules/webhooks/service.ts`: queueing, the worker, retries, admin methods and
-  the event builders.
+- `apps/server/src/modules/webhooks/service.ts`: the outbox reader (`outbox`: queueing,
+  targets and replays), `outboxDelivery` (the body), tests and samples (`queueOne`), the worker,
+  retries and the admin methods.
 - `apps/server/src/modules/webhooks/send.ts`: signing and the single POST.
 - `apps/server/src/modules/webhooks/address.ts`: the address rules.
 - `apps/server/src/modules/webhooks/routes.ts`: `/api/admin/webhooks` (list, create, update,
   delete, `/secret`, `/test`, `/deliveries`, `/deliveries/{id}/redeliver`), all behind
   `requireAdmin`.
-- `apps/server/src/app.ts` and `index.ts`: wiring the listeners, the 30-second nudge and the
-  hourly check for the daily prune.
+- `apps/server/src/app.ts` and `index.ts`: adding the outbox reader
+  (`appEvents.addConsumer(webhooks.outbox)`), the 30-second nudge and the hourly check for the
+  daily prune.
+- `apps/server/src/modules/hooks/delivery-log.ts`: an event's deliveries for Admin → Developers'
+  delivery log.
 - `apps/server/src/modules/audit/actions.ts`: the `webhook.*` audit rules; the middleware logs
   only the URL's host.
 - `apps/web/src/features/admin/integrations.tsx`: the page.
@@ -218,18 +275,24 @@ networks stay refused.
 
 ### Add an event
 
-1. Add it to `webhookEvents` in `packages/contracts/src/webhooks.ts` with a label and description.
-2. Add a builder in `modules/webhooks/service.ts` that shapes `data` and calls `emit(type, data)`
-   (pass a `key` if it must only ever go out once).
-3. Call it where the moment happens, through a listener (`onX`) the module already exposes or a
-   small new one, registered in `createApp`. Don't import webhooks into another module.
-4. Cover it in `apps/server/tests/integration/webhooks.test.ts` and list it in the table above.
+1. Make sure it's an app event (see [Hooks](hooks) → Add an event): the catalogue entry, the
+   payload builder and the listener that raises it.
+2. Add its id to `webhookEventIds` in `packages/contracts/src/webhooks.ts`; its label and
+   description come from the catalogue. The outbox reader queues it for the endpoints that tick
+   it, with nothing more to write.
+3. Cover it in `apps/server/tests/integration/webhooks.test.ts` and list it in the table above.
 
 Payload fields are a contract with other people's Zaps: add fields, never rename or remove them.
 
 ## Rules
 
-- Never send on the request path. Queue with `emit` and let the worker deliver.
+- Never send on the request path. Deliveries are queued only by the outbox reader, in the
+  event's transaction, or by `queueOne` for a test or a sample; the worker sends them.
+- Never change what a receiver gets: the body, its key order, the headers and the signature are
+  pinned by `webhook-wire.test.ts`.
+- A replay only adds deliveries marked `replay`; it never touches the first ones.
+- Keep the previous release working against a new migration for the minute or two both run:
+  add nullable or defaulted columns, never move rows a running server might be sending.
 - Never return a secret except from create and roll, and never put it, or the full URL, in the
   audit log. Zapier and Make put a credential in the URL's path.
 - Every address is checked when it's saved and again before every attempt. Don't add a way round
@@ -245,7 +308,7 @@ Payload fields are a contract with other people's Zaps: add fields, never rename
 ## Check it
 
 ```sh
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/webhooks.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/webhooks.test.ts tests/integration/webhook-wire.test.ts tests/integration/outbox-deliveries.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/integrations.spec.ts
 ```
 
@@ -256,6 +319,15 @@ pnpm --filter @repo/web test:e2e tests/e2e/integrations.spec.ts
   check again at send time, viewers' masked addresses, delete and the audit entries. A third test
   covers the outbox: two workers racing for one delivery, an expired lease taken over (the stale
   worker's result dropped), unique attempt numbers, the cooldown, a held delivery refusing a
-  redelivery, the redelivery cap, the daily prune and the backfill SQL.
+  redelivery, the redelivery cap, the daily prune and the backfill SQL. Events are raised
+  through the outbox, as the app raises them.
+- `apps/server/tests/integration/webhook-wire.test.ts`: every event's body, headers and
+  signature byte for byte, as receivers got them before the outbox.
+- `apps/server/tests/integration/outbox-deliveries.test.ts`: one enquiry's hook run and two
+  deliveries, and a publish's automation run, as one delivery log; the event's detail for admins,
+  viewers (no payload, answers or whole addresses), members (403) and signed-out (401); Replay to
+  a hook and two integrations with the same id and body, marked replay, its 409s (a replay still
+  retrying, 20 replays), a turned-off endpoint left out, test events never delivered and 400 when
+  nothing hears; and the migration drain above, with the `payment.first` marker.
 - `apps/web/tests/e2e/integrations.spec.ts`: the page on desktop and mobile with the API stubbed,
-  including a viewer's read-only view.
+  including a viewer's read-only view and a replayed delivery's badge.

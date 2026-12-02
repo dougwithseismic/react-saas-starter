@@ -11,6 +11,7 @@ import {
   jobRunListSchema,
   jobRunQuerySchema,
   jobRunSchema,
+  outboxEventDetailSchema,
   outboxEventListSchema,
   outboxQuerySchema,
 } from "@repo/contracts";
@@ -37,7 +38,8 @@ const jobParams = z.object({ job: z.string().max(100) });
 
 /**
  * Admin → Developers (PRD 105): the hooks registered in code, their runs
- * and the guards; the jobs and their runs, and the outbox (part B).
+ * and the guards; the jobs and their runs, and the outbox (part B) with
+ * every consumer's deliveries: the delivery log (part B2).
  * Viewers read it all but payloads, errors and what a guard was given;
  * only admins retry, send a test event, replay an event or run a job.
  */
@@ -164,13 +166,39 @@ export function hookRoutes(auth: Auth, appEvents: AppEvents) {
         responses: {
           200: {
             description:
-              "The latest 50 events in the outbox, newest first, hooked or not, with their runs by status",
+              "The delivery log: the latest 50 events in the outbox, newest first, heard or not, with their hook runs and webhook deliveries by status and the automation runs that reacted to them",
             content: json(outboxEventListSchema),
           },
           ...adminErrors,
         },
       }),
       async (c) => c.json(await appEvents.outbox(c.req.valid("query")), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/developers/events/{eventId}",
+        tags,
+        security: signedIn,
+        request: { params: eventParams },
+        responses: {
+          200: {
+            description:
+              "One event with every hook run and webhook delivery it made, each with its attempts, the automation runs that reacted to it, and who Replay would send it to now. Viewers get no payload, errors or answers, and each address masked",
+            content: json(outboxEventDetailSchema),
+          },
+          404: errorResponse("The event isn't in the outbox"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await appEvents.event(
+            c.req.valid("param").eventId,
+            full(c.get("session").user.role),
+          ),
+          200,
+        ),
     )
     .openapi(
       createRoute({
@@ -182,11 +210,14 @@ export function hookRoutes(auth: Auth, appEvents: AppEvents) {
         responses: {
           201: {
             description:
-              "Replays the event to the hooks registered for it now: a new run each, marked as a replay, in the background. Its first runs stay as they were, and no webhook is sent",
+              "Replays the event to everything that hears it now: a new run for each hook registered for it and a new delivery for each integration that's on and subscribed, marked as replays, in the background. Its first runs and deliveries stay as they were; automations don't run again",
             content: json(hookReplayResultSchema),
           },
-          400: errorResponse("No hook runs on that event"),
+          400: errorResponse("Nothing hears that event now"),
           404: errorResponse("The event isn't in the outbox"),
+          409: errorResponse(
+            "A replay of it is still waiting or retrying, or it's been replayed the most it allows",
+          ),
           ...adminErrors,
         },
       }),

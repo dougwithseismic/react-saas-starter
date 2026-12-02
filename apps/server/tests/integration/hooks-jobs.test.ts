@@ -633,6 +633,7 @@ test("jobs run once per due time across servers; routes and replays", {
       ["GET", "/api/admin/developers/jobs/runs"],
       ["POST", "/api/admin/developers/jobs/tally/run"],
       ["GET", "/api/admin/developers/events"],
+      ["GET", "/api/admin/developers/events/aev_missing"],
       ["POST", "/api/admin/developers/events/aev_missing/replay"],
     ] as const)
       assert.equal(
@@ -893,7 +894,9 @@ test("jobs run once per due time across servers; routes and replays", {
     assert.equal(ping?.responses?.["401"], undefined);
 
     // Replay an event from the outbox: its hooks run again as new runs,
-    // marked replay; the first runs stay as they were; no webhook goes.
+    // marked replay; the first runs stay as they were. No integration hears
+    // it here, so nothing else goes (outbox-deliveries.test.ts replays to
+    // webhooks).
     await first.settled();
     const memberEvent = signUps.find((seen) => !seen.replay)?.eventId;
     assert.ok(memberEvent, "the sign-ups raised events");

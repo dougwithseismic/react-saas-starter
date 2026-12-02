@@ -5,15 +5,17 @@ import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { webhookEventIds } from "@repo/contracts";
-import { createDatabase, eq, inArray, schema } from "@repo/db";
+import { and, createDatabase, eq, inArray, or, schema, sql } from "@repo/db";
 import type { BillingTransaction } from "../../src/modules/billing/hooks.js";
 import { withFileLinks } from "../../src/modules/forms/files.js";
+import { createAppEvents } from "../../src/modules/hooks/service.js";
 import { createWebhooks } from "../../src/modules/webhooks/service.js";
 
 // What a receiver gets, byte for byte: each event's body, headers and
 // signature, pinned in tests/fixtures/webhook-wire.json from the code as it
-// was before webhooks read the event outbox (PRD 105, part B2). Only the
-// event's id changes from run to run, so it's replaced before comparing.
+// was before webhooks read the event outbox (PRD 105, part B2), and sent
+// now from the outbox. Only the event's id changes from run to run, so
+// it's replaced before comparing.
 // UPDATE_WEBHOOK_WIRE=1 writes the fixture again; don't, unless the wire
 // format is meant to change (it isn't: receivers depend on it).
 
@@ -144,6 +146,10 @@ test("a receiver gets the same bytes, headers and signature for every event as b
         now: () => clock,
       }),
   });
+  // The events are raised as the app raises them, into the outbox, which
+  // webhooks read; nothing runs in the background, so this test sends.
+  const appEvents = createAppEvents(db, { now: () => clock, worker: false });
+  appEvents.addConsumer(webhooks.outbox);
   const forget = async () => {
     await db
       .delete(schema.webhookEndpoints)
@@ -151,6 +157,17 @@ test("a receiver gets the same bytes, headers and signature for every event as b
     await db
       .delete(schema.webhookEvents)
       .where(inArray(schema.webhookEvents.key, keys));
+    await db
+      .delete(schema.appEvents)
+      .where(
+        or(
+          inArray(schema.appEvents.key, keys),
+          and(
+            eq(schema.appEvents.name, "invoice.paid"),
+            sql`${schema.appEvents.payload} -> 'invoice' ->> 'id' = ${paid.invoiceId}`,
+          ),
+        ),
+      );
   };
   const ids: string[] = [];
 
@@ -171,20 +188,18 @@ test("a receiver gets the same bytes, headers and signature for every event as b
       updatedAt: clock,
     });
 
-    // Each event, from where it happens.
-    await webhooks.userSignedUp(user);
-    await webhooks.experimentFinished(experiment);
-    await webhooks.enquiryReceived(enquiry);
-    await webhooks.affiliateApproved(affiliate);
-    await webhooks.formSubmitted(submitted);
-    const after: (() => void)[] = [];
+    // Each event, from where it happens, into the outbox.
+    await appEvents.userSignedUp(user);
+    await appEvents.experimentFinished(experiment);
+    await appEvents.enquiryReceived(enquiry);
+    await appEvents.affiliateApproved(affiliate);
+    await appEvents.formSubmitted(submitted);
     await db.transaction(async (tx) => {
-      for (const listener of webhooks.hooks.invoicePaid)
+      for (const listener of appEvents.hooks.invoicePaid)
         await listener(paid, tx as unknown as BillingTransaction, {
-          afterCommit: (task) => after.push(task),
+          afterCommit: () => {},
         });
     });
-    for (const task of after) task();
     await webhooks.deliver();
     // And the two sent from Admin → Integrations, in the request.
     await webhooks.test(endpointId);
@@ -234,10 +249,18 @@ test("a receiver gets the same bytes, headers and signature for every event as b
       assert.deepEqual(wire[name], pinned[name], name);
   } finally {
     await forget();
-    if (ids.length)
+    if (ids.length) {
       await db
         .delete(schema.webhookEvents)
         .where(inArray(schema.webhookEvents.id, ids));
+      // An outbox event's webhook id is its own, as evt_.
+      await db.delete(schema.appEvents).where(
+        inArray(
+          schema.appEvents.id,
+          ids.map((id) => id.replace(/^evt_/, "aev_")),
+        ),
+      );
+    }
     await db
       .delete(schema.organization)
       .where(eq(schema.organization.id, organizationId));

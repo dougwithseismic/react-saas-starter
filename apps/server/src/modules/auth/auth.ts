@@ -35,7 +35,6 @@ import {
   ssoPolicyPlugin,
   ssoUserValidation,
 } from "../sso/plugin.js";
-import type { SignedUpUser } from "../webhooks/service.js";
 import { adminAccessControl, adminRoles } from "./admin-access.js";
 import { createEmailSender, emailConfigured } from "./email.js";
 import { pwnedPasswordCheck, socialProviderCredentials } from "./methods.js";
@@ -81,11 +80,10 @@ export function createAuth(
   ssoIdpOrigins: string[] = [],
   // Billing's seats (PRD 63), so member changes reach Stripe through
   // billing's gateway. Without them changes are recorded and nothing is sent.
-  // onSignUp: a new account, for outbound webhooks (PRD 67). Must not throw.
-  // appEvents: the buyer's guards and hooks (PRD 105).
+  // appEvents: the buyer's guards and hooks, and the outbox outbound
+  // webhooks read (PRD 105).
   options: {
     seats?: Seats;
-    onSignUp?: (user: SignedUpUser) => void;
     appEvents?: AppEvents;
   } = {},
 ) {
@@ -202,7 +200,6 @@ export function createAuth(
           after: async (user) => {
             analytics.identify(user.id);
             analytics.capture("account.created", user.id);
-            options.onSignUp?.(user);
             void options.appEvents?.userSignedUp(user);
           },
         },

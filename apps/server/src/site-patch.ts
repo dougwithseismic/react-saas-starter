@@ -21,9 +21,11 @@
 // the report; nothing it prints holds a password or key.
 import { siteTemplate, slugFromPath } from "@repo/contracts";
 import { createDatabase, type Database } from "@repo/db";
+import buyerApp from "./app/index.js";
 import { createAnswers } from "./modules/answers/service.js";
 import { installSampleCourse } from "./modules/courses/service.js";
 import { createGlossary } from "./modules/glossary/service.js";
+import { createAppEvents } from "./modules/hooks/service.js";
 import {
   describeSitePatch,
   pageFingerprint,
@@ -86,11 +88,16 @@ if (stale.length)
     `The fingerprints on record are older than the template (${stale.length} pages), so pages from the newest release count as edited. Refresh them with pnpm --filter @repo/server site:versions.`,
   );
 const { db, pool } = createDatabase(url);
+// Each page it publishes raises page.published (PRD 105) in its
+// transaction; the server's worker runs the buyer's hooks for it, and the
+// publish notification reads it.
+const appEvents = createAppEvents(db, { app: buyerApp, worker: false });
 try {
   const patch = await runSitePatch(db, {
     apply,
     skip,
     replace,
+    onPublished: appEvents.pagePublished,
     // Inside the patch's transaction, which has the database's queries.
     answers: async (tx) =>
       (await createAnswers(tx as unknown as Database).installTemplate(null))

@@ -159,7 +159,7 @@ export function createApp(
   audience: Audience = createAudience(db, env, { logger }),
   attribution: Attribution = createAttribution(db, { logger }),
   alerts: Alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN, logger }),
-  // Outbound webhooks (PRD 67). Sign-ups reach it through createAuth.
+  // Outbound webhooks (PRD 67), one of the event outbox's readers (PRD 105).
   webhooks: Webhooks = createWebhooks(db, {
     logger,
     allowLocal: localWebhooksAllowed(env),
@@ -226,13 +226,10 @@ export function createApp(
   // visitor's first touch (PRD 38).
   events.onRecorded(experiments.recordEvent);
   events.onRecorded(attribution.recordEvent);
-  // Outbound webhooks (PRD 67) hear these as they happen.
-  experiments.onFinished(webhooks.experimentFinished);
-  audience.onEnquiry(webhooks.enquiryReceived);
-  affiliates.onApproved(webhooks.affiliateApproved);
   forms.onSubmitted(destinations.submitted);
   forms.onRemoved(webhooks.formRemoved);
-  // The buyer's hooks (PRD 105) hear the same, and the events below.
+  // The app's events (PRD 105) go to its outbox, which the buyer's hooks
+  // and outbound webhooks read (part B2).
   const appEvents: AppEvents =
     givenAppEvents ??
     createAppEvents(db, {
@@ -241,6 +238,7 @@ export function createApp(
       beforeRun: signHookFileLinks(env),
       entitlements: (organizationId) => billing.entitlements(organizationId),
     });
+  appEvents.addConsumer(webhooks.outbox);
   experiments.onFinished(appEvents.experimentFinished);
   audience.onEnquiry(appEvents.enquiryReceived);
   affiliates.onApproved(appEvents.affiliateApproved);
@@ -255,7 +253,6 @@ export function createApp(
         experiments.hooks,
         attribution.hooks,
         alerts.hooks,
-        webhooks.hooks,
         automations.hooks,
         auditBillingHooks(audit),
         // The store's order writer (PRD 93): paid, expired and refunded orders.
@@ -438,6 +435,8 @@ export function createApp(
     givenPageSchedules ?? createPageSchedules(db, { pages, audit, logger });
   pageSchedules.onRun(clearSite);
   siteStatus.onChange(clearSite);
+  // A change of status is news to hooks and the publish notification.
+  siteStatus.onStatusChanged(appEvents.siteStatusChanged);
   // The newsletter (PRD 100): an unsubscribe from any email stops the next
   // send, and a scheduled post going live changes the site.
   const newsletter =

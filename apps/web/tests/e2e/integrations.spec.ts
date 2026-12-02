@@ -33,6 +33,7 @@ const failedDelivery = (endpointId: string): WebhookDelivery => ({
   eventId: "evt_failed",
   eventType: "payment.first",
   status: "failed",
+  replay: false,
   nextAttemptAt: null,
   deliveredAt: null,
   createdAt: now,
@@ -54,6 +55,35 @@ const failedDelivery = (endpointId: string): WebhookDelivery => ({
   })),
 });
 
+/** A sign-up replayed from Admin → Developers (PRD 105, part B2). */
+const replayed = (endpointId: string): WebhookDelivery => ({
+  ...failedDelivery(endpointId),
+  id: "del_replay",
+  eventId: "evt_signed_up",
+  eventType: "user.signed_up",
+  status: "delivered",
+  replay: true,
+  deliveredAt: now,
+  payload: {
+    id: "evt_signed_up",
+    type: "user.signed_up",
+    created: 1795946400,
+    data: { user: { id: "user_1", email: "ada@example.com" } },
+  },
+  attempts: [
+    {
+      id: "att_replay",
+      attempt: 1,
+      manual: false,
+      statusCode: 200,
+      responseSnippet: "ok",
+      error: null,
+      durationMs: 88,
+      createdAt: now,
+    },
+  ],
+});
+
 async function admin(
   page: Page,
   initial: WebhookEndpoint[] = [],
@@ -64,7 +94,7 @@ async function admin(
   for (const entry of initial)
     deliveries.set(
       entry.id,
-      entry.lastDelivery ? [failedDelivery(entry.id)] : [],
+      entry.lastDelivery ? [replayed(entry.id), failedDelivery(entry.id)] : [],
     );
   const bodies: unknown[] = [];
   await page.route("**/api/auth/get-session*", (route) =>
@@ -117,6 +147,7 @@ async function admin(
       eventId: "evt_test",
       eventType: "webhook.test",
       status: "delivered",
+      replay: false,
       nextAttemptAt: null,
       deliveredAt: now,
       createdAt: now,
@@ -292,6 +323,14 @@ test("the deliveries log shows each attempt and redelivers", async ({
   await delivery.getByRole("button", { name: "Redeliver" }).click();
   await expect(delivery).toContainText("Delivered");
   await expect(delivery).toContainText("Attempt 4 (redelivered)");
+
+  // An event replayed from Developers is a delivery of its own, marked so.
+  const replay = page.getByRole("listitem", {
+    name: "Someone signed up delivery",
+  });
+  await expect(replay).toContainText("Delivered");
+  await expect(replay.getByText("Replay", { exact: true })).toBeVisible();
+  await expect(delivery.getByText("Replay", { exact: true })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Close" }).click();
   await expect(page.getByRole("list", { name: "Deliveries" })).toHaveCount(0);

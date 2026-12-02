@@ -188,6 +188,8 @@ export const webhookDeliverySchema = z.object({
   eventId: z.string(),
   eventType: z.string(),
   status: z.enum(webhookDeliveryStatuses),
+  /** Made by replaying the event from Admin → Developers (PRD 105). */
+  replay: z.boolean(),
   attempts: z.array(webhookAttemptSchema),
   nextAttemptAt: z.string().nullable(),
   deliveredAt: z.string().nullable(),

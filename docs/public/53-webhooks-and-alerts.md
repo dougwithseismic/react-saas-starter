@@ -2,7 +2,7 @@
 title: Webhooks and alerts
 summary: Send sign-ups, first payments, finished tests, enquiries, approved affiliates and form answers to Zapier, Make or your own server as signed webhooks, retried for about a day, and post the moments that need an admin to Slack.
 section: Operate
-updated: 2026-11-30
+updated: 2026-12-02
 ---
 
 Your app can tell other tools when something happens. **Admin → Integrations** sends events, like a sign-up or a first payment, to Zapier, Make or your own server as signed JSON, retried for about a day and logged attempt by attempt. **Admin → Alerts** posts the moments that need an admin, like a failed payment, to a Slack channel. Only admins can change either; viewers can look.
@@ -36,6 +36,12 @@ Each webhook has a switch to turn it off and on, **Send a test** and **Deliverie
 
 **Deliveries** lists the latest 50, newest first, as **Delivered**, **Retrying** or **Failed**. Each one shows every attempt, with the status code, how long it took, any error and the start of the answer, plus the payload that was sent. Deliveries are kept for 30 days. **Redeliver** sends any delivery again now.
 
+## Send an event again to every webhook
+
+The **Delivery log** in **Admin → Developers** lists the events your app raised, each with what it was sent to: your webhooks, your own code's hooks and the automations that reacted to it. **Replay** sends an event again to every webhook that gets that event now (turned on and ticked for it, and for a form answer, hearing that form), for example after your receiver was down for longer than a day. Before it sends, it names each webhook that will get it again.
+
+A replay is a new delivery, marked **Replay** under **Deliveries**, and is retried like any other. It's the same event, with the same `id` and payload, so if your receiver drops events it has already handled, it drops this one too. An event's replays go one at a time, and each webhook can get the same event 20 times by replay. See [Hooks](/docs/hooks) for what a replay does to your code.
+
 ## What your server gets
 
 Every event is POSTed as JSON with the same shape:
@@ -52,7 +58,7 @@ Every event is POSTed as JSON with the same shape:
 }
 ```
 
-`type` is the event: `user.signed_up`, `payment.first`, `experiment.finished`, `enquiry.received`, `affiliate.approved` or `form.submitted`. `created` is in Unix seconds, and amounts are in the currency's smallest unit (cents), as Stripe sends them. A retry or a redelivery has the same `id`, so drop any you've already handled.
+`type` is the event: `user.signed_up`, `payment.first`, `experiment.finished`, `enquiry.received`, `affiliate.approved` or `form.submitted`. `created` is in Unix seconds, and amounts are in the currency's smallest unit (cents), as Stripe sends them. A retry, a redelivery or a replay has the same `id`, so drop any you've already handled.
 
 With it come these headers:
 

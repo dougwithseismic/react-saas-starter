@@ -1,6 +1,6 @@
 ---
 title: "Hooks: run your code when things happen"
-summary: Register your own typed functions for sign-ups, payments, form answers and 17 more events in one file. They run after the change is saved, are retried for about a day, and every run is in Admin → Developers. Guards can turn away a sign-up or a new organisation, jobs run your code on a schedule, routes add your own API, and any event can be replayed.
+summary: Register your own typed functions for sign-ups, payments, form answers and 20 more events in one file. They run after the change is saved, are retried for about a day, and every run is in Admin → Developers' delivery log beside your webhooks. Guards can turn away a sign-up or a new organisation, jobs run your code on a schedule, routes add your own API, and any event can be replayed to your hooks and integrations.
 section: Operate
 updated: 2026-12-02
 ---
@@ -70,6 +70,7 @@ The payload is the event's, and the second argument has what most hooks need:
 | `affiliate.approved` | An admin approves an affiliate application |
 | `experiment.finished` | A test is completed, with or without a winner |
 | `page.published` | A page is published, by an admin, a schedule or an agent |
+| `site.status_changed` | The whole site goes live, or into coming soon or maintenance, by hand or at its launch time |
 | `course.enrolled` | Someone first opens a lesson of a course they may take |
 | `lesson.completed` | Someone finishes a lesson for the first time |
 | `course.completed` | Someone finishes the last lesson of a course for the first time |
@@ -94,13 +95,15 @@ Only admins see payloads and errors, retry runs and send tests. Viewers see the 
 
 ## Replay an event
 
-**Events** in Admin → Developers lists the latest events your app raised, whether a hook ran on them or not, with how their runs went. **Replay** sends one again to the hooks registered for it now, for example after you've fixed a bug or added a hook. You can also replay from an open run with **Replay event**.
+The **Delivery log** in Admin → Developers lists the latest events your app raised, whether anything heard them or not. Each one shows what read it: your hooks' runs, the deliveries to your webhooks in [Admin → Integrations](/docs/webhooks-and-alerts) and the automations that reacted to it, such as the publish notification. Open an event to see each of them with every attempt, and a link to the run, the webhook's own deliveries or the automation.
 
-Each hook gets a new run, marked **Replay**, and runs like any other (retried if it fails). The event's first runs stay as they were. Only your hooks run: webhooks aren't sent again. Inside the hook, `ctx.event.replay` is `true`, and `ctx.email.send` sends again rather than skipping the email the first run sent. Only admins can replay, and each replay is in the audit log.
+**Replay** sends an event again to the hooks registered for it now and the webhooks that get it now, for example after you've fixed a bug, added a hook or fixed a receiver. You can replay from the log, from an open event, or from an open run with **Replay event**.
 
-Whatever the hooks do happens again, so **Replay** asks first. It names the hooks that will run and says that emails go out again and other services are called again. Some events happen only once for the same thing: `payment.first` once per organisation, `order.paid` once per order. Their hooks may count on running once, and the question says plainly that a replay runs them again anyway.
+Each hook gets a new run and each webhook a new delivery, marked **Replay**, and they're tried like any other (retried if they fail). The first runs and deliveries stay as they were. A webhook gets the same event, with the same `id` and payload, so a receiver that drops events it has already handled drops it too. Inside a hook, `ctx.event.replay` is `true`, and `ctx.email.send` sends again rather than skipping the email the first run sent. Automations don't run again, and a test event only reaches your hooks. Only admins can replay, and each replay is in the audit log.
 
-An event's replays run one at a time: a second is refused while the last one's runs are still running or retrying. An event can be replayed 20 times.
+Whatever the hooks do happens again, so **Replay** asks first. It names the hooks that will run and the webhooks that will get the event again, and says that emails go out again and other services are called again. Some events happen only once for the same thing: `payment.first` once per organisation, `order.paid` once per order. Their hooks may count on running once, and the question says plainly that a replay runs them again anyway. When nothing would hear the event, it says so instead.
+
+An event's replays go one at a time: a second is refused while the last one's runs or deliveries are still running or retrying. Each hook and each webhook can get an event 20 times by replay.
 
 ## Guards: say no before it happens
 

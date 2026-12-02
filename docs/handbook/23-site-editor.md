@@ -1712,10 +1712,12 @@ single deletes are labelled with an address; bulk deletes list page ids). A page
 run with `--skip` while missing counts as declined once that run records a later point.
 
 Every add, replacement and draft is in the audit log in the same transaction, by the actor
-`site-patch` ("Site patch", `sitePatchActor`): `page.published` for adds and replacements (so
-the publish notification reports them), `page.updated` for drafts, each with `details.change`,
+`site-patch` ("Site patch", `sitePatchActor`): `page.published` for adds and replacements,
+`page.updated` for drafts, each with `details.change`,
 `details.sections`, the keys of the sections it put on the page, and `details.templatePoint`.
-Those keys are how a later run knows what it offered. It knows an older template's page by fingerprint (`pageFingerprint`,
+Those keys are how a later run knows what it offered. Each add and replacement also raises the
+app event `page.published` in the same transaction (`onPublished`, by `site-patch`), so the
+buyer's hooks and the publish notification hear of it (see [Hooks](hooks)). It knows an older template's page by fingerprint (`pageFingerprint`,
 a hash of title, description and content with keys sorted): `template-versions.json` holds every
 version from git history. Refresh it with `pnpm --filter @repo/server site:versions` whenever
 template pages change, and commit it; the patch warns when it's behind. A dry run by default:

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { planIdSchema } from "./billing.js";
 import { enrolmentSources } from "./courses.js";
+import { siteModeSchema } from "./site-status.js";
 import { orderStatuses, publicOrderSchema } from "./store-checkout.js";
 
 /**
@@ -551,7 +552,8 @@ export const appEvents = {
   "page.published": appEvent({
     label: "A page was published",
     description: "A site page's draft went live, by hand or on schedule.",
-    sentWhen: "A page is published, by an admin, a schedule or an agent.",
+    sentWhen:
+      "A page is published, by an admin, a schedule, an agent or the site patch.",
     schema: z.object({
       page: z.object({
         id: z.string(),
@@ -559,7 +561,10 @@ export const appEvents = {
         title: z.string(),
         publishedAt: at,
       }),
-      /** Who published it: a user's id, or a schedule's actor. */
+      /**
+       * Who published it: a user's id (a schedule's is whoever scheduled
+       * it), or "site-patch" for the site patch.
+       */
       publishedBy: z.string(),
     }),
     sample: {
@@ -570,6 +575,39 @@ export const appEvents = {
         publishedAt: "2026-12-01T10:20:00.000Z",
       },
       publishedBy: samplePerson.id,
+    },
+  }),
+  "site.status_changed": appEvent({
+    label: "The site's status changed",
+    description:
+      "The whole site went live, or into coming soon or maintenance mode.",
+    sentWhen:
+      "An admin or an agent saves the site's status, or a coming soon site goes live at its launch time.",
+    schema: z.object({
+      from: siteModeSchema,
+      to: siteModeSchema,
+      /**
+       * Coming soon's launch time, when set; for a launch at its time, the
+       * time it was set for.
+       */
+      launchAt: at.nullable(),
+      /** Maintenance's back-by time, when set. */
+      backBy: at.nullable(),
+      /**
+       * Who changed it: a user's id (a launch at its time is the admin who
+       * set the time), or "site-launch" when that admin is gone.
+       */
+      changedBy: z.string(),
+      /** It went live at its launch time, rather than by hand. */
+      scheduled: z.boolean(),
+    }),
+    sample: {
+      from: "coming-soon",
+      to: "live",
+      launchAt: null,
+      backBy: null,
+      changedBy: samplePerson.id,
+      scheduled: false,
     },
   }),
   "course.enrolled": appEvent({
@@ -828,19 +866,31 @@ export type HookTestResult = z.infer<typeof hookTestResultSchema>;
 
 /* The outbox and replays (part B) ---------------------------------------- */
 
-/** An event as the outbox holds it, with how its runs went. */
+/**
+ * An event as the outbox holds it, with how each of its consumers did:
+ * hooks' runs, outbound webhooks' deliveries (part B2) and the automations
+ * that reacted to it.
+ */
 export const outboxEventSchema = z.object({
   id: z.string(),
   name: appEventNameSchema,
   occurredAt: z.string(),
   test: z.boolean(),
-  /** Its runs by status, replays included. */
+  /** Its hooks' runs by status, replays included. */
   runs: z.object({
     pending: z.number().int(),
     succeeded: z.number().int(),
     failed: z.number().int(),
   }),
-  /** Runs made by replaying it. */
+  /** Its webhook deliveries by status, replays included. */
+  deliveries: z.object({
+    pending: z.number().int(),
+    delivered: z.number().int(),
+    failed: z.number().int(),
+  }),
+  /** Automation runs that reacted to it (a publish notification). */
+  automations: z.number().int(),
+  /** Runs and deliveries made by replaying it. */
   replays: z.number().int(),
   /**
    * Raised once for what it's about (a first payment, once per
@@ -857,9 +907,15 @@ export const outboxQuerySchema = z.object({
   event: appEventNameSchema.optional(),
 });
 export type OutboxQuery = z.infer<typeof outboxQuerySchema>;
-/** Replaying an event: the new runs, one per hook registered for it now. */
-export const hookReplayResultSchema = hookTestResultSchema;
-export type HookReplayResult = HookTestResult;
+/**
+ * Replaying an event: the new runs, one per hook registered for it now,
+ * and how many webhook deliveries it queued, one per integration that
+ * hears it now (part B2).
+ */
+export const hookReplayResultSchema = hookTestResultSchema.extend({
+  deliveries: z.number().int(),
+});
+export type HookReplayResult = z.infer<typeof hookReplayResultSchema>;
 
 /* Scheduled jobs (part B) ------------------------------------------------ */
 

@@ -1,13 +1,16 @@
 /*
- * Outbound webhooks (PRD 67). Events from sign-up, billing, experiments, the
- * contact form and the affiliate program are queued as delivery rows (in the
- * same transaction as the event where there is one) and a worker POSTs them,
- * signed with each endpoint's secret, retrying with backoff and logging every
- * attempt. Nothing here ever throws into the work that raised the event.
+ * Outbound webhooks (PRD 67). They read the app's event outbox (PRD 105,
+ * part B2): as each event is raised, its delivery rows are queued in the
+ * event's own transaction, one per endpoint that's on and subscribed, and a
+ * worker POSTs them, signed with each endpoint's secret, retrying with
+ * backoff and logging every attempt. Tests and a form's sample are sent in
+ * the request, once. Nothing here ever throws into the work that raised
+ * the event.
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   hookLimits,
+  isWebhookEvent,
   type WebhookAttempt,
   type WebhookDelivery,
   type WebhookDeliveryStatus,
@@ -33,24 +36,15 @@ import {
   inArray,
   isNull,
   lte,
+  or,
   schema,
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
-import type {
-  BillingHookContext,
-  BillingHooks,
-  BillingTransaction,
-} from "../billing/hooks.js";
-import {
-  type ApprovedAffiliate,
-  type FinishedExperiment,
-  payloads,
-  type ReceivedEnquiry,
-  type SignedUpUser,
-  type SubmittedForm,
-} from "../hooks/payloads.js";
+import type { BillingTransaction } from "../billing/hooks.js";
+import { payloads, type SubmittedForm } from "../hooks/payloads.js";
+import type { OutboxConsumer, RaisedEvent } from "../hooks/service.js";
 import { type Lookup, resolveTarget, WebhookAddressError } from "./address.js";
 import { sendWebhook, signatureHeader } from "./send.js";
 
@@ -59,6 +53,7 @@ const {
   webhookEvents: events,
   webhookDeliveries: deliveries,
   webhookAttempts: attempts,
+  appEvents: outboxEvents,
 } = schema;
 
 /**
@@ -80,6 +75,8 @@ const pruneJob = "webhooks.prune";
 type Runner = Database | BillingTransaction;
 type EndpointRow = typeof endpoints.$inferSelect;
 type DeliveryRow = typeof deliveries.$inferSelect;
+/** A delivery's event as it's sent: the id receivers see, and the body. */
+type Sent = { id: string; type: string; payload: WebhookPayload };
 
 export type WebhooksOptions = {
   logger?: Pick<Logger, "warn" | "info">;
@@ -108,6 +105,38 @@ export function maskWebhookUrl(raw: string) {
   if (!url) return "…";
   const path = url.pathname.length > 8 ? url.pathname.slice(-4) : "";
   return `${url.protocol}//${url.host}/…${path}`;
+}
+
+/** An integration as the logs name it: its description, or its address. */
+export const endpointLabel = (
+  endpoint: { description: string; url: string },
+  full: boolean,
+) =>
+  endpoint.description || (full ? endpoint.url : maskWebhookUrl(endpoint.url));
+
+/**
+ * An outbox event as its deliveries send it. Receivers see the same `evt_`
+ * id and the same bytes as before the outbox: the body's keys are in the
+ * order the stored event's were (jsonb's: shorter keys first), and `data`
+ * is the payload as stored.
+ */
+export function outboxDelivery(event: {
+  id: string;
+  name: string;
+  payload: unknown;
+  occurredAt: Date;
+}): Sent {
+  const id = event.id.replace(/^aev_/, "evt_");
+  return {
+    id,
+    type: event.name,
+    payload: {
+      id,
+      data: event.payload as WebhookPayload["data"],
+      type: event.name,
+      created: Math.floor(event.occurredAt.getTime() / 1000),
+    },
+  };
 }
 
 const quiet = { warn() {}, info() {} };
@@ -160,59 +189,110 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
     logger.info({ endpointId, detail }, "A webhook address was refused");
   }
 
-  /** Queues an event for every enabled endpoint subscribed to it. */
-  async function queue(
-    runner: Runner,
-    type: WebhookEvent | typeof webhookTestEvent,
-    data: Record<string, unknown>,
-    {
-      key,
-      endpointId,
-      formId,
-    }: { key?: string; endpointId?: string; formId?: string } = {},
-  ): Promise<{ eventId: string | null; queued: number }> {
-    const targets = await runner
-      .select({ id: endpoints.id })
+  /** The endpoints on and subscribed to an event (a form's, to its form). */
+  async function subscribed(runner: Runner, event: RaisedEvent) {
+    const form =
+      event.name === "form.submitted"
+        ? (event.payload as { form?: { id?: unknown } }).form?.id
+        : undefined;
+    return runner
+      .select({
+        id: endpoints.id,
+        description: endpoints.description,
+        url: endpoints.url,
+      })
       .from(endpoints)
       .where(
-        endpointId
-          ? eq(endpoints.id, endpointId)
-          : and(
-              eq(endpoints.enabled, true),
-              sql`${endpoints.events} @> array[${type}]::text[]`,
-              // A form's event goes to endpoints for every form or this one.
-              formId ? hearsForm(formId) : undefined,
-            ),
-      );
-    // An event with a key is stored either way, so "first" stays first
-    // even when nothing listened the first time.
-    if (!targets.length && !key) return { eventId: null, queued: 0 };
-    const created = now();
-    const id = prefixed("evt");
-    const payload: WebhookPayload = {
-      id,
-      type,
-      created: Math.floor(created.getTime() / 1000),
-      data,
-    };
-    const [event] = await runner
-      .insert(events)
-      .values({ id, type, key: key ?? null, payload, createdAt: created })
-      .onConflictDoNothing({ target: events.key })
-      .returning({ id: events.id });
-    if (!event || !targets.length) return { eventId: null, queued: 0 };
-    await runner.insert(deliveries).values(
-      targets.map((target) => ({
-        id: prefixed("whd"),
-        endpointId: target.id,
-        eventId: id,
-        // A test is sent straight away by the request, not the worker.
-        nextAttemptAt: endpointId ? null : created,
-        createdAt: created,
-      })),
-    );
-    return { eventId: id, queued: targets.length };
+        and(
+          eq(endpoints.enabled, true),
+          sql`${endpoints.events} @> array[${event.name}]::text[]`,
+          // A form's event goes to endpoints for every form or this one.
+          typeof form === "string" ? hearsForm(form) : undefined,
+        ),
+      )
+      .orderBy(asc(endpoints.createdAt), asc(endpoints.id));
   }
+
+  /**
+   * Webhooks as a reader of the outbox: each event's deliveries are queued
+   * in the event's transaction, due at once; a replay queues one more per
+   * endpoint that hears it now.
+   */
+  const outbox: OutboxConsumer = {
+    async enqueue(runner, event) {
+      if (!isWebhookEvent(event.name)) return 0;
+      // An older server, mid-deploy, reads "first payment" from webhooks'
+      // own events (so does the hooks' check): its marker is written too,
+      // with no deliveries, so it's never sent twice.
+      if (event.name === "payment.first" && event.key) {
+        const sent = outboxDelivery(event);
+        await runner
+          .insert(events)
+          .values({
+            id: sent.id,
+            type: sent.type,
+            key: event.key,
+            payload: sent.payload,
+            createdAt: event.occurredAt,
+          })
+          .onConflictDoNothing({ target: events.key });
+      }
+      const targets = await subscribed(runner, event);
+      if (!targets.length) return 0;
+      await runner.insert(deliveries).values(
+        targets.map((target) => ({
+          id: prefixed("whd"),
+          endpointId: target.id,
+          appEventId: event.id,
+          nextAttemptAt: event.occurredAt,
+          createdAt: event.occurredAt,
+        })),
+      );
+      return targets.length;
+    },
+    async targets(runner, event, full) {
+      if (!isWebhookEvent(event.name)) return [];
+      const rows = await subscribed(runner, event);
+      return rows.map((row) => ({
+        id: row.id,
+        label: endpointLabel(row, full),
+      }));
+    },
+    async replays(runner, eventId) {
+      const rows = await runner
+        .select({
+          endpointId: deliveries.endpointId,
+          status: deliveries.status,
+          total: count(),
+        })
+        .from(deliveries)
+        .where(
+          and(eq(deliveries.appEventId, eventId), eq(deliveries.replay, true)),
+        )
+        .groupBy(deliveries.endpointId, deliveries.status);
+      return rows.map((row) => ({
+        target: row.endpointId,
+        pending: row.status === "pending",
+        total: row.total,
+      }));
+    },
+    async replay(runner, event, targets) {
+      if (!targets.length) return 0;
+      const at = now();
+      await runner.insert(deliveries).values(
+        targets.map((endpointId) => ({
+          id: prefixed("whd"),
+          endpointId,
+          appEventId: event.id,
+          replay: true,
+          nextAttemptAt: at,
+          createdAt: at,
+        })),
+      );
+      return targets.length;
+    },
+    kick: () => kick(),
+  };
 
   // One worker run at a time per process; a nudge during a run runs again.
   let running: Promise<void> | null = null;
@@ -236,23 +316,37 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
     });
   }
 
-  /** Queues an event outside any transaction, then sends it. Never throws. */
-  async function emit(
-    type: WebhookEvent,
+  /**
+   * A test or a form's sample for one endpoint: its own event, outside the
+   * outbox (no hook hears it), queued with no due time, since the request
+   * sends it.
+   */
+  async function queueOne(
+    runner: Runner,
+    endpointId: string,
+    type: WebhookEvent | typeof webhookTestEvent,
     data: Record<string, unknown>,
-    key?: string,
-    formId?: string,
   ) {
-    try {
-      const { queued } = await db.transaction((tx) =>
-        queue(tx, type, data, { key, formId }),
-      );
-      if (queued) kick();
-      return queued;
-    } catch (error) {
-      failed(type, error);
-      return 0;
-    }
+    const created = now();
+    const id = prefixed("evt");
+    const payload: WebhookPayload = {
+      id,
+      type,
+      created: Math.floor(created.getTime() / 1000),
+      data,
+    };
+    await runner
+      .insert(events)
+      .values({ id, type, key: null, payload, createdAt: created });
+    const deliveryId = prefixed("whd");
+    await runner.insert(deliveries).values({
+      id: deliveryId,
+      endpointId,
+      eventId: id,
+      nextAttemptAt: null,
+      createdAt: created,
+    });
+    return deliveryId;
   }
 
   async function lastDeliveries(ids: string[]) {
@@ -263,12 +357,13 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
         endpointId: deliveries.endpointId,
         status: deliveries.status,
         statusCode: deliveries.lastStatusCode,
-        type: events.type,
+        type: sql<string>`coalesce(${outboxEvents.name}, ${events.type})`,
         createdAt: deliveries.createdAt,
         deliveredAt: deliveries.deliveredAt,
       })
       .from(deliveries)
-      .innerJoin(events, eq(events.id, deliveries.eventId))
+      .leftJoin(events, eq(events.id, deliveries.eventId))
+      .leftJoin(outboxEvents, eq(outboxEvents.id, deliveries.appEventId))
       .where(inArray(deliveries.endpointId, ids))
       .orderBy(deliveries.endpointId, desc(deliveries.createdAt));
     for (const row of rows)
@@ -400,44 +495,70 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
     data: Record<string, unknown>,
   ) {
     await cooldown(id);
-    const { eventId } = await db.transaction((tx) =>
-      queue(tx, type, data, { endpointId: id }),
+    const deliveryId = await db.transaction((tx) =>
+      queueOne(tx, id, type, data),
     );
-    const [row] = eventId
-      ? await db
-          .select()
-          .from(deliveries)
-          .where(
-            and(eq(deliveries.eventId, eventId), eq(deliveries.endpointId, id)),
-          )
-      : [];
-    if (!row) throw notFound();
-    const claim = await claimOne(row.id, id);
+    const claim = await claimOne(deliveryId, id);
     // Only tests and samples are sent this way: tried once, even while off.
     await attempt(claim.row, claim.token, false, true);
-    return deliveryDto(row.id);
+    return deliveryDto(deliveryId);
+  }
+
+  /** A legacy event as it's sent: stored whole, envelope and all. */
+  const ownEvent = (row: typeof events.$inferSelect): Sent => ({
+    id: row.id,
+    type: row.type,
+    payload: row.payload as WebhookPayload,
+  });
+
+  /**
+   * A delivery's event: from the outbox, or (for one queued before
+   * webhooks read it, or a test) from webhooks' own events.
+   */
+  async function eventOf(
+    row: Pick<DeliveryRow, "eventId" | "appEventId">,
+  ): Promise<Sent | null> {
+    if (row.appEventId) {
+      const [event] = await db
+        .select()
+        .from(outboxEvents)
+        .where(eq(outboxEvents.id, row.appEventId));
+      return event ? outboxDelivery(event) : null;
+    }
+    if (!row.eventId) return null;
+    const [event] = await db
+      .select()
+      .from(events)
+      .where(eq(events.id, row.eventId));
+    return event ? ownEvent(event) : null;
   }
 
   async function deliveryDtos(rows: DeliveryRow[]): Promise<WebhookDelivery[]> {
     if (!rows.length) return [];
     const ids = rows.map((row) => row.id);
-    const [eventRows, attemptRows] = await Promise.all([
-      db
-        .select()
-        .from(events)
-        .where(
-          inArray(
-            events.id,
-            rows.map((row) => row.eventId),
-          ),
-        ),
+    const own = rows.flatMap((row) => (row.eventId ? [row.eventId] : []));
+    const outboxIds = rows.flatMap((row) =>
+      row.appEventId ? [row.appEventId] : [],
+    );
+    const [eventRows, outboxRows, attemptRows] = await Promise.all([
+      own.length
+        ? db.select().from(events).where(inArray(events.id, own))
+        : Promise.resolve([]),
+      outboxIds.length
+        ? db
+            .select()
+            .from(outboxEvents)
+            .where(inArray(outboxEvents.id, outboxIds))
+        : Promise.resolve([]),
       db
         .select()
         .from(attempts)
         .where(inArray(attempts.deliveryId, ids))
         .orderBy(asc(attempts.attempt)),
     ]);
-    const byEvent = new Map(eventRows.map((row) => [row.id, row]));
+    const byEvent = new Map<string, Sent>();
+    for (const row of eventRows) byEvent.set(row.id, ownEvent(row));
+    for (const row of outboxRows) byEvent.set(row.id, outboxDelivery(row));
     const byDelivery = new Map<string, WebhookAttempt[]>();
     for (const row of attemptRows) {
       const list = byDelivery.get(row.deliveryId) ?? [];
@@ -454,21 +575,23 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
       byDelivery.set(row.deliveryId, list);
     }
     return rows.flatMap((row) => {
-      const event = byEvent.get(row.eventId);
+      const event = byEvent.get(row.appEventId ?? row.eventId ?? "");
       if (!event) return [];
       return [
         {
           id: row.id,
           endpointId: row.endpointId,
-          eventId: row.eventId,
+          // The id receivers see (X-Webhook-Id).
+          eventId: event.id,
           eventType: event.type,
           status: row.status as WebhookDeliveryStatus,
+          replay: row.replay,
           attempts: byDelivery.get(row.id) ?? [],
           nextAttemptAt:
             row.status === "pending" ? iso(row.nextAttemptAt) : null,
           deliveredAt: iso(row.deliveredAt),
           createdAt: row.createdAt.toISOString(),
-          payload: event.payload as WebhookPayload,
+          payload: event.payload,
         },
       ];
     });
@@ -501,13 +624,12 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
       eq(deliveries.claimToken, token),
     );
     const release = { claimToken: null, leaseUntil: null };
-    const [found] = await db
-      .select({ endpoint: endpoints, event: events })
+    const [endpoint] = await db
+      .select()
       .from(endpoints)
-      .innerJoin(events, eq(events.id, row.eventId))
       .where(eq(endpoints.id, row.endpointId));
-    if (!found) return;
-    const { endpoint, event } = found;
+    const event = endpoint ? await eventOf(row) : null;
+    if (!endpoint || !event) return;
     // A test, or a form's sample: sent even while the endpoint is off.
     const test = oneOff || event.type === webhookTestEvent;
     if (!manual && !test && !endpoint.enabled) {
@@ -522,7 +644,7 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
         .where(held);
       return;
     }
-    const payload = event.payload as WebhookPayload;
+    const payload = event.payload;
     const body = JSON.stringify(options.beforeSend?.(payload) ?? payload);
     const timestamp = Math.floor(now().getTime() / 1000);
     const result = await sendWebhook({
@@ -536,7 +658,7 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
         ),
         [webhookHeaders.id]: event.id,
         [webhookHeaders.event]: event.type,
-        ...submissionHeader(event.payload as WebhookPayload),
+        ...submissionHeader(payload),
         "user-agent": userAgent,
       },
       policy,
@@ -660,7 +782,6 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
   }
 
   const webhooks = {
-    emit,
     /** Sends what's queued now, in the background. */
     kick,
 
@@ -842,16 +963,6 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
       );
     },
 
-    /** Forms' listener (PRD 74): once per submission; spam never comes here. */
-    formSubmitted(submitted: SubmittedForm) {
-      return emit(
-        "form.submitted",
-        payloads.formSubmitted(submitted),
-        `form.submitted:${submitted.submission.id}`,
-        submitted.form.id,
-      );
-    },
-
     /**
      * A deleted form leaves the endpoints scoped to it. One that heard other
      * forms too drops it; one that heard only it is turned off with the
@@ -891,6 +1002,7 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
 
     /** Where one submission's `form.submitted` went, endpoint by endpoint. */
     async forSubmission(submissionId: string) {
+      const key = `form.submitted:${submissionId}`;
       return db
         .select({
           id: deliveries.id,
@@ -905,9 +1017,10 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
           description: endpoints.description,
         })
         .from(deliveries)
-        .innerJoin(events, eq(events.id, deliveries.eventId))
+        .leftJoin(events, eq(events.id, deliveries.eventId))
+        .leftJoin(outboxEvents, eq(outboxEvents.id, deliveries.appEventId))
         .innerJoin(endpoints, eq(endpoints.id, deliveries.endpointId))
-        .where(eq(events.key, `form.submitted:${submissionId}`))
+        .where(or(eq(events.key, key), eq(outboxEvents.key, key)))
         .orderBy(asc(deliveries.createdAt));
     },
 
@@ -954,59 +1067,12 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
       return deliveryDto(deliveryId);
     },
 
-    // The events, from the places they happen. Payloads are documented in
-    // docs/handbook/35-webhooks.md; add fields, never rename or remove.
-
-    userSignedUp(user: SignedUpUser) {
-      return emit("user.signed_up", payloads.signedUp(user));
-    },
-
-    experimentFinished(experiment: FinishedExperiment) {
-      return emit(
-        "experiment.finished",
-        payloads.experimentFinished(experiment),
-      );
-    },
-
-    enquiryReceived(enquiry: ReceivedEnquiry) {
-      return emit("enquiry.received", payloads.enquiryReceived(enquiry));
-    },
-
-    affiliateApproved(affiliate: ApprovedAffiliate) {
-      return emit("affiliate.approved", payloads.affiliateApproved(affiliate));
-    },
-
     /**
-     * Billing's listener: an organisation's first paid invoice, once. Reads
-     * only; queued in the webhook's transaction (in a savepoint, so it can
-     * never fail the Stripe event) and sent after it commits. If the
-     * savepoint fails, the "first" marker goes with it, so a later invoice
-     * sends payment.first instead; the handbook says so.
+     * Webhooks as a reader of the app's event outbox (createApp adds it):
+     * the events and their payloads are the app's, documented in
+     * docs/handbook/35-webhooks.md.
      */
-    hooks: {
-      invoicePaid: [
-        async (paid, tx, context: BillingHookContext) => {
-          if (paid.amountPaid <= 0) return;
-          try {
-            const { queued } = await tx.transaction(async (savepoint) => {
-              const [organization] = await savepoint
-                .select({ name: schema.organization.name })
-                .from(schema.organization)
-                .where(eq(schema.organization.id, paid.organizationId));
-              return queue(
-                savepoint,
-                "payment.first",
-                payloads.paymentFirst(paid, organization?.name ?? null),
-                { key: `payment.first:${paid.organizationId}` },
-              );
-            });
-            if (queued) context.afterCommit(kick);
-          } catch (error) {
-            failed("payment.first", error);
-          }
-        },
-      ],
-    } satisfies BillingHooks,
+    outbox,
   };
   return webhooks;
 }

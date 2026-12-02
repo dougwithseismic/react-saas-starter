@@ -743,6 +743,7 @@ export async function runSitePatch(
     glossary,
     store,
     courses,
+    onPublished,
     at = new Date(),
   }: {
     apply: boolean;
@@ -788,6 +789,17 @@ export async function runSitePatch(
       tx: Transaction,
       options: { apply: boolean; at: Date },
     ) => Promise<string[]>;
+    /**
+     * Hears each page it publishes (one it adds, one it replaces), in the
+     * transaction: the command raises `page.published` (PRD 105), as a
+     * publish in the admin does, so hooks and the publish notification
+     * hear of it.
+     */
+    onPublished?: (
+      tx: Transaction,
+      page: { id: string; slug: string; title: string; publishedAt: Date },
+      actorId: string,
+    ) => unknown;
     at?: Date;
   },
 ): Promise<SitePatch> {
@@ -940,13 +952,18 @@ export async function runSitePatch(
           published: schema.pages.published,
         });
       await recordFirstVersions(tx, inserted, { actorId: null, at });
-      for (const page of inserted)
+      for (const page of inserted) {
+        const added = bySlug.get(page.slug) as TemplatePageRow;
         note("page.published", page, {
           change: "add",
-          sections: newSectionKeys(
-            (bySlug.get(page.slug) as TemplatePageRow).content,
-          ),
+          sections: newSectionKeys(added.content),
         });
+        await onPublished?.(
+          tx,
+          { id: page.id, slug: page.slug, title: added.title, publishedAt: at },
+          sitePatchActor.actorId,
+        );
+      }
     }
     for (const action of actions) {
       if (action.kind === "replace") {
@@ -979,6 +996,16 @@ export async function runSitePatch(
           sections: newSectionKeys(page.content),
           ...(action.forced ? { forced: true } : {}),
         });
+        await onPublished?.(
+          tx,
+          {
+            id: action.id,
+            slug: action.slug,
+            title: page.title,
+            publishedAt: at,
+          },
+          sitePatchActor.actorId,
+        );
       } else if (action.kind === "draft") {
         await tx
           .update(schema.pages)

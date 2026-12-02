@@ -1,6 +1,6 @@
 ---
 title: Hooks, guards, jobs and app routes
-summary: The buyer's own code in apps/server/src/app runs on 20 app events through an outbox (saved with the change, claimed with FOR UPDATE SKIP LOCKED, retried for about a day), guards can refuse a sign-up or a new organisation, jobs run on a cron schedule once per due time across servers, routes add the buyer's own API under /api/app, any event can be replayed to its hooks, and Admin → Developers shows every run.
+summary: The buyer's own code in apps/server/src/app runs on 23 app events through an outbox (saved with the change, claimed with FOR UPDATE SKIP LOCKED, retried for about a day) that outbound webhooks and the publish notification read too, guards can refuse a sign-up or a new organisation, jobs run on a cron schedule once per due time across servers, routes add the buyer's own API under /api/app, any event can be replayed to its hooks and integrations, and Admin → Developers shows every run and one delivery log of what read each event.
 area: Platform
 order: 41
 ---
@@ -34,7 +34,7 @@ Admins and viewers open Admin → Developers (`/admin/developers`, in the Settin
 - **Hooks**: each event with hooks, its label, name and "sent when"; each hook's time limit, its
   last run and its failures in the last 7 days (a link to the failed runs). Admins get **Send a
   test event** per event. With no hooks, the card shows the example to copy,
-  `pnpm hooks:fire`, and a link to `/docs/hooks`. "The 20 events you can hook" lists the whole
+  `pnpm hooks:fire`, and a link to `/docs/hooks`. "The 23 events you can hook" lists the whole
   catalogue, marking the ones webhooks offer too.
 - **Runs**: the latest 50, filtered by event and status in the address
   (`?event=user.signed_up&status=failed`). A run (`?run=<id>`) opens in a dialog with every
@@ -51,13 +51,21 @@ Admins and viewers open Admin → Developers (`/admin/developers`, in the Settin
   (`?job=nightlyCleanup&jobStatus=failed`), each with its due time, duration and, for admins,
   its error and stack. A run past its time limit whose code hasn't ended yet shows "Still
   going" (`stillGoing`).
-- **Events**: the outbox, the latest 50 events newest first, hooked or not, filtered by event
-  (`?outbox=user.signed_up`), with their runs by status and how many replays. Admins get
-  **Replay** on an event that has hooks now, and **Replay event** in a run's dialog. Both ask
-  first in an alert dialog that names the hooks registered for the event and says emails and
-  other side effects happen again; for a keyed event (`once`: `payment.first`, `order.paid`) it
-  says plainly that the hooks may count on running once and a replay runs them anyway. Replay
-  runs are marked "Replay" in the runs list and the dialog.
+- **Delivery log** (part B2): the outbox, the latest 50 events newest first, heard or not,
+  filtered by event (`?outbox=user.signed_up`). Each row sums up what read the event: its hook
+  runs and webhook deliveries by status, the automation runs that reacted to it and how many
+  replays. An event (`?log=<id>`) opens in a dialog with everything it made: each hook's run
+  (a link to the run), each delivery to an integration (its status, a Replay badge, the
+  attempts with status code and time, and a link to that integration's log in Admin →
+  Integrations), each automation run (a link to Admin → Automations) and, for admins, the
+  payload. A run's dialog links back to its event (**Everything that read it**). Admins get
+  **Replay** on an event that something hears now, in the row, the event's dialog and a run's
+  dialog. It asks first in an alert dialog that names the hooks registered for the event and
+  says emails and other side effects happen again, lists the integrations that get it again
+  and says it's the same event with the same id, so a receiver that skips events it has seen
+  skips it; for a keyed event (`once`: `payment.first`, `order.paid`) it says plainly that the
+  hooks may count on running once and a replay runs them anyway. When it can't replay, it says
+  why instead of offering the button. Replay runs and deliveries are marked "Replay".
 
 Viewers see everything but payloads, errors, stacks and guard input (the API leaves them out),
 and no buttons.
@@ -76,8 +84,9 @@ is running it), the `fireAppEvent` test helper, and five read-only agent tools (
 description, "sent when", a zod payload schema and a sample that parses. Webhooks' events are a
 subset (`webhookEventIds`); `webhookEvents` in `webhooks.ts` is built from it with the same
 labels, descriptions and order as before, and the webhook wire format didn't change. Payloads
-are built in `modules/hooks/payloads.ts`, shared with webhooks, so a hook and a webhook get the
-same `data` for the same event.
+are built in `modules/hooks/payloads.ts`, so a hook and a webhook get the same `data` for the
+same event: since part B2 a webhook delivery is built from the outbox row itself (see
+[Webhooks](webhooks)).
 
 | Event | Raised by |
 | --- | --- |
@@ -94,16 +103,22 @@ same `data` for the same event.
 | `order.cancelled` | Admin → Store → Orders' cancel (`onCancelled`), keyed `order.cancelled:<orderId>`; the refund it asks for arrives later as `order.refunded` |
 | `form.submitted` | `forms.onSubmitted`, keyed `form.submitted:<submissionId>` |
 | `enquiry.received`, `affiliate.approved`, `experiment.finished` | the modules' `onEnquiry`, `onApproved`, `onFinished` |
-| `page.published` | `createPages`' `onPublished`, inside the publish transaction |
+| `page.published` | `createPages`' `onPublished`, inside the publish transaction; the site patch command (`pnpm --filter @repo/server site:patch`) raises it for each page it adds or replaces, in its transaction |
+| `site.status_changed` | `createSiteStatus`' `onStatusChanged`, once a change of the site's status is saved (an admin's, an agent's, or coming soon going live at its launch time) |
 | `course.enrolled`, `lesson.completed`, `course.completed` | `createCourses`' `onMoment`, once each |
 
 Each hook-in point is one line calling a listener on `appEvents`
 (`modules/hooks/service.ts`); no module imports the hooks module.
 
 **The outbox.** Raising an event writes one `app_events` row (payload checked against its
-schema) and one `hook_runs` row per hook registered for it, `pending` and due now. An event with
-no hooks is still saved, for part B's replay. A keyed event is inserted with
-`on conflict do nothing`, so it's raised once. Two ways in:
+schema) and one `hook_runs` row per hook registered for it, `pending` and due now, then hands
+the event to the outbox's other consumers (`addConsumer`, an `OutboxConsumer`) in the same
+transaction, so each queues its own work with it: outbound webhooks queue a delivery per
+endpoint that hears it (see [Webhooks](webhooks)). The event, its runs and its deliveries are
+saved together or not at all, and each consumer's worker is nudged after the commit. An event
+nothing hears is still saved, for replay. A keyed event is inserted with
+`on conflict do nothing`, so it's raised once. The publish notification reads the outbox too,
+on its own cursor (see [Automations](automations)). Two ways in:
 
 - `raise` (straight after the change commits) never throws: a failure is logged. It writes the
   event and its runs in one transaction, so an event is never saved without them.
@@ -284,17 +299,29 @@ out here, `requireEntitlement("apiAccess")` included.
   call counts on its own, so call it once per route.
 
 **Replay** (`replay` in `service.ts`). Any event in the outbox (30 days) can be replayed, not
-only one with a failed run: a new `hook_runs` row per hook registered for its name now, marked
-`replay`, due now, run by the worker like any other (retried on the schedule; a test event's
-replays are tried once). The event's first runs aren't touched; a partial unique index on
-`(event_id, hook) where not replay` keeps first runs once per hook and lets replays repeat. A
-replay's hooks get `ctx.event.replay = true`, and their email idempotency key includes the run,
-so a replay sends again. Only hooks run: webhooks, automations and the rest of the app never see
-a replay. 404 for an event that's gone, 400 when no hook runs on it now. The event row is locked
-(`FOR UPDATE`) while its replays are counted, and it answers 409 while a replay of it is still
-pending (running or retrying) or once a hook has `hookLimits.replaysPerEvent` (20) replays of
-it. Run detail and outbox rows carry `once` (the event has a key), for the dialog's warning.
-Admin-only, audited (`hook.replayed`, target `app_event`) and behind the step-up.
+only one with a failed run: a new `hook_runs` row per hook registered for its name now, and a
+new delivery per integration that hears it now (each consumer's `replay`), all marked
+`replay`, due now, run by their workers like any other (retried on the schedule; a test event's
+replays are tried once, and a test event reaches hooks only). The event's first runs and
+deliveries aren't touched; partial unique indexes (`(event_id, hook) where not replay` on runs,
+`(endpoint_id, app_event_id) where not replay` on deliveries) keep the first ones once each and
+let replays repeat. A replay's hooks get `ctx.event.replay = true`, and their email idempotency
+key includes the run, so a replay sends again; an integration gets the same event id and body.
+Automations and the rest of the app never see a replay. 404 for an event that's gone, 400 when
+nothing hears it now. The event row is locked (`FOR UPDATE`) while its replays are counted, and
+it answers 409 while a replay of it is still pending anywhere (a hook's run or a delivery,
+running or retrying) or once a hook or an integration has `hookLimits.replaysPerEvent` (20)
+replays of it. `replayPlan` works this out once for the button, the confirmation (the event's
+`replay`: hooks, integrations, refusal) and the write, so what the dialog names is what's
+queued. Run detail and outbox rows carry `once` (the event has a key), for the dialog's
+warning. Admin-only, audited (`hook.replayed`, target `app_event`) and behind the step-up.
+
+**The delivery log** (`modules/hooks/delivery-log.ts`). Reads only: the outbox list adds each
+event's deliveries by status and replays (`webhook_deliveries.app_event_id`) and the
+automation runs that list it (`automation_runs.event_ids`); `events/{eventId}` returns one
+event with each hook run and delivery and their attempts, the automation runs and Replay's
+plan. Viewers get no payload, attempt errors or receivers' answers, and each integration's
+address masked. Admin → Integrations keeps its own log per endpoint.
 
 **Admin access.** `/api/admin/developers/*` sits behind `requireAdmin`: 401 signed out, 403 for
 anyone without an admin-panel role, and viewers can only read. Payloads, errors, stacks and guard
@@ -305,23 +332,28 @@ step-up like every admin write.
 ## Where it lives
 
 - `packages/contracts/src/app-events.ts`: the catalogue, `hookLimits`, `jobLimits`, `guardInfo`
-  and the Developers DTOs (outbox, jobs and job runs too).
+  and the Developers DTOs (outbox, jobs and job runs too); `delivery-log.ts`: an event's detail
+  for the delivery log.
 - `packages/db/src/schema/hooks.ts`: `app_events`, `hook_runs`, `hook_attempts`, `guard_runs`
   (migration `0074_hooks`), and `0075_hooks-payment-first-backfill.sql`, a custom migration.
   Keep it after the schema migration if that one is regenerated. Part B1 adds `app_jobs`,
   `app_job_runs`, `hook_runs.replay`, `hook_runs_event_idx` and the partial
-  `app_job_runs_running_idx` (migration `0078_app-jobs.sql`).
+  `app_job_runs_running_idx` (migration `0078_app-jobs.sql`). Part B2 points
+  `webhook_deliveries` at `app_events` and adds `automation_runs.event_ids` (migration
+  `0080_deliveries-on-outbox`).
 - `apps/server/src/app/index.ts`: the buyer's file, with the examples.
 - `apps/server/src/modules/hooks/`: `define.ts` (`defineApp`, the `Hook`, `Guard`, `Job` and
   `AppRoutes` types, cron checks), `service.ts` (outbox, worker, guards, listeners, replay, the
   admin methods), `jobs.ts` (the jobs' claim, runs and log), `app-routes.ts` (the `/api/app`
   mount, `appRoute` and the helpers), `run.ts` (deadlines and errors), `payloads.ts` (shared
   with webhooks), `testing.ts` (`fireAppEvent`), `routes.ts` (`/api/admin/developers`: `hooks`,
-  `runs`, `runs/{runId}`, `runs/{runId}/retry`, `test`, `events`, `events/{eventId}/replay`,
-  `jobs`, `jobs/runs`, `jobs/{job}/run`), `index.ts` (what the buyer's folder imports).
+  `runs`, `runs/{runId}`, `runs/{runId}/retry`, `test`, `events`, `events/{eventId}`,
+  `events/{eventId}/replay`, `jobs`, `jobs/runs`, `jobs/{job}/run`), `delivery-log.ts` (the
+  other consumers' rows per event), `index.ts` (what the buyer's folder imports).
 - `apps/server/src/hooks-fire.ts` and `jobs-run.ts`: `pnpm hooks:fire` and `pnpm jobs:run`.
-- `apps/server/src/index.ts` and `app.ts`: wiring the listeners, the 30-second nudge, the
-  15-second job check, the `/api/app` mount and the hourly check for the daily prune.
+- `apps/server/src/index.ts` and `app.ts`: wiring the listeners and the outbox's consumers
+  (`appEvents.addConsumer(webhooks.outbox)`), the 30-second nudge, the 15-second job check, the
+  `/api/app` mount and the hourly check for the daily prune.
 - `apps/server/src/modules/agent-tools/hook-tools.ts`: `list_app_events`, `list_hooks`,
   `hook_runs`, `list_jobs`, `job_runs`.
 - `apps/web/src/features/admin/developers.tsx` and `developers-jobs.tsx`: the page.
@@ -362,8 +394,12 @@ action. Never move the action out of its owner to run a guard.
   give a hook a deadline that could outlast the lease.
 - A job runs only after the one conditional update that moves its next due time and takes its
   lease; Run now takes the lease too. Never retry a failed job before its next due time.
-- A replay writes only new `hook_runs` rows. It never touches the first runs and never reaches
-  webhooks or automations.
+- A replay writes only new rows (`hook_runs`, and deliveries through each consumer's
+  `replay`). It never touches the first ones and never reaches automations or a test event's
+  integrations.
+- Another reader of the outbox queues its work in the event's transaction (`OutboxConsumer`);
+  it never listens to a module directly.
+- The prune keeps an event while a delivery still points at it.
 - A job past its time limit keeps its lease until its code ends; never free it early.
 - A server only inserts a missing `app_jobs` row; only `heal` rewrites one, and only under its
   rule. `pnpm jobs:run` never rewrites.
@@ -376,13 +412,13 @@ action. Never move the action out of its owner to run a guard.
   refuses.
 - Admin routes check the role on the server with `requireAdmin`; payloads and errors go to admins
   only, and every write has an audit rule.
-- Keep `webhookEvents` and the webhook wire format exactly as they are; the webhook tests pass
-  unchanged.
+- Keep `webhookEvents` and the webhook wire format exactly as they are;
+  `webhook-wire.test.ts` pins them byte for byte.
 
 ## Check it
 
 ```sh
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/hooks.test.ts tests/integration/hooks-jobs.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/hooks.test.ts tests/integration/hooks-jobs.test.ts tests/integration/outbox-deliveries.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/hooks.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts
 ```
@@ -412,8 +448,16 @@ pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts
   admin without a recent passkey refused, then audited as `admin.request`), `rateLimit`'s 429,
   the "App" tag in `/openapi.json` and the document byte for byte the same without routes, a
   replay making new runs marked replay with the first untouched, no webhook and no request
-  sent, its audit entry, its 409 while pending and at 20, shutdown waiting for a running job and
-  cutting one off; and with no jobs or routes, nothing written and nothing mounted.
+  sent when no integration hears it, its audit entry, its 409 while pending and at 20, shutdown
+  waiting for a running job and cutting one off; and with no jobs or routes, nothing written
+  and nothing mounted.
+- `tests/integration/outbox-deliveries.test.ts`, against a database and a receiver on this
+  machine: one event's hook run, two deliveries and an automation run as one entry in the
+  delivery log, its detail for admins and viewers, Replay to a hook and two integrations (the
+  same id and body, marked replay, a turned-off endpoint left out, 409 while pending and at 20,
+  400 when nothing hears it, a test event never delivered), and deliveries queued before
+  migration 0080 sent once, with the previous release running alongside (see
+  [Webhooks](webhooks)).
 - `tests/unit/migrations.test.ts`: the migration journal's `when` values strictly increase
   (Drizzle skips a migration older than the last applied).
 - `tests/integration/store-checkout.test.ts`: a paid order raises `order.paid` once however often
@@ -424,4 +468,6 @@ pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts
 - `apps/web/tests/e2e/developers.spec.ts`: the page on desktop and mobile with the API stubbed,
   including a viewer's view, Run now, the job log (nothing past the right edge at 390 px), a
   mismatched schedule and a run still going, Replay from the outbox and from a run through its
-  confirmation, and the plain warning for an event raised once.
+  confirmation, and the plain warning for an event raised once; the delivery log's rows, an
+  event's dialog (hook runs, deliveries with attempts and links, automation runs), Replay naming
+  the integrations, a refusal in place of the button, and a viewer without payloads.

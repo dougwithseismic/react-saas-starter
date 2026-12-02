@@ -1,12 +1,14 @@
 /*
- * The publish notification (PRD 82, part A). Publishing is never touched:
- * the audit log already records every publish (`page.published`, and
- * `page.bulk_changed` when several pages were published at once), so a tick
- * reads what's new since its cursor and sends it as one message. A change
- * of the site's status (`site.status_changed`, PRD 92) is news too: the
- * whole site went up or came down.
+ * The publish notification (PRD 82, part A), one of the readers of the
+ * app's event outbox (PRD 105, part B2). Publishing is never touched: every
+ * publish (one page, a bulk publish, a schedule's or the site patch's)
+ * raises `page.published`, so a tick reads what's new since its cursor and
+ * sends it as one message, and its run lists the events it read, for the
+ * delivery log. A change of the site's status (`site.status_changed`,
+ * PRD 92) is news too: the whole site went up or came down.
  */
 import {
+  type AppEventPayload,
   isOverlaySlug,
   isSiteMode,
   notFoundSlug,
@@ -15,6 +17,7 @@ import {
   pageHasAddress,
   pagePath,
   publishedName,
+  type SiteMode,
   siteModeAction,
   siteModeCopy,
   siteParts,
@@ -25,41 +28,48 @@ import {
   type Database,
   eq,
   gt,
-  gte,
   inArray,
   lte,
   schema,
 } from "@repo/db";
 import { slackText } from "./report.js";
 
-/** Entries a tick reads at most; publishes are rare, so this is plenty. */
+/** Events a tick reads at most; publishes are rare, so this is plenty. */
 const batch = 500;
-const publishActions = [
-  "page.published",
-  "page.bulk_changed",
-  "site.status_changed",
-];
-/** The item a change of the site's status is, by its entry's time. */
+const publishEvents = ["page.published", "site.status_changed"];
+/** The item a change of the site's status is, by its event's time. */
 const statusItemId = "site-status";
+/**
+ * Who did it when no one did: the site patch (pages/template-patch.ts)
+ * and a launch whose admin is gone (site-status/service.ts), named as the
+ * audit log names them.
+ */
+const systemActors: Record<string, string> = {
+  "site-patch": "Site patch",
+  "site-launch": "Scheduled launch",
+};
+
+/** The publish events raised in `(after, until]`; tests never count. */
+const raisedBetween = (after: Date, until: Date) =>
+  and(
+    inArray(schema.appEvents.name, publishEvents),
+    eq(schema.appEvents.test, false),
+    gt(schema.appEvents.occurredAt, after),
+    lte(schema.appEvents.occurredAt, until),
+  );
 
 /**
- * Where a tick's read should stop: `until`, or the last entry of a full
+ * Where a tick's read should stop: `until`, or the last event of a full
  * batch when more are waiting, so the next tick carries on from there
  * instead of skipping them.
  */
 export async function publishBatchEnd(db: Database, after: Date, until: Date) {
-  const { auditLog } = schema;
+  const { appEvents } = schema;
   const [last] = await db
-    .select({ at: auditLog.createdAt })
-    .from(auditLog)
-    .where(
-      and(
-        inArray(auditLog.action, publishActions),
-        gt(auditLog.createdAt, after),
-        lte(auditLog.createdAt, until),
-      ),
-    )
-    .orderBy(asc(auditLog.createdAt))
+    .select({ at: appEvents.occurredAt })
+    .from(appEvents)
+    .where(raisedBetween(after, until))
+    .orderBy(asc(appEvents.occurredAt), asc(appEvents.id))
     .offset(batch - 1)
     .limit(1);
   return last?.at ?? until;
@@ -90,87 +100,71 @@ function linkFor(origin: string, pageId: string, slug: string) {
 
 type Entry = {
   actorId: string;
-  actorEmail: string;
   pageId: string;
-  label: string | null;
+  slug: string;
+  title: string;
   at: Date;
 };
 
 /**
  * The pages published in `(after, until]`, newest publish of each, oldest
- * first. A page published twice in the batch is one item with `times: 2`.
+ * first, and the events they came from. A page published twice in the
+ * batch is one item with `times: 2`.
  */
-export async function publishedBetween(
+export async function publishesBetween(
   db: Database,
   origin: string,
   after: Date,
   until: Date,
-): Promise<PublishedItem[]> {
-  const { auditLog, pages, pageVersions, user } = schema;
+): Promise<{ items: PublishedItem[]; eventIds: string[] }> {
+  const { appEvents, pages, user } = schema;
   const rows = await db
     .select({
-      action: auditLog.action,
-      actorId: auditLog.actorId,
-      actorEmail: auditLog.actorEmail,
-      targetId: auditLog.targetId,
-      targetLabel: auditLog.targetLabel,
-      details: auditLog.details,
-      createdAt: auditLog.createdAt,
+      id: appEvents.id,
+      name: appEvents.name,
+      payload: appEvents.payload,
+      occurredAt: appEvents.occurredAt,
     })
-    .from(auditLog)
-    .where(
-      and(
-        inArray(auditLog.action, publishActions),
-        gt(auditLog.createdAt, after),
-        lte(auditLog.createdAt, until),
-      ),
-    )
-    .orderBy(asc(auditLog.createdAt))
+    .from(appEvents)
+    .where(raisedBetween(after, until))
+    .orderBy(asc(appEvents.occurredAt), asc(appEvents.id))
     .limit(batch);
   const entries: Entry[] = [];
-  const statuses: (Entry & { mode: string })[] = [];
+  const statuses: (Omit<Entry, "slug" | "title"> & { mode: SiteMode })[] = [];
+  const eventIds: string[] = [];
   for (const row of rows) {
-    const base = {
-      actorId: row.actorId,
-      actorEmail: row.actorEmail,
-      at: row.createdAt,
-    };
-    if (row.action === "site.status_changed") {
-      const mode = row.details.to;
-      if (typeof mode === "string" && isSiteMode(mode))
-        statuses.push({ ...base, pageId: statusItemId, label: null, mode });
-    } else if (row.action === "page.published" && row.targetId)
-      entries.push({ ...base, pageId: row.targetId, label: row.targetLabel });
-    else if (
-      row.action === "page.bulk_changed" &&
-      row.details.action === "publish"
-    ) {
-      // The log keeps a long list of ids as "(changed)": then the pages
-      // published by that request are the versions its admin published in
-      // the two minutes before its entry.
-      const ids = Array.isArray(row.details.ids)
-        ? row.details.ids.filter((id): id is string => typeof id === "string")
-        : row.actorId
-          ? (
-              await db
-                .selectDistinct({ id: pageVersions.pageId })
-                .from(pageVersions)
-                .where(
-                  and(
-                    eq(pageVersions.publishedBy, row.actorId),
-                    gte(
-                      pageVersions.createdAt,
-                      new Date(row.createdAt.getTime() - 120_000),
-                    ),
-                    lte(pageVersions.createdAt, row.createdAt),
-                  ),
-                )
-            ).map((version) => version.id)
-          : [];
-      for (const id of ids) entries.push({ ...base, pageId: id, label: null });
+    if (row.name === "site.status_changed") {
+      const changed = row.payload as Partial<
+        AppEventPayload<"site.status_changed">
+      >;
+      if (
+        typeof changed.to === "string" &&
+        isSiteMode(changed.to) &&
+        typeof changed.changedBy === "string"
+      ) {
+        statuses.push({
+          actorId: changed.changedBy,
+          pageId: statusItemId,
+          at: row.occurredAt,
+          mode: changed.to,
+        });
+        eventIds.push(row.id);
+      }
+      continue;
+    }
+    const published = row.payload as Partial<AppEventPayload<"page.published">>;
+    if (published.page && typeof published.publishedBy === "string") {
+      entries.push({
+        actorId: published.publishedBy,
+        pageId: published.page.id,
+        slug: published.page.slug,
+        title: published.page.title,
+        at: row.occurredAt,
+      });
+      eventIds.push(row.id);
     }
   }
-  if (!entries.length && !statuses.length) return [];
+  if (!entries.length && !statuses.length) return { items: [], eventIds };
   const ids = [...new Set(entries.map((entry) => entry.pageId))];
   const actorIds = [
     ...new Set([...entries, ...statuses].map((entry) => entry.actorId)),
@@ -178,67 +172,67 @@ export async function publishedBetween(
   const [pageRows, people] = await Promise.all([
     ids.length
       ? db
-          .select({
-            id: pages.id,
-            slug: pages.slug,
-            title: pages.title,
-            publishedAt: pages.publishedAt,
-          })
+          .select({ id: pages.id, slug: pages.slug, title: pages.title })
           .from(pages)
           .where(inArray(pages.id, ids))
       : [],
     db
-      .select({ id: user.id, name: user.name })
+      .select({ id: user.id, name: user.name, email: user.email })
       .from(user)
       .where(inArray(user.id, actorIds)),
   ]);
   const byPage = new Map(pageRows.map((row) => [row.id, row]));
-  const names = new Map(people.map((row) => [row.id, row.name]));
+  const byPerson = new Map(people.map((row) => [row.id, row]));
+  const by = (actorId: string): PublishedItem["by"] => {
+    const person = byPerson.get(actorId);
+    return {
+      id: actorId,
+      email: person?.email ?? systemActors[actorId] ?? "Someone",
+      name: person?.name ?? null,
+    };
+  };
   const items = new Map<string, PublishedItem>();
   for (const entry of entries) {
+    // The page as it's called now, or as it was then (deleted since).
     const page = byPage.get(entry.pageId);
-    // A bulk publish lists every page asked for; one that failed, or was
-    // deleted since, isn't news.
-    if (!page && !entry.label) continue;
-    if (page && !page.publishedAt && !entry.label) continue;
-    const slug = page?.slug ?? entry.label?.replace(/^\//, "") ?? "";
+    const slug = page?.slug ?? entry.slug;
     const previous = items.get(entry.pageId);
     items.delete(entry.pageId);
     items.set(entry.pageId, {
       pageId: entry.pageId,
       slug,
-      title: page?.title ?? slug,
+      title: page?.title ?? (entry.title || slug),
       kind: kindOf(slug),
       url: linkFor(origin, entry.pageId, slug),
-      by: {
-        id: entry.actorId,
-        email: entry.actorEmail,
-        name: names.get(entry.actorId) ?? null,
-      },
+      by: by(entry.actorId),
       publishedAt: entry.at.toISOString(),
       times: (previous?.times ?? 0) + 1,
     });
   }
   // Only the latest change of status is news: where the site is now.
   const status = statuses.at(-1);
-  if (status) {
-    const mode = status.mode as keyof typeof siteModeCopy;
+  if (status)
     items.set(statusItemId, {
       pageId: statusItemId,
       slug: "",
-      title: siteModeCopy[mode].name,
+      title: siteModeCopy[status.mode].name,
       kind: "site-status",
       url: new URL("/admin/site/status", origin).toString(),
-      by: {
-        id: status.actorId,
-        email: status.actorEmail,
-        name: names.get(status.actorId) ?? null,
-      },
+      by: by(status.actorId),
       publishedAt: status.at.toISOString(),
       times: 1,
     });
-  }
-  return [...items.values()];
+  return { items: [...items.values()], eventIds };
+}
+
+/** The pages published in `(after, until]`, as the message lists them. */
+export async function publishedBetween(
+  db: Database,
+  origin: string,
+  after: Date,
+  until: Date,
+): Promise<PublishedItem[]> {
+  return (await publishesBetween(db, origin, after, until)).items;
 }
 
 /** A stand-in for a test when nothing has been published yet. */

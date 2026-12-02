@@ -818,8 +818,9 @@ export function createDestinations(
 
     /**
      * Forms' listener: queues the answer for each destination that's on (an
-     * answer goes to each once), sends it to the form's webhooks, and starts
-     * the worker without waiting for it.
+     * answer goes to each once) and starts the worker without waiting for
+     * it. The form's webhooks hear it from the app's event outbox
+     * (`form.submitted`, PRD 105).
      */
     async submitted(event: FormSubmitted) {
       const targets = await db
@@ -845,7 +846,6 @@ export function createDestinations(
           .onConflictDoNothing();
         void kick();
       }
-      await webhooks.formSubmitted(submittedForm(event));
     },
 
     /** Viewers (`full: false`) get webhook addresses masked, as on Integrations. */

@@ -10,6 +10,7 @@ import type {
   AppEventPayload,
   OrderStatus,
   PublicOrder,
+  SiteMode,
 } from "@repo/contracts";
 import type {
   InvoicePaid,
@@ -365,7 +366,28 @@ export const payloads = {
     },
     publishedBy,
   }),
+
+  siteStatusChanged: (
+    changed: SiteStatusChanged,
+  ): AppEventPayload<"site.status_changed"> => ({
+    from: changed.from,
+    to: changed.to,
+    launchAt: changed.launchAt ? iso(changed.launchAt) : null,
+    backBy: changed.backBy ? iso(changed.backBy) : null,
+    changedBy: changed.changedBy,
+    scheduled: changed.scheduled,
+  }),
 } satisfies Record<string, (...args: never[]) => unknown>;
+
+/** What the site's status hands its listeners (PRD 92), for its event. */
+export type SiteStatusChanged = {
+  from: SiteMode;
+  to: SiteMode;
+  launchAt: Date | null;
+  backBy: Date | null;
+  changedBy: string;
+  scheduled: boolean;
+};
 
 /** What courses hands its analytics (PRD 99), and so its listener. */
 export type CourseMoment =

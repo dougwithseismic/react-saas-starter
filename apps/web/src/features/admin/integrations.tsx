@@ -577,7 +577,7 @@ function Deliveries({
   return (
     <SettingsCard
       title={`Deliveries to ${nameOf(endpoint)}`}
-      description="The latest 50, newest first. A failed delivery is tried 8 times over about a day."
+      description="The latest 50, newest first. A failed delivery is tried 8 times over about a day. An event replayed from Admin → Developers shows again, marked Replay."
     >
       <div className="flex justify-end">
         <Button size="sm" variant="ghost" asChild>
@@ -619,6 +619,9 @@ function Deliveries({
                         {eventLabel(delivery.eventType)}
                       </span>
                       <Badge variant={badge.variant}>{badge.label}</Badge>
+                      {delivery.replay && (
+                        <Badge variant="outline">Replay</Badge>
+                      )}
                     </span>
                     <span className="text-(--fr-text-muted)">
                       {relativeTime(delivery.createdAt)} ·{" "}

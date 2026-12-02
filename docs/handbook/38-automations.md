@@ -13,8 +13,10 @@ channels and tests. Part A of PRD 82 ships the first two; part B the third:
 - **Weekly report**: on a chosen weekday and hour (UTC, Monday 08:00 by default), the last 7
   whole UTC days against the 7 before: visitors, the top 5 site pages, form answers, sign-ups
   and revenue, each with its change. The page previews the numbers it would send now.
-- **Publish notification**: who published which page, the header or the footer, with a link.
-  Publishes in the same minute go as one message.
+- **Publish notification**: who published which page, the header or the footer, with a link,
+  and when the whole site went live or into coming soon or maintenance. Publishes in the same
+  minute go as one message. Each run is listed under the events it read in Admin → Developers'
+  delivery log (see [Hooks](hooks)).
 - **Site audit**: on the same weekly schedule as the report (Monday 08:00 UTC by default), or
   on **Run now**, reads every published page, translation, answer and site part and lists what
   a visitor would trip over: broken links on the site and to other sites, in-page `#anchors`
@@ -50,15 +52,18 @@ things, each in its own `try`:
    (`automations.weekly-report`) with an upsert that only wins while `last_run_at` is more than
    four days before that due time. One replica wins; moving the day can never send two reports
    within four days, and a server down for more than a day skips that week.
-2. *Publishes.* There is no hook in the pages module: the audit log already records
-   `page.published` and `page.bulk_changed` (`action: "publish"`). A cursor in `job_runs`
-   (`automations.publish-cursor`) moves to five seconds ago with a compare-and-set, so one
-   replica reads each window, and late commits aren't missed. The first tick only sets the
-   cursor. The window is read even while the recipe is off, so turning it on never sends old
-   publishes. A tick reads at most 500 entries; when more are waiting, the cursor stops at the
-   last one read and the next tick carries on. A page published twice in a window is one item
-   ("2 times"). When the log stored a bulk publish's ids as "(changed)" (too long), the
-   versions that admin published in the two minutes before the entry stand in.
+2. *Publishes.* The publish notification reads the app's event outbox (PRD 105, part B2;
+   see [Hooks](hooks)), never the pages module: every publish (one page, a bulk publish, a
+   schedule's, the site patch command's) raises `page.published` in its transaction, and a
+   saved change of the site's status raises `site.status_changed`. A cursor in `job_runs`
+   (`automations.publish-cursor`) over the events' `occurred_at` moves to five seconds ago with
+   a compare-and-set, so one replica reads each window, and late commits aren't missed. The
+   first tick only sets the cursor. The window is read even while the recipe is off, so turning
+   it on never sends old publishes. Test events never count. A tick reads at most 500 events;
+   when more are waiting, the cursor stops at the last one read and the next tick carries on. A
+   page published twice in a window is one item ("2 times"). The run stores the ids of the
+   events it read (`automation_runs.event_ids`) for the delivery log; a replay never runs it
+   again.
 
 **The numbers** (`modules/automations/report.ts`, `weeklyReport`): visitors are distinct
 `visitor_id`s on client `page_viewed` events; top pages are those events by path with app
@@ -220,14 +225,15 @@ model.
 - `packages/contracts/src/automations.ts`: recipes, channels, limits, the report and publish
   shapes, formatting helpers and every DTO.
 - `packages/db/src/schema/automations.ts`: `automations` (with `options` for the audit's
-  `staleDays`), `automation_runs` (with the one-running-audit index), `paid_invoices`
-  (migrations `0056_automations`, `0061_site-audit`).
+  `staleDays`), `automation_runs` (with the one-running-audit index, and `event_ids` from
+  `0080_deliveries-on-outbox`), `paid_invoices` (migrations `0056_automations`,
+  `0061_site-audit`).
 - `apps/server/src/modules/automations/service.ts`: settings, channels, runs and pruning, the
   weekly claim, the publish cursor, tests and the billing listener.
 - `apps/server/src/modules/automations/report.ts`: the numbers and the report in text, HTML and
   Slack blocks.
-- `apps/server/src/modules/automations/publishes.ts`: publishes from the audit log and their
-  messages.
+- `apps/server/src/modules/automations/publishes.ts`: publishes and status changes from the
+  event outbox, and their messages.
 - `apps/server/src/modules/automations/audit.ts`: the site audit's reads and checks;
   `links.ts`: the check of links to other sites (`createLinkProbe`, `probeAll`);
   `audit-message.ts`: its email, Slack and text.
@@ -275,7 +281,9 @@ Webhook payload fields are a contract with other people's Zaps: add fields, neve
 
 ## Rules
 
-- Never touch the pages module or the publish UI to detect publishes: read the audit log.
+- Never touch the pages module or the publish UI to detect publishes: read `page.published`
+  and `site.status_changed` from the event outbox. A new way to publish raises
+  `page.published` in its transaction.
 - Every send is claimed first (`job_runs`), so two replicas never send the same thing.
 - Billing's listener only writes `paid_invoices`; Stripe's webhook stays the only writer of
   subscription state.
@@ -301,8 +309,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/automations.spec.ts
   (each invoice once); never before turned on, claimed once by two servers, never twice within
   four days, skipped when a day late; each channel's payload and the webhook signature; a failed
   Slack post, failed email, missing channel, disabled endpoint and missing Loops recorded; the
-  publish cursor (nothing old, a batch with repeats collapsed, the settling window, one send from
-  two servers); the audit entries; and pruning to 200. The site audit: each broken link (nowhere,
+  publish cursor over the outbox (nothing old, a batch with repeats collapsed, the settling
+  window, one send from two servers, test events left out, the run's event ids); the audit entries; and pruning to 200. The site audit: each broken link (nowhere,
   a draft, a missing anchor on the page and on another page, a missing overlay opened from
   another page, a redirect typed in the wrong case) and missing alt text listed with its page and
   block (a library alt passes; missing both fails), long and missing descriptions (none needed
