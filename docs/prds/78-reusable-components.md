@@ -215,9 +215,9 @@ calls on them:
 - Deleting a component keeps its row (`deleted_at`, `deleted_by`) and versions, hidden from
   lists and Insert. Detach all and delete locks the pages and translations it rewrites and moves
   their `updatedAt`, so an editor opened before it gets the conflict prompt. Anything that meets
-  an instance of a deleted component later (a page version restored, a scheduled publish, a
-  split-test variant, a template, a stale tab's save) expands it to plain layers from the last
-  published copy (`settleDeleted`); it never renders blank.
+  an instance of a deleted component later (a page version previewed or restored, a scheduled
+  publish, a split-test variant, a template, a stale tab's save) expands it to plain layers from
+  the last published copy (`settleDeleted`); it never renders blank.
 - Draft saves keep props and overrides whose layer is gone, so an undo or a cut and paste on the
   main (which keeps layer ids) brings them back; a publish tidies them.
 - Scheduling asks the same "publish these components too?" question; the answer is stored with

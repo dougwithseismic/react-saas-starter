@@ -2426,7 +2426,8 @@ once the component is deleted), and delete. Names are unique among components no
   (the draft, if it was never published), so nothing renders blank and the instance never comes
   back: a page's create (from a template or a copy), save (an old version restored, a stale
   tab's autosave without `baseUpdatedAt`) and publish (a scheduled one too), a translation's
-  save, agent save and publish, and a split test's variant save.
+  save, agent save and publish, and a split test's variant save. A page version read for the
+  history preview is settled too (`versions.get`), so the preview shows what restoring it gives.
 
 Every write is audited (`component.created`, `.updated`, `.published`, `.version_restored`, and
 `.deleted` with the instance count, the pages' titles and `elsewhere`); a presence beat isn't. A

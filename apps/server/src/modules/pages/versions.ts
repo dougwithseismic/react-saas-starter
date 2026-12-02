@@ -32,6 +32,7 @@ import {
   type Transaction,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { settleDeleted } from "../components/settle.js";
 import type { Pages } from "./service.js";
 
 type Snapshot = NonNullable<typeof schema.pages.$inferSelect.published>;
@@ -270,7 +271,10 @@ export function createPageVersions(
         keep: pageVersionLimits.keep,
       };
     },
-    /** One version with what visitors saw, for its preview. */
+    /**
+     * One version with what visitors saw, for its preview. A component
+     * deleted since shows as the plain layers restoring it would give.
+     */
     async get(pageId: string, versionId: string): Promise<PageVersion> {
       const row = await find(pageId, versionId);
       const { snapshot } = row;
@@ -278,7 +282,7 @@ export function createPageVersions(
         ...summary(row),
         title: snapshot.title,
         description: snapshot.description,
-        content: snapshot.content,
+        content: await settleDeleted(db, snapshot.content),
         ...versionSettings(snapshot),
       };
     },

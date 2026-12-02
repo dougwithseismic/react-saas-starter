@@ -512,7 +512,20 @@ test("components survive deletes, restores, schedules and undos", {
     assert.equal(draft.inst?.type.resolvedName, "Stack");
     assert.equal(draft["inst--title"]?.props.text, "Team");
     assert.equal(Object.values(draft).some(isInstance), false);
-    // The version from before the delete, restored.
+    // The version from before the delete: its preview shows what restoring
+    // it gives, and restoring gives it.
+    const versionShown = (
+      await ok<{ content: PageContent }>(
+        await call(
+          "GET",
+          `/api/admin/pages/${home.id}/versions/${homeVersion.id}`,
+          cookie,
+        ),
+      )
+    ).content;
+    assert.equal(versionShown.inst?.type.resolvedName, "Stack");
+    assert.equal(versionShown["inst--cta"]?.props.label, "Buy");
+    assert.equal(Object.values(versionShown).some(isInstance), false);
     await ok(
       await call(
         "POST",
