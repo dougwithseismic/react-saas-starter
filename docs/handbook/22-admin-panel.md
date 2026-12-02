@@ -630,6 +630,45 @@ into the generic `RichTextEditor`
   limit typing stops.
 - The writing area is a `.site` with `.answer-body`, so text uses the site's type styles, with the
   site's colour tokens swapped for the admin's (`rich-text.css`).
+- **Videos** (part B, `video.tsx`, in fields with `video`: an answer's body and translation, and
+  the Article body): Video in the slash menu opens `MediaPicker` for videos and puts in a block
+  written as the docs write one, `::video{src="media:<id>" title="…"}` (`clip` for a muted
+  loop). In the field it shows as the page plays it, through the screen's `VideoPreview`;
+  Backspace and undo take it out like any block. The media library's usage counts `media:<id>`
+  as well as `/media/<id>/`.
+- **Writing checks** (part B, `checks.ts`, `checks-view.tsx`, in fields with `checks`: an answer's
+  body and the Article body) sit in the field's footer, read a
+  pause after each edit: the words and minutes (230 a minute), then a heading that skips a level,
+  an image with no alt text, a link to a site page that isn't published or doesn't exist (the
+  screen's `checkLink`), and a paragraph over 150 words. Two show, then "N more". Each is a button
+  that selects its place and scrolls to it; the group is labelled "Writing checks" for screen
+  readers. They advise; nothing is refused for them.
+- **Unsafe links are refused on the server** (part B): every long Markdown field
+  (`checkMarkdownLinks` in `markdown.ts`: answers and their translations, product and category
+  descriptions, glossary explanations, and an Article's body on saving through
+  `pageContentInputSchema`) answers 400 "can't go to a javascript: address" (naming the scheme)
+  for a link with any scheme but `https:`, `http:`, `mailto:` and `tel:` (`refusedScheme`, which
+  ignores spaces and control characters as browsers do), inline, as a reference or spelled with
+  character references. A page saved before the check still opens, to be fixed.
+
+**Short fields with formatting (PRD 97 part B).** An author's bio, a topic's description, a form's
+Paragraph and step intro, and a form's auto-reply use `ShortTextField`
+(`features/markdown/short-text-field.tsx`): the same editor, compact, with bold, italic, links and
+the two lists, no headings, images or tables. The value is saved with a format field beside it
+(`bioFormat`, `descriptionFormat`, `format`): `"markdown"` once someone edits it in the editor,
+absent otherwise, so everything written before stays plain text, shown as typed, until it's
+edited. `packages/contracts/src/short-text.ts` holds the rules: `textFormatSchema`,
+`checkShortText` (the same unsafe-link refusal), `shortTextPlain` (the words, for search and
+meta descriptions) and the auto-reply's email-safe HTML (`markdownEmailHtml`: inline styles, absolute
+links, merge tags filled and escaped). `ShortText` (`short-text.tsx`) renders a value on the site,
+on the server, in its element's own type style. A field's label points at the editor
+(`<Field htmlFor>` with the editor's `id`) rather than wrapping it: a `<label>` around the editor
+would press its first button, Bold, with every click in the text.
+
+**The page canvas (PRD 97 part B).** The page editor writes formatted text in place; see
+[the site editor](./23-site-editor.md) (`Text` and `Article`). The editors load with the editor's
+screens (`CanvasEditorsProvider` in `features/markdown/canvas-editors.tsx`), never on a published
+page.
 
 **Full-window screens.** The page editor (`/admin/pages/$pageId/edit`) and the variant editor
 (`/admin/experiments/$experimentId/variants/$variantId/edit`) sit outside the shell, each

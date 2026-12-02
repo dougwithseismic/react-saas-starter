@@ -2,6 +2,25 @@
 
 ## 2026-12-02
 
+### Format words on the page itself, write articles in place, and play library videos in answers (PRD 97, part B) · New
+- Select words in a Text block on the canvas and make them bold, italic, code or a link from the
+  small bar over them, or with ⌘B, ⌘I, ⌘E and ⌘K. The block stays exactly where it is while you
+  type, and the published page shows the same formatting in its first HTML. Text you wrote before
+  shows as typed, asterisks and all, until you format it.
+- Double-click an Article's body on the canvas to write in it in place, in the page's own type.
+  Each pause is one undo step, and typing stays instant even in a 58,000-character article.
+- An author's bio, a topic's description, a form's Paragraph and step intro, and a form's
+  auto-reply now take bold, italic, links and lists. The auto-reply is sent as a formatted email
+  as well as plain text, with your visitor's answers filled in as words.
+- Play a video from your media library in an answer or an article: type `/video` and pick it.
+  It plays as your docs' videos do, and the media library counts it as used.
+- Writing checks under an answer and an article count the words and minutes, and point out a
+  heading that skips a level, an image without alt text, a link to a page that isn't published
+  and a paragraph that runs long. Click one to go to it.
+- A link to a `javascript:` address is now refused when anything is saved, not just in the
+  editor. Closing a store category with unsaved changes asks first.
+- Try it: open a page in the editor, double-click a Text block, select a word and press ⌘B.
+
 ### The community's search and post fields look right again · Fixed
 - The search icon no longer sits on top of what you type in the community's search, and the
   title, link and space fields in a new post have their borders back.

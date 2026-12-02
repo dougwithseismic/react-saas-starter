@@ -136,8 +136,9 @@ filtered in SQL to the offered languages and published copies.
   addresses match whatever the case; redirects match as the server does: case-sensitive, on the
   decoded path without `?`/`#`, trailing slashes trimmed. App screens (`isSitePath`) and other
   file addresses (`/robots.txt`) aren't checked.
-- *Links*: every `href` in a visible block (hidden blocks and what they hold are skipped) and
-  every link in Article Markdown and answers. A site path with no page is "goes nowhere"; one
+- *Links*: every `href` in a visible block (hidden blocks and what they hold are skipped),
+  every link in Article Markdown and answers, and a formatted Text's links (PRD 97 part B: its
+  `text` when `format` is `"markdown"`, named by its words). A site path with no page is "goes nowhere"; one
   whose page is a draft is "isn't published"; `#overlay-…` needs a live overlay, on this page or
   another (`/pricing#overlay-newsletter` opens it over pricing); `#id` needs a
   matching block id (anchor props, FAQ items, `answerOutline` headings in Article Markdown,
