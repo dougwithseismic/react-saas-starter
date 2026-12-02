@@ -162,3 +162,27 @@ Open items:
   features, so it was left for a later pass.
 - Components (PRD 109), experiments, agent proposals, signed share links and the dev-only branch
   comparison are part B or later.
+
+### Part A in production (2026-12-02)
+
+Merged as fb5aae4b (#151) and deployed 21:05Z (server and web SUCCESS). No migration and no site
+patch.
+
+**Gates.** These ran locally because GitHub Actions is off. Every verify step was green on its own: server
+885/885, web 918/918, build, and site styles. Under load, two SSR tests timed out inside the
+combined `pnpm verify`; each passed on its own in about 1.5 s. The whole e2e suite passed 1177
+with 0 failed.
+
+**Checked read-only in production** as the demo viewer:
+- The editor's **Compare** button on About opens
+  `/admin/design/compare?page=…&before=live&after=draft&mode=side&width=1280`. Two frames,
+  "Before: Live" and "After: Draft", both draw the page with its header.
+- The keys change the address:
+  - `2`: `mode=slider`, with a slider handle;
+  - `3`: `mode=overlay`;
+  - `D`: `diff=true`, with the after layer at `mix-blend-mode: difference`;
+  - `[`: `width=768`;
+  - `1`: `mode=side`, keeping width and Difference.
+
+Open: component pairs (PRD 109) and part B (experiments, agent proposals, share links, dev branch
+against main).
