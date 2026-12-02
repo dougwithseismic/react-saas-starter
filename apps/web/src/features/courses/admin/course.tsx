@@ -114,6 +114,7 @@ import {
   QuizBadge,
   ReleaseBadge,
   ReleaseDialog,
+  type TimingCourse,
 } from "./timing";
 
 /** The course as the server now has it, everywhere it's shown. */
@@ -734,7 +735,11 @@ function Outline({
       )}
       <OutlineTiming
         modules={modules}
-        cohorts={course.cohorts?.length}
+        course={{
+          id: course.id,
+          cohorts: course.cohorts ?? [],
+          withoutCohort: course.withoutCohort ?? 0,
+        }}
         timingModule={timingModule}
         timingLesson={timingLesson}
         completing={completing}
@@ -874,7 +879,10 @@ function LessonRow({
       />
       <LessonState lesson={lesson} />
       {!lesson.preview && <ReleaseBadge rule={lesson.release} />}
-      <QuizBadge completeWhen={lesson.completeWhen} />
+      <QuizBadge
+        completeWhen={lesson.completeWhen}
+        problem={lesson.quizProblem}
+      />
       <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] text-muted-foreground">
         <Switch
           id={previewId}
@@ -952,7 +960,7 @@ function LessonRow({
 /** The outline's timing and completion dialogs, for whichever one is open. */
 function OutlineTiming({
   modules,
-  cohorts,
+  course,
   timingModule,
   timingLesson,
   completing,
@@ -961,7 +969,7 @@ function OutlineTiming({
   onLesson,
 }: {
   modules: AdminModule[];
-  cohorts: number | undefined;
+  course: TimingCourse;
   timingModule: string | null;
   timingLesson: string | null;
   completing: string | null;
@@ -986,7 +994,7 @@ function OutlineTiming({
         of="module"
         name={module?.title ?? "this module"}
         rule={module?.release}
-        cohorts={cohorts}
+        course={course}
         onClose={onClose}
         onSave={(release) => {
           if (module) onModule(module.id, release);
@@ -999,7 +1007,7 @@ function OutlineTiming({
         name={timed?.lesson.title ?? "this lesson"}
         rule={timed?.lesson.release}
         inherited={timed?.module.release ?? null}
-        cohorts={cohorts}
+        course={course}
         onClose={onClose}
         onSave={(release) => {
           if (timed) onLesson(timed.lesson.id, { release });
@@ -1011,6 +1019,7 @@ function OutlineTiming({
         name={completed?.title ?? "this lesson"}
         completeWhen={completed?.completeWhen}
         quizFormId={completed?.quizFormId}
+        problem={completed?.quizProblem}
         onClose={onClose}
         onSave={(input) => {
           if (completed) onLesson(completed.id, input);

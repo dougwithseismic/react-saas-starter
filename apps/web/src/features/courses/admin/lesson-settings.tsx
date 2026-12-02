@@ -16,7 +16,7 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { queryClient } from "../../../lib/query-client";
 import { adminCourses, lessonPageOptions } from "../queries";
-import { CompletionDialog, ReleaseDialog } from "./timing";
+import { CompletionDialog, QuizProblem, ReleaseDialog } from "./timing";
 
 export function LessonSettings({ pageId }: { pageId: string }) {
   const ids = { preview: useId(), minutes: useId() };
@@ -135,6 +135,7 @@ export function LessonSettings({ pageId }: { pageId: string }) {
             {lesson?.completeWhen === "quiz" ? "Passing a quiz" : "Its tick"}
           </Button>
         </span>
+        <QuizProblem problem={lesson?.quizProblem} />
         <p className="text-(--fr-text-muted) leading-[1.5]">
           {lesson?.preview
             ? "Anyone can open this lesson, signed in or not."
@@ -159,6 +160,7 @@ export function LessonSettings({ pageId }: { pageId: string }) {
         name={lesson?.title ?? "this lesson"}
         completeWhen={lesson?.completeWhen}
         quizFormId={lesson?.quizFormId}
+        problem={lesson?.quizProblem}
         busy={save.isPending}
         onClose={() => setCompleting(false)}
         onSave={(input) =>

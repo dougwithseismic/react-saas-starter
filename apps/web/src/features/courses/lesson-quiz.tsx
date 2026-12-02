@@ -2,7 +2,9 @@
  * A lesson completed by its quiz (PRD 99, part B1): the quiz form under
  * the lesson. The server scores each try and, on a pass, completes the
  * lesson; the player hears the mark and reads progress again. Someone who
- * passed before sees that, and someone out of tries is told so.
+ * passed before sees that, and someone out of tries is told so. The form
+ * is named only in the progress of someone the lesson is open to, so
+ * signed out there's nothing to load.
  */
 import type { QuizResult } from "@repo/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,23 +17,55 @@ import { resolver } from "../site/resolver";
 export function LessonQuiz({
   formId,
   signedIn,
+  loading,
+  onScored,
+}: {
+  /** The quiz's form, from their progress; null until it's known. */
+  formId: string | null;
+  signedIn: boolean;
+  /** Their progress is still on its way. */
+  loading: boolean;
+  onScored: (result: QuizResult) => void;
+}) {
+  if (loading)
+    return (
+      <section className="co-quiz" aria-label="Quiz" aria-busy="true">
+        <p className="t-sm co-muted">Loading the quiz…</p>
+      </section>
+    );
+  if (!signedIn)
+    return (
+      <section className="co-quiz" aria-label="Quiz">
+        <h2 className="t-h5">Quiz</h2>
+        <p className="t-body co-muted">
+          Sign in to take the quiz. Passing it completes this lesson.
+        </p>
+      </section>
+    );
+  if (!formId)
+    return (
+      <section className="co-quiz" aria-label="Quiz">
+        <p className="t-sm co-muted">This lesson's quiz isn't available yet.</p>
+      </section>
+    );
+  return <QuizBox formId={formId} onScored={onScored} />;
+}
+
+function QuizBox({
+  formId,
   onScored,
 }: {
   formId: string;
-  signedIn: boolean;
   onScored: (result: QuizResult) => void;
 }) {
   const client = useQueryClient();
   const form = useQuery(publicFormOptions(formId));
-  const standing = useQuery({
-    ...quizStandingOptions(formId),
-    enabled: signedIn,
-  });
+  const standing = useQuery(quizStandingOptions(formId));
   // Once they've tried here, the form keeps showing its mark (and retake)
   // whatever their standing becomes.
   const [tried, setTried] = useState(false);
   const data = form.data;
-  if (form.isPending || (signedIn && standing.isPending && !tried))
+  if (form.isPending || (standing.isPending && !tried))
     return (
       <section className="co-quiz" aria-label="Quiz" aria-busy="true">
         <p className="t-sm co-muted">Loading the quiz…</p>
@@ -49,11 +83,7 @@ export function LessonQuiz({
       <h2 id={`co-quiz-${formId}`} className="t-h5">
         Quiz
       </h2>
-      {!signedIn ? (
-        <p className="t-body co-muted">
-          Sign in to take the quiz. Passing it completes this lesson.
-        </p>
-      ) : !tried && mine?.passed ? (
+      {!tried && mine?.passed ? (
         <p className="co-quiz-passed t-body">
           <CircleCheck aria-hidden="true" />
           <span>

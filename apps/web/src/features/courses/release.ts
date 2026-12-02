@@ -4,14 +4,10 @@
  */
 import { releaseDateWords } from "@repo/contracts";
 
-/** "Opens on 4 Dec 2026", or, without a cohort, when theirs starts. */
+/** "Opens on 4 Dec 2026", in the reader's time zone. */
 export function opensLabel(at: string | null) {
-  if (!at) return "Opens when your cohort starts";
-  let zone = "UTC";
-  try {
-    zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  } catch {
-    // An old browser: the date in UTC.
-  }
-  return `Opens on ${releaseDateWords(at, zone)}`;
+  // Every lesson that waits has a date now (a student in no cohort counts
+  // from when they enrolled); an old answer's null still reads sensibly.
+  if (!at) return "Opens soon";
+  return `Opens on ${releaseDateWords(at)}`;
 }

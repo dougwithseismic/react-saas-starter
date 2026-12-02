@@ -151,9 +151,10 @@ function Player({
   // What a learner may do here: tick it, keep their place.
   const tracks = signedIn && !sealed;
   // A quiz lesson is done by passing its quiz, never by a tick (part B1).
-  const quizFormId =
-    lesson.completeWhen === "quiz" ? (lesson.quizFormId ?? null) : null;
-  const marks = tracks && !quizFormId;
+  // Its form is named only in the progress of someone it's open to.
+  const quizLesson = lesson.completeWhen === "quiz";
+  const quizFormId = quizLesson ? (state?.quizzes?.[lesson.id] ?? null) : null;
+  const marks = tracks && !quizLesson;
   // Lessons on a timer that haven't opened for them yet, with when.
   const opensAt = state?.opensAt ?? {};
   const [sheet, setSheet] = useState(false);
@@ -281,7 +282,7 @@ function Player({
       if (
         !marked &&
         !completeRef.current &&
-        !quizFormId &&
+        !quizLesson &&
         Number.isFinite(video.duration) &&
         video.duration > 0 &&
         video.currentTime / video.duration >= watchedShare
@@ -316,7 +317,7 @@ function Player({
       window.removeEventListener("pagehide", leave);
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [tracks, client, course.slug, lesson.id, writes, setComplete, quizFormId]);
+  }, [tracks, client, course.slug, lesson.id, writes, setComplete, quizLesson]);
 
   // The next lesson loads while the browser has nothing else to do.
   const prefetch = useCallback(
@@ -423,7 +424,7 @@ function Player({
               <NavLink lesson={prev} dir="prev" onPrefetch={prefetch} />
               <NavLink lesson={next} dir="next" onPrefetch={prefetch} />
               {marks && markButton("co-mark")}
-              {tracks && quizFormId && complete && (
+              {tracks && quizLesson && complete && (
                 <span className="co-mark" data-done="">
                   <CircleCheck aria-hidden="true" /> Completed
                 </span>
@@ -451,10 +452,11 @@ function Player({
           <div ref={lessonBox} className="co-lesson">
             {children}
           </div>
-          {quizFormId && !sealed && (
+          {quizLesson && !sealed && (
             <LessonQuiz
               formId={quizFormId}
               signedIn={signedIn}
+              loading={!state && !progress.isError}
               onScored={(result) => void quizScored(result)}
             />
           )}

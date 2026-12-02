@@ -11,6 +11,7 @@
  * The server checks every rule and seals an unopened lesson's content.
  */
 import {
+  type Cohort,
   type LessonCompletion,
   type ReleaseRule,
   releaseLimits,
@@ -32,19 +33,31 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  toast,
 } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   CalendarDays,
   CircleCheck,
   Clock,
   ListChecks,
+  TriangleAlert,
   Undo2,
   Users,
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import { ApiError } from "../../../lib/auth-client";
+import { queryClient } from "../../../lib/query-client";
 import { formsOptions } from "../../forms/api";
+import { adminCourses } from "../queries";
+
+/** The course a timing dialog is for: its cohorts and who's in none. */
+export type TimingCourse = {
+  id: string;
+  cohorts: Cohort[];
+  withoutCohort: number;
+};
 
 type Choice = "follow" | "enrolment" | "cohort" | "date";
 
@@ -77,18 +90,107 @@ export function ReleaseBadge({
   );
 }
 
-/** "Quiz": a lesson completed by passing a quiz. */
+/**
+ * "Quiz": a lesson completed by passing a quiz. While its quiz can't be
+ * taken (the form closed, out of quiz mode, or with no answer set), a
+ * warning says why: students tick the lesson as usual until it can.
+ */
 export function QuizBadge({
   completeWhen,
+  problem,
 }: {
   completeWhen: LessonCompletion | undefined;
+  problem?: string | null;
 }) {
   if (completeWhen !== "quiz") return null;
+  if (problem)
+    return (
+      <Badge variant="warning" className="gap-1" title={problem}>
+        <TriangleAlert className="size-3" aria-hidden="true" />
+        Quiz off
+        <span className="sr-only">: {problem}</span>
+      </Badge>
+    );
   return (
     <Badge variant="outline" className="gap-1" title="Completed by a quiz">
       <ListChecks className="size-3" aria-hidden="true" />
       Quiz
     </Badge>
+  );
+}
+
+/** Why a lesson's quiz can't be taken now, under its settings. */
+export function QuizProblem({ problem }: { problem?: string | null }) {
+  if (!problem) return null;
+  return (
+    <p
+      role="note"
+      className="flex items-start gap-2 text-(--fr-warning) text-[13px] leading-[1.5]"
+    >
+      <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+      <span>{problem}</span>
+    </p>
+  );
+}
+
+/**
+ * Students in no cohort, with a cohort timer: theirs counts from when they
+ * enrolled. An admin can move them all into one cohort at once.
+ */
+function Cohortless({ course }: { course: TimingCourse }) {
+  const [cohortId, setCohortId] = useState(course.cohorts[0]?.id ?? "");
+  const move = useMutation({
+    mutationFn: () => adminCourses.moveCohortless(course.id, cohortId),
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({
+        queryKey: ["admin", "courses", course.id],
+      });
+      const to = course.cohorts.find((one) => one.id === cohortId)?.name;
+      toast.success(
+        `Moved ${result.moved} ${result.moved === 1 ? "student" : "students"} to ${to ?? "the cohort"}`,
+      );
+    },
+    onError: (error) =>
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : "That didn't save. Check your connection and try again.",
+      ),
+  });
+  const count = course.withoutCohort;
+  const who = `${count} ${count === 1 ? "student is" : "students are"}`;
+  return (
+    <div className="grid gap-2 rounded-md border border-(--fr-border,var(--border)) p-3">
+      <p className="text-[13px] leading-[1.5]">
+        {who} in no cohort: for them, this counts from when they enrolled.
+      </p>
+      {course.cohorts.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={cohortId} onValueChange={setCohortId}>
+            <SelectTrigger aria-label="Cohort to move them to" className="w-48">
+              <SelectValue placeholder="Pick a cohort" />
+            </SelectTrigger>
+            <SelectContent>
+              {course.cohorts.map((cohort) => (
+                <SelectItem key={cohort.id} value={cohort.id}>
+                  {cohort.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={!cohortId}
+            loading={move.isPending}
+            onClick={() => move.mutate()}
+          >
+            Move them there
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -102,7 +204,7 @@ export function ReleaseDialog({
   name,
   rule,
   inherited,
-  cohorts,
+  course,
   busy,
   onSave,
   onClose,
@@ -113,8 +215,8 @@ export function ReleaseDialog({
   rule: ReleaseRule | null | undefined;
   /** For a lesson: its module's rule, which it follows without its own. */
   inherited?: ReleaseRule | null;
-  /** How many cohorts the course has (undefined: not known here). */
-  cohorts?: number;
+  /** Its course's cohorts and who's in none (undefined: not known here). */
+  course?: TimingCourse;
   busy?: boolean;
   onSave: (rule: ReleaseRule | null) => void;
   onClose: () => void;
@@ -177,7 +279,7 @@ export function ReleaseDialog({
       value: "cohort",
       label: "After their cohort starts",
       description:
-        "Some days after the start date of the cohort they're in. Without one, it waits.",
+        "Some days after the start date of the cohort they're in. Without one, from when they enrolled.",
       icon: <Users />,
     },
     {
@@ -221,13 +323,13 @@ export function ReleaseDialog({
               htmlFor={ids.days}
               error={problem}
               hint={
-                choice === "cohort" && cohorts === 0
-                  ? "This course has no cohorts yet: add them in Students. Until someone is in one, these lessons wait."
+                choice === "cohort" && course?.cohorts.length === 0
+                  ? "This course has no cohorts yet: add them in Students. Until then, this counts from when each student enrolled."
                   : Number(days) === 0
                     ? choice === "enrolment"
                       ? "0 opens it as soon as they enrol."
                       : "0 opens it on the cohort's start date."
-                    : undefined
+                    : "Calendar days in the site's time zone: it opens at the start of that day."
               }
             >
               <Input
@@ -240,6 +342,9 @@ export function ReleaseDialog({
                 }
               />
             </Field>
+          )}
+          {choice === "cohort" && course && course.withoutCohort > 0 && (
+            <Cohortless course={course} />
           )}
           {choice === "date" && (
             <Field
@@ -280,6 +385,7 @@ export function CompletionDialog({
   name,
   completeWhen,
   quizFormId,
+  problem,
   busy,
   onSave,
   onClose,
@@ -288,6 +394,8 @@ export function CompletionDialog({
   name: string;
   completeWhen: LessonCompletion | undefined;
   quizFormId: string | null | undefined;
+  /** Why its saved quiz can't be taken now (the server's word). */
+  problem?: string | null;
   busy?: boolean;
   onSave: (input: {
     completeWhen: LessonCompletion;
@@ -392,6 +500,9 @@ export function CompletionDialog({
                 </Select>
               </Field>
             ))}
+          {choice === "quiz" && formId === quizFormId && (
+            <QuizProblem problem={problem} />
+          )}
           <DialogFooter>
             <Button variant="secondary" type="button" onClick={onClose}>
               Cancel

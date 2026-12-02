@@ -342,11 +342,14 @@ export function FormRenderer({
       },
       onError: (error) => {
         moved.current = true;
-        // A quiz refused: sign in first, or every try is used.
+        // A quiz try refused (sign in first, every try used, too many at
+        // once, its lesson not open): said in the quiz, answers kept,
+        // never the Thank you screen.
         if (
           quiz &&
           error instanceof ApiError &&
-          (error.status === 401 || error.status === 409)
+          error.status < 500 &&
+          error.status !== 404
         ) {
           setQuizProblem(error.message);
           return;
@@ -384,6 +387,15 @@ export function FormRenderer({
           setQuizProblem(null);
           setScored(result.quiz);
           onQuizScored?.(result.quiz);
+          return;
+        }
+        // A quiz try that came back without a mark wasn't counted: say
+        // so, rather than thank them for it.
+        if (quiz) {
+          moved.current = true;
+          setQuizProblem(
+            "That try wasn't counted. Reload the page and send your answers again.",
+          );
           return;
         }
         overlay?.onSubmitted();

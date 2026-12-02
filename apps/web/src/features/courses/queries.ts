@@ -15,10 +15,13 @@ import {
   type CourseJoinInput,
   type CourseOutline,
   type CourseProgress,
+  type CourseRemindersInput,
   type CourseStudentsQuery,
+  cohortlessMovedSchema,
   cohortSchema,
   courseJoinSchema,
   courseProgressSchema,
+  courseRemindersSchema,
   courseRemovedSchema,
   courseStudentsSchema,
   type LessonCreate,
@@ -163,6 +166,13 @@ export const joinCourse = (slug: string, input: CourseJoinInput) =>
     input,
   );
 
+/**
+ * A course's reminders off (or back on) from the link in one of them
+ * (part B1): no sign-in, the token is the proof.
+ */
+export const setCourseReminders = (input: CourseRemindersInput) =>
+  post("/api/courses/reminders", courseRemindersSchema, input);
+
 // --- Admin → Courses -----------------------------------------------------
 
 export const adminCoursesOptions = queryOptions({
@@ -237,6 +247,13 @@ export const adminCourses = {
     remove(
       `${courseUrl(id)}/cohorts/${encodeURIComponent(cohortId)}`,
       z.object({ cohorts: z.array(cohortSchema) }),
+    ),
+  // Everyone in no cohort, into this one.
+  moveCohortless: (id: string, cohortId: string) =>
+    post(
+      `${courseUrl(id)}/cohorts/${encodeURIComponent(cohortId)}/cohortless`,
+      cohortlessMovedSchema,
+      undefined,
     ),
   enrolStudent: (id: string, input: StudentEnrolInput) =>
     post(`${courseUrl(id)}/students`, enrolmentSchema, input),

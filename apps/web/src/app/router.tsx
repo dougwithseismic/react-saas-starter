@@ -1307,6 +1307,16 @@ const emailPreferences = createRoute({
     () => import("../features/newsletter/preferences"),
   ),
 });
+// The "turn these off" link in a course's reminders (PRD 99, part B1).
+const emailCourseReminders = createRoute({
+  getParentRoute: () => root,
+  path: "/email/course-reminders",
+  head: emailHead(
+    "Course reminders",
+    "Turn off a course's lesson and quiet-week reminders.",
+  ),
+  component: lazyRouteComponent(() => import("../features/courses/reminders")),
+});
 const affiliateAdmin = createRoute({
   getParentRoute: () => adminRoute,
   path: "affiliates",
@@ -1450,6 +1460,7 @@ const routeTree = root.addChildren([
   checkoutRoute,
   checkoutCompleteRoute,
   emailPreferences,
+  emailCourseReminders,
   legacyOrganisations,
   legacyOrganisation,
   protectedRoute.addChildren([

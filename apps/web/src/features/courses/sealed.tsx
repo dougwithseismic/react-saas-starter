@@ -34,6 +34,19 @@ export function SealedLesson({ path }: { path?: string }) {
       {course.title}
     </p>
   );
+  // A timed lesson for someone who may have the course: neither "Enrol"
+  // nor a date until their progress says which.
+  if (lesson?.release && progress.isPending)
+    return (
+      <div className="co-sealed" data-block="locked" data-sealed="" aria-busy>
+        <span className="co-sealed-mark" aria-hidden="true">
+          <Clock />
+        </span>
+        {facts}
+        <h1 className="t-h3">{lesson.title}</h1>
+        <p className="t-body co-muted">Checking when this lesson opens…</p>
+      </div>
+    );
   if (waiting && lesson) {
     const at = opensAt[lesson.id] ?? null;
     return (
@@ -50,9 +63,8 @@ export function SealedLesson({ path }: { path?: string }) {
         <h1 className="t-h3">{lesson.title}</h1>
         <p className="t-body co-opens">{opensLabel(at)}</p>
         <p className="t-body co-muted">
-          {at
-            ? "This lesson isn't open yet. Come back then: your place in the course is kept."
-            : "This lesson opens with your cohort. You'll be able to watch it once your cohort starts."}
+          This lesson isn't open yet. Come back then: your place in the course
+          is kept.
         </p>
       </div>
     );

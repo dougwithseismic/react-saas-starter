@@ -197,9 +197,9 @@ async function learner(
               ...(opensAt
                 ? { release: { after: "enrolment" as const, days: 3 } }
                 : {}),
-              ...(quizFormId
-                ? { completeWhen: "quiz" as const, quizFormId }
-                : {}),
+              // The form is named only in the progress of someone the
+              // lesson is open to.
+              ...(quizFormId ? { completeWhen: "quiz" as const } : {}),
             },
       ),
     })),
@@ -222,6 +222,7 @@ async function learner(
       : {
           ...progressOf(signedIn, completed),
           ...(opensAt ? { opensAt: { lesson_2: opensAt } } : {}),
+          ...(quizFormId && open ? { quizzes: { lesson_2: quizFormId } } : {}),
         };
 
   await stubShell(page);
@@ -651,7 +652,22 @@ test("a quiz lesson stays open after a fail and completes on a pass", async ({
       },
     }),
   );
+  let refuseNext = true;
   await page.route("**/api/forms/form_quiz/submissions", (route) => {
+    // The first try is refused (too many at once): an error in the quiz,
+    // answers kept, never a thank-you.
+    if (refuseNext) {
+      refuseNext = false;
+      return route.fulfill({
+        status: 429,
+        json: {
+          error: {
+            message:
+              "Too many tries in a row. Wait a few minutes, then try again.",
+          },
+        },
+      });
+    }
     const body = route.request().postDataJSON() as {
       answers: Record<string, unknown>;
     };
@@ -678,6 +694,10 @@ test("a quiz lesson stays open after a fail and completes on a pass", async ({
   const quiz = page.getByRole("region", { name: "Quiz" });
   await expect(quiz.getByText("Pass mark 100%")).toBeVisible();
   await quiz.getByRole("radio", { name: "Five" }).check();
+  await quiz.getByRole("button", { name: "Send" }).click();
+  await expect(quiz.getByText("Too many tries in a row.")).toBeVisible();
+  await expect(page.getByText("Thank you")).toHaveCount(0);
+  await expect(quiz.getByRole("radio", { name: "Five" })).toBeChecked();
   await quiz.getByRole("button", { name: "Send" }).click();
   await expect(quiz.getByText("Not passed yet: 0%")).toBeVisible();
   await expect(quiz.getByText("Count them on your fingers.")).toBeVisible();
@@ -759,7 +779,12 @@ test("an admin times a lesson and reads the course's students and cohorts", asyn
 }) => {
   type Lesson = AdminCourse["modules"][number]["lessons"][number];
   const updates: Partial<Lesson>[] = [];
-  let shown: AdminCourse = { ...adminCourse, cohorts: [spring] };
+  let shown: AdminCourse = {
+    ...adminCourse,
+    cohorts: [spring],
+    withoutCohort: 2,
+  };
+  const moves: string[] = [];
   await stubShell(page);
   await page.route("**/api/admin/**", (route) =>
     route.fulfill({ status: 404, json: { message: "Not stubbed" } }),
@@ -792,6 +817,15 @@ test("an admin times a lesson and reads the course's students and cohorts", asyn
     },
   );
   await page.route(
+    `**/api/admin/courses/${course.id}/cohorts/*/cohortless`,
+    (route) => {
+      const cohortId = new URL(route.request().url()).pathname.split("/")[6];
+      moves.push(cohortId ?? "");
+      shown = { ...shown, withoutCohort: 0 };
+      return route.fulfill({ json: { moved: 2, cohorts: [spring] } });
+    },
+  );
+  await page.route(
     (url) => url.pathname === `/api/admin/courses/${course.id}/students`,
     (route) =>
       route.fulfill({
@@ -813,6 +847,25 @@ test("an admin times a lesson and reads the course's students and cohorts", asyn
   expect(updates[0]).toEqual({ release: { after: "enrolment", days: 3 } });
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("3 days after enrolment")).toBeVisible();
+
+  // Timed to the cohort: the two in none are counted, and moved at once.
+  await page.getByRole("button", { name: "Lesson 2 actions" }).click();
+  await page.getByRole("menuitem", { name: "When it opens…" }).click();
+  await dialog
+    .getByRole("radio", { name: /After their cohort starts/ })
+    .click();
+  await expect(
+    dialog.getByText(
+      "2 students are in no cohort: for them, this counts from when they enrolled.",
+    ),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Move them there" }).click();
+  await expect(page.getByText("Moved 2 students to Spring")).toBeVisible();
+  expect(moves).toEqual([spring.id]);
+  await expect(dialog.getByText(/in no cohort/)).toHaveCount(0);
+  expect(await overflowsSideways(page)).toBe(false);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
 
   // The Students tab, at its own address.
   await page.getByRole("tab", { name: "Students" }).click();
