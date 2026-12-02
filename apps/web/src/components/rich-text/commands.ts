@@ -20,6 +20,7 @@ import {
   Quote,
   Table2,
 } from "lucide-react";
+import { type RefObject, useEffect } from "react";
 import { isMac } from "../../lib/platform";
 
 /** A shortcut as it's written on this computer: ⌥⌘2 on a Mac, Ctrl+Alt+2 elsewhere. */
@@ -243,4 +244,36 @@ export function editorDom(editor: Editor): HTMLElement | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Keeps a menu over the text on the page when its effects run twice
+ * (StrictMode in development, or a panel shown again quickly). TipTap's
+ * menu takes its element off the page a frame after the old plugin goes,
+ * even when the new one has just shown it for a selection made before it
+ * was registered, as a Text block's double-clicked word is: put back, the
+ * menu stays where it belongs.
+ */
+export function useMenuOnPage(
+  editor: Editor,
+  menu: RefObject<HTMLElement | null>,
+  pluginKey: string,
+) {
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const element = menu.current;
+      if (
+        !element ||
+        element.isConnected ||
+        element.style.visibility !== "visible" ||
+        !editorDom(editor)
+      )
+        return;
+      menuHost(editor).appendChild(element);
+      editor.view.dispatch(
+        editor.state.tr.setMeta(pluginKey, "updatePosition"),
+      );
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editor, menu, pluginKey]);
 }

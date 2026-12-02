@@ -16,7 +16,7 @@ import {
 import { BubbleMenu } from "@tiptap/react/menus";
 import { AlertTriangle, ImageIcon, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { menuHost } from "./commands";
+import { menuHost, useMenuOnPage } from "./commands";
 import type { RichTextImage, RichTextProviders } from "./index";
 
 /* Uploads in progress, outside the document so progress isn't an edit. */
@@ -301,6 +301,8 @@ export function ImageMenu({
     return () => window.removeEventListener("keydown", keep, true);
   }, []);
   const appendTo = useCallback(() => menuHost(editor), [editor]);
+  const menu = useRef<HTMLDivElement | null>(null);
+  useMenuOnPage(editor, menu, "richTextImageMenu");
   const setAlt = (value: string) => {
     const { selection: current } = editor.state;
     if (!(current instanceof NodeSelection)) return;
@@ -316,6 +318,7 @@ export function ImageMenu({
   };
   return (
     <BubbleMenu
+      ref={menu}
       editor={editor}
       appendTo={appendTo}
       pluginKey="richTextImageMenu"

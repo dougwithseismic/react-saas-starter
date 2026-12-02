@@ -64,6 +64,7 @@ import {
   keyLabel,
   menuHost,
   textStyle,
+  useMenuOnPage,
 } from "./commands";
 
 /** Arrow keys move between a toolbar's buttons (the ones showing); Tab leaves it. */
@@ -948,6 +949,8 @@ export function SelectionMenu({
     typeof window !== "undefined" &&
     window.matchMedia?.("(pointer: coarse)").matches;
   const appendTo = useCallback(() => menuHost(editor), [editor]);
+  const menu = useRef<HTMLDivElement | null>(null);
+  useMenuOnPage(editor, menu, "richTextSelectionMenu");
   // On the canvas, the scrolling element the text is in.
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once per editor
   const options = useMemo(() => {
@@ -960,6 +963,7 @@ export function SelectionMenu({
     fn(editor.chain().focus());
   return (
     <BubbleMenu
+      ref={menu}
       editor={editor}
       className={
         onCanvas

@@ -453,20 +453,26 @@ export default function RichTextEditorChunk({
   useEffect(() => {
     if (editor) setVideoPreview(editor, providers?.VideoPreview);
   }, [editor, providers?.VideoPreview]);
-  // On the canvas it opens where it was double-clicked, the cursor there.
+  // On the canvas it opens where it was double-clicked, the cursor there,
+  // found a frame on: until its videos have drawn, the text is shorter than
+  // the page was, and the canvas scrolls up to fit for that moment.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, on opening
   useEffect(() => {
-    if (!editor || !canvas || !editorDom(editor)) return;
-    const at =
-      focusAt &&
-      editor.view.posAtCoords({ left: focusAt.x, top: focusAt.y })?.pos;
-    if (typeof at === "number")
-      editor
-        .chain()
-        .focus(null, { scrollIntoView: false })
-        .setTextSelection(at)
-        .run();
-    else editor.commands.focus("start", { scrollIntoView: false });
+    if (!editor || !canvas) return;
+    const frame = requestAnimationFrame(() => {
+      if (!editorDom(editor)) return;
+      const at =
+        focusAt &&
+        editor.view.posAtCoords({ left: focusAt.x, top: focusAt.y })?.pos;
+      if (typeof at === "number")
+        editor
+          .chain()
+          .focus(null, { scrollIntoView: false })
+          .setTextSelection(at)
+          .run();
+      else editor.commands.focus("start", { scrollIntoView: false });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [editor]);
   // The document as it opened, from the first render, so the opening bytes
   // come back for an untouched text whenever it's asked for.
