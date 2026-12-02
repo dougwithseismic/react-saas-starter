@@ -2,7 +2,7 @@
 title: Forms
 summary: Build forms with steps and show/hide rules in Admin, drop them on any page, and work every answer in an inbox with the page, campaign and first visit it came from.
 section: Your site
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 Admin → Forms builds the forms your site needs: contact, lead capture, demo requests, job applications, feedback, RSVPs. Forms can have several steps and rules that show or hide questions. You don't need a form tool, and answers stay in your own database.
@@ -57,6 +57,16 @@ In the page editor, open **Insert** and add a **Form** block, then choose your f
 - The answer lands in the form's **Submissions** inbox with the page they were on, the referring site, the campaign tags and ad click ids, the page they first landed on, the tests they were in, their device and country, and their account if they were signed in.
 
 **Spam protection is always on.** A field only bots can see, a check that the form wasn't sent faster than a person could, and a daily cap per form. Add Cloudflare Turnstile keys (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) on the server for an invisible human check as well. Suspect answers are kept under **Spam**, never deleted, so you can restore a real one.
+
+## Make it a quiz
+
+Settings → **Quiz** turns a form into a quiz. Set the right answers and an explanation for each choice, short text or number question, then a pass mark and how many tries people get (leave it blank for any number).
+
+- A quiz is taken signed in, so tries count per person. The right answers stay on the server until a try is marked.
+- Every question with a right answer counts. One that a rule hid counts as wrong, so steering the rules can't raise a score. A form in quiz mode with no right answers set is an ordinary form.
+- People see their mark in place of the Thank you screen, with **Retake** while they have tries left. The right answers show once they've passed or used every try.
+- Tries skip the speed check and the daily cap, but stay limited per person, so a whole class can take a quiz at once. A try that's refused (no tries left, too many in a row, the quiz not open yet) shows why above the button, keeps the answers and never shows Thank you.
+- A quiz that completes a course lesson only opens to people that lesson is open to. Admins can always open it. Tries count per form, so a quiz used in two courses shares one count.
 
 ## Send answers on
 

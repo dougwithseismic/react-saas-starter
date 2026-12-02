@@ -7,12 +7,14 @@
   their cohort starts. Until then the syllabus, the course page and the lesson itself say
   "Opens on 4 Dec 2026", and none of the lesson reaches their browser.
 - Run a course as a class: add cohorts with their own start dates on the course's new Students
-  tab, and choose the one new students join. Lessons timed to the cohort open for its members
-  only.
+  tab, and choose the one new students join. Lessons timed to the cohort count from its start
+  date; for students in no cohort they count from when they enrolled, and the tab offers to move
+  them all into a cohort at once.
 - Turn any form into a quiz from its Settings: set the right answers, an explanation for each
   question, a pass mark and how many tries people get. Answers are marked on the server and
   never reach the page before someone sends. People see their score, why each answer was right
-  or wrong, and a retake while they have tries left.
+  or wrong, and a retake while they have tries left. A question hidden by a rule counts as
+  wrong, so steering the rules can't raise a score.
 - Set a lesson to complete when its quiz is passed. The quiz shows under the lesson in place of
   Mark complete, and passing it ticks the lesson off.
 - The Students tab lists everyone enrolled, with their cohort, when they enrolled, lessons done,
@@ -20,8 +22,10 @@
   move someone to another cohort, enrol someone by their account's email or remove them.
 - Courses email their students: a welcome, a note when a lesson opens, a nudge after a week
   away, and a well done when they finish. Each is sent once, even with more than one server
-  running. Add a Loops template as `LOOPS_COURSE_TEMPLATE_ID` to turn them on; without it,
-  nothing is sent.
+  running, and a send Loops was too busy for is tried again. Lesson openings and the nudge carry
+  a one-click link to turn that course's reminders off, and nobody who bounced or unsubscribed
+  from your list gets any of them. Add a Loops template as `LOOPS_COURSE_TEMPLATE_ID` to turn
+  them on; without it, nothing is sent.
 - Agents can set when lessons open and make a lesson complete on a quiz as they draft a course.
 - Try it: open Admin → Courses, pick a course, open a lesson's menu and choose "When it opens…",
   then set it to 3 days after enrolment.

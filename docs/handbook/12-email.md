@@ -16,7 +16,9 @@ never added to a marketing audience.
 
 [Courses](courses) (PRD 99, part B1) send their students four more through the same sender, as
 the `course` kind: a welcome, a lesson opening on its timer, a nudge after a quiet week and a
-completion.
+completion. None goes to an address on the newsletter's suppression list or that unsubscribed
+from it, and the two reminders (the opening and the nudge) carry a one-click link that turns
+that course's reminders off.
 
 Email is optional. Without the Loops settings the app runs, but those emails can't be sent,
 and the sign-in page leaves out magic links.
@@ -43,7 +45,7 @@ type TransactionalEmail = {
   organizationName?: string;
   subject?: string; // affiliate notices only
   body?: string; // affiliate notices and enquiries
-  unsubscribeUrl?: string; // audience confirmation and download emails
+  unsubscribeUrl?: string; // audience confirmation, downloads and course reminders
   title?: string; // download emails
   replyTo?: string; // enquiries: the visitor's address
   html?: string; // the weekly report's HTML version (automations)
@@ -60,7 +62,7 @@ It looks up the Loops template id for `kind` and POSTs to
 | `name` | all | the recipient's name (empty for a magic link to a new address); for invitations, the inviter's name |
 | `organizationName` | invitations | the organisation's name |
 | `subject`, `body` | affiliate notices, admin notices (experiment flags, comment mentions), enquiries, course emails | the notice's subject and text |
-| `unsubscribeUrl` | `confirmSubscription`, `download` | the one-click unsubscribe page |
+| `unsubscribeUrl` | `confirmSubscription`, `download`, course reminders (a lesson opening, the nudge) | the one-click unsubscribe page; for a course reminder, the page that turns that course's reminders off |
 | `title` | `download` | the download's title |
 | `replyTo` | `enquiry` | the visitor's address |
 | `html` | `notice` from the weekly report | the report as HTML; `body` keeps the plain text, so a template that only shows `body` still works (see [Automations](automations)) |
@@ -71,7 +73,12 @@ Failure handling:
   `SERVICE_UNAVAILABLE`: "Email delivery is not configured. Contact your administrator."
 - If Loops answers non-2xx, or the JSON body lacks `success: true`, or the request throws, it
   throws `SERVICE_UNAVAILABLE`: "Email delivery failed. Please try again later." The provider's
-  response is never put in the error.
+  response is never put in the error. The error's `retryable` (read with
+  `emailFailureRetryable`) is true when trying again later could work: Loops answered 429 or
+  5xx, or never answered. The course emails retry on it, three tries in all.
+- A caller can pass `{ idempotencyKey }` as the second argument; it goes to Loops as the
+  `Idempotency-Key` header, so an email retried with the same key is sent once. The course
+  emails use `course-email-<id>`.
 
 Who calls it:
 
@@ -117,7 +124,7 @@ string counts as unset.
 | `LOOPS_DOWNLOAD_TEMPLATE_ID` | template for `download` |
 | `LOOPS_TOOL_RESULT_TEMPLATE_ID` | optional template for `toolResult` (a free tool's emailed result); unset, the download template is used |
 | `LOOPS_ENQUIRY_TEMPLATE_ID` | template for `enquiry` |
-| `LOOPS_COURSE_TEMPLATE_ID` | optional template for `course` emails to students, with `subject`, `body`, `url` (the course or lesson) and `name` (their first name); unset, course emails are skipped, nothing is claimed and no other template stands in (see [Courses](courses)) |
+| `LOOPS_COURSE_TEMPLATE_ID` | optional template for `course` emails to students, with `subject`, `body`, `url` (the course or lesson), `name` (their first name) and, on reminders, `unsubscribeUrl` (show it as a "turn off these reminders" link); unset, course emails are skipped, nothing is claimed and no other template stands in, and the server warns at start-up when `LOOPS_API_KEY` is set and a course is published (see [Courses](courses)) |
 
 They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/compose.yaml`,
 `deploy/RAILWAY.md` and the dev pass-through in `turbo.json`. In Loops, verify the sending

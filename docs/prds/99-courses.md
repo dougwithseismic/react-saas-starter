@@ -309,8 +309,10 @@ Where things live:
   the Students and lesson completion shapes in `courses.ts`; `quiz` on the form shapes in
   `forms.ts`; the viewer's `courseClocks` in `paywalls.ts`; six `course.*` audit actions.
 - **Database**: migration `0076_courses-run-themselves.sql`: `release` on modules and lessons,
-  `complete_when` and `quiz_form_id` on lessons, `course_cohorts`, `cohort_id` on enrolments,
-  `course_emails`, `quiz` and `published_quiz` on forms, and `form_quiz_attempts`.
+  `complete_when` and `quiz_form_id` on lessons, `course_cohorts`, `cohort_id` and
+  `reminders_off_at` on enrolments with indexes for each email window, `course_emails` (the
+  written message, tries and the next try), `quiz` and `published_quiz` on forms, and
+  `form_quiz_attempts`.
 - **Server**: the timer in `modules/courses/locks.ts` (`releasedFor`); cohorts, students,
   `opensAt` in progress, quiz completion and the clocks in `service.ts` and `routes.ts`; the
   emails in `modules/courses/mail.ts`, ticked every five minutes from `index.ts`; quiz scoring,
@@ -320,7 +322,7 @@ Where things live:
   dialogs, the outline's badges), `admin/students.tsx` (the Students tab), `release.ts`,
   `lesson-quiz.tsx`, and "Opens on" in the player, the sealed lesson and the Syllabus block;
   `features/forms/admin/quiz.tsx` (Settings → Quiz) and `quiz-result.tsx` (the mark).
-- **Docs**: handbook 40, with notes in 00, 12, 23, 32 and 36.
+- **Docs**: handbook 40, with notes in 00, 12, 23, 32 and 36, and the public Forms and Email pages.
 
 Decisions made while building:
 
@@ -328,17 +330,47 @@ Decisions made while building:
   API, search and the server render all leave it out. The timer counts from each person's
   enrolment and cohort; before they enrol, from now and the cohort they'd join. Staff never wait.
 - A lesson's own rule wins over its module's; free previews ignore timers. A cohort rule
-  without a cohort has no date and waits ("Opens when your cohort starts").
+  without a cohort counts from enrolment, so nobody waits forever; the When it opens dialog says
+  how many students are in no cohort and offers to move them all into one (admin-only, audited
+  as `course.students_moved`). A lesson someone completed never locks again, whatever its rule
+  becomes.
+- "N days after" counts calendar days in the site's time zone (Site settings → General): it
+  opens at the start of that day there, so DST shifts don't move it. Dates show in the viewer's
+  own zone; `get_course` carries them as ISO strings.
 - New enrolments, their own or an admin's, join the course's one enrolling cohort. Moving
   someone between cohorts is the Students tab's, with no email.
 - Quiz answers live in `forms.quiz`, outside the definition, so no public read can carry them.
   A quiz needs an account (401 signed out), tries are counted per person under a lock, and a
   mark shows the right answers only after a pass or the last try. A quiz lesson's tick is
   refused (409); a pass completes every opened lesson that uses the form.
-- Course emails are at most once: each is claimed on a unique row before it's sent, and a send
-  that fails is marked failed and never retried, so two servers or two runs can't send one
-  twice. Emails older than two days (a server down for a while) are let go rather than sent
-  late. The nudge goes once per quiet spell.
+- Every question with a right answer is scored; one a show-if rule hid counts as wrong. A form
+  in quiz mode with no right answer set isn't a quiz. Signed-in tries skip the daily cap and the
+  fill timer but keep the try limit and a per-person rate limit (30 per 10 minutes); a refused
+  try is an error in the renderer, never Thank you.
+- A lesson can only be completed by a form with Quiz turned on (400 otherwise). If the form is
+  later closed, unpublished or loses its answers, the lesson falls back to Mark complete at read
+  time and the admin sees why (`quizProblem`) in the outline, the lesson's settings and
+  `get_course`.
+- A quiz attached to lessons opens only with them: the lesson's `quizFormId` is in progress's
+  `quizzes` only once that lesson is open to the person, and the form's fetch and submit answer
+  403 ("This quiz opens with its lesson") to anyone none of its lessons is open to. Admins are
+  exempt.
+- The try count is per form, not per course: a quiz used in two courses shares one count. Kept
+  that way so a retake limit can't be dodged by enrolling in a second course.
+- Course emails are claimed on a unique row before they're sent, so two servers or two runs
+  can't send one twice. A send Loops was too busy for (429, 5xx, no answer), or one a crash cut
+  off, is retried with the same words and the idempotency key `course-email-<id>`: three tries
+  in all, 5 then 20 minutes apart. A refusal fails at once. Rows are pruned after 180 days.
+- Each kind reads only its own window, newest first, by an index: openings in the last two days
+  for lessons not yet started or completed, the nudge only for someone last here 7 to 8 days ago
+  (so turning emails on doesn't nudge everyone at once). Emails older than that are let go
+  rather than sent late. The nudge goes once per quiet spell.
+- Nobody suppressed from the newsletter (a bounce or complaint) or unsubscribed from it gets a
+  course email. The nudge and lesson openings are reminders, with `unsubscribeUrl`, a signed
+  one-click link that turns that course's reminders off (`/email/course-reminders`,
+  `course_enrolments.reminders_off_at`); the welcome and completion are transactional. With
+  Loops set up but no `LOOPS_COURSE_TEMPLATE_ID`, the server warns at start-up when a course is
+  published.
 - The public `GET /api/forms/{form}/quiz` answers anyone (signed out, it says so), with no
   answers in it.
 - Admin enrolment and the emails raise no analytics events of their own here.
@@ -347,4 +379,5 @@ Open:
 
 - The setup checklist (`modules/setup/service.ts`) doesn't name `LOOPS_COURSE_TEMPLATE_ID` yet.
 - A form's summary `quiz` flag counts a draft or live quiz, so a form can show as a quiz in
-  the picker before its quiz is published.
+  the picker before its quiz is published. Attaching one is allowed; the lesson falls back and
+  shows its `quizProblem` until the quiz is published.

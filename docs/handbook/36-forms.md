@@ -286,8 +286,10 @@ the definition by id, with any site block between them.
 attempt?, context }`. `{form}` is the id or the slug, so other sites and scripts can post to the slug. The
 route:
 
-1. Rate-limits by IP. The IP is used as a salted hash and never stored.
-2. Loads the published definition and refuses if the form isn't live.
+1. Loads the published definition and refuses if the form isn't live.
+2. Rate-limits by IP, or a signed-in quiz try by person (30 per 10 minutes, `quizTryLimit`), so
+   a class behind one address isn't held back. The IP is used as a salted hash and never
+   stored.
 3. Runs `checkFormAnswers` and answers `400` with field errors, keyed by field id.
 4. Checks for spam. Suspect answers are kept with `status = 'spam'` and a reason, and the
    visitor still sees success. The reasons:
@@ -300,8 +302,11 @@ route:
 
 Spam returns `{ ok: true, id: null }` and fires no event or listener.
 
-A live quiz (see "Quizzes" below) also answers `401` to someone signed out and `409` once
-their tries are used, and a real answer comes back with `quiz`, its mark.
+A live quiz (see "Quizzes" below) is never answered like spam: it answers `401` to someone
+signed out, `403` when it completes course lessons none of which is open to them or Turnstile
+fails, `400` when the honeypot is filled, `409` once their tries are used and `429` past the
+per-person limit, and a real answer comes back with `quiz`, its mark. Its tries skip the fill
+timer and the daily cap, and the public form isn't `full` at the cap.
 
 The context on every answer:
 
@@ -543,18 +548,26 @@ The answers never leave the server before a try is scored. The public form
 `GET /api/forms/{form}/quiz` (`private, no-store`) tells the signed-in person where they stand:
 their tries, tries left, best score and whether they've passed.
 
-A quiz is taken signed in, so tries count per person. The submit route scores the answers to the
-questions that were showing (`scoreQuiz`): a choice is right if it's one of the right answers, a
-checkboxes question only with exactly the right set, text ignores case and spacing, and a number
-compares as a number. Questions without an answer aren't scored. Each try is a row in
-`form_quiz_attempts` (score, passed and the mark), written under a lock per person and form, so
-two tries at once can't both take the last one. Spam isn't scored. The answer carries the
+A form is a live quiz only when it's live, in quiz mode where it's published, and has at least
+one question with its right answer set (`scorableQuiz`, `liveQuizOf`); a form in quiz mode with
+nothing to score is an ordinary form. A quiz is taken signed in, so tries count per person.
+The submit route scores every question that has a right answer set (`scoreQuiz`): one a show-if
+rule hid comes back unanswered and counts as wrong, so steering the rules can't raise a score.
+A choice is right if it's one of the right answers, a checkboxes question only with exactly the
+right set, text ignores case and spacing, and a number compares as a number. Questions without
+an answer set aren't scored. Each try is a row in `form_quiz_attempts` (score, passed and the
+mark), written under a lock per person and form, so two tries at once can't both take the last
+one. The try count is per form, so a form used by two courses shares one count. The answer carries the
 mark (`quizResultSchema`): the score, each question right or wrong with its explanation, and the
 right answer only once they've passed or have no tries left (`withheldAnswers`), so a retake
 can't be copied. Sending the same `attempt` again returns the same mark. The renderer shows it
 in place of the Thank you screen (`QuizResultView` in `features/forms/quiz-result.tsx`), with
-Retake while tries remain. Listeners registered with `forms.onQuizScored` hear each scored try:
-courses complete a lesson on a pass (see [Courses](courses)).
+Retake while tries remain. A refused try (any 4xx but 404) shows its reason above the button,
+answers kept, and an answer without a mark says the try wasn't counted; neither shows Thank
+you. Listeners registered with `forms.onQuizScored` hear each scored try: courses complete a
+lesson on a pass (see [Courses](courses)). Courses also gate a quiz that completes their
+lessons (`forms.gateQuizzes`): the public form and its submit answer `403` to anyone none of
+those lessons is open to, with `private, no-store` on the form.
 
 ### Tests
 
