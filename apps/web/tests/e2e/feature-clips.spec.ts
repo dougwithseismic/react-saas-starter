@@ -148,3 +148,49 @@ test("/features has a card per feature, each at its own address", async ({
     page.locator(".fs-item").filter({ has: page.locator('[id="forms"]') }),
   ).toBeInViewport();
 });
+
+test("Back to a card's address leaves /features where the visitor left it", async ({
+  page,
+}) => {
+  await stub(page);
+  await page.goto("/features#webhooks");
+  const card = page.locator(".fs-item").filter({
+    has: page.locator('[id="webhooks"]'),
+  });
+  await expect(card).toBeInViewport();
+  // Once the fonts are in and the card has landed, the visitor reads on.
+  await expect
+    .poll(() => page.evaluate(() => document.fonts.status))
+    .toBe("loaded");
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => setTimeout(done))),
+  );
+  // Up the page, to the first card, and from its link to its page.
+  const forms = featureCatalogue.find((each) => each.key === "forms");
+  const href = forms ? featureHref(forms) : "";
+  const link = page.locator(`.fs-item a[href="${href}"]`).first();
+  await link.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  const left = await page.evaluate(() => Math.round(window.scrollY));
+  // A click from script, so nothing scrolls the link into view first.
+  await link.evaluate((element: HTMLElement) => element.click());
+  await expect(page).toHaveURL(new RegExp(`${href}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/features#webhooks$/);
+  await expect(card).toBeAttached();
+  // The router puts the page back; the card doesn't land over it.
+  await page.waitForTimeout(500);
+  expect(
+    Math.abs((await page.evaluate(() => window.scrollY)) - left),
+  ).toBeLessThanOrEqual(2);
+  // A reload is the same: the router puts the page back near the first
+  // card (fonts arriving can still nudge it), and the card stays put.
+  await page.reload();
+  await expect(card).toBeAttached();
+  await expect
+    .poll(() => page.evaluate(() => document.fonts.status))
+    .toBe("loaded");
+  await page.waitForTimeout(500);
+  await expect(link).toBeInViewport();
+  await expect(card).not.toBeInViewport();
+});

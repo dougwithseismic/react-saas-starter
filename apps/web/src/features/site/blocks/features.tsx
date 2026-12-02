@@ -19,6 +19,7 @@
 import { blockListLimits, clipOptions } from "@repo/contracts";
 import { ArrowUpRight, Check } from "lucide-react";
 import { type CSSProperties, useEffect } from "react";
+import { arrivedRestored } from "../../../lib/arrival";
 import { type Tone as Pastel, tones } from "../kit/brand";
 import {
   ELink,
@@ -361,13 +362,15 @@ const fontsWait = 10_000;
  * arrive; when they do, the cards above reflow shorter, and Safari's scroll
  * anchoring can leave the card under the header. So once the fonts the
  * page asked for are in, the card lands again, unless the visitor has
- * moved the page by then.
+ * moved the page by then. Back, Forward and a reload put the page where
+ * the visitor left it, so it stays there.
  */
 function useLandAfterFonts(keys: string[], editing: boolean) {
   const wanted = keys.join(" ");
   useEffect(() => {
     const id = decodeURIComponent(window.location.hash.slice(1));
     if (editing || !id || !wanted.split(" ").includes(id)) return;
+    if (arrivedRestored()) return;
     let frame = 0;
     const stop = () => {
       cancelAnimationFrame(frame);
