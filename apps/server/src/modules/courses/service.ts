@@ -34,7 +34,6 @@ import {
   courseTotals,
   type EnrolmentSource,
   grantingSources,
-  isReleased,
   type Learner,
   type LessonCreate,
   type LessonProgressInput,
@@ -42,6 +41,7 @@ import {
   lessonAddress,
   lessonCreateSchema,
   lessonRelease,
+  lessonReleasedFor,
   lessonSlug,
   nextLesson,
   opensCourse,
@@ -52,8 +52,8 @@ import {
   type PublicModule,
   pagePath,
   readCourseAccess,
+  readFormQuiz,
   readReleaseRule,
-  releaseDateWords,
   rulesOpen,
   type SiteCourse,
   type StudentEnrolInput,
@@ -81,11 +81,12 @@ import {
 import { HTTPException } from "hono/http-exception";
 import { isUniqueViolation } from "../affiliates/links.js";
 import type { EventStore } from "../analytics/store.js";
+import { liveQuizOf } from "../forms/service.js";
 import type { Pages } from "../pages/service.js";
 import { draftState } from "../pages/service.js";
 import { recordFirstVersions } from "../pages/versions.js";
 import { plansOf } from "../paywalls/access.js";
-import type { LessonLocks } from "./locks.js";
+import { type LessonLocks, siteTimeZone } from "./locks.js";
 
 const {
   courses,
@@ -146,11 +147,59 @@ function freeSlug(base: string, taken: ReadonlySet<string>) {
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 
-/** How a lesson completes: by its quiz only while it has one. */
-function quizOf(lesson: { completeWhen: string; quizFormId: string | null }) {
-  return lesson.completeWhen === "quiz" && lesson.quizFormId
+/**
+ * How a lesson completes: by its quiz only while that's a live quiz (the
+ * form live, in quiz mode, with a question to score). Otherwise it's ticked
+ * as usual, so the course can always be finished.
+ */
+function quizOf(
+  lesson: { completeWhen: string; quizFormId: string | null },
+  live: ReadonlySet<string>,
+) {
+  return lesson.completeWhen === "quiz" &&
+    lesson.quizFormId &&
+    live.has(lesson.quizFormId)
     ? { completeWhen: "quiz" as const, quizFormId: lesson.quizFormId }
     : { completeWhen: "marked" as const, quizFormId: null };
+}
+
+/** Of these forms, the ones that are live quizzes now. */
+async function liveQuizzes(
+  db: Pick<Database, "select">,
+  formIds: readonly (string | null)[],
+): Promise<ReadonlySet<string>> {
+  const ids = [...new Set(formIds.filter((id): id is string => !!id))];
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({
+      id: forms.id,
+      status: forms.status,
+      published: forms.published,
+      publishedQuiz: forms.publishedQuiz,
+    })
+    .from(forms)
+    .where(inArray(forms.id, ids));
+  return new Set(rows.filter((row) => liveQuizOf(row)).map((row) => row.id));
+}
+
+/** Why a lesson's quiz can't be taken now, for the admin; null if it can. */
+function quizProblem(
+  lesson: { completeWhen: string; quizFormId: string | null },
+  form:
+    | Pick<typeof forms.$inferSelect, "status" | "published" | "publishedQuiz">
+    | undefined,
+) {
+  if (lesson.completeWhen !== "quiz") return null;
+  const fallback = "Until then, students tick this lesson as usual.";
+  if (!lesson.quizFormId || !form)
+    return `Its quiz's form was deleted: pick another. ${fallback}`;
+  if (form.status !== "live" || !form.published)
+    return `Its quiz's form is ${form.status === "closed" ? "closed" : "a draft"}: students can take it once it's live. ${fallback}`;
+  if (!readFormQuiz(form.publishedQuiz)?.enabled)
+    return `Its form isn't a quiz where it's live: turn on Quiz in its settings and publish it. ${fallback}`;
+  if (!liveQuizOf(form))
+    return `Its quiz has no question with a right answer set: mark at least one in the form's Quiz settings and publish it. ${fallback}`;
+  return null;
 }
 
 /**
@@ -181,26 +230,58 @@ export async function courseGrants(
   return rows.map((row) => row.id);
 }
 
-/** When a person's clock started in each course they're enrolled in. */
+/** The lessons a person has completed, by course. */
+async function doneLessons(
+  db: Pick<Database, "select">,
+  userId: string,
+  courseId?: string,
+) {
+  const rows = await db
+    .select({
+      courseId: courseProgress.courseId,
+      lessonId: courseProgress.lessonId,
+    })
+    .from(courseProgress)
+    .where(
+      and(
+        eq(courseProgress.userId, userId),
+        isNotNull(courseProgress.completedAt),
+        courseId ? eq(courseProgress.courseId, courseId) : undefined,
+      ),
+    );
+  const out = new Map<string, string[]>();
+  for (const row of rows)
+    out.set(row.courseId, [...(out.get(row.courseId) ?? []), row.lessonId]);
+  return out;
+}
+
+/**
+ * When a person's clock started in each course they're enrolled in, with
+ * the lessons they've completed there (which never lock again).
+ */
 export async function courseClocks(
   db: Pick<Database, "select">,
   userId: string,
 ): Promise<Record<string, CourseClock>> {
-  const rows = await db
-    .select({
-      courseId: courseEnrolments.courseId,
-      enrolledAt: courseEnrolments.createdAt,
-      cohortStartsAt: courseCohorts.startsAt,
-    })
-    .from(courseEnrolments)
-    .leftJoin(courseCohorts, eq(courseCohorts.id, courseEnrolments.cohortId))
-    .where(eq(courseEnrolments.userId, userId));
+  const [rows, done] = await Promise.all([
+    db
+      .select({
+        courseId: courseEnrolments.courseId,
+        enrolledAt: courseEnrolments.createdAt,
+        cohortStartsAt: courseCohorts.startsAt,
+      })
+      .from(courseEnrolments)
+      .leftJoin(courseCohorts, eq(courseCohorts.id, courseEnrolments.cohortId))
+      .where(eq(courseEnrolments.userId, userId)),
+    doneLessons(db, userId),
+  ]);
   return Object.fromEntries(
     rows.map((row) => [
       row.courseId,
       {
         enrolledAt: row.enrolledAt.toISOString(),
         cohortStartsAt: iso(row.cohortStartsAt),
+        done: done.get(row.courseId) ?? [],
       },
     ]),
   );
@@ -313,19 +394,52 @@ export function createCourses(
         .where(eq(courseLessons.courseId, courseId))
         .orderBy(asc(courseLessons.position), asc(courseLessons.id)),
     ]);
+    // The quizzes' forms, to warn about one that can't be taken.
+    const formIds = [
+      ...new Set(
+        rows.flatMap((row) =>
+          row.lesson.quizFormId ? [row.lesson.quizFormId] : [],
+        ),
+      ),
+    ];
+    const quizForms = new Map(
+      formIds.length
+        ? (
+            await db
+              .select({
+                id: forms.id,
+                status: forms.status,
+                published: forms.published,
+                publishedQuiz: forms.publishedQuiz,
+              })
+              .from(forms)
+              .where(inArray(forms.id, formIds))
+          ).map((form) => [form.id, form])
+        : [],
+    );
     return modules.map((module) => ({
       id: module.id,
       title: module.title,
       release: readReleaseRule(module.release),
       lessons: rows
         .filter((row) => row.lesson.moduleId === module.id)
-        .map(({ lesson, page }) => adminLesson(lesson, page)),
+        .map(({ lesson, page }) =>
+          adminLesson(
+            lesson,
+            page,
+            quizProblem(
+              lesson,
+              lesson.quizFormId ? quizForms.get(lesson.quizFormId) : undefined,
+            ),
+          ),
+        ),
     }));
   }
 
   function adminLesson(
     lesson: typeof courseLessons.$inferSelect,
     page: PageRow,
+    problem: string | null,
   ): AdminLesson {
     const state = draftState(page as Parameters<typeof draftState>[0]);
     return {
@@ -342,6 +456,7 @@ export function createCourses(
       release: readReleaseRule(lesson.release),
       completeWhen: lesson.completeWhen === "quiz" ? "quiz" : "marked",
       quizFormId: lesson.quizFormId,
+      quizProblem: problem,
     };
   }
 
@@ -373,15 +488,25 @@ export function createCourses(
   }
 
   async function adminCourse(row: CourseRow): Promise<AdminCourse> {
-    const [modules, enrolments, cohorts] = await Promise.all([
+    const [modules, enrolments, cohorts, [cohortless]] = await Promise.all([
       adminModules(row.id),
       enrolmentCount(row.id),
       cohortsOf(row.id),
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(courseEnrolments)
+        .where(
+          and(
+            eq(courseEnrolments.courseId, row.id),
+            isNull(courseEnrolments.cohortId),
+          ),
+        ),
     ]);
     return {
       ...details(row),
       modules,
       cohorts,
+      withoutCohort: cohortless?.count ?? 0,
       sample: row.id.startsWith("sample_"),
       enrolments,
       createdAt: row.createdAt.toISOString(),
@@ -441,6 +566,10 @@ export function createCourses(
         )
         .orderBy(asc(courseLessons.position), asc(courseLessons.id)),
     ]);
+    const live = await liveQuizzes(
+      db,
+      rows.map((row) => row.quizFormId),
+    );
     const out = new Map<string, PublicModule[]>();
     for (const module of modules) {
       const lessonsOf = rows
@@ -458,7 +587,9 @@ export function createCourses(
                 readReleaseRule(row.release),
                 readReleaseRule(module.release),
               ),
-          ...quizOf(row),
+          // The form is named only to those the lesson is open to, in
+          // their progress (`quizzes`).
+          completeWhen: quizOf(row, live).completeWhen,
         }));
       // A module with nothing published yet isn't shown.
       if (lessonsOf.length === 0) continue;
@@ -468,6 +599,35 @@ export function createCourses(
       ]);
     }
     return out;
+  }
+
+  /**
+   * The published lessons of these courses set to complete by a quiz, with
+   * its form, whether or not the form can be taken now.
+   */
+  async function quizLessonRows(courseIds: readonly string[]) {
+    if (courseIds.length === 0) return [];
+    return db
+      .select({
+        id: courseLessons.id,
+        courseId: courseLessons.courseId,
+        pageId: courseLessons.pageId,
+        preview: courseLessons.preview,
+        formId: courseLessons.quizFormId,
+        title: pages.title,
+        published: pages.published,
+      })
+      .from(courseLessons)
+      .innerJoin(pages, eq(pages.id, courseLessons.pageId))
+      .where(
+        and(
+          inArray(courseLessons.courseId, [...courseIds]),
+          eq(courseLessons.completeWhen, "quiz"),
+          isNotNull(courseLessons.quizFormId),
+          isNotNull(pages.publishedAt),
+        ),
+      )
+      .orderBy(asc(courseLessons.position), asc(courseLessons.id));
   }
 
   async function teachersOf(rows: readonly CourseRow[]) {
@@ -657,34 +817,39 @@ export function createCourses(
   }
 
   /**
-   * A person's clock in a course: their enrolment and its cohort, or,
-   * before they've enrolled, now and the cohort they'd join.
+   * A person's clock in a course: their enrolment, its cohort and the
+   * lessons they've completed, or, before they've enrolled, now and the
+   * cohort they'd join.
    */
   async function clockOf(
     courseId: string,
     userId: string | null,
   ): Promise<CourseClock> {
     if (userId) {
-      const [mine] = await db
-        .select({
-          enrolledAt: courseEnrolments.createdAt,
-          cohortStartsAt: courseCohorts.startsAt,
-        })
-        .from(courseEnrolments)
-        .leftJoin(
-          courseCohorts,
-          eq(courseCohorts.id, courseEnrolments.cohortId),
-        )
-        .where(
-          and(
-            eq(courseEnrolments.courseId, courseId),
-            eq(courseEnrolments.userId, userId),
+      const [[mine], done] = await Promise.all([
+        db
+          .select({
+            enrolledAt: courseEnrolments.createdAt,
+            cohortStartsAt: courseCohorts.startsAt,
+          })
+          .from(courseEnrolments)
+          .leftJoin(
+            courseCohorts,
+            eq(courseCohorts.id, courseEnrolments.cohortId),
+          )
+          .where(
+            and(
+              eq(courseEnrolments.courseId, courseId),
+              eq(courseEnrolments.userId, userId),
+            ),
           ),
-        );
+        doneLessons(db, userId, courseId),
+      ]);
       if (mine)
         return {
           enrolledAt: mine.enrolledAt.toISOString(),
           cohortStartsAt: iso(mine.cohortStartsAt),
+          done: done.get(courseId) ?? [],
         };
     }
     const [joins] = await db
@@ -699,12 +864,13 @@ export function createCourses(
     return { enrolledAt: null, cohortStartsAt: iso(joins?.startsAt ?? null) };
   }
 
-  /** Why a lesson is shut to someone with the course: when it opens. */
-  function opensMessage(at: string | null) {
-    return at
-      ? `This lesson opens on ${releaseDateWords(at)}.`
-      : "This lesson opens when your cohort starts.";
-  }
+  /**
+   * Why a lesson is shut to someone with the course. No date in words: the
+   * server doesn't know the reader's time zone, and the syllabus shows it
+   * in theirs.
+   */
+  const notOpenYet =
+    "This lesson isn't open to you yet. The syllabus shows when it opens.";
 
   /** Whether someone has passed a quiz. */
   async function passedQuiz(formId: string, userId: string) {
@@ -792,9 +958,10 @@ export function createCourses(
       completedAt: null,
       opensAt: {},
       cohort: null,
+      quizzes: {},
     };
     if (!user) return empty;
-    const [enrolment, rows] = await Promise.all([
+    const [enrolment, rows, quizRows] = await Promise.all([
       enrolmentOf(row.id, user.id),
       db
         .select()
@@ -805,6 +972,7 @@ export function createCourses(
             eq(courseProgress.userId, user.id),
           ),
         ),
+      quizLessonRows([row.id]),
     ]);
     const [cohort] = enrolment?.cohortId
       ? await db
@@ -812,30 +980,53 @@ export function createCourses(
           .from(courseCohorts)
           .where(eq(courseCohorts.id, enrolment.cohortId))
       : [];
-    // Timed lessons not open to them yet (part B1): staff see them all,
-    // and someone without the course sees its offer instead.
-    const opensAt: Record<string, string | null> = {};
-    const timed = course.modules
-      .flatMap((module) => module.lessons)
-      .filter((lesson) => lesson.release);
-    if (open && !viewer.staff && timed.length) {
-      const clock = enrolment
-        ? {
-            enrolledAt: enrolment.createdAt.toISOString(),
-            cohortStartsAt: iso(cohort?.startsAt ?? null),
-          }
-        : await clockOf(row.id, null);
-      const at = now().getTime();
-      for (const lesson of timed)
-        if (!isReleased(lesson.release, clock, at))
-          opensAt[lesson.id] = opensOn(lesson.release, clock, at);
-    }
     const shown = new Set(
       course.modules.flatMap((module) => module.lessons.map((one) => one.id)),
     );
     const completed = rows
       .filter((one) => one.completedAt && shown.has(one.lessonId))
       .map((one) => one.lessonId);
+    // Timed lessons not open to them yet (part B1): staff see them all,
+    // someone without the course sees its offer instead, and a lesson
+    // they've completed stays open.
+    const opensAt: Record<string, string | null> = {};
+    const timed = course.modules
+      .flatMap((module) => module.lessons)
+      .filter((lesson) => lesson.release);
+    if (open && !viewer.staff && timed.length) {
+      const clock: CourseClock = enrolment
+        ? {
+            enrolledAt: enrolment.createdAt.toISOString(),
+            cohortStartsAt: iso(cohort?.startsAt ?? null),
+            done: completed,
+          }
+        : await clockOf(row.id, null);
+      const [at, zone] = [now().getTime(), await siteTimeZone(db)];
+      for (const lesson of timed)
+        if (!lessonReleasedFor(lesson.id, lesson.release, clock, at, zone))
+          opensAt[lesson.id] = opensOn(lesson.release, clock, at, zone);
+    }
+    // The quiz of each lesson open to them (part B1): a lesson they can't
+    // open names no form, so its questions can't be read or taken early.
+    const previews = new Set(
+      course.modules
+        .flatMap((module) => module.lessons)
+        .filter((lesson) => lesson.preview)
+        .map((lesson) => lesson.id),
+    );
+    const live = await liveQuizzes(
+      db,
+      quizRows.map((one) => one.formId),
+    );
+    const quizzes: Record<string, string> = {};
+    for (const one of quizRows)
+      if (
+        one.formId &&
+        live.has(one.formId) &&
+        shown.has(one.id) &&
+        (viewer.staff || previews.has(one.id) || (open && !(one.id in opensAt)))
+      )
+        quizzes[one.id] = one.formId;
     const positions = Object.fromEntries(
       rows
         .filter((one) => shown.has(one.lessonId) && one.positionSeconds > 0)
@@ -868,6 +1059,7 @@ export function createCourses(
             startsAt: cohort.startsAt.toISOString(),
           }
         : null,
+      quizzes,
     };
   }
 
@@ -911,6 +1103,11 @@ export function createCourses(
       throw new HTTPException(403, {
         message: "Enrol in the course to keep going.",
       });
+    // How it completes: by its quiz only while that's a live quiz.
+    const quiz = quizOf(
+      found.lesson,
+      await liveQuizzes(db, [found.lesson.quizFormId]),
+    );
     // Free previews and staff never wait.
     const preview = found.lesson.preview && found.course.status === "published";
     const release =
@@ -920,16 +1117,16 @@ export function createCourses(
             readReleaseRule(found.lesson.release),
             readReleaseRule(found.moduleRelease),
           );
-    if (!release) return { ...found, access, released: true, opensAt: null };
+    if (!release) return { ...found, access, quiz, released: true };
     const clock = await clockOf(found.course.id, userId);
-    const at = now().getTime();
-    const released = isReleased(release, clock, at);
-    return {
-      ...found,
-      access,
-      released,
-      opensAt: released ? null : opensOn(release, clock, at),
-    };
+    const released = lessonReleasedFor(
+      found.lesson.id,
+      release,
+      clock,
+      now().getTime(),
+      await siteTimeZone(db),
+    );
+    return { ...found, access, quiz, released };
   }
   type LearnerLesson = Awaited<ReturnType<typeof lessonForLearner>>;
 
@@ -1066,7 +1263,12 @@ export function createCourses(
     return progress;
   }
 
-  /** Throws unless a lesson completed by its quiz names a form that exists. */
+  /**
+   * Throws unless a lesson completed by its quiz names a form in quiz mode
+   * (in its draft or where it's live). Whether it can be taken now (live,
+   * with a question to score) is read each time it's served: until then
+   * the lesson is ticked as usual, and the admin sees why.
+   */
   async function checkQuiz(completeWhen: string, quizFormId: string | null) {
     if (completeWhen === "quiz" && !quizFormId)
       throw new HTTPException(400, {
@@ -1074,12 +1276,19 @@ export function createCourses(
       });
     if (!quizFormId) return;
     const [form] = await db
-      .select({ id: forms.id })
+      .select({ quiz: forms.quiz, publishedQuiz: forms.publishedQuiz })
       .from(forms)
       .where(eq(forms.id, quizFormId));
     if (!form)
       throw new HTTPException(400, {
         message: "That quiz's form doesn't exist.",
+      });
+    if (
+      !readFormQuiz(form.quiz)?.enabled &&
+      !readFormQuiz(form.publishedQuiz)?.enabled
+    )
+      throw new HTTPException(400, {
+        message: "That form isn't a quiz. Turn on Quiz in its settings first.",
       });
   }
 
@@ -1587,6 +1796,16 @@ export function createCourses(
         .innerJoin(pages, eq(pages.id, courseLessons.pageId))
         .where(eq(courseLessons.pageId, pageId));
       if (!found) return null;
+      const [form] = found.lesson.quizFormId
+        ? await db
+            .select({
+              status: forms.status,
+              published: forms.published,
+              publishedQuiz: forms.publishedQuiz,
+            })
+            .from(forms)
+            .where(eq(forms.id, found.lesson.quizFormId))
+        : [];
       return {
         course: {
           id: found.course.id,
@@ -1595,7 +1814,11 @@ export function createCourses(
           status: found.course.status === "published" ? "published" : "draft",
         },
         module: { id: found.module.id, title: found.module.title },
-        lesson: adminLesson(found.lesson, found.page),
+        lesson: adminLesson(
+          found.lesson,
+          found.page,
+          quizProblem(found.lesson, form),
+        ),
       };
     },
 
@@ -1761,8 +1984,10 @@ export function createCourses(
           sourceOf(course, viewer),
           found.released ? lessonId : null,
         );
-      // A quiz passed before the lesson opened completes it now.
-      const quiz = quizOf(found.lesson);
+      // A quiz passed elsewhere first (the form is another open lesson's
+      // too) completes this one when it's opened. Its own quiz can't be
+      // taken before it opens.
+      const quiz = found.quiz;
       if (takes && found.released && quiz.quizFormId) {
         const [done] = await db
           .select({ at: courseProgress.completedAt })
@@ -1790,12 +2015,9 @@ export function createCourses(
       const found = await lessonForLearner(lessonId, viewer, user.id);
       // A lesson not open yet takes nothing (part B1).
       if (!found.released)
-        throw new HTTPException(403, { message: opensMessage(found.opensAt) });
+        throw new HTTPException(403, { message: notOpenYet });
       // Passing its quiz is the only way a quiz lesson is done.
-      if (
-        input.complete !== undefined &&
-        quizOf(found.lesson).completeWhen === "quiz"
-      )
+      if (input.complete !== undefined && found.quiz.completeWhen === "quiz")
         throw new HTTPException(409, {
           message: "This lesson completes when you pass its quiz.",
         });
@@ -1830,7 +2052,7 @@ export function createCourses(
           throw error;
         }
         // Opened later, it's completed then (open, above).
-        if (!found.released) continue;
+        if (!found.released || found.quiz.quizFormId !== formId) continue;
         await writeProgress(found, who.viewer, who.learner, { complete: true });
         done++;
       }
@@ -1870,6 +2092,76 @@ export function createCourses(
     /** When a person's clock started in each course (for the viewer). */
     clocksOf(userId: string) {
       return courseClocks(db, userId);
+    },
+
+    /**
+     * Whether someone may read and take a form as a quiz (the forms
+     * service's gate): yes for a form no lesson completes by, and for
+     * staff; otherwise only while a lesson it completes is open to them
+     * (a free preview, or one they have whose time has come). Signed out,
+     * a lesson's quiz is shut.
+     */
+    async quizOpenTo(formId: string, userId: string | null) {
+      const attached = await db
+        .select({ pageId: courseLessons.pageId })
+        .from(courseLessons)
+        .where(
+          and(
+            eq(courseLessons.quizFormId, formId),
+            eq(courseLessons.completeWhen, "quiz"),
+          ),
+        );
+      if (attached.length === 0) return true;
+      if (!userId) return false;
+      const who = await viewerOf(db, userId);
+      if (!who) return false;
+      if (who.viewer.staff) return true;
+      const locks = await lessons.read();
+      return attached.some(
+        ({ pageId }) =>
+          locks.previews.has(pageId) ||
+          !!locks.get(pageId)?.opens?.(who.viewer),
+      );
+    },
+
+    /**
+     * Moves everyone in no cohort into one (Admin → Courses), so a cohort
+     * timer counts from its start for them too. Returns how many moved.
+     */
+    async moveCohortless(courseId: string, cohortId: string) {
+      await cohortRow(courseId, cohortId);
+      const moved = await db
+        .update(courseEnrolments)
+        .set({ cohortId })
+        .where(
+          and(
+            eq(courseEnrolments.courseId, courseId),
+            isNull(courseEnrolments.cohortId),
+          ),
+        )
+        .returning({ id: courseEnrolments.id });
+      lessons.forget();
+      return { moved: moved.length, cohorts: await cohortsOf(courseId) };
+    },
+
+    /**
+     * Turns a course's reminders (the nudge and lesson openings) off or
+     * back on for one enrolment, from an email's link. Null for an
+     * enrolment that's gone.
+     */
+    async setReminders(enrolmentId: string, on: boolean) {
+      const [saved] = await db
+        .update(courseEnrolments)
+        .set({
+          remindersOffAt: on
+            ? null
+            : sql`coalesce(${courseEnrolments.remindersOffAt}, ${now().toISOString()}::timestamptz)`,
+        })
+        .where(eq(courseEnrolments.id, enrolmentId))
+        .returning({ courseId: courseEnrolments.courseId });
+      if (!saved) return null;
+      const row = await rowById(saved.courseId);
+      return { course: row.title, on };
     },
 
     /* Cohorts and students (part B1) ---------------------------------- */
@@ -1988,7 +2280,7 @@ export function createCourses(
       else if (query.cohort)
         filters.push(eq(courseEnrolments.cohortId, query.cohort));
       const where = and(...filters);
-      const [rows, [matched], cohorts, outline] = await Promise.all([
+      const [rows, [matched], cohorts, outline, quizRows] = await Promise.all([
         db
           .select({
             enrolment: courseEnrolments,
@@ -2007,11 +2299,19 @@ export function createCourses(
           .where(where),
         cohortsOf(courseId),
         publishedOutline([courseId]),
+        quizLessonRows([courseId]),
       ]);
       const published = (outline.get(courseId) ?? []).flatMap(
         (module) => module.lessons,
       );
-      const quizLessons = published.filter((lesson) => lesson.quizFormId);
+      const shown = new Set(published.map((lesson) => lesson.id));
+      const quizLessons = quizRows
+        .filter((lesson) => shown.has(lesson.id))
+        .map((lesson) => ({
+          id: lesson.id,
+          title: (lesson.published as Published)?.title || lesson.title,
+          quizFormId: lesson.formId,
+        }));
       const people = rows.map((row) => row.enrolment.userId);
       const [done, tries] = await Promise.all([
         people.length && published.length

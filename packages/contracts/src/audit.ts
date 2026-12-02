@@ -257,6 +257,7 @@ export const auditActions = {
   "course.student_enrolled": "Enrolled a student",
   "course.student_updated": "Moved a student to a cohort",
   "course.student_removed": "Removed a student from a course",
+  "course.students_moved": "Moved the students in no cohort to a cohort",
   "store.discount_created": "Added a discount code",
   "store.discount_updated": "Switched a discount code on or off",
   // The newsletter (PRD 100, part A). Every send, schedule, cancel and

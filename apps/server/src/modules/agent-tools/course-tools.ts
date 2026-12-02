@@ -24,6 +24,8 @@ import type { Courses } from "../courses/service.js";
 import { type AgentTool, AgentToolFailure, defineTool } from "./registry.js";
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
+// A date rule in words as an ISO time: an agent has no time zone to guess.
+const iso = { isoDates: true } as const;
 // Drafts only: nothing a visitor sees changes.
 const drafts = {
   readOnlyHint: false,
@@ -89,13 +91,13 @@ const addInputSchema = lessonCreateSchema
       .nullable()
       .default(null)
       .describe(
-        'When it opens: {"after":"enrolment","days":3} (days after each student enrolled), {"after":"cohort","days":7} (days after their cohort starts; without a cohort it waits) or {"after":"date","at":"2027-01-10T09:00:00Z"}. Leave out to follow its module (open from enrolment if the module has no timer). Free previews ignore it.',
+        'When it opens: {"after":"enrolment","days":3} (at the start of the third calendar day after each student enrolled, in the site\'s time zone; 0 is straight away), {"after":"cohort","days":7} (days after their cohort starts; a student in no cohort counts from when they enrolled) or {"after":"date","at":"2027-01-10T09:00:00Z"}. Leave out to follow its module (open from enrolment if the module has no timer). Free previews ignore it, and a lesson a student has completed stays open.',
       ),
     completeWhen: lessonCreateSchema.shape.completeWhen.describe(
       '"marked" (the student marks it done) or "quiz" (done when they pass the quiz form in quizFormId)',
     ),
     quizFormId: lessonCreateSchema.shape.quizFormId.describe(
-      "With completeWhen quiz: the id of a form in quiz mode (Admin → Forms), shown under the lesson",
+      "With completeWhen quiz: the id of a form with Quiz turned on (Admin → Forms), shown under the lesson once it's open. A form that isn't a quiz is refused. Until the form is live with a question whose answer is set, students tick the lesson as usual and get_course says why (`quizProblem`).",
     ),
   })
   .strict();
@@ -166,7 +168,7 @@ export function courseTools({ courses }: { courses?: Courses }): AgentTool[] {
           admin: `/admin/courses/${encodeURIComponent(course.id)}`,
           modules: course.modules.map((module) => ({
             ...module,
-            opens: releaseWords(module.release),
+            opens: releaseWords(module.release, iso),
             lessons: module.lessons.map((lesson) => ({
               ...lesson,
               path: pagePath(lesson.slug),
@@ -174,7 +176,7 @@ export function courseTools({ courses }: { courses?: Courses }): AgentTool[] {
               // Its own timer, else its module's; previews have none.
               opens: lesson.preview
                 ? "Any time (free preview)"
-                : releaseWords(lesson.release ?? module.release),
+                : releaseWords(lesson.release ?? module.release, iso),
             })),
           })),
         };
@@ -233,7 +235,7 @@ export function courseTools({ courses }: { courses?: Courses }): AgentTool[] {
             modules: course.modules.map(({ id, title, release }) => ({
               id,
               title,
-              opens: releaseWords(release),
+              opens: releaseWords(release, iso),
             })),
             admin: `/admin/courses/${encodeURIComponent(course.id)}`,
           };

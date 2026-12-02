@@ -616,6 +616,12 @@ export const auditRules: AuditRule[] = [
     action: "course.student_removed",
     target: { type: "enrolment", param: "enrolmentId" },
   },
+  {
+    method: "POST",
+    path: "/api/admin/courses/{courseId}/cohorts/{cohortId}/cohortless",
+    action: "course.students_moved",
+    target: { type: "cohort", param: "cohortId" },
+  },
   // Checkout (PRD 93, part B): discount codes.
   {
     method: "POST",

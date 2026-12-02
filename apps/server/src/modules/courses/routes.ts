@@ -4,6 +4,7 @@ import {
   adminCourseListSchema,
   adminCourseSchema,
   cohortInputSchema,
+  cohortlessMovedSchema,
   cohortSchema,
   cohortUpdateSchema,
   courseAddress,
@@ -16,6 +17,8 @@ import {
   coursePageSlugs,
   coursePath,
   courseProgressSchema,
+  courseRemindersInputSchema,
+  courseRemindersSchema,
   courseRemovedSchema,
   courseStudentsQuerySchema,
   courseStudentsSchema,
@@ -47,6 +50,7 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { Pages } from "../pages/service.js";
 import type { Viewers } from "../paywalls/access.js";
+import { readReminderToken } from "./mail.js";
 import type { Courses } from "./service.js";
 
 const tags = ["Courses"];
@@ -147,6 +151,8 @@ export function courseRoutes(
   courses: Courses,
   pages: Pick<Pages, "installTemplate">,
   viewers: Viewers,
+  /** Checks the reminders' one-click links (BETTER_AUTH_SECRET). */
+  secret: string,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -322,6 +328,40 @@ export function courseRoutes(
             ),
             200,
           );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/courses/reminders",
+          tags,
+          request: {
+            body: { required: true, content: json(courseRemindersInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Turns a course's reminders (the nudge after a quiet week and the lesson-opening emails) off for the enrolment the link was emailed to, or back on with `on: true`, without signing in. The welcome and completion emails aren't reminders. Idempotent. Public.",
+              content: json(courseRemindersSchema),
+            },
+            400: errorResponse("The request is not valid"),
+            404: errorResponse(
+              "The link isn't valid. It may have been mistyped.",
+            ),
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "private, no-store");
+          const { token, on } = c.req.valid("json");
+          const enrolmentId = readReminderToken(secret, token);
+          const saved = enrolmentId
+            ? await courses.setReminders(enrolmentId, on)
+            : null;
+          if (!saved)
+            throw new HTTPException(404, {
+              message: "The link isn't valid. It may have been mistyped.",
+            });
+          return c.json(saved, 200);
         },
       )
       // --- Admin -------------------------------------------------------
@@ -782,7 +822,7 @@ export function courseRoutes(
           responses: {
             200: {
               description:
-                "Deletes a cohort. Its students stay enrolled, in no cohort, so lessons timed to a cohort wait for them.",
+                "Deletes a cohort. Its students stay enrolled, in no cohort, so lessons timed to a cohort count from when each of them enrolled.",
               content: json(z.object({ cohorts: z.array(cohortSchema) })),
             },
             404: errorResponse("No cohort has that id"),
@@ -792,6 +832,30 @@ export function courseRoutes(
         async (c) => {
           const { courseId, cohortId } = c.req.valid("param");
           return c.json(await courses.removeCohort(courseId, cohortId), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/courses/{courseId}/cohorts/{cohortId}/cohortless",
+          tags,
+          security: signedIn,
+          request: { params: cohortParams },
+          responses: {
+            200: {
+              description:
+                "Moves every student in no cohort into this one, so lessons timed to a cohort count from its start for them too. Returns how many moved and the cohorts. Audited.",
+              content: json(cohortlessMovedSchema),
+            },
+            404: errorResponse("No cohort has that id"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { courseId, cohortId } = c.req.valid("param");
+          const moved = await courses.moveCohortless(courseId, cohortId);
+          c.set("auditDetails", { moved: moved.moved });
+          return c.json(moved, 200);
         },
       )
   );

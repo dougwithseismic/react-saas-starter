@@ -86,6 +86,33 @@ export function emailConfigured(
 export function affiliateEmailConfigured(env: Environment) {
   return emailConfigured(env, "affiliate");
 }
+/** Loops answered, but not with a sent email: its HTTP status. */
+class EmailRefused extends Error {
+  constructor(readonly status: number) {
+    super("Email provider rejected request");
+  }
+}
+
+/**
+ * Whether a failed send is worth trying again: Loops was busy (429), had a
+ * fault (5xx), or never answered (a timeout or a dropped connection). Any
+ * other refusal (a bad address, a missing template) fails the same way
+ * every time.
+ */
+function retryableFailure(error: unknown) {
+  if (!(error instanceof EmailRefused)) return true;
+  return error.status === 429 || error.status >= 500;
+}
+
+/** Whether a sender's error says trying again later could work. */
+export function emailFailureRetryable(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { retryable?: unknown }).retryable === true
+  );
+}
+
 /** Posts one Loops transactional email; throws if Loops refuses it. */
 async function postTransactional(
   apiKey: string,
@@ -112,7 +139,7 @@ async function postTransactional(
       body: JSON.stringify({ ...body, addToAudience: false }),
     },
   );
-  if (!response.ok) throw new Error("Email provider rejected request");
+  if (!response.ok) throw new EmailRefused(response.status);
   const result: unknown = await response.json();
   if (
     typeof result !== "object" ||
@@ -120,14 +147,17 @@ async function postTransactional(
     !("success" in result) ||
     result.success !== true
   )
-    throw new Error("Email provider rejected request");
+    throw new EmailRefused(response.status);
 }
 export function createEmailSender(
   env: Environment,
   transport: typeof fetch = fetch,
 ) {
   const templates = templateIds(env);
-  return async (message: TransactionalEmail) => {
+  return async (
+    message: TransactionalEmail,
+    options: TemplateEmailOptions = {},
+  ) => {
     const transactionalId = templates[message.kind];
     if (!env.LOOPS_API_KEY || !transactionalId)
       throw new APIError("SERVICE_UNAVAILABLE", {
@@ -135,29 +165,39 @@ export function createEmailSender(
           "Email delivery is not configured. Contact your administrator.",
       });
     try {
-      await postTransactional(env.LOOPS_API_KEY, transport, {
-        transactionalId,
-        email: message.email,
-        dataVariables: {
-          url: message.url,
-          name: message.name,
-          ...(message.organizationName
-            ? { organizationName: message.organizationName }
-            : {}),
-          ...(message.subject ? { subject: message.subject } : {}),
-          ...(message.body ? { body: message.body } : {}),
-          ...(message.unsubscribeUrl
-            ? { unsubscribeUrl: message.unsubscribeUrl }
-            : {}),
-          ...(message.title ? { title: message.title } : {}),
-          ...(message.replyTo ? { replyTo: message.replyTo } : {}),
-          ...(message.html ? { html: message.html } : {}),
+      await postTransactional(
+        env.LOOPS_API_KEY,
+        transport,
+        {
+          transactionalId,
+          email: message.email,
+          dataVariables: {
+            url: message.url,
+            name: message.name,
+            ...(message.organizationName
+              ? { organizationName: message.organizationName }
+              : {}),
+            ...(message.subject ? { subject: message.subject } : {}),
+            ...(message.body ? { body: message.body } : {}),
+            ...(message.unsubscribeUrl
+              ? { unsubscribeUrl: message.unsubscribeUrl }
+              : {}),
+            ...(message.title ? { title: message.title } : {}),
+            ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+            ...(message.html ? { html: message.html } : {}),
+          },
         },
-      });
-    } catch {
-      throw new APIError("SERVICE_UNAVAILABLE", {
-        message: "Email delivery failed. Please try again later.",
-      });
+        options,
+      );
+    } catch (error) {
+      // `retryable` tells a caller that retries (the course emails)
+      // whether to; the message stays the same either way.
+      throw Object.assign(
+        new APIError("SERVICE_UNAVAILABLE", {
+          message: "Email delivery failed. Please try again later.",
+        }),
+        { retryable: retryableFailure(error) },
+      );
     }
   };
 }

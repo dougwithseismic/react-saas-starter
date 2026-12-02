@@ -372,6 +372,10 @@ export const adminLessonSchema = z.object({
   completeWhen: lessonCompletionSchema.optional(),
   // The form in quiz mode that completes it.
   quizFormId: z.string().nullable().optional(),
+  // Why that quiz can't be taken right now (the form is closed, out of
+  // quiz mode or has no question with an answer set), while the lesson is
+  // ticked as usual; null when it's fine.
+  quizProblem: z.string().nullable().optional(),
 });
 export type AdminLesson = z.infer<typeof adminLessonSchema>;
 export const adminModuleSchema = z.object({
@@ -390,6 +394,9 @@ export const adminCourseSchema = courseDetailsSchema.extend({
   modules: z.array(adminModuleSchema),
   // Its cohorts (PRD 99, part B1), by start date.
   cohorts: z.array(cohortSchema).optional(),
+  // Students in no cohort, whose cohort timers count from when they
+  // enrolled.
+  withoutCohort: z.number().int().nonnegative().optional(),
   // Sample content the template installed (`sample_`), until edited.
   sample: z.boolean(),
   enrolments: z.number().int().nonnegative(),
@@ -535,9 +542,9 @@ export const publicLessonSchema = z.object({
   // The rule that times it (its own, else its module's); each learner's
   // date is in their progress. Left out, it's open (and marked done).
   release: releaseRuleSchema.nullable().optional(),
+  // "quiz" while its quiz can be taken; the quiz's form is named only in
+  // the progress of someone it's open to (`quizzes`), never here.
   completeWhen: lessonCompletionSchema.optional(),
-  // The quiz the player shows under it, when passing completes it.
-  quizFormId: z.string().nullable().optional(),
 });
 export type PublicLesson = z.infer<typeof publicLessonSchema>;
 export const publicModuleSchema = z.object({
@@ -662,12 +669,15 @@ export const courseProgressSchema = z.object({
     .nullable(),
   completedAt: z.string().nullable(),
   // Lessons not open to them yet (PRD 99, part B1), by id: when each
-  // opens, or null while it waits for a cohort.
+  // opens (null was a cohort they didn't have; no longer sent).
   opensAt: z.record(z.string(), z.string().nullable()).optional(),
   cohort: z
     .object({ id: z.string(), name: z.string(), startsAt: z.string() })
     .nullable()
     .optional(),
+  // The quiz form of each lesson open to them that completes by its quiz,
+  // by lesson id. A lesson not open to them names none.
+  quizzes: z.record(z.string(), z.string()).optional(),
 });
 export type CourseProgress = z.infer<typeof courseProgressSchema>;
 
@@ -691,6 +701,22 @@ export type CourseJoinInput = z.infer<typeof courseJoinInputSchema>;
 export const courseJoinSchema = z.object({
   state: z.enum(courseOfferStates),
 });
+
+/**
+ * A course's reminders (the nudge and lesson openings) turned off, or back
+ * on, from the link in one of them (PRD 99, part B1). The token is the
+ * link's; the welcome and completion emails aren't reminders.
+ */
+export const courseRemindersInputSchema = z.object({
+  token: z.string().trim().min(16).max(200),
+  on: z.boolean().default(false),
+});
+export type CourseRemindersInput = z.input<typeof courseRemindersInputSchema>;
+export const courseRemindersSchema = z.object({
+  course: z.string(),
+  on: z.boolean(),
+});
+export type CourseReminders = z.infer<typeof courseRemindersSchema>;
 /** The published courses, for the agent and the list block. */
 export const courseCatalogueSchema = z.object({
   courses: z.array(courseCardSchema),

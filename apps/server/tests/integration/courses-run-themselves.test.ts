@@ -9,6 +9,7 @@ import {
   type CourseProgress,
   type CourseStudents,
   coursePageSlugs,
+  dayStartAfter,
   type FormDetail,
   type PublicForm,
 } from "@repo/contracts";
@@ -393,13 +394,15 @@ test("courses run themselves: timed release, cohorts, quizzes, students and emai
       await call("GET", `/api/courses/${slug}/progress`, early.cookie),
     );
     assert.equal(earlyProgress.state, "open");
-    // "Opens on" two days from now: three days after they enrolled.
+    // "Opens on" the start of the third calendar day (in the site's time
+    // zone, UTC here) after the one they enrolled on.
     assert.equal(
       earlyProgress.opensAt?.[third.id],
-      new Date(enrolledAt.getTime() + 3 * day).toISOString(),
+      new Date(dayStartAfter(enrolledAt.getTime(), 3)).toISOString(),
     );
-    // Not in a cohort: the cohort's lesson waits, with no date.
-    assert.equal(earlyProgress.opensAt?.[cohortLesson.id], null);
+    // Not in a cohort: the cohort's timer counts from when they enrolled,
+    // so its day 0 is open.
+    assert.equal(earlyProgress.opensAt?.[cohortLesson.id], undefined);
     assert.equal(earlyProgress.opensAt?.[first.id], undefined);
     // Its content is in none of the page API, the server render or writes.
     const sealedPage = await shown(`/${third.slug}`, early.cookie);
@@ -415,7 +418,8 @@ test("courses run themselves: timed release, cohorts, quizzes, students and emai
       { complete: true },
     );
     assert.equal(refused.status, 403);
-    assert.match(await refused.text(), /opens on/i);
+    // In neutral words: the browser shows the date in the viewer's zone.
+    assert.match(await refused.text(), /isn't open to you yet/i);
     // The open lesson is whole.
     assert.match(
       (await shown(`/${first.slug}`, early.cookie)).json,
@@ -479,15 +483,14 @@ test("courses run themselves: timed release, cohorts, quizzes, students and emai
     await ok(
       await call("POST", `/api/courses/lessons/${first.id}/open`, loner.cookie),
     );
-    // Spring's member has the cohort's lesson; the loner doesn't.
+    // Spring's member has the cohort's lesson; so does the loner, whose
+    // timer counts from when they enrolled (today, day 0).
     assert.match(
       (await shown(`/${cohortLesson.slug}`, member.cookie)).json,
       new RegExp(words("Cohort week")),
     );
-    const lonerSees = await shown(`/${cohortLesson.slug}`, loner.cookie);
-    assert.doesNotMatch(lonerSees.json, new RegExp(words("Cohort week")));
-    assert.doesNotMatch(
-      await visit(`/${cohortLesson.slug}`, loner.cookie),
+    assert.match(
+      (await shown(`/${cohortLesson.slug}`, loner.cookie)).json,
       new RegExp(words("Cohort week")),
     );
     const memberProgress = await ok<CourseProgress>(
@@ -516,6 +519,10 @@ test("courses run themselves: timed release, cohorts, quizzes, students and emai
     assert.equal(lonerProgress.opensAt?.[cohortLesson.id], autumn.startsAt);
     assert.doesNotMatch(
       (await shown(`/${cohortLesson.slug}`, loner.cookie)).json,
+      new RegExp(words("Cohort week")),
+    );
+    assert.doesNotMatch(
+      await visit(`/${cohortLesson.slug}`, loner.cookie),
       new RegExp(words("Cohort week")),
     );
     // Another course's cohort can't be used here.
@@ -709,6 +716,7 @@ test("courses run themselves: timed release, cohorts, quizzes, students and emai
       send,
       ready: false,
       appOrigin: env.APP_ORIGIN,
+      secret: env.BETTER_AUTH_SECRET,
     });
     assert.deepEqual(await off.tick(), { sent: 0, failed: 0, skipped: 0 });
     const enrolmentIds = (
@@ -729,11 +737,13 @@ test("courses run themselves: timed release, cohorts, quizzes, students and emai
       send,
       ready: true,
       appOrigin: env.APP_ORIGIN,
+      secret: env.BETTER_AUTH_SECRET,
     });
     const two = createCourseMail(db, {
       send,
       ready: true,
       appOrigin: env.APP_ORIGIN,
+      secret: env.BETTER_AUTH_SECRET,
     });
     await Promise.all([one.tick(), two.tick()]);
     await one.tick();
@@ -765,7 +775,8 @@ test("courses run themselves: timed release, cohorts, quizzes, students and emai
     assert.equal(sent.length, before2);
 
     // A quiet week: one nudge, once per spell.
-    const quiet = new Date(Date.now() - 8 * day);
+    // Away a week and a half day: inside the day after the week is up.
+    const quiet = new Date(Date.now() - 7.5 * day);
     await db
       .update(schema.courseEnrolments)
       .set({ lastActiveAt: quiet })
@@ -788,7 +799,7 @@ test("courses run themselves: timed release, cohorts, quizzes, students and emai
       );
     await db
       .update(schema.courseEnrolments)
-      .set({ lastActiveAt: new Date(Date.now() - 9 * day) })
+      .set({ lastActiveAt: new Date(Date.now() - 7.25 * day) })
       .where(eq(schema.courseEnrolments.userId, loner.id));
     await one.tick();
     await one.tick();
@@ -810,6 +821,7 @@ test("courses run themselves: timed release, cohorts, quizzes, students and emai
       },
       ready: true,
       appOrigin: env.APP_ORIGIN,
+      secret: env.BETTER_AUTH_SECRET,
     });
     await db
       .update(schema.courseEnrolments)

@@ -8,6 +8,7 @@ import {
   type FormDefinition,
   type FormDetail,
   type FormLayout,
+  type FormQuiz,
   type FormResults,
   type FormScores,
   type FormScreenKind,
@@ -30,7 +31,6 @@ import {
   formScreenKinds,
   formScreenSchema,
   formTemplate,
-  formVisibility,
   isContentField,
   isOverlaySlug,
   layoutFromDefinition,
@@ -49,6 +49,7 @@ import {
   type SubmissionListQuery,
   type SubmissionStatus,
   type SubmissionWrite,
+  scorableQuiz,
   scoreQuiz,
   slugFrom,
   submissionListQuerySchema,
@@ -83,7 +84,7 @@ const { forms, formSubmissions, formQuizAttempts } = schema;
 
 /** Answered as is: the error handler sends its status and message. */
 export class FormError extends HTTPException {
-  constructor(status: 400 | 401 | 404 | 409, message: string) {
+  constructor(status: 400 | 401 | 403 | 404 | 409, message: string) {
     super(status, { message });
   }
 }
@@ -128,7 +129,21 @@ export type SubmitMeta = {
   userAgent: string | null;
   country: string | null;
   ip: string | null;
+  /**
+   * The route's rate limit, told whether this is a signed-in quiz try
+   * (counted per person) or any other send (per address). Throws past it.
+   */
+  limit?: (quizTry: boolean) => void;
 };
+
+/**
+ * Whether a course (PRD 99, part B1) lets this person take a quiz: false
+ * when the quiz completes course lessons and none of them is open to them.
+ */
+export type QuizGate = (
+  formId: string,
+  userId: string | null,
+) => Promise<boolean>;
 
 const iso = (date: Date | null) => (date ? date.toISOString() : null);
 const contains = (term: string) =>
@@ -141,6 +156,25 @@ const sameDefinition = (a: unknown, b: unknown) =>
 function definitionOf(value: unknown): FormDefinition {
   const parsed = formDefinitionSchema.safeParse(value);
   return parsed.success ? parsed.data : formTemplate("blank").definition();
+}
+
+/**
+ * A form's live quiz (PRD 99, part B1): the form is live and published, in
+ * quiz mode, with at least one question that has its right answer set.
+ * Anything less is no quiz: it can't be passed, and a course lesson set to
+ * complete by it is ticked as usual.
+ */
+export function liveQuizOf(
+  form: Pick<
+    typeof forms.$inferSelect,
+    "status" | "published" | "publishedQuiz"
+  >,
+): FormQuiz | null {
+  if (form.status !== "live" || !form.published) return null;
+  return scorableQuiz(
+    formFields(definitionOf(form.published)),
+    readFormQuiz(form.publishedQuiz),
+  );
 }
 
 /** Stored screens, each checked on its own: a bad one reads as its default. */
@@ -303,6 +337,7 @@ export function createForms(
 ) {
   const listeners: FormSubmittedListener[] = [];
   const quizListeners: ((scored: QuizScored) => Promise<unknown>)[] = [];
+  let quizGate: QuizGate | null = null;
   const removedListeners: ((formId: string) => Promise<void>)[] = [];
 
   async function row(id: string) {
@@ -841,11 +876,16 @@ export function createForms(
       (field) => !isContentField(field.type),
     );
 
-  /** A live form's quiz, when it's in quiz mode. */
-  function liveQuiz(form: typeof forms.$inferSelect) {
-    if (form.status !== "live" || !form.published) return null;
-    const quiz = readFormQuiz(form.publishedQuiz);
-    return quiz?.enabled ? quiz : null;
+  /** A live form's quiz, when it's one that can be taken. */
+  const liveQuiz = liveQuizOf;
+
+  /** Refuses a quiz whose course lessons aren't open to this person. */
+  async function checkGate(formId: string, userId: string | null) {
+    if (quizGate && !(await quizGate(formId, userId)))
+      throw new FormError(
+        403,
+        "This quiz opens with its lesson. Open the lesson first.",
+      );
   }
 
   async function quizTally(formId: string, userId: string) {
@@ -877,6 +917,14 @@ export function createForms(
     /** Hears each quiz try scored (PRD 99, part B1): courses complete lessons. */
     onQuizScored(listener: (scored: QuizScored) => Promise<unknown>) {
       quizListeners.push(listener);
+    },
+
+    /**
+     * Who may load and take a live quiz (PRD 99, part B1): courses refuse
+     * one whose lessons aren't open to the person.
+     */
+    gateQuizzes(gate: QuizGate) {
+      quizGate = gate;
     },
 
     /** Where someone stands with a live quiz: their tries and best score. */
@@ -1115,9 +1163,17 @@ export function createForms(
     /** Deletes uploads never sent and files left without a submission. */
     sweepFiles: () => files?.sweep() ?? Promise.resolve(0),
 
-    /** What a Form block renders: the live definition, by id or slug. */
-    async publicForm(id: string): Promise<PublicForm> {
+    /**
+     * What a Form block renders: the live definition, by id or slug. A
+     * quiz that completes course lessons is refused (403) to anyone none
+     * of them is open to; `who` is the signed-in person, asked only then.
+     */
+    async publicForm(
+      id: string,
+      who: () => Promise<string | null> = async () => null,
+    ): Promise<PublicForm> {
       const form = await row(id);
+      if (liveQuiz(form)) await checkGate(form.id, await who());
       const definition =
         form.status === "draft" || !form.published
           ? null
@@ -1132,9 +1188,10 @@ export function createForms(
         // The live layout (PRD 87, part B), in line with the live fields.
         layout: definition ? layoutOf(form.publishedLayout, definition) : null,
         // Past the cap, answers would only be filed under Spam, so the
-        // form shows its Closed screen instead (PRD 87, part A).
+        // form shows its Closed screen instead (PRD 87, part A). A quiz's
+        // signed-in tries aren't capped (PRD 99, part B1).
         full:
-          form.status === "live" && definition
+          form.status === "live" && definition && !liveQuiz(form)
             ? (await answersToday(form.id)) >= definition.settings.dailyCap
             : false,
         turnstileSiteKey: turnstile?.siteKey ?? null,
@@ -1165,6 +1222,9 @@ export function createForms(
       const quiz = liveQuiz(form);
       if (quiz && !meta.userId)
         throw new FormError(401, "Sign in to take this quiz.");
+      // A quiz for course lessons is taken only by someone one is open to.
+      if (quiz) await checkGate(form.id, meta.userId);
+      meta.limit?.(!!quiz);
       // The same answers again (Try again after a lost reply): the first
       // send already arrived, so it isn't stored or sent on twice.
       const repeat = async (): Promise<FormSubmitResult | null> => {
@@ -1180,7 +1240,15 @@ export function createForms(
           )
           .limit(1);
         if (!earlier) return null;
-        if (earlier.status === "spam") return { ok: true, id: null };
+        if (earlier.status === "spam") {
+          // A quiz try is never answered with a thank-you it didn't earn.
+          if (quiz)
+            throw new FormError(
+              409,
+              "That try wasn't counted. Reload the page and send your answers again.",
+            );
+          return { ok: true, id: null };
+        }
         if (!quiz) return { ok: true, id: earlier.id };
         // A quiz's first send was scored: the same mark again.
         const [tried] = await db
@@ -1211,7 +1279,23 @@ export function createForms(
       if (!sent.ok) return { ok: false, errors: sent.errors };
 
       let spamReason: string | null = null;
-      if (input.nickname?.trim())
+      if (quiz) {
+        // A signed-in quiz try (PRD 99, part B1) skips the daily cap and
+        // the fill timer: a class takes a quiz at once, and a retake can
+        // be quick. Its tries and the per-person rate limit hold it back
+        // instead. A failed bot check refuses it with a message, so it's
+        // never answered with a thank-you and no mark.
+        if (input.nickname?.trim())
+          throw new FormError(
+            400,
+            "This try couldn't be sent. Reload the page and try again.",
+          );
+        if (!(await verifyTurnstile(input.turnstileToken, meta.ip)))
+          throw new FormError(
+            403,
+            "Complete the check above the button, then send your answers again.",
+          );
+      } else if (input.nickname?.trim())
         spamReason = "Filled a field hidden from people";
       else if (
         input.elapsedMs === undefined ||
@@ -1232,18 +1316,12 @@ export function createForms(
       const submissionId = crypto.randomUUID();
       const createdAt = now();
       const stored = await context(input, meta, spamReason);
-      // Scored on the server, against the questions these answers showed;
-      // spam isn't scored.
+      // Scored on the server against every question with an answer set:
+      // one a rule hid comes back unanswered and counts as wrong, so
+      // steering the rules can't raise a score.
       let scored: QuizResult | null = null;
-      if (quiz && meta.userId && !spamReason) {
-        const shown = formVisibility(definition, input.answers);
-        scored = scoreQuiz(
-          formFields(definition).filter((field) => shown.fields.has(field.id)),
-          quiz,
-          answers,
-          null,
-        );
-      }
+      if (quiz && meta.userId)
+        scored = scoreQuiz(formFields(definition), quiz, answers, null);
       const kept = await db
         .transaction(async (tx) => {
           await tx.insert(formSubmissions).values({

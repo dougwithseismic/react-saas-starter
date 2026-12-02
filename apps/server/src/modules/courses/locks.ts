@@ -8,15 +8,17 @@
  * A timed lesson (part B1) stays sealed, even to someone with the course,
  * until its rule opens it for them: from their own enrolment and cohort
  * (the viewer's `courseClocks`), or, before they've enrolled, from now and
- * the cohort they'd join.
+ * the cohort they'd join. Days are calendar days in the site's time zone,
+ * and a lesson they've completed never locks again.
  */
 import {
   type AccessViewer,
   type CourseClock,
   courseLockRule,
-  isReleased,
+  isTimeZone,
   lessonAddress,
   lessonRelease,
+  lessonReleasedFor,
   opensCourse,
   type PageLock,
   type ReleaseRule,
@@ -24,6 +26,18 @@ import {
   readReleaseRule,
 } from "@repo/contracts";
 import { and, type Database, eq, schema } from "@repo/db";
+
+/**
+ * The site's time zone (Site settings), which timed lessons' days count
+ * in; UTC until one is set.
+ */
+export async function siteTimeZone(db: Pick<Database, "select">) {
+  const [row] = await db
+    .select({ timeZone: schema.siteSettings.timeZone })
+    .from(schema.siteSettings)
+    .limit(1);
+  return row && isTimeZone(row.timeZone) ? row.timeZone : "UTC";
+}
 
 /** How long a server keeps the lessons' locks before reading them again. */
 const lessonLocksTtl = 10_000;
@@ -57,25 +71,35 @@ export function clockFor(
   );
 }
 
-/** Whether a timed lesson has opened for this viewer; staff never wait. */
+/**
+ * Whether a timed lesson has opened for this viewer: staff never wait, and
+ * a lesson they've completed stays open.
+ */
 export function releasedFor(
   viewer: AccessViewer,
-  courseId: string,
-  release: ReleaseRule | null,
+  lesson: { id: string; courseId: string; release: ReleaseRule | null },
   joins: string | null,
+  zone: string,
   now = Date.now(),
 ) {
-  if (viewer.staff || !release) return true;
-  return isReleased(release, clockFor(viewer, courseId, joins), now);
+  if (viewer.staff || !lesson.release) return true;
+  return lessonReleasedFor(
+    lesson.id,
+    lesson.release,
+    clockFor(viewer, lesson.courseId, joins),
+    now,
+    zone,
+  );
 }
 
 /** The locks, by the lesson page's id: none for an open preview. */
 export async function readLessonLocks(
   db: Pick<Database, "select">,
 ): Promise<LessonLockMap> {
-  const [rows, slugs, enrolling] = await Promise.all([
+  const [rows, slugs, enrolling, zone] = await Promise.all([
     db
       .select({
+        id: schema.courseLessons.id,
         pageId: schema.courseLessons.pageId,
         preview: schema.courseLessons.preview,
         release: schema.courseLessons.release,
@@ -104,6 +128,7 @@ export async function readLessonLocks(
       })
       .from(schema.courseCohorts)
       .where(eq(schema.courseCohorts.enrolling, true)),
+    siteTimeZone(db),
   ]);
   const joining = new Map(
     enrolling.map((row) => [row.courseId, row.startsAt.toISOString()]),
@@ -122,6 +147,7 @@ export async function readLessonLocks(
       readReleaseRule(row.moduleRelease),
     );
     const joins = joining.get(row.courseId) ?? null;
+    const lesson = { id: row.id, courseId: row.courseId, release };
     map.set(row.pageId, {
       rule: courseLockRule(course.access),
       paywall: null,
@@ -131,7 +157,7 @@ export async function readLessonLocks(
       opens: live
         ? (viewer) =>
             opensCourse(course, viewer) &&
-            releasedFor(viewer, course.id, release, joins)
+            releasedFor(viewer, lesson, joins, zone)
         : (viewer) => viewer.staff,
     });
   }

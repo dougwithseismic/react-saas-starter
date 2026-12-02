@@ -186,10 +186,24 @@ export function quizAnswerIsRight(
 }
 
 /**
- * Scores a try on the server. `fields` are the questions shown with these
- * answers (a field hidden by a rule isn't asked); `values` are the checked
- * answers by field key. Every question's answer is in the result; the
- * caller hides them before a retake (`withheldAnswers`).
+ * A quiz that can be taken: in quiz mode, with at least one question that
+ * has its right answer set. Otherwise it's no quiz at all: nothing to pass,
+ * and a lesson set to complete by it is ticked as usual.
+ */
+export function scorableQuiz(
+  fields: readonly FormField[],
+  quiz: FormQuiz | null | undefined,
+): FormQuiz | null {
+  return quiz?.enabled && quizQuestions(fields, quiz).length > 0 ? quiz : null;
+}
+
+/**
+ * Scores a try on the server. `fields` are all the form's fields: every
+ * question with a right answer set is scored, and one a rule hid (so it
+ * came back unanswered) counts as wrong, so hiding questions can't raise
+ * a score. `values` are the checked answers by field key. Every
+ * question's answer is in the result; the caller hides them before a
+ * retake (`withheldAnswers`). With no question to score, nothing passes.
  */
 export function scoreQuiz(
   fields: readonly FormField[],
@@ -209,9 +223,9 @@ export function scoreQuiz(
   });
   const right = questions.filter((question) => question.correct).length;
   const total = questions.length;
-  // A quiz with nothing to get wrong passes.
-  const score = total ? Math.round((right / total) * 100) : 100;
-  const passed = score >= quiz.passMark;
+  // A quiz with nothing to score can't be passed.
+  const score = total ? Math.round((right / total) * 100) : 0;
+  const passed = total > 0 && score >= quiz.passMark;
   return {
     score,
     right,
@@ -239,6 +253,6 @@ export function withheldAnswers(result: QuizResult): QuizResult {
 export function quizScoreWords(result: Pick<QuizResult, "right" | "total">) {
   const score = result.total
     ? Math.round((result.right / result.total) * 100)
-    : 100;
+    : 0;
   return `${result.right} of ${result.total} right, ${score}%`;
 }

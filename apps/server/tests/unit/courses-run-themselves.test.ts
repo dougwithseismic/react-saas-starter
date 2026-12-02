@@ -1,17 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  dayStartAfter,
   type FormField,
   type FormQuiz,
   formQuizSchema,
   isReleased,
   lessonRelease,
+  lessonReleasedFor,
   opensOn,
   quizAnswerIsRight,
   readReleaseRule,
   releaseAt,
+  releaseDateWords,
   releaseRuleSchema,
   releaseWords,
+  scorableQuiz,
   scoreQuiz,
   withheldAnswers,
 } from "@repo/contracts";
@@ -19,8 +23,13 @@ import { readEnvironment } from "../../src/config/env.js";
 import {
   createEmailSender,
   emailConfigured,
+  emailFailureRetryable,
   missingEmailSettings,
 } from "../../src/modules/auth/email.js";
+import {
+  courseReminderToken,
+  readReminderToken,
+} from "../../src/modules/courses/mail.js";
 
 // PRD 99, part B1: timed release, quiz scoring and the course email's
 // template, as the server and the browser share them.
@@ -34,34 +43,37 @@ test("a lesson opens days after enrolment, on a date, or after a cohort starts",
   // No rule: open.
   assert.equal(releaseAt(null, clock, now), 0);
   assert.equal(isReleased(undefined, clock, now), true);
-  // Three days after enrolling yesterday: two days from now.
+  // Three calendar days after enrolling at noon yesterday: midnight at
+  // the start of the third day after, the day after tomorrow.
   const three = { after: "enrolment", days: 3 } as const;
   assert.equal(isReleased(three, clock, now), false);
-  assert.equal(
-    opensOn(three, clock, now),
-    new Date(now + 2 * day).toISOString(),
-  );
-  assert.equal(isReleased(three, clock, now + 2 * day), true);
+  assert.equal(opensOn(three, clock, now), "2026-12-04T00:00:00.000Z");
+  assert.equal(isReleased(three, clock, Date.parse("2026-12-04")), true);
   // Before they enrol, it counts from now.
   assert.equal(
     opensOn(three, { enrolledAt: null, cohortStartsAt: null }, now),
-    new Date(now + 3 * day).toISOString(),
+    "2026-12-05T00:00:00.000Z",
   );
   // On a date, for everyone.
   const date = { after: "date", at: "2026-12-25T00:00:00.000Z" } as const;
   assert.equal(isReleased(date, clock, now), false);
   assert.equal(opensOn(date, clock, now), "2026-12-25T00:00:00.000Z");
-  // After a cohort starts: without a cohort, it waits (no date).
+  // After a cohort starts: without a cohort, from when they enrolled.
   const cohort = { after: "cohort", days: 7 } as const;
-  assert.equal(releaseAt(cohort, clock, now), null);
-  assert.equal(opensOn(cohort, clock, now), null);
+  assert.equal(opensOn(cohort, clock, now), "2026-12-08T00:00:00.000Z");
   assert.equal(isReleased(cohort, clock, now), false);
-  const member = { enrolledAt: yesterday, cohortStartsAt: yesterday };
+  assert.equal(isReleased({ after: "cohort", days: 0 }, clock, now), true);
+  const member = {
+    enrolledAt: new Date(now - 10 * day).toISOString(),
+    cohortStartsAt: new Date(now + day).toISOString(),
+  };
+  // With one, from its start, whenever they enrolled.
+  assert.equal(opensOn(cohort, member, now), "2026-12-10T00:00:00.000Z");
+  assert.equal(isReleased({ after: "cohort", days: 0 }, member, now), false);
   assert.equal(
-    opensOn(cohort, member, now),
-    new Date(now + 6 * day).toISOString(),
+    isReleased({ after: "cohort", days: 0 }, member, now + day),
+    true,
   );
-  assert.equal(isReleased({ after: "cohort", days: 0 }, member, now), true);
   // A lesson's own rule wins over its module's.
   assert.deepEqual(lessonRelease(null, three), three);
   assert.deepEqual(lessonRelease(date, three), date);
@@ -98,9 +110,70 @@ test("release rules are checked, and read as the outline shows them", () => {
     "14 days after the cohort starts",
   );
   assert.equal(
-    releaseWords({ after: "date", at: "2027-01-04T09:00:00.000Z" }),
+    releaseWords(
+      { after: "date", at: "2027-01-04T09:00:00.000Z" },
+      { timeZone: "UTC" },
+    ),
     "On 4 Jan 2027",
   );
+  // In the reader's zone: late on the 4th in UTC is the 5th in Tokyo.
+  const late = { after: "date", at: "2027-01-04T20:00:00.000Z" } as const;
+  assert.equal(releaseWords(late, { timeZone: "Asia/Tokyo" }), "On 5 Jan 2027");
+  assert.equal(releaseDateWords(late.at, "UTC"), "4 Jan 2027");
+  // Agents get the moment itself.
+  assert.equal(
+    releaseWords(late, { isoDates: true }),
+    "On 2027-01-04T20:00:00.000Z",
+  );
+});
+
+test("days are calendar days in the site's time zone, across daylight saving", () => {
+  // 23:30 on 1 Mar in New York (04:30 UTC on the 2nd): three days later is
+  // midnight on 4 Mar there, 05:00 UTC.
+  const lateEvening = Date.parse("2027-03-02T04:30:00.000Z");
+  assert.equal(
+    new Date(dayStartAfter(lateEvening, 3, "America/New_York")).toISOString(),
+    "2027-03-04T05:00:00.000Z",
+  );
+  // The same moment in UTC is already the 2nd: midnight on the 5th.
+  assert.equal(
+    new Date(dayStartAfter(lateEvening, 3)).toISOString(),
+    "2027-03-05T00:00:00.000Z",
+  );
+  // Across the clocks going forward (14 Mar 2027 in New York): midnight
+  // on the 15th is 04:00 UTC, not 05:00.
+  const before = Date.parse("2027-03-13T15:00:00.000Z");
+  assert.equal(
+    new Date(dayStartAfter(before, 2, "America/New_York")).toISOString(),
+    "2027-03-15T04:00:00.000Z",
+  );
+  // A zone the runtime doesn't know reads as UTC.
+  assert.equal(
+    dayStartAfter(lateEvening, 3, "Nowhere/Special"),
+    dayStartAfter(lateEvening, 3),
+  );
+  // A rule reads its days in the zone it's given.
+  assert.equal(
+    opensOn(
+      { after: "enrolment", days: 1 },
+      { enrolledAt: new Date(lateEvening).toISOString(), cohortStartsAt: null },
+      lateEvening,
+      "America/New_York",
+    ),
+    "2027-03-02T05:00:00.000Z",
+  );
+});
+
+test("a completed lesson stays open, whatever its timer does next", () => {
+  const rule = { after: "cohort", days: 7 } as const;
+  const clock = {
+    enrolledAt: yesterday,
+    cohortStartsAt: new Date(now + 30 * day).toISOString(),
+    done: ["done-lesson"],
+  };
+  assert.equal(lessonReleasedFor("done-lesson", rule, clock, now), true);
+  assert.equal(lessonReleasedFor("other-lesson", rule, clock, now), false);
+  assert.equal(lessonReleasedFor("other-lesson", null, clock, now), true);
 });
 
 const fields: FormField[] = [
@@ -218,6 +291,103 @@ test("a quiz is scored against its answers, and only scored questions count", ()
     withheldAnswers({ ...half, attemptsLeft: 0 }).questions[0]?.answer,
     "Paris",
   );
+});
+
+test("a hidden question counts as wrong, and a quiz with nothing to score isn't one", () => {
+  // A rule hid two questions, so they came back unanswered: wrong, not
+  // left out, so hiding questions can't raise a score.
+  const hidden = scoreQuiz(fields, quiz, { capital: "paris", sum: 4 }, 1);
+  assert.equal(hidden.total, 4);
+  assert.equal(hidden.right, 2);
+  assert.equal(hidden.score, 50);
+  assert.equal(hidden.passed, false);
+  // A question with an answer set counts; one without doesn't.
+  assert.equal(scorableQuiz(fields, quiz), quiz);
+  const unmarked = formQuizSchema.parse({ ...quiz, answers: {} });
+  assert.equal(scorableQuiz(fields, unmarked), null);
+  // Quiz mode off: no quiz either.
+  assert.equal(scorableQuiz(fields, { ...quiz, enabled: false }), null);
+  assert.equal(scorableQuiz(fields, null), null);
+  // Scored anyway, nothing passes.
+  const empty = scoreQuiz(fields, { ...unmarked, passMark: 0 }, {}, 1);
+  assert.equal(empty.total, 0);
+  assert.equal(empty.passed, false);
+});
+
+test("only a busy or silent email provider is tried again", async () => {
+  const env = readEnvironment({
+    DATABASE_URL: "postgres://localhost/test",
+    BETTER_AUTH_SECRET: "a".repeat(32),
+    BETTER_AUTH_URL: "http://localhost:4300",
+    APP_ORIGIN: "http://localhost:4300",
+    LOOPS_API_KEY: "test-key",
+    LOOPS_COURSE_TEMPLATE_ID: "course",
+  });
+  const message = {
+    kind: "course" as const,
+    email: "student@example.com",
+    name: "Sam",
+    subject: "Pick up Launch it",
+    body: "Next up: Week 2.",
+    url: "https://example.com/week-2",
+    unsubscribeUrl: "https://example.com/email/course-reminders?token=abc",
+  };
+  const failure = async (transport: typeof fetch) => {
+    try {
+      await createEmailSender(env, transport)(message, {
+        idempotencyKey: "course-email-1",
+      });
+    } catch (error) {
+      return error;
+    }
+    assert.fail("the send should have failed");
+  };
+  const answering = (status: number) =>
+    (async () => new Response("{}", { status })) as typeof fetch;
+  assert.equal(emailFailureRetryable(await failure(answering(429))), true);
+  assert.equal(emailFailureRetryable(await failure(answering(503))), true);
+  assert.equal(
+    emailFailureRetryable(
+      await failure((async () => {
+        throw new TypeError("fetch failed");
+      }) as typeof fetch),
+    ),
+    true,
+  );
+  // A refusal fails the same way every time.
+  assert.equal(emailFailureRetryable(await failure(answering(400))), false);
+  assert.equal(emailFailureRetryable(new Error("down")), false);
+  // The key and the reminders link reach Loops.
+  let sent: { headers: Headers; body: Record<string, unknown> } | null = null;
+  await createEmailSender(env, (async (_url, options) => {
+    sent = {
+      headers: new Headers(options?.headers),
+      body: JSON.parse(String(options?.body)),
+    };
+    return Response.json({ success: true });
+  }) as typeof fetch)(message, { idempotencyKey: "course-email-1" });
+  assert.ok(sent);
+  const { headers, body } = sent as {
+    headers: Headers;
+    body: { dataVariables: Record<string, unknown> };
+  };
+  assert.equal(headers.get("idempotency-key"), "course-email-1");
+  assert.equal(body.dataVariables.unsubscribeUrl, message.unsubscribeUrl);
+});
+
+test("a reminders link names its enrolment and can't be forged", () => {
+  const secret = "s".repeat(32);
+  const token = courseReminderToken(secret, "enrolment-1");
+  assert.equal(readReminderToken(secret, token), "enrolment-1");
+  // Another secret, another enrolment, or a cut-short token: none.
+  assert.equal(readReminderToken("t".repeat(32), token), null);
+  assert.equal(
+    readReminderToken(secret, token.replace("enrolment-1", "enrolment-2")),
+    null,
+  );
+  assert.equal(readReminderToken(secret, token.slice(0, -2)), null);
+  assert.equal(readReminderToken(secret, "no-dot-here"), null);
+  assert.equal(readReminderToken(secret, ".abc"), null);
 });
 
 test("course emails use their own template and stay optional", async () => {

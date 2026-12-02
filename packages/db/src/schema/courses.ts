@@ -188,11 +188,22 @@ export const courseEnrolments = pgTable(
     cohortId: text("cohort_id").references(() => courseCohorts.id, {
       onDelete: "set null",
     }),
+    // When they turned off this course's reminders (the nudge and lesson
+    // openings) from an email's link (part B1); null while they're on.
+    remindersOffAt: at("reminders_off_at"),
   },
   (t) => [
     uniqueIndex("course_enrolments_member_idx").on(t.courseId, t.userId),
     index("course_enrolments_user_idx").on(t.userId),
     index("course_enrolments_cohort_idx").on(t.cohortId),
+    // The course emails' windows (part B1): welcomes and openings by when
+    // people enrolled, nudges by when the unfinished were last here, and
+    // completions by when they finished.
+    index("course_enrolments_created_idx").on(t.createdAt),
+    index("course_enrolments_quiet_idx")
+      .on(t.lastActiveAt)
+      .where(sql`${t.completedAt} is null`),
+    index("course_enrolments_completed_idx").on(t.completedAt),
   ],
 );
 
@@ -201,7 +212,8 @@ export const courseEnrolments = pgTable(
 // nothing. welcome and completed once per enrolment; lesson once per
 // enrolment and opening (the key is when the lessons opened, so a module's
 // lessons opening together are one email); nudge once per spell without a
-// visit (the key is when they were last active).
+// visit (the key is when they were last active). Rows older than 180 days
+// are pruned daily.
 export const courseEmails = pgTable(
   "course_emails",
   {
@@ -211,14 +223,33 @@ export const courseEmails = pgTable(
       .references(() => courseEnrolments.id, { onDelete: "cascade" }),
     kind: text("kind").notNull(),
     key: text("key").notNull().default(""),
-    // claimed, sent, failed or skipped (they'd lost the course, or had
-    // nothing open to pick up). Neither of the last two is tried again.
+    // claimed (being sent), sent, retry (Loops was busy or the send was
+    // cut off: tried again at next_at), failed (refused, or out of tries)
+    // or skipped (they'd lost the course, or had nothing open to pick up).
+    // Neither of the last two is tried again.
     status: text("status").notNull().default("claimed"),
+    // The email as it was written, so a retry sends the same one.
+    message: jsonb("message").$type<{
+      subject: string;
+      body: string;
+      url: string;
+      unsubscribeUrl?: string;
+    }>(),
+    // Sends tried, at most three, and when the last one began.
+    tries: integer("tries").notNull().default(0),
+    triedAt: at("tried_at"),
+    nextAt: at("next_at"),
     createdAt: at("created_at").defaultNow().notNull(),
     sentAt: at("sent_at"),
   },
   (t) => [
     uniqueIndex("course_emails_claim_idx").on(t.enrolmentId, t.kind, t.key),
+    // The openings already claimed, by kind and date, and the prune.
+    index("course_emails_kind_idx").on(t.kind, t.createdAt),
+    // Retries due, and claims a crash left behind.
+    index("course_emails_due_idx")
+      .on(t.status, t.nextAt)
+      .where(sql`${t.status} in ('retry', 'claimed')`),
   ],
 );
 
