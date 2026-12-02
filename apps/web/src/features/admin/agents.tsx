@@ -170,9 +170,9 @@ function RecentCalls() {
               <TableHead>When</TableHead>
               <TableHead>Tool</TableHead>
               <TableHead className="max-md:hidden">Caller</TableHead>
-              <TableHead className="max-lg:hidden">Client</TableHead>
+              <TableHead>Client</TableHead>
               <TableHead>Result</TableHead>
-              <TableHead className="text-right">Time</TableHead>
+              <TableHead className="text-right max-sm:hidden">Time</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -194,7 +194,8 @@ function RecentCalls() {
                     <span className="text-(--fr-text-muted)">Signed out</span>
                   )}
                 </TableCell>
-                <TableCell className="max-lg:hidden">
+                {/* Its session's link, at every width. */}
+                <TableCell className="max-w-[160px] truncate max-sm:max-w-[110px]">
                   {call.sessionKey ? (
                     <Link
                       to="/admin/agents/analytics"
@@ -216,7 +217,7 @@ function RecentCalls() {
                     <Badge variant="destructive">{call.errorCode}</Badge>
                   )}
                 </TableCell>
-                <TableCell className="text-right tabular-nums">
+                <TableCell className="text-right tabular-nums max-sm:hidden">
                   {call.durationMs} ms
                 </TableCell>
               </TableRow>

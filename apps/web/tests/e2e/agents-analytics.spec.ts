@@ -61,14 +61,20 @@ async function signedInAdmin(page: BrowserPage) {
   );
 }
 
-const totals = (calls: number, errors: number, p95Ms: number | null) => ({
+const totals = (
+  calls: number,
+  errors: number,
+  p95Ms: number | null,
+  counted: "distinct" | "daily" = "distinct",
+) => ({
   calls,
   errors,
   errorRate: calls ? errors / calls : 0,
   p50Ms: p95Ms === null ? null : Math.round(p95Ms / 6),
   p95Ms,
   sessions: Math.ceil(calls / 9),
-  callers: Math.ceil(calls / 30),
+  callers: counted === "daily" ? 1.4 : Math.ceil(calls / 30),
+  counted,
 });
 
 /** A week of calls from Claude Code and Cursor, or just Cursor's. */
@@ -95,7 +101,7 @@ function usage(range: string, harness: string | null) {
   const pages = {
     tool: "list_site_pages",
     known: true,
-    calls: Math.round(40 * scale),
+    calls: Math.round(37 * scale),
     errors: 0,
     errorRate: 0,
     p50Ms: 31,
@@ -116,7 +122,20 @@ function usage(range: string, harness: string | null) {
     lastError: { type: "unknown_tool", message: null, at: now },
     series: Array.from({ length: days }, (_, i) => (i === days - 1 ? 6 : 0)),
   };
-  const tools = cursor ? [missing, results] : [results, pages, missing];
+  // Made-up names past the busiest 100, added up.
+  const other = {
+    tool: "(other)",
+    known: false,
+    calls: 3,
+    errors: 3,
+    errorRate: 1,
+    p50Ms: null,
+    p95Ms: null,
+    topHarness: null,
+    lastError: null,
+    series: Array.from({ length: days }, () => 0),
+  };
+  const tools = cursor ? [missing, results] : [results, pages, missing, other];
   const calls = tools.reduce((sum, tool) => sum + tool.calls, 0);
   const errors = tools.reduce((sum, tool) => sum + tool.errors, 0);
   const client = (name: string, version: string, share: number) => ({
@@ -134,15 +153,33 @@ function usage(range: string, harness: string | null) {
         : { tool: "get_experiment_results", errors: 2 },
     lastSeen: now,
   });
+  // Past 7 days the comparison is whole days (today left out) against as
+  // many before, from daily totals.
+  const daily = range === "30d" || range === "90d";
+  const from =
+    range === "24h"
+      ? "2026-12-01T11:00:00.000Z"
+      : new Date(Date.parse("2026-12-02") - (days - 1) * 8.64e7).toISOString();
   return {
     range,
     harness,
-    from: "2026-11-25T10:00:00.000Z",
+    from,
     to: now,
     bucket: range === "24h" ? "hour" : "day",
     fromRollups: range === "90d",
-    totals: totals(calls, errors, 1240),
-    previous: totals(Math.round(calls * 0.75), 4, 980),
+    totals: totals(calls, errors, 1240, range === "90d" ? "daily" : "distinct"),
+    comparison: {
+      current: daily
+        ? totals(calls - 10, errors, 1200, "daily")
+        : totals(calls, errors, 1240),
+      previous: totals(
+        Math.round(calls * 0.75),
+        4,
+        980,
+        daily ? "daily" : "distinct",
+      ),
+    },
+    listsSince: from.slice(0, 10),
     series: Array.from({ length: days }, (_, i) => ({
       at: new Date(
         Date.parse(now) - (days - 1 - i) * (range === "24h" ? 3.6e6 : 8.64e7),
@@ -219,7 +256,10 @@ async function analyticsApi(page: BrowserPage, { empty = false } = {}) {
       if (empty)
         Object.assign(body, {
           totals: totals(0, 0, null),
-          previous: totals(0, 0, null),
+          comparison: {
+            current: totals(0, 0, null),
+            previous: totals(0, 0, null),
+          },
           tools: [],
           clients: [],
           harnesses: [],
@@ -294,12 +334,12 @@ test("an admin reads the overview and the range and harness stay in the URL", as
   await expect(
     agentTabs(page).getByRole("link", { name: "Tools" }),
   ).not.toHaveAttribute("aria-current", "page");
-  // 54 + 40 + 6 calls, against 75 the week before; 8 failed.
+  // 54 + 37 + 6 + 3 calls, against 75 the week before; 11 failed.
   await expect(page.getByText("100", { exact: true })).toBeVisible();
   await expect(
     page.getByText("+33.3% on the 7 days before").first(),
   ).toBeVisible();
-  await expect(page.getByText("8.0%", { exact: true })).toBeVisible();
+  await expect(page.getByText("11.0%", { exact: true })).toBeVisible();
   await expect(page.getByText("1.24 s", { exact: true })).toBeVisible();
   const busiest = page.getByRole("region", { name: "Busiest tools" });
   await expect(busiest.getByText("get_experiment_results")).toBeVisible();
@@ -310,6 +350,11 @@ test("an admin reads the overview and the range and harness stay in the URL", as
     .getByRole("radio", { name: "30d" })
     .click();
   await expect(page).toHaveURL(/range=30d/);
+  // 30 days are compared by whole days, from daily totals.
+  await expect(
+    page.getByText(/^Changes compare the 29 whole days before today/),
+  ).toBeVisible();
+  await expect(page.getByText("Callers a day (average)")).toBeVisible();
   await page.getByRole("combobox", { name: "Harness" }).selectOption("Cursor");
   await expect(page).toHaveURL(/harness=Cursor/);
   await expect
@@ -350,6 +395,7 @@ test("an admin reads the overview and the range and harness stay in the URL", as
 
 test("the tools table sorts, and a tool's drawer opens from the URL", async ({
   page,
+  isMobile,
 }) => {
   await analyticsApi(page);
   await page.goto("/admin/agents/analytics?view=tools");
@@ -360,9 +406,32 @@ test("the tools table sorts, and a tool's drawer opens from the URL", async ({
   await expect(page).toHaveURL(/sort=errors/);
   await expect(firstTool).toHaveText("create_page");
 
+  // "(other)" adds up the names past the busiest 100, so it has no drawer.
+  const other = tools.getByRole("row").filter({ hasText: "(other)" });
+  await expect(other.getByText("Added up")).toBeVisible();
+  await expect(other).not.toHaveAttribute("tabindex");
+  await other.click();
+  await expect(page).not.toHaveURL(/tool=/);
+
+  // From the keyboard: Enter opens a tool's drawer, Escape closes it and
+  // focus goes back to its row. On a phone the drawer covers the page, so
+  // it takes focus while it's open.
+  const drawer = page.getByRole("complementary", { name: "Details" });
+  const row = tools
+    .getByRole("row")
+    .filter({ hasText: "get_experiment_results" });
+  await row.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/tool=get_experiment_results/);
+  await expect(drawer.getByText("No experiment has that id")).toBeVisible();
+  if (isMobile) await expect(drawer.getByRole("heading").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/tool=/);
+  await expect(drawer).toBeHidden();
+  await expect(row).toBeFocused();
+
   await tools.getByText("get_experiment_results").click();
   await expect(page).toHaveURL(/tool=get_experiment_results/);
-  const drawer = page.getByRole("complementary", { name: "Details" });
   await expect(drawer.getByText("No experiment has that id")).toBeVisible();
   await expect(drawer.getByText("2.14 s")).toBeVisible();
   await expect(drawer.getByText("experimentId")).toBeVisible();
@@ -385,6 +454,10 @@ test("clients filter the tab, and a session opens as a timeline", async ({
   await analyticsApi(page);
   await page.goto("/admin/agents/analytics?view=clients");
   const clients = page.getByRole("region", { name: "Clients" });
+  if (!isMobile)
+    await expect(
+      clients.getByRole("columnheader", { name: "Listings", exact: true }),
+    ).toBeVisible();
   await clients.getByText("Cursor").click();
   await expect(page).toHaveURL(/harness=Cursor/);
 
@@ -410,6 +483,17 @@ test("clients filter the tab, and a session opens as a timeline", async ({
   await drawer.getByRole("button", { name: "Close details" }).click();
   await expect(page).not.toHaveURL(/session=/);
   await expect(page).toHaveURL(/view=sessions/);
+
+  // Listings are counted by UTC day, so over 24 hours the column says which
+  // day they start from.
+  if (!isMobile) {
+    await page.goto("/admin/agents/analytics?view=clients&range=24h");
+    await expect(
+      page
+        .getByRole("region", { name: "Clients" })
+        .getByRole("columnheader", { name: /^Listings since / }),
+    ).toBeVisible();
+  }
 });
 
 test("with no calls yet the tab says how to connect an agent", async ({

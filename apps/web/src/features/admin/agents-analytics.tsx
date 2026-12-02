@@ -1,11 +1,11 @@
 /*
  * Admin → Agents → Analytics (PRD 113): what agents do with this app's MCP
  * server. Overview (calls, error rate, p95, sessions and callers against the
- * range before), Tools (a table and a drawer per tool), Clients (harness and
- * version) and Sessions (a timeline per agent session), over 24 hours to 90
- * days. The view, range, filter, sort and open drawer are in the URL. The
- * server checks the admin and works out every number; get_mcp_usage gives
- * agents the same ones.
+ * same length of time before), Tools (a table and a drawer per tool),
+ * Clients (harness and version) and Sessions (a timeline per agent session),
+ * over 24 hours to 90 days. The view, range, filter, sort and open drawer
+ * are in the URL. The server checks the admin and works out every number;
+ * get_mcp_usage gives agents the same ones.
  */
 import {
   isReadOnly,
@@ -21,6 +21,7 @@ import {
   mcpAnalyticsLimits,
   mcpAnalyticsSettingsSchema,
   mcpErrorTypeLabels,
+  mcpOtherName,
   mcpRangeInfo,
   mcpRanges,
 } from "@repo/contracts";
@@ -98,6 +99,10 @@ function duration(value: number | null) {
 }
 const rate = (entry: { calls: number; errorRate: number }) =>
   entry.calls ? percent(entry.errorRate) : "—";
+/** An average a day: 2.4. */
+const average = (value: number) =>
+  value.toLocaleString("en-GB", { maximumFractionDigits: 1 });
+const dayMs = 86_400_000;
 const hourFormat = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
@@ -108,14 +113,13 @@ const bucketLabel = (at: string, bucket: McpUsage["bucket"]) =>
     ? hourFormat.format(new Date(at))
     : shortDay(at.slice(0, 10));
 
-/** How a figure moved against the range before: "+12.5% on the 7 days before". */
+/** How a figure moved: "+12.5% on the 7 days before". */
 function change(
   current: number | null,
   previous: number | null,
-  range: McpRange,
+  before: string,
   points = false,
 ) {
-  const before = `the ${mcpRangeInfo[range].label} before`;
   if (current === null || previous === null) return `None in ${before}`;
   if (previous === 0 && !points)
     return current === 0 ? `None in ${before} either` : `None in ${before}`;
@@ -138,53 +142,81 @@ function ErrorTypeBadge({ type }: { type: McpCall["errorType"] }) {
 
 // ----------------------------------------------------------------- Overview
 
+/**
+ * What the range is compared with. Up to 7 days, the same length of time
+ * just before it, from each call; past that, its whole days (today isn't
+ * over) against as many days before, from daily totals.
+ */
+function comparedWith(usage: McpUsage) {
+  if (usage.comparison.current.counted !== "daily")
+    return { before: `the ${mcpRangeInfo[usage.range].label} before`, days: 0 };
+  const days = Math.round(
+    (Date.parse(`${usage.to.slice(0, 10)}T00:00:00Z`) -
+      Date.parse(usage.from)) /
+      dayMs,
+  );
+  return { before: `the ${days} days before`, days };
+}
+
 function Totals({ usage }: { usage: McpUsage }) {
-  const { totals, previous, range } = usage;
+  const { totals, range } = usage;
+  const { current, previous } = usage.comparison;
+  const { before, days } = comparedWith(usage);
+  const daily = totals.counted === "daily";
   const labels = usage.series.map((point) =>
     bucketLabel(point.at, usage.bucket),
   );
   const errorRate = (value: McpTotals) =>
     value.calls ? value.errorRate : null;
   return (
-    <div className="grid grid-cols-5 gap-2.5 max-xl:grid-cols-3 max-sm:grid-cols-2">
-      <Tile
-        label="Calls"
-        value={count(totals.calls)}
-        hint={change(totals.calls, previous.calls, range)}
-      >
-        <Sparkline
-          label={`Tool calls, ${mcpRangeInfo[range].label}`}
-          values={usage.series.map((point) => point.calls)}
-          labels={labels}
+    <div className="grid gap-2">
+      <div className="grid grid-cols-5 gap-2.5 max-xl:grid-cols-3 max-sm:grid-cols-2">
+        <Tile
+          label="Calls"
+          value={count(totals.calls)}
+          hint={change(current.calls, previous.calls, before)}
+        >
+          <Sparkline
+            label={`Tool calls, ${mcpRangeInfo[range].label}`}
+            values={usage.series.map((point) => point.calls)}
+            labels={labels}
+          />
+        </Tile>
+        <Tile
+          label="Error rate"
+          value={rate(totals)}
+          hint={change(errorRate(current), errorRate(previous), before, true)}
+        >
+          <Sparkline
+            label={`Failed calls, ${mcpRangeInfo[range].label}`}
+            values={usage.series.map((point) => point.errors)}
+            labels={labels}
+            neutral
+          />
+        </Tile>
+        <Tile
+          label="p95 latency"
+          value={duration(totals.p95Ms)}
+          hint={change(current.p95Ms, previous.p95Ms, before)}
         />
-      </Tile>
-      <Tile
-        label="Error rate"
-        value={rate(totals)}
-        hint={change(errorRate(totals), errorRate(previous), range, true)}
-      >
-        <Sparkline
-          label={`Failed calls, ${mcpRangeInfo[range].label}`}
-          values={usage.series.map((point) => point.errors)}
-          labels={labels}
-          neutral
+        <Tile
+          label={daily ? "Agent sessions (counted by day)" : "Agent sessions"}
+          value={count(totals.sessions)}
+          hint={change(current.sessions, previous.sessions, before)}
         />
-      </Tile>
-      <Tile
-        label="p95 latency"
-        value={duration(totals.p95Ms)}
-        hint={change(totals.p95Ms, previous.p95Ms, range)}
-      />
-      <Tile
-        label="Agent sessions"
-        value={count(totals.sessions)}
-        hint={change(totals.sessions, previous.sessions, range)}
-      />
-      <Tile
-        label="Callers"
-        value={count(totals.callers)}
-        hint={change(totals.callers, previous.callers, range)}
-      />
+        <Tile
+          label={daily ? "Callers a day (average)" : "Callers"}
+          value={daily ? average(totals.callers) : count(totals.callers)}
+          hint={change(current.callers, previous.callers, before)}
+        />
+      </div>
+      {days > 0 && (
+        <p className="text-(--fr-text-muted) leading-[1.6]">
+          Changes compare the {days} whole days before today with the {days}{" "}
+          days before those, from daily totals: callers as the average a day,
+          sessions counted by day.
+        </p>
+      )}
     </div>
   );
 }
@@ -278,6 +310,7 @@ function Overview({
             </Button>
           </div>
           <ClientsTable
+            usage={usage}
             clients={usage.clients.slice(0, 5)}
             compact
             onSelect={(harness) => navigate((prev) => ({ ...prev, harness }))}
@@ -287,8 +320,10 @@ function Overview({
       {usage.fromRollups && (
         <p className="text-(--fr-text-muted) leading-[1.6]">
           Older than {mcpAnalyticsLimits.rawDays} days, calls are kept as daily
-          totals, so 90 days' percentiles are within about a tenth, and a tool's
-          drawer and sessions reach back {mcpAnalyticsLimits.rawDays} days.
+          totals, which don't say who called: over 90 days callers are the
+          average a day, sessions are counted by day, and percentiles are within
+          about a tenth. A tool's drawer and sessions reach back{" "}
+          {mcpAnalyticsLimits.rawDays} days.
         </p>
       )}
     </div>
@@ -296,6 +331,34 @@ function Overview({
 }
 
 // -------------------------------------------------------------------- Tools
+
+/**
+ * A row that opens its drawer, or a plain one for "(other)": the names past
+ * the busiest 100, added up, which have no drawer.
+ */
+function UsageRow({
+  other,
+  selected = false,
+  onSelect,
+  children,
+}: {
+  other: boolean;
+  selected?: boolean;
+  onSelect: () => void;
+  children: ReactNode;
+}) {
+  if (other) return <TableRow>{children}</TableRow>;
+  return (
+    <SelectableRow selected={selected} onSelect={onSelect}>
+      {children}
+    </SelectableRow>
+  );
+}
+const otherBadge = (
+  <Badge variant="outline" title="Names past the busiest 100, added up">
+    Added up
+  </Badge>
+);
 
 const sorts: Record<
   McpToolSort | "calls",
@@ -328,7 +391,7 @@ function ToolsTable({
         <TableRow>
           <TableHead>Tool</TableHead>
           <TableHead className="text-right">Calls</TableHead>
-          <TableHead className="text-right">Errors</TableHead>
+          <TableHead className="text-right">Error rate</TableHead>
           <TableHead className={`text-right max-md:hidden ${wide}`}>
             p50
           </TableHead>
@@ -343,8 +406,9 @@ function ToolsTable({
           <EmptyRow columns={8}>No calls in this range.</EmptyRow>
         )}
         {tools.map((tool) => (
-          <SelectableRow
+          <UsageRow
             key={tool.tool}
+            other={tool.tool === mcpOtherName}
             selected={selected === tool.tool}
             onSelect={() => onSelect(tool.tool)}
           >
@@ -353,7 +417,9 @@ function ToolsTable({
                 <code className="truncate font-mono text-[11px] text-foreground">
                   {tool.tool}
                 </code>
-                {!tool.known && <Badge variant="outline">Not a tool</Badge>}
+                {tool.tool === mcpOtherName
+                  ? otherBadge
+                  : !tool.known && <Badge variant="outline">Not a tool</Badge>}
               </span>
             </TableCell>
             <TableCell className="text-right tabular-nums">
@@ -394,7 +460,7 @@ function ToolsTable({
                 height={20}
               />
             </TableCell>
-          </SelectableRow>
+          </UsageRow>
         ))}
       </TableBody>
     </Table>
@@ -632,15 +698,22 @@ function ToolDrawer({
 // ------------------------------------------------------------------ Clients
 
 function ClientsTable({
+  usage,
   clients,
   compact,
   onSelect,
 }: {
+  usage: McpUsage;
   clients: McpClientUsage[];
   compact?: boolean;
   onSelect: (harness: string) => void;
 }) {
   const wide = compact ? "hidden" : "";
+  // Listings are counted by UTC day, so 24 hours' start at midnight UTC.
+  const since =
+    Date.parse(usage.from) === Date.parse(`${usage.listsSince}T00:00:00Z`)
+      ? ""
+      : ` since ${shortDay(usage.listsSince)}`;
   return (
     <Table>
       <TableHeader>
@@ -648,12 +721,19 @@ function ClientsTable({
           <TableHead>Harness</TableHead>
           <TableHead className="max-sm:hidden">Version</TableHead>
           <TableHead className="text-right">Calls</TableHead>
-          <TableHead className="text-right">Errors</TableHead>
+          <TableHead className="text-right">Error rate</TableHead>
           <TableHead className={`text-right max-md:hidden ${wide}`}>
             p95
           </TableHead>
-          <TableHead className={`text-right max-lg:hidden ${wide}`}>
-            Listings
+          <TableHead
+            className={`text-right max-lg:hidden ${wide}`}
+            title={
+              since
+                ? "tools/list, server/discover and initialize, counted per UTC day"
+                : undefined
+            }
+          >
+            Listings{since}
           </TableHead>
           <TableHead className={`max-xl:hidden ${wide}`}>
             Fails most on
@@ -666,13 +746,14 @@ function ClientsTable({
           <EmptyRow columns={8}>No clients in this range.</EmptyRow>
         )}
         {clients.map((client) => (
-          <SelectableRow
+          <UsageRow
             key={`${client.harness}\n${client.clientVersion ?? ""}`}
-            selected={false}
+            other={client.harness === mcpOtherName}
             onSelect={() => onSelect(client.harness)}
           >
             <TableCell className="max-w-[200px] truncate text-foreground">
               {client.harness}
+              {client.harness === mcpOtherName && <> {otherBadge}</>}
             </TableCell>
             <TableCell className="font-mono text-[11px] max-sm:hidden">
               {client.clientVersion ?? "—"}
@@ -710,7 +791,7 @@ function ClientsTable({
             <TableCell className={`tabular-nums max-md:hidden ${wide}`}>
               {when(client.lastSeen)}
             </TableCell>
-          </SelectableRow>
+          </UsageRow>
         ))}
       </TableBody>
     </Table>
@@ -970,7 +1051,20 @@ function Settings() {
       queryClient.setQueryData(mcpAnalyticsSettingsOptions.queryKey, saved),
   });
   const data = settings.data;
-  if (!data) return null;
+  if (!data)
+    return (
+      <section
+        aria-label="Analytics settings"
+        className="grid gap-4 border-border border-t p-5"
+      >
+        <h2 className="font-[550] text-foreground">Settings</h2>
+        {settings.isError ? (
+          <QueryError error={settings.error} retry={() => settings.refetch()} />
+        ) : (
+          <Loading />
+        )}
+      </section>
+    );
   const row = (
     label: string,
     checked: boolean,
@@ -1003,8 +1097,14 @@ function Settings() {
         <>
           Off: only the names of the arguments agents send are kept. On: each
           call's arguments and response are kept too, for{" "}
-          {mcpAnalyticsLimits.rawDays} days, cut to 2 KB, with tokens,
-          passwords, emails and phone numbers taken out. Never for admin tools.
+          {mcpAnalyticsLimits.rawDays} days, cut to 2 KB. Never for admin tools.
+          Taken out first: values under names like password, pass, pwd, secret,
+          token, key, cookie, PIN, CVV or one-time code; bearer and Basic
+          credentials, API keys, AWS key ids, JWTs, webhook URLs and secrets in
+          links; long hex, base64 and random-looking ids; and email addresses,
+          phone numbers, card numbers and IP addresses. Names, postal addresses
+          and other free text stay as sent. A change reaches every server within
+          10 seconds.
         </>,
       )}
       {row(
@@ -1016,7 +1116,10 @@ function Settings() {
           <>
             Each call, listing and handshake goes to PostHog's MCP Analytics as
             $mcp_* events, under the user's id or a hashed caller key, never an
-            email. Arguments go only when they're kept here.
+            email. Arguments go only when they're kept here, and PostHog keeps
+            them for as long as your PostHog project keeps events. Turning this
+            off drops events still waiting to go; other servers stop within 10
+            seconds.
           </>
         ) : (
           <>
@@ -1161,6 +1264,7 @@ export default function AdminAgentAnalyticsPage() {
               ) : view === "clients" ? (
                 <section aria-label="Clients" className="pt-2.5">
                   <ClientsTable
+                    usage={data}
                     clients={data.clients}
                     onSelect={(harness) =>
                       navigate((prev) => ({ ...prev, harness }))
@@ -1196,8 +1300,7 @@ function EmptyState({ range }: { range: McpRange }) {
         <p className="text-muted-foreground leading-[1.6]">
           Connect Claude Code, Cursor or any MCP client to this app's endpoint
           and each call shows here: which tools agents use, how fast they
-          answer, which fail and in which client. Every call is logged as it
-          happens; nothing here is made up.{" "}
+          answer, which fail and in which client.{" "}
           <Link to="/admin/agents" className="underline underline-offset-2">
             See the tools
           </Link>
