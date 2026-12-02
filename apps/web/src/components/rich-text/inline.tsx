@@ -50,7 +50,7 @@ export type InlineTextEditorProps = {
   attributes?: Record<string, string | undefined>;
   /** The block's own ref (the page editor connects its layer here). */
   rootRef?: (element: HTMLElement | null) => void;
-  /** Its name for screen readers: "Heading", "Text". */
+  /** Its name for screen readers ("Text"); a heading is named by its words. */
   label: string;
   /** Inside a link already: no links of its own. */
   insideLink?: boolean;
@@ -125,6 +125,10 @@ export function InlineTextEditor(props: InlineTextEditorProps) {
     const dom = element.current;
     if (!dom) return;
     const { value, markdown, multiline, heading, focusAt } = live.current;
+    const level =
+      typeof live.current.as === "string"
+        ? /^h([1-6])$/.exec(live.current.as)?.[1]
+        : undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let done = false;
     const openLink = (mode: "view" | "edit") => {
@@ -207,10 +211,33 @@ export function InlineTextEditor(props: InlineTextEditorProps) {
       ],
       content: inlineDoc(value, markdown),
       editorProps: {
-        attributes: {
-          "aria-label": live.current.label,
-          "aria-multiline": String(multiline),
-          spellcheck: "true",
+        // A heading stays a heading, as it was before it was opened (the
+        // editor would make it a textbox), named by its words.
+        attributes: level
+          ? { role: "heading", "aria-level": level, spellcheck: "true" }
+          : {
+              "aria-label": live.current.label,
+              "aria-multiline": String(multiline),
+              spellcheck: "true",
+            },
+        handleDOMEvents: {
+          // On iOS ProseMirror lets Enter through and replays it without
+          // Shift, which would close a heading rather than break its line.
+          keydown: (_view, event) => {
+            if (
+              event.key !== "Enter" ||
+              !event.shiftKey ||
+              event.isComposing ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.altKey
+            )
+              return false;
+            event.preventDefault();
+            if (multiline) instance.commands.setHardBreak();
+            else finish();
+            return true;
+          },
         },
         // Pasted lines stay lines; in a label, spaces.
         clipboardTextParser: (text, $context) => {
