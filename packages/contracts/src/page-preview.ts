@@ -146,7 +146,8 @@ export const pageScheduleInputSchema = z.object({
   /**
    * For a publish: the components (PRD 78) its instances use to publish
    * with it when it runs, as Publish asks. One no longer on the page then,
-   * or deleted, is left out.
+   * or deleted, is left out. Left out, it publishes the page alone, even
+   * when the schedule it moves had some.
    */
   components: z.array(z.string().min(1).max(200)).max(50).optional(),
 });

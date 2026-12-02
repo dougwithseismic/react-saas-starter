@@ -384,7 +384,8 @@ export function createPageSchedules(
      * Schedules a publish or unpublish, moving one already there. It runs as
      * `actorId`, with the draft as it is at the time, and a publish with
      * the components in `components` (on the page now) published too.
-     * Without `components`, a publish moved keeps the ones it had.
+     * Without `components`, or as an unpublish, it publishes the page
+     * alone: a publish moved without them drops the ones it had.
      */
     async set(
       actorId: string,
@@ -427,7 +428,7 @@ export function createPageSchedules(
           target: [pageSchedules.pageId, pageSchedules.action],
           set: {
             runAt,
-            ...(input.components ? { components: chosen } : {}),
+            components: chosen,
             createdBy: actorId,
             createdAt: at,
             failedAt: null,

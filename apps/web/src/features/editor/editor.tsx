@@ -1914,14 +1914,13 @@ function EditorChrome({
                 upToDate={upToDate}
                 onPublish={language ? () => publish.mutate({}) : checks.start}
                 // Its components are asked about as for Publish, and the
-                // answer kept with the schedule (PRD 78); unasked, a
-                // schedule set before keeps its answer.
+                // answer kept with the schedule (PRD 78); unasked, with
+                // none waiting, it publishes the page alone.
                 beforeSchedule={(open) =>
                   checks.schedule(
                     () =>
                       void withComponents.ask(
-                        async (components, asked) =>
-                          open(asked ? components : undefined),
+                        async (components) => open(components),
                         { scheduling: true },
                       ),
                   )

@@ -566,14 +566,23 @@ test("components survive deletes, restores, schedules and undos", {
       }),
     );
     assert.deepEqual(set.components, [banner.id]);
-    // Moved without saying, it keeps them.
+    // N9: moved without saying, it publishes the page alone; asked again,
+    // it keeps what was chosen.
     const moved = await ok<{ components: string[] }>(
       await call("PUT", schedule, cookie, {
         action: "publish",
         at: minutes(12).toISOString(),
       }),
     );
-    assert.deepEqual(moved.components, [banner.id]);
+    assert.deepEqual(moved.components, []);
+    const asked = await ok<{ components: string[] }>(
+      await call("PUT", schedule, cookie, {
+        action: "publish",
+        at: minutes(12).toISOString(),
+        components: [banner.id],
+      }),
+    );
+    assert.deepEqual(asked.components, [banner.id]);
     // H2: a scheduled page whose component is deleted before it runs.
     const ticker = await make("Ticker");
     await ok(await publish(ticker.id));

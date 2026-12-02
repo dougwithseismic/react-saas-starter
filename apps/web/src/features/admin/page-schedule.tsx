@@ -255,7 +255,11 @@ function ScheduleForm({
                 components?.length
                   ? `, and ${plural(components.length, "component")} ${components.length === 1 ? "goes" : "go"} live with it`
                   : ""
-              }. Publishing by hand before then cancels it.`
+              }. Publishing by hand before then cancels it.${
+                !components && current?.components.length
+                  ? ` Saved here it publishes the page alone, without the ${plural(current.components.length, "component")} chosen in the editor; schedule it from the editor to keep ${current.components.length === 1 ? "it" : "them"}.`
+                  : ""
+              }`
             : "The page comes down at this time. Visitors to its address get the not found page. Unpublishing by hand before then cancels it."}
         </DialogDescription>
       </div>
@@ -355,7 +359,8 @@ export function ScheduleDialog({
   live: boolean;
   /**
    * The components (PRD 78) a publish publishes with it, as the editor
-   * asked. Left out, a publish moved keeps the ones it had.
+   * asked. Left out, it publishes the page alone, dropping any a publish
+   * moved had.
    */
   components?: string[];
   onClose: () => void;
