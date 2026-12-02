@@ -201,7 +201,6 @@
   the pages the site patch (`pnpm --filter @repo/server site:patch`) publishes.
 - The Hooks feature and its page now count all 23 events.
 
-
 ### Courses prove themselves: certificates, the completion funnel, revenue per course and A/B tests (PRD 99, part B2) · New
 - Turn on "Give a certificate of completion" in a course's Details. Students who have
   completed every lesson get one from the completion screen: they choose the name to put on it
