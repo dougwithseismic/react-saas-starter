@@ -1,6 +1,6 @@
 ---
 title: Design workspace
-summary: Admin → Design draws every app route, site block and UI kit component on one pan-and-zoom canvas, searchable and filtered by kind, and draws any site page or app route with everything it renders; the workshop draws any UI kit component or site block alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages from the database, admin-only, with `get_design_map` for agents.
+summary: Admin → Design draws every app route, site block and UI kit component on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the workshop draws any UI kit component or site block alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents.
 area: Platform
 order: 45
 ---
@@ -14,22 +14,44 @@ exists before you change it.
   in a column per kind and grouped by area, catalogue group or UI kit file. Filter it by kind
   and search it as you type. A card shows the name, the kind and how often it's used. Hover a
   card to see its file and line.
-- **Pages** draws one page with everything it renders. Pick a site page, the header or footer,
-  or an app route.
-  - A site page shows its state (published or draft, unpublished changes, scheduled, members
-    only, password, in an experiment) and every block on its draft, nested as in the editor's
-    layers. A block used twice is drawn twice, from the same record.
-  - An app route shows the routes it sits inside and the UI kit components it uses.
+- **Pages** (PRD 107, part B) is the same pages table as Admin → Pages, with its folders,
+  search and states, and every page drawn live:
+  - each row has a small live preview of the page's draft;
+  - **Grid** shows every page as a large live preview, grouped by the same folders (a folder's
+    **Show only** button opens it alone);
+  - the app's own screens follow as **App screens**, by area, drawn as the signed-in admin sees
+    them.
+  Admin → Pages has the same List and Grid toggle: it's one component in both places. The layout
+  and the folder are in the URL (`?layout=grid&folder=blog`).
+- **Opening a page draws its map.** Click a row or a card:
+  - the page's live preview is the card on the left;
+  - each block it places (or, for an app screen, each UI kit component it uses) is a live card
+    to the right, joined to the page by a line. A block inside another branches off its parent.
+    The first two levels start open; a block deeper down that holds more starts closed, with a
+    **+N inside** button. A block used twice is drawn twice, each with the props this page gives
+    it;
+  - the **Explorer** on the left lists the same tree. Picking a row selects its card and pans to
+    it, and selecting a card highlights its row.
+  - Drag a card to move it. The map remembers where you put it, in this browser, for you and
+    this page, until **Reset layout**.
+- **Select a card** for what you can do with it, in a menu beside the card:
+  - **Edit in page editor** opens the page with that block selected and scrolled into view;
+  - **Open in component view** and **Show all states** open the workshop (below);
+  - **Show usage** goes back to the pages table with every page and app screen that uses the
+    component marked, and the rest faded.
+  Double-click a card to open its component view, or the page's own card to open the editor.
+  Escape or a click on the empty canvas lets the selection go.
 - Agents get the same map from the read-only `get_design_map` tool.
 
 The canvas works like the page editor's:
 
 - **Zoom:** the zoom menu, ⌘/Ctrl + wheel, pinch, or ⌘+ and ⌘- (⌘0 fits everything, ⌘1 is 100%).
 - **Pan:** drag the background, scroll, Space-drag, or middle-drag.
-- **Find:** ⌘K jumps to the search, or to the page picker in Pages.
+- **Find:** ⌘K jumps to the search, or to the Explorer's search on a page's map.
 
 On a phone the canvas pans and pinches inside the screen, and the page itself never scrolls
-sideways.
+sideways. A map's Explorer opens as a sheet from the **Explorer** button, and a selected card's
+actions sit along the bottom of the screen.
 
 **The workshop** (PRD 108, part A) draws one component alone. Click a card in Components to open
 its view at `/admin/design/c/<id>` (`/admin/design/c/ui:Button`, `/admin/design/c/block:PageHero`).
@@ -45,10 +67,10 @@ its view at `/admin/design/c/<id>` (`/admin/design/c/ui:Button`, `/admin/design/
   on the page background you pick. They switch to dark too when the site's dark mode is on.
 - The state, width, theme and background are all in the URL, so a reload or a shared link opens
   the same view.
-- Zoomed in to 75% or more, the cards in Components draw their component live, a few at a time,
-  as they come into view.
+- The cards in Components draw their component live, a few at a time, as they come into view.
+  Zoomed out below 30% they show names only.
 
-An app route has no workshop: its card draws it in Pages instead.
+An app route has no workshop: its card opens its map in Pages instead.
 
 **Live props and tokens** (PRD 108, part B). The inspector beside the frames has two tabs:
 
@@ -75,9 +97,9 @@ Tokens buttons.
 **The code dock** shows the component's source, read-only, scrolled to the line it's declared at.
 It's only there on your own machine in development: press **Source** in the toolbar.
 
-PRD 107 part B adds the Map (pages, layouts and components joined by edges), feature components,
-a remembered layout and the local-only developer extras. Saving props as variants and asking an
-agent to make a design change belong to PRD 109.
+PRD 107 part C adds the whole-product Map (pages, layouts and components joined by "renders" and
+"links to" edges), feature components and the local-only developer extras. Saving props as
+variants and asking an agent to make a design change belong to PRD 109.
 
 ## How it works
 
@@ -123,8 +145,14 @@ with:
 - whether a lock makes it members-only, by its own rule or its folder's;
 - the number of its running or paused experiments.
 
-**Access.** `GET /api/admin/design/manifest` and `GET /api/admin/design/pages` sit behind
-`requireAdmin`, which checks the session's `role` on the server.
+**A page's draft** (part B): `GET /api/admin/design/pages/{pageId}/draft` (`draft` in
+`service.ts`) returns the page's draft with the header's and footer's drafts, as a preview link
+opens it (PRD 81, part B), plus the library images they show. The header and footer come back
+alone, and a missing page is 404. It's served `private, no-store`. It's what the previews and the
+map's cards draw, so unpublished work shows.
+
+**Access.** `GET /api/admin/design/manifest`, `GET /api/admin/design/pages` and the draft route sit
+behind `requireAdmin`, which checks the session's `role` on the server.
 
 - An admin reads both.
 - The read-only demo account (role `viewer`) reads them too, as everywhere in the admin panel.
@@ -135,15 +163,84 @@ is served with `cache-control: no-store`.
 
 **The screen.** `apps/web/src/features/design/`:
 
-- `page.tsx` holds the views. The view, kind, search and picked page are in the URL
-  (`?view=pages&page=site:pricing`).
+- `page.tsx` holds the views. The view, kind, search, layout, folder, open page, selected node and
+  usage are in the URL (`?view=pages&page=site:pricing&node=plans`, `?view=pages&uses=block:FaqList`).
 - `canvas.tsx` is the pan-and-zoom canvas. It reuses the editor's zoom steps and shortcuts from
   `features/editor/layer-ops.ts` and `shortcuts.ts`.
 - `card.tsx` is the card.
-- `layout.ts` holds the pure helpers (columns, search, use counts, what a page draws).
+- `layout.ts` holds the pure helpers (columns, search, use counts, the page a map draws, the app
+  screens a preview can draw, where a component is used).
 
 Search hides the cards that don't match instead of removing them, so a keystroke never redraws
 the canvas. With the starter's roughly 340 records, a keystroke takes about 5 ms.
+
+### Pages and the page map
+
+**The table.** Design → Pages renders `PagesList` from `features/admin/pages.tsx`, the component
+Admin → Pages renders, with `onOpen` (a click opens the map instead of selecting the row),
+`marked` (Show usage) and `screens` (the App screens rows and grid sections). The grid is
+`pages-grid.tsx`. `pageGroups` and `pagesInFolder` in `page-folders.tsx` group it: pages in no
+folder first (home leading), then each folder, then the shared header and footer. The list or grid
+choice and the folder shown alone are search params in both places (`pagesLayout`, `pagesFolder`
+in `features/admin/search.ts`). Selecting a row, a node or a layout changes the URL in place with
+no view transition: one would hold the pointer while it runs.
+
+**Previews** (`preview.tsx`). A preview is an iframe at 1280 × 800, scaled to fit and `inert`, so
+nothing in it can be clicked or focused:
+
+- `PagePreview` draws a site page's draft through the workshop frame (`?page=<id>`);
+- `ScreenPreview` loads the app route itself, named so the router knows it's a preview: it
+  isn't tracked, and the toasts, tours, cart and agent panel aren't drawn in it;
+- `InstancePreview` draws one block of a draft (`?page=<id>&node=<node>`);
+- `WorkshopPreview` draws a UI kit component's workshop `default`.
+
+Each preview loads when it's within 200 px of what its list or canvas shows, and lets its frame
+go when it leaves. `useNearScreen` in `frames.ts` watches it against the nearest `FrameRoot`, the
+scrolling box the pages table and the canvas provide: a margin measured against the window
+doesn't reach past a box that clips. Every frame in Admin → Design (previews, live cards and the
+component view) shares the turns in `frames.ts`: at most four load at once and twenty stay drawn.
+A site page counts as drawn when its frame says so; an app screen, 800 ms after it loads. One
+that fails, or takes over 15 s, shows the page's name and why.
+
+Every frame takes the admin's session from the page instead of asking the server
+(`lendsSession` in `frames.ts`, `lib/frame-session.ts`). Each copy of the app would otherwise ask
+about four times as it boots, and a grid of them reached Better Auth's limit of 100 requests per
+10 s, after which the page's own session check failed too.
+
+On a phone the table's rows leave the small preview out, so a row keeps its width; Grid draws the
+previews full width. Admin → Pages' toolbar shows its actions as icons there (New page and
+Install site template keep their names for screen readers), so the List and Grid switch fits.
+
+App screens are the manifest's routes with a fixed address (`screenRoutes` in `layout.ts`). It
+leaves out routes with a parameter, Admin → Design itself, `/new` routes, and the routes in
+`unscreened`, which act when opened or send a signed-in admin elsewhere (sign-in, onboarding,
+checkout). A layout with an index of its own is drawn by the index.
+
+**The draft frame** (`draft-frame.tsx`). With `page` in its search, the workshop frame draws that
+page's draft between its header and footer with the site's draft styles, read-only, as the
+editor's preview does. With `node` too, it draws an **instance**: `instanceContent` in
+`instance.ts` copies the draft with only that block left, and keeps the chain of blocks above it
+(a section's background, a column's width) with their other children taken out. A node that's no
+longer on the draft says so on the card.
+
+**The map** (`page-map.tsx`, `map-layout.ts`). `siteTree` builds the tree from the page's nodes
+(the editor's layer order, linked canvases first) and `routeTree` from a route's `renders`.
+`layoutMap` places it as a tree: the page's card in the first column, each level in the next, a
+parent level with its first child, and a closed node's children left out. `connector` draws each
+line from the parent's right edge to the child's left, across, down and across with rounded
+corners (a curve when a card was moved behind its parent). Cards are `memo`ised and the lines are
+one SVG, so selecting a card redraws only the cards that change. A code component's card draws its
+workshop `default` (at 768 px when it draws outside the flow), or says it has no workshop file yet
+with its file and line.
+
+**Where cards were moved** (`map-store.ts`) is a Zustand store persisted in this browser
+(`design-map`, version 1), keyed by admin and page: a UI preference, never sent to the server, so
+there's no migration. It keeps the 50 maps moved most recently. A mouse drag moves a card; a
+finger pans the canvas.
+
+**Edit in page editor** links to `/admin/pages/<id>/edit?node=<node>`. The editor already reads
+`node` (`pageEditorSearch`, for the site audit's "Open in editor"): it selects the block once it's
+drawn, on the first breakpoint that shows it, and scrolls it into view.
 
 ### The workshop
 
@@ -221,15 +318,16 @@ shows three), and its frames load near the screen, unload when they leave, and s
 cards' limit. Dragging the handle rescales live, and the new width goes to the URL when you let
 go. Arrow keys move it by 10 px (50 px with Shift).
 
-**Live cards** (`card.tsx`, `live-frame.tsx`). At 75% zoom or more (`LiveCards`, set in
-`canvas.tsx`), a card with a workshop draws its default state in a frame, scaled into the card. A
-UI kit component draws at 390 px and a site block at 1280 px. A frame loads once it's within
-300 px of the screen and unloads when it leaves. At most 12 such frames are live at once (cards,
-and a view's frames per state), and at most 2 frames load at the same time, each released when
-its first height arrives (or after 10 s). Below 75% the cards keep their space, so zooming
-doesn't move them. A live render is `inert`, so nothing in it takes a pointer or focus: the
-card's own link opens the view. A drag that pans the canvas doesn't count as a click, and the
-click after a pan that ended without one (a middle-button or touch pan) does.
+**Live cards** (`card.tsx`, `live-frame.tsx`). At 30% zoom or more (`LiveCards`, set in
+`canvas.tsx`), which includes the zoom Components opens at, a card with a workshop draws its
+default state in a frame, scaled into the card. A UI kit component draws at 390 px and a site
+block at 1280 px. A frame loads once it's within 300 px of the canvas's visible part and unloads
+when it leaves. Cards, a view's frames per state and the previews share the turns in `frames.ts`:
+at most 20 frames drawn and 4 loading at once, each load released when its first height arrives
+(or after 10 s). Below 30% the cards keep their space, so zooming doesn't move them. A live render
+is `inert`, so nothing in it takes a pointer or focus: the card's own link opens the view. A drag
+that pans the canvas doesn't count as a click, and the click after a pan that ended without one (a
+middle-button or touch pan) does.
 
 ### Live props, tokens and the code dock
 
@@ -337,8 +435,8 @@ dock only reads: the browser never writes a file.
   the server build.
 - `apps/server/src/modules/design/`:
   - `manifest.ts`: finds, caches and (in dev) rebuilds the manifest;
-  - `service.ts`: the site pages with their state and blocks;
-  - `routes.ts`: the two admin routes.
+  - `service.ts`: the site pages with their state and blocks, and one page's draft;
+  - `routes.ts`: the three admin routes.
 - `apps/server/src/modules/agent-tools/design-tools.ts`: `get_design_map`.
 - `apps/server/turbo.json`: the server build's extra inputs.
 - `apps/web/src/features/design/`: the admin screen (`page.tsx`, `canvas.tsx`, `card.tsx`,
@@ -349,14 +447,25 @@ dock only reads: the browser never writes a file.
   - `live-frame.tsx`: one frame, sized to what it draws, loaded lazily, a few at a time;
   - `frame.tsx`: what the iframe draws;
   - `block-frame.tsx`: a site block's states, through the editor's resolver;
-  - `live-view.tsx`: part B's toolbar buttons, inspector and dock for the view, and the edits
-    kept in the URL;
+  - `live-view.tsx`: PRD 108 part B's toolbar buttons, inspector and dock for the view, and the
+    edits kept in the URL;
   - `live-edits.ts`: the URL encoding, props patches, and what a frame takes from a `live`
     message;
   - `inspector.tsx`, `props-panel.tsx`, `block-props.tsx`, `tokens.ts`, `tokens-panel.tsx`
     and `code-dock.tsx`: the panels and the dock.
 - `apps/server/src/modules/design/source.ts`: the code dock's development-only route, mounted in
   `app.ts`, with `apps/server/tsdown.config.ts` keeping it out of the production build.
+- `apps/web/src/features/design/` for Pages and the page map (PRD 107, part B):
+  - `shell.tsx`: the heading and View switch every view shares, and the "not found" message;
+  - `preview.tsx`: the live previews; `frames.ts`: the turns every frame shares;
+    `apps/web/src/lib/frame-session.ts`: the session a frame takes from its page;
+  - `screens.tsx`: the App screens rows and grid sections;
+  - `draft-frame.tsx`: a draft, or one block of it, in the workshop frame; `instance.ts`: one
+    block with the blocks above it;
+  - `page-map.tsx`: the map, its cards, the Explorer and the actions; `map-layout.ts`: the tree,
+    the layout and the lines; `map-store.ts`: where cards were moved.
+- `apps/web/src/features/admin/pages.tsx` (`PagesList`), `pages-grid.tsx` and `page-folders.tsx`
+  (`pageGroups`, `pagesInFolder`): the pages table and grid both places use.
 - `packages/ui/src/workshop.tsx` (`@repo/ui/workshop`): `workshop()`, `WorkshopState` and the
   forced pseudo-classes.
 - `packages/ui/src/workshops.ts` (`@repo/ui/workshops`) and
@@ -408,9 +517,18 @@ out (`size?: "sm" | "md"`), or use a `VariantProps` the compiler can expand, and
 records its `values`. A site block's fields come from its schema in the block's `defineBlock`, the
 same as in the page editor.
 
+### Add an action to a map card
+
+Add it to `actionsFor` in `page-map.tsx`, as a link to a real route (a URL keeps it shareable),
+and only when it works: PRD 109's agent actions join the menu when they ship. Its label is its
+key, so keep labels unique.
+
 ### Add a page to the router
 
 Nothing to do: the next build (or the dev server's next check) adds the route's record. If the
+route acts when it's opened (it confirms, buys, creates or signs out) or sends an admin
+elsewhere, add its address to `unscreened` in `layout.ts`, so App screens never opens it in a
+preview. If the
 page component calls `useSearch({ from })`, write its return type out (`(): ReactNode`), as
 `AdminDesignPage` does. If you don't, TypeScript reads the route tree while working out the
 component's type. The loop makes other routes' search params `any`, and type checks stop catching
@@ -429,10 +547,19 @@ mistakes there.
 - **The browser never writes files.** App tokens are copied as CSS; the person pastes them.
 - **The workshop saves nothing but site colours,** and only through the site styles' own save and
   permissions. Props and app tokens live in the URL until Reset.
-- **Authorize on the server.** Both routes go through `requireAdmin`, and the tool has the admin
-  audience. Hiding the nav item isn't access control. The workshop's view and frame are admin
-  routes behind the admin gate. A member who opens a frame's address directly gets "Admins only".
-  The manifest and the site's draft styles they draw from come from `requireAdmin` routes.
+- **Authorize on the server.** All three design routes go through `requireAdmin`, and so does the
+  development-only source route, which also refuses the read-only viewer. The tool has the
+  admin audience. Hiding the nav item isn't access control. The workshop's view and frame are
+  admin routes behind the admin gate. A member who opens a frame's address directly gets "Admins
+  only". The manifest, the drafts and the site's draft styles they draw from come from
+  `requireAdmin` routes.
+- **Previews only look.** A preview's frame is `inert`, and its links and forms do nothing. An app
+  screen that acts when opened stays out of App screens (`unscreened`). The draft route only
+  reads.
+- **Every frame takes a turn.** Anything new in Admin → Design that draws in an iframe waits for
+  `frameSlots` and `frameLoads` (`frames.ts`), so a long list never boots dozens of copies of the
+  app at once. Spread `lendsSession` on its iframe too, so it never asks the server for the
+  session.
 - **The workshop draws what's in the bundle.** Workshop files ship with the admin's code, like the
   components themselves. Never put real customer data or secrets in a state.
 - **The manifest comes from the build.** Don't commit it or write it by hand. The server build
@@ -474,9 +601,25 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
   every UI kit export and the admin routes are listed, with real files and lines.
 - The integration test covers access for signed-out, member, demo and admin. It checks that
   Pricing lists a twice-used block twice, with its state, that `get_design_map` finds records and
-  where they're used, that no route returns a file, and that a missing manifest answers 503.
-- The Playwright spec opens Components and Pages → Pricing as an admin, on desktop and on a phone.
-  It times search under 100 ms and checks that the page doesn't scroll sideways at 390 px.
+  where they're used, that no route returns a file, and that a missing manifest answers 503. For
+  the draft route it checks access the same way, that a block only in the draft comes back with
+  the header, `no-store` and `noindex`, and that a missing page is 404.
+- `tests/design.test.ts` covers what a map draws (`siteTree`, `routeTree`, `layoutMap`,
+  `connector`), an instance (`instanceContent`), App screens (`screenRoutes`), usage (`usesOf`),
+  the URL's params and the moved-cards store. `tests/page-folders.test.ts` covers the grid's
+  groups.
+- `tests/e2e/design.spec.ts`, on desktop and on a phone:
+  - Components, with search timed under 100 ms;
+  - Pages as the table with each draft drawn live, App screens, the grid in the URL, and a draft
+    that fails to load shown by name with its error, with no frame asking for the session;
+  - Pricing's map: five cards and four lines, an instance drawing only its block, the Explorer
+    in step, a card's actions and their links, a dragged card kept after a reload and reset,
+    Show usage, an app screen's map, ⌘K and a double-click to the component view;
+  - sixty pages in the grid, never more than four loading or twenty drawn at once, and frames let
+    go far off screen;
+  - no sideways scroll at 390 px, the Explorer as a sheet, and the actions on screen, with Admin →
+    Pages' toolbar and grid fully on screen too.
+  Each frame runs the app, so the spec's stubs answer for the frames as well.
 - `tests/workshop.test.tsx` fails when a UI kit component file has no workshop file or an export
   is in none, and names it. It also draws every state of every workshop, checks forced hover and
   focus on the Button, and checks a site block's states against its catalogue example and schema.

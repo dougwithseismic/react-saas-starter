@@ -2,6 +2,29 @@
 
 ## 2026-12-02
 
+### See every page live, with its components attached (PRD 107, part B) · New
+- **Admin → Design → Pages** is now your pages table, with its folders, search and states, and a
+  small live preview of every page's draft on each row, so unpublished changes show. Switch to
+  **Grid** to see every page as a large live preview, grouped by folder. Your app's own screens
+  follow as App screens, drawn as you see them when signed in.
+- Admin → Pages has the same List and Grid switch. The layout and the folder you're looking at
+  are part of the address.
+- Click a page to see its map: the live page on the left, and every block it places as a live
+  card on the right, drawn with the content this page gives it and joined to the page by a line.
+  A block inside another branches off it. The Explorer beside the map lists the same tree and
+  stays in step with what you select.
+- Select a card to edit that block in the page editor (it opens with the block selected), open
+  the component on its own, see all its states, or find every page and screen that uses it.
+  Double-click a card to open the component.
+- Drag cards where you want them. The map remembers, in this browser, until you reset it.
+- The cards in Components now draw live at the zoom Components opens at. Previews and cards
+  load a few at a time as they come near the screen, so a long list stays quick.
+- On a phone, the map pans and pinches inside the screen, the Explorer opens as a sheet and a
+  card's actions sit along the bottom. Grid draws the previews full width.
+- Admins and the read-only demo account can open it. Members are refused.
+- Try it: Admin → Design → Pages, click Pricing, then select a card and choose Edit in page
+  editor.
+
 ### Tweak any component's props and the site's colours live, beside it (PRD 108, part B) · New
 - A component's page in **Admin → Design** now has an inspector beside it. **Props** changes the
   state you're looking at, and every width shows the change at once. A site block gets the same

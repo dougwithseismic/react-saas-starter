@@ -291,7 +291,11 @@ there too: `twoFactorClient`, `magicLinkClient`, `multiSessionClient` and
 `lastLoginMethodClient` from `better-auth/client/plugins`, `passkeyClient` from
 `@better-auth/passkey/client` and `ssoClient` from `@better-auth/sso/client`, plus `onboardedAt` (type `date`) in `inferAdditionalFields`.
 `twoFactorClient` brings `twoFactorEnabled` itself. `sessionOptions` in `features/auth/queries.ts`
-holds the session in TanStack Query. `requireSession` in `app/router.tsx` sends signed-out
+holds the session in TanStack Query. A frame of Admin → Design's (a live preview or card, each a
+copy of the app on the same origin) takes the session of the page around it instead of asking
+the server, and keeps it while it's drawn (`lib/frame-session.ts`): dozens of frames asking would
+spend the auth rate limit the admin's own page shares. Only an iframe the page marks with
+`data-session-from-parent` reads it. `requireSession` in `app/router.tsx` sends signed-out
 visitors to `/sign-in?redirect=<href>`. After sign-in the form only follows a same-origin
 `redirect`. Sign-in, sign-out and account changes broadcast on a `BroadcastChannel`
 (`lib/auth-events.ts`) so other tabs clear their cache.
