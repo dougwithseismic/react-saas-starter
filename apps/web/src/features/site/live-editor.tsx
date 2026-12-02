@@ -301,17 +301,20 @@ function EditSession({
   undoRef.current = current;
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (isTyping(event.target)) return;
       if (!(event.metaKey || event.ctrlKey)) return;
       const key = event.key.toLowerCase();
+      // Saving works while typing too (the text passes its words on
+      // first), never the browser's Save Page As.
+      if (key === "s" && !event.altKey && !event.shiftKey) {
+        event.preventDefault();
+        void saveAll().catch(() => undefined);
+        return;
+      }
+      if (isTyping(event.target)) return;
       if (key === "z") {
         event.preventDefault();
         if (event.shiftKey) undoRef.current?.redo();
         else undoRef.current?.undo();
-      }
-      if (key === "s") {
-        event.preventDefault();
-        void saveAll().catch(() => undefined);
       }
     }
     window.addEventListener("keydown", onKey);

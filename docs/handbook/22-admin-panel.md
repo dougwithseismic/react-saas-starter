@@ -629,8 +629,9 @@ into the generic `RichTextEditor`
 - **Limits** count the serialised Markdown, as the server does (a short field counts its words;
   see below). A count shows from 80%; at the limit typing stops.
 - **⌘S** in a field, or in a text written on the page canvas, passes the text on and then saves
-  the page (or the screen's own save), never the browser's Save Page As. The page editor handles
-  ⌘S before it checks whether someone is typing (`features/editor/editor.tsx`).
+  the page (or the screen's own save), never the browser's Save Page As. The page editor and
+  the live page's editor handle ⌘S before they check whether someone is typing
+  (`features/editor/editor.tsx`, `features/site/live-editor.tsx`).
 - **Keys on the menus.** Backspace or Delete on a menu's button (Bold, the image's or link's
   buttons, the Done button on the canvas) does nothing (`keepMenuKey` in `commands.ts`): WebKit
   would delete the words still selected behind the button, and the menu with them.
