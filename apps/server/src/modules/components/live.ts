@@ -5,13 +5,17 @@
  * layers, so the HTML is the same as for layers placed by hand and nothing
  * is fetched in the browser. Live answers use published components (never
  * a draft variant); a preview link shows what publishing the page would put
- * live: the components' drafts, with their draft variants as Default.
+ * live with "Publish page and component", the default: the components'
+ * drafts, the variants the page shows made ready, other draft variants as
+ * Default.
  */
 import {
   type ComponentData,
   componentIdsIn,
   expandInstances,
+  instancesByVariant,
   type PageContent,
+  readyVariants,
 } from "@repo/contracts";
 import type { Pages } from "../pages/service.js";
 import type { Components, LiveComponents } from "./service.js";
@@ -157,9 +161,10 @@ export async function expandLive<T>(
 }
 
 /**
- * Expands a preview's trees as publishing the page would put them live:
- * with the drafts of the components in them, a draft variant as Default
- * (the editor and the component's own canvas show draft variants).
+ * Expands a preview's trees as "Publish page and component" (the default)
+ * would put them live: with the drafts of the components in them, the
+ * variants the trees show made ready as that publish makes them, and any
+ * other draft variant as Default.
  */
 export async function expandDrafts<T>(
   value: T,
@@ -167,5 +172,22 @@ export async function expandDrafts<T>(
 ): Promise<T> {
   const ids = componentIdsInTrees(value);
   if (ids.size === 0) return value;
-  return expandTrees(value, await components.drafts(ids), { drafts: false });
+  const shown = new Map<string, Set<string>>();
+  mapTrees(value, (tree) => {
+    for (const id of componentIdsIn(tree)) {
+      const variants = shown.get(id) ?? new Set<string>();
+      for (const variant of Object.keys(instancesByVariant(tree, id)))
+        variants.add(variant);
+      shown.set(id, variants);
+    }
+    return tree;
+  });
+  const drafts = await components.drafts(ids);
+  const ready = new Map(
+    [...drafts].map(([id, data]) => [
+      id,
+      readyVariants(data, [...(shown.get(id) ?? [])]),
+    ]),
+  );
+  return expandTrees(value, ready, { drafts: false });
 }

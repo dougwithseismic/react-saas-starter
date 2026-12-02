@@ -310,8 +310,9 @@ test("components survive deletes, restores, schedules and undos", {
       /would give it 21 variants/,
     );
 
-    // M9: a preview shows what a publish would put live: the component's
-    // draft, but a draft variant as Default.
+    // M9: a preview shows what "Publish page and component", the default,
+    // would put live: the component's draft, with the draft variant the
+    // page shows made ready as that publish makes it.
     const badge = await make("Badge", {
       variants: [
         {
@@ -335,8 +336,13 @@ test("components survive deletes, restores, schedules and undos", {
     const preview = await ok<{ page: { content: PageContent } }>(
       await call("GET", `/api/preview/${link.token}`),
     );
-    assert.equal(preview.page.content["inst--cta"]?.props.label, "Buy");
+    assert.equal(preview.page.content["inst--cta"]?.props.label, "Now!");
     assert.equal(preview.page.content["inst--title"]?.props.text, "Team");
+    // Only shown: the component's draft keeps the variant a draft.
+    const badgeNow = await ok<SiteComponent>(
+      await call("GET", `/api/admin/components/${badge.id}`, cookie),
+    );
+    assert.equal(badgeNow.variants[0]?.draft, true);
 
     // M5: the list counts split tests, audiences and templates too; M4: a
     // delete detaches the drafts among them with the draft's look, so a
