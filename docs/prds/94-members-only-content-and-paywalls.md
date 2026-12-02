@@ -303,10 +303,13 @@ leak through the normal flows. What changed, and the choices made:
 
 ### Part B (2026-12-01)
 
-Built on part A and PRD 99's grant rule. Migration `0072_paywall-meter.sql` adds
-`paywall_readers` (`id`, `user_id` and `subscriber_id`, both `set null`, `email_at`),
-`paywall_reads` (primary key `subject, month, target`), `answers.access` and
-`site_settings.paywall_meter` (default `{"reads":3}`).
+Built on part A and PRD 99's grant rule. Migration `0074_paywall-meter.sql` (self-contained,
+so it regenerates with one `drizzle-kit generate` if another lands first) adds
+`paywall_readers` (`id`, `user_id` with `cascade`, `subscriber_id` with `set null`, `email_at`,
+`email_paywall`, `bound_at`; indexed by user, and by subscriber where set), `paywall_reads`
+(primary key `subject, month, target`, indexed by month), `paywall_source_reads` (primary key
+`source, day`, a count), `answers.access` and `site_settings.paywall_meter` (default
+`{"reads":3}`).
 
 - **Free reads** (`apps/server/src/modules/paywalls/readers.ts`, `meter` on a page's, folder's or
   answer's access). Counted on the server per subject: the account (`u:<id>`) when signed in,
@@ -370,8 +373,8 @@ Decisions:
   own rules. Course lessons are never metered.
 - The reader cookies aren't held back by the cookie banner's Ask first: they carry no personal
   data, serve only these features, and without them a visitor gets no free reads.
-- A deleted account's reader loses its user (`set null`); its `u:` reads age out with the prune
-  within about two months.
+- Deleting an account forgets its free reads at once: its readers cascade, and
+  `forgetPaywallAccount` deletes its `u:` reads (Better Auth's `user.delete.after` hook).
 
 #### Review fixes (part B, 2026-12-01)
 
@@ -395,6 +398,52 @@ A browser pass and a review of the diff found no leak of a sealed page's text. W
   checkbox is drawn in the paywall's colour (a dark scheme drew the empty box as ticked), and the
   reset date doesn't wrap apart.
 
+#### Second review (part B, 2026-12-02)
+
+Nineteen findings, none high. What changed:
+
+- **The meter is soft, and capped per source.** A signed-out browser is counted by its cookie,
+  so a private window starts again. Each source (HMAC of the IPv4 address or IPv6 /64 and the
+  user agent) may take three times the month's free reads a day across its readers
+  (`paywall_source_reads`), and the mint limit counts readers per address block and browser
+  (`addressBlock`). The handbook says not to put anything behind free reads that must never leak.
+- **One budget for the public forms.** The paywall's email form and the audience's forms share
+  one limiter per address block (`publicForms()`), so the paywall can't be used to double a
+  visitor's sends.
+- **Lasting access only from a signed link.** Giving a pending address no longer opens a
+  browser for good when someone else confirms it. The confirm link carries `open`, a signed
+  reader token, and only that browser is bound (`bound_at`). An address confirmed before, given
+  in another signed-out browser, answers `already`, opens the session, and is sent a
+  `paywallLink` email that binds that browser. Five binds and five links a day per address,
+  five bound browsers (the oldest is closed for a sixth); giving the same address again within
+  a day keeps `email_at` and sends nothing.
+- **Email locks have their own paywall.** An email lock without its own paywall shows the plain
+  email message rather than the site's default (written for members), and Overlays has a "Free
+  with your email" starter.
+- **Analytics**: `subscribed` is tracked only when the audience took a new address (`joined`),
+  not for "already" or a bot check.
+- **Admin → Paywalls numbers**: emails in the 30-day window, per paywall (`email_paywall`),
+  confirmed only after they were given; locks with free reads counted once each, published and
+  not lifted; the Resets hint. The tables fit a 390px phone (a Playwright case checks it), and
+  the lock dialogs read `GET /api/admin/paywalls/meter` instead of the whole overview.
+- **Wording**: "You've used your 3 free reads this month."; the email form says what it did
+  ("We've sent a link to open this device for good."); a signed-in unverified address is told
+  it'll be asked to confirm it first; the confirm page says whether the browser opened and
+  offers "Keep reading".
+- **Sealed answers send no sources.**
+- **Early access on time everywhere**: the sitemap and llms files are kept no longer than the
+  seconds to the next lift, and a tab left open asks again just after a lift within a day.
+- **Housekeeping**: deleting an account forgets its reads and readers; idle readers that never
+  read and were never linked go after 62 days, sources' day counts after a day; a partial index
+  on `subscriber_id`.
+- **Fewer queries**: the reader row is read once a request, an answer's lock once, a repeat
+  read is one query with no lock, and a new read's count and membership are one query. Pages,
+  variants and answers share `meterOpen`, and pages and answers share `LockNotes` and
+  `MeterNote`. `holds` verifies the reader cookie's signature before choosing a private reply.
+- **Lock checks use the paywall field**: `lock-check` and answers pass the rule to `paywallFor`,
+  so an email lock never falls back to a members' paywall.
+
 Lifecycle moments app code may want to hook (for PRD 105's catalogue, not added here):
 `paywall.meterRead`, `paywall.meterExhausted`, `paywall.emailGiven`, `paywall.emailConfirmed`,
-`paywall.earlyAccessOpened`, `paywall.meterSettingsChanged` and `answer.accessChanged`.
+`paywall.deviceLinkSent`, `paywall.deviceOpened`, `paywall.earlyAccessOpened`,
+`paywall.meterSettingsChanged` and `answer.accessChanged`.

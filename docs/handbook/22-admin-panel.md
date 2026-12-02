@@ -47,14 +47,20 @@ place an admin can:
   lead-ins in words on the site's clock ("Free reads count · Open to everyone from 09:00 GMT on
   15 December 2026"); Free reads, the number a month (0 to 30, saved with
   `PUT /api/admin/paywalls/meter`, `requireAdmin`; a viewer sees it read-only) beside this month's
-  real use (reads, readers, metered locks; months start on the 1st in the site's time zone); and
-  What it earns, the last 30 UTC days of `paywall_shown`, `paywall_clicked` and
-  `paywall_converted` counted as each paywall's results and Analytics count them (shows, clicks,
-  subscriptions, trials, new monthly revenue, by paywall and by page; the plain message is one
-  row, `default`, and a paywall since deleted is named so, with no link), with the addresses given
-  on paywalls and how many confirmed. Nothing is estimated: each empty table says nothing
-  happened yet. Page settings' and the folder dialog's Lead-ins set free reads and early access;
-  an answer's are in its editor (see [Answers library](answers));
+  real use (reads, readers, and "Locks with free reads", each published page, folder and answer
+  whose lock allows them and hasn't lifted, counted once; months start on the 1st in the site's
+  time zone, and the Readers tile says when the count resets); and What it earns, the last 30 UTC
+  days of `paywall_shown`, `paywall_clicked` and `paywall_converted` counted as each paywall's
+  results and Analytics count them (shows, clicks, subscriptions, trials, new monthly revenue, by
+  paywall and by page; the plain message is one row, `default`, and a paywall since deleted is
+  named so, with no link). The Emails column is the distinct addresses given on each paywall in
+  the same 30 days, and the line under the tiles says how many of them confirmed after they were
+  given. Nothing is estimated: each empty table says nothing happened
+  yet. On a phone the tables keep to the screen: long names and paths wrap, and Clicks, Emails,
+  Lead-ins and Page MRR are hidden. Page settings' and the folder dialog's Lead-ins set free reads
+  and early access, and say how many a month the site allows (read from
+  `GET /api/admin/paywalls/meter`, so they don't load the whole overview); an answer's are in its
+  editor (see [Answers library](answers));
 - write and publish answers, and manage their authors and topics (see [Answers library](answers));
 - see traffic, bounces and every event the product sends (see [Analytics](analytics));
 - run experiments (see [Experiments](experiments));

@@ -20,8 +20,12 @@ The marketing site collects an audience without a third-party form tool:
   [Site editor](site-editor)) signs the address up through the same subscribe path, with source
   `paywall`, the page as its first page and the paywall's consent line, on the public forms'
   rate limit and bot checks. The page opens for that browser session at once and stays open
-  once the address confirms. Signed in, the account's own address is used, and only once it's
-  verified. Admin → Paywalls counts the addresses given on paywalls and how many confirmed.
+  once the address confirms from that browser's link: its confirm link carries
+  `&next=<page>&open=<token>`, and `POST /api/audience/confirm` with `open` binds that browser
+  (`audience.onOpen`, set to `readers.openFor`) and answers `opened`. An address confirmed
+  before, given in another browser, gets a `paywallLink` email whose link does the same for that
+  browser. Signed in, the account's own address is used, and only once it's verified. Admin →
+  Paywalls counts the addresses given on paywalls and how many confirmed.
 - **Enquiries.** The contact page and the home page's contact section post to the server. Each
   enquiry is stored and emailed to the owner.
 - **Gated downloads.** The `GatedDownload` block emails a link to a file. Ticking its optional
@@ -78,7 +82,7 @@ Download tokens are 32 random bytes per request, also stored as a hash. Rotating
 
 | Page | Calls | Says |
 | --- | --- | --- |
-| `/email/confirm?token=` | `POST /api/audience/confirm` | "You're subscribed". Tracks `subscription_confirmed` only when the answer has `confirmedNow`, so reopening the link doesn't count again |
+| `/email/confirm?token=` | `POST /api/audience/confirm` | "You're subscribed". Tracks `subscription_confirmed` only when the answer has `confirmedNow`, so reopening the link doesn't count again. With `open` (a paywall's link), it says whether the browser opened; a link for an address already confirmed says "You can read on" or "This link has run out" instead. With `next`, the button is "Open your result" for a tool's result or "Keep reading" for a site page |
 | `/email/unsubscribe?token=` | `POST /api/audience/unsubscribe` | "You're unsubscribed", with a Resubscribe button (`POST /api/audience/resubscribe`) |
 | `/email/download?token=` | `POST /api/audience/downloads/open` | The download's title and a button to it; records the first open and confirms a pending opt-in |
 
@@ -108,14 +112,17 @@ line and opening the link confirms it. `sendDownload` is the same send for a for
 step, after the form's own bot checks: it answers `sent`, `missing` (no download has the slug)
 or `unsent` (the email didn't go), and the step records that as sent, skipped or failed.
 
-**Spam.** Besides the honeypot and fill time, the three public forms share one rate limit per
-IP address: `publicPosts` (20) per `publicWindowMs` (10 minutes). Over it, the API answers 429
-and the form says so, keeping what was typed. The token routes aren't limited; their tokens are
+**Spam.** Besides the honeypot and fill time, the public forms and a paywall's "Free with your
+email" share one rate limit per address, an IPv6 /64 counted as one (`publicForms()`, keyed by
+`addressBlock`): `publicPosts` (20) per `publicWindowMs` (10 minutes). Over it, the API answers
+429 and the form says so, keeping what was typed. The token routes aren't limited; their tokens are
 too long to guess.
 
-**Email delivery.** Audience emails go through the Loops sender (see [Email](email)) with four
-kinds: `confirmSubscription`, `download`, `enquiry` and `toolResult` (a free tool's result, on
-the download template unless `LOOPS_TOOL_RESULT_TEMPLATE_ID` is set). A failed or unconfigured send never
+**Email delivery.** Audience emails go through the Loops sender (see [Email](email)) with five
+kinds: `confirmSubscription`, `download`, `enquiry`, `toolResult` (a free tool's result, on
+the download template unless `LOOPS_TOOL_RESULT_TEMPLATE_ID` is set) and `paywallLink` (the
+link that opens a browser for an address confirmed before, on the download template unless
+`LOOPS_PAYWALL_LINK_TEMPLATE_ID` is set). A failed or unconfigured send never
 fails the form. In development, an email whose template isn't set is logged with its link
 ("Audience email not sent: its Loops template isn't set"), so the flow can be tested without
 Loops. Admin → Audience warns while any of the three templates is missing.
@@ -139,7 +146,8 @@ only number values under plain keys (`toolResultPath` in contracts) and emails t
 address with them; the subscriber row gets source `tool:<slug>` and no consent, so it isn't
 listed as a subscriber. With the consent box ticked the address is also signed up, and the
 email's link is the confirm link with `next=/tools/…`: the confirm page then offers "Open your
-result" instead of "Go to the site" (`next` must pass `isToolResultPath`).
+result" instead of "Go to the site" (`next` must pass `isToolResultPath`, or be a path on the
+site, which a paywall's links use and which offers "Keep reading").
 
 **Events.** The site tracks `subscribed` (with `source`), `subscription_confirmed`,
 `enquiry_sent` (with `topic`), `download_requested` (with `download`) and
@@ -179,7 +187,7 @@ All are server variables, optional, in `apps/server/src/config/env.ts`:
   admin queries.
 - `apps/server/src/modules/audience/routes.ts`: public routes, the rate limit and the admin
   routes.
-- `apps/server/src/modules/auth/email.ts`: the three audience kinds and their variables.
+- `apps/server/src/modules/auth/email.ts`: the audience kinds and their variables.
 - `apps/web/src/features/audience/`: the email form, contact form, landing pages, Admin →
   Audience, queries and API calls.
 - `apps/web/src/features/site/blocks/audience.tsx`: `EmailSignup` and `GatedDownload`.

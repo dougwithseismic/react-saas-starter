@@ -62,11 +62,15 @@ plan, These plans, This feature), its paywall, and the Lead-ins, free reads and 
 `PUT /api/admin/answers/{answerId}/access` (`{ access }`, null for everyone; `requireAdmin`,
 audited as `answer.access_changed` with before and after), and clears the rendered pages. The
 question and short answer always show, since they're what search and assistants quote; the
-explanation (`body`) is cut out on the server for a visitor the rule doesn't pass, unless a free
-read opens it (its target is `answer:<id>`), in every language. The answer then carries
+explanation (`body`) and its sources are cut out on the server for a visitor the rule doesn't
+pass, unless a free read opens it (its target is `answer:<id>`), in every language: a sealed
+answer sends `sources: []`, so the page shows none. The answer then carries
 `paywalled`, `sealed` (the rule, paywall, `opensAt` and whether free reads apply), the paywalls
 it shows, `meter` and `timeZone`, and the page draws the paywall in place of the explanation
-(`AnswerLock` in `features/answers/locked.tsx`, always in place, never over the page). A locked
+(`AnswerLock` in `features/answers/locked.tsx`, always in place, never over the page, with the
+same free-reads and early-access notes as a page: `LockNotes` and `MeterNote` in
+`features/site/paywall/notes.tsx`). A "Free with your email" lock without a paywall of its own
+asks for the email in a plain message, never the site's default paywall. A locked
 answer's reply varies by `Cookie`: `private, no-store` for a visitor with a session, a reader or
 an email cookie, or a meter; otherwise `public, max-age=0, must-revalidate`. Its server-rendered
 HTML reports `locks`, so it carries `Vary: Cookie` as a locked page's does (see
@@ -334,8 +338,8 @@ topics and answers whose slugs already exist are left alone.
 ## Rules
 
 - Public routes return published answers only. Never return a draft's content to a visitor.
-- A locked answer's explanation is cut out on the server (`answerLock`, the answer's reader);
-  never send it to the browser and hide it there.
+- A locked answer's explanation and sources are cut out on the server (`answerLock`, the
+  answer's reader); never send them to the browser and hide them there.
 - Cache only successful public responses; set the header after the query succeeds.
 - Admin routes check `role` on the server, and every admin write needs an audit rule.
 - The editor preview and the public page use the same component; don't fork it.

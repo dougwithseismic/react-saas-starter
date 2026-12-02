@@ -123,6 +123,7 @@ string counts as unset.
 | `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID` | template for `confirmSubscription` (see [Audience](audience)) |
 | `LOOPS_DOWNLOAD_TEMPLATE_ID` | template for `download` |
 | `LOOPS_TOOL_RESULT_TEMPLATE_ID` | optional template for `toolResult` (a free tool's emailed result); unset, the download template is used |
+| `LOOPS_PAYWALL_LINK_TEMPLATE_ID` | optional template for `paywallLink` (the link that opens a browser for good for an address confirmed before, from a paywall's "Free with your email"; variables `title`, `url`, `unsubscribeUrl`); unset, the download template is used |
 | `LOOPS_ENQUIRY_TEMPLATE_ID` | template for `enquiry` |
 | `LOOPS_COURSE_TEMPLATE_ID` | optional template for `course` emails to students, with `subject`, `body`, `url` (the course or lesson), `name` (their first name) and, on reminders, `unsubscribeUrl` (show it as a "turn off these reminders" link); unset, course emails are skipped, nothing is claimed and no other template stands in, and the server warns at start-up when `LOOPS_API_KEY` is set and a course is published (see [Courses](courses)) |
 

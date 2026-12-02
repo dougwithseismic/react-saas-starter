@@ -271,8 +271,11 @@ words:
   HTML), `private, no-store`. An early-access lock's date is read on the server's clock with no
   publish: the published list carries `lifts` and is read again then, the renderer keeps a
   shared render no later (`until`), site search rebuilds at the earliest `until` of its entries
-  (`SeoEntry.until`, set by the pages and answers sources, `current()` in `search.ts`), and the
-  members' words reach search and `llms-full.txt` from then on. Before the date the page answers
+  (`SeoEntry.until`, set by the pages and answers sources, `current()` in `search.ts`), the
+  sitemap and llms files (kept five minutes otherwise) are kept no longer than the seconds to the
+  earliest `until` among their entries (`listHeaders` in `routes.ts`), and the members' words
+  reach search and `llms-full.txt` from then on. A tab left open asks for the page again just
+  after the date when it is within a day. Before the date the page answers
   as any locked page; after it, as an open one (`public, max-age=60` for `/api/pages`). A locked
   answer's explanation is left out of search and `llms-full.txt` the same way, and its JSON-LD
   marks the `.site-locked` part.
