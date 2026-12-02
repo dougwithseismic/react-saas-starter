@@ -55,6 +55,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
+import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
 import { createEmailSender } from "../auth/email.js";
 import { missingBillingSettings } from "../billing/config.js";
@@ -75,7 +76,7 @@ import { csvCell } from "./csv.js";
 import { createFlags } from "./flags.js";
 import { createGroups, type GroupRow, groupNotFound } from "./groups.js";
 import { createInvites } from "./invites.js";
-import { createLinks, isBot, isUniqueViolation } from "./links.js";
+import { createLinks, isBot } from "./links.js";
 import {
   type AffiliateNotice,
   createNotifier,

@@ -74,7 +74,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
-import { isUniqueViolation } from "../affiliates/links.js";
+import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import type { EventStore } from "../analytics/store.js";
 import { cleanPath, referrerHost } from "../analytics/store.js";
 import { overlayPages } from "../overlays/site.js";

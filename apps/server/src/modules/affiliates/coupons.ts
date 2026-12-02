@@ -21,8 +21,8 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
+import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import type { PromotionGateway } from "../billing/stripe.js";
-import { isUniqueViolation } from "./links.js";
 
 const notFound = () =>
   new HTTPException(404, { message: "That code doesn't exist" });

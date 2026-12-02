@@ -17,7 +17,7 @@ import { type Database, desc, eq, inArray, schema, sql } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Logger } from "../../lib/logger.js";
-import { isUniqueViolation } from "../affiliates/links.js";
+import { isUniqueViolation } from "../../lib/postgres-errors.js";
 
 type Row = typeof schema.siteRedirects.$inferSelect;
 type Input = z.output<typeof siteRedirectInputSchema>;

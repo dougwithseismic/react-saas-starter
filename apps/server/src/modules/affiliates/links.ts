@@ -8,6 +8,7 @@ import {
 } from "@repo/contracts";
 import { and, count, type Database, desc, eq, isNull, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { isUniqueViolation } from "../../lib/postgres-errors.js";
 
 const notFound = () =>
   new HTTPException(404, { message: "That link doesn't exist" });
@@ -19,20 +20,6 @@ const bots =
   /bot|crawl|spider|slurp|facebookexternalhit|embedly|preview|whatsapp|telegram|discord|slack|skype|vkshare|pinterest|bitly|curl|wget|python-requests|go-http-client|okhttp/i;
 export function isBot(userAgent: string | undefined) {
   return Boolean(userAgent && bots.test(userAgent));
-}
-
-// Postgres refused a duplicate (unique_violation).
-export function isUniqueViolation(error: unknown) {
-  const cause =
-    typeof error === "object" && error && "cause" in error
-      ? error.cause
-      : error;
-  return (
-    typeof cause === "object" &&
-    cause !== null &&
-    "code" in cause &&
-    cause.code === "23505"
-  );
 }
 
 // Short links: /r/<key> lands on a path on the site and counts under the key

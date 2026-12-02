@@ -54,7 +54,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
-import { isUniqueViolation } from "../affiliates/links.js";
+import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import { componentIdsInTrees } from "./live.js";
 import { dataOf } from "./settle.js";
 

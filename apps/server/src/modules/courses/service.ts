@@ -85,7 +85,7 @@ import {
   type Transaction,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
-import { isUniqueViolation } from "../affiliates/links.js";
+import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import type { EventStore } from "../analytics/store.js";
 import type {
   BillingHookContext,
