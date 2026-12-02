@@ -61,6 +61,9 @@
 
   .dl-filter {
     display: flex;
+    /* A fieldset is as wide as its content by default, so a row of chips
+       would push the page wider than a phone instead of scrolling. */
+    min-width: 0;
     flex-wrap: wrap;
     justify-content: center;
     gap: 8px;

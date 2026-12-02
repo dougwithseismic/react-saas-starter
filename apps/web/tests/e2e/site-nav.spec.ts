@@ -1,5 +1,10 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
 import {
+  featureGroupInfo,
+  featureHref,
+  featuresIn,
+  liveFeatures,
+  liveGroups,
   siteTemplate,
   starterPageContent,
   templateContent,
@@ -45,26 +50,46 @@ async function site(page: BrowserPage) {
   return errors;
 }
 
-test("the header's mega menus open on hover, switch, and close on Escape", async ({
+const signIn = /^Sign-in and accounts/;
+
+test("the Features menu lists every live feature by group, and the menus switch and close on Escape", async ({
   page,
   isMobile,
 }) => {
   test.skip(isMobile, "The drawer replaces the mega menu on phones");
   const errors = await site(page);
-  const product = page.getByRole("button", { name: "Product" });
-  const auth = page.getByRole("link", { name: /Authentication/ });
+  const features = page.getByRole("button", { name: "Features" });
+  const menu = page.locator(".nav-fm");
+  const auth = menu.getByRole("link", { name: signIn });
 
-  await expect(product).toHaveAttribute("aria-expanded", "false");
-  await product.hover();
-  await expect(product).toHaveAttribute("aria-expanded", "true");
+  await expect(features).toHaveAttribute("aria-expanded", "false");
+  await features.hover();
+  await expect(features).toHaveAttribute("aria-expanded", "true");
   await expect(auth).toBeVisible();
   await expect(auth).toHaveAttribute("href", "/features/authentication");
-  await expect(page.getByRole("link", { name: /All features/ })).toBeVisible();
+  // Every group heads its own list, and every live feature is in one.
+  for (const group of liveGroups)
+    await expect(
+      menu.getByRole("list", { name: featureGroupInfo[group].name }),
+    ).toHaveCount(1);
+  await expect(menu.locator(".nav-fm-item")).toHaveCount(liveFeatures.length);
+  await expect(menu.getByRole("link", { name: /^Store/ })).toHaveAttribute(
+    "href",
+    "/features/store",
+  );
+  await expect(menu.getByRole("link", { name: /^Courses/ })).toHaveAttribute(
+    "href",
+    "/features/courses",
+  );
+  await expect(
+    menu.getByRole("link", { name: "All features" }),
+  ).toHaveAttribute("href", "/features");
+  await expect(
+    menu.getByRole("link", { name: "Watch the demos" }),
+  ).toHaveAttribute("href", "/demos");
 
   await page.getByRole("button", { name: "Resources" }).hover();
-  await expect(
-    page.getByRole("link", { name: /Deploy to Railway/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Add a plan/ })).toBeVisible();
   await expect(auth).toBeHidden();
 
   await page.keyboard.press("Escape");
@@ -73,32 +98,73 @@ test("the header's mega menus open on hover, switch, and close on Escape", async
     "false",
   );
 
-  // From the keyboard: ArrowDown opens a menu and moves into it.
-  await product.focus();
+  // From the keyboard: ArrowDown opens the menu on its first feature, and
+  // Escape closes it with focus back on the button.
+  const first = featuresIn(liveGroups[0] ?? "build")[0];
+  await features.focus();
   await page.keyboard.press("ArrowDown");
-  await expect(auth).toBeFocused();
+  await expect(features).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    menu.locator(`a[href="${first ? featureHref(first) : ""}"]`),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(features).toHaveAttribute("aria-expanded", "false");
+  await expect(features).toBeFocused();
   expect(errors).toEqual([]);
 });
 
-test("on phones the drawer folds each menu open", async ({
+test("on phones the drawer folds each group of features open, without running off the screen", async ({
   page,
   isMobile,
 }) => {
   test.skip(!isMobile, "Desktop shows the mega menu");
   const errors = await site(page);
-  await page.getByRole("button", { name: "Open menu" }).click();
-  const product = page.getByRole("button", { name: "Product" });
-  await expect(product).toHaveAttribute("aria-expanded", "false");
-  await product.click();
-  await expect(product).toHaveAttribute("aria-expanded", "true");
+  const burger = page.getByRole("button", { name: "Open menu" });
+  await burger.click();
+  const features = page.getByRole("button", { name: "Features" });
+  await expect(features).toHaveAttribute("aria-expanded", "false");
+  await features.click();
+  await expect(features).toHaveAttribute("aria-expanded", "true");
+
+  // Each group is its own fold, closed until it's tapped.
+  const build = page.getByRole("button", {
+    name: new RegExp(`^${featureGroupInfo.build.name}`),
+  });
+  const run = page.getByRole("button", {
+    name: new RegExp(`^${featureGroupInfo.run.name}`),
+  });
+  await expect(build).toHaveAttribute("aria-expanded", "false");
+  await run.click();
+  await expect(run).toHaveAttribute("aria-expanded", "true");
+  const auth = page.getByRole("link", { name: signIn });
+  await expect(auth).toBeVisible();
+  await expect(auth).toHaveAttribute("href", "/features/authentication");
+  // Targets a thumb can hit.
+  const box = await auth.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+  const runBox = await run.boundingBox();
+  expect(runBox?.height ?? 0).toBeGreaterThanOrEqual(44);
   await expect(
-    page.getByRole("link", { name: /Authentication/ }),
-  ).toBeVisible();
+    page.getByRole("link", { name: "Watch the demos" }),
+  ).toHaveAttribute("href", "/demos");
+
+  // Nothing runs off the side, at this width or the narrowest phones'.
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(wide, `${width}px`).toBeLessThanOrEqual(0);
+  }
+
   await expect(
     page.getByRole("link", { name: "Pricing", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Close menu" }).click();
-  await expect(product).toBeHidden();
+  // Escape closes the drawer and puts focus back on its button.
+  await auth.focus();
+  await page.keyboard.press("Escape");
+  await expect(features).toBeHidden();
+  await expect(burger).toBeFocused();
   expect(errors).toEqual([]);
 });
 

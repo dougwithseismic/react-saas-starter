@@ -73,8 +73,8 @@ test("site code runs once, each page's own head code swaps as the visitor moves,
   ).toBe(1);
 
   // Into another page without a reload: its page code goes, the site's stays.
-  await page.getByRole("button", { name: "Product" }).hover();
-  await page.getByRole("link", { name: /Authentication/ }).click();
+  await page.getByRole("button", { name: "Features" }).hover();
+  await page.getByRole("link", { name: /^Sign-in and accounts/ }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Authentication" }),
   ).toBeVisible();

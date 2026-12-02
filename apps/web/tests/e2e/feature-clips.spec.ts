@@ -1,87 +1,15 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
-  demoClipId,
   featureCatalogue,
+  featureHref,
   featuresIn,
-  type MediaManifest,
-  siteTemplate,
-  templateContent,
+  liveFeatures,
+  liveGroups,
 } from "@repo/contracts";
+import { published, stub } from "./clip-fixtures";
 
-// The home page's feature bands and /features (PRD 91), from the template,
-// with no clip published and with two. The API is stubbed.
-const now = "2026-11-30T10:00:00.000Z";
-const stored = (slug: string) => {
-  const page = siteTemplate.find((entry) => entry.slug === slug);
-  if (!page) throw new Error(`No template page ${slug}`);
-  return {
-    slug: page.slug,
-    title: page.title,
-    description: page.description,
-    content: templateContent(page),
-    publishedAt: now,
-  };
-};
-
-/** A published clip in the page's manifest, as pnpm demos:publish leaves it. */
-function published(keys: string[]): MediaManifest {
-  const media: MediaManifest = {};
-  for (const key of keys) {
-    const id = demoClipId(key);
-    const poster = demoClipId(key, "poster");
-    media[id] = {
-      width: null,
-      height: null,
-      alt: `The ${key} clip.`,
-      focus: null,
-      placeholder: null,
-      color: null,
-      src: `/media/${id}/original.mp4`,
-      srcset: "",
-      video: {
-        sources: [{ src: `/media/${id}/original.mp4`, type: "video/mp4" }],
-        poster: `/media/${poster}/original.jpg`,
-        captions: null,
-        uploadedAt: now,
-      },
-    };
-    media[poster] = {
-      width: 1600,
-      height: 1000,
-      alt: "",
-      focus: null,
-      placeholder: null,
-      color: null,
-      src: `/media/${poster}/960.webp`,
-      srcset: `/media/${poster}/960.webp 960w`,
-    };
-  }
-  return media;
-}
-
-async function stub(page: Page, media: MediaManifest = {}) {
-  await page.route("**/api/auth/get-session*", (route) =>
-    route.fulfill({ contentType: "application/json", body: "null" }),
-  );
-  await page.route("**/media/**", (route) => route.fulfill({ status: 404 }));
-  await page.route(
-    (url) => url.pathname === "/api/pages",
-    (route) => {
-      const path = new URL(route.request().url()).searchParams.get("path");
-      const slug = path === "/" ? "home" : (path ?? "/").slice(1);
-      return route.fulfill({
-        json: {
-          page: stored(slug),
-          header: stored("site-header"),
-          footer: null,
-          experiments: [],
-          personalised: false,
-          media,
-        },
-      });
-    },
-  );
-}
+// The home page's feature bands and /features (PRD 91, PRD 104), from the
+// template, with no clip published and with two. The API is stubbed.
 
 test("the home page sells every feature, and an unpublished clip leaves nothing behind", async ({
   page,
@@ -91,13 +19,21 @@ test("the home page sells every feature, and an unpublished clip leaves nothing 
   await stub(page);
   await page.goto("/");
 
-  for (const group of ["build", "grow", "run"] as const) {
+  for (const group of liveGroups) {
     const band = page.locator(`section#${group}`);
     await expect(band).toBeVisible();
-    for (const feature of featuresIn(group))
-      await expect(
-        band.getByRole("heading", { name: feature.name, exact: true }),
-      ).toBeVisible();
+    for (const feature of featuresIn(group)) {
+      const name = band.getByRole("heading", {
+        name: feature.name,
+        exact: true,
+      });
+      await expect(name).toBeVisible();
+      // Each feature's name goes to its own page.
+      await expect(name.getByRole("link")).toHaveAttribute(
+        "href",
+        featureHref(feature),
+      );
+    }
   }
   // No clip is published: no slot, no empty frame, no hint.
   await expect(page.locator("[data-clip-slot]")).toHaveCount(0);
@@ -189,7 +125,7 @@ test("/features has a card per feature, each at its own address", async ({
 }) => {
   await stub(page);
   await page.goto("/features#webhooks");
-  for (const feature of featureCatalogue)
+  for (const feature of liveFeatures)
     await expect(page.locator(`[id="${feature.key}"]`)).toHaveCount(1);
   const card = page.locator(".fs-item").filter({
     has: page.locator('[id="webhooks"]'),
