@@ -42,6 +42,12 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
   docs-only change still rebuilds the server that serves the crawlable pages and `/docs`. Until
   then, such a change is skipped and needs `railway up` from a clean export of main.
 
+- **Courses (PRD 99, part B2 live since 2026-12-02)**: certificates are off on the sample course
+  in production; turn them on in Admin → Courses → the course → Details if you want them. The
+  lesson clips have captions but no voice: adding narration needs a text-to-speech service we're
+  licensed to ship (say which, and it goes in the recorder), then `pnpm demos:record` and
+  `pnpm demos:publish` for the 11 `course-*` clips.
+
 ## Launch bar
 
 The starter is the product: a buyer clones it and has a sellable SaaS.
@@ -293,7 +299,7 @@ a cut."
   - Grants are given only on Stripe's paid webhook, and refunds revoke them.
   - A fair upgrade price for items the buyer already owns.
   - (User ask 2026-12-01; after 93B and 93C. Spec in `docs/prds/93-store.md`.)
-- [~] PRD 99 (part A LIVE 2026-12-01 1fbae15 (#120, migration 0070_courses; site patch added Course and Course list pages and the sample course, refreshed / and /customers/this-site); part B1 LIVE 2026-12-02 e199f68 (#125, migration 0077_courses-run-themselves; no site patch): timed release by date or cohort, quizzes that complete lessons, the Students tab and course emails with a one-click reminders opt-out; part B2 (certificates, the Analytics funnel and revenue per course, the A/B target, narrated clips) building since 2026-12-02, autopilot builder: ports 8440/8441, test DBs starter_gate_99c/starter_dev_99c, migration regenerated at merge) — Courses:
+- [~] PRD 99 (part A LIVE 2026-12-01 1fbae15 (#120, migration 0070_courses; site patch added Course and Course list pages and the sample course, refreshed / and /customers/this-site); part B1 LIVE 2026-12-02 e199f68 (#125, migration 0077_courses-run-themselves; no site patch): timed release by date or cohort, quizzes that complete lessons, the Students tab and course emails with a one-click reminders opt-out; part B2 LIVE 2026-12-02 c2d80bd (#129, migration 0080_course-certificates; no site patch): certificates with a public page, PDF and share image, the completion funnel and revenue in the course's Analytics tab, A/B tests on the course page and the lesson clip recipes (captions only, no voice yet); part C next) — Courses:
   - Part A:
     - modules and lessons, each lesson a page in the editor;
     - a course page with the full syllabus and the teacher, with `Course` data;

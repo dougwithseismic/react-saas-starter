@@ -516,3 +516,15 @@ Open:
   40). If a site wants otherwise, it's a rule to add, not a bug.
 - A voice for the clips, and recording and publishing them (above).
 - `removeSampleCourse` from part A still has no admin action.
+
+### Part B2 in production (2026-12-02)
+
+Merged as c2d80bd (#129) and deployed; production has 81 migrations, the last
+`0080_course-certificates` (`course_certificates`, `courses.certificates`). No site patch was
+needed (51 pages up to date). Read-only checks as an admin: the sample course's funnel answers 200
+for all time and for 30 days, with no students yet; an unknown or malformed certificate id answers
+404 "There's no certificate at this link"; the course progress answers 200 with the new
+completion fields. Certificates stay off on the sample course until an admin turns them on (Needs
+you). The lesson clips have recipes and captions, but no voice and no recordings yet. Part C (sold
+alone or in bundles, affiliates, translations, replays, imports) is next; bundles come with
+PRD 93 part D.
