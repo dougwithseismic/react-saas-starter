@@ -46,6 +46,7 @@ import {
   type Automations,
   createAutomations,
 } from "../modules/automations/service.js";
+import { missingStoreCheckoutSettings } from "../modules/billing/config.js";
 import { billingRoutes } from "../modules/billing/routes.js";
 import type { Billing } from "../modules/billing/service.js";
 import { consentGate } from "../modules/consent/gate.js";
@@ -439,6 +440,7 @@ export function apiRoutes(
     settings: () => store.settings(),
     gateway: billing.storeGateway,
     publishableKey: env.STRIPE_PUBLISHABLE_KEY,
+    missing: missingStoreCheckoutSettings(env),
     appOrigin: env.APP_ORIGIN,
     siteName: () =>
       siteSettings.current().then((saved) => saved.name || env.APP_NAME),

@@ -5,8 +5,25 @@ const billingSettings = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"] as const;
 
 // Billing runs only with both keys. Without them checkout, the portal and the
 // webhook answer 503 and the billing page says billing is switched off.
-export function missingBillingSettings(env: Environment) {
+export function missingBillingSettings(
+  env: Pick<Environment, (typeof billingSettings)[number]>,
+) {
   return billingSettings.filter((name) => !env[name]);
+}
+
+// The store's checkout (PRD 93) runs on billing's keys and needs the
+// browser's too. Named in the logs, in Admin → Setup and, for an admin,
+// in the checkout preview (PRD 104).
+export function missingStoreCheckoutSettings(
+  env: Pick<
+    Environment,
+    (typeof billingSettings)[number] | "STRIPE_PUBLISHABLE_KEY"
+  >,
+): string[] {
+  return [
+    ...missingBillingSettings(env),
+    ...(env.STRIPE_PUBLISHABLE_KEY ? [] : ["STRIPE_PUBLISHABLE_KEY"]),
+  ];
 }
 
 export type PlanPrices = Record<PaidPlanId, readonly string[]>;

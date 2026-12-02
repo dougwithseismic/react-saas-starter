@@ -192,6 +192,64 @@ test("Admin → Setup says what's done and what's left, without secrets", {
       viewer.items.find((entry) => entry.id === "passkey")?.status,
       "optional",
     );
+    // Nor which of Stripe's settings are missing: the public demo account
+    // is a viewer, and the store's checkout preview keeps them from it too
+    // (PRD 104). An admin is told.
+    const viewerItem = (id: string) =>
+      viewer.items.find((entry) => entry.id === id);
+    for (const id of ["stripe", "store-checkout"])
+      assert.equal(
+        viewerItem(id)?.step,
+        "An admin sets Stripe's keys on the server.",
+        id,
+      );
+    assert.doesNotMatch(JSON.stringify(viewer), /STRIPE_/);
+    assert.equal(
+      item("stripe").step,
+      "Set STRIPE_PRICE_PRO and STRIPE_PRICE_TEAM.",
+    );
+    assert.equal(
+      item("store-checkout").step,
+      "Set STRIPE_PUBLISHABLE_KEY (test mode first).",
+    );
+    const viewerAccount = await account("setup-viewer");
+    await db
+      .update(schema.user)
+      .set({ role: "viewer" })
+      .where(eq(schema.user.id, viewerAccount.id));
+    const asViewer = await get(viewerAccount.cookie);
+    assert.equal(asViewer.status, 200);
+    assert.doesNotMatch(await asViewer.text(), /STRIPE_/);
+
+    // The store's checkout without the publishable key is off: visitors
+    // see its preview (the default), or, switched off, no buying at all.
+    await db
+      .transaction(async (tx) => {
+        const scoped = tx as unknown as typeof db;
+        const storeItem = async () =>
+          (await createSetup(scoped, env).checklist(admin.id)).items.find(
+            (entry) => entry.id === "store-checkout",
+          );
+        await tx.delete(schema.storeSettings);
+        assert.equal(
+          (await storeItem())?.detail,
+          "Off: visitors see a checkout preview and can't pay",
+        );
+        await tx.insert(schema.storeSettings).values({
+          id: "store",
+          currency: "GBP",
+          pricesIncludeTax: true,
+          checkoutPreview: false,
+        });
+        assert.equal(
+          (await storeItem())?.detail,
+          "Off: Add to cart and Buy now are hidden",
+        );
+        throw rollback;
+      })
+      .catch((error: unknown) => {
+        if (error !== rollback) throw error;
+      });
   } finally {
     if (users.length)
       await db.delete(schema.user).where(inArray(schema.user.id, users));

@@ -76,7 +76,7 @@ export function checkoutRoutes(
   ): Promise<CartOwner & { email: string | null }> {
     const [signed, session] = await Promise.all([
       getSignedCookie(c, options.secret, cartCookie),
-      c.req.header("cookie") ? requestSession(c, auth) : null,
+      requestSession(c, auth),
     ]);
     return {
       cartId: typeof signed === "string" && signed ? signed : null,
@@ -314,18 +314,21 @@ export function checkoutRoutes(
           responses: {
             200: {
               description:
-                "Whether checkout is on, Stripe's publishable key, where the store ships and the visitor's country when it ships there. Public.",
+                "Whether checkout is on, Stripe's publishable key, where the store ships and the visitor's country when it ships there. While it's off: whether the store shows its checkout preview, and, for an admin only, the server settings Stripe still needs. Public.",
               content: json(checkoutInfoSchema),
             },
           },
         }),
         async (c) => {
           c.header("Cache-Control", noStore);
-          const country = await visitorCountry(
-            c.req.raw.headers,
-            options.countryHeader,
-          );
-          return c.json(await checkout.info(country), 200);
+          const [country, session] = await Promise.all([
+            visitorCountry(c.req.raw.headers, options.countryHeader),
+            requestSession(c, auth),
+          ]);
+          // The settings' names are for whoever can set them, never a
+          // visitor or the read-only demo account.
+          const admin = session?.user.role === "admin";
+          return c.json(await checkout.info(country, { admin }), 200);
         },
       )
       .openapi(

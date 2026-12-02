@@ -1,0 +1,1 @@
+ALTER TABLE "store_settings" ADD COLUMN "checkout_preview" boolean DEFAULT true NOT NULL;

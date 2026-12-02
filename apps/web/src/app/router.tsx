@@ -307,7 +307,9 @@ import { CartHost } from "../features/store/cart/host";
 import {
   cartHead,
   checkoutCompleteSearch,
+  loadCart,
   loadCartChrome,
+  loadCheckout,
 } from "../features/store/cart/routes";
 import {
   storeCategoriesSearch,
@@ -1314,7 +1316,7 @@ const cartRoute = createRoute({
   path: "/cart",
   component: CartPage,
   ...closedSite,
-  loader: ({ context }) => (context.siteClosed ? undefined : loadCartChrome()),
+  loader: ({ context }) => (context.siteClosed ? undefined : loadCart()),
   head: ({ match }) =>
     closedHead(match.pathname) ??
     cartHead("Your cart", "What's in your cart.", match.pathname),
@@ -1324,7 +1326,7 @@ const checkoutRoute = createRoute({
   path: "/checkout",
   component: CheckoutPage,
   ...closedSite,
-  loader: ({ context }) => (context.siteClosed ? undefined : loadCartChrome()),
+  loader: ({ context }) => (context.siteClosed ? undefined : loadCheckout()),
   head: ({ match }) =>
     closedHead(match.pathname) ??
     cartHead("Checkout", "Pay for your order.", match.pathname),

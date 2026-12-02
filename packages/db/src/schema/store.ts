@@ -164,6 +164,9 @@ export const storeSettings = pgTable("store_settings", {
   taxMode: text("tax_mode").notNull().default("off"),
   promotionCodes: boolean("promotion_codes").notNull().default(false),
   collectPhone: boolean("collect_phone").notNull().default(false),
+  // While Stripe isn't connected (PRD 104): the basket and a labelled
+  // checkout preview nobody can pay through, instead of no buying at all.
+  checkoutPreview: boolean("checkout_preview").notNull().default(true),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 

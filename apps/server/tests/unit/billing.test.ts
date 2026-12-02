@@ -20,6 +20,7 @@ import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import {
   missingBillingSettings,
+  missingStoreCheckoutSettings,
   planForPrice,
   planItem,
   planPrices,
@@ -192,6 +193,23 @@ test("billing settings are named when missing and prices map to plans", () => {
     STRIPE_PRICE_TEAM: "price_team_new, price_team_old",
   });
   assert.deepEqual(missingBillingSettings(on), []);
+  // The store's checkout needs the browser's key too.
+  assert.deepEqual(missingStoreCheckoutSettings(off), [
+    "STRIPE_SECRET_KEY",
+    "STRIPE_WEBHOOK_SECRET",
+    "STRIPE_PUBLISHABLE_KEY",
+  ]);
+  assert.deepEqual(missingStoreCheckoutSettings(on), [
+    "STRIPE_PUBLISHABLE_KEY",
+  ]);
+  assert.deepEqual(
+    missingStoreCheckoutSettings({
+      ...on,
+      STRIPE_WEBHOOK_SECRET: undefined,
+      STRIPE_PUBLISHABLE_KEY: "pk_test_starter",
+    }),
+    ["STRIPE_WEBHOOK_SECRET"],
+  );
   const prices = planPrices(on);
   assert.deepEqual(prices.team, ["price_team_new", "price_team_old"]);
   assert.equal(planForPrice(prices, "price_team_old"), "team");

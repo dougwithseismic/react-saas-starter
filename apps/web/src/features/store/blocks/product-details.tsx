@@ -47,7 +47,12 @@ import "../../site/primitives/interactive.css";
 import { analytics } from "../../../lib/analytics";
 import { metaEventId, trackMeta } from "../../feeds/pixel";
 import { productListOptions, productOptions } from "../queries";
-import { ProductPurchase } from "./purchase";
+import {
+  ProductPurchase,
+  type PurchaseMode,
+  purchaseModeOf,
+  usePurchaseMode,
+} from "./purchase";
 import { sampleProduct } from "./sample";
 import { addProducts, Price, StoreNote, WithMedia } from "./shared";
 import { choose, firstChoice, valueState, variantFor } from "./summary";
@@ -76,6 +81,8 @@ type Shown = {
   media?: Parameters<typeof WithMedia>[0]["media"];
   /** In the editor: what the block stands in for. */
   note?: string;
+  /** How buying works, when the server said so with the product. */
+  buying: PurchaseMode | null;
 };
 
 /** The product the block shows, or why there's none. */
@@ -97,13 +104,20 @@ function useShown(id: string): Shown | "loading" | "missing" | null {
     ...productOptions(first),
     enabled: editing && !own && !id && Boolean(first),
   });
-  if (own && store) return { product: own, currency: store.currency, store };
+  if (own && store)
+    return {
+      product: own,
+      currency: store.currency,
+      store,
+      buying: purchaseModeOf(store),
+    };
   if (id) {
     if (picked.data)
       return {
         product: picked.data.product,
         currency: picked.data.currency,
         media: picked.data.media,
+        buying: purchaseModeOf(picked.data),
       };
     return picked.isPending ? "loading" : "missing";
   }
@@ -115,11 +129,13 @@ function useShown(id: string): Shown | "loading" | "missing" | null {
       currency: sample.data.currency,
       media: sample.data.media,
       note: `Each product's page shows its own product here. This is “${sample.data.product.title}”, the newest one on sale.`,
+      buying: null,
     };
   return {
     product: sampleProduct,
     currency: newest.data?.currency ?? "GBP",
     note: "Each product's page shows its own product here. This is a sample until a product is on sale.",
+    buying: null,
   };
 }
 
@@ -447,6 +463,9 @@ function Details({
 }: Required<Omit<ProductDetailsProps, "product">> & { shown: Shown }) {
   const { product, currency, store } = shown;
   const editing = useEditing();
+  // Worked out once, for the quantity and the buttons. Nothing to buy with
+  // (no Stripe, no preview): no quantity either.
+  const mode = usePurchaseMode(editing, shown.buying);
   const router = useRouter();
   const search = useRouterState({ select: (s) => s.location.searchStr });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -650,7 +669,7 @@ function Details({
             );
           })}
           <StockNote variant={variant} digital={digital} />
-          {showQuantity && !digital && (
+          {showQuantity && !digital && mode !== "off" && (
             <Quantity
               value={quantity}
               max={max}
@@ -665,6 +684,7 @@ function Details({
             currency={currency}
             available={available}
             editing={editing}
+            mode={mode}
           />
           {showDescription && product.description.trim() && (
             <div className="t-body st-meta">

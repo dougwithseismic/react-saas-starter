@@ -1,9 +1,10 @@
 /*
  * Where buying mounts (PRD 93). Add to cart puts the combination picked in
  * the cart and opens the drawer on it; Buy now puts it in and goes straight
- * to checkout. Neither shows while checkout is off (no Stripe keys), so a
- * store without payments still sells nothing it can't take money for.
- * ProductDetails renders it once, under the quantity.
+ * to checkout. Without Stripe's keys the store either shows its checkout
+ * preview (PRD 104, part B: both work, checkout is labelled and can't be
+ * paid through, and so is this) or neither shows. ProductDetails works out
+ * how buying works once and renders this under the quantity.
  */
 import {
   checkoutPath,
@@ -12,12 +13,50 @@ import {
 } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { ApiError } from "../../../lib/auth-client";
-import { useSite } from "../../site/kit/editable";
+import { PreviewLabel } from "../cart/preview-label";
 import { checkoutInfoOptions, useCartActions } from "../cart/queries";
 import { openCart } from "../cart/state";
 import "../cart/buttons.css";
+
+/**
+ * Buying works and checkout takes payments; works, as a preview; is hidden;
+ * or isn't known yet (the quantity stays, the buttons wait).
+ */
+export type PurchaseMode = "on" | "preview" | "off" | "unknown";
+
+/** What the server said with the product: checkout on, its preview, or neither. */
+export function purchaseModeOf(known: {
+  checkout?: boolean;
+  checkoutPreview?: boolean;
+}): PurchaseMode | null {
+  if (known.checkout === undefined) return null;
+  if (known.checkout) return "on";
+  return known.checkoutPreview ? "preview" : "off";
+}
+
+/**
+ * How buying works for a product. The server sends it with the product (a
+ * product's own page, or the product a block on another page shows), so
+ * the first HTML has the buttons; without it, this asks checkout.
+ */
+export function usePurchaseMode(
+  editing: boolean,
+  known: PurchaseMode | null,
+): PurchaseMode {
+  const info = useQuery({
+    ...checkoutInfoOptions,
+    enabled: known === null && !editing,
+  });
+  if (editing) return "on";
+  if (known) return known;
+  if (!info.data) return "unknown";
+  return purchaseModeOf({
+    checkout: info.data.enabled,
+    checkoutPreview: info.data.checkoutPreview,
+  }) as PurchaseMode;
+}
 
 export type PurchaseProps = {
   product: PublicProduct;
@@ -29,22 +68,8 @@ export type PurchaseProps = {
   available: boolean;
   /** In the editor: show what's there without acting on it. */
   editing: boolean;
+  mode: PurchaseMode;
 };
-
-/**
- * Whether checkout is on. A product's own page knows from the site's data
- * (so the server draws the buttons); a product shown on another page asks.
- */
-function useCheckoutOn(editing: boolean) {
-  const { store } = useSite();
-  const known = store?.checkout;
-  const info = useQuery({
-    ...checkoutInfoOptions,
-    enabled: known === undefined && !editing,
-  });
-  if (editing) return true;
-  return known ?? info.data?.enabled ?? false;
-}
 
 const failure = (error: unknown) =>
   error instanceof ApiError && error.status < 500
@@ -56,13 +81,14 @@ export function ProductPurchase({
   quantity,
   available,
   editing,
+  mode,
 }: PurchaseProps): ReactNode {
-  const on = useCheckoutOn(editing);
+  const labelId = useId();
   const router = useRouter();
   const { add } = useCartActions();
   const [busy, setBusy] = useState<"add" | "buy" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (!on) return null;
+  if (mode === "off" || mode === "unknown") return null;
 
   const put = async (how: "add" | "buy", from: HTMLElement) => {
     if (!variant || editing || busy) return;
@@ -83,6 +109,8 @@ export function ProductPurchase({
   };
 
   const disabled = !editing && (!available || busy !== null);
+  // In the preview each button says so to a screen reader, as the label does.
+  const describedBy = mode === "preview" ? labelId : undefined;
   return (
     <div className="st-buy">
       <div className="st-buy-row">
@@ -92,6 +120,7 @@ export function ProductPurchase({
           data-variant="outline-dark"
           disabled={disabled}
           aria-busy={busy === "add" || undefined}
+          aria-describedby={describedBy}
           onClick={(event) => void put("add", event.currentTarget)}
         >
           {busy === "add" ? "Adding…" : "Add to cart"}
@@ -102,6 +131,7 @@ export function ProductPurchase({
           data-variant="dark"
           disabled={disabled}
           aria-busy={busy === "buy" || undefined}
+          aria-describedby={describedBy}
           onClick={(event) => void put("buy", event.currentTarget)}
         >
           {busy === "buy" ? "One moment…" : "Buy now"}
@@ -112,6 +142,7 @@ export function ProductPurchase({
           {error}
         </p>
       )}
+      {mode === "preview" && <PreviewLabel id={labelId} />}
     </div>
   );
 }

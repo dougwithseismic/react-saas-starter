@@ -104,6 +104,11 @@ export const cartSchema = z.object({
   note: z.string(),
   /** Whether checkout is on: Stripe's keys are set. */
   checkout: z.boolean(),
+  /**
+   * Checkout is off but shows its preview (PRD 104): the cart goes to
+   * checkout's layout, where nothing can be paid for.
+   */
+  checkoutPreview: z.boolean(),
   /** Whether anything in it is posted, so checkout asks for an address. */
   shipping: z.boolean(),
   /** Whether the shop takes discount codes (Settings → Discount codes). */
@@ -144,8 +149,21 @@ export const checkoutInfoSchema = z.object({
   countries: z.array(shipCountrySchema).nullable(),
   /** The visitor's country, when the site knows it and the store ships there. */
   country: z.string().nullable(),
+  /**
+   * Checkout is off and the store shows its preview (PRD 104): the page
+   * draws checkout's layout with a disabled card form and starts nothing.
+   */
+  checkoutPreview: z.boolean(),
+  /**
+   * For an admin while checkout is off: the server settings Stripe still
+   * needs, by name. Null for everyone else, and once checkout is on.
+   */
+  missing: z.array(z.string()).nullable(),
 });
 export type CheckoutInfo = z.infer<typeof checkoutInfoSchema>;
+
+/** What every view of the checkout preview says (PRD 104). */
+export const checkoutPreviewLabel = "Preview: payments aren't connected yet";
 
 export const checkoutStartSchema = z.object({
   /** Where to ship, when the store has shipping zones and the cart posts. */

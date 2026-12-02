@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import {
   type Changelog,
+  checkoutPreviewLabel,
   countdownStart,
   headHtml,
   isStorePageSlug,
@@ -285,13 +286,18 @@ function published(slug: string, member = false): PublicPage | null {
   const page = siteTemplate.find((entry) => entry.slug === slug);
   if (!page) return null;
   const content = templateContent(page);
-  // Changelog as a top-level link too, where the nav marks it "New".
+  // Changelog as a top-level link too, where the nav marks it "New". New
+  // props, not a write to them: they're the template's own, so every header
+  // drawn later in this worker (in any spec) would gain another link.
   for (const node of Object.values(content))
     if (node.type.resolvedName === "SiteNav")
-      node.props.links = [
-        ...(node.props.links as object[]),
-        { label: "Changelog", href: "/changelog" },
-      ];
+      node.props = {
+        ...node.props,
+        links: [
+          ...(node.props.links as object[]),
+          { label: "Changelog", href: "/changelog" },
+        ],
+      };
   return {
     slug,
     title: page.title,
@@ -381,6 +387,9 @@ const products: ProductList = {
   },
 };
 const storeAddresses = ["/products/linen-tee", "/shop/tops", "/shop"];
+// Without Stripe's keys, with the checkout preview (PRD 104, part B): the
+// server says so with the product, so its first HTML has the buttons.
+const previewAddress = "/products/preview-tee";
 function storePage(address: string): SitePage | null {
   const store: SiteStore | null =
     address === "/products/linen-tee"
@@ -390,14 +399,23 @@ function storePage(address: string): SitePage | null {
           pricesIncludeTax: true,
           product: tee,
         }
-      : address === "/shop/tops" || address === "/shop"
+      : address === previewAddress
         ? {
-            kind: "category",
+            kind: "product",
             currency: "GBP",
             pricesIncludeTax: true,
-            category: address === "/shop" ? null : tops,
+            checkout: false,
+            checkoutPreview: true,
+            product: { ...tee, slug: "preview-tee" },
           }
-        : null;
+        : address === "/shop/tops" || address === "/shop"
+          ? {
+              kind: "category",
+              currency: "GBP",
+              pricesIncludeTax: true,
+              category: address === "/shop" ? null : tops,
+            }
+          : null;
   const page =
     store &&
     published(
@@ -638,6 +656,21 @@ for (const address of [
 for (const address of storeAddresses)
   test(`${address} hydrates the server's HTML`, ({ page, baseURL }) =>
     expectHydrated(page, address, baseURL as string));
+test(`${previewAddress} hydrates the checkout preview's buttons`, async ({
+  page,
+  baseURL,
+}) => {
+  const server = await render({
+    url: previewAddress,
+    origin: baseURL as string,
+    fetch: async (path) => answer(path),
+  });
+  for (const text of ["Add to cart", "Buy now", "Preview: payments"])
+    expect(server.html).toContain(text);
+  await expectHydrated(page, previewAddress, baseURL as string);
+  await expect(page.getByRole("button", { name: "Add to cart" })).toBeVisible();
+  await expect(page.getByText(checkoutPreviewLabel)).toBeVisible();
+});
 test.describe("in a browser set to German", () => {
   test.use({ locale: "de-DE" });
   for (const address of storeAddresses)

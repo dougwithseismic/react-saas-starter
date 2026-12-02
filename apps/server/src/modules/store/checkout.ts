@@ -86,6 +86,8 @@ export type CheckoutDeps = {
   /** Stripe's store calls; null while billing's keys aren't set. */
   gateway: StoreCheckoutGateway | null;
   publishableKey: string | undefined;
+  /** The server settings checkout still needs, by name (none once it's on). */
+  missing: string[];
   appOrigin: string;
   /** The site's name, shown at the top of Stripe's form. */
   siteName: () => Promise<string>;
@@ -131,14 +133,7 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
     if (!toldOff) {
       toldOff = true;
       deps.logger?.warn(
-        {
-          missing: [
-            ...(deps.gateway
-              ? []
-              : ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]),
-            ...(deps.publishableKey ? [] : ["STRIPE_PUBLISHABLE_KEY"]),
-          ],
-        },
+        { missing: deps.missing },
         "Store checkout is off until Stripe's keys are set",
       );
     }
@@ -210,13 +205,21 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
   return {
     enabled,
 
-    /** What the checkout page needs first. */
-    async info(country: string | null): Promise<CheckoutInfo> {
+    /**
+     * What the checkout page needs first. While checkout is off it says
+     * whether the store shows its preview (PRD 104), and tells an admin,
+     * only, which settings Stripe still needs.
+     */
+    async info(
+      country: string | null,
+      { admin = false }: { admin?: boolean } = {},
+    ): Promise<CheckoutInfo> {
       const settings = await deps.settings();
       const countries = shipCountries(settings);
+      const on = enabled();
       return {
-        enabled: enabled(),
-        publishableKey: enabled() ? (deps.publishableKey ?? null) : null,
+        enabled: on,
+        publishableKey: on ? (deps.publishableKey ?? null) : null,
         countries,
         country:
           country &&
@@ -224,6 +227,8 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             countries.some((each) => each.code === country))
             ? country
             : null,
+        checkoutPreview: !on && settings.checkoutPreview,
+        missing: !on && admin ? deps.missing : null,
       };
     },
 

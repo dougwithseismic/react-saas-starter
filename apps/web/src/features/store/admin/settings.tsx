@@ -208,6 +208,7 @@ export default function AdminStoreSettingsPage() {
                     overview.data.settings.taxMode,
                     overview.data.settings.promotionCodes,
                     overview.data.settings.collectPhone,
+                    overview.data.settings.checkoutPreview,
                   ])}
                   overview={overview.data}
                   readOnly={readOnly}

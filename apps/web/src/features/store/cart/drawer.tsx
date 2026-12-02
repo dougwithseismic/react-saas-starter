@@ -3,7 +3,8 @@
  * when something's added or the header's cart button is pressed, with the
  * items, what's wrong with any of them, the subtotal and Checkout. On a
  * phone it fills the screen. Escape, the close button or the shade close
- * it; Tab stays inside while it's open.
+ * it; Tab stays inside while it's open. Without Stripe it works the same,
+ * labelled as a preview, and Checkout opens checkout's preview (PRD 104).
  */
 import { cartReady, checkoutPath, shopPath } from "@repo/contracts";
 import { useRouter, useRouterState } from "@tanstack/react-router";
@@ -18,6 +19,7 @@ import {
   CartProblems,
   CartTotals,
 } from "./lines";
+import { PreviewLabel } from "./preview-label";
 import { useCart } from "./queries";
 import { closeCart, leaveCart, useCartDrawer } from "./state";
 import "../../site/kit/site.css";
@@ -58,7 +60,9 @@ export default function CartDrawer() {
       );
   };
   const data = cart.data;
-  const ready = data ? cartReady(data) && data.checkout : false;
+  const ready = data
+    ? cartReady(data) && (data.checkout || data.checkoutPreview)
+    : false;
   const go = (href: string) => {
     leaveCart();
     void router.navigate({ href });
@@ -143,15 +147,22 @@ export default function CartDrawer() {
             </div>
             <footer className="ct-foot">
               <CartTotals cart={data} />
-              {!data.checkout && (
-                <p className="ct-fine" role="note">
-                  This shop isn't taking payments online yet.
-                </p>
+              {data.checkoutPreview ? (
+                <PreviewLabel id={`${id}-preview`} />
+              ) : (
+                !data.checkout && (
+                  <p className="ct-fine" role="note">
+                    This shop isn't taking payments online yet.
+                  </p>
+                )
               )}
               <button
                 type="button"
                 className="site-btn ct-checkout"
                 disabled={!ready}
+                aria-describedby={
+                  data.checkoutPreview ? `${id}-preview` : undefined
+                }
                 onClick={() => go(checkoutPath)}
               >
                 Checkout
