@@ -36,7 +36,7 @@ export const featureGroupInfo: Record<
   sell: {
     name: "Sell",
     title: "Sell from\nyour own site",
-    text: "A shop with a page for every product, its catalogue on Meta, and pages for members behind a paywall you design.",
+    text: "A shop with a page for every product, feeds that put it on Meta, Google, Pinterest and TikTok, and pages for members behind a paywall you design.",
   },
   teach: {
     name: "Teach and community",
@@ -1068,19 +1068,19 @@ export const featureCatalogue: CatalogueFeature[] = [
     ],
     icon: "rss",
     lead: true,
-    short: "Your store in Meta's catalogue",
+    short: "Meta, Google, Pinterest and TikTok feeds",
     steps: [
       {
         title: "Make a feed",
-        text: "Choose what goes in by category, tag, price and stock in Admin → Store → Feeds, and preview the first rows as Meta reads them.",
+        text: "Pick the platform in Admin → Store → Feeds, choose what goes in by category, tag, price and stock, and preview the first rows as it reads them.",
       },
       {
-        title: "Give Meta its address",
-        text: "Paste the feed's private address into Commerce Manager, which fetches it on a schedule.",
+        title: "Give the platform its address",
+        text: "Paste the feed's private address into the platform, as the steps on its page show. The platform fetches it on a schedule.",
       },
       {
-        title: "Connect the events",
-        text: "Set Meta's dataset, token and catalogue ids on the server, and check events arrive with a test event code.",
+        title: "Connect Meta's events",
+        text: "For Meta's ads, set its dataset, token and catalogue ids on the server, and check events arrive with a test event code.",
       },
     ],
     tryIt: {

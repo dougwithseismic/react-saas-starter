@@ -118,7 +118,8 @@ export const featureDocTitles: Record<string, string> = {
   "answers-comparisons-and-free-tools": "Answers, comparisons and free tools",
   "the-glossary": "The glossary",
   "the-affiliate-program": "The affiliate programme",
-  "product-feeds-and-meta": "Product feeds for Meta",
+  "product-feeds-and-meta":
+    "Product feeds for Meta, Google, Pinterest and TikTok",
   "the-store": "The store",
   "members-only-content": "Members-only content",
   courses: "Courses",

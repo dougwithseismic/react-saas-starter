@@ -1,6 +1,6 @@
 {
-  "commits": 136,
-  "point": 37,
+  "commits": 137,
+  "point": 38,
   "earlier": [
     "about",
     "alternatives",
@@ -68,51 +68,51 @@
     "courses/course": 30,
     "courses/list": 30,
     "customers/this-site": 10,
-    "demos": 37,
+    "demos": 38,
     "features": 1,
-    "features/ab-tests": 37,
+    "features/ab-tests": 38,
     "features/admin-panel": 1,
     "features/affiliates": 1,
-    "features/agents": 37,
-    "features/analytics": 37,
-    "features/answers": 37,
-    "features/audience": 37,
+    "features/agents": 38,
+    "features/analytics": 38,
+    "features/answers": 38,
+    "features/audience": 38,
     "features/authentication": 1,
-    "features/automations": 37,
+    "features/automations": 38,
     "features/billing": 1,
-    "features/comments": 37,
-    "features/comparisons": 37,
-    "features/cookie-banner": 37,
-    "features/courses": 37,
-    "features/deploy": 37,
-    "features/effects": 37,
-    "features/email": 37,
-    "features/embeds": 37,
-    "features/forms": 37,
-    "features/free-tools": 37,
-    "features/glossary": 37,
-    "features/headers-and-files": 37,
+    "features/comments": 38,
+    "features/comparisons": 38,
+    "features/cookie-banner": 38,
+    "features/courses": 38,
+    "features/deploy": 38,
+    "features/effects": 38,
+    "features/email": 38,
+    "features/embeds": 38,
+    "features/forms": 38,
+    "features/free-tools": 38,
+    "features/glossary": 38,
+    "features/headers-and-files": 38,
     "features/hooks": 32,
-    "features/languages": 37,
-    "features/media": 37,
+    "features/languages": 38,
+    "features/media": 38,
     "features/newsletter": 31,
-    "features/organisation-settings": 37,
+    "features/organisation-settings": 38,
     "features/organisations": 1,
-    "features/overlays": 37,
+    "features/overlays": 38,
     "features/page-editor": 1,
-    "features/page-history": 37,
-    "features/paywalls": 37,
-    "features/personalisation": 37,
-    "features/preview-and-schedule": 37,
+    "features/page-history": 38,
+    "features/paywalls": 38,
+    "features/personalisation": 38,
+    "features/preview-and-schedule": 38,
     "features/product-feeds": 33,
-    "features/redirects": 37,
-    "features/rich-text": 37,
-    "features/seo": 37,
-    "features/site-search": 37,
-    "features/site-status": 37,
-    "features/sso": 37,
-    "features/store": 37,
-    "features/webhooks": 37,
+    "features/redirects": 38,
+    "features/rich-text": 38,
+    "features/seo": 38,
+    "features/site-search": 38,
+    "features/site-status": 38,
+    "features/sso": 38,
+    "features/store": 38,
+    "features/webhooks": 38,
     "guides": 1,
     "guides/add-a-page-block": 1,
     "guides/add-a-plan": 1,
@@ -216,23 +216,25 @@
       "7f371eabcf06287f",
       "a9a153f4aa8935f7"
     ],
-    "demos": ["7bf6e296512d0dea", "aa504af3b3cb797d"],
+    "demos": ["6ec0f256296357c3", "a9ac13f7daa99d61"],
     "features": [
       "18f71cbcfbb6dc5e",
-      "2139c75cdcfc7981",
       "26fc738c3c5b4db8",
+      "4b859e3d9a0b799a",
+      "4bc919370ea4088a",
       "4c30cf2e7bebf6ea",
+      "4cf21a980adb8f4c",
       "56a6349ee0e06c2b",
       "5f899a7bdc9978d3",
+      "85425f0c051d1368",
       "8e0ba04b0011d5a9",
       "9d2c7e180bc1d667",
       "9dbbd3157454cc39",
       "a16998675489e044",
-      "b9241860fab16712",
-      "ba8dfb7bd33ebc66",
       "bbe4b6dae445cc28",
       "c760ac116be05763",
       "d27efbbe55e87086",
+      "d655aa28c5d86e5d",
       "d92085377c03c1e9",
       "dbdf8a5064b66810",
       "e4854c1efb503e4c"
@@ -325,10 +327,12 @@
     "features/personalisation": ["a7d150dcb4d53057"],
     "features/preview-and-schedule": ["92f77fce9b9c9e11"],
     "features/product-feeds": [
-      "595e9f7b16233a2d",
-      "857f308832b352a4",
-      "8a1592d1a44d58f2",
-      "c36220efa8f037cd",
+      "4869034c46640fbd",
+      "49b7c3f6f5728b4f",
+      "63bdaaa45a16bdb9",
+      "694757a4f06b4218",
+      "ad26e7806b73b806",
+      "b2daed3171a87e9b",
       "c7c7ea9ee8f8a41b"
     ],
     "features/redirects": ["1032e995223d921d", "90a2d18e5b29740b"],
@@ -337,7 +341,7 @@
     "features/site-search": ["79846b9f3b909445"],
     "features/site-status": ["2868589086fb4389", "320c33741f890122"],
     "features/sso": ["2af3ae79c91ed8ca"],
-    "features/store": ["43fcf4c14cf8b5b3", "b586b838ee4eb43a"],
+    "features/store": ["2fe26039c33a307f", "b586b838ee4eb43a"],
     "features/webhooks": ["7de9c7b4bed858ab"],
     "guides": [
       "0407caa229dd7e1d",
@@ -380,20 +384,22 @@
       "efa079863bc3a1b7"
     ],
     "home": [
-      "02a9b5b5439700d6",
       "02d626290cc09bf1",
       "0c9daab5aa098a9f",
+      "0cab56fab3d4ccbc",
       "0ff86ca6fe1e4c1a",
-      "103c5d2b12be9669",
+      "11c4762d15c04c01",
       "121f778c42d440e1",
       "1be32edbb212554e",
       "2a4ca50e0004661c",
       "2a50e695fc5fa2d8",
       "2fb34d72c48adfc1",
+      "4029ecc8427cdb13",
       "409f0b8aaa3af776",
       "44dc8e12163ccecc",
       "5315c984cbd128ea",
       "5376db4454f3a1e1",
+      "53f2046366d739f2",
       "67a8c09fed34ee82",
       "6c81d4ab0737ad4f",
       "6f42372c55233309",
@@ -402,9 +408,8 @@
       "8f972054b0279a23",
       "a56779af40e446bc",
       "a6250056cb30c6f6",
-      "aa1b7c8bbbb10116",
       "ab40df5298ff3c31",
-      "b913beccd44e9651",
+      "ba5b69f9ceacefef",
       "c02781676a9cca70",
       "ca53f4ef85fed255",
       "ccf520567f9b5f2d",
@@ -412,6 +417,7 @@
       "e49978ec91242063",
       "eb10793607df792b",
       "f5293c1c8b8301fd",
+      "f7c5d310c1c741b0",
       "fba5e2fa614e138d"
     ],
     "integrations": [
@@ -488,11 +494,11 @@
       "2ce422c8c981e230",
       "72ceed4ae61b3ff0",
       "847d4c5fb388b9e0",
+      "8a352bd9c4424f34",
       "a03681e505236e2d",
       "b3e67a0710dce041",
       "d00541fec6ddac54",
       "ded115adc89dfca7",
-      "e8a3a8c2d0f44433",
       "fc3246d83373da87"
     ],
     "site-header": [
@@ -601,7 +607,7 @@
     "customers/this-site": {
       "066c68afc5b3f973": 23,
       "17dfa3edfa873682": 31,
-      "2d7f0104e5e45895": 37,
+      "2d7f0104e5e45895": 38,
       "2fb307c846d80b5f": 11,
       "5883ec80dc03c690": 20,
       "59bc25b2c57e1d28": 24,
@@ -615,203 +621,207 @@
       "a9a153f4aa8935f7": 26
     },
     "demos": {
-      "7bf6e296512d0dea": 37,
-      "aa504af3b3cb797d": 37
+      "6ec0f256296357c3": 38,
+      "a9ac13f7daa99d61": 38
     },
     "features": {
       "18f71cbcfbb6dc5e": 28,
-      "2139c75cdcfc7981": 37,
       "26fc738c3c5b4db8": 24,
+      "4b859e3d9a0b799a": 38,
+      "4bc919370ea4088a": 38,
       "4c30cf2e7bebf6ea": 19,
+      "4cf21a980adb8f4c": 38,
       "56a6349ee0e06c2b": 35,
       "5f899a7bdc9978d3": 36,
+      "85425f0c051d1368": 38,
       "8e0ba04b0011d5a9": 31,
       "9d2c7e180bc1d667": 27,
       "9dbbd3157454cc39": 34,
       "a16998675489e044": 33,
-      "b9241860fab16712": 37,
-      "ba8dfb7bd33ebc66": 37,
       "bbe4b6dae445cc28": 16,
       "c760ac116be05763": 32,
       "d27efbbe55e87086": 23,
+      "d655aa28c5d86e5d": 37,
       "d92085377c03c1e9": 1,
       "dbdf8a5064b66810": 2,
       "e4854c1efb503e4c": 15
     },
     "features/ab-tests": {
-      "f7db726fd143b071": 37
+      "f7db726fd143b071": 38
     },
     "features/admin-panel": {
       "0f051aa6938314f7": 2,
       "3b7ec3a0141d31da": 23,
       "411f392a9bcbbd04": 19,
-      "98b6d0dbf4c313f2": 37,
+      "98b6d0dbf4c313f2": 38,
       "acaaf460cbd0516e": 1,
-      "cfc053538ec3db8e": 37
+      "cfc053538ec3db8e": 38
     },
     "features/affiliates": {
       "1edfa93b61a26069": 19,
       "500e6fb191d1f660": 2,
       "5228f8393bb19dbb": 23,
-      "7fbf8fba4e8671ff": 37,
+      "7fbf8fba4e8671ff": 38,
       "c261e8c084193507": 1,
-      "c29701ee8b63c2a6": 37
+      "c29701ee8b63c2a6": 38
     },
     "features/agents": {
-      "f2d7e83564283609": 37
+      "f2d7e83564283609": 38
     },
     "features/analytics": {
-      "200d3932f6b3e14a": 37
+      "200d3932f6b3e14a": 38
     },
     "features/answers": {
-      "d92755b1c5f7fb1f": 37
+      "d92755b1c5f7fb1f": 38
     },
     "features/audience": {
-      "916492dfab311667": 37
+      "916492dfab311667": 38
     },
     "features/authentication": {
       "2c8778b4bd066f9c": 23,
       "487190f8bff34fb2": 2,
       "995cffe3098f0fdb": 19,
       "b62d781ac59a4ea7": 1,
-      "c92b98f523864d93": 37,
-      "f0b3bdcd814184fd": 37
+      "c92b98f523864d93": 38,
+      "f0b3bdcd814184fd": 38
     },
     "features/automations": {
-      "f174ae8bcad6bcc0": 37
+      "f174ae8bcad6bcc0": 38
     },
     "features/billing": {
-      "005c408c185643f3": 37,
+      "005c408c185643f3": 38,
       "06c3aca36323b3f6": 16,
       "0dd1da9fa34a0db4": 1,
-      "9575807b335cc4bf": 37,
+      "9575807b335cc4bf": 38,
       "9820a57b3d379fce": 19,
       "c6495e878cf4383b": 2,
       "f5edbabdf439f131": 23
     },
     "features/comments": {
-      "4592f75af54010a7": 37
+      "4592f75af54010a7": 38
     },
     "features/comparisons": {
-      "27a6d0817d5d4e15": 37
+      "27a6d0817d5d4e15": 38
     },
     "features/cookie-banner": {
-      "75bca18ae6c8b50e": 37
+      "75bca18ae6c8b50e": 38
     },
     "features/courses": {
-      "37a57be47dcbc207": 37
+      "37a57be47dcbc207": 38
     },
     "features/deploy": {
-      "2caa91dc33293eff": 37
+      "2caa91dc33293eff": 38
     },
     "features/effects": {
-      "12151c5deae50972": 37,
-      "c74b425b84352a25": 37
+      "12151c5deae50972": 38,
+      "c74b425b84352a25": 38
     },
     "features/email": {
-      "c114811db8b8dbc8": 37
+      "c114811db8b8dbc8": 38
     },
     "features/embeds": {
-      "0ebba240b473ec54": 37,
-      "b02660863d48da00": 37
+      "0ebba240b473ec54": 38,
+      "b02660863d48da00": 38
     },
     "features/forms": {
-      "6c14525c65ec6788": 37
+      "6c14525c65ec6788": 38
     },
     "features/free-tools": {
-      "ec0b544fb3891a3b": 37
+      "ec0b544fb3891a3b": 38
     },
     "features/glossary": {
-      "c2a890d8f59ecf9f": 37
+      "c2a890d8f59ecf9f": 38
     },
     "features/headers-and-files": {
-      "9aadcabc408500c2": 37
+      "9aadcabc408500c2": 38
     },
     "features/hooks": {
       "1dd9fb8e0b5ffff4": 34,
-      "3c11ff63cf050fae": 37,
-      "d3c4c648122fbf3c": 37,
+      "3c11ff63cf050fae": 38,
+      "d3c4c648122fbf3c": 38,
       "d42fe1b98c282628": 32,
       "e821d8e97f5c70a5": 36
     },
     "features/languages": {
-      "f7247c314182fba2": 37
+      "f7247c314182fba2": 38
     },
     "features/media": {
-      "f4c8ff306135dde7": 37
+      "f4c8ff306135dde7": 38
     },
     "features/newsletter": {
-      "453eb09d11857dbb": 37,
-      "569717d0e7097e0a": 37,
+      "453eb09d11857dbb": 38,
+      "569717d0e7097e0a": 38,
       "b0f2e227441540ae": 31
     },
     "features/organisation-settings": {
-      "bb026559a9d627be": 37
+      "bb026559a9d627be": 38
     },
     "features/organisations": {
       "138b3d341d80bc80": 23,
       "1e0c46364d9a0efc": 19,
-      "3d7dc5e86dd1a477": 37,
+      "3d7dc5e86dd1a477": 38,
       "d4bb02906bceb841": 2,
-      "f0f50eebd9e874b4": 37,
+      "f0f50eebd9e874b4": 38,
       "fff95c45c676eca9": 1
     },
     "features/overlays": {
-      "53dfca277458705b": 37
+      "53dfca277458705b": 38
     },
     "features/page-editor": {
       "0b644f4b4db307c0": 2,
       "2e03b91ef9b1a7e2": 1,
-      "59436937208ce834": 37,
+      "59436937208ce834": 38,
       "59806bc1e3066bea": 19,
-      "867159444bc1fd7f": 37,
+      "867159444bc1fd7f": 38,
       "d20ef4ed2e261ca7": 23
     },
     "features/page-history": {
-      "3702bac08232751e": 37
+      "3702bac08232751e": 38
     },
     "features/paywalls": {
-      "10470b31c63a5f86": 37
+      "10470b31c63a5f86": 38
     },
     "features/personalisation": {
-      "a7d150dcb4d53057": 37
+      "a7d150dcb4d53057": 38
     },
     "features/preview-and-schedule": {
-      "92f77fce9b9c9e11": 37
+      "92f77fce9b9c9e11": 38
     },
     "features/product-feeds": {
-      "595e9f7b16233a2d": 37,
-      "857f308832b352a4": 37,
-      "8a1592d1a44d58f2": 37,
-      "c36220efa8f037cd": 37,
+      "4869034c46640fbd": 38,
+      "49b7c3f6f5728b4f": 38,
+      "63bdaaa45a16bdb9": 38,
+      "694757a4f06b4218": 37,
+      "ad26e7806b73b806": 38,
+      "b2daed3171a87e9b": 38,
       "c7c7ea9ee8f8a41b": 33
     },
     "features/redirects": {
-      "1032e995223d921d": 37,
-      "90a2d18e5b29740b": 37
+      "1032e995223d921d": 38,
+      "90a2d18e5b29740b": 38
     },
     "features/rich-text": {
-      "20e974d764e40a36": 37
+      "20e974d764e40a36": 38
     },
     "features/seo": {
-      "e989ccc55f0714a8": 37
+      "e989ccc55f0714a8": 38
     },
     "features/site-search": {
-      "79846b9f3b909445": 37
+      "79846b9f3b909445": 38
     },
     "features/site-status": {
-      "2868589086fb4389": 37,
-      "320c33741f890122": 37
+      "2868589086fb4389": 38,
+      "320c33741f890122": 38
     },
     "features/sso": {
-      "2af3ae79c91ed8ca": 37
+      "2af3ae79c91ed8ca": 38
     },
     "features/store": {
-      "43fcf4c14cf8b5b3": 37,
-      "b586b838ee4eb43a": 37
+      "2fe26039c33a307f": 38,
+      "b586b838ee4eb43a": 38
     },
     "features/webhooks": {
-      "7de9c7b4bed858ab": 37
+      "7de9c7b4bed858ab": 38
     },
     "guides": {
       "0407caa229dd7e1d": 2,
@@ -854,20 +864,22 @@
       "efa079863bc3a1b7": 11
     },
     "home": {
-      "02a9b5b5439700d6": 37,
       "02d626290cc09bf1": 28,
       "0c9daab5aa098a9f": 26,
+      "0cab56fab3d4ccbc": 38,
       "0ff86ca6fe1e4c1a": 31,
-      "103c5d2b12be9669": 37,
+      "11c4762d15c04c01": 37,
       "121f778c42d440e1": 7,
       "1be32edbb212554e": 10,
       "2a4ca50e0004661c": 2,
       "2a50e695fc5fa2d8": 34,
       "2fb34d72c48adfc1": 1,
+      "4029ecc8427cdb13": 38,
       "409f0b8aaa3af776": 8,
       "44dc8e12163ccecc": 35,
       "5315c984cbd128ea": 25,
       "5376db4454f3a1e1": 4,
+      "53f2046366d739f2": 38,
       "67a8c09fed34ee82": 23,
       "6c81d4ab0737ad4f": 21,
       "6f42372c55233309": 16,
@@ -876,9 +888,8 @@
       "8f972054b0279a23": 30,
       "a56779af40e446bc": 20,
       "a6250056cb30c6f6": 14,
-      "aa1b7c8bbbb10116": 37,
       "ab40df5298ff3c31": 9,
-      "b913beccd44e9651": 37,
+      "ba5b69f9ceacefef": 38,
       "c02781676a9cca70": 32,
       "ca53f4ef85fed255": 27,
       "ccf520567f9b5f2d": 33,
@@ -886,6 +897,7 @@
       "e49978ec91242063": 13,
       "eb10793607df792b": 11,
       "f5293c1c8b8301fd": 24,
+      "f7c5d310c1c741b0": 38,
       "fba5e2fa614e138d": 19
     },
     "integrations": {
@@ -961,24 +973,24 @@
       "aca3922b7a63ce8c": 32,
       "c42ec7c115e82ec1": 33,
       "d8f40c5a62338c7e": 19,
-      "dc26481c37ecc816": 37,
-      "f55d15ae4741644a": 37
+      "dc26481c37ecc816": 38,
+      "f55d15ae4741644a": 38
     },
     "site-footer": {
       "093da748d54e9049": 13,
       "13c6eaa5448d7e8f": 19,
       "2ce422c8c981e230": 4,
       "72ceed4ae61b3ff0": 9,
-      "847d4c5fb388b9e0": 37,
+      "847d4c5fb388b9e0": 38,
+      "8a352bd9c4424f34": 38,
       "a03681e505236e2d": 1,
       "b3e67a0710dce041": 10,
       "d00541fec6ddac54": 8,
       "ded115adc89dfca7": 12,
-      "e8a3a8c2d0f44433": 37,
       "fc3246d83373da87": 28
     },
     "site-header": {
-      "35b8116d32ac1e48": 37,
+      "35b8116d32ac1e48": 38,
       "416f6e29327105fd": 12,
       "44174fdc67dfc111": 6,
       "4b87ea2765d9d7db": 13,

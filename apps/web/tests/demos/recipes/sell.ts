@@ -64,8 +64,8 @@ export const sellRecipes: Recipe[] = [
   store,
   {
     feature: "product-feeds",
-    title: "Product feeds for Meta",
-    alt: "A Meta feed of the store's products: its address, the first rows as Meta reads them, a product held back with the reason, a title template saved, then what's connected on the Events page.",
+    title: "Product feeds for ad platforms",
+    alt: "Admin → Store → Feeds: the platforms a new feed can go to, then a Meta feed's address, the first rows as Meta reads them, a product held back with the reason and its title template, then what's connected on the Events page.",
     docs: "product-feeds-and-meta",
     as: "admin",
     async run(d) {
@@ -75,16 +75,20 @@ export const sellRecipes: Recipe[] = [
         page.getByRole("navigation", { name: "Store" }),
       );
       d.caption(
-        "A feed puts the store in Meta's catalogue: one row per size and colour.",
+        "Feeds put the store in Meta, Google, Pinterest and TikTok catalogues.",
       );
-      await d.hold(1200);
+      await d.hold(1000);
       // The first take makes the feed; a later one opens it.
       const made = page.getByRole("link", { name: "Meta catalogue" });
       if (await made.count()) await d.click(made.first());
       else {
         await d.click(page.getByRole("button", { name: "New feed" }).last());
+        const dialog = page.getByRole("dialog");
+        await d.point(
+          dialog.getByRole("radio", { name: /Google Merchant Center/ }),
+        );
         await d.hold(700);
-        await d.click(page.getByRole("button", { name: "Make feed" }));
+        await d.click(dialog.getByRole("button", { name: "Make feed" }));
       }
       await d.waitFor(page.getByRole("heading", { name: "Addresses" }));
       d.caption("A private address to paste into Commerce Manager.");
@@ -104,13 +108,9 @@ export const sellRecipes: Recipe[] = [
       await d.hold(1500);
       const title = page.getByLabel("Title", { exact: true });
       await d.scrollTo(title);
-      d.caption("Templates write each row's title from its options.");
-      await d.type(title, "{product}, {colour}", { clear: true });
-      await d.hold(300);
-      // A later take finds it saved already.
-      const save = page.getByRole("button", { name: "Save and build" });
-      if (await save.isEnabled()) await d.click(save);
-      await d.hold(900);
+      d.caption("Rules, title templates and labels shape every row.");
+      await d.point(title);
+      await d.hold(2200);
       d.caption(
         "The pixel waits for a yes, and the server sends the same events with the same ids.",
       );
