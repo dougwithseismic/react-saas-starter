@@ -1,0 +1,102 @@
+import { comparePageSideSchema } from "@repo/contracts";
+import { z } from "zod";
+
+/*
+ * Compare's addresses (PRD 110, part A). Everything the view shows is in
+ * its URL, so a reload or a shared link opens the same pair, mode, width,
+ * state and slider position. Only validated ids, sides and enums come from
+ * the URL; nothing in it is drawn as markup.
+ */
+
+/** The view: a pair drawn live, full window, like the page editor. */
+export const comparePath = "/admin/design/compare";
+/** What each of the view's two iframes draws: one side of the pair. */
+export const compareFramePath = "/admin/design/compare/frame";
+
+/** Side by side, a slider that wipes between them, or one over the other. */
+export const compareModes = ["side", "slider", "overlay"] as const;
+export type CompareMode = (typeof compareModes)[number];
+
+/** A phone's, a tablet's and a desktop's width; any other is custom. */
+export const compareWidths = [390, 768, 1280] as const;
+export const compareWidthRange = { min: 240, max: 2560 } as const;
+
+/**
+ * The state both sides draw in. A page's is the site's colour scheme: dark
+ * shows the site's dark mode (PRD 77) where it has one. A component pair
+ * (PRD 109) will name its workshop states here.
+ */
+export const compareStates = ["light", "dark"] as const;
+export type CompareState = (typeof compareStates)[number];
+
+/** A page's id, as the pages API makes them. */
+const pageId = z.string().regex(/^[\w-]{1,100}$/);
+const percent = z.coerce.number().min(0).max(100);
+
+export const designCompareSearch = z.object({
+  // What's compared. Part A compares a site page's two sides; a component
+  // pair (PRD 109) adds its record id here as another kind of pair.
+  page: pageId.optional().catch(undefined),
+  before: comparePageSideSchema.optional().catch(undefined),
+  after: comparePageSideSchema.optional().catch(undefined),
+  mode: z.enum(compareModes).optional().catch(undefined),
+  width: z.coerce
+    .number()
+    .int()
+    .min(compareWidthRange.min)
+    .max(compareWidthRange.max)
+    .optional()
+    .catch(undefined),
+  state: z.enum(compareStates).optional().catch(undefined),
+  // How far across the slider is, in percent of the frame.
+  split: percent
+    .transform((value) => Math.round(value * 10) / 10)
+    .optional()
+    .catch(undefined),
+  // The after side's opacity over the before side, in percent.
+  opacity: percent
+    .transform((value) => Math.round(value))
+    .optional()
+    .catch(undefined),
+  // Difference: unchanged pixels go black.
+  diff: z.boolean().optional().catch(undefined),
+});
+export type CompareSearch = z.infer<typeof designCompareSearch>;
+
+/** A frame's address: one side of a page, in a state. */
+export const compareFrameSearch = z.object({
+  page: pageId.catch(""),
+  side: comparePageSideSchema.catch("draft"),
+  state: z.enum(compareStates).optional().catch(undefined),
+});
+export type CompareFrameSearch = z.infer<typeof compareFrameSearch>;
+
+/* What the frames and the view tell each other ------------------------ */
+
+/**
+ * What a frame tells the view: it has drawn its side, or couldn't (it says
+ * why itself). Scrolling and the keyboard need no messages: the view
+ * listens to its frames' windows directly, as they share its origin.
+ */
+export type CompareFrameMessage = {
+  source: "compare";
+  type: "ready" | "error";
+};
+
+/** What the view tells a frame: the state to draw in, without reloading. */
+export type CompareViewMessage = {
+  source: "compare";
+  type: "view";
+  state: CompareState;
+};
+
+export function isCompareMessage<T extends { source: "compare" }>(
+  data: unknown,
+): data is T {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    (data as { source?: unknown }).source === "compare" &&
+    typeof (data as { type?: unknown }).type === "string"
+  );
+}

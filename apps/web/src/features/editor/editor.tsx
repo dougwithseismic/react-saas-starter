@@ -73,6 +73,7 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  GitCompareArrows,
   History,
   Keyboard,
   Languages,
@@ -114,6 +115,7 @@ import { closedHistory, type PageHistorySearch } from "../admin/search";
 import { DraftedByAgent } from "../agent-tools/agent-handoff";
 import { sessionOptions } from "../auth/queries";
 import { LessonSettings } from "../courses/admin/lesson-settings";
+import { comparePath } from "../design/compare/search";
 import { TestWithAgent } from "../experiments/test-with-agent";
 import { formsQueryKey } from "../forms/api";
 import { GlossaryTerms } from "../glossary/links";
@@ -1092,6 +1094,49 @@ function EditorHistory({
 }
 
 /**
+ * Compare (PRD 110): the draft against what's live, drawn live side by
+ * side, as a slider or as an overlay. Saves the canvas first. A page that
+ * was never published has nothing live to compare with.
+ */
+function EditorCompare({
+  page,
+  save,
+}: {
+  page: Page;
+  save: () => Promise<void>;
+}) {
+  const navigate = useNavigate();
+  const published = page.status === "published";
+  return (
+    <Tooltip
+      content={
+        published
+          ? "Compare the draft with what's live"
+          : "Publish the page to compare its draft with what's live"
+      }
+    >
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Compare"
+        aria-disabled={published ? undefined : true}
+        className={published ? undefined : "cursor-not-allowed opacity-50"}
+        onClick={async () => {
+          if (!published) return;
+          await save().catch(() => undefined);
+          await navigate({
+            to: comparePath,
+            search: { page: page.id, before: "live", after: "draft" },
+          });
+        }}
+      >
+        <GitCompareArrows />
+      </Button>
+    </Tooltip>
+  );
+}
+
+/**
  * Which language the editor shows, in the top bar (PRD 54): the page itself
  * or one of its translations, and a way to start one that's missing.
  */
@@ -1671,6 +1716,9 @@ function EditorChrome({
                 adopt={autosave.adopt}
                 restoreBlocked={lockedOut}
               />
+            )}
+            {!variant && !language && !overlay && (
+              <EditorCompare page={page} save={autosave.save} />
             )}
             <Tooltip content={preview ? "Back to editing (Esc)" : "Preview"}>
               <Button

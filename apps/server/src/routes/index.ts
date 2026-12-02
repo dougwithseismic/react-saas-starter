@@ -58,6 +58,8 @@ import {
   type Community,
   createCommunity,
 } from "../modules/community/service.js";
+import { compareRoutes } from "../modules/compare/routes.js";
+import { createCompare } from "../modules/compare/service.js";
 import { consentGate } from "../modules/consent/gate.js";
 import { consentRoutes } from "../modules/consent/routes.js";
 import { coursePages, courseRoutes } from "../modules/courses/routes.js";
@@ -678,6 +680,17 @@ export function apiRoutes(
     .route("/api", siteStylesRoutes(auth, siteStyles, googleFonts))
     .route("/api", pageTemplateRoutes(auth, pageTemplates))
     .route("/api", pageVersionRoutes(auth, createPageVersions(db, pages)))
+    .route(
+      "/api",
+      compareRoutes(
+        auth,
+        createCompare(db, {
+          versions: createPageVersions(db, pages),
+          styles: siteStyles,
+          media: (site) => media.siteManifest(site),
+        }),
+      ),
+    )
     .route("/api", pageCommentRoutes(auth, comments, presence))
     .route(
       "/api",

@@ -63,6 +63,10 @@ const WorkshopComponentPage = lazy(
   () => import("../features/design/component-view"),
 );
 const WorkshopFramePage = lazy(() => import("../features/design/frame"));
+const DesignCompare = lazy(() => import("../features/design/compare/view"));
+const DesignCompareFrame = lazy(
+  () => import("../features/design/compare/frame"),
+);
 const AdminIntegrationsPage = lazy(
   () => import("../features/admin/integrations"),
 );
@@ -282,6 +286,12 @@ import {
 } from "../features/courses/certificate-route";
 import { adminCourseSearch } from "../features/courses/search";
 import {
+  compareFramePath,
+  compareFrameSearch,
+  comparePath,
+  designCompareSearch,
+} from "../features/design/compare/search";
+import {
   designSearch,
   inScreenFrame,
   workshopFramePath,
@@ -408,9 +418,11 @@ function Root() {
   // Nor is anything on a preview link's draft (PRD 81, part B).
   const impersonating = Boolean(session.data?.session.impersonatedBy);
   const previewing = previewTokenOf(pathname) !== null;
-  // The workshop's frames (PRD 108) draw one component: untracked, without
-  // the app's overlays, in the theme the view picks.
-  const framed = pathname === workshopFramePath;
+  // The workshop's frames (PRD 108) draw one component, and compare's
+  // (PRD 110) one side of a page: untracked, without the app's overlays,
+  // in the theme the frame picks.
+  const framed =
+    pathname === workshopFramePath || pathname === compareFramePath;
   // An app screen's live preview in Admin → Design (PRD 107, part B) is the
   // route as the admin sees it: untracked, and its overlays go once it's
   // hydrated (the server drew it as a page).
@@ -1495,6 +1507,34 @@ const designFrame = createRoute({
     await requireSession(location);
   },
 });
+// Compare (PRD 110): two sides of a page, live, full window like the editor,
+// and the frame that draws each side.
+const designCompare = createRoute({
+  getParentRoute: () => root,
+  path: comparePath,
+  validateSearch: (search) => designCompareSearch.parse(search),
+  component: () => (
+    <AdminGate>
+      <DesignCompare />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
+const designCompareFrame = createRoute({
+  getParentRoute: () => root,
+  path: compareFramePath,
+  validateSearch: (search) => compareFrameSearch.parse(search),
+  component: () => (
+    <AdminGate>
+      <DesignCompareFrame />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
 // The editor fills the window, outside the admin shell.
 const pageEditor = createRoute({
   getParentRoute: () => root,
@@ -1708,6 +1748,8 @@ const routeTree = root.addChildren([
   ]),
   pageEditor,
   designFrame,
+  designCompare,
+  designCompareFrame,
   formEditor,
   variantEditor,
   compareVariants,
