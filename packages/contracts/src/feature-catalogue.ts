@@ -1708,7 +1708,9 @@ export const featureHref = (feature: CatalogueFeature) =>
 export const featureTryHref = (feature: CatalogueFeature) => {
   const tryIt = feature.tryIt;
   if (!tryIt) return undefined;
-  return tryIt.demo ? `/sign-in?redirect=${tryIt.href}` : tryIt.href;
+  return tryIt.demo
+    ? `/sign-in?redirect=${encodeURIComponent(tryIt.href)}`
+    : tryIt.href;
 };
 
 /** The features shown at the foot of a feature's page: its related, shipped. */
