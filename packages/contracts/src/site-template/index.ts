@@ -53,8 +53,10 @@ export {
 export { presets } from "./presets/index.js";
 export {
   builtWith,
+  freeLessonPath,
   getStartedPage,
   getStartedSlug,
+  homeShowcases,
   isTemplateOwned,
   membersGuidePage,
   membersGuideSlug,

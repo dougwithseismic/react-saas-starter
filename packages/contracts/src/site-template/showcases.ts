@@ -21,7 +21,11 @@
  *   or as one of the month's free reads.
  */
 import { templateDownload } from "../audience.js";
-import { featureHref, featureIndex } from "../feature-index.js";
+import {
+  type FeatureGroup,
+  featureHref,
+  featureIndex,
+} from "../feature-index.js";
 import type { FormDestinationConfigInput } from "../form-destinations.js";
 import { defaultFormSettings, type FormDefinition } from "../forms.js";
 import {
@@ -52,6 +56,7 @@ import {
 import type { PageContent } from "../pages.js";
 import type { PageAccessSetting } from "../paywalls.js";
 import { type BlockSpec, buildContent, type TemplatePage } from "./build.js";
+import { sampleCourse } from "./course.js";
 import { button, section, sx } from "./presets/kit.js";
 import { sitemap } from "./sitemap.js";
 
@@ -619,6 +624,57 @@ export const membersGuidePage: TemplatePage = {
         builtWith("paywalls", "center"),
       ],
     ),
+  ],
+};
+
+/* The home page ------------------------------------------------------ */
+
+/** The sample course's first lesson: free to anyone, one click from home. */
+const firstLesson = sampleCourse.modules[0]?.lessons[0];
+if (!firstLesson) throw new Error("The sample course has no lessons");
+export const freeLessonPath = `/${firstLesson.slug}`;
+
+/**
+ * What the home page shows under a group's band: the shop's products, led
+ * by Fit for Business, under Sell, and the sample course, with its free
+ * lesson, under Teach. Each says what it's built with.
+ */
+export const homeShowcases: Partial<Record<FeatureGroup, BlockSpec[]>> = {
+  sell: [
+    {
+      block: "ProductGrid",
+      name: "From the shop",
+      props: {
+        heading: "From the shop on this site",
+        source: "picked",
+        products: [
+          "sample_product_fit_for_business",
+          "sample_product_fit_for_business_bundle",
+          "sample_product_pricing_playbook",
+          "sample_product_founders_notebook",
+        ],
+        limit: 4,
+        columns: 4,
+        columnsTablet: 2,
+        columnsMobile: 2,
+        filters: false,
+        loadMore: false,
+      },
+    },
+    builtWith("store"),
+  ],
+  teach: [
+    {
+      block: "ImageCallout",
+      name: "The sample course",
+      props: {
+        image: sampleCourse.cover,
+        title: sampleCourse.title,
+        text: "The course on this site: three modules of short lessons, each with an exercise. Module one is free to anyone, so you can start now.",
+        cta: { label: "Start the free lesson", href: freeLessonPath },
+      },
+    },
+    builtWith("courses"),
   ],
 };
 
