@@ -11,6 +11,7 @@ import {
   experimentStatusSchema,
   experimentTemplateIdSchema,
   hookRunStatuses,
+  jobRunStatuses,
   mediaKinds,
   mediaLimits,
   monthSchema,
@@ -194,11 +195,14 @@ export const integrationsSearch = z.object({
 });
 
 // Admin → Developers (PRD 105): the hook run that's open, and the runs'
-// filters.
+// filters; the job runs' filters and the outbox's (part B).
 export const developersSearch = z.object({
   run: z.string().max(200).optional().catch(undefined),
   event: appEventNameSchema.optional().catch(undefined),
   status: z.enum(hookRunStatuses).optional().catch(undefined),
+  job: z.string().max(100).optional().catch(undefined),
+  jobStatus: z.enum(jobRunStatuses).optional().catch(undefined),
+  outbox: appEventNameSchema.optional().catch(undefined),
 });
 
 // New experiment: a template and page to start from, so other pages can link

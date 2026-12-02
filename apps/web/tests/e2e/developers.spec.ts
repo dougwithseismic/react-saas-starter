@@ -1,16 +1,19 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+  type AppJob,
   appEventNames,
   appEvents,
   type DevelopersOverview,
   type HookRun,
   type HookRunDetail,
   isWebhookEvent,
+  type JobRun,
+  type OutboxEvent,
 } from "@repo/contracts";
 
 // Admin → Developers (PRD 105). The API is stubbed: the outbox, retries,
-// guards and admin access are tested against a database in apps/server
-// (tests/integration/hooks.test.ts).
+// guards, jobs, replays and admin access are tested against a database in
+// apps/server (tests/integration/hooks.test.ts and hooks-jobs.test.ts).
 const now = "2026-12-01T10:00:00.000Z";
 
 function overview(
@@ -76,12 +79,61 @@ const failedRun: HookRun = {
   hook: "welcomeEmail",
   status: "failed",
   test: false,
+  replay: false,
   running: false,
   attemptCount: 8,
   nextAttemptAt: null,
   finishedAt: now,
   createdAt: now,
 };
+
+const nightly: AppJob = {
+  name: "nightlyCleanup",
+  cron: "0 3 * * *",
+  timeZone: "UTC",
+  schedule: "At 03:00 (UTC)",
+  timeoutMs: 30_000,
+  nextRunAt: "2026-12-02T03:00:00.000Z",
+  running: false,
+  lastRun: { id: "jbr_failed", status: "failed", manual: false, at: now },
+  failures: 1,
+};
+
+function failedJobRun(full: boolean): JobRun {
+  return {
+    id: "jbr_failed",
+    job: "nightlyCleanup",
+    status: "failed",
+    manual: false,
+    dueAt: "2026-12-01T03:00:00.000Z",
+    startedAt: "2026-12-01T03:00:04.000Z",
+    finishedAt: "2026-12-01T03:00:05.000Z",
+    durationMs: 812,
+    error: full ? "The archive bucket answered 403" : null,
+    stack: full
+      ? "Error: The archive bucket answered 403\n    at nightlyCleanup"
+      : null,
+  };
+}
+
+const outbox: OutboxEvent[] = [
+  {
+    id: "aev_1",
+    name: "user.signed_up",
+    occurredAt: now,
+    test: false,
+    runs: { pending: 0, succeeded: 0, failed: 1 },
+    replays: 0,
+  },
+  {
+    id: "aev_2",
+    name: "payment.first",
+    occurredAt: now,
+    test: false,
+    runs: { pending: 0, succeeded: 0, failed: 0 },
+    replays: 0,
+  },
+];
 
 function detail(run: HookRun, full: boolean, fixed = false): HookRunDetail {
   const attempts = Array.from({ length: 8 }, (_, index) => ({
@@ -120,15 +172,77 @@ async function stub(
   {
     role = "admin",
     hooks = {},
+    jobs = [],
+    events = [],
   }: {
     role?: "admin" | "viewer";
     hooks?: Parameters<typeof overview>[0];
+    jobs?: AppJob[];
+    events?: OutboxEvent[];
   } = {},
 ) {
   const full = role === "admin";
   let runs: HookRun[] = hooks["user.signed_up"]?.length ? [failedRun] : [];
+  let jobRuns: JobRun[] = jobs.length ? [failedJobRun(full)] : [];
   let fixed = false;
   const sent: unknown[] = [];
+  const ranNow: string[] = [];
+  const replayed: string[] = [];
+  await page.route("**/api/admin/developers/jobs", (route) =>
+    route.fulfill({ json: { jobs } }),
+  );
+  await page.route(/\/api\/admin\/developers\/jobs\/runs(\?.*)?$/, (route) => {
+    const url = new URL(route.request().url());
+    const job = url.searchParams.get("job");
+    const status = url.searchParams.get("status");
+    return route.fulfill({
+      json: {
+        runs: jobRuns.filter(
+          (run) =>
+            (!job || run.job === job) && (!status || run.status === status),
+        ),
+      },
+    });
+  });
+  await page.route(/\/api\/admin\/developers\/jobs\/[^/]+\/run$/, (route) => {
+    const job = decodeURIComponent(
+      route.request().url().split("/").at(-2) ?? "",
+    );
+    ranNow.push(job);
+    const run: JobRun = {
+      id: "jbr_manual",
+      job,
+      status: "succeeded",
+      manual: true,
+      dueAt: now,
+      startedAt: now,
+      finishedAt: now,
+      durationMs: 95,
+      error: null,
+      stack: null,
+    };
+    jobRuns = [run, ...jobRuns];
+    return route.fulfill({ status: 201, json: { ...run, status: "running" } });
+  });
+  await page.route(/\/api\/admin\/developers\/events(\?.*)?$/, (route) =>
+    route.fulfill({ json: { events } }),
+  );
+  await page.route(
+    /\/api\/admin\/developers\/events\/[^/]+\/replay$/,
+    (route) => {
+      const eventId = route.request().url().split("/").at(-2) ?? "";
+      replayed.push(eventId);
+      const run: HookRun = {
+        ...failedRun,
+        id: "hkr_replay",
+        status: "succeeded",
+        replay: true,
+        attemptCount: 1,
+      };
+      runs = [run, ...runs];
+      return route.fulfill({ status: 201, json: { eventId, runs: [run] } });
+    },
+  );
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({
       json: {
@@ -194,8 +308,20 @@ async function stub(
       json: { eventId: "aev_test", runs: [run] },
     });
   });
-  return { sent };
+  return { sent, ranNow, replayed };
 }
+
+/** Nothing inside the element reaches past the viewport's right edge. */
+const overflowing = (page: Page, list: string) =>
+  page
+    .getByRole("list", { name: list, exact: true })
+    .evaluate((element) =>
+      [element, ...element.querySelectorAll("*")]
+        .filter(
+          (each) => each.getBoundingClientRect().right > window.innerWidth + 1,
+        )
+        .map((each) => each.outerHTML.slice(0, 80)),
+    );
 
 test("with no hooks, it shows how to write one and the events", async ({
   page,
@@ -220,6 +346,10 @@ test("with no hooks, it shows how to write one and the events", async ({
   await expect(guard).toContainText("On");
   await expect(guard).toContainText("2 refused");
   await expect(guard).toContainText("Given { email, name, ip, country }");
+  // One with nothing registered and nothing refused says no more.
+  await expect(
+    page.getByRole("listitem", { name: "Before an organisation is created" }),
+  ).not.toContainText(/\d/);
 });
 
 test("an admin opens a failed run, reads why and retries it", async ({
@@ -234,7 +364,7 @@ test("an admin opens a failed run, reads why and retries it", async ({
   await expect(hook).toContainText("times out after 30 s");
   await expect(hook).toContainText("1 failed in 7 days");
   await page
-    .getByRole("list", { name: "Runs" })
+    .getByRole("list", { name: "Runs", exact: true })
     .getByRole("link", { name: "welcomeEmail on user.signed_up" })
     .click();
   await expect(page).toHaveURL(/run=hkr_failed/);
@@ -260,7 +390,7 @@ test("an admin opens a failed run, reads why and retries it", async ({
   await page.keyboard.press("Escape");
   await expect(page).not.toHaveURL(/run=/);
   await expect(
-    page.getByRole("list", { name: "Runs" }).getByText("Test"),
+    page.getByRole("list", { name: "Runs", exact: true }).getByText("Test"),
   ).toBeVisible();
 });
 
@@ -283,5 +413,119 @@ test("a viewer reads runs, but no payloads, and changes nothing", async ({
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", { name: "Send a test event" }),
+  ).toHaveCount(0);
+});
+
+test("with no jobs, it shows how to write one", async ({ page }) => {
+  await stub(page);
+  await page.goto("/admin/developers");
+  await expect(page.getByText("No jobs yet")).toBeVisible();
+  await expect(page.getByText('cron: "0 3 * * *"')).toBeVisible();
+  await expect(page.getByText("pnpm jobs:run nightlyCleanup")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Job runs" })).toHaveCount(0);
+  await expect(page.getByText("No events yet")).toBeVisible();
+});
+
+test("an admin reads a job's schedule and failure, and runs it now", async ({
+  page,
+}) => {
+  const { ranNow } = await stub(page, { jobs: [nightly] });
+  await page.goto("/admin/developers");
+  const job = page
+    .getByRole("list", { name: "Jobs", exact: true })
+    .getByRole("listitem", { name: "nightlyCleanup" });
+  await expect(job).toContainText("0 3 * * *");
+  await expect(job).toContainText("At 03:00 (UTC)");
+  await expect(job).toContainText("times out after 30 s");
+  await expect(job).toContainText("1 failed in 7 days");
+  await expect(job).toContainText("Last run");
+  const log = page.getByRole("list", { name: "Job runs" });
+  await expect(log).toContainText("The archive bucket answered 403");
+  await expect(log).toContainText("812 ms");
+  await log.getByText("Stack trace").click();
+  await expect(log).toContainText("at nightlyCleanup");
+  expect(await overflowing(page, "Jobs")).toEqual([]);
+  expect(await overflowing(page, "Job runs")).toEqual([]);
+
+  await job.getByRole("button", { name: "Run now" }).click();
+  await expect.poll(() => ranNow).toEqual(["nightlyCleanup"]);
+  await expect(
+    page.getByText("Running nightlyCleanup now: it shows below, marked manual"),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/job=nightlyCleanup/);
+  await expect(log.getByText("Manual")).toBeVisible();
+
+  // The failures link filters the log to the job's failures.
+  await job.getByRole("link", { name: "1 failed in 7 days" }).click();
+  await expect(page).toHaveURL(/jobStatus=failed/);
+  await expect(log.getByText("Manual")).toHaveCount(0);
+  await expect(log).toContainText("The archive bucket answered 403");
+});
+
+test("an admin replays an event from the outbox", async ({ page }) => {
+  const { replayed } = await stub(page, {
+    hooks: { "user.signed_up": ["welcomeEmail"] },
+    events: outbox,
+  });
+  await page.goto("/admin/developers");
+  const list = page.getByRole("list", { name: "Outbox" });
+  const signedUp = list.getByRole("listitem", {
+    name: "user.signed_up aev_1",
+  });
+  await expect(signedUp).toContainText("1 failed");
+  // No hook runs on a first payment, so there's nothing to replay it to.
+  const paid = list.getByRole("listitem", { name: "payment.first aev_2" });
+  await expect(paid).toContainText("No hook ran on it");
+  await expect(paid.getByRole("button", { name: "Replay" })).toHaveCount(0);
+
+  await signedUp.getByRole("button", { name: "Replay" }).click();
+  await expect.poll(() => replayed).toEqual(["aev_1"]);
+  await expect(
+    page.getByText("Replayed to 1 hook: it shows as a replay"),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/run=hkr_replay/);
+  await expect(
+    page.getByRole("dialog").getByText("Replay", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/run=/);
+  await expect(
+    page.getByRole("list", { name: "Runs", exact: true }).getByText("Replay"),
+  ).toBeVisible();
+
+  // From a run's dialog too.
+  await page.goto("/admin/developers?run=hkr_failed");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Replay event" })
+    .click();
+  await expect.poll(() => replayed).toEqual(["aev_1", "aev_1"]);
+});
+
+test("a viewer reads jobs and the outbox, but no errors, and runs nothing", async ({
+  page,
+}) => {
+  await stub(page, {
+    role: "viewer",
+    hooks: { "user.signed_up": ["welcomeEmail"] },
+    jobs: [nightly],
+    events: outbox,
+  });
+  await page.goto("/admin/developers");
+  await expect(
+    page.getByRole("list", { name: "Jobs", exact: true }),
+  ).toContainText("At 03:00 (UTC)");
+  const log = page.getByRole("list", { name: "Job runs" });
+  await expect(log).toContainText("Errors are shown to admins only.");
+  await expect(log).not.toContainText("archive bucket");
+  await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Outbox" })).toContainText(
+    "1 failed",
+  );
+  await expect(page.getByRole("button", { name: "Replay" })).toHaveCount(0);
+  await page.goto("/admin/developers?run=hkr_failed");
+  await expect(page.getByRole("dialog")).toContainText("Attempt 8");
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "Replay event" }),
   ).toHaveCount(0);
 });
