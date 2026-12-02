@@ -119,6 +119,7 @@ import { formsQueryKey } from "../forms/api";
 import { GlossaryTerms } from "../glossary/links";
 import { EditorMedia } from "../media/editor-media";
 import { PageAccess } from "../paywalls/access";
+import { CanvasEditorsProvider } from "../site/kit/canvas-text";
 import { SiteContext, useSite } from "../site/kit/editable";
 import { FormScreenScope, forgetFormScreens } from "../site/kit/form-screen";
 import { primitives, upgradeContent } from "../site/primitives";
@@ -2148,33 +2149,35 @@ export function EditorShell({
           }}
         >
           <EditorMedia>
-            <DraftSiteStyles>
-              {/* Any edit may mention any term; a translation links none
+            <CanvasEditorsProvider>
+              <DraftSiteStyles>
+                {/* Any edit may mention any term; a translation links none
                 until PRD 96 part B. */}
-              <GlossaryTerms terms={translation ? null : "all"}>
-                <Editor
-                  resolver={resolver}
-                  onRender={RenderNode}
-                  // ⇧-click adds to the selection (PRD 77, part A).
-                  handlers={editorHandlers}
-                  indicator={{
-                    success: "#0099ff",
-                    error: "#f24a58",
-                    thickness: 2,
-                  }}
-                  onNodesChange={(query) =>
-                    changes.current?.(() => query.serialize())
-                  }
-                >
-                  <EditorChrome
-                    page={page}
-                    changes={changes}
-                    variant={variant}
-                    translation={translation}
-                  />
-                </Editor>
-              </GlossaryTerms>
-            </DraftSiteStyles>
+                <GlossaryTerms terms={translation ? null : "all"}>
+                  <Editor
+                    resolver={resolver}
+                    onRender={RenderNode}
+                    // ⇧-click adds to the selection (PRD 77, part A).
+                    handlers={editorHandlers}
+                    indicator={{
+                      success: "#0099ff",
+                      error: "#f24a58",
+                      thickness: 2,
+                    }}
+                    onNodesChange={(query) =>
+                      changes.current?.(() => query.serialize())
+                    }
+                  >
+                    <EditorChrome
+                      page={page}
+                      changes={changes}
+                      variant={variant}
+                      translation={translation}
+                    />
+                  </Editor>
+                </GlossaryTerms>
+              </DraftSiteStyles>
+            </CanvasEditorsProvider>
           </EditorMedia>
         </SiteContext.Provider>
       </main>

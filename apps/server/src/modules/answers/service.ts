@@ -27,8 +27,10 @@ import {
   defaultNextStep,
   defaultSiteLanguages,
   everyoneViewer,
+  docVideosIn,
   hreflangLinks,
   localisedAnswerPath,
+  type MediaManifest,
   markdownText,
   type PageAlternate,
   type PageMeter,
@@ -195,14 +197,34 @@ export function createAnswers(
   {
     now = () => new Date(),
     languages = async () => defaultSiteLanguages,
+    media,
   }: {
     now?: () => Date;
     /** The site's languages (PRD 60), from Site settings. */
     // The languages (PRD 60), and the site's time zone (PRD 94, part B).
     languages?: () => Promise<SiteLanguagesInput & { timeZone?: string }>;
+    /** The library's entries for the videos a body plays (PRD 97 part B). */
+    media?: { manifestOf: (ids: string[]) => Promise<MediaManifest> };
   } = {},
 ) {
   const published = eq(answers.status, "published");
+  /**
+   * The library entries for the videos a body plays (`::video` lines,
+   * PRD 97 part B), or nothing. A video that isn't in the library, or a
+   * library that can't be read, leaves the line out of the page.
+   */
+  async function videosOf(body: string) {
+    if (!media || !body.includes("::video")) return undefined;
+    const ids = [
+      ...new Set(
+        docVideosIn(body).videos.flatMap((video) =>
+          video.id ? [video.id] : [],
+        ),
+      ),
+    ];
+    if (!ids.length) return undefined;
+    return media.manifestOf(ids).catch(() => undefined);
+  }
   // Translations into the site's other languages (PRD 60).
   const translations = createAnswerTranslations(db, { languages, now });
   const translationLive = isNotNull(answerTranslations.publishedAt);
@@ -654,6 +676,9 @@ export function createAnswers(
       const paywall = sealed
         ? ((await reader?.paywall(sealed.paywall, sealed.rule)) ?? null)
         : null;
+      // A sealed answer's explanation isn't sent, nor its videos.
+      const body = sealed ? "" : (words?.body ?? row.body);
+      const videos = await videosOf(body);
       return {
         ...(lock
           ? {
@@ -680,7 +705,7 @@ export function createAnswers(
           ...(copy?.publishedAt && copy.publishedAt > row.updatedAt
             ? { updatedAt: iso(copy.publishedAt) }
             : {}),
-          body: sealed ? "" : (words?.body ?? row.body),
+          body,
           author: author ? authorDto(author) : null,
           nextStep: row.nextStep ?? { ...defaultNextStep },
           // Sealed: where the explanation came from goes with it.
@@ -692,6 +717,7 @@ export function createAnswers(
         language: language ?? site.defaultLanguage,
         path: localisedAnswerPath(language, slug),
         ...(alternates.length > 1 ? { alternates } : {}),
+        ...(videos ? { media: videos } : {}),
       };
     },
 

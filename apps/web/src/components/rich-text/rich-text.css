@@ -45,6 +45,11 @@
   .rich-text-bubble {
     z-index: 3;
   }
+  /* On the page editor's canvas the menu is on the page's body, over the
+     canvas's own tools (z-40 at most) and under dialogs and menus. */
+  .rich-text-bubble-canvas {
+    z-index: 45;
+  }
   .rich-text-tools {
     flex: 1;
     min-width: 0;
@@ -459,5 +464,221 @@
 
   .rich-text .ProseMirror-gapcursor::after {
     border-top-color: var(--fr-title);
+  }
+
+  /* Writing checks (PRD 97 part B): quiet, one line, each a way there. */
+  .rich-text-checks {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    align-items: center;
+  }
+  .rich-text-checks-stats,
+  .rich-text-checks-ok {
+    color: var(--fr-text-muted);
+    white-space: nowrap;
+  }
+  .rich-text-check,
+  .rich-text-check-more {
+    display: inline-flex;
+    min-width: 0;
+    max-width: 100%;
+    gap: 4px;
+    align-items: center;
+    border-radius: 4px;
+    color: var(--fr-text-muted);
+    text-align: left;
+    cursor: pointer;
+  }
+  .rich-text-check svg {
+    color: var(--fr-warning);
+  }
+  .rich-text-check:hover,
+  .rich-text-check-more:hover,
+  .rich-text-check:focus-visible,
+  .rich-text-check-more:focus-visible {
+    color: var(--fr-title);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .rich-text-check:focus-visible,
+  .rich-text-check-more:focus-visible {
+    outline: 2px solid var(--fr-tint);
+    outline-offset: 1px;
+  }
+
+  /* A library video in the text (PRD 97 part B). */
+  .rich-text-video {
+    position: relative;
+    margin-block: 4px;
+    cursor: pointer;
+  }
+  .rich-text-video[data-selected] > :first-child,
+  .rich-text-video.ProseMirror-selectednode > :first-child {
+    outline: 2px solid var(--fr-tint);
+    outline-offset: 2px;
+    border-radius: var(--radius, 8px);
+  }
+  .rich-text-video-empty {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius, 8px);
+    background: var(--fr-button);
+    color: var(--fr-text-muted);
+    font-family: var(--font-body);
+    font-size: 13px;
+    text-transform: none;
+  }
+  .rich-text-video-bar {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    display: flex;
+    max-width: calc(100% - 16px);
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: var(--fr-menu);
+    color: var(--fr-title);
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 18px;
+    text-transform: none;
+    box-shadow: var(--fr-modal-shadow);
+    cursor: default;
+  }
+  .rich-text-video-bar input[type="text"] {
+    width: min(240px, 50vw);
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--fr-input);
+    color: var(--fr-input-text);
+  }
+  .rich-text-video-bar label {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .rich-text-video-bar input[type="checkbox"] {
+    accent-color: var(--fr-tint);
+  }
+  .rich-text-video-bar button {
+    display: inline-flex;
+    width: 24px;
+    height: 24px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+  }
+  .rich-text-video-bar button:hover {
+    background: var(--fr-button);
+  }
+
+  /* On the canvas (PRD 97 part B): the text exactly as published. The
+     surface has no frame, padding or type of its own; the page's
+     .site .answer-body styles the writing area. ProseMirror's own sheet
+     turns ligatures off and keeps trailing spaces, which would reflow the
+     text on entering: both go back to the page's. */
+  .rich-text-canvas {
+    position: relative;
+  }
+  .rich-text-canvas-surface[hidden] {
+    display: none;
+  }
+  .rich-text-canvas .ProseMirror {
+    outline: none;
+    white-space: pre-wrap;
+    font-variant-ligatures: normal;
+    font-feature-settings: normal;
+    cursor: text;
+  }
+  .rich-text-canvas .ProseMirror li > p {
+    margin: 0;
+  }
+  .rich-text-canvas .ProseMirror .tableWrapper {
+    overflow-x: auto;
+  }
+  .rich-text-canvas .ProseMirror a {
+    cursor: text;
+  }
+  .rich-text-canvas .ProseMirror .is-empty::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  .rich-text-canvas
+    .ProseMirror:not(:focus)
+    .is-empty:not(.is-editor-empty)::before {
+    content: none;
+  }
+  .rich-text-canvas .ProseMirror .suggestion {
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--fr-tint) 20%, transparent);
+  }
+  .rich-text-canvas .rich-text-image[data-selected] img,
+  .rich-text-canvas .ProseMirror-selectednode.rich-text-image img {
+    outline: 2px solid var(--fr-tint);
+    outline-offset: 2px;
+  }
+  .rich-text-canvas .rich-text-image {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    line-height: 0;
+    vertical-align: bottom;
+  }
+  .rich-text-canvas textarea.rich-text-source {
+    min-height: 320px;
+  }
+  /* The dock: no height of its own, so the page doesn't move; it sticks to
+     the bottom of the view while the text is longer than it. */
+  .rich-text-dock {
+    position: sticky;
+    z-index: 5;
+    bottom: 16px;
+    height: 0;
+  }
+  .rich-text-dock-bar {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    max-width: 100%;
+    gap: 12px;
+    align-items: center;
+    padding: 6px 6px 6px 12px;
+    border-radius: 12px;
+    background: var(--fr-menu);
+    color: var(--fr-title);
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 18px;
+    letter-spacing: normal;
+    text-transform: none;
+    box-shadow: var(--fr-modal-shadow);
+  }
+  .rich-text-done {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 4px;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 8px;
+    background: var(--fr-tint);
+    color: var(--fr-on-tint, #fff);
+    font-weight: 550;
+  }
+  .rich-text-done:focus-visible {
+    outline: 2px solid var(--fr-title);
+    outline-offset: 2px;
   }
 }

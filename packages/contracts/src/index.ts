@@ -82,6 +82,7 @@ export * from "./form-screens.js";
 export * from "./forms.js";
 export * from "./glossary.js";
 export * from "./handbook.js";
+export * from "./inline-markdown.js";
 export * from "./languages.js";
 export * from "./layout.js";
 export * from "./markdown.js";

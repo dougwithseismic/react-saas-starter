@@ -100,7 +100,9 @@ export const mediaAcceptFor = (kind: MediaKind) =>
 export const imageAccept = mediaAcceptFor("image");
 
 export const mediaIdPattern = /^[0-9a-f]{32}$/;
-const mediaAddress = /\/media\/([0-9a-f]{32})\/[\w.-]+/g;
+// A file's address, or a video directive's src="media:<id>" (PRD 97 part B).
+const mediaAddress =
+  /\/media\/([0-9a-f]{32})\/[\w.-]+|\bmedia:([0-9a-f]{32})(?![0-9a-f])/g;
 
 /** A public address of an asset in the library, by its id and file. */
 export const mediaPath = (id: string, file: string) => `/media/${id}/${file}`;
@@ -115,7 +117,9 @@ export function mediaIdOf(src: string | undefined | null): string | null {
 /** Every library asset a page's content (or any value) points at. */
 export function mediaIdsIn(value: unknown): string[] {
   const text = typeof value === "string" ? value : JSON.stringify(value ?? "");
-  return [...new Set([...text.matchAll(mediaAddress)].map((m) => m[1] ?? ""))];
+  return [
+    ...new Set([...text.matchAll(mediaAddress)].map((m) => m[1] ?? m[2] ?? "")),
+  ];
 }
 
 export const mediaFolderSchema = z

@@ -561,6 +561,7 @@ function TranslationEditor({
                           minHeight={320}
                           onChange={(body) => update({ body })}
                           hint="Keep every link and image as the original has it."
+                          video
                           note={
                             <LinkCountNote
                               original={answer.body}

@@ -479,7 +479,8 @@ export function createMedia(db: Database, options: MediaOptions) {
     if (!ids.length) return found;
     const wanted = new Set(ids);
     // Ids come from rows (32 hex characters), so they're safe in a pattern.
-    const pattern = `/media/(${ids.join("|")})/`;
+    // A file's address, or a video directive's media:<id> (PRD 97 part B).
+    const pattern = `(/media/|media:)(${ids.join("|")})`;
     const has = (column: SQL | SQL.Aliased | unknown) =>
       sql`${column}::text ~ ${pattern}`;
     const addId = (id: string, usage: MediaUsage) => {

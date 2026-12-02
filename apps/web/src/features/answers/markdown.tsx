@@ -13,11 +13,13 @@
 import {
   headingId,
   linkTermsInMarkdown,
+  markdownTermLinks,
   markdownText,
+  parseMarkdown,
   termLinkState,
 } from "@repo/contracts";
 import { Link } from "@tanstack/react-router";
-import { Fragment, memo, type ReactNode, useMemo } from "react";
+import { Fragment, memo, type ReactNode, useMemo, useRef } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -225,13 +227,129 @@ function sectionHeadings(source: string) {
   return ids;
 }
 
+/**
+ * Where the term linker stands as a section starts: the terms the whole
+ * text links by hand, the ones linked before it, and how many links so far,
+ * each a plain value so a section's memo holds while those stay the same.
+ */
+type SectionTerms = { seeded: string; linked: string; count: number };
+
+const ids = (list: string) => (list ? list.split(",") : []);
+
+/** The linker's state as a section starts, from `SectionTerms`. */
+function sectionState(links: MarkdownTermLinks, terms: SectionTerms) {
+  const state = termLinkState({
+    skip: links.skip,
+    current: links.current,
+    only: links.only,
+  });
+  for (const id of [...ids(terms.seeded), ...ids(terms.linked)])
+    state.linked.add(id);
+  state.count = terms.count;
+  return state;
+}
+
+/** `remarkTermLinks` for one section, starting where the text before left off. */
+function remarkSectionTermLinks({
+  links,
+  terms,
+}: {
+  links: MarkdownTermLinks;
+  terms: SectionTerms;
+}) {
+  return (tree: MarkdownTree, file: { value?: unknown }) => {
+    linkTermsInMarkdown(
+      tree,
+      links.matcher,
+      sectionState(links, terms),
+      String(file.value ?? ""),
+    );
+  };
+}
+
+/**
+ * Each section's `SectionTerms`, worked out as the whole text's linker would
+ * reach it: the hand links of every section first, then each section's
+ * mentions in order. A section is read again only when it, or where the
+ * linker stands as it starts, changed: typing in one section reads that
+ * one, and the ones after it only if it changed what they link.
+ */
+function useSectionTerms(
+  sources: readonly string[] | null,
+  links: MarkdownTermLinks | undefined,
+): SectionTerms[] | null {
+  const cache = useRef<{
+    links: MarkdownTermLinks | undefined;
+    hand: Map<string, string[]>;
+    runs: Map<string, { found: string[]; count: number }>;
+  }>({ links: undefined, hand: new Map(), runs: new Map() });
+  return useMemo(() => {
+    if (!sources || !links?.auto) return null;
+    const { matcher } = links;
+    if (cache.current.links !== links)
+      cache.current = { links, hand: new Map(), runs: new Map() };
+    const hand = new Map<string, string[]>();
+    const seeded = new Set<string>();
+    for (const source of sources) {
+      const known =
+        hand.get(source) ??
+        cache.current.hand.get(source) ??
+        [...markdownTermLinks(source)].flatMap((slug) => {
+          const term = matcher.bySlug.get(slug);
+          return term ? [term.id] : [];
+        });
+      hand.set(source, known);
+      for (const id of known) seeded.add(id);
+    }
+    const seed = [...seeded].sort().join(",");
+    const runs = new Map<string, { found: string[]; count: number }>();
+    const linked: string[] = [];
+    let count = 0;
+    const out = sources.map((source) => {
+      const terms = { seeded: seed, linked: linked.join(","), count };
+      const key = `${seed}|${terms.linked}|${count}\u0000${source}`;
+      let after = runs.get(key) ?? cache.current.runs.get(key);
+      if (!after) {
+        const state = sectionState(links, terms);
+        const found =
+          state.count >= state.max
+            ? []
+            : linkTermsInMarkdown(
+                parseMarkdown(source),
+                matcher,
+                state,
+                source,
+              );
+        after = { found, count: state.count };
+      }
+      runs.set(key, after);
+      linked.push(...after.found);
+      count = after.count;
+      return terms;
+    });
+    cache.current = { links, hand, runs };
+    return out;
+  }, [sources, links]);
+}
+
 const MarkdownSection = memo(function MarkdownSection({
   source,
   seen,
+  extend,
+  links,
+  termSeed,
+  termLinked,
+  termCount,
 }: {
   source: string;
   /** Earlier headings with this section's ids: "id count" per line. */
   seen: string;
+  extend?: MarkdownExtension;
+  /** Term links, with where the linker stands as this section starts. */
+  links?: MarkdownTermLinks;
+  termSeed?: string;
+  termLinked?: string;
+  termCount?: number;
 }) {
   const plugins = useMemo<Options["rehypePlugins"]>(() => {
     const counts = seen
@@ -243,11 +361,37 @@ const MarkdownSection = memo(function MarkdownSection({
       });
     return [[rehypeAnswerHeadings, { seen: new Map(counts) }]];
   }, [seen]);
+  const remark = useMemo<Plugins>(
+    () => [
+      ...remarkPlugins,
+      ...(links?.auto && termCount !== undefined
+        ? ([
+            [
+              remarkSectionTermLinks,
+              {
+                links,
+                terms: {
+                  seeded: termSeed ?? "",
+                  linked: termLinked ?? "",
+                  count: termCount,
+                },
+              },
+            ],
+          ] satisfies Plugins)
+        : []),
+      ...(extend?.remarkPlugins ?? []),
+    ],
+    [extend, links, termSeed, termLinked, termCount],
+  );
+  const parts = useMemo(
+    () => (extend ? { ...components, ...extend.components } : components),
+    [extend],
+  );
   return (
     <ReactMarkdown
-      remarkPlugins={remarkPlugins}
+      remarkPlugins={remark}
       rehypePlugins={plugins}
-      components={components}
+      components={parts}
       skipHtml
     >
       {source}
@@ -263,9 +407,12 @@ const MarkdownSection = memo(function MarkdownSection({
  */
 export const LiveMarkdown = memo(function LiveMarkdown({
   body,
+  extend,
   termLinks,
 }: {
   body: string;
+  /** As AnswerMarkdown's; keep it a module constant. */
+  extend?: MarkdownExtension;
   /** As AnswerMarkdown's; keep it stable. */
   termLinks?: MarkdownTermLinks;
 }) {
@@ -291,10 +438,15 @@ export const LiveMarkdown = memo(function LiveMarkdown({
         return { key: `${repeat} ${first}`, source, seen };
       });
   }, [body]);
-  // A term links at its first mention in the whole text, which a section
-  // can't know on its own: text that links terms renders whole.
-  if (!sections || termLinks?.auto)
-    return <AnswerMarkdown body={body} termLinks={termLinks} />;
+  // A term links at its first mention in the whole text: each section
+  // starts where the linker left off in the ones before it.
+  const sources = useMemo(
+    () => sections?.map((section) => section.source) ?? null,
+    [sections],
+  );
+  const terms = useSectionTerms(sources, termLinks);
+  if (!sections)
+    return <AnswerMarkdown body={body} extend={extend} termLinks={termLinks} />;
   return (
     <div className="answer-body">
       <MarkdownTermContext.Provider value={termLinks ?? null}>
@@ -303,7 +455,15 @@ export const LiveMarkdown = memo(function LiveMarkdown({
           // is the page's to the byte.
           <Fragment key={key}>
             {index > 0 && "\n"}
-            <MarkdownSection source={source} seen={seen} />
+            <MarkdownSection
+              source={source}
+              seen={seen}
+              extend={extend}
+              links={terms ? termLinks : undefined}
+              termSeed={terms?.[index]?.seeded}
+              termLinked={terms?.[index]?.linked}
+              termCount={terms?.[index]?.count}
+            />
           </Fragment>
         ))}
       </MarkdownTermContext.Provider>

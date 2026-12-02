@@ -24,7 +24,12 @@ import {
   textStyleClass,
 } from "@repo/contracts";
 import { Check } from "lucide-react";
-import type { CSSProperties, ElementType, ReactNode } from "react";
+import {
+  type CSSProperties,
+  type ElementType,
+  type ReactNode,
+  useContext,
+} from "react";
 import { TermPlanProvider } from "../../glossary/page-plan";
 import {
   EText,
@@ -447,6 +452,8 @@ Grid.craft = { displayName: "Grid", props: {} };
 
 export type TextProps = {
   text?: string;
+  /** "markdown" once its words have formatting (PRD 97 part B). */
+  format?: "markdown";
   tag?: string;
   /** A text style (PRD 77, part B): the template's, or the site's own. */
   preset?: string;
@@ -520,11 +527,15 @@ function TextLayer({
   const connect = useBlockRoot<HTMLElement>();
   const className = useStyleClass(style);
   const move = useMotion(motion, kind.toLowerCase());
+  const insideLink = useContext(InsideLink);
   return (
     <EText
       path="text"
       as={tagFor(kind, tag)}
       multiline
+      // Bold, italic, code and links (PRD 97 part B), kept with `format`.
+      formattable
+      insideLink={insideLink}
       // A Heading, or text set as h1–h6 (EText reads the tag): Enter finishes.
       heading={kind === "Heading" || undefined}
       className={

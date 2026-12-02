@@ -21,8 +21,9 @@ import {
   topicRefSchema,
 } from "./answers.js";
 import { isDocVideoLine } from "./doc-video.js";
+import { isMarkdownFormat } from "./inline-markdown.js";
 import { isTranslation, type LinkTerm, linkTermSchema } from "./link-term.js";
-import { markdownTree } from "./markdown.js";
+import { checkMarkdownLinks, markdownTree } from "./markdown.js";
 import { resolvePlanTokens } from "./plan-facts.js";
 import { absoluteUrl, breadcrumbs } from "./seo.js";
 
@@ -375,7 +376,7 @@ export const glossaryUpdateSchema = z
     slug: answerSlugSchema,
     aliases: glossaryAliasesSchema,
     shortDefinition: z.string().max(glossaryLimits.shortDefinition),
-    body: z.string().max(glossaryLimits.body),
+    body: z.string().max(glossaryLimits.body).superRefine(checkMarkdownLinks),
     autoLink: z.boolean(),
     authorId: z.string().max(200).nullable(),
     topicIds: idList(glossaryLimits.topicsPerTerm, "topic"),
@@ -536,6 +537,7 @@ export const glossaryDraftInputSchema = z
     body: z
       .string()
       .max(glossaryLimits.body)
+      .superRefine(checkMarkdownLinks)
       .default("")
       .describe(
         "The explanation in Markdown, with ## sections and a formula or worked example where one helps. No raw HTML.",
@@ -1203,7 +1205,14 @@ function pageTermUnits(nodes: Record<string, TermPlanNode>) {
     if (id !== "ROOT" && typeof props.href === "string") return;
     if (name === "Text") {
       const tag = typeof props.tag === "string" ? props.tag : "p";
-      if (bodyTags.has(tag) && !props.effect && typeof props.text === "string")
+      // Formatted text (bold, links of its own) isn't linked: its words
+      // aren't the text as stored.
+      if (
+        bodyTags.has(tag) &&
+        !props.effect &&
+        !isMarkdownFormat(props.format) &&
+        typeof props.text === "string"
+      )
         units.push({ id, text: resolvePlanTokens(props.text) });
     } else if (name === "Article" && typeof props.markdown === "string")
       units.push({ id, markdown: resolvePlanTokens(props.markdown) });

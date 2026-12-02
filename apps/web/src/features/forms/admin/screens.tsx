@@ -53,6 +53,7 @@ import { resolver } from "../../editor/panels";
 import { StyleStateProvider } from "../../editor/style-state";
 import { type ViewportId, viewports } from "../../editor/viewports";
 import { EditorMedia } from "../../media/editor-media";
+import { CanvasEditorsProvider } from "../../site/kit/canvas-text";
 import { SiteContext } from "../../site/kit/editable";
 import { primitives, upgradeContent } from "../../site/primitives";
 import "../../site/kit/site.css";
@@ -105,28 +106,32 @@ export default function ScreenEditor(props: Props) {
   return (
     <SiteContext.Provider value={{ nav: "light", part: false, screen: kind }}>
       <EditorMedia>
-        <Editor
-          key={`${kind}:${round}`}
-          resolver={resolver}
-          enabled={!readOnly}
-          onRender={RenderNode}
-          indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
-          onNodesChange={(query) => changes.current?.(() => query.serialize())}
-        >
-          <ScreenChrome
-            {...props}
-            content={content}
-            changes={changes}
-            tone={tone}
-            setTone={setTone}
-            viewportId={viewportId}
-            setViewportId={setViewportId}
-            onReset={(which) => {
-              props.onReset(which);
-              setRound((value) => value + 1);
-            }}
-          />
-        </Editor>
+        <CanvasEditorsProvider>
+          <Editor
+            key={`${kind}:${round}`}
+            resolver={resolver}
+            enabled={!readOnly}
+            onRender={RenderNode}
+            indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
+            onNodesChange={(query) =>
+              changes.current?.(() => query.serialize())
+            }
+          >
+            <ScreenChrome
+              {...props}
+              content={content}
+              changes={changes}
+              tone={tone}
+              setTone={setTone}
+              viewportId={viewportId}
+              setViewportId={setViewportId}
+              onReset={(which) => {
+                props.onReset(which);
+                setRound((value) => value + 1);
+              }}
+            />
+          </Editor>
+        </CanvasEditorsProvider>
       </EditorMedia>
     </SiteContext.Provider>
   );

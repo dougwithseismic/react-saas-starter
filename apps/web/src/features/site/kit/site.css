@@ -99,6 +99,28 @@
   :where(.site-lines) {
     white-space: pre-line;
   }
+  /* A Text block's formatting (PRD 97 part B), the same published, on the
+     canvas and while it's typed: links underlined in the text's own colour,
+     code on a tint of it, so they suit any colour the text is set in. */
+  .site .site-md a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+    text-decoration-thickness: from-font;
+    text-underline-offset: 0.18em;
+    transition: text-decoration-color 0.3s var(--ease-out-quad);
+  }
+  .site .site-md a:hover {
+    text-decoration-color: currentColor;
+  }
+  .site .site-md code {
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    font-family:
+      ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.875em;
+  }
   /* The container and spacing, per tier (the reference's global variables). */
   .site > * {
     --container: 1172px;

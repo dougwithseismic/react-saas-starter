@@ -4,7 +4,16 @@
  * text can be read out of a page's tree, rewritten or translated somewhere
  * else, and put back without moving, adding or dropping a block, a link or
  * an image. Translations (PRD 54) and agent-written tests (PRD 57) share it.
+ *
+ * A block's `text` is plain words unless its `format` is "markdown" (PRD 97
+ * part B), when it's inline Markdown: such fields say so, and their links
+ * are read the way the page reads them.
  */
+import {
+  inlineMarkdownLinks,
+  isMarkdownFormat,
+  type TextFormat,
+} from "./inline-markdown.js";
 
 export type TextTreeNode = {
   type?: { resolvedName: string } | string;
@@ -22,6 +31,8 @@ export type TextField = {
   /** What the field is, for people and models: "Home hero cards 1 title". */
   label: string;
   text: string;
+  /** "markdown" when the text is inline Markdown; plain words otherwise. */
+  format?: TextFormat;
 };
 
 export type TextFieldOptions = {
@@ -86,6 +97,8 @@ export const settingKeys: ReadonlySet<string> = new Set([
   "html",
   "place",
   "ratio",
+  // How a text is written (PRD 97 part B): "markdown" or nothing.
+  "format",
 ]);
 
 // Words even when they're one word ("Pricing", "monthly", "free").
@@ -180,8 +193,13 @@ export function textFields(
         .at(-1);
       if (key !== undefined && skip.has(key)) return;
       if (typeof value === "string") {
+        const markdown =
+          path.length === 1 &&
+          path[0] === "text" &&
+          isMarkdownFormat(node.props?.format);
         if (wordy(value, key))
           fields.push({
+            ...(markdown ? { format: "markdown" as const } : {}),
             key: `${id}:${path.join(".")}`,
             nodeId: id,
             path,
@@ -246,10 +264,22 @@ export function linkTargets(text: string) {
   return targets.sort();
 }
 
-/** Whether a rewrite kept every link of the original, and added none. */
-export function sameLinks(original: string, rewrite: string) {
-  const before = linkTargets(original);
-  const after = linkTargets(rewrite);
+/**
+ * Whether a rewrite kept every link of the original, and added none. A
+ * field in inline Markdown (`format` "markdown") has its links read as the
+ * page reads them, so an escaped bracket isn't a link and a link written
+ * with a title or angle brackets is.
+ */
+export function sameLinks(
+  original: string,
+  rewrite: string,
+  format?: TextFormat,
+) {
+  const targets = isMarkdownFormat(format)
+    ? (text: string) => inlineMarkdownLinks(text).sort()
+    : linkTargets;
+  const before = targets(original);
+  const after = targets(rewrite);
   return (
     before.length === after.length &&
     before.every((target, index) => target === after[index])

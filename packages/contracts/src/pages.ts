@@ -6,8 +6,10 @@ import {
   siteCourseSchema,
 } from "./courses.js";
 import { embedIssue, embedLimits } from "./embeds.js";
+import { inlineMarkdownTree, isMarkdownFormat } from "./inline-markdown.js";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { linkTermSchema } from "./link-term.js";
+import { unsafeMarkdownLink } from "./markdown.js";
 import { mediaManifestSchema } from "./media.js";
 import { isMembersHomePageSlug } from "./members-site.js";
 import {
@@ -248,6 +250,15 @@ export function checkContentTree(
         message:
           "A Locked block needs a rule: signed in, a paid plan, plans or a feature",
       });
+    // Links inside Markdown (PRD 97 part B): an Article's body, and a
+    // text block's words once they're formatted.
+    const markdown =
+      (typeof node.props.markdown === "string" &&
+        unsafeMarkdownLink(node.props.markdown)) ||
+      (isMarkdownFormat(node.props.format) &&
+        typeof node.props.text === "string" &&
+        unsafeMarkdownLink(node.props.text, inlineMarkdownTree));
+    if (markdown) ctx.addIssue({ code: "custom", message: markdown });
     const issues = new Set(propIssues(node.props, ""));
     if (issues.has("long"))
       ctx.addIssue({ code: "custom", message: "A text is too long" });

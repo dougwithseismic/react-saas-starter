@@ -34,6 +34,15 @@ export type ImagePickerProps = {
   onPick: (image: RichTextImage) => void;
 };
 
+/** A library video, as a `::video` line names it (PRD 97 part B). */
+export type RichTextVideo = { id: string; title: string; clip: boolean };
+
+export type VideoPickerProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onPick: (video: RichTextVideo) => void;
+};
+
 export type RichTextProviders = {
   /** Places on the site matching what was typed in the link box. */
   searchLinks?: (
@@ -49,7 +58,19 @@ export type RichTextProviders = {
     file: File,
     options: { onProgress: (fraction: number) => void; signal: AbortSignal },
   ) => Promise<RichTextImage>;
+  /** The media library's videos, to choose one from (fields with `video`). */
+  VideoPicker?: ComponentType<VideoPickerProps>;
+  /** A library video as the page plays it, for the editor's preview. */
+  VideoPreview?: ComponentType<RichTextVideo>;
 };
+
+/**
+ * Where the editor sits: a panel or screen field with its toolbar
+ * ("field"), a short field with a small toolbar and no headings, tables,
+ * images or code blocks ("compact"), or the page itself, styled exactly as
+ * published, with no frame and a dock under it ("canvas").
+ */
+export type RichTextVariant = "field" | "compact" | "canvas";
 
 export type RichTextProps = {
   /** The id of the editable area, for a label or for focusing it. */
@@ -83,6 +104,19 @@ export type RichTextProps = {
   note?: ReactNode;
   providers?: RichTextProviders;
   className?: string;
+  variant?: RichTextVariant;
+  /** Library videos on a line of their own (`::video`): answers and articles. */
+  video?: boolean;
+  /**
+   * Writing checks in the footer: a skipped heading level, an image without
+   * alt text, a link to a page that isn't published, a very long paragraph,
+   * and the reading time.
+   */
+  checks?: boolean;
+  /** On the canvas: put the cursor at this point on screen when it opens. */
+  focusAt?: { x: number; y: number };
+  /** On the canvas: Escape or Done, after the text is passed on. */
+  onDone?: () => void;
 };
 
 type EditorModule = typeof import("./editor");
@@ -115,7 +149,7 @@ function freshImport(error: unknown): Promise<EditorModule> {
  * short wait (a dropped connection, a deploy mid-session). If it still fails,
  * the next call starts again.
  */
-function loadEditor(): Promise<EditorModule> {
+export function loadEditor(): Promise<EditorModule> {
   loading ??= (async () => {
     // The first failure names the chunk's own address.
     let first: unknown = null;

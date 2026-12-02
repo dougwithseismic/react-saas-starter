@@ -2,6 +2,8 @@ import { z } from "zod";
 import { headingId } from "./handbook.js";
 import { languageTag } from "./languages.js";
 import { linkTermSchema } from "./link-term.js";
+import { checkMarkdownLinks } from "./markdown.js";
+import { mediaManifestSchema } from "./media.js";
 import { isSafeUrl, pageAlternateSchema, sitePaywallSchema } from "./pages.js";
 import {
   answerAccessSchema,
@@ -260,6 +262,8 @@ export const answerPageSchema = z.object({
   meter: pageMeterSchema.optional(),
   // With paywalled: the site's time zone, for those dates.
   timeZone: z.string().optional(),
+  // The library videos its body plays (PRD 97 part B), by id.
+  media: mediaManifestSchema.optional(),
 });
 export type AnswerPage = z.infer<typeof answerPageSchema>;
 
@@ -435,7 +439,7 @@ export const answerUpdateSchema = z
       .max(answerLimits.question),
     slug: answerSlugSchema,
     shortAnswer: z.string().max(answerLimits.shortAnswer),
-    body: z.string().max(answerLimits.body),
+    body: z.string().max(answerLimits.body).superRefine(checkMarkdownLinks),
     authorId: z.string().max(200).nullable(),
     topicIds: z
       .array(z.string().max(200))

@@ -9,7 +9,10 @@
  */
 import { type AnswerPage, answerOutline } from "@repo/contracts";
 import { Link } from "@tanstack/react-router";
+import { useContext, useMemo } from "react";
+import { docVideoMarkdown } from "../docs/doc-video";
 import { useMarkdownTermLinks } from "../glossary/links";
+import { MediaContext } from "../site/kit/media";
 import { formatDay, updatedLater } from "./format";
 import { AnswerLock } from "./locked";
 import { AnswerMarkdown } from "./markdown";
@@ -51,6 +54,16 @@ export function AnswerView({
     skip: answer.termLinkSkips,
     onSkip: onSkipTerm,
   });
+  // Its library videos (PRD 97 part B): the entries the page came with, and
+  // in the editor's preview those it fetches as they show.
+  const outer = useContext(MediaContext);
+  const media = useMemo(
+    () =>
+      page.media
+        ? { ...outer, entries: { ...outer.entries, ...page.media } }
+        : outer,
+    [outer, page.media],
+  );
   return (
     <article>
       <AnswersHero
@@ -120,7 +133,13 @@ export function AnswerView({
             )}
             {answer.body.trim() && (
               <div className="answers-body-wrap">
-                <AnswerMarkdown body={answer.body} termLinks={termLinks} />
+                <MediaContext.Provider value={media}>
+                  <AnswerMarkdown
+                    body={answer.body}
+                    extend={docVideoMarkdown}
+                    termLinks={termLinks}
+                  />
+                </MediaContext.Provider>
               </div>
             )}
             {/* Sealed, they go with the explanation (none are sent). */}

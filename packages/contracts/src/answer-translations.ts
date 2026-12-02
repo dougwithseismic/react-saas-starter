@@ -11,6 +11,7 @@ import { z } from "zod";
 import { answerLimits, answerPath, answerStatusSchema } from "./answers.js";
 import { docPath } from "./docs.js";
 import { siteLanguageCodeSchema } from "./languages.js";
+import { checkMarkdownLinks } from "./markdown.js";
 
 /** A path under a language's prefix: `/fr/answers/how-much`. */
 export function inLanguage(language: string | null, path: string) {
@@ -86,7 +87,7 @@ export const answerTranslationUpdateSchema = z
       .min(1, "Type the question")
       .max(answerLimits.question),
     shortAnswer: z.string().trim().max(answerLimits.shortAnswer),
-    body: z.string().max(answerLimits.body),
+    body: z.string().max(answerLimits.body).superRefine(checkMarkdownLinks),
     // The translation now matches the original as it is.
     upToDate: z.literal(true),
     // The version on screen: refused with CONFLICT when an agent saved
@@ -137,7 +138,10 @@ export const answerTranslationSaveSchema = z
         z
           .object({
             key: answerTextKeySchema,
-            text: z.string().max(answerLimits.body),
+            text: z
+              .string()
+              .max(answerLimits.body)
+              .superRefine(checkMarkdownLinks),
           })
           .strict(),
       )

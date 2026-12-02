@@ -1,3 +1,4 @@
+import { plainTextOf } from "@repo/contracts";
 import {
   CodeXml,
   Columns3,
@@ -133,7 +134,11 @@ export function layerLabel(data: NodeData, nodes?: Nodes) {
   const own = ownLayer(data, nodes);
   if (own) return { name: own.name, hint: own.hint };
   const name = givenName(data);
-  const hint = [data.props.text, data.props.label, data.props.alt].find(
+  const text =
+    typeof data.props.text === "string"
+      ? plainTextOf(data.props.text, data.props.format)
+      : undefined;
+  const hint = [text, data.props.label, data.props.alt].find(
     (value): value is string => typeof value === "string" && value !== "",
   );
   return { name, hint: hint && hint !== name ? hint.slice(0, 60) : undefined };

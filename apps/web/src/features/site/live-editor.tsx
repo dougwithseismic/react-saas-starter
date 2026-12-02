@@ -74,6 +74,7 @@ import { resolver } from "../editor/panels";
 import { StyleStateProvider } from "../editor/style-state";
 import { GlossaryTerms } from "../glossary/links";
 import { EditorMedia } from "../media/editor-media";
+import { CanvasEditorsProvider } from "./kit/canvas-text";
 import { SiteContext } from "./kit/editable";
 import { primitives, upgradeContent } from "./primitives";
 import type { SiteResult } from "./queries";
@@ -128,15 +129,17 @@ export default function LiveSite({
     return (
       <TooltipProvider delayDuration={400}>
         <EditorMedia initial={data.media}>
-          <EditSession
-            fallback={visitorPage}
-            regions={regions}
-            nav={nav}
-            store={data.store}
-            course={data.course}
-            newsletter={data.newsletter}
-            onDone={() => onEditing(false)}
-          />
+          <CanvasEditorsProvider>
+            <EditSession
+              fallback={visitorPage}
+              regions={regions}
+              nav={nav}
+              store={data.store}
+              course={data.course}
+              newsletter={data.newsletter}
+              onDone={() => onEditing(false)}
+            />
+          </CanvasEditorsProvider>
         </EditorMedia>
       </TooltipProvider>
     );

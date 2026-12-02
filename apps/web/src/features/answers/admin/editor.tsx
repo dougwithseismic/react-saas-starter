@@ -55,6 +55,7 @@ import { ChangedElsewhere, SaveStatus } from "../../editor/autosave";
 import { TermLinkSettings } from "../../glossary/admin/term-links";
 import { GlossaryTerms } from "../../glossary/links";
 import { MarkdownEditor, outlineHint } from "../../markdown/markdown-editor";
+import { EditorMedia } from "../../media/editor-media";
 import { AnswerAccessSection } from "../../paywalls/answer-access";
 import { AnswerView } from "../answer-view";
 import { type AnswerDraft, filledSources, useAnswerDraft } from "./draft";
@@ -281,6 +282,8 @@ function Fields({
               outline,
               "Start a section with a heading, so the answer has an outline.",
             )}
+            video
+            checks
           />
         </Field>
       </PanelSection>
@@ -692,9 +695,12 @@ function Editor({
                 className="site @container/page mx-auto bg-white shadow-sm"
                 style={{ maxWidth: width === "phone" ? 390 : 1280 }}
               >
-                <GlossaryTerms terms="all">
-                  <AnswerView page={page} preview onSkipTerm={skipTerm} />
-                </GlossaryTerms>
+                {/* The body's library videos, fetched as the preview shows them. */}
+                <EditorMedia>
+                  <GlossaryTerms terms="all">
+                    <AnswerView page={page} preview onSkipTerm={skipTerm} />
+                  </GlossaryTerms>
+                </EditorMedia>
               </div>
             </div>
           </section>

@@ -10,6 +10,8 @@ import type { Nodes, Root, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
+import type { z } from "zod";
+import { parseDocVideo } from "./doc-video.js";
 
 /** Heading levels a field offers: ## and ###, and #### in an Article. */
 export type HeadingLevel = 2 | 3 | 4;
@@ -62,6 +64,43 @@ const clip = (text: string, max = 40) => {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 };
 
+export type DialectOptions = {
+  /**
+   * Whether the field takes a library video on a line of its own
+   * (`::video{src="media:<id>"}`, PRD 97 part B): answers and the Article.
+   */
+  video?: boolean;
+  /**
+   * A short field (an author's bio, a form's paragraph): marks, links and
+   * lists only, so no headings, tables, images, quotes, code blocks or
+   * task lists.
+   */
+  compact?: boolean;
+};
+
+const compactRefusals: Partial<Record<Nodes["type"], string>> = {
+  heading: "a heading",
+  table: "a table",
+  image: "an image",
+  code: "a code block",
+  blockquote: "a quote",
+  thematicBreak: "a divider",
+};
+
+/**
+ * Whether a paragraph is exactly one library video directive, as written
+ * (escapes and references unread), so the editor can show it as a video.
+ */
+function isLibraryVideo(markdown: string, node: Nodes) {
+  const start = node.position?.start.offset;
+  const end = node.position?.end.offset;
+  if (start === undefined || end === undefined) return false;
+  const line = markdown.slice(start, end);
+  if (/[\r\n]/.test(line)) return false;
+  const parsed = parseDocVideo(line);
+  return !!parsed && "video" in parsed && !!parsed.video.id;
+}
+
 /**
  * Why the visual editor can't show this Markdown exactly, or null when it
  * can: the first thing outside the dialect, as words that finish "It has …".
@@ -70,10 +109,22 @@ export function dialectIssue(
   markdown: string,
   levels: readonly HeadingLevel[] = markdownOutlines.standard,
   tree: Root = markdownTree(markdown),
+  options: DialectOptions = {},
 ): string | null {
   let issue: string | null = null;
   walk(tree, (node) => {
     if (issue) return false;
+    if (options.compact) {
+      const refused =
+        compactRefusals[node.type] ??
+        (node.type === "listItem" && typeof node.checked === "boolean"
+          ? "a task list"
+          : undefined);
+      if (refused) {
+        issue = `${refused}, which this field doesn't have`;
+        return false;
+      }
+    }
     switch (node.type) {
       case "html":
         issue = `HTML (${clip(node.value, 24)}), which the site doesn't show`;
@@ -100,8 +151,10 @@ export function dialectIssue(
         return undefined;
       case "paragraph": {
         const first = node.children[0];
-        if (first?.type === "text" && /^:{2,3}[a-z]/i.test(first.value))
+        if (first?.type === "text" && /^:{2,3}[a-z]/i.test(first.value)) {
+          if (options.video && isLibraryVideo(markdown, node)) return false;
           issue = `a directive (${clip(first.value.split(/[\s{[]/)[0] ?? "", 20)})`;
+        }
         return undefined;
       }
       default:
@@ -286,4 +339,68 @@ export function tidyLinkInput(text: string) {
 /** Whether an image address can be saved: a site path (the media library) or https. */
 export function isMarkdownImageSrc(src: string) {
   return /^\/(?![/\\])\S*$/.test(src) || /^https:\/\/\S+$/i.test(src);
+}
+
+/* Saving ---------------------------------------------------------------- */
+
+// A link or image destination or a reference definition (angle brackets
+// let a destination hold spaces), and an autolink's scheme.
+const destination =
+  /\](?:\(|:)[ \t]*\r?\n?[ \t]*(<[^>\n]*|[^\s)]*)|<([a-z][a-z0-9+.-]{1,31}):/gi;
+const plainStart =
+  /^(?:(?:https?|mailto|tel):[^&\\\s\p{Cc}]*|[^:&\\\s\p{Cc}]*)$/iu;
+
+/**
+ * Why Markdown can't be saved because of where a link or image goes, or
+ * null. The server refuses it (PRD 97 part B): a `javascript:` link, a
+ * `data:` image or any other scheme `refusedScheme` doesn't allow, wherever
+ * it's written (inline, as a reference or an autolink, with entities or
+ * spaces in the scheme). Most text has no such address, which a quick scan
+ * shows; the rest is parsed as the site parses it.
+ */
+export function unsafeMarkdownLink(
+  markdown: string,
+  read: (text: string) => Root = markdownTree,
+): string | null {
+  let suspect = false;
+  for (const match of markdown.matchAll(destination)) {
+    const scheme = match[2];
+    // An address up to its path: "/pricing", "#faq", "https:", "mailto:x@y.z".
+    const head = (match[1] ?? "").replace(/^</, "").split(/[/?#]/)[0] ?? "";
+    if (
+      scheme ? !/^(https?|mailto|tel)$/i.test(scheme) : !plainStart.test(head)
+    ) {
+      suspect = true;
+      break;
+    }
+  }
+  if (!suspect) return null;
+  let found: string | null = null;
+  walk(read(markdown), (node) => {
+    if (found) return false;
+    if (
+      node.type === "link" ||
+      node.type === "image" ||
+      node.type === "definition"
+    ) {
+      const scheme = refusedScheme(node.url, node.type === "image");
+      if (scheme)
+        found =
+          node.type === "image"
+            ? `An image can't come from a ${scheme}: address. Use the media library or an https:// address.`
+            : `A link can't go to a ${scheme}: address. Use a page on this site, an https:// address, mailto: or tel:.`;
+    }
+    return undefined;
+  });
+  return found;
+}
+
+/**
+ * A schema check refusing Markdown with an unsafe link or image, as
+ * `.superRefine(checkMarkdownLinks)`: the request gets a 400 saying which
+ * address and what to use instead.
+ */
+export function checkMarkdownLinks(value: string, ctx: z.RefinementCtx) {
+  const issue = unsafeMarkdownLink(value);
+  if (issue) ctx.addIssue({ code: "custom", message: issue });
 }

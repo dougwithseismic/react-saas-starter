@@ -1060,7 +1060,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           for (const field of variant.fields) {
             const before = original.get(field.key);
             if (!before) unknown.add(field.key);
-            else if (!sameLinks(before.text, field.text))
+            else if (!sameLinks(before.text, field.text, before.format))
               relinked.add(before.label);
           }
         if (unknown.size)

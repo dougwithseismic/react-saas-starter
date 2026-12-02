@@ -274,7 +274,8 @@ export function createPageEdits(
               message: `${key} is sent twice; send each field once.`,
             });
           seen.add(key);
-          if (!sameLinks(before.text, text)) relinked.push(before.label);
+          if (!sameLinks(before.text, text, before.format))
+            relinked.push(before.label);
           // A field sent unchanged isn't an edit.
           else if (text !== before.text)
             fields.push({

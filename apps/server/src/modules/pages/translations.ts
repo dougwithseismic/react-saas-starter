@@ -53,7 +53,7 @@ export function translationFields(source: {
   title: string;
   description: string;
   content: unknown;
-}): Pick<TextField, "key" | "label" | "text">[] {
+}): Pick<TextField, "key" | "label" | "text" | "format">[] {
   return [
     { key: translationHeadKeys.title, label: "Page title", text: source.title },
     ...(source.description.trim()
@@ -65,11 +65,14 @@ export function translationFields(source: {
           },
         ]
       : []),
-    ...textFields(source.content as TextTree).map(({ key, label, text }) => ({
-      key,
-      label,
-      text,
-    })),
+    ...textFields(source.content as TextTree).map(
+      ({ key, label, text, format }) => ({
+        key,
+        label,
+        text,
+        ...(format ? { format } : {}),
+      }),
+    ),
   ];
 }
 
@@ -224,6 +227,8 @@ export function createPageTranslations(
             key: field.key,
             label: field.label,
             text,
+            // Inline Markdown rather than plain words (PRD 97 part B).
+            ...(field.format ? { format: field.format } : {}),
             // Null until it reads differently from the original.
             translated: current && field.text !== text ? field.text : null,
           };
@@ -276,6 +281,7 @@ export function createPageTranslations(
               !sameLinks(
                 original.get(field.key) ?? own.get(field.key)?.text ?? "",
                 field.text,
+                own.get(field.key)?.format,
               ),
           )
           .map((field) => field.key);

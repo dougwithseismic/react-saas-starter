@@ -2,9 +2,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import {
   articleStarter,
+  type LinkTerm,
   siteTemplate,
   templateAnswers,
   templateContent,
+  termMatcher,
 } from "@repo/contracts";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -14,6 +16,9 @@ import {
   LiveMarkdown,
   markdownSections,
 } from "../src/features/answers/markdown";
+import { docVideoMarkdown } from "../src/features/docs/doc-video";
+import type { MarkdownTermLinks } from "../src/features/glossary/links";
+import { MediaContext } from "../src/features/site/kit/media";
 
 /*
  * The page editor's canvas renders an article a section at a time (PRD 97),
@@ -22,15 +27,45 @@ import {
  */
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children }: { to: string; children?: ReactNode }) => (
-    <a href={to}>{children}</a>
-  ),
+  Link: ({
+    to,
+    params,
+    children,
+  }: {
+    to: string;
+    params?: { slug?: string };
+    children?: ReactNode;
+  }) => <a href={to.replace("$slug", params?.slug ?? "$slug")}>{children}</a>,
 }));
 
-const whole = (body: string) =>
-  renderToStaticMarkup(<AnswerMarkdown body={body} />);
-const live = (body: string) =>
-  renderToStaticMarkup(<LiveMarkdown body={body} />);
+const whole = (body: string, termLinks?: MarkdownTermLinks) =>
+  renderToStaticMarkup(<AnswerMarkdown body={body} termLinks={termLinks} />);
+const live = (body: string, termLinks?: MarkdownTermLinks) =>
+  renderToStaticMarkup(<LiveMarkdown body={body} termLinks={termLinks} />);
+
+const term = (
+  slug: string,
+  name: string,
+  aliases: string[] = [],
+): LinkTerm => ({
+  id: `term_${slug}`,
+  slug,
+  name,
+  aliases,
+  shortDefinition: `${name}, defined in a sentence.`,
+  autoLink: true,
+});
+const terms = [
+  term("churn-rate", "Churn rate", ["churn"]),
+  term("revenue", "Revenue"),
+  term("monthly-recurring-revenue", "Monthly recurring revenue", ["MRR"]),
+  ...Array.from({ length: 12 }, (_, index) =>
+    term(`metric-${index}`, `Metric ${"abcdefghijkl"[index]}`),
+  ),
+];
+const matcher = termMatcher(terms);
+const linksTo = (html: string) =>
+  [...html.matchAll(/href="\/glossary\/([^"]+)"/g)].map((match) => match[1]);
 
 function corpus() {
   const items: [string, string][] = [];
@@ -97,6 +132,90 @@ describe("live markdown", () => {
       [...html.matchAll(/id="([^"]+)"/g)].map((match) => match[1]),
     ).toEqual(["set-up", "details", "set-up-1", "set-up-2", "set-up-3"]);
   });
+
+  it("links each term at its first mention in the whole text", () => {
+    const auto: MarkdownTermLinks = { matcher, auto: true };
+    const body = [
+      "Revenue matters.",
+      "## Churn\n\nChurn eats revenue. MRR too.",
+      "## Again\n\nChurn and revenue, again; [churn rate](/glossary/churn-rate).",
+      "## Late\n\nA [hand link](/glossary/monthly-recurring-revenue) later on.",
+    ].join("\n\n");
+    const html = live(body, auto);
+    expect(html).toBe(whole(body, auto));
+    // Churn rate and MRR are linked by hand further down, so their earlier
+    // mentions aren't; revenue only where it's first mentioned.
+    expect(linksTo(html)).toEqual([
+      "revenue",
+      "churn-rate",
+      "monthly-recurring-revenue",
+    ]);
+  });
+
+  it("stops at the page's cap across sections", () => {
+    const auto: MarkdownTermLinks = { matcher, auto: true };
+    const body = Array.from(
+      { length: 12 },
+      (_, index) => `## Part ${index}\n\nMetric ${"abcdefghijkl"[index]} here.`,
+    ).join("\n\n");
+    const html = live(body, auto);
+    expect(html).toBe(whole(body, auto));
+    expect(linksTo(html)).toHaveLength(10);
+  });
+
+  it("keeps skipped terms, the term's own page and a plan's list", () => {
+    const body =
+      "Churn and revenue.\n\n## More\n\nMRR, churn, revenue, Metric a.";
+    for (const termLinks of [
+      { matcher, auto: true, skip: ["term_revenue"] },
+      { matcher, auto: true, current: "term_churn-rate" },
+      { matcher, auto: true, only: ["term_metric-0", "term_revenue"] },
+      { matcher, auto: false },
+    ] satisfies MarkdownTermLinks[])
+      expect(live(body, termLinks)).toBe(whole(body, termLinks));
+  });
+
+  it("renders a page's own syntax the same", () => {
+    const id = "a".repeat(32);
+    const entries = {
+      [id]: {
+        width: null,
+        height: null,
+        alt: "",
+        focus: null,
+        placeholder: null,
+        color: null,
+        src: "/media/tour.mp4",
+        srcset: "",
+        video: {
+          sources: [{ src: "/media/tour.mp4", type: "video/mp4" }],
+          poster: null,
+          captions: null,
+          uploadedAt: "2026-12-01T00:00:00.000Z",
+        },
+      },
+    };
+    const body = `Intro\n\n## Watch\n\n::video{src="media:${id}" title="A *tour*"}\n\nAfter.`;
+    const render = (node: ReactNode) =>
+      renderToStaticMarkup(
+        <MediaContext.Provider value={{ entries }}>
+          {node}
+        </MediaContext.Provider>,
+      );
+    const html = render(<LiveMarkdown body={body} extend={docVideoMarkdown} />);
+    expect(html).toBe(
+      render(<AnswerMarkdown body={body} extend={docVideoMarkdown} />),
+    );
+    expect(html).toContain("<figcaption>A *tour*</figcaption>");
+  });
+
+  it.each(corpus())(
+    "renders %s with term links as the page does",
+    (_name, body) => {
+      const auto: MarkdownTermLinks = { matcher, auto: true };
+      expect(live(body, auto)).toBe(whole(body, auto));
+    },
+  );
 
   it("renders the tricky cases the same", () => {
     for (const body of [

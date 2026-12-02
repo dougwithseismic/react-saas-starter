@@ -11,6 +11,7 @@ import {
   answerSlugSchema,
   answerSourcesSchema,
 } from "./answers.js";
+import { checkMarkdownLinks } from "./markdown.js";
 import { pageLimits, pageSlugSchema } from "./pages.js";
 import { articlePresetIds, articlePresets } from "./site-template/index.js";
 
@@ -59,6 +60,7 @@ export const answerDraftInputSchema = z
     body: z
       .string()
       .max(answerLimits.body)
+      .superRefine(checkMarkdownLinks)
       .describe(
         "The full answer in Markdown, with ## sections. No raw HTML (it isn't shown).",
       ),

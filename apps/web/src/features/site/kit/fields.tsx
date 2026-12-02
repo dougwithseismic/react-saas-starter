@@ -73,6 +73,11 @@ import { MediaPicker } from "../../media/picker";
 import { FileButton, PendingTile } from "../../media/tiles";
 import { useUploads } from "../../media/use-uploads";
 import { type StorePick, StorePickField } from "../../store/pick-field";
+import {
+  canvasEditing,
+  canvasEditingKey,
+  useOpenOnCanvas,
+} from "./canvas-text";
 import { getPath, markdownFieldId, setPath, useSite } from "./editable";
 import { featureIconOptions } from "./glyph";
 import { MediaContext } from "./media";
@@ -388,36 +393,72 @@ function markdownSummary(markdown: string) {
  * on blur), so every pause is one undo step and autosave sees each commit.
  * Opening it changes nothing; undo from elsewhere refreshes it.
  */
-function MarkdownField({ path, label }: { path: string; label: string }) {
-  const { id: node } = useNode();
-  const [value, setValue] = usePath<string>(path);
-  const id = markdownFieldId(node, path);
-  const text = value ?? "";
-  const hint = useMemo(() => markdownSummary(text), [text]);
-  // The page being edited, which its own text never links to: the editor
-  // has it already, so this only reads its address.
+/**
+ * The address of the page being edited, which its own text never links to:
+ * the editor has the page already, so this only reads it.
+ */
+export function useEditedPagePath() {
   const { pageId } = useParams({ strict: false }) as { pageId?: string };
   const page = useQuery({
     ...pageOptions(pageId ?? ""),
     enabled: Boolean(pageId),
     staleTime: Number.POSITIVE_INFINITY,
   });
+  return page.data ? pagePath(page.data.slug) : undefined;
+}
+
+function MarkdownField({ path, label }: { path: string; label: string }) {
+  const { id: node } = useNode();
+  const [value, setValue] = usePath<string>(path);
+  const id = markdownFieldId(node, path);
+  const text = value ?? "";
+  const hint = useMemo(() => markdownSummary(text), [text]);
+  const self = useEditedPagePath();
+  // Open on the canvas: one place to type at a time, and the panel doesn't
+  // redo the whole text after each pause there.
+  const openKey = canvasEditingKey(node, path);
+  const onCanvas = useOpenOnCanvas(openKey);
+  const editHere = () => {
+    canvasEditing.release(openKey);
+    // The panel's editor mounts on the next render.
+    const focus = (tries: number) =>
+      requestAnimationFrame(() => {
+        const field = document.getElementById(id);
+        if (field) field.focus();
+        else if (tries > 0) focus(tries - 1);
+      });
+    focus(30);
+  };
   return (
     <PanelSection title={label}>
       <FormField className="pl-1.25" label="Text" htmlFor={id}>
-        <MarkdownEditor
-          id={id}
-          kind="article"
-          outline="article"
-          self={page.data ? pagePath(page.data.slug) : undefined}
-          label={label}
-          value={text}
-          limit={pageLimits.markdown}
-          commitDelay={250}
-          minHeight={320}
-          onChange={(markdown) => setValue(markdown, 0)}
-          hint={hint}
-        />
+        {onCanvas ? (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-2 rounded-[10px] bg-(--fr-input) px-3 py-2.5 text-[13px] text-muted-foreground"
+          >
+            <span>Editing on the canvas</span>
+            <Button type="button" variant="ghost" size="sm" onClick={editHere}>
+              Edit here instead
+            </Button>
+          </div>
+        ) : (
+          <MarkdownEditor
+            id={id}
+            kind="article"
+            outline="article"
+            self={self}
+            label={label}
+            value={text}
+            limit={pageLimits.markdown}
+            commitDelay={250}
+            minHeight={320}
+            onChange={(markdown) => setValue(markdown, 0)}
+            hint={hint}
+            video
+            checks
+          />
+        )}
       </FormField>
     </PanelSection>
   );

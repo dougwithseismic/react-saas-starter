@@ -5,6 +5,7 @@
 import type { HeadingLevel } from "@repo/contracts";
 import type { Editor } from "@tiptap/core";
 import {
+  Clapperboard,
   Code2,
   Heading2,
   Heading3,
@@ -56,6 +57,8 @@ const headingIcons: Record<HeadingLevel, LucideIcon> = {
 export type ActionHost = {
   /** Open the media library to add an image. */
   pickImage: () => void;
+  /** Open the media library to add a video (fields with `video`). */
+  pickVideo?: () => void;
 };
 
 export type BlockAction = {
@@ -71,8 +74,26 @@ export type BlockAction = {
   isActive?: (editor: Editor) => boolean;
 };
 
-/** Block actions in the order the menus show them, for a field's heading levels. */
-export function blockActions(levels: readonly HeadingLevel[]): BlockAction[] {
+/** What a short field offers (RichTextVariant "compact"). */
+const compactActions = new Set(["paragraph", "bullet-list", "ordered-list"]);
+
+/**
+ * Block actions in the order the menus show them, for a field's heading
+ * levels; with `video` a library video too, and `compact` keeps a short
+ * field's few.
+ */
+export function blockActions(
+  levels: readonly HeadingLevel[],
+  { video = false, compact = false } = {},
+): BlockAction[] {
+  const all = blockActionList(levels, video);
+  return compact ? all.filter((action) => compactActions.has(action.id)) : all;
+}
+
+function blockActionList(
+  levels: readonly HeadingLevel[],
+  video: boolean,
+): BlockAction[] {
   return [
     {
       id: "paragraph",
@@ -168,6 +189,18 @@ export function blockActions(levels: readonly HeadingLevel[]): BlockAction[] {
       markdown: "![]",
       run: (_editor, host) => host.pickImage(),
     },
+    ...(video
+      ? [
+          {
+            id: "video",
+            label: "Video",
+            keywords: "film clip movie media library player",
+            icon: Clapperboard,
+            markdown: "::video",
+            run: (_editor: Editor, host: ActionHost) => host.pickVideo?.(),
+          } satisfies BlockAction,
+        ]
+      : []),
     {
       id: "divider",
       label: "Divider",

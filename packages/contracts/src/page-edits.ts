@@ -182,6 +182,7 @@ export type PageEditDecision = z.infer<typeof pageEditDecisionSchema>;
 export const pageEditInstructions = [
   "To edit the page's copy, send only the fields you change, by their keys, grouped by section, with the baseUpdatedAt you read, to propose_page_edit.",
   "Keep Markdown link and image addresses exactly as they are, and keep brand and product names.",
+  'A field with format "markdown" is inline Markdown (**bold**, *italic*, `code`, [words](/address)): keep its marks where they still fit, and its links. Other fields are plain text, where asterisks and brackets show as typed.',
   "Nothing changes until a person reviews the edit in the editor and accepts it.",
 ].join(" ");
 
