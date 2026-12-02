@@ -1,0 +1,335 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import {
+  type DesignManifest,
+  designManifestSchema,
+  designPagesResponseSchema,
+} from "@repo/contracts";
+import { createDatabase, eq, inArray, schema } from "@repo/db";
+import { createApp } from "../../src/app.js";
+import { readEnvironment } from "../../src/config/env.js";
+import { createAuth } from "../../src/modules/auth/auth.js";
+
+type Called = {
+  ok: boolean;
+  result?: {
+    counts: Record<string, number>;
+    records: {
+      id: string;
+      file: string;
+      line: number;
+      usedOn?: string[];
+      usedBy?: string[];
+    }[];
+    pages: { path: string; blocks: Record<string, number>; locked: boolean }[];
+  };
+  error?: { code: string; message: string };
+};
+
+// A manifest as the build writes it, small enough to compare whole.
+const fixture: DesignManifest = {
+  version: 1,
+  generatedAt: "2026-12-02T08:00:00.000Z",
+  records: [
+    {
+      id: "route:/pricing-preview",
+      kind: "route",
+      name: "/pricing-preview",
+      code: "PricingPreview",
+      group: "Site and public",
+      file: "apps/web/src/app/router.tsx",
+      line: 12,
+      props: [],
+      moreProps: 0,
+      path: "/pricing-preview",
+      parent: "route:__root__",
+      module: "apps/web/src/features/site/page.tsx",
+      renders: ["ui:Button"],
+      uses: 0,
+    },
+    {
+      id: "block:PricingPlans",
+      kind: "block",
+      name: "Pricing plans",
+      code: "PricingPlans",
+      group: "Site sections",
+      file: "apps/web/src/features/site/blocks/pages/pricing.tsx",
+      line: 336,
+      props: [{ name: "title", type: "string", optional: true }],
+      moreProps: 0,
+      renders: [],
+      uses: 0,
+    },
+    {
+      id: "ui:Button",
+      kind: "ui",
+      name: "Button",
+      code: "Button",
+      group: "Button",
+      file: "packages/ui/src/components/button.tsx",
+      line: 49,
+      props: [{ name: "variant", type: '"primary" | "ghost"', optional: true }],
+      moreProps: 280,
+      renders: [],
+      uses: 174,
+    },
+  ],
+};
+
+test("Admin → Design: admins and the demo account read it; members are refused", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "design-manifest-"));
+  const file = join(dir, "design-manifest.json");
+  writeFileSync(file, JSON.stringify(fixture));
+  const env = readEnvironment({
+    DATABASE_URL: process.env.TEST_DATABASE_URL,
+    BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+    BETTER_AUTH_URL: "http://localhost:4300",
+    APP_ORIGIN: "http://localhost:4300",
+    NODE_ENV: "test",
+    LOG_LEVEL: "silent",
+    DESIGN_MANIFEST: file,
+  });
+  const { db, pool } = createDatabase(env.DATABASE_URL);
+  const analytics = { capture() {}, identify() {}, async shutdown() {} };
+  const auth = createAuth(db, env, analytics);
+  const app = createApp(db, auth, env);
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const users: string[] = [];
+  const pageIds: string[] = [];
+  const request = (
+    path: string,
+    cookie?: string,
+    init: { method?: string; body?: unknown } = {},
+  ) =>
+    app.request(path, {
+      method: init.method ?? "GET",
+      headers: {
+        origin: env.APP_ORIGIN,
+        "content-type": "application/json",
+        ...(cookie ? { cookie } : {}),
+      },
+      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+    });
+  const tool = async (input: unknown, cookie?: string) => {
+    const response = await request("/api/agent/tools/get_design_map", cookie, {
+      method: "POST",
+      body: { input },
+    });
+    return { status: response.status, body: (await response.json()) as Called };
+  };
+  async function signup(name: string, role?: "admin" | "viewer") {
+    const response = await auth.api.signUpEmail({
+      body: {
+        email: `${name}-${suffix}@example.com`,
+        name,
+        password: "correct-horse-battery-staple",
+      },
+      asResponse: true,
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const result = await response.json();
+    users.push(result.user.id);
+    if (role)
+      await db
+        .update(schema.user)
+        .set({ role })
+        .where(eq(schema.user.id, result.user.id));
+    const cookie = response.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(cookie);
+    return { cookie, id: result.user.id as string };
+  }
+
+  try {
+    const admin = await signup("design-admin", "admin");
+    // The read-only demo account is a viewer.
+    const demo = await signup("design-demo", "viewer");
+    const member = await signup("design-member");
+
+    // A pricing page that uses one block twice, locked to members and in
+    // a running experiment.
+    const slug = `pricing-${suffix}`;
+    const pageId = crypto.randomUUID();
+    pageIds.push(pageId);
+    const content = {
+      ROOT: {
+        type: { resolvedName: "Page" },
+        props: {},
+        nodes: ["hero", "a", "b"],
+      },
+      hero: {
+        type: { resolvedName: "PageHero" },
+        props: {},
+        nodes: [],
+        parent: "ROOT",
+      },
+      a: {
+        type: { resolvedName: "PricingPlans" },
+        props: {},
+        nodes: [],
+        parent: "ROOT",
+      },
+      b: {
+        type: { resolvedName: "PricingPlans" },
+        props: {},
+        nodes: [],
+        parent: "ROOT",
+        custom: { displayName: "Team plans" },
+      },
+    };
+    await db.insert(schema.pages).values({
+      id: pageId,
+      slug,
+      title: "Pricing",
+      content,
+      published: { title: "Pricing", description: "", content },
+      publishedAt: new Date(),
+      access: { rule: { signedIn: true }, paywall: null, visible: 1 },
+    });
+    await db.insert(schema.experiments).values({
+      id: crypto.randomUUID(),
+      name: "Pricing headline",
+      kind: "page",
+      status: "running",
+      allocation: "split",
+      goal: { type: "event", event: "signup" },
+      pageId,
+    });
+
+    for (const path of [
+      "/api/admin/design/manifest",
+      "/api/admin/design/pages",
+    ]) {
+      assert.equal((await request(path)).status, 401, path);
+      const refused = await request(path, member.cookie);
+      assert.equal(refused.status, 403, path);
+      assert.equal(
+        ((await refused.json()) as { error: { message: string } }).error
+          .message,
+        "Only admins can open the admin panel",
+      );
+      assert.equal((await request(path, demo.cookie)).status, 200, path);
+    }
+
+    // The manifest is served as the build wrote it: paths and lines, no
+    // file contents.
+    const served = await request("/api/admin/design/manifest", admin.cookie);
+    assert.equal(served.status, 200);
+    assert.equal(served.headers.get("cache-control"), "no-store");
+    assert.deepEqual(designManifestSchema.parse(await served.json()), fixture);
+
+    const { pages } = designPagesResponseSchema.parse(
+      await (await request("/api/admin/design/pages", admin.cookie)).json(),
+    );
+    const pricing = pages.find((page) => page.slug === slug);
+    assert.ok(pricing, "the pricing page is listed");
+    assert.equal(pricing.path, `/${slug}`);
+    assert.equal(pricing.status, "published");
+    assert.equal(pricing.locked, true);
+    assert.equal(pricing.experiments, 1);
+    assert.deepEqual(
+      pricing.nodes.map((node) => [node.block, node.depth]),
+      [
+        ["Page", 0],
+        ["PageHero", 1],
+        ["PricingPlans", 1],
+        ["PricingPlans", 1],
+      ],
+    );
+    assert.equal(pricing.nodes[3]?.label, "Team plans");
+
+    // get_design_map follows the same rule.
+    const anonymous = await tool({});
+    assert.equal(anonymous.status, 401);
+    const refusedTool = await tool({}, member.cookie);
+    assert.equal(refusedTool.status, 403);
+    assert.equal(refusedTool.body.ok, false);
+    const viewed = await tool({ q: "PricingPlans" }, demo.cookie);
+    assert.equal(viewed.status, 200, JSON.stringify(viewed.body));
+    assert.deepEqual(viewed.body.result?.counts, { route: 1, block: 1, ui: 1 });
+    const block = viewed.body.result?.records.find(
+      (record) => record.id === "block:PricingPlans",
+    );
+    assert.equal(
+      block?.file,
+      "apps/web/src/features/site/blocks/pages/pricing.tsx",
+    );
+    assert.ok(block?.usedOn?.includes(`/${slug}`));
+    const listed = viewed.body.result?.pages.find(
+      (page) => page.path === `/${slug}`,
+    );
+    assert.deepEqual(listed?.blocks, { Page: 1, PageHero: 1, PricingPlans: 2 });
+    const button = await tool({ q: "Button", kind: "ui" }, admin.cookie);
+    assert.equal(button.status, 200);
+    assert.deepEqual(button.body.result?.records[0]?.usedBy, [
+      "/pricing-preview",
+    ]);
+
+    // No route serves a file's contents.
+    for (const path of [
+      "/api/admin/design/source?file=apps/web/src/app/router.tsx",
+      "/api/admin/design/file/apps/web/src/app/router.tsx",
+      "/design-manifest.json",
+    ])
+      assert.notEqual((await request(path, admin.cookie)).status, 200, path);
+  } finally {
+    if (pageIds.length)
+      await db.delete(schema.pages).where(inArray(schema.pages.id, pageIds));
+    if (users.length)
+      await db.delete(schema.user).where(inArray(schema.user.id, users));
+    await pool.end();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Admin → Design answers 503 when the manifest hasn't been built", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const env = readEnvironment({
+    DATABASE_URL: process.env.TEST_DATABASE_URL,
+    BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+    BETTER_AUTH_URL: "http://localhost:4300",
+    APP_ORIGIN: "http://localhost:4300",
+    NODE_ENV: "test",
+    LOG_LEVEL: "silent",
+    DESIGN_MANIFEST: join(tmpdir(), `missing-${crypto.randomUUID()}.json`),
+  });
+  const { db, pool } = createDatabase(env.DATABASE_URL);
+  const analytics = { capture() {}, identify() {}, async shutdown() {} };
+  const auth = createAuth(db, env, analytics);
+  const app = createApp(db, auth, env);
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  let userId: string | undefined;
+  try {
+    const response = await auth.api.signUpEmail({
+      body: {
+        email: `design-unbuilt-${suffix}@example.com`,
+        name: "Design unbuilt",
+        password: "correct-horse-battery-staple",
+      },
+      asResponse: true,
+    });
+    const result = await response.json();
+    userId = result.user.id as string;
+    await db
+      .update(schema.user)
+      .set({ role: "admin" })
+      .where(eq(schema.user.id, userId));
+    const cookie = response.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const served = await app.request("/api/admin/design/manifest", {
+      headers: { origin: env.APP_ORIGIN, cookie },
+    });
+    assert.equal(served.status, 503);
+    assert.match(
+      ((await served.json()) as { error: { message: string } }).error.message,
+      /pnpm design:manifest/,
+    );
+  } finally {
+    if (userId) await db.delete(schema.user).where(eq(schema.user.id, userId));
+    await pool.end();
+  }
+});

@@ -58,6 +58,7 @@ const AdminAutomationsPage = lazy(
 );
 const AdminMediaPage = lazy(() => import("../features/media/library"));
 const AdminDevelopersPage = lazy(() => import("../features/admin/developers"));
+const AdminDesignPage = lazy(() => import("../features/design/page"));
 const AdminIntegrationsPage = lazy(
   () => import("../features/admin/integrations"),
 );
@@ -271,6 +272,7 @@ import {
   loadCertificate,
 } from "../features/courses/certificate-route";
 import { adminCourseSearch } from "../features/courses/search";
+import { designSearch } from "../features/design/search";
 import { docHead, docsHead, loadDoc, loadDocs } from "../features/docs/routes";
 import { docsSearch as publicDocsSearch } from "../features/docs/search";
 import { useMetaPixel } from "../features/feeds/pixel";
@@ -1119,6 +1121,13 @@ const adminDevelopers = createRoute({
   component: AdminDevelopersPage,
   validateSearch: (search) => developersSearch.parse(search),
 });
+// The design workspace (PRD 107): every page and component on a canvas.
+const adminDesign = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "design",
+  component: AdminDesignPage,
+  validateSearch: (search) => designSearch.parse(search),
+});
 const adminAudit = createRoute({
   getParentRoute: () => adminRoute,
   path: "audit",
@@ -1562,6 +1571,7 @@ const routeTree = root.addChildren([
     adminAutomations,
     adminIntegrations,
     adminDevelopers,
+    adminDesign,
     adminSite,
     adminSiteCode,
     adminSiteCookies,

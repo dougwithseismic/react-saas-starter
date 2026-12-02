@@ -24,6 +24,7 @@ import {
   Newspaper,
   PanelsTopLeft,
   ScrollText,
+  Shapes,
   ShoppingBag,
   Users,
   Webhook,
@@ -78,6 +79,8 @@ export const adminGroups = [
         icon: FlaskConical,
         count: null,
       },
+      // The design workspace (PRD 107)
+      { to: "/admin/design", label: "Design", icon: Shapes, count: null },
     ],
   },
   // What the site publishes for search and assistants.

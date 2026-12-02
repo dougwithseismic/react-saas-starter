@@ -171,6 +171,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "create_bundle",
     "bundle_results",
     "orders_summary",
+    "get_design_map",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
