@@ -1,0 +1,116 @@
+/*
+ * The workshop's entries (PRD 108, part A), as the component view and its
+ * frame both read them. A UI kit export's states come from its workshop
+ * file (`@repo/ui/workshops`); a site block's need no file: `default` is
+ * what the editor's Insert tab drops in, `example` the block catalogue's
+ * example where it has one, and `empty` the schema's defaults.
+ */
+import {
+  type ImportBlockName,
+  importBlocks,
+  type PageComponentName,
+  pageComponentNames,
+  type SiteBlockName,
+  siteBlockNames,
+} from "@repo/contracts";
+import { type Workshop, workshopWidths } from "@repo/ui/workshop";
+import { uiWorkshopFor } from "@repo/ui/workshops";
+import { defaultStringifySearch } from "@tanstack/react-router";
+import { type WorkshopFrameSearch, workshopFramePath } from "./search";
+
+export type WorkshopEntry = {
+  id: string;
+  kind: "ui" | "block";
+  /** The export or block name. */
+  name: string;
+  /** UI kit: the export whose workshop draws this one, when it's a part. */
+  owner?: string;
+  /** UI kit: the workshop itself. */
+  workshop?: Workshop;
+  states: readonly string[];
+  widths: readonly number[];
+  /** Draws outside the flow: each state gets its own frame, this tall at least. */
+  minHeight?: number;
+};
+
+const blockNames: readonly string[] = pageComponentNames;
+const sectionNames: readonly string[] = siteBlockNames;
+
+export function isBlockName(name: string): name is PageComponentName {
+  return blockNames.includes(name);
+}
+
+/** One of the site's section blocks, which the Insert tab drops in with content. */
+export function isSectionBlock(name: string): name is SiteBlockName {
+  return sectionNames.includes(name);
+}
+
+export function isCatalogueBlock(name: string): name is ImportBlockName {
+  return Object.hasOwn(importBlocks, name);
+}
+
+/** A site block's states. A basic block starts with no props: its default is empty. */
+export function blockStates(name: string): string[] {
+  const catalogue = isCatalogueBlock(name);
+  return [
+    "default",
+    ...(catalogue ? ["example"] : []),
+    ...(catalogue || isSectionBlock(name) ? ["empty"] : []),
+  ];
+}
+
+/** What the workshop draws for a design record's id, or null when it has none. */
+export function workshopEntry(id: string): WorkshopEntry | null {
+  const [kind, name = ""] = id.split(/:(.*)/);
+  if (kind === "ui") {
+    const found = uiWorkshopFor(name);
+    if (!found) return null;
+    return {
+      id,
+      kind,
+      name,
+      owner: found.name === name ? undefined : found.name,
+      workshop: found.workshop,
+      states: found.workshop.stateNames,
+      widths: found.workshop.widths,
+      minHeight: found.workshop.minHeight,
+    };
+  }
+  if (kind === "block" && isBlockName(name))
+    return {
+      id,
+      kind,
+      name,
+      states: blockStates(name),
+      widths: workshopWidths,
+    };
+  return null;
+}
+
+/** A frame's address. */
+export function frameSrc(search: WorkshopFrameSearch) {
+  return `${workshopFramePath}${defaultStringifySearch(search)}`;
+}
+
+/** What a frame tells the view around it. */
+export type FrameMessage =
+  | { source: "workshop"; type: "size"; height: number }
+  | { source: "workshop"; type: "focus"; state: string };
+
+/** What the view tells its frames: the theme and a site block's page background. */
+export type ViewMessage = {
+  source: "workshop";
+  type: "view";
+  theme: "light" | "dark";
+  bg?: string;
+};
+
+export function isWorkshopMessage<T extends { source: "workshop" }>(
+  data: unknown,
+): data is T {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    (data as { source?: unknown }).source === "workshop"
+  );
+}

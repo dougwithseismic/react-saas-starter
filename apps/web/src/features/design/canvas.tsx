@@ -34,6 +34,7 @@ import {
   shortcutText,
   zoomShortcuts,
 } from "../editor/shortcuts";
+import { LiveCards } from "./card";
 
 type View = { x: number; y: number; zoom: number };
 type Point = { x: number; y: number };
@@ -43,6 +44,8 @@ type Gesture =
   | { kind: "pinch"; distance: number; mid: Point; view: View };
 
 const pad = 24;
+/** From this zoom up, cards draw their components live (PRD 108). */
+const liveZoom = 75;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const middle = (a: Point, b: Point) => ({
   x: (a.x + b.x) / 2,
@@ -229,9 +232,11 @@ export function DesignCanvas({
       y: event.clientY - (rect?.top ?? 0),
     };
   };
+  const panned = useRef(false);
   const startPinch = () => {
     const [a, b] = [...pointers.current.values()];
     if (!a || !b) return;
+    panned.current = true;
     gesture.current = {
       kind: "pinch",
       distance: Math.max(1, distance(a, b)),
@@ -260,6 +265,7 @@ export function DesignCanvas({
             if (event.button === 1) event.preventDefault();
           }
           pointers.current.set(event.pointerId, point);
+          if (pointers.current.size === 1) panned.current = false;
           if (pointers.current.size === 2) startPinch();
           else if (pointers.current.size === 1)
             gesture.current = {
@@ -295,6 +301,7 @@ export function DesignCanvas({
           if (now.kind === "pending") {
             if (distance(point, now.start) < 4) return;
             gesture.current = { ...now, kind: "pan" };
+            panned.current = true;
             viewport.current?.setPointerCapture(event.pointerId);
             setPan("drag");
           }
@@ -309,6 +316,13 @@ export function DesignCanvas({
         onAuxClick={(event) => {
           if (event.button === 1) event.preventDefault();
         }}
+        // A pan or pinch that ends on a card doesn't open it.
+        onClickCapture={(event) => {
+          if (!panned.current) return;
+          panned.current = false;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
       >
         <div
           ref={world}
@@ -317,7 +331,9 @@ export function DesignCanvas({
             transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.zoom / 100})`,
           }}
         >
-          {children}
+          <LiveCards.Provider value={view.zoom >= liveZoom}>
+            {children}
+          </LiveCards.Provider>
         </div>
       </section>
       <TooltipProvider delayDuration={300}>
@@ -360,7 +376,14 @@ export function DesignCanvas({
           view: current.current,
         }
       : null;
-    if (!left) setPan(space.current ? "ready" : null);
+    if (!left) {
+      setPan(space.current ? "ready" : null);
+      // The click a pan ends with comes before this runs; a later one (a
+      // middle-button or touch pan ends without one) is the user's.
+      setTimeout(() => {
+        panned.current = false;
+      });
+    }
   }
 }
 

@@ -4,7 +4,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.tsx",
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./src/styles.css",
+    "./workshop": "./src/workshop.tsx",
+    "./workshops": "./src/workshops.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit",

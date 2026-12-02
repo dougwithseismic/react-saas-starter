@@ -23,7 +23,8 @@ place an admin can:
   reached (hooks, webhooks, automations), replay an event to its hooks and integrations and run
   a job now (Admin → Developers, see [Hooks and guards](hooks));
 - see every app route, site block and UI kit component on one canvas, and any page with what it
-  renders (Admin → Design, see [Design workspace](design-workspace));
+  renders, and open any component alone at three widths in all its states (Admin → Design, see
+  [Design workspace](design-workspace));
 - search users, see their organisations and sessions, and make another user an admin;
 - act as a user to see what they see (impersonation), ban and unban them, and end one or all of
   their sessions;
