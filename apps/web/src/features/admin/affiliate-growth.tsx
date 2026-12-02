@@ -81,6 +81,7 @@ export function FlagRow({
     flagKindLabels[flag.kind],
     showAffiliate && flag.affiliate.name,
     flag.organizationName && `referred ${flag.organizationName}`,
+    flag.order && `a course sale, order #${flag.order.number}`,
     `raised ${formatDate(flag.raisedAt)}`,
     flag.status !== "open" &&
       `${flag.status === "dismissed" ? "dismissed" : "reversed"}${
@@ -104,14 +105,16 @@ export function FlagRow({
           >
             Dismiss
           </Button>
-          {flag.organizationId && (
+          {(flag.organizationId || flag.order) && (
             <Button
               variant="secondary"
               disabled={busy}
               onClick={() => {
                 if (
                   window.confirm(
-                    "Reverse this referral? Its unpaid commissions are reversed and its later payments earn nothing.",
+                    flag.organizationId
+                      ? "Reverse this referral? Its unpaid commissions are reversed and its later payments earn nothing."
+                      : "Reverse this course sale? The buyer's unpaid course commissions for this affiliate are reversed and their later purchases earn nothing.",
                   )
                 )
                   onResolve("reverse");

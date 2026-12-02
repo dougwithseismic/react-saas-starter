@@ -242,6 +242,11 @@ Agents draft. Publishing a lesson is the admin's choice in the editor, as with p
   - Event replays from PRD 102 become lessons.
   - Import from Kajabi and Teachable: courses from video URLs, and students from CSV with their
     access and progress.
+- Part C ships in two PRs (2026-12-02):
+  - **C1:** a course sold alone as a store product of kind `course`, through checkout; the
+    order grants enrolment and a refund revokes it; courses in bundles kept consistent with it;
+    affiliate commissions on course sales.
+  - **C2:** translations, event replays as lessons, and the Kajabi and Teachable import.
 
 Part A can start before checkout: plans already sell memberships, and free courses need no
 payment.
@@ -528,3 +533,99 @@ completion fields. Certificates stay off on the sample course until an admin tur
 you). The lesson clips have recipes and captions, but no voice and no recordings yet. Part C (sold
 alone or in bundles, affiliates, translations, replays, imports) is next; bundles come with
 PRD 93 part D.
+
+### Part C1 (2026-12-02)
+
+Where things live:
+
+- **Contracts**: `kind: "course"` and `courseId` on products, `ProductCourse` (the course an
+  admin product sells), `CourseSale` and `courseSaleInputSchema` in `store.ts`; a course line's
+  `courseId` and `revoked` on account orders in `store-checkout.ts`; `order` on admin
+  commissions in `affiliates.ts`; `store.course_sale_updated` in `audit.ts`; the sample course's
+  product (`courseProducts`) in `site-template/store.ts`.
+- **Database**: migration `0088_store-course-products.sql`: `store_products.course_id` (unique,
+  cascading with the course), `store_orders.referral`, and `affiliate_commissions.store_order_id`
+  and `affiliate_flags.store_order_id` (both indexed).
+- **Server**: `modules/store/course-sales.ts` (putting a course on sale, the course a product
+  sells, `courseSaleOf` for commissions); `GET /api/store/courses/{courseId}/sale` and `GET`,
+  `PUT /api/admin/store/courses/{courseId}/sale` in `store/routes.ts`; the cart's `priceCourse`
+  (once per cart, only while published); checkout keeping the referral cookie on the order;
+  `grantLine` in `bundles.ts` (a course line opens its course as a bundle line does);
+  `courseOrderGrants` adding a `purchase` enrolment; `courseSaleHooks` in
+  `affiliates/commissions.ts`, wired as `affiliates.orderHooks` after `storeOrderHooks`;
+  `addMissing` in `store/samples.ts` for the site patch.
+- **Web**: `features/courses/admin/sale.tsx` (Sold in the store, on the course's Access tab);
+  `features/courses/buy.tsx` (Buy in the offer); Enrolled and Continue on the product page
+  (`store/blocks/product-details.tsx`); the course link on Admin → Store's product and the
+  order's line; the account order's course link; the order column in the commissions table.
+- **Docs**: handbook 39, 40, 21 and 20.
+
+Decisions made while building:
+
+- **One price.** It lives on the course's product and nowhere else. Admin → Courses' Sold in the
+  store and Admin → Store's product page edit the same row, and each links to the other. A
+  course has one product (unique `course_id`); making another product kind `course` is refused
+  and points to Admin → Courses. Taking it off sale makes the product a draft and keeps its
+  orders and price. Deleting the course deletes its product (cascade); orders keep their lines.
+- **Access comes from the order, not the enrolment.** A course sold alone opens through its
+  order line (`courseGrants`) exactly as a bundle's course does: while the order is paid or
+  partly refunded, isn't cancelled and the line isn't taken back. The paid webhook also adds a
+  `purchase` enrolment (once, never over one already there) for progress and the Students
+  tab, but `purchase` was taken out of `grantingSources`, so a refund can close the course
+  without deleting anyone's progress, and a plan, bundle, other order or admin enrolment still
+  opens it.
+- **Partial refunds keep access.** A partial refund from Admin → Store → Orders leaves the
+  course open unless the admin ticks the course in the refund dialog's "take back" list, as
+  for a bundle. A partial refund made in Stripe's dashboard always keeps it. A full refund (or a
+  lost chargeback for the full amount) closes it.
+- **Signed-out buyers.** The store's checkout already refuses a cart with a course without an
+  account (401, "sign in to check out"), from part D1's bundles. The offer's Buy sends a
+  signed-out visitor to sign-up with a redirect back to the course, and the product page says
+  the course goes on their account with a sign-in link. No guest accounts are made.
+- **Buy, or Enrolled.** The course page's offer and the product page show Buy (or Add to cart)
+  only when the visitor has no access by any route; otherwise "You're enrolled" and Continue.
+- **Bundles.** A bundle can hold the course but never its product (the course is the item), so
+  there is one way to own it. Bundle "separately" prices count the course's product price.
+- **Commissions** come only from billing's listeners: the store's paid and refund events run
+  the order writer, then `courseSaleHooks`, in the same webhook transaction. The affiliate is
+  the buyer's sign-up affiliate (months from the sign-up), or else the checkout's referral
+  cookie (months from the payment): the first of them that can earn, so a sign-up affiliate
+  that is suspended, past its months or voided for the buyer falls back to the cookie. The
+  course lines' share of the order earns, less tax (shipping's tax included); shipping, other
+  products and bundles don't. One commission per payment intent, so redelivered events write
+  nothing.
+- **Clawback** (from the money review). What comes back comes off the rest of the order first,
+  so refunding a mug or the shipping leaves the commission alone, and once every course line
+  sold alone is taken back the whole commission is reversed. Chargebacks count first within
+  the courses' part.
+- **Fraud controls** (from the money review). Each sale that earns runs the referral checks
+  (`flags.checkSale`: email and shared address), with the order as the flag's subject
+  (`affiliate_flags.store_order_id`). Reverse on such a flag, or on a referral's flag, reverses
+  the person's unpaid course commissions with that affiliate, and their later course sales earn
+  nothing from it.
+- **Checkout refuses** a course the buyer already has through their own grants (409; a plan
+  doesn't count, since it can end) and one in the cart both alone and in a bundle (409). A £0
+  price is refused from both editors in favour of Free with an account.
+- **A refund racing the payment.** PRD 93's order writer had no lock shared by a payment's paid
+  and refund events, so a refund arriving while the paid event was in flight could be missed by
+  both (and a refunded course stay open). Both now take `pg_advisory_xact_lock(93,
+  hashtext(payment intent))` first.
+- **The sample course sold alone** comes from the site patch's store step (`addMissing`), on a
+  store that installed the samples before and still has the sample course: on sale at 29.00
+  (less than the 39.00 sample bundle that includes it) while the course is the template's, published and unedited, or as a draft when an admin has
+  edited it; never when another product already sells the course, the samples were removed or
+  that product was deleted before. The dry run lists it as "Adds the sample product Zero to One
+  Growth for Challenger Brands." and writes nothing. When the same run adds the sample course
+  itself (a site with no courses), the dry run can't list the product, because the course
+  doesn't exist yet; applying adds both.
+- The course's Analytics revenue doesn't count its store sales yet; the tab says they're in
+  Admin → Store → Orders.
+
+Open (C2 and later):
+
+- Translations of the course page and player chrome, event replays as lessons, and the
+  Kajabi and Teachable import (part C2).
+- Store sales in the course's Analytics revenue, with refunds.
+- A fair upgrade price for a buyer who already has the course through a bundle or plan, and
+  hiding Buy for a course that a plan the visitor could upgrade to includes.
+- Guest checkout for courses (an account made from the checkout's email) if a site wants it.

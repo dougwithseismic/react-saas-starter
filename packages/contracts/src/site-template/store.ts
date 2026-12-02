@@ -12,6 +12,7 @@ import type {
   ProductInput,
   productVariantInputSchema,
 } from "../store.js";
+import { sampleCourse } from "./course.js";
 
 type VariantInput = z.input<typeof productVariantInputSchema>;
 
@@ -19,6 +20,8 @@ export type SampleProduct = {
   id: string;
   /** How long before the install it was added, so "newest" reads well. */
   daysAgo: number;
+  /** The course a product of kind `course` sells (PRD 99, part C1). */
+  courseId?: string;
   input: Omit<
     ProductInput,
     "variants" | "categoryIds" | "baseUpdatedAt" | "options" | "media"
@@ -948,7 +951,50 @@ The guides download from your order as soon as it's paid, and the course opens o
   },
 ];
 
-export const templateStore = { products, categories, bundles };
+/**
+ * The sample course sold on its own (PRD 99, part C1), at its cover and
+ * summary. It goes in only where the site has the sample course, which is
+ * also part of Pro.
+ */
+const courseProducts: SampleProduct[] = [
+  {
+    id: productId("zero_to_one_course"),
+    daysAgo: 1,
+    courseId: sampleCourseId,
+    input: {
+      title: sampleCourse.title,
+      slug: sampleCourse.slug,
+      description: `${sampleCourse.summary}
+
+Three modules of short lessons: choose the customer you can win, give them a price and an offer worth switching for, and run growth loops a small team can keep up every week.
+
+Buy it once and it opens on your account: sign in before you check out. It's also included with Pro.`,
+      status: "active",
+      kind: "course",
+      media: [sampleCourse.cover],
+      // Less than the sample bundle that includes it (PRD 93, part D1).
+      price: 2900,
+      compareAtPrice: null,
+      seoTitle: "",
+      seoDescription: sampleCourse.summary,
+      shareImage: "",
+      tags: ["course"],
+      options: [],
+      variants: [
+        {
+          id: variantId("zero_to_one_course", 1),
+          options: [],
+          sku: "",
+        },
+      ],
+      trackStock: false,
+      sellWhenOut: false,
+      categoryIds: [],
+    },
+  },
+];
+
+export const templateStore = { products, categories, bundles, courseProducts };
 
 // Alt text for the images no product lists: the categories' and the share
 // image.

@@ -19,9 +19,13 @@
  * guides and the sample course (when the site has it). Untouched, it goes
  * with the rest; a sample product a kept bundle holds stays with it. A
  * store that had the samples before the bundle existed gets it from the
- * site patch (addMissingBundles), unless its samples were removed: on sale
+ * site patch (addMissing), unless its samples were removed: on sale
  * when everything it holds is still an untouched sample, and as a draft
  * when an admin has made any of it their own.
+ *
+ * The sample course sold alone (PRD 99, part C1) comes the same way, where
+ * the site has the sample course: on sale while the course is the
+ * template's, published and unedited, otherwise as a draft.
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -74,15 +78,20 @@ export type SampleCatalogue = {
   categories: SampleCategory[];
   /** Sample bundles (PRD 93, part D1), counted as products. */
   bundles?: SampleProduct[];
+  /** Sample courses sold alone (PRD 99, part C1), counted as products. */
+  courseProducts?: SampleProduct[];
 };
 /** Who added the samples, for the audit log. */
 export type SampleActor = { actorId: string; actorEmail: string };
 
 const day = 24 * 60 * 60 * 1000;
+/** What comes after the products: the bundles and the courses sold alone. */
+const extras = (catalogue: SampleCatalogue) => [
+  ...(catalogue.bundles ?? []),
+  ...(catalogue.courseProducts ?? []),
+];
 const productIds = (catalogue: SampleCatalogue) =>
-  [...catalogue.products, ...(catalogue.bundles ?? [])].map(
-    (product) => product.id,
-  );
+  [...catalogue.products, ...extras(catalogue)].map((product) => product.id);
 const bundleKey = (item: {
   productId?: string | null;
   variantId?: string | null;
@@ -169,6 +178,7 @@ export function sampleProductRow(sample: SampleProduct) {
       trackStock: input.trackStock,
       sellWhenOut: input.sellWhenOut,
       download: input.download ?? "",
+      courseId: sample.courseId ?? null,
     },
     variants: input.variants.map((variant, position) => ({
       id: variant.id ?? `${sample.id}_${position}`,
@@ -240,7 +250,7 @@ export function untouchedSamples(
   catalogue: SampleCatalogue = templateStore,
 ): { products: Set<string>; categories: Set<string> } {
   const untouchedProducts = new Set<string>();
-  for (const sample of [...catalogue.products, ...(catalogue.bundles ?? [])]) {
+  for (const sample of [...catalogue.products, ...extras(catalogue)]) {
     const row = rows.products.find((each) => each.id === sample.id);
     if (!row) continue;
     const expected = sampleProductRow(sample);
@@ -471,6 +481,54 @@ export function createStoreSamples(
   }
 
   /**
+   * Adds a sample course's product with its variant (PRD 99, part C1).
+   * Returns false, adding nothing, when the site hasn't the course or
+   * another product sells it already. `draft` adds it as a draft.
+   */
+  async function addCourseProduct(
+    tx: Database,
+    sample: SampleProduct,
+    {
+      at,
+      createdBy,
+      draft = false,
+    }: { at: Date; createdBy: string | null; draft?: boolean },
+  ) {
+    if (!sample.courseId) return false;
+    const [course] = await tx
+      .select({ id: courses.id })
+      .from(courses)
+      .where(eq(courses.id, sample.courseId));
+    const [selling] = await tx
+      .select({ id: products.id })
+      .from(products)
+      .where(eq(products.courseId, sample.courseId));
+    if (!course || selling) return false;
+    const row = sampleProductRow(sample);
+    const status = draft ? "draft" : row.product.status;
+    const added = new Date(at.getTime() - sample.daysAgo * day);
+    await tx.insert(products).values({
+      id: sample.id,
+      ...row.product,
+      status,
+      createdBy,
+      updatedBy: createdBy,
+      createdAt: added,
+      updatedAt: added,
+      publishedAt: status === "active" ? added : null,
+    });
+    await tx.insert(variants).values(
+      row.variants.map((variant) => ({
+        ...variant,
+        productId: sample.id,
+        createdAt: added,
+        updatedAt: added,
+      })),
+    );
+    return true;
+  }
+
+  /**
    * Why the samples wouldn't be added, or null when they would: only to a
    * store with no products or categories, and only once. After they've
    * been added (or removed) they never come back on their own.
@@ -572,12 +630,15 @@ export function createStoreSamples(
       );
       if (linkRows.length) await tx.insert(links).values(linkRows);
       // The bundles, once what they hold is in.
-      let bundled = 0;
+      let extra = 0;
       for (const sample of catalogue.bundles ?? [])
-        if (await addBundle(within, sample, { at, createdBy })) bundled++;
+        if (await addBundle(within, sample, { at, createdBy })) extra++;
+      // The courses sold alone, where the site has them.
+      for (const sample of catalogue.courseProducts ?? [])
+        if (await addCourseProduct(within, sample, { at, createdBy })) extra++;
       const added = {
         ...counts,
-        products: counts.products - (catalogue.bundles?.length ?? 0) + bundled,
+        products: counts.products - extras(catalogue).length + extra,
       };
       await tx.insert(auditLog).values({
         id: randomUUID(),
@@ -593,19 +654,22 @@ export function createStoreSamples(
 
   /**
    * The site patch's step for a store that had the samples before the
-   * sample bundles existed (PRD 93, part D1): adds each one that isn't
-   * there, if the samples were added and never removed, the bundle was
-   * never deleted, and what it holds is there. It goes on sale only while
-   * each item it holds is an untouched sample (the sample course
-   * included); otherwise it's a draft, so nothing an admin made their own
-   * is sold in it without them saying so. Returns the titles added (or
-   * that would be, with `apply` false), each draft saying so.
+   * sample bundles (PRD 93, part D1) and the sample course's product (PRD
+   * 99, part C1) existed: adds each one that isn't there, if the samples
+   * were added and never removed, it was never deleted, its address is
+   * free and what it holds (or sells) is there. A bundle goes on sale only
+   * while each item it holds is an untouched sample (the sample course
+   * included), and the course's product only while the course is the
+   * template's, published and unedited, and no other product sells it;
+   * otherwise it's a draft, so nothing an admin made their own is sold
+   * without them saying so. Returns the titles added (or that would be,
+   * with `apply` false), each draft saying so.
    */
-  async function addMissingBundles(
+  async function addMissing(
     actor: SampleActor,
     { apply = true, at = new Date() }: { apply?: boolean; at?: Date } = {},
   ): Promise<string[]> {
-    const wanted = catalogue.bundles ?? [];
+    const wanted = extras(catalogue);
     if (!wanted.length) return [];
     return db.transaction(async (tx) => {
       const within = tx as unknown as Database;
@@ -654,11 +718,21 @@ export function createStoreSamples(
       // the sample course while it's published as the template has it.
       const rows = await sampleRows(within);
       const fresh = untouchedSamples(rows, catalogue);
-      const courseList = wanted.flatMap((sample) =>
-        (sample.input.bundleItems ?? []).flatMap((item) =>
+      const courseList = wanted.flatMap((sample) => [
+        ...(sample.courseId ? [sample.courseId] : []),
+        ...(sample.input.bundleItems ?? []).flatMap((item) =>
           item.courseId ? [item.courseId] : [],
         ),
-      );
+      ]);
+      // Courses a product sells already: theirs isn't added.
+      const sold = courseList.length
+        ? (
+            await tx
+              .select({ courseId: products.courseId })
+              .from(products)
+              .where(inArray(products.courseId, courseList))
+          ).map((row) => row.courseId)
+        : [];
       const courseRows = courseList.length
         ? await tx
             .select({
@@ -702,15 +776,31 @@ export function createStoreSamples(
           )
         )
           continue;
-        const draft = !(sample.input.bundleItems ?? []).every(untouchedItem);
-        const title = draft
-          ? `${sample.input.title} (as a draft, as some of what it holds was edited)`
-          : sample.input.title;
+        const { courseId } = sample;
+        if (
+          courseId &&
+          (sold.includes(courseId) ||
+            !courseRows.some((row) => row.id === courseId))
+        )
+          continue;
+        const draft = courseId
+          ? !untouchedItem({ courseId })
+          : !(sample.input.bundleItems ?? []).every(untouchedItem);
+        const title = !draft
+          ? sample.input.title
+          : courseId
+            ? `${sample.input.title} (as a draft, as the course was edited)`
+            : `${sample.input.title} (as a draft, as some of what it holds was edited)`;
         if (!apply) {
           added.push(title);
           continue;
         }
-        if (!(await addBundle(within, sample, { at, createdBy: null, draft })))
+        const options = { at, createdBy: null, draft };
+        if (
+          !(courseId
+            ? await addCourseProduct(within, sample, options)
+            : await addBundle(within, sample, options))
+        )
           continue;
         added.push(title);
         await tx.insert(auditLog).values({
@@ -736,7 +826,7 @@ export function createStoreSamples(
   return {
     counts,
     install,
-    addMissingBundles,
+    addMissing,
 
     /** Install, by the admin who installed the site template. */
     async installFor(userId: string) {
@@ -842,10 +932,10 @@ export function createStoreSamples(
     describe(
       result: { added: SampleCounts | null; reason: string | null },
       apply: boolean,
-      bundles: string[] = [],
+      missing: string[] = [],
     ) {
-      const extra = bundles.length
-        ? ` ${apply ? "Added" : "Adds"} the sample bundle${bundles.length > 1 ? "s" : ""} ${bundles.join(", ")}.`
+      const extra = missing.length
+        ? ` ${apply ? "Added" : "Adds"} the sample product${missing.length > 1 ? "s" : ""} ${missing.join(", ")}.`
         : "";
       if (!result.added)
         return `Store: no sample products added, because ${result.reason}.${extra}`;

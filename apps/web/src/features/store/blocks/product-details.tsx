@@ -48,6 +48,11 @@ import { defineBlock } from "../../site/kit/ui";
 import type { Shot } from "../../site/primitives/lightbox-dialog";
 import "../../site/primitives/interactive.css";
 import { analytics } from "../../../lib/analytics";
+import {
+  CourseOwned,
+  CourseSignInNote,
+  useCourseAccess,
+} from "../../courses/buy";
 import { metaEventId, trackMeta } from "../../feeds/pixel";
 import { productListOptions, productOptions } from "../queries";
 import {
@@ -493,6 +498,9 @@ function Details({
     setPicks({});
   }
   const bundle = product.kind === "bundle" ? product.bundle : undefined;
+  // A course's product: whether the visitor has the course already.
+  const course = product.kind === "course" ? product.course : undefined;
+  const access = useCourseAccess(course?.slug, !editing);
   const variant = variantFor(product, chosen);
   // The variant's own image shows first when it isn't one of the product's.
   const images = useMemo(() => {
@@ -569,10 +577,11 @@ function Details({
   const Title = store?.product ? "h1" : "h2";
   const choices = product.options.filter((option) => option.values.length);
   const priced = pricedValues(product);
-  // A bundle with nothing to ship is bought once, like a download.
+  // A bundle with nothing to ship is bought once, like a download; so is a
+  // course (PRD 99, part C1).
   const digital = bundle
     ? !bundle.items.some((item) => item.productKind === "physical")
-    : product.kind === "digital";
+    : product.kind === "digital" || product.kind === "course";
   const toPick = bundle ? unpicked(bundle, picks) : [];
   return (
     <>
@@ -713,16 +722,23 @@ function Details({
               onChange={setQuantity}
             />
           )}
-          <ProductPurchase
-            product={product}
-            variant={variant ?? null}
-            quantity={quantity}
-            currency={currency}
-            available={available}
-            editing={editing}
-            mode={mode}
-            choices={bundle ? picks : undefined}
-          />
+          {course && access?.state === "open" ? (
+            <CourseOwned slug={course.slug} progress={access} />
+          ) : (
+            <ProductPurchase
+              product={product}
+              variant={variant ?? null}
+              quantity={quantity}
+              currency={currency}
+              available={available}
+              editing={editing}
+              mode={mode}
+              choices={bundle ? picks : undefined}
+            />
+          )}
+          {course && access?.signedIn === false && mode !== "off" && (
+            <CourseSignInNote back={pathname} />
+          )}
           {!bundle && product.inBundles?.length ? (
             <InBundles bundles={product.inBundles} currency={currency} />
           ) : null}

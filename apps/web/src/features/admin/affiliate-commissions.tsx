@@ -127,6 +127,9 @@ const defaultDir: Record<CommissionSort, "asc" | "desc"> = {
   paid: "desc",
 };
 
+/** A course sale's customer (PRD 99, part C1): the store order it came from. */
+const orderLabel = (order: { number: number }) =>
+  `Store order #${order.number}`;
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 /** The UTC days a range covers, both ends included. */
 export function rangeDates(
@@ -435,7 +438,9 @@ export function CommissionsTab() {
                               {formatDate(row.earnedAt)}
                               {row.organization
                                 ? ` · ${row.organization.name}`
-                                : ""}
+                                : row.order
+                                  ? ` · ${orderLabel(row.order)}`
+                                  : ""}
                             </span>
                             <span className="max-md:hidden">
                               {row.affiliate.group?.name ?? "No group"}
@@ -443,13 +448,16 @@ export function CommissionsTab() {
                           </span>
                         </TableCell>
                         <TableCell className="max-w-44 truncate max-md:hidden">
-                          {row.organization?.name ?? (
-                            <span className="text-(--fr-text-muted)">
-                              {row.organizationId
-                                ? "Deleted organisation"
-                                : "—"}
-                            </span>
-                          )}
+                          {row.organization?.name ??
+                            (row.order ? (
+                              orderLabel(row.order)
+                            ) : (
+                              <span className="text-(--fr-text-muted)">
+                                {row.organizationId
+                                  ? "Deleted organisation"
+                                  : "—"}
+                              </span>
+                            ))}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
                           <span className="block text-foreground">
@@ -932,10 +940,22 @@ function CommissionActions({
           </Link>
         </Item>
       )}
+      {commission.order && (
+        <Item asChild>
+          <Link
+            to="/admin/store/orders/$orderId"
+            params={{ orderId: commission.order.id }}
+          >
+            Open the order
+          </Link>
+        </Item>
+      )}
       {commission.invoiceUrl && (
         <Item asChild>
           <a href={commission.invoiceUrl} target="_blank" rel="noreferrer">
-            Open the invoice in Stripe
+            {commission.order
+              ? "Open the payment in Stripe"
+              : "Open the invoice in Stripe"}
             <ExternalLink className="ml-auto size-3" />
           </a>
         </Item>
@@ -1051,6 +1071,14 @@ function CommissionDrawer({
             >
               {c.organization.name}
             </Link>
+          ) : c.order ? (
+            <Link
+              to="/admin/store/orders/$orderId"
+              params={{ orderId: c.order.id }}
+              className="text-tint hover:underline"
+            >
+              {orderLabel(c.order)}
+            </Link>
           ) : c.organizationId ? (
             "Deleted organisation"
           ) : (
@@ -1058,7 +1086,7 @@ function CommissionDrawer({
           )}
         </Fact>
         <Fact label="Campaign">{c.tag ?? "—"}</Fact>
-        <Fact label="Invoice">
+        <Fact label={c.order ? "Payment" : "Invoice"}>
           {c.invoiceUrl ? (
             <a
               href={c.invoiceUrl}
@@ -1137,7 +1165,7 @@ function downloadPicked(rows: AdminCommission[]) {
       row.earnedAt,
       row.status,
       row.affiliate.name,
-      row.organization?.name,
+      row.organization?.name ?? (row.order ? orderLabel(row.order) : null),
       row.invoiceId,
       row.currency.toUpperCase(),
       decimalAmount(row.amount, row.currency),

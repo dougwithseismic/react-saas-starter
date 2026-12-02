@@ -2,6 +2,42 @@
 
 ## 2026-12-02
 
+### Sell a course in the store (PRD 99, part C1) · New
+- On a course's Access tab in Admin → Courses, turn on **Sold in the store** and give it a price.
+  The course gets a store product of kind Course, with a link each way between Admin → Courses
+  and Admin → Store. The price lives on that product only, so changing it in either place
+  changes it everywhere.
+- The course page shows **Buy** next to the plans that include it, and the product page shows
+  Add to cart. Someone who already has the course, through a plan, a bundle, an earlier order
+  or an admin adding them, sees "You're enrolled" and **Continue** instead.
+- A course goes on an account, so buyers sign in before checking out, as with bundles. It goes
+  in the cart once, and only while the course is published. Checkout won't charge someone for a
+  course they already have from an earlier order or an enrolment, or for one that's in the cart
+  both on its own and in a bundle. A plan doesn't count as having it, since a plan can end.
+- A course can't be sold for £0: to give it away, tick Free with an account on its Access tab.
+- Paying opens the course straight away, once, however often Stripe sends the payment. The
+  order shows in Account → Orders with a link to the course.
+- A full refund closes the course again, but only what that order opened: a plan, a bundle or
+  another order still opens it, and progress is kept. A partial refund keeps it open unless you
+  tick the course in the refund dialog.
+- Bundles can include the course, and their "bought separately" price counts it.
+- Affiliates earn on a course bought alone, at their usual rate: from the buyer they referred at
+  sign-up, or else from the link the buyer came through, which also earns when the sign-up's
+  affiliate is suspended or past its commission months. Only the course's share of the order
+  earns, less tax, and bundles earn nothing. Refunding something else in the order, or the
+  shipping, leaves the commission alone; taking the course back reverses all of it. Admin →
+  Affiliates → Commissions shows the order and links to the payment in Stripe.
+- A course sale is checked for self-referral like a referral is, and flagged on its order.
+  Reversing a flag reverses that buyer's unpaid course commissions with the affiliate, and their
+  later course sales earn it nothing.
+- Fixed: a store refund arriving at the same moment as Stripe's payment could be missed, leaving
+  the order paid and its course open.
+- The sample store now sells the sample course at 29.00. Sites that installed both before get it
+  from the next site update, or as a draft if you've edited the course.
+- Try it: in Admin → Courses open a course, go to Access, turn on Sold in the store, give it a
+  price and press Put it on sale, then open the course's page as someone without access and
+  press Buy.
+
 ### See any component on its own, at three widths, in all its states (PRD 108, part A) · New
 - Click a card in **Admin → Design → Components** to open that component on its own page. It's
   drawn with the app's real styles at a phone's, a tablet's and a desktop's width side by side,

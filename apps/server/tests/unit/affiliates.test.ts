@@ -18,6 +18,7 @@ import {
   bearerToken,
   tokenMatches,
 } from "../../src/modules/affiliates/access.js";
+import { stripeInvoiceUrl } from "../../src/modules/affiliates/commission-table.js";
 import {
   addMonths,
   remainingCommission,
@@ -211,4 +212,18 @@ test("referral codes are read from the cookie and applications are checked", () 
       payoutMethod: "cash",
     }).success,
   );
+});
+
+test("a commission links to its invoice, or a course sale's payment, in Stripe", () => {
+  assert.equal(
+    stripeInvoiceUrl("sk_test_abc", "in_123"),
+    "https://dashboard.stripe.com/test/invoices/in_123",
+  );
+  // A course sold alone (PRD 99, part C1) has its order's payment intent.
+  assert.equal(
+    stripeInvoiceUrl("sk_live_abc", "pi_456"),
+    "https://dashboard.stripe.com/payments/pi_456",
+  );
+  assert.equal(stripeInvoiceUrl("sk_test_abc", "seed_invoice_1"), null);
+  assert.equal(stripeInvoiceUrl(undefined, "in_123"), null);
 });

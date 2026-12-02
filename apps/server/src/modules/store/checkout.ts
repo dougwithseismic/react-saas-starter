@@ -43,6 +43,7 @@ import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Logger } from "../../lib/logger.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
+import { courseGrants } from "../courses/service.js";
 import { loadBundles } from "./bundles.js";
 import {
   type CartOwner,
@@ -78,6 +79,11 @@ export type CheckoutVisitor = {
     // The banner allowed tracking, and it isn't a bot or staff.
     tracked?: boolean;
   };
+  /**
+   * The affiliate link it came through (its referral cookie), for a
+   * commission on the courses the order sells (PRD 99, part C1).
+   */
+  referral?: { code: string; tag: string | null } | null;
 };
 
 export type CheckoutDeps = {
@@ -112,7 +118,7 @@ const superseded = () =>
 const signInFirst = () =>
   new HTTPException(401, {
     message:
-      "A bundle in your cart includes a course, which goes on your account: sign in to check out.",
+      "Your cart has a course in it, which goes on your account: sign in to check out.",
   });
 const codeLeftOut = (code: string, issue: string) =>
   `${issue}, so the code ${code} isn't applied`;
@@ -255,10 +261,13 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
       if (!row || !cart.lines.length)
         throw new HTTPException(409, { message: "Your cart is empty" });
       if (!cartReady(cart)) throw cartChanged();
-      // A course goes on an account (part D1): no account, no course.
+      // A course goes on an account (part D1, and PRD 99 part C1 for one
+      // sold alone): no account, no course.
       if (
         !visitor.userId &&
-        cart.lines.some((line) => line.bundle?.needsAccount)
+        cart.lines.some(
+          (line) => line.kind === "course" || line.bundle?.needsAccount,
+        )
       )
         throw signInFirst();
       const settings = await deps.settings();
@@ -406,6 +415,8 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               quantity: item.quantity,
               tracked: product.trackStock,
               holds: product.trackStock && !product.sellWhenOut,
+              // A course sold alone (PRD 99, part C1): paying opens it.
+              courseId: product.kind === "course" ? product.courseId : null,
             });
             // A bundle's items: lines of their own under it, at 0, each
             // what paying grants (a product to ship or download, or a
@@ -442,6 +453,40 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
           // course since the cart was read.
           if (!visitor.userId && sold.some((line) => line.courseId))
             throw signInFirst();
+          // A course sold alone (part C1) is never charged for what the
+          // buyer gets anyway: one their bundle in the cart opens too, or
+          // one they have already. A plan's course doesn't count: a plan can
+          // end, and buying it is how to keep it.
+          const alone = sold.filter(
+            (line) => line.courseId && !line.bundleLineId,
+          );
+          for (const line of alone)
+            if (
+              sold.some(
+                (other) => other !== line && other.courseId === line.courseId,
+              )
+            )
+              throw new HTTPException(409, {
+                message: `${line.title} is in your cart twice, on its own and in a bundle: take the one on its own out.`,
+              });
+          if (alone.length && visitor.userId) {
+            const [learner] = await tx
+              .select({
+                id: schema.user.id,
+                email: schema.user.email,
+                emailVerified: schema.user.emailVerified,
+              })
+              .from(schema.user)
+              .where(eq(schema.user.id, visitor.userId));
+            const owned = new Set(
+              learner ? await courseGrants(tx, learner) : [],
+            );
+            const have = alone.find((line) => owned.has(line.courseId ?? ""));
+            if (have)
+              throw new HTTPException(409, {
+                message: `You have ${have.title} already: take it out of your cart.`,
+              });
+          }
           const [order] = await tx
             .insert(orders)
             .values({
@@ -459,6 +504,7 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               // Held from now; set again to the session's expiry below.
               reservedUntil: new Date(Date.now() + holdFor),
               attribution: visitor.attribution,
+              referral: visitor.referral ?? null,
             })
             .returning({ number: orders.number });
           await tx.insert(orderItems).values(sold);

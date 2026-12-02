@@ -247,6 +247,8 @@ export const auditActions = {
   // The template's sample products (PRD 98).
   "store.samples_added": "Added the sample products",
   "store.samples_removed": "Removed the sample products",
+  // A course sold alone in the store (PRD 99, part C1).
+  "store.course_sale_updated": "Changed a course's sale in the store",
   // Courses (PRD 99, part A).
   "course.created": "Added a course",
   "course.updated": "Edited a course",

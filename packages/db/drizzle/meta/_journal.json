@@ -617,6 +617,13 @@
       "when": 1796218267730,
       "tag": "0087_community",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796225925062,
+      "tag": "0088_store-course-products",
+      "breakpoints": true
     }
   ]
 }

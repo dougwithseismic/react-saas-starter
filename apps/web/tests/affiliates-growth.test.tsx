@@ -196,6 +196,7 @@ const flag = (overrides: Partial<AffiliateFlag> = {}): AffiliateFlag => ({
   affiliate: { id: "affiliate_1", name: "Ada" },
   organizationId: "org_1",
   organizationName: "Acme",
+  order: null,
   raisedAt: "2026-11-20T00:00:00.000Z",
   resolvedAt: null,
   resolvedBy: null,
@@ -212,6 +213,30 @@ describe("flags", () => {
     await user.click(screen.getByRole("button", { name: /^Dismiss/ }));
     await user.click(screen.getByRole("button", { name: /^Reverse/ }));
     expect(onResolve.mock.calls).toEqual([["dismiss"], ["reverse"]]);
+  });
+
+  it("on a course sale name its order, and can be reversed", async () => {
+    const onResolve = vi.fn();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(
+      <FlagRow
+        flag={flag({
+          organizationId: null,
+          organizationName: null,
+          order: { id: "order_1", number: 1042 },
+        })}
+        busy={false}
+        onResolve={onResolve}
+      />,
+    );
+    expect(screen.getByText(/a course sale, order #1042/)).toBeInTheDocument();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /^Reverse/ }));
+    expect(confirm).toHaveBeenCalledWith(
+      expect.stringMatching(/^Reverse this course sale\?/),
+    );
+    expect(onResolve).toHaveBeenCalledWith("reverse");
   });
 
   it("about the affiliate as a whole can only be dismissed", () => {

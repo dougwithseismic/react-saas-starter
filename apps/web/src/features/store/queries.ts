@@ -6,21 +6,24 @@
  */
 import {
   adminCategoryListSchema,
+  adminCourseSaleSchema,
   adminProductListSchema,
   adminProductSchema,
   bundleCandidatesSchema,
   bundleOwnedSchema,
+  type CourseSaleInput,
   categoryListSchema,
   type ProductListQuery,
   productListSchema,
   productResponseSchema,
+  publicCourseSaleResponseSchema,
   type SiteStore,
   type StoreSort,
   storeOverviewSchema,
   storeSorts,
 } from "@repo/contracts";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { api, post } from "../../lib/api";
 import { queryClient } from "../../lib/query-client";
 
 /** A query string from the set values only. */
@@ -89,6 +92,22 @@ export const bundleOwnedOptions = (ref: string) =>
       ),
     staleTime: 60_000,
     retry: false,
+  });
+
+/**
+ * How a course is sold in the store (PRD 99, part C1): its product, price
+ * and variant, or null when it isn't on sale.
+ */
+export const courseSaleOptions = (courseId: string) =>
+  queryOptions({
+    queryKey: ["store-course-sale", courseId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/store/courses/${encodeURIComponent(courseId)}/sale`,
+        publicCourseSaleResponseSchema,
+        signal,
+      ),
+    staleTime: 60_000,
   });
 
 /** Active categories: top-level ("top") or the ones under a category. */
@@ -322,6 +341,27 @@ export const bundleCandidatesOptions = (q: string, exclude?: string) =>
     placeholderData: (previous) => previous,
   });
 
+/** A course's sale in the store, for its page in Admin → Courses. */
+export const adminCourseSaleOptions = (courseId: string) =>
+  queryOptions({
+    queryKey: ["admin-store-course-sale", courseId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/store/courses/${encodeURIComponent(courseId)}/sale`,
+        adminCourseSaleSchema,
+        signal,
+      ),
+  });
+
+/** Puts a course on sale at a price, or takes it off. */
+export const saveCourseSale = (courseId: string, input: CourseSaleInput) =>
+  post(
+    `/api/admin/store/courses/${encodeURIComponent(courseId)}/sale`,
+    adminCourseSaleSchema,
+    input,
+    "PUT",
+  );
+
 export const adminCategoriesOptions = queryOptions({
   queryKey: ["admin-store-categories"],
   queryFn: ({ signal }) =>
@@ -336,6 +376,8 @@ export function refreshStore() {
     "admin-store-product",
     "admin-store-categories",
     "admin-store-bundle-items",
+    "admin-store-course-sale",
+    "store-course-sale",
     "store-products",
     "store-product-pages",
     "store-product",

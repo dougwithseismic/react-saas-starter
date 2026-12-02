@@ -227,12 +227,24 @@ function OrderDetails({ order }: { order: AccountOrder }) {
             <Thumb src={item.image} />
             <span className="grid min-w-0 flex-1">
               <span className="truncate font-[550] text-foreground">
-                {item.title}
+                {/* A course bought alone (PRD 99, part C1) links to it while
+                    the order opens it. */}
+                {item.href ? (
+                  <a href={item.href} className="underline underline-offset-2">
+                    {item.title}
+                  </a>
+                ) : (
+                  item.title
+                )}
               </span>
               <span className="truncate text-(--fr-text-muted)">
-                {[item.variantTitle, `Qty ${item.quantity}`]
-                  .filter(Boolean)
-                  .join(" · ")}
+                {item.kind === "course"
+                  ? item.revoked
+                    ? "Course · Taken back"
+                    : "Course"
+                  : [item.variantTitle, `Qty ${item.quantity}`]
+                      .filter(Boolean)
+                      .join(" · ")}
               </span>
               {item.includes?.length ? (
                 <ul

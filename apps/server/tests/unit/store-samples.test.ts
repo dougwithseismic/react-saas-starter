@@ -364,6 +364,7 @@ test("the patch's one line about the store", () => {
     ),
     "Store: no sample products added, because the store already has products.",
   );
-  // The sample bundle (PRD 93, part D1) counts as a product.
-  assert.deepEqual(samples.counts, { products: 13, categories: 5 });
+  // The sample bundle (PRD 93, part D1) and the sample course sold alone
+  // (PRD 99, part C1) count as products.
+  assert.deepEqual(samples.counts, { products: 14, categories: 5 });
 });

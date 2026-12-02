@@ -40,6 +40,7 @@ import {
   isNotNull,
   isNull,
   ne,
+  notInArray,
   or,
   schema,
   sql,
@@ -69,6 +70,8 @@ export type BundleCourse = {
   status: string;
   cover: { src: string; alt: string } | null;
   access: unknown;
+  /** Its price sold alone (PRD 99, part C1), while its product is active. */
+  price: number | null;
 };
 
 /** One of a bundle's items, with what it is now. */
@@ -107,6 +110,13 @@ function offeredOf(loaded: LoadedItem) {
     );
   return loaded.variants.filter((variant) => variant.available);
 }
+
+/**
+ * Whether a product can be a bundle's product item: not a bundle, nor a
+ * course's product (PRD 99, part C1), whose course is added as itself.
+ */
+const holdable = (product: Pick<ProductRow, "kind">) =>
+  product.kind !== "bundle" && product.kind !== "course";
 
 /** Whether a product's stock limits what can be bought. */
 const limited = (product: ProductRow | null) =>
@@ -148,8 +158,16 @@ export async function loadBundles(executor: Executor, bundleIds: string[]) {
             status: courses.status,
             cover: courses.cover,
             access: courses.access,
+            price: products.price,
           })
           .from(courses)
+          .leftJoin(
+            products,
+            and(
+              eq(products.courseId, courses.id),
+              eq(products.status, "active"),
+            ),
+          )
           .where(inArray(courses.id, courseIds))
       : [],
   ]);
@@ -174,8 +192,8 @@ export async function loadBundles(executor: Executor, bundleIds: string[]) {
 
 /**
  * An item with the buyer's pick: a course on the site, or a product on
- * sale (never a bundle) as its fixed variant, its only one on sale, or the
- * one picked.
+ * sale (never a bundle, nor a course's product: the course is the item) as
+ * its fixed variant, its only one on sale, or the one picked.
  */
 export function resolveItem(
   loaded: LoadedItem,
@@ -192,7 +210,7 @@ export function resolveItem(
       ? { loaded, variant: null, choosable: false, issue: null }
       : off("unavailable");
   const product = loaded.product;
-  if (product?.status !== "active" || product.kind === "bundle")
+  if (product?.status !== "active" || !holdable(product))
     return off("unavailable");
   const offered = offeredOf(loaded);
   if (!offered.length) return off("unavailable");
@@ -339,11 +357,11 @@ export function publicBundle(items: LoadedItem[]): PublicBundle {
           productKind: null,
           options: [],
           variants: [],
-          price: null,
+          price: live?.price ?? null,
         };
       }
       const sold =
-        product && product.status === "active" && product.kind !== "bundle"
+        product && product.status === "active" && holdable(product)
           ? product
           : null;
       const offered = sold ? offeredOf(loaded) : [];
@@ -392,7 +410,7 @@ export function adminBundle(items: LoadedItem[]): AdminBundle {
           productKind: null,
           status: course?.status ?? "deleted",
           image: course?.cover?.src ?? null,
-          price: null,
+          price: course?.price ?? null,
           choice: false,
           variants: [],
         };
@@ -516,6 +534,10 @@ export async function saveBundleItems(
         throw notAllowed(
           `${product.title} is a bundle: a bundle can't hold another bundle`,
         );
+      if (product.kind === "course")
+        throw notAllowed(
+          `${product.title} sells a course: add the course itself instead`,
+        );
       if (
         item.variantId &&
         !variantRows.some(
@@ -567,8 +589,14 @@ export async function inAnyBundle(executor: Executor, productId: string) {
   return !!row;
 }
 
-/** The bundles on sale holding a product, for "Get it in a bundle". */
-export async function bundlesHolding(executor: Executor, productId: string) {
+/**
+ * The bundles on sale holding a product, for "Get it in a bundle": a
+ * course's product (PRD 99, part C1) by its course.
+ */
+export async function bundlesHolding(
+  executor: Executor,
+  product: Pick<ProductRow, "id" | "courseId">,
+) {
   const rows = await executor
     .selectDistinct({
       id: products.id,
@@ -580,7 +608,9 @@ export async function bundlesHolding(executor: Executor, productId: string) {
     .innerJoin(products, eq(products.id, bundleItems.bundleId))
     .where(
       and(
-        eq(bundleItems.productId, productId),
+        product.courseId
+          ? eq(bundleItems.courseId, product.courseId)
+          : eq(bundleItems.productId, product.id),
         eq(products.status, "active"),
         eq(products.kind, "bundle"),
       ),
@@ -590,7 +620,10 @@ export async function bundlesHolding(executor: Executor, productId: string) {
   return rows.map(({ slug, title, price }) => ({ slug, title, price }));
 }
 
-/** What the bundle editor's search finds: products that aren't bundles, and courses. */
+/**
+ * What the bundle editor's search finds: products that aren't bundles or a
+ * course's product, and courses.
+ */
 export async function bundleCandidates(
   db: Database,
   q: string | undefined,
@@ -603,7 +636,7 @@ export async function bundleCandidates(
       .from(products)
       .where(
         and(
-          ne(products.kind, "bundle"),
+          notInArray(products.kind, ["bundle", "course"]),
           ne(products.status, "archived"),
           exclude ? ne(products.id, exclude) : undefined,
           term
@@ -818,6 +851,15 @@ export async function ownedOf(
   return owned.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
 }
 
+/**
+ * The order lines that are grants, which a refund or cancel takes back: a
+ * bundle's items, and a course's own line (PRD 99, part C1).
+ */
+export const grantLine = or(
+  isNotNull(orderItems.bundleLineId),
+  eq(orderItems.kind, "course"),
+);
+
 /** "2 × Tote (Sand)", "Course: Zero to one": a grant as the timeline names it. */
 export const grantText = (
   line: Pick<OrderItemRow, "kind" | "title" | "variantTitle" | "quantity">,
@@ -827,11 +869,12 @@ export const grantText = (
     : `${line.quantity} × ${line.title}${line.variantTitle ? ` (${line.variantTitle})` : ""}`;
 
 /**
- * Takes back what a paid bundle granted (`ids`, or every grant): a course
- * closes (unless another grant opens it: the enrolment stays) and a
- * download stops. Stock goes back as for any line, only on a cancel, which
- * puts back each line's `stock_taken`. Each grant is taken back once: doing
- * it again changes nothing. Noted on the timeline.
+ * Takes back what a paid order granted (`ids`, or every grant): a bundle's
+ * items, and a course bought alone (PRD 99, part C1). A course closes
+ * (unless another grant opens it: the enrolment stays) and a download
+ * stops. Stock goes back as for any line, only on a cancel, which puts back
+ * each line's `stock_taken`. Each grant is taken back once: doing it again
+ * changes nothing. Noted on the timeline.
  */
 export async function revokeGrants(
   tx: BillingTransaction,
@@ -851,7 +894,7 @@ export async function revokeGrants(
     .where(
       and(
         eq(orderItems.orderId, input.orderId),
-        isNotNull(orderItems.bundleLineId),
+        grantLine,
         isNull(orderItems.revokedAt),
         input.ids ? inArray(orderItems.id, input.ids) : undefined,
       ),

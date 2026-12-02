@@ -13,8 +13,10 @@ player, free previews, access by account, email list or plan, and the sample cou
 makes it run itself: lessons that open on a timer, cohorts with their own start dates, a lesson
 completed by passing a quiz form, the Students tab and the course's emails. Part B2 proves it
 works: certificates of completion, the Analytics tab's completion funnel and revenue, the course
-page as an A/B test target, and lesson clips for the sample course. Selling a course on its own
-comes in part C.
+page as an A/B test target, and lesson clips for the sample course. Part C1 sells it: a course
+goes on sale alone in the store at its own price, paying opens it, a full refund closes it, and
+an affiliate earns on the sale. Translations, event replays and imports from Kajabi and
+Teachable are part C2.
 
 Admins can, in Admin → Courses (`/admin/courses`):
 
@@ -43,6 +45,13 @@ Admins can, in Admin → Courses (`/admin/courses`):
 - on **Access**, choose who can open it: anyone with an account, people on the email list,
   members of the plans picked, or plans with a feature. The tab says it back in a sentence
   ("Included with Pro.");
+- on **Access**, under **Sold in the store** (part C1), turn on **Sell it in the store** and
+  give it a price: "Put it on sale" makes the course's store product (the first time) and puts
+  it on sale. "Update the price" changes the price, and "Take it off sale" makes the product a
+  draft, keeping its orders and its price for next time. The course has to be published, and
+  it needs a cover (the course's, or the product's). £0 isn't a price: the card says to tick
+  Free with an account instead, which gives it away with no checkout. The card links to the product in Admin →
+  Store and to its page in the shop. Plans and bundles still open the course as before;
 - on **Students**, add, rename, re-date and delete cohorts, and choose the one new enrolments
   join ("Taking new enrolments"). The list shows each student's cohort (changed in place),
   how they came in, when they enrolled, lessons done of all, when they were last active and
@@ -58,7 +67,8 @@ Admins can, in Admin → Courses (`/admin/courses`):
   viewers) isn't counted;
 - publish, unpublish, preview or delete the course. Deleting it deletes its lesson pages. A
   course that's an item in a store bundle can't be deleted (409: take it out of the bundle
-  first, or unpublish it).
+  first, or unpublish it). Deleting a course sold alone deletes its store product; its orders
+  keep their lines.
 
 The tab is in the address (`?tab=details`), and so are the Students tab's search and cohort
 (`?tab=students&q=ada&cohort=none`), and the Analytics tab's window (`?tab=analytics&days=30`). A course page or Course list page missing from the site
@@ -106,6 +116,16 @@ signed out, "Join free" and the double opt-in email for a free-with-email course
 that include it (through the paywall's checkout) for a plan course, and a note that it's open
 to people the team enrols for a closed one.
 
+A course on sale in the store (part C1) puts **Buy for £49.00** first in its offer, to anyone
+it doesn't open for yet, then "Or" and any other way in (the plans, the email list). Signed in,
+Buy puts it in the cart and goes to checkout. Signed out, Buy goes to sign-up and comes back to
+the same page ("It goes on your account: create one first, or sign in"), since the store's
+checkout asks for an account for anything that goes on one. Someone it opens for by any route
+sees "Start the course" or "Continue" as before. Its page in the shop does the same: "You're
+enrolled." (or "This course is open to you.") with Continue, Start the course or Go to the
+course for someone who has it, and the store's buttons with "The course goes on your account:
+sign in before you check out" for someone signed out.
+
 ## How it works
 
 **Storage** (`packages/db/src/schema/courses.ts`, migration `0070_courses.sql`):
@@ -119,8 +139,8 @@ to people the team enrols for a closed one.
   a module that still has lessons can't be deleted (`no action`, checked at the end of the
   statement, so deleting a course still takes its modules and lessons together);
 - `course_enrolments`: one per person and course, with how they came in (`source`: free,
-  email, plan, staff, admin, bundle (a store bundle's order, PRD 93 part D1), or purchase for
-  the part to come), the last lesson
+  email, plan, staff, admin, bundle (a store bundle's order, PRD 93 part D1), or purchase (the
+  course bought alone in the store, part C1)), the last lesson
   they opened, when they finished (`completed_at`, cleared when a lesson is unticked) and when
   they first did (`first_completed_at`, which stays);
 - `course_progress`: one per person and lesson, with the video's place in seconds, when it
@@ -181,7 +201,7 @@ the course doesn't open for gets the page with one sealed node (`lockedPageNode`
 course's id) and none of the lesson's content: not in the HTML, the API, search, the llms files,
 a test's variant or a preview link. A draft course's lessons open to staff only. `opensCourse`
 decides: the access rules as a paywall reads them (an account, plans, a feature), or the
-person's own grants (an email enrolment, an admin's, a purchase). When a plan ends, the lessons
+person's own grants (an email enrolment, an admin's, a store order that stands). When a plan ends, the lessons
 lock again and the progress rows stay.
 
 **Bought in a store bundle** (PRD 93, part D1; see [Store](store)). A bundle can include a
@@ -197,6 +217,23 @@ bundle with a course needs an account at checkout. Locks are cached for ten seco
 writes forget them at once, and a page at a lesson address the cached copy doesn't know (a
 lesson another process added, such as the site patch) reads them again before deciding. It
 fails closed: a page in an existing course's folder that no lesson owns opens to staff alone.
+
+**Bought alone in the store** (part C1; see [Store](store)). The course's product is a store
+product of kind `course`, linked by `store_products.course_id` (one per course, unique). Its
+price is the product's and nowhere else: Admin → Courses and Admin → Store edit the same row
+(`modules/store/course-sales.ts`). Its order line carries the course (`kind` course,
+`course_id`) and opens it exactly as a bundle's line does: `courseGrants` while the order is
+paid or partly refunded, isn't cancelled and the line isn't taken back. The paid webhook adds a
+`purchase` enrolment through `courseOrderGrants` (`how: "purchase"`), once, however often
+Stripe sends it, and never over an enrolment already there. `purchase` was taken out of
+`grantingSources`, so the enrolment opens nothing on its own: a refund in full marks the line
+and closes the course, leaving a plan, a bundle, another order or an admin's enrolment to open
+it still. A partial refund keeps it open unless the admin ticks the course in the refund dialog
+(Store). Checkout refuses it to someone it already opens for through their own grants (a plan
+doesn't count), and in a cart that also has a bundle holding it. `GET
+/api/store/courses/{courseId}/sale` (public) is what the offer reads: the
+product's one variant and price, or null when it isn't on sale. Admins put it on sale with `PUT
+/api/admin/store/courses/{courseId}/sale` (audited as `store.course_sale_updated`).
 
 An email grant (an `email` enrolment, or a confirmed subscriber with the account's address)
 counts only while the account's own address is verified (`emailVerified`): sign-up doesn't
@@ -351,11 +388,12 @@ Revenue is only what the product records about the course:
   monthly revenue (a trial with none until it's paid), so nothing here calls Stripe. `mrr` is by
   currency, in the smallest unit;
 - `students`: how the people followed got in (plan, free, email, admin, and purchase, which
-  counts a store bundle's enrolments).
+  counts a store order's enrolments: a bundle's, and the course bought alone).
 
-A plan's revenue isn't split across the courses it includes, store orders aren't tied to a
-course until one can be sold on its own (part C), and refunds and cancellations aren't
-subtracted (they're in Admin → Subscriptions). The Analytics tab says so under the numbers.
+A plan's revenue isn't split across the courses it includes, the course's own store sales
+(part C1) aren't added to its revenue yet (they're in Admin → Store → Orders), and refunds and
+cancellations aren't subtracted (they're in Admin → Subscriptions). The Analytics tab says so
+under the numbers.
 
 **Learner routes** (`modules/courses/routes.ts`), each answering only the signed-in person:
 
@@ -478,3 +516,11 @@ certificate's link on its own and an unknown one, and turning certificates on an
 funnel by window). A store bundle's course (opened on payment with a `bundle` enrolment, closed
 by a refund or cancel while an admin's enrolment keeps another course open, and a course in a
 bundle refused deletion) is covered by `apps/server/tests/integration/store-bundles.test.ts`.
+A course sold alone (part C1) is covered by
+`apps/server/tests/integration/store-course-sales.test.ts` (putting it on sale, admins only and
+audited, the one price edited from either side, a bundle refusing its product, a signed-out
+checkout refused, opening on payment once however often Stripe sends it, a partial refund
+keeping it unless the admin picks it, a full refund closing it while Pro or a bundle still opens
+it, and the affiliate's commission) and `apps/web/tests/e2e/course-sales.spec.ts` (Buy in the
+offer signed out and signed in, the product page's Enrolled and Continue and its sign-in note,
+and putting it on sale from the Access tab, on a computer and a phone).

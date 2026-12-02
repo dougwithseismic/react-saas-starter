@@ -377,10 +377,10 @@ function RefundDialog({
                 . It can't be undone. The buyer gets an email once Stripe
                 confirms.
                 {whole && grants.length > 0
-                  ? " Everything the bundles granted is taken back then."
+                  ? " Everything the order granted is taken back then."
                   : ""}
                 {taking.length > 0
-                  ? ` It takes back ${taking.length === 1 ? "1 thing" : `${taking.length} things`} the bundles granted.`
+                  ? ` It takes back ${taking.length === 1 ? "1 thing" : `${taking.length} things`} the order granted.`
                   : ""}
               </DialogDescription>
             </div>
@@ -519,30 +519,36 @@ function RefundDialog({
             {grants.length > 0 && (
               <fieldset className="grid gap-2.5">
                 <legend className="mb-2 font-[550] text-foreground">
-                  Take back from the bundles
+                  Take back what the order granted
                 </legend>
                 {whole ? (
                   <p className="text-muted-foreground">
-                    A full refund takes back everything the bundles granted once
-                    Stripe confirms it: courses close and downloads stop. Stock
-                    stays as it is, as for the order's other items.
+                    A full refund takes back everything the order granted (its
+                    courses and its bundles' items) once Stripe confirms it:
+                    courses close and downloads stop. Stock stays as it is, as
+                    for the order's other items.
                   </p>
                 ) : (
-                  grants.map((grant) => (
-                    <CheckboxField
-                      key={grant.id}
-                      checked={revoke.includes(grant.id)}
-                      onCheckedChange={(value) =>
-                        setRevoke((now) =>
-                          value === true
-                            ? [...now, grant.id]
-                            : now.filter((id) => id !== grant.id),
-                        )
-                      }
-                      label={grantName(grant)}
-                      description={grantEffect(grant)}
-                    />
-                  ))
+                  <>
+                    <p className="text-muted-foreground">
+                      A partial refund keeps them unless you tick them here.
+                    </p>
+                    {grants.map((grant) => (
+                      <CheckboxField
+                        key={grant.id}
+                        checked={revoke.includes(grant.id)}
+                        onCheckedChange={(value) =>
+                          setRevoke((now) =>
+                            value === true
+                              ? [...now, grant.id]
+                              : now.filter((id) => id !== grant.id),
+                          )
+                        }
+                        label={grantName(grant)}
+                        description={grantEffect(grant)}
+                      />
+                    ))}
+                  </>
                 )}
               </fieldset>
             )}
@@ -606,7 +612,9 @@ function Items({ order }: { order: AdminOrder }) {
                     ? "Digital"
                     : item.kind === "bundle"
                       ? "Bundle"
-                      : "Physical")}
+                      : item.kind === "course"
+                        ? "Course"
+                        : "Physical")}
               </span>
               {item.grants?.length ? (
                 <ul

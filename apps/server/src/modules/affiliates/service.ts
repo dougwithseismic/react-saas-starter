@@ -65,7 +65,11 @@ import {
   type PromotionGateway,
 } from "../billing/stripe.js";
 import { commissionDto, createCommissionTable } from "./commission-table.js";
-import { approveDueCommissions, commissionHooks } from "./commissions.js";
+import {
+  approveDueCommissions,
+  commissionHooks,
+  courseSaleHooks,
+} from "./commissions.js";
 import { createCoupons } from "./coupons.js";
 import { csvCell } from "./csv.js";
 import { createFlags } from "./flags.js";
@@ -201,14 +205,24 @@ export function createAffiliates(
         flags.checkReferral(affiliateId, organizationId, referredUserId),
       ),
   });
-  const hooks: BillingHooks = commissionHooks({
+  const commissionOptions = {
     terms,
     analytics,
     logger,
-    onEarned: (affiliateId, amount, currency) =>
+    onEarned: (affiliateId: string, amount: number, currency: string) =>
       notify(affiliateId, { kind: "commission", amount, currency }),
     checkRefundRate: flags.checkRefundRate,
+  };
+  const hooks: BillingHooks = commissionHooks({
+    ...commissionOptions,
     attributeCoupon: coupons.attribute,
+  });
+  // Courses sold in the store (PRD 99, part C1): registered after the
+  // store's order writer, whose paid or refunded order they read.
+  const orderHooks: BillingHooks = courseSaleHooks({
+    ...commissionOptions,
+    checkSale: (affiliateId, storeOrderId, buyerId) =>
+      background(() => flags.checkSale(affiliateId, storeOrderId, buyerId)),
   });
   const linkFor = (code: string | null) =>
     code ? `${env.APP_ORIGIN}/?ref=${encodeURIComponent(code)}` : null;
@@ -938,6 +952,7 @@ export function createAffiliates(
     terms,
     referrals,
     hooks,
+    orderHooks,
     approveDue,
     onApproved(listener: (affiliate: AffiliateApproved) => unknown) {
       approvedListeners.push(listener);

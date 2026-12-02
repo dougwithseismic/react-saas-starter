@@ -69,14 +69,22 @@ export function commissionDto(row: CommissionResult): Commission {
   };
 }
 
-/** The invoice in Stripe's dashboard, test or live by the key's mode. */
+/**
+ * The invoice in Stripe's dashboard, test or live by the key's mode; for a
+ * course sale (PRD 99, part C1), its payment.
+ */
 export function stripeInvoiceUrl(
   secretKey: string | undefined,
   invoiceId: string,
 ) {
-  if (!secretKey || !/^in_[A-Za-z0-9]+$/.test(invoiceId)) return null;
+  const kind = /^in_[A-Za-z0-9]+$/.test(invoiceId)
+    ? "invoices"
+    : /^pi_[A-Za-z0-9]+$/.test(invoiceId)
+      ? "payments"
+      : null;
+  if (!secretKey || !kind) return null;
   const test = /^(sk|rk)_test_/.test(secretKey);
-  return `https://dashboard.stripe.com/${test ? "test/" : ""}invoices/${invoiceId}`;
+  return `https://dashboard.stripe.com/${test ? "test/" : ""}${kind}/${invoiceId}`;
 }
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, "\\$&");
@@ -164,6 +172,7 @@ export function createCommissionTable(
         groupSlug: schema.affiliateGroups.slug,
         groupName: schema.affiliateGroups.name,
         organizationName: schema.organization.name,
+        orderNumber: schema.storeOrders.number,
         payoutMonth: schema.affiliatePayouts.month,
         payoutMethod: schema.affiliatePayouts.method,
         payoutReference: schema.affiliatePayouts.reference,
@@ -175,6 +184,7 @@ export function createCommissionTable(
         schema.organization,
         eq(schema.organization.id, c.organizationId),
       )
+      .leftJoin(schema.storeOrders, eq(schema.storeOrders.id, c.storeOrderId))
       .leftJoin(
         schema.affiliateGroups,
         eq(schema.affiliateGroups.id, schema.affiliates.groupId),
@@ -211,6 +221,10 @@ export function createCommissionTable(
     organization:
       row.commission.organizationId && row.organizationName !== null
         ? { id: row.commission.organizationId, name: row.organizationName }
+        : null,
+    order:
+      row.commission.storeOrderId && row.orderNumber !== null
+        ? { id: row.commission.storeOrderId, number: row.orderNumber }
         : null,
     payout:
       row.commission.payoutId && row.payoutMonth && row.payoutMethod

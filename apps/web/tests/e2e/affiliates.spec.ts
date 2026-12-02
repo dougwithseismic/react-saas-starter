@@ -545,6 +545,7 @@ test("an admin reads the program overview, dismisses a flag and sets a custom ra
     affiliate: { id: ada.id, name: ada.name },
     organizationId: "org_1",
     organizationName: "Acme",
+    order: null,
     raisedAt: "2026-11-20T00:00:00.000Z",
     resolvedAt: null,
     resolvedBy: null,

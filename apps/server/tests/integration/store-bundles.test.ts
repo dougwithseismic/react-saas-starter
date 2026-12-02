@@ -137,8 +137,9 @@ test("store bundles: editor, stock, granting on payment and taking back", {
       return [];
     },
   };
-  // The affiliate program's listeners run as in production: only an
-  // invoice earns a commission.
+  // The affiliate program's listeners run as in production: an invoice
+  // and a course sold alone (PRD 99, part C1) earn a commission, a bundle
+  // never does.
   const affiliates = createAffiliates(db, env, {});
   const billing = createBilling(db, env, {
     gateway,
@@ -154,6 +155,7 @@ test("store bundles: editor, stock, granting on payment and taking back", {
         downloadSecret: env.BETTER_AUTH_SECRET,
         enrolCourses: courseOrderGrants({ events: { async enqueue() {} } }),
       }),
+      affiliates.orderHooks,
     ),
   });
   const auth = createAuth(db, env);
@@ -827,7 +829,7 @@ test("store bundles: editor, stock, granting on payment and taking back", {
       await call("GET", ownedPath, buyer.cookie),
     );
     assert.equal(ownedAfter.owned.length, 3, "two courses and the download");
-    // No commission: only an invoice earns one, and a store order has none.
+    // No commission: a bundle earns none, even one holding courses.
     assert.equal(
       (
         await db

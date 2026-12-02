@@ -1,6 +1,6 @@
 ---
 title: Store
-summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel; until Stripe is connected, the cart works and checkout shows a labelled preview that can't take a payment; a bundle sells products, variants, downloads and courses as one at its own price, granted on Stripe's paid webhook and taken back by a refund or cancel.
+summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel; until Stripe is connected, the cart works and checkout shows a labelled preview that can't take a payment; a bundle sells products, variants, downloads and courses as one at its own price, granted on Stripe's paid webhook and taken back by a refund or cancel; a course sells alone as a product of kind course, put on sale from its page in Admin → Courses, opened on the paid webhook, closed by a full refund, and earning an affiliate a commission.
 area: Product
 order: 39
 ---
@@ -100,7 +100,8 @@ one at its address sees it with a "This product is a draft." note, never indexed
 **Sample products (PRD 98, part A).** A store with nothing in it gets the site template's
 sample store: twelve products in five categories (Guides, Templates and tools, Merch, and
 Apparel and Desk under Merch), led by the Fit for Business guide with three editions, its cover
-and its ten chapters, plus The Fit for Business bundle (part D1, see Bundles below). Between
+and its ten chapters, plus The Fit for Business bundle (part D1, see Bundles below) and the
+sample course sold alone (PRD 99 part C1, see Courses sold alone below). Between
 them they show every state a shop has: a bundle with a "was"
 price, a sold-out combination (the tee in Bone, XXL), a sold-out product (the mug), low stock
 (the lined notebook) and a draft (The Hiring Handbook). Admin → Store and Categories
@@ -351,7 +352,7 @@ product a `daysAgo`, so Newest has an order to show.
   - installing the site template (`onTemplateInstall` in `routes/index.ts`, as the admin who
     installed it, after the template's own transaction);
   - the site patch, whose `store` hook adds them inside the patch's transaction on a site with
-    the template (or getting it in the same run). Its dry run prints one line, "Store: adds 12 sample products in 5
+    the template (or getting it in the same run). Its dry run prints one line, "Store: adds 14 sample products in 5
     categories. Admin → Store can remove them.", or why it adds none. `--skip store-samples`
     leaves them out;
   - `site:reset`.
@@ -723,13 +724,14 @@ billing's entitlements or subscriptions.
 **The bundle itself.** A bundle has one variant and no options, stock, file or compare-at price
 of its own: the save forces them off. Its "was" price is "If bought separately", worked out
 from its items' current prices (`bundleSeparately`: each product's variant as fixed or picked,
-else its cheapest on sale, times the quantity; a course counts nothing, as it isn't sold on its
-own) and shown only when it's more than the bundle's price (`bundleSaving`). It's never typed or
+else its cheapest on sale, times the quantity; a course counts its price sold alone while its
+product is active, and nothing otherwise) and shown only when it's more than the bundle's price (`bundleSaving`). It's never typed or
 stored. A bundle is in stock only when every physical item is, and how many are left is the
 smallest number its items' stock allows (`bundleUnits`, `bestUnits`). An item that's a draft,
 archived or deleted, or a course that isn't published, stops the bundle selling. A bundle can't
 hold a bundle, and a product that's an item can't become one (400 either way; the editor's
-search leaves bundles out).
+search leaves bundles out). Nor can it hold a course's product (400 "add the course itself
+instead"; the search leaves those out too): the course is the item.
 
 **The editor** (`admin/bundle-items.tsx`, inside the product editor once Kind is Bundle):
 search products and courses by title, address or SKU (`GET /api/admin/store/bundle-items?q=…
@@ -799,9 +801,8 @@ bundle with "Taken back" once it is.
 **Analytics and affiliates.** Admin → Analytics → Store adds a Bundles row: paid orders with a
 bundle, their share of paid orders (attach rate) and what bundle lines sold for, by currency,
 leaving out cancelled and fully refunded orders. Products sold count a bundle's units for the
-bundle. Store checkout is a one-off payment with no invoice, and commissions are written only
-by billing's invoice listener, so a bundle earns affiliates what any store order does: no
-commission today.
+bundle. A bundle earns an affiliate nothing, even one holding a course: only a course sold alone
+does (below).
 
 **Agent tools.** `create_bundle` (off until an admin turns it on) drafts a bundle with its
 items and price, refusing a nested bundle and any status: a person adds images and publishes it.
@@ -812,12 +813,91 @@ can't make a bundle.
 **Samples.** The sample store has "The Fit for Business bundle" (`templateStore.bundles`): the
 guide's first edition, The Pricing Playbook and the sample course, at £39.00. The course is
 installed before the store, and left out where it isn't there. A site that had the samples
-before the bundle gets it from the site patch (`addMissingBundles`), unless its samples were
+before the bundle gets it from the site patch (`addMissing`), unless its samples were
 removed or the bundle was deleted. It goes on sale only when everything it holds is still the
 template's (each guide an untouched sample, the course published with the template's title,
 address and summary); otherwise it's added as a draft, so nothing an admin made their own is
 sold in it until they publish it. Removing samples removes an untouched bundle, and a sample
 that a kept bundle holds stays (a draft bundle counts as the admin's).
+
+## Courses sold alone
+
+Part C1 of PRD 99 sells a course on its own (see [Courses](courses) for the course's side). The
+course's product is a store product of kind `course`, made from the course's Access tab in
+Admin → Courses ("Sold in the store"), never in Admin → Store: picking Course as a kind there
+answers 400 and says where to go.
+
+**Storage** (migration `0088_store-course-products.sql`): `store_products.course_id` (unique,
+so one product per course, deleted with the course), `store_orders.referral` (the affiliate
+link the checkout came through, below), and `affiliate_commissions.store_order_id` and
+`affiliate_flags.store_order_id`, both indexed.
+
+**One price.** `PUT /api/admin/store/courses/{courseId}/sale` (`requireAdmin`, audited
+`store.course_sale_updated` with the price, on or off and the product) makes the product the
+first time (the course's title, address, summary, cover and SEO, one variant) or updates it.
+The price is the product's alone, so Admin → Store edits the same row, and its editor shows
+"Sells the course …" with a link back in place of Kind, with no options, stock or quantity. On
+sale needs the course published and a cover; off sale makes the product a draft (an archived
+one stays archived) and keeps its orders and price. A price of £0 is refused here and in Admin →
+Store (400, "A course can't be sold for nothing…"): Free with an account on the course's Access
+tab gives it away with no checkout. A course product sells only while its
+course is published, whatever its status (its variant shows unavailable). `GET
+/api/admin/store/courses/{courseId}/sale` answers the card (viewers too), and `GET
+/api/store/courses/{courseId}/sale` (public) gives the course's offer the variant, price and
+how buying works, or null.
+
+**Buying.** The course's product page and its offer sell it (Courses). It goes in the cart once
+(adding it again says "The course is in your cart already", and the line says the course goes
+on the buyer's account), and only while the course is published. A course goes on an
+account, so checkout answers 401 for a signed-out buyer, as for a bundle with a course: the
+offer sends them to sign up and come back, and the product page says to sign in first.
+Checkout also answers 409 for a course the buyer has already through their own grants (an order
+that stands, an enrolment, or email access once verified; a plan doesn't count, as a plan can
+end), "You have … already: take it out of your cart.", and for a course in the cart both on its
+own and in a bundle, "… is in your cart twice, on its own and in a bundle". A bundle holding a
+course they have still sells. Its order line carries the course (`kind` course, `course_id`). Only Stripe's paid webhook opens it: the
+order writer adds a `purchase` enrolment (`courseOrderGrants`), once however often Stripe sends
+it, and `courseGrants` opens the course while the order stands and the line isn't taken back.
+Account → Orders links the line to the course while it's open ("Course · Taken back" once it
+isn't), and Admin → Store → Orders shows it as the order's one grant.
+
+**Refunds.** A full refund (the `charge.refunded` webhook for the whole payment) or a cancel
+takes the line back, so the course closes unless something else opens it: a plan, a bundle,
+another order, or an admin's enrolment. A partial refund keeps it open unless the admin ticks
+the course in the refund dialog (sent as `revoke`, as for a bundle's grants), because the store
+can't know which part of a mixed order was refunded. The enrolment stays either way, as their
+place in the course. A refund that arrives before the payment is applied by the paid event, so
+the course never opens. The paid and refunded events for one payment take a lock on its payment
+intent (`pg_advisory_xact_lock(93, …)` in the order writer, as billing's `lockInvoice` does for
+an invoice), so a refund racing the payment waits for it rather than being missed by both.
+
+**Affiliates.** A course sold alone earns a commission through billing's listeners, never from
+the store or courses modules: `affiliates.orderHooks` (`courseSaleHooks` in
+`modules/affiliates/commissions.ts`) runs in the webhook's transaction right after the order
+writer, so it reads the order already paid or refunded. The buyer's affiliate is the one they
+signed up through (`affiliate_signups`, their commission months counted from the sign-up), or
+else the checkout's referral cookie (`affiliate_ref`, kept on the order as `referral`, from an
+approved affiliate that isn't the demo's sample, months counted from the payment), never the
+buyer themselves; a sign-up whose affiliate can't earn on it falls back to the cookie. The
+commission is on the course lines' share of what was paid, less shipping and tax, shipping's tax
+included (`courseSaleOf` in `course-sales.ts`: a mug in the same order earns nothing), at the
+affiliate's rate, one per payment (`invoice_id` is the order's payment intent, `organization_id`
+null, `store_order_id` the order). What comes back comes off the rest of the order first, and
+all of the courses' part once every course line is taken back. Bundles earn nothing. Each sale
+that earns is checked for self-referral, and a flag on it can be reversed (see
+[Affiliates](21-affiliates.md)). Admin → Affiliates → Commissions names the order
+("Store order #12") with a link to it, and to the payment in Stripe.
+
+**Samples.** The sample store sells the sample course alone at £29.00 (less than the
+sample bundle that includes it)
+(`templateStore.courseProducts`: "It's also included with Pro"), installed with the template
+where the course is there. A site that had the samples before gets it from the site patch
+(`addMissing`, the same step as the bundle): on sale while the course is the template's, as a
+draft once an admin edited it, and not at all if their samples were removed, the product was
+deleted, the course isn't there, or another product sells the course already. The dry run's
+line ends "Adds the sample product Zero to One Growth for Challenger Brands." and writes
+nothing. A site getting the sample course in the same patch run gets its product on the real
+run (the course is added first), though the dry run, which adds no course, can't list it.
 
 ## Where it lives
 
@@ -873,6 +953,14 @@ that a kept bundle holds stays (a draft bundle counts as the admin's).
   in `service.ts`, `cart.ts`, `checkout.ts`, `orders.ts` and `order-admin.ts`;
   `courses/service.ts` (`courseGrants` reading order lines, `courseOrderGrants`), wired in
   `index.ts`; `features/store/blocks/bundle.tsx`, `admin/bundle-items.tsx`, `cart/lines.tsx`.
+- Courses sold alone (PRD 99, part C1): `packages/contracts/src/store.ts` (the `course` kind,
+  `productCourseSchema`, the admin and public course sale schemas, `courseSaleInputSchema`);
+  migration `0088_store-course-products.sql`; `apps/server/src/modules/store/course-sales.ts`
+  (`createCourseSales`, `productCourse`, `courseSaleOf`), with the hook-in points in
+  `service.ts`, `bundles.ts` (`grantLine`), `checkout.ts`, `orders.ts` and `order-admin.ts`;
+  `modules/affiliates/commissions.ts` (`courseSaleHooks`), wired after the order writer in
+  `app.ts` and `index.ts`; `features/courses/admin/sale.tsx`, `features/courses/buy.tsx` and
+  the product page's `blocks/product-details.tsx`.
 - `apps/server/src/modules/store/cart.ts`, `checkout.ts`, `orders.ts` and `checkout-routes.ts`
   (the cart, checkout, order and discount routes and the `store_cart` cookie);
   `billing/stripe.ts` (`createStripeStoreCheckout`), `billing/webhook.ts` and `billing/hooks.ts`

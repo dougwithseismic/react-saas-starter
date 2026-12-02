@@ -306,9 +306,9 @@ export function CourseAnalyticsTab({ course }: { course: AdminCourse }) {
               course's own offer (its page or a lesson's, through the paywall's
               checkout) and their new monthly revenue, and how the people
               enrolled in the window got in. A plan that includes many courses
-              isn't split between them, store orders aren't counted until a
-              course can be sold on its own, and refunds and cancellations show
-              in Admin → Subscriptions.
+              isn't split between them, the course's own sales in the store show
+              in Admin → Store → Orders, and refunds and cancellations show in
+              Admin → Subscriptions.
             </p>
           </Section>
         </>

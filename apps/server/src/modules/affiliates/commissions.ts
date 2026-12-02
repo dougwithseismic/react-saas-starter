@@ -4,8 +4,21 @@ import {
   type CommissionRate,
   commissionBasisPoints,
   commissionFor,
+  isSampleData,
+  type OrderStatus,
+  orderPaid,
 } from "@repo/contracts";
-import { and, type Database, desc, eq, lte, schema, sql } from "@repo/db";
+import {
+  and,
+  type Database,
+  desc,
+  eq,
+  isNotNull,
+  lte,
+  or,
+  schema,
+  sql,
+} from "@repo/db";
 import type { Logger } from "../../lib/logger.js";
 import type { AnalyticsSink } from "../analytics/analytics.js";
 import type {
@@ -14,7 +27,10 @@ import type {
   BillingTransaction,
   InvoicePaid,
   InvoiceRefunded,
+  StoreChargeRefunded,
+  StoreSessionEvent,
 } from "../billing/hooks.js";
+import { courseSaleOf } from "../store/course-sales.js";
 
 const day = 86_400_000;
 
@@ -72,6 +88,13 @@ type Options = {
     tx: BillingTransaction,
     affiliateId: string,
   ) => Promise<void>;
+  // Looks at a course sale's buyer for signs the affiliate is them, once the
+  // webhook commits (courseSaleHooks only).
+  checkSale?: (
+    affiliateId: string,
+    storeOrderId: string,
+    buyerId: string,
+  ) => void;
   // Credits the organisation to the affiliate whose coupon code the invoice
   // used, before the commission is worked out (PRD 45). May return a check
   // to run once the webhook commits.
@@ -167,24 +190,17 @@ async function lockInvoice(tx: BillingTransaction, invoiceId: string) {
   );
 }
 
-// The billing listeners. They run inside the webhook's transaction, after
-// the Stripe event id is recorded, so a redelivered event writes nothing.
-// Each runs in a savepoint: if anything in it fails, its writes are undone
-// and logged, and billing's own work in the transaction still commits.
-// Billing being right matters more than one commission.
-export function commissionHooks({
-  terms,
-  analytics,
-  logger,
-  onEarned,
-  checkRefundRate,
-  attributeCoupon,
-}: Options): BillingHooks {
-  function isolated<T extends { eventId: string; invoiceId: string }>(
+// A listener run in a savepoint: if anything in it fails, its writes are
+// undone and logged, and billing's own work in the transaction still
+// commits. Billing being right matters more than one commission.
+function isolate(logger: Pick<Logger, "error">) {
+  return <T extends { eventId: string }>(
     step: string,
     work: Listener<T>,
-  ): Listener<T> {
-    return async (event, tx, context) => {
+    // The payment it's about, for the log: an invoice or payment intent.
+    paymentOf: (event: T) => string,
+  ): Listener<T> =>
+    async (event, tx, context) => {
       const tasks: Array<() => void> = [];
       try {
         await tx.transaction((savepoint) =>
@@ -199,7 +215,7 @@ export function commissionHooks({
           {
             step,
             eventId: event.eventId,
-            invoiceId: event.invoiceId,
+            invoiceId: paymentOf(event),
             errorName: error instanceof Error ? error.name : "Error",
             errorCode:
               typeof cause === "object" && cause && "code" in cause
@@ -212,7 +228,60 @@ export function commissionHooks({
       }
       for (const task of tasks) context.afterCommit(task);
     };
+}
+
+// A commission's refunds and chargebacks as they now stand: a pending or
+// approved one shrinks by the share of the payment taken back and is
+// reversed when nothing is left; a paid one has already left the business,
+// so it records them and stays paid for a person to settle.
+async function applyTaken(
+  tx: BillingTransaction,
+  commission: typeof schema.affiliateCommissions.$inferSelect,
+  next: Taken,
+  at: Date,
+  checkRefundRate: Options["checkRefundRate"],
+) {
+  if (
+    next.refunded === commission.refunded &&
+    next.disputed === commission.disputed
+  )
+    return;
+  if (commission.status === "paid" || commission.status === "reversed") {
+    await tx
+      .update(schema.affiliateCommissions)
+      .set(next)
+      .where(eq(schema.affiliateCommissions.id, commission.id));
+    await checkRefundRate?.(tx, commission.affiliateId);
+    return;
   }
+  const amount = remainingCommission(
+    commission.earned,
+    commission.amountPaid,
+    taken(commission.amountPaid, next),
+  );
+  await tx
+    .update(schema.affiliateCommissions)
+    .set({
+      ...next,
+      amount,
+      ...(amount === 0 ? { status: "reversed", reversedAt: at } : {}),
+    })
+    .where(eq(schema.affiliateCommissions.id, commission.id));
+  await checkRefundRate?.(tx, commission.affiliateId);
+}
+
+// The billing listeners. They run inside the webhook's transaction, after
+// the Stripe event id is recorded, so a redelivered event writes nothing.
+// Each runs in a savepoint (isolate).
+export function commissionHooks({
+  terms,
+  analytics,
+  logger,
+  onEarned,
+  checkRefundRate,
+  attributeCoupon,
+}: Options): BillingHooks {
+  const isolated = isolate(logger);
 
   async function invoicePaid(
     event: InvoicePaid,
@@ -415,40 +484,304 @@ export function commissionHooks({
       foreign ? { ...event, amountRefunded: commission.amountPaid } : event,
       commission.amountPaid,
     );
+    await applyTaken(tx, commission, next, event.refundedAt, checkRefundRate);
+  }
+
+  const invoiceOf = (event: { invoiceId: string }) => event.invoiceId;
+  return {
+    invoicePaid: [isolated("invoice_paid", invoicePaid, invoiceOf)],
+    invoiceRefunded: [isolated("invoice_refunded", invoiceRefunded, invoiceOf)],
+  };
+}
+
+/**
+ * Commissions on courses sold alone in the store (PRD 99, part C1): billing
+ * listeners on the store's payment events, run after the store's order
+ * writer in the same webhook transaction (so the order they read is already
+ * paid or refunded), each in a savepoint like the invoice listeners.
+ *
+ * The buyer's affiliate is the one they signed up through, earning within
+ * its commission months of the sign-up; or else the one whose link the
+ * checkout came through, which is this sale's own touch. Never the buyer
+ * themselves, and the same fraud controls as a referral: an affiliate an
+ * admin voided for this person (a reversed flag) earns nothing from them,
+ * and each sale that earns is checked for signs the buyer is the affiliate.
+ * The order's payment intent stands in for the invoice: one commission per
+ * order. Only its course lines earn, by their share of what was paid
+ * (courseSaleOf); what comes back of them is taken back in the same way.
+ */
+export function courseSaleHooks({
+  terms,
+  analytics,
+  logger,
+  onEarned,
+  checkRefundRate,
+  checkSale,
+}: Options): BillingHooks {
+  const isolated = isolate(logger);
+  const orders = schema.storeOrders;
+  type Candidate = {
+    affiliateId: string;
+    affiliateUserId: string | null;
+    status: string;
+    tag: string | null;
+    since: Date;
+  };
+
+  /**
+   * Whether an admin reversed a flag about this buyer and affiliate: on a
+   * referral of theirs (which voids it), or on a course sale of theirs.
+   */
+  async function voided(
+    tx: BillingTransaction,
+    buyerId: string,
+    affiliateId: string,
+  ) {
+    const referrals = schema.affiliateReferrals;
+    const flags = schema.affiliateFlags;
+    const [referral] = await tx
+      .select({ id: referrals.organizationId })
+      .from(referrals)
+      .where(
+        and(
+          eq(referrals.referredUserId, buyerId),
+          eq(referrals.affiliateId, affiliateId),
+          isNotNull(referrals.voidedAt),
+        ),
+      )
+      .limit(1);
+    if (referral) return true;
+    const [sale] = await tx
+      .select({ id: flags.id })
+      .from(flags)
+      .innerJoin(orders, eq(orders.id, flags.storeOrderId))
+      .where(
+        and(
+          eq(flags.affiliateId, affiliateId),
+          eq(flags.status, "reversed"),
+          eq(orders.userId, buyerId),
+        ),
+      )
+      .limit(1);
+    return Boolean(sale);
+  }
+
+  /**
+   * The buyer's affiliate for an order, as described above, with its rate:
+   * the first that can earn on it; or else the first, with no rate, whose
+   * referred revenue it still is.
+   */
+  async function attribution(
+    tx: BillingTransaction,
+    order: typeof orders.$inferSelect,
+    buyerId: string,
+    paidAt: Date,
+  ) {
+    const candidates: Candidate[] = [];
+    const [signup] = await tx
+      .select({
+        affiliateId: schema.affiliates.id,
+        affiliateUserId: schema.affiliates.userId,
+        status: schema.affiliates.status,
+        tag: schema.affiliateSignups.tag,
+        since: schema.affiliateSignups.createdAt,
+      })
+      .from(schema.affiliateSignups)
+      .innerJoin(
+        schema.affiliates,
+        eq(schema.affiliates.id, schema.affiliateSignups.affiliateId),
+      )
+      .where(eq(schema.affiliateSignups.userId, buyerId))
+      .limit(1);
+    if (signup && signup.affiliateUserId !== buyerId) candidates.push(signup);
+    const code = order.referral?.code;
+    const [linked] = code
+      ? await tx
+          .select({
+            affiliateId: schema.affiliates.id,
+            affiliateUserId: schema.affiliates.userId,
+            status: schema.affiliates.status,
+          })
+          .from(schema.affiliates)
+          .where(
+            and(
+              eq(schema.affiliates.code, code),
+              eq(schema.affiliates.status, "approved"),
+            ),
+          )
+          .limit(1)
+      : [];
+    // The demo seed's affiliate (PRD 85) refers nobody.
     if (
-      next.refunded === commission.refunded &&
-      next.disputed === commission.disputed
+      linked &&
+      !isSampleData(linked.affiliateId) &&
+      linked.affiliateUserId !== buyerId
+    )
+      candidates.push({
+        ...linked,
+        tag: order.referral?.tag ?? null,
+        since: paidAt,
+      });
+    for (const candidate of candidates) {
+      if (candidate.status !== "approved") continue;
+      const rate = await rateAt(tx, candidate.affiliateId, paidAt, terms);
+      if (
+        withinCommissionMonths(
+          candidate.since,
+          paidAt,
+          rate.commissionMonths,
+        ) &&
+        !(await voided(tx, buyerId, candidate.affiliateId))
+      )
+        return { ...candidate, rate };
+    }
+    const [first] = candidates;
+    return first ? { ...first, rate: null } : null;
+  }
+
+  async function paid(
+    event: StoreSessionEvent,
+    tx: BillingTransaction,
+    context: BillingHookContext,
+  ) {
+    if (event.kind !== "completed" && event.kind !== "async_payment_succeeded")
+      return;
+    const [order] = await tx
+      .select()
+      .from(orders)
+      .where(
+        or(
+          eq(orders.id, event.session.metadata?.storeOrderId ?? ""),
+          eq(orders.stripeSessionId, event.session.id),
+        ),
+      )
+      .limit(1);
+    const invoiceId = order?.stripePaymentIntentId;
+    if (!order?.userId || !invoiceId || !orderPaid(order.status as OrderStatus))
+      return;
+    const buyerId = order.userId;
+    // Shipping's tax is in the order's tax, as shipping is in its total.
+    const sale = await courseSaleOf(
+      tx,
+      order,
+      event.session.shipping_cost?.amount_tax ?? 0,
+    );
+    if (!sale || sale.amountPaid <= 0) return;
+    await lockInvoice(tx, invoiceId);
+    const paidAt = order.paidAt ?? event.at;
+    const referral = await attribution(tx, order, buyerId, paidAt);
+    if (!referral) return;
+    const currency = order.currency.toLowerCase();
+    const base = Math.max(0, sale.amountPaid - sale.tax);
+    // Referred revenue whether or not it earns, as for an invoice.
+    await tx
+      .insert(schema.affiliateReferredPayments)
+      .values({
+        invoiceId,
+        affiliateId: referral.affiliateId,
+        organizationId: null,
+        tag: referral.tag,
+        currency,
+        amountPaid: sale.amountPaid,
+        base,
+        paidAt,
+      })
+      .onConflictDoNothing();
+    if (!referral.rate) return;
+    const rateBasisPoints = commissionBasisPoints(referral.rate);
+    const earned = commissionFor(base, rateBasisPoints);
+    if (earned <= 0) return;
+    // What has come back already: the order writer applied it first.
+    const refunds = { refunded: sale.refunded, disputed: sale.disputed };
+    const amount = remainingCommission(
+      earned,
+      sale.amountPaid,
+      taken(sale.amountPaid, refunds),
+    );
+    const [row] = await tx
+      .insert(schema.affiliateCommissions)
+      .values({
+        id: randomUUID(),
+        affiliateId: referral.affiliateId,
+        organizationId: null,
+        invoiceId,
+        storeOrderId: order.id,
+        stripeEventId: event.eventId,
+        tag: referral.tag,
+        currency,
+        amountPaid: sale.amountPaid,
+        tax: sale.tax,
+        base,
+        rateBasisPoints,
+        earned,
+        amount,
+        ...refunds,
+        status: amount === 0 ? "reversed" : "pending",
+        reversedAt: amount === 0 ? (order.refundedAt ?? paidAt) : null,
+        earnedAt: paidAt,
+        approvesAt: new Date(paidAt.getTime() + terms.refundWindowDays * day),
+      })
+      // One commission per order's payment, whatever Stripe sends.
+      .onConflictDoNothing({ target: schema.affiliateCommissions.invoiceId })
+      .returning({ id: schema.affiliateCommissions.id });
+    const affiliateUserId = referral.affiliateUserId;
+    if (row && amount > 0 && affiliateUserId) {
+      context.afterCommit(() =>
+        analytics.capture("affiliate.commission_earned", affiliateUserId, {
+          affiliateId: referral.affiliateId,
+          currency,
+          amount,
+        }),
+      );
+      if (onEarned)
+        context.afterCommit(() =>
+          onEarned(referral.affiliateId, amount, currency),
+        );
+    }
+    if (row && amount > 0 && checkSale)
+      context.afterCommit(() =>
+        checkSale(referral.affiliateId, order.id, buyerId),
+      );
+  }
+
+  // A refund or chargeback on a course sale's payment: its commission
+  // takes back what the order now has back of its courses (courseSaleOf).
+  // One before the commission needs nothing kept: the paid listener reads
+  // the order, which already counts it.
+  async function refunded(event: StoreChargeRefunded, tx: BillingTransaction) {
+    await lockInvoice(tx, event.paymentIntentId);
+    const [commission] = await tx
+      .select()
+      .from(schema.affiliateCommissions)
+      .where(eq(schema.affiliateCommissions.invoiceId, event.paymentIntentId))
+      .for("update")
+      .limit(1);
+    if (!commission?.storeOrderId) return;
+    const [order] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.id, commission.storeOrderId))
+      .limit(1);
+    const sale = order ? await courseSaleOf(tx, order) : null;
+    if (!sale) return;
+    // What has come back only grows, though a chargeback can move some of
+    // it from refunded to disputed.
+    const next = { refunded: sale.refunded, disputed: sale.disputed };
+    if (
+      next.refunded + next.disputed <
+      commission.refunded + commission.disputed
     )
       return;
-    if (commission.status === "paid" || commission.status === "reversed") {
-      await tx
-        .update(schema.affiliateCommissions)
-        .set(next)
-        .where(eq(schema.affiliateCommissions.id, commission.id));
-      await checkRefundRate?.(tx, commission.affiliateId);
-      return;
-    }
-    const amount = remainingCommission(
-      commission.earned,
-      commission.amountPaid,
-      taken(commission.amountPaid, next),
-    );
-    await tx
-      .update(schema.affiliateCommissions)
-      .set({
-        ...next,
-        amount,
-        ...(amount === 0
-          ? { status: "reversed", reversedAt: event.refundedAt }
-          : {}),
-      })
-      .where(eq(schema.affiliateCommissions.id, commission.id));
-    await checkRefundRate?.(tx, commission.affiliateId);
+    await applyTaken(tx, commission, next, event.refundedAt, checkRefundRate);
   }
 
   return {
-    invoicePaid: [isolated("invoice_paid", invoicePaid)],
-    invoiceRefunded: [isolated("invoice_refunded", invoiceRefunded)],
+    storeSession: [
+      isolated("store_session", paid, (event) => event.session.id),
+    ],
+    storeRefunded: [
+      isolated("store_refunded", refunded, (event) => event.paymentIntentId),
+    ],
   };
 }
 

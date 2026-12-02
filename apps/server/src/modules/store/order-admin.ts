@@ -73,7 +73,7 @@ import type {
 } from "../billing/hooks.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import type { Media } from "../media/service.js";
-import { grantText, revokeGrants } from "./bundles.js";
+import { grantLine, grantText, revokeGrants } from "./bundles.js";
 import { readDownloadToken } from "./downloads.js";
 import { downloadsEmail, shippedEmail } from "./order-emails.js";
 import {
@@ -427,10 +427,15 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
     const withFile = new Set(files.map((each) => each.item.id));
     const shown = publicOrder(order, items, includeTax);
     const charged = chargedLines(items);
-    // What a bundle's line granted, each revocable (part D1).
+    // What a bundle's line granted, each revocable (part D1); a course's
+    // own line is its one grant (PRD 99, part C1).
     const grantsOf = (line: ItemRow): AdminOrderGrant[] =>
       items
-        .filter((part) => part.bundleLineId === line.id)
+        .filter((part) =>
+          line.kind === "course"
+            ? part.id === line.id
+            : part.bundleLineId === line.id,
+        )
         .map((part) => ({
           id: part.id,
           kind: part.kind as AdminOrderGrant["kind"],
@@ -463,7 +468,9 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         productId: item.productId,
         variantId: item.variantId,
         download: withFile.has(item.id),
-        ...(item.kind === "bundle" ? { grants: grantsOf(item) } : {}),
+        ...(item.kind === "bundle" || item.kind === "course"
+          ? { grants: grantsOf(item) }
+          : {}),
       })),
       subtotal: order.subtotal,
       shipping: order.shipping,
@@ -854,7 +861,8 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
             ? `You can refund at most ${money(left)}: ${money(pending)} is already on its way back, waiting for Stripe to confirm`
             : `You can refund at most ${money(left)}: the rest has come back already`,
         });
-      // The grants to take back (part D1): only this order's bundles' items.
+      // The grants to take back: only this order's (its bundles' items, part
+      // D1, and a course sold alone, PRD 99 part C1).
       const revoke = [...new Set(input.revoke)];
       if (revoke.length) {
         const found = await db
@@ -863,14 +871,14 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
           .where(
             and(
               eq(orderItems.orderId, id),
-              isNotNull(orderItems.bundleLineId),
+              grantLine,
               inArray(orderItems.id, revoke),
             ),
           );
         if (found.length !== revoke.length)
           throw new HTTPException(400, {
             message:
-              "Only what this order's bundles granted can be taken back. Reload the order and try again.",
+              "Only what this order granted can be taken back. Reload the order and try again.",
           });
       }
       // The dialog's own id makes a resent request the same request to
@@ -1028,7 +1036,8 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
       const open =
         (order.status === "paid" || order.status === "partially_refunded") &&
         !order.cancelledAt;
-      // A bundle's courses link to their pages while the order stands.
+      // Its courses (in a bundle or sold alone) link to their pages while the
+      // order stands.
       const shown = publicOrder(
         order,
         items,

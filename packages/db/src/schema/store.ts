@@ -31,9 +31,15 @@ export const storeProducts = pgTable(
     description: text("description").notNull().default(""),
     // draft, active or archived.
     status: text("status").notNull().default("draft"),
-    // physical, digital or bundle (part D1: its items are in
-    // store_bundle_items).
+    // physical, digital, bundle (part D1: its items are in
+    // store_bundle_items) or course (PRD 99, part C1: `course_id`).
     kind: text("kind").notNull().default("physical"),
+    // A course product's course: paying for it opens the course. One
+    // product per course, made from the course's page in Admin → Courses;
+    // the price is the product's alone.
+    courseId: text("course_id")
+      .unique()
+      .references(() => courses.id, { onDelete: "cascade" }),
     media: jsonb("media")
       .$type<{ src: string; alt: string }[]>()
       .notNull()
@@ -324,6 +330,13 @@ export const storeOrders = pgTable(
       pageUrl: string | null;
       consent: string | null;
       tracked?: boolean;
+    }>(),
+    // The affiliate link the browser that opened checkout came through (its
+    // referral cookie), for a commission on the courses the order sells
+    // (PRD 99, part C1). The affiliate is checked when it's paid.
+    referral: jsonb("referral").$type<{
+      code: string;
+      tag: string | null;
     }>(),
     // The buyer's note from their cart.
     note: text("note").notNull().default(""),

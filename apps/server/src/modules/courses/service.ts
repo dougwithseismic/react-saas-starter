@@ -247,10 +247,10 @@ function quizProblem(
 
 /**
  * The courses a person's own grants open: an enrolment that grants
- * (email, an admin's, a purchase), a store order of theirs that includes
- * the course (a bundle's, PRD 93 part D1) while it's paid and not taken
- * back, or a confirmed email for a course that opens with one. Shared with
- * the course emails.
+ * (email, an admin's), a store order of theirs that includes the course (a
+ * bundle's, PRD 93 part D1, or the course sold alone, PRD 99 part C1)
+ * while it's paid and not taken back, or a confirmed email for a course
+ * that opens with one. Shared with the course emails.
  */
 export async function courseGrants(
   db: Pick<Database, "select">,
@@ -377,10 +377,11 @@ export async function viewerOf(
 }
 
 /**
- * Enrols a store order's buyer in the courses its bundles granted (PRD 93,
- * part D1), inside the paid webhook's transaction. The enrolment is their
- * place in the course (progress, cohort, emails); the order's line is what
- * opens it. One already there stays as it is, with its own source.
+ * Enrols a store order's buyer in the courses it granted, a bundle's (PRD
+ * 93, part D1) or one sold alone (PRD 99, part C1, source `purchase`),
+ * inside the paid webhook's transaction. The enrolment is their place in
+ * the course (progress, cohort, emails); the order's line is what opens
+ * it. One already there stays as it is, with its own source.
  */
 export function courseOrderGrants({
   events,
@@ -397,27 +398,34 @@ export function courseOrderGrants({
 }) {
   return async (
     tx: BillingTransaction,
-    input: { userId: string; courseIds: string[] },
+    input: {
+      userId: string;
+      courses: { courseId: string; source: "bundle" | "purchase" }[];
+    },
     context: BillingHookContext,
   ) => {
-    if (!input.courseIds.length) return;
+    if (!input.courses.length) return;
     const at = now();
     const created = await tx
       .insert(courseEnrolments)
       .values(
-        input.courseIds.map((courseId) => ({
+        input.courses.map(({ courseId, source }) => ({
           id: crypto.randomUUID(),
           courseId,
           userId: input.userId,
-          source: "bundle" as const,
+          source,
           createdAt: at,
           lastActiveAt: at,
           cohortId: sql`(select ${courseCohorts.id} from ${courseCohorts} where ${courseCohorts.courseId} = ${courseId} and ${courseCohorts.enrolling} limit 1)`,
         })),
       )
       .onConflictDoNothing()
-      .returning({ courseId: courseEnrolments.courseId });
+      .returning({
+        courseId: courseEnrolments.courseId,
+        source: courseEnrolments.source,
+      });
     if (!created.length) return;
+    const how = new Map(created.map((row) => [row.courseId, row.source]));
     const slugs = await tx
       .select({ id: courses.id, slug: courses.slug })
       .from(courses)
@@ -429,7 +437,7 @@ export function courseOrderGrants({
       );
     context.afterCommit(() => {
       for (const { id, slug } of slugs) {
-        const properties = { course: id, how: "bundle" };
+        const properties = { course: id, how: how.get(id) ?? "bundle" };
         void events?.enqueue([
           {
             name: "course.enrolled",
@@ -2759,8 +2767,8 @@ export function createCourses(
 
     /**
      * The courses a person's own grants open: an enrolment that grants
-     * (email, an admin's, a purchase), or a confirmed email for a course
-     * that opens with one.
+     * (email, an admin's), a store order that stands, or a confirmed email
+     * for a course that opens with one.
      */
     grantsOf(user: Learner) {
       return courseGrants(db, user);

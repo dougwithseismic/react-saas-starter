@@ -624,7 +624,7 @@ export function affiliateRoutes(
         responses: {
           200: {
             description:
-              "Dismissed, or reversed: the referral's unpaid commissions are reversed and its later invoices earn nothing",
+              "Dismissed, or reversed: the referral's or course sale's unpaid commissions are reversed, and its later invoices and its person's later course sales earn nothing",
             content: json(affiliateFlagSchema),
           },
           ...adminErrors,

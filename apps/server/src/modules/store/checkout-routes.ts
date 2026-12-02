@@ -37,6 +37,7 @@ import {
 } from "../../lib/openapi.js";
 import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
+import { readReferral } from "../affiliates/referrals.js";
 import type { EventStore } from "../analytics/store.js";
 import type { Auth } from "../auth/auth.js";
 import { type CountryHeader, visitorCountry } from "../experiments/country.js";
@@ -385,6 +386,10 @@ export function checkoutRoutes(
               // and not a bot or the site's own staff.
               tracked: tracked && !isBot(c.req.header("user-agent")) && !staff,
             },
+            // The affiliate link it came through (PRD 99, part C1): a
+            // first-party cookie the affiliate program set, kept whatever
+            // the banner said, as sign-ups keep it.
+            referral: readReferral(cookie),
           });
           track(c, owner, "store.checkout_started", {
             order: started.orderId,

@@ -53,6 +53,7 @@ const row = (
   paidBy: null,
   affiliate: affiliate("affiliate_ada", "Ada"),
   organization: { id: "org_kestrel", name: "Kestrel Ltd" },
+  order: null,
   payout: null,
   invoiceUrl: `https://dashboard.stripe.com/test/invoices/in_${id}`,
   ...overrides,
