@@ -55,9 +55,13 @@ test("a feature's page opens with its name, then what it does, how it works with
   for (const point of forms.points)
     await expect(page.getByText(point, { exact: true })).toBeVisible();
 
-  // Try it goes to the steps, whose button opens it in the demo account.
-  await hero.getByRole("link", { name: "Try it" }).click();
+  // Try it opens it in the demo account, as the steps' button does.
+  await expect(hero.getByRole("link", { name: "Try it" })).toHaveAttribute(
+    "href",
+    featureTryHref(forms) ?? "",
+  );
   const steps = page.locator("#demo");
+  await steps.scrollIntoViewIfNeeded();
   await expect(
     steps.getByRole("heading", { name: "How it works" }),
   ).toBeInViewport();
@@ -105,6 +109,27 @@ test("a feature tried on the site itself links straight there, and its page play
     steps.getByRole("link", { name: store.tryIt?.label }),
   ).toHaveAttribute("href", store.tryIt?.href ?? "");
   await expect(steps).not.toContainText("read-only");
+  expect(errors).toEqual([]);
+});
+
+test("a feature with nothing to open shows its steps instead, with no empty row for buttons", async ({
+  page,
+}) => {
+  const errors = watchErrors(page);
+  const quiet = liveFeatures.find((each) => !each.tryIt);
+  if (!quiet) throw new Error("Every feature has a Try it");
+  await stub(page);
+  await page.goto(featureHref(quiet));
+  const hero = page.locator(".fh");
+  const button = hero.getByRole("link", { name: "See how it works" });
+  await expect(button).toHaveAttribute("href", "#demo");
+  await expect(hero.getByRole("link", { name: "Try it" })).toHaveCount(0);
+  await button.click();
+  const steps = page.locator("#demo");
+  await expect(
+    steps.getByRole("heading", { name: "How it works" }),
+  ).toBeInViewport();
+  await expect(steps.locator(".mk-demo-actions")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -163,6 +188,18 @@ test("/demos lists the published clips by group, filters in the address, and ope
   // The address opens the same view.
   await page.reload();
   await expect(library.locator("[data-clip-slot]")).toHaveCount(1);
+  // The address names a group by its key, and a link by its label's
+  // slug, from before, opens the same group.
+  const teach = featureGroupInfo.teach.name;
+  await library.getByRole("button", { name: teach }).click();
+  await expect(page).toHaveURL(/\/demos\?group=teach$/);
+  await page.goto("/demos?group=teach-and-community");
+  await expect(library.getByRole("button", { name: teach })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(library.getByRole("heading", { level: 2 })).toHaveText([teach]);
+  await page.goto("/demos?group=sell");
 
   // Watch opens the clip full screen.
   const store = feature("store");

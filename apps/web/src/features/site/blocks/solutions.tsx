@@ -397,32 +397,49 @@ function DocLink({ index }: { index: number }) {
   );
 }
 
-function DemoStepsView({ cta2, docs = [], steps = [] }: DemoStepsProps) {
+function DemoStepsView({
+  cta,
+  cta2,
+  note,
+  docs = [],
+  steps = [],
+}: DemoStepsProps) {
   const list = useStepScroll(steps.length);
   const editing = useEditing();
+  // A page with nothing to try (a feature with no Try it) has no buttons,
+  // and no gap where they'd be.
+  const buttons = editing || !!cta?.label || !!cta2?.label;
   return (
     <Section id="demo" className="mk-section bg-white">
       <div className="site-wrap">
         <MarketingHead>
-          <div className="mt-8 flex flex-col items-center gap-3 @max-[767px]/page:w-full">
-            <div className="mk-demo-actions">
-              <ELink path="cta" variant="accent" className="pages-hero-btn" />
-              {cta2?.label && (
-                <ELink
-                  path="cta2"
-                  variant="outline-dark"
-                  className="pages-hero-btn"
-                />
+          {(buttons || note) && (
+            <div className="mt-8 flex flex-col items-center gap-3 @max-[767px]/page:w-full">
+              {buttons && (
+                <div className="mk-demo-actions">
+                  <ELink
+                    path="cta"
+                    variant="accent"
+                    className="pages-hero-btn"
+                  />
+                  {cta2?.label && (
+                    <ELink
+                      path="cta2"
+                      variant="outline-dark"
+                      className="pages-hero-btn"
+                    />
+                  )}
+                </div>
               )}
+              <EText
+                path="note"
+                as="p"
+                multiline
+                className="t-body max-w-[520px]"
+                style={{ color: "var(--disable)" }}
+              />
             </div>
-            <EText
-              path="note"
-              as="p"
-              multiline
-              className="t-body max-w-[520px]"
-              style={{ color: "var(--disable)" }}
-            />
-          </div>
+          )}
         </MarketingHead>
 
         <ol ref={list} className="mk-steps">

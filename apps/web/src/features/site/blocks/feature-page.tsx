@@ -183,6 +183,11 @@ export const FeaturePoints = defineBlock(FeaturePointsView, {
 export type DemoLibraryItem = {
   /** Its group's name, which the filter offers. */
   group?: string;
+  /**
+   * The group's catalogue key (teach), its name in the address, so a
+   * shared link still works after the group's label is reworded.
+   */
+  groupKey?: string;
   name?: string;
   text?: string;
   demo?: string;
@@ -196,12 +201,17 @@ export type DemoLibraryProps = {
   items?: DemoLibraryItem[];
 };
 
-/** A group's name in the address: "Teach and community" is teach-and-community. */
+/** A name made into an address part: "Teach and community" is teach-and-community. */
 const groupSlug = (name: string) =>
   name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+
+const groupName = (item: DemoLibraryItem) => item.group?.trim() || "Other";
+/** An item's group in the address: its catalogue key, else its name's slug. */
+const groupOf = (item: DemoLibraryItem) =>
+  item.groupKey?.trim() || groupSlug(groupName(item));
 
 /**
  * The chosen group, in the address for visitors (so a link opens the same
@@ -302,17 +312,21 @@ function DemoLibraryView({ allLabel, items = [] }: DemoLibraryProps) {
     .filter(({ index }) => editing || published[index]);
   const groups: { name: string; slug: string }[] = [];
   for (const { item } of listed) {
-    const name = item.group?.trim() || "Other";
-    if (!groups.some((group) => group.name === name))
-      groups.push({ name, slug: groupSlug(name) });
+    const slug = groupOf(item);
+    if (!groups.some((group) => group.slug === slug))
+      groups.push({ name: groupName(item), slug });
   }
-  const active = groups.some((group) => group.slug === chosen) ? chosen : "";
+  // A link from before groups had keys named the group by its label's slug
+  // (?group=teach-and-community): it opens the same group.
+  const active =
+    groups.find((group) => group.slug === chosen)?.slug ??
+    groups.find((group) => groupSlug(group.name) === chosen)?.slug ??
+    "";
   const shownGroups = active
     ? groups.filter((group) => group.slug === active)
     : groups;
   const count = listed.filter(
-    ({ item }) =>
-      !active || groupSlug(item.group?.trim() || "Other") === active,
+    ({ item }) => !active || groupOf(item) === active,
   ).length;
 
   return (
@@ -348,7 +362,7 @@ function DemoLibraryView({ allLabel, items = [] }: DemoLibraryProps) {
             </p>
             {shownGroups.map((group) => {
               const members = listed.filter(
-                ({ item }) => (item.group?.trim() || "Other") === group.name,
+                ({ item }) => groupOf(item) === group.slug,
               );
               return (
                 <section
@@ -370,7 +384,8 @@ function DemoLibraryView({ allLabel, items = [] }: DemoLibraryProps) {
                     {members.map(({ item, index }, turn) => (
                       <Reveal
                         as="li"
-                        key={item.demo || index}
+                        // Two cards can share a clip: the index keeps keys apart.
+                        key={`${index}:${item.demo ?? ""}`}
                         kind="fade"
                         delay={0.05 * (turn % 3)}
                       >

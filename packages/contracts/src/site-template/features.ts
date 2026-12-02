@@ -172,7 +172,11 @@ export function featurePage(
           },
           title: feature.name,
           text: feature.pitch,
-          cta: { label: tryHref ? "Try it" : "How it works", href: "#demo" },
+          // Try it opens the feature (in the demo account, or on this site);
+          // a feature with nothing to open shows its steps instead.
+          cta: tryHref
+            ? { label: "Try it", href: tryHref }
+            : { label: "See how it works", href: "#demo" },
           docs: { label: "Read the docs", href: docs.href },
           demo: feature.clip,
         },
@@ -233,6 +237,7 @@ export function demoLibrary(): BlockSpec {
       allLabel: "All",
       items: liveFeatures.map((feature) => ({
         group: featureGroupInfo[feature.group].name,
+        groupKey: feature.group,
         name: feature.name,
         text: feature.pitch,
         demo: feature.clip,
