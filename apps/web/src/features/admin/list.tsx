@@ -5,6 +5,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
   useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -180,7 +181,19 @@ export function withIds<T>(set: ReadonlySet<T>, ids: Iterable<T>, on: boolean) {
   return next;
 }
 
-/** The right-hand panel for the selected item. */
+// Narrower than this the inspector covers the page instead of sitting
+// beside the list.
+const overlayQuery = "(max-width: 1099px)";
+// Escape in these is theirs.
+const ownEscape =
+  "input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox], dialog";
+
+/**
+ * The right-hand panel for the selected item. Where it covers the page it
+ * takes focus when it opens. Escape closes it, from the panel or the list
+ * (not from a text field, menu or dialog), and focus goes back to what
+ * opened it.
+ */
 export function Inspector({
   title,
   onClose,
@@ -192,8 +205,39 @@ export function Inspector({
   className?: string;
   children: ReactNode;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const opener = document.activeElement;
+    const node = panel.current;
+    if (window.matchMedia(overlayQuery).matches) heading.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      // Radix menus and dialogs take theirs first and mark it.
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const owner = target?.closest(ownEscape);
+      if (owner && !owner.contains(node)) return;
+      event.preventDefault();
+      close.current();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      // Unless focus has moved on to something else on the page.
+      const focused = document.activeElement;
+      if (
+        opener instanceof HTMLElement &&
+        opener.isConnected &&
+        (!focused || focused === document.body || node?.contains(focused))
+      )
+        opener.focus();
+    };
+  }, []);
   return (
     <SidePanel
+      ref={panel}
       side="right"
       aria-label="Details"
       className={cn(
@@ -202,7 +246,11 @@ export function Inspector({
       )}
     >
       <div className="flex h-12.75 shrink-0 items-center justify-between gap-2.5 pl-2.5">
-        <h2 className="truncate font-[550] text-[12px] text-foreground">
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          className="truncate font-[550] text-[12px] text-foreground outline-none"
+        >
           {title}
         </h2>
         <Button
