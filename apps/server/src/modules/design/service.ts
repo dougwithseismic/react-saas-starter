@@ -1,15 +1,23 @@
 /*
  * Admin → Design (PRD 107): the design manifest built from the code, and the
  * site's pages from the database, each with its state and the blocks its
- * draft holds, read at request time.
+ * draft holds, read at request time. Part B adds one page's draft, with the
+ * header's and footer's, for the live previews and the page map.
  */
 import {
+  type DesignDraft,
   type DesignPage,
   type DesignPageNode,
+  type MediaManifest,
+  type PageContent,
+  type PublicPage,
   pagePath,
+  type SitePage,
   sitePartSlugs,
+  siteParts,
 } from "@repo/contracts";
-import { and, type Database, inArray, schema, sql } from "@repo/db";
+import { and, type Database, eq, inArray, schema, sql } from "@repo/db";
+import { HTTPException } from "hono/http-exception";
 import type { Pages } from "../pages/service.js";
 import type { DesignManifestSource } from "./manifest.js";
 
@@ -20,7 +28,10 @@ type StoredNode = {
   linkedNodes?: unknown;
 };
 
-/** A page's blocks, depth-first from ROOT through children and linked nodes. */
+/**
+ * A page's blocks, depth-first from ROOT, in the editor's Layers order: a
+ * block's linked canvases (a Split test's arms) first, then its children.
+ */
 export function pageNodes(content: unknown): DesignPageNode[] {
   if (!content || typeof content !== "object") return [];
   const nodes = content as Record<string, StoredNode | undefined>;
@@ -45,10 +56,10 @@ export function pageNodes(content: unknown): DesignPageNode[] {
       depth: next.depth,
     });
     const children = [
-      ...(Array.isArray(node.nodes) ? node.nodes : []),
       ...(node.linkedNodes && typeof node.linkedNodes === "object"
         ? Object.values(node.linkedNodes)
         : []),
+      ...(Array.isArray(node.nodes) ? node.nodes : []),
     ].filter((id): id is string => typeof id === "string");
     // Reversed onto the stack, so they come off in order.
     for (const id of children.reverse())
@@ -57,12 +68,68 @@ export function pageNodes(content: unknown): DesignPageNode[] {
   return out;
 }
 
+/** A draft as the previews draw it: its last save as its time, never indexed. */
+function draftOf(row: typeof schema.pages.$inferSelect): PublicPage {
+  return {
+    slug: row.slug,
+    title: row.title,
+    description: row.description,
+    content: row.content as PageContent,
+    publishedAt: row.updatedAt.toISOString(),
+    noindex: true,
+  };
+}
+
 export function createDesign(
   db: Database,
-  { pages, manifest }: { pages: Pages; manifest: DesignManifestSource },
+  {
+    pages,
+    manifest,
+    media,
+  }: {
+    pages: Pages;
+    manifest: DesignManifestSource;
+    // The library images a draft shows (PRD 75), for srcset and alt text.
+    media?: (site: SitePage) => Promise<MediaManifest>;
+  },
 ) {
   return {
     manifest: () => manifest.get(),
+    /**
+     * One page's draft between the header's and footer's drafts, as a
+     * preview link opens it (PRD 81, part B), for an admin and with no
+     * link: what Admin → Design's previews and page map draw. The header
+     * and footer come back alone. A page that doesn't exist is 404.
+     */
+    async draft(id: string): Promise<DesignDraft> {
+      const [row] = await db
+        .select()
+        .from(schema.pages)
+        .where(eq(schema.pages.id, id));
+      if (!row) throw new HTTPException(404, { message: "No such page" });
+      const page = draftOf(row);
+      const parts = sitePartSlugs.includes(row.slug)
+        ? []
+        : await db
+            .select()
+            .from(schema.pages)
+            .where(
+              inArray(schema.pages.slug, [siteParts.header, siteParts.footer]),
+            );
+      const part = (slug: string) => {
+        const found = parts.find((item) => item.slug === slug);
+        return found ? draftOf(found) : null;
+      };
+      const header = part(siteParts.header);
+      const footer = part(siteParts.footer);
+      const assets = media ? await media({ page, header, footer }) : {};
+      return {
+        page,
+        header,
+        footer,
+        ...(Object.keys(assets).length ? { media: assets } : {}),
+      };
+    },
     /** Every site page (not overlays), with its state and its draft's blocks. */
     async pages(): Promise<DesignPage[]> {
       const { pages: summaries } = await pages.list();

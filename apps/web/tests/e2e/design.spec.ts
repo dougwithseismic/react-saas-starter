@@ -3,13 +3,17 @@ import {
   type DesignManifest,
   type DesignPage,
   type DesignRecord,
+  type PageContent,
+  type PageSummary,
   pageComponentNames,
 } from "@repo/contracts";
 
-// Admin → Design (PRD 107, part A). The API is stubbed with a manifest the
-// size of the starter's; the generator, the pages' state and admin access
-// are tested in apps/server (tests/unit/design-manifest.test.ts and
-// tests/integration/design.test.ts).
+// Admin → Design (PRD 107, parts A and B). The API is stubbed with a
+// manifest the size of the starter's; the generator, the pages' state, the
+// drafts and admin access are tested in apps/server
+// (tests/unit/design-manifest.test.ts and tests/integration/design.test.ts).
+// The previews are live: each frame runs the app, so the stubs cover them
+// too.
 const now = "2026-12-02T10:00:00.000Z";
 const errors = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page }) => {
@@ -150,7 +154,79 @@ const pages: DesignPage[] = [
   }),
 ];
 
-async function signedInAdmin(page: Page, drawn: DesignManifest = manifest) {
+/** The pages table's row for a page. */
+const summaryOf = (each: DesignPage): PageSummary => ({
+  id: each.id,
+  slug: each.slug,
+  title: each.title,
+  status: "published",
+  hasUnpublishedChanges: false,
+  publishedAt: now,
+  updatedAt: now,
+  updatedBy: null,
+  draftedByAgent: false,
+  passwordProtected: false,
+  passwordFolder: null,
+  importedFrom: null,
+});
+
+/** A page's draft: each block it places drawn as a line naming it. */
+function draftOf(each: DesignPage) {
+  const placed = each.nodes.filter((item) => item.id !== "ROOT");
+  const layer = (
+    resolvedName: string,
+    props: Record<string, unknown>,
+    parent: string | null,
+    nodes: string[] = [],
+  ) => ({
+    type: { resolvedName },
+    isCanvas: nodes.length > 0,
+    props,
+    displayName: resolvedName,
+    custom: {},
+    hidden: false,
+    nodes,
+    linkedNodes: {},
+    parent,
+  });
+  const content = {
+    ROOT: layer(
+      "Page",
+      {},
+      null,
+      placed.map((item) => item.id),
+    ),
+    ...Object.fromEntries(
+      placed.map((item) => [
+        item.id,
+        layer(
+          "Text",
+          { text: `${each.title}: ${item.label ?? item.block}`, tag: "h2" },
+          "ROOT",
+        ),
+      ]),
+    ),
+  } as PageContent;
+  return {
+    page: {
+      slug: each.slug,
+      title: each.title,
+      description: "",
+      content,
+      publishedAt: now,
+    },
+    header: null,
+    footer: null,
+  };
+}
+
+async function signedInAdmin(
+  page: Page,
+  {
+    drawn = manifest,
+    site = pages,
+  }: { drawn?: DesignManifest; site?: DesignPage[] } = {},
+) {
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({
       json: {
@@ -212,8 +288,63 @@ async function signedInAdmin(page: Page, drawn: DesignManifest = manifest) {
     route.fulfill({ json: drawn }),
   );
   await page.route("**/api/admin/design/pages", (route) =>
-    route.fulfill({ json: { pages } }),
+    route.fulfill({ json: { pages: site } }),
   );
+  // Pages is the admin's pages table (part B).
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({
+      json: { pages: site.map(summaryOf), folderPasswords: [] },
+    }),
+  );
+  await page.route("**/api/admin/paywalls/locked", (route) =>
+    route.fulfill({ json: { pages: [], folders: [], defaultPaywall: null } }),
+  );
+  // A draft draws with the template's styles when the site has none saved.
+  await page.route("**/api/admin/site/styles", (route) =>
+    route.fulfill({ status: 404, json: { error: "Not found" } }),
+  );
+  await page.route("**/api/admin/design/pages/*/draft", async (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-2);
+    const found = site.find((each) => each.id === id);
+    await route.fulfill(
+      found
+        ? { json: draftOf(found) }
+        : { status: 404, json: { error: "Not found" } },
+    );
+  });
+  // The manifest's made-up screens aren't the app's: stand-ins draw them.
+  await page.route(/\/app\/screen-\d+$/, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<!doctype html><title>Screen</title><p>A screen</p>",
+    }),
+  );
+}
+
+/**
+ * Every frame gets a page of its own instead of the app: blank, or one that
+ * says it's drawn after `drawnAfter` ms, as a draft's frame does. For tests
+ * of the layout, the search or the frames' turns, not of what a frame draws:
+ * each frame booting the dev server's app is slow on CI's runners, and it
+ * takes the CPU those tests time. Call it after `signedInAdmin`.
+ */
+async function stubFrames(
+  page: Page,
+  { drawnAfter }: { drawnAfter?: number } = {},
+) {
+  const says =
+    drawnAfter === undefined
+      ? ""
+      : `<script>setTimeout(() => parent.postMessage({ source: "workshop", type: "size", height: 800 }, location.origin), ${drawnAfter});</script>`;
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    if (request.isNavigationRequest() && request.frame() !== page.mainFrame())
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><title>Frame</title>${says}`,
+      });
+    return route.fallback();
+  });
 }
 
 const cards = (page: Page, kind: string) =>
@@ -241,10 +372,19 @@ const searchTime = (page: Page, q: string) =>
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
+// A live preview boots the app in its frame, four at a time: on a busy
+// runner that takes longer than a click.
+const live = { timeout: 20_000 };
+// A fifth frame waits for one of the four to draw, which may take a frame's
+// whole time limit (20 s, frames.ts), and then loads itself.
+const queued = { timeout: 45_000 };
+
 test("an admin sees every route, site block and UI kit component, and searches them as they type", async ({
   page,
 }, testInfo) => {
   await signedInAdmin(page);
+  // It times the search: the cards' frames are workshop.spec's.
+  await stubFrames(page);
   await page.goto("/admin/design");
 
   const canvas = page.getByRole("region", { name: "Components", exact: true });
@@ -324,82 +464,431 @@ test("an admin sees every route, site block and UI kit component, and searches t
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
-test("Pages draws Pricing with every block it places, a block used twice drawn twice", async ({
+test("Pages is the pages table drawn live, as a list or a grid, with the app's screens after", async ({
   page,
 }, testInfo) => {
+  // Each preview boots the app: slow on a phone's engine.
+  test.setTimeout(60_000);
+  const phone = testInfo.project.name === "mobile";
   await signedInAdmin(page);
+  // A frame takes the admin's session from the page: dozens of them asking
+  // the server would spend the auth rate limit the page shares.
+  const framesAsking: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.url().includes("/api/auth/get-session") &&
+      request.frame() !== page.mainFrame()
+    )
+      framesAsking.push(request.frame().url());
+  });
+  // Home's draft can't be read.
+  await page.route("**/api/admin/design/pages/page_home/draft", (route) =>
+    route.fulfill({
+      status: 500,
+      json: { error: { message: "The draft can't be read", code: "broken" } },
+    }),
+  );
   await page.goto("/admin/design");
   await page.getByRole("radio", { name: "Pages" }).click();
   await expect(page).toHaveURL(/view=pages/);
-  // The home page first.
-  await expect(page.getByRole("region", { name: "Page: Home" })).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Page to draw" }).click();
-  await page.getByRole("option", { name: "Pricing · /pricing" }).click();
-  await expect(page).toHaveURL(/page=site%3Apricing|page=site:pricing/);
-  const canvas = page.getByRole("region", { name: "Page: Pricing" });
-  await expect(canvas.getByRole("heading", { name: "Pricing" })).toBeVisible();
-  for (const badge of ["Published", "Members only", "In 1 experiment"])
-    await expect(canvas.getByText(badge, { exact: true })).toBeVisible();
-  await expect(canvas.getByText("4 blocks, 3 kinds")).toBeVisible();
-  const list = canvas.getByRole("list", { name: "Blocks on Pricing" });
-  await expect(list.getByRole("listitem")).toHaveCount(4);
-  const plans = list.locator('[data-record="block:PricingPlans"]');
-  await expect(plans).toHaveCount(2);
-  await expect(plans.nth(1)).toContainText("Team plans");
-  await expect(canvas.getByRole("link", { name: "Edit page" })).toHaveAttribute(
-    "href",
-    "/admin/pages/page_pricing/edit",
-  );
-  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  // Each row has its page's draft, live; on a phone the rows keep their
+  // width and the grid draws them.
+  const pricing = page.locator('[data-page-row="pricing"]');
+  await expect(pricing).toBeVisible();
+  await expect(page.locator("[data-page-row]")).toHaveCount(pages.length);
+  const thumb = pricing.locator("[data-preview]");
+  if (phone) {
+    await expect(thumb).toBeHidden();
+    await expect(thumb.locator("iframe")).toHaveCount(0);
+  } else {
+    await expect(thumb).toHaveAttribute("data-preview-state", "ready", live);
+    await expect(thumb.locator("iframe")).toHaveAttribute(
+      "src",
+      /\/admin\/design\/frame\?.*page=page_pricing/,
+    );
+    await expect(
+      page
+        .frameLocator('[data-page-row="pricing"] iframe')
+        .getByText("Pricing: Team plans"),
+    ).toBeVisible(live);
+  }
 
-  // ⌘K opens the picker, even after a mouse opened it.
-  await page.keyboard.press("ControlOrMeta+K");
-  await expect(page.getByRole("listbox")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("listbox")).toHaveCount(0);
-
-  // An app route draws the UI kit it uses, inside its parents.
-  await page.getByRole("combobox", { name: "Page to draw" }).click();
-  await page
-    .getByRole("option", { name: "/admin/users · AdminUsersPage" })
-    .click();
-  const route = page.getByRole("region", { name: "Page: /admin/users" });
+  // The app's screens follow, by their route.
+  await expect(page.locator("[data-screens-row]")).toContainText("App screens");
   await expect(
-    route.getByRole("list", { name: "Components /admin/users uses" }),
-  ).toContainText("SearchField");
-  await expect(cards(page, "ui")).toHaveCount(3);
-  await route
-    .getByRole("navigation", { name: "Inside" })
-    .getByRole("button", { name: "/admin" })
-    .click();
-  await expect(
-    page.getByRole("region", { name: "Page: /admin", exact: true }),
+    page.getByRole("row", { name: "Open /admin/users's map" }),
   ).toBeVisible();
 
-  // The canvas zooms from its toolbar and pans by dragging its background.
-  const zoom = page.getByRole("button", { name: /^Zoom: \d+%$/ });
-  const before = await zoom.getAttribute("aria-label");
-  await page.getByRole("button", { name: "Zoom in" }).click();
-  await expect(zoom).not.toHaveAttribute("aria-label", before ?? "");
-  if (testInfo.project.name !== "desktop") return;
-  const world = page
-    .getByRole("region", { name: "Page: /admin", exact: true })
-    .locator(":scope > div")
-    .first();
-  const start = await world.evaluate((element) => element.style.transform);
-  const box = await page
-    .getByRole("region", { name: "Page: /admin", exact: true })
-    .boundingBox();
-  if (!box) throw new Error("The canvas isn't on screen");
-  const from = { x: box.x + box.width - 40, y: box.y + box.height / 2 };
-  await page.mouse.move(from.x, from.y);
+  // The grid, in the URL: large previews, by folder, then the screens.
+  await page.getByRole("radio", { name: "Grid" }).click();
+  await expect(page).toHaveURL(/layout=grid/);
+  const card = page
+    .locator("[data-grid-card]")
+    .filter({ has: page.getByRole("button", { name: "Open Pricing's map" }) });
+  await expect(card.locator("[data-preview]")).toHaveAttribute(
+    "data-preview-state",
+    "ready",
+    live,
+  );
+  // One that can't be drawn says which page and why.
+  const home = page
+    .locator("[data-grid-card]")
+    .filter({ has: page.getByRole("button", { name: "Open Home's map" }) })
+    .locator("[data-preview]");
+  await expect(home).toHaveAttribute("data-preview-state", "failed", live);
+  await expect(home.locator('[role="alert"]')).toHaveText(
+    "Couldn't draw Home: The draft can't be read",
+  );
+  await expect(page.locator("[data-screens-grid]")).toContainText(
+    "App screens",
+  );
+  expect(framesAsking).toEqual([]);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Open Pricing's map" }),
+  ).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
+test("opening Pricing draws its map: the page, a card for each block, connectors, an Explorer, and actions for the one selected", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop",
+    "A phone's map is tested on its own below",
+  );
+  // Each card boots the app in its frame, and an instance's is checked: five
+  // frames, four loading at once.
+  test.setTimeout(90_000);
+  await signedInAdmin(page);
+  await page.goto("/admin/design?view=pages&layout=grid");
+  await page.getByRole("button", { name: "Open Pricing's map" }).click();
+  await expect(page).toHaveURL(/page=site(%3A|:)pricing/);
+  const map = page.getByRole("region", { name: "Map of Pricing" });
+  await expect(map).toBeVisible();
+
+  // The page's card and one per block: a block used twice is drawn twice,
+  // each as it is on the page.
+  await expect(map.locator("[data-map-card]")).toHaveCount(5);
+  await expect(map.locator("[data-connector]")).toHaveCount(4);
+  const plans = map.locator('[data-map-card="plans"]');
+  const team = map.locator('[data-map-card="team"]');
+  await expect(plans).toContainText("Pricing Plans");
+  await expect(team).toContainText("Team plans");
+  await expect(team.locator("[data-preview]")).toHaveAttribute(
+    "data-preview-state",
+    "ready",
+    queued,
+  );
+  const teamFrame = page.frameLocator('[data-map-card="team"] iframe');
+  await expect(teamFrame.getByText("Pricing: Team plans")).toBeVisible(live);
+  await expect(teamFrame.getByText("Pricing: PricingPlans")).toHaveCount(0);
+  await expect(
+    page
+      .frameLocator('[data-map-card="ROOT"] iframe')
+      .getByText("Pricing: FaqList"),
+  ).toBeVisible(live);
+
+  // The Explorer lists the same, and picking a row selects its card.
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await expect(layers.locator("[data-explorer-row]")).toHaveCount(5);
+  await layers.locator('[data-explorer-row="faq"]').click();
+  await expect(page).toHaveURL(/node=faq/);
+  await expect(map.locator('[data-map-card="faq"]')).toHaveAttribute(
+    "data-selected",
+    "true",
+  );
+
+  // Selecting a card opens what can be done with it.
+  await page.getByRole("button", { name: "Select Team plans" }).click();
+  await expect(page).toHaveURL(/node=team/);
+  await expect(team).toHaveAttribute("data-selected", "true");
+  await expect(layers.locator('[data-explorer-row="team"]')).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  const actions = page.getByRole("region", { name: "Team plans: actions" });
+  await expect(
+    actions.getByRole("link", { name: "Edit in page editor" }),
+  ).toHaveAttribute("href", "/admin/pages/page_pricing/edit?node=team");
+  await expect(
+    actions.getByRole("link", { name: "Open in component view" }),
+  ).toHaveAttribute(
+    "href",
+    /^\/admin\/design\/c\/block(%3A|:)PricingPlans\?state=default$/,
+  );
+  await expect(
+    actions.getByRole("link", { name: "Show all states" }),
+  ).toHaveAttribute("href", /^\/admin\/design\/c\/block(%3A|:)PricingPlans$/);
+  // It never covers the card it's for.
+  const [menu, selected] = await Promise.all([
+    actions.boundingBox(),
+    team.boundingBox(),
+  ]);
+  if (!menu || !selected) throw new Error("The card or its menu isn't drawn");
+  const overlaps =
+    menu.x < selected.x + selected.width &&
+    selected.x < menu.x + menu.width &&
+    menu.y < selected.y + selected.height &&
+    selected.y < menu.y + menu.height;
+  expect(overlaps).toBe(false);
+  await page.keyboard.press("Escape");
+  await expect(actions).toHaveCount(0);
+  await expect(page).not.toHaveURL(/node=/);
+
+  // A card dragged stays where it was put, for this admin, until reset.
+  // The FAQ's card, in view since the Explorer picked it, by its title.
+  const faq = map.locator('[data-map-card="faq"]');
+  const [before, frame] = await Promise.all([
+    faq.boundingBox(),
+    map.boundingBox(),
+  ]);
+  if (!before || !frame) throw new Error("The card isn't drawn");
+  const grip = { x: before.x + 24, y: before.y + 16 };
+  expect(grip.y).toBeGreaterThan(frame.y);
+  await page.mouse.move(grip.x, grip.y);
   await page.mouse.down();
-  await page.mouse.move(from.x - 120, from.y - 80, { steps: 6 });
+  await page.mouse.move(grip.x - 120, grip.y + 80, { steps: 8 });
   await page.mouse.up();
   await expect
-    .poll(() => world.evaluate((element) => element.style.transform))
-    .not.toBe(start);
+    .poll(async () => (await faq.boundingBox())?.x ?? before.x)
+    .toBeLessThan(before.x - 60);
+  const reset = page.getByRole("button", { name: "Reset layout" });
+  await expect(reset).toBeVisible();
+  await expect(page).not.toHaveURL(/node=/);
+  await page.reload();
+  await expect(reset).toBeVisible();
+  await reset.click();
+  await expect(reset).toHaveCount(0);
+
+  // Show usage marks the pages a block is on in the table.
+  await page.getByRole("button", { name: "Select Pricing Plans" }).click();
+  await page
+    .getByRole("region", { name: "Pricing Plans: actions" })
+    .getByRole("link", { name: "Show usage" })
+    .click();
+  await expect(page).toHaveURL(/uses=block(%3A|:)PricingPlans/);
+  await expect(page.getByRole("status")).toContainText(
+    "Pricing Plans is on 1 page and 0 app screens",
+  );
+  await expect(page.locator('[data-page-row="home"]')).toHaveClass(
+    /opacity-40/,
+  );
+  await expect(page.locator('[data-page-row="pricing"]')).not.toHaveClass(
+    /opacity-40/,
+  );
+
+  // An app screen's map draws the UI kit it uses from their workshop files.
+  await page.getByRole("button", { name: "Clear" }).click();
+  await page.getByRole("row", { name: "Open /admin/users's map" }).click();
+  const screen = page.getByRole("region", { name: "Map of /admin/users" });
+  await expect(screen.locator("[data-map-card]")).toHaveCount(4);
+  await expect(
+    screen.locator('[data-map-card="ui:Button"] [data-preview]'),
+  ).toHaveCount(1);
+
+  // ⌘K finds on the page; a double-click opens a component's own view.
+  await page.keyboard.press("ControlOrMeta+K");
+  await expect(page.getByLabel("Find on this page")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Select Button" }).dblclick();
+  await expect(page).toHaveURL(/\/admin\/design\/c\/ui(%3A|:)Button/);
+});
+
+/** Sixty pages of one block each. */
+const sixty = Array.from({ length: 60 }, (_, index) =>
+  sitePage(`page-${index}`, {
+    title: `Page ${index}`,
+    nodes: [node("ROOT", "Page", 0), node("hero", "PageHero", 1)],
+  }),
+);
+
+/**
+ * Counts the previews loading, drawn and with a frame on every change, from
+ * before the app starts, keeping the most of each: read with `mostPreviews`.
+ */
+async function countPreviews(page: Page) {
+  await page.addInitScript(() => {
+    if (window.top !== window) return;
+    const most = { loading: 0, frames: 0, ready: 0 };
+    Object.assign(window, { __previews: most });
+    const count = () => {
+      const states = document.querySelectorAll("[data-preview-state]");
+      let loading = 0;
+      let ready = 0;
+      for (const each of states) {
+        const state = each.getAttribute("data-preview-state");
+        if (state === "loading") loading += 1;
+        if (state === "ready") ready += 1;
+      }
+      most.loading = Math.max(most.loading, loading);
+      most.ready = Math.max(most.ready, ready);
+      most.frames = Math.max(
+        most.frames,
+        document.querySelectorAll("[data-preview] iframe").length,
+      );
+    };
+    new MutationObserver(count).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-preview-state"],
+    });
+  });
+}
+
+const mostPreviews = (page: Page) =>
+  page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __previews: { loading: number; frames: number; ready: number };
+        }
+      ).__previews,
+  );
+
+test("sixty pages draw a few at a time: never more than four loading at once", async ({
+  page,
+}) => {
+  // It waits for frames to load at four places down the grid.
+  test.setTimeout(120_000);
+  await countPreviews(page);
+  await signedInAdmin(page, {
+    drawn: { ...manifest, records: [...blocks, ...ui] },
+    site: sixty,
+  });
+  // It counts the turns: each frame says it's drawn a moment after loading.
+  await stubFrames(page, { drawnAfter: 250 });
+  await page.goto("/admin/design?view=pages&layout=grid");
+  const gridCards = page.locator("[data-grid-card]");
+  await expect(gridCards).toHaveCount(60);
+  // Down the grid, a few cards at a time.
+  for (const at of [0, 20, 40, 59]) {
+    await gridCards.nth(at).scrollIntoViewIfNeeded();
+    await expect(gridCards.nth(at).locator("[data-preview]")).toHaveAttribute(
+      "data-preview-state",
+      "ready",
+      live,
+    );
+  }
+  const most = await mostPreviews(page);
+  expect(most.loading).toBeGreaterThan(0);
+  expect(most.loading).toBeLessThanOrEqual(4);
+  expect(most.frames).toBeLessThanOrEqual(20);
+  // Far off screen, the first ones have let their frames go.
+  await expect(gridCards.first().locator("iframe")).toHaveCount(0);
+});
+
+test("on a large screen every preview that can be seen draws, more than twenty at once", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "A large screen's grid");
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await countPreviews(page);
+  await signedInAdmin(page, {
+    drawn: { ...manifest, records: [...blocks, ...ui] },
+    site: sixty,
+  });
+  await stubFrames(page, { drawnAfter: 150 });
+  await page.goto("/admin/design?view=pages&layout=grid");
+  const gridCards = page.locator("[data-grid-card]");
+  await expect(gridCards).toHaveCount(60);
+  // The cards whose previews can be seen in the list that scrolls them.
+  const onScreen = await gridCards.evaluateAll((cards) => {
+    let box = cards[0]?.parentElement ?? null;
+    while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY))
+      box = box.parentElement;
+    const list = box?.getBoundingClientRect();
+    const top = Math.max(0, list?.top ?? 0) + 2;
+    const bottom = Math.min(innerHeight, list?.bottom ?? innerHeight) - 2;
+    return cards.flatMap((card, at) => {
+      const preview = card.querySelector("[data-preview]");
+      const rect = preview?.getBoundingClientRect();
+      return rect && rect.bottom > top && rect.top < bottom ? [at] : [];
+    });
+  });
+  expect(onScreen.length).toBeGreaterThan(20);
+  for (const at of onScreen)
+    await expect(gridCards.nth(at).locator("[data-preview]")).toHaveAttribute(
+      "data-preview-state",
+      "ready",
+      live,
+    );
+  const most = await mostPreviews(page);
+  expect(most.ready).toBeGreaterThan(20);
+  expect(most.loading).toBeLessThanOrEqual(4);
+});
+
+test("a block picked in the Explorer or named in the address is brought into view, and what it's inside closes again", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop",
+    "A phone's map is tested on its own below",
+  );
+  test.setTimeout(60_000);
+  // Taller than the screen: the last blocks start below the map's bottom.
+  const guide = sitePage("guide", {
+    title: "Guide",
+    nodes: [
+      node("ROOT", "Page", 0),
+      node("box", "PricingPlans", 1, "Plans box"),
+      { id: "inner", block: "FaqList", label: null, parent: "box", depth: 2 },
+      ...Array.from({ length: 14 }, (_, at) =>
+        node(`part-${at}`, "PageHero", 1, `Part ${at}`),
+      ),
+    ],
+  });
+  await signedInAdmin(page, { site: [...pages, guide] });
+  await stubFrames(page, { drawnAfter: 100 });
+  await page.goto("/admin/design?view=pages&page=site:guide");
+  const map = page.getByRole("region", { name: "Map of Guide" });
+  await expect(map.locator("[data-map-card]")).toHaveCount(17);
+  const cardIn = async (id: string) => {
+    const [card, frame] = await Promise.all([
+      map.locator(`[data-map-card="${id}"]`).boundingBox(),
+      map.boundingBox(),
+    ]);
+    if (!card || !frame) throw new Error(`${id}'s card or the map isn't drawn`);
+    return { card, frame };
+  };
+  const whollyInView = async (id: string) => {
+    const { card, frame } = await cardIn(id);
+    return (
+      card.x >= frame.x &&
+      card.y >= frame.y &&
+      card.x + card.width <= frame.x + frame.width &&
+      card.y + card.height <= frame.y + frame.height
+    );
+  };
+  const start = await cardIn("part-13");
+  expect(start.card.y).toBeGreaterThan(start.frame.y + start.frame.height);
+
+  // Picked in the Explorer, the canvas pans until it's all in view.
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.locator('[data-explorer-row="part-13"]').click();
+  await expect(page).toHaveURL(/node=part-13/);
+  await expect.poll(() => whollyInView("part-13")).toBe(true);
+
+  // Named in the address, the map opens on it.
+  await page.goto("/admin/design?view=pages&page=site:guide&node=part-12");
+  await expect(map.locator('[data-map-card="part-12"]')).toHaveAttribute(
+    "data-selected",
+    "true",
+  );
+  await expect.poll(() => whollyInView("part-12")).toBe(true);
+
+  // Selected, a block inside another stays shut once what it's in is closed.
+  await layers.locator('[data-explorer-row="inner"]').click();
+  await expect(page).toHaveURL(/node=inner/);
+  await layers.locator('[data-explorer-row="box"] > span').first().click();
+  await expect(map.locator('[data-map-card="inner"]')).toHaveCount(0);
+  await expect(layers.locator('[data-explorer-row="inner"]')).toHaveCount(0);
+  await expect(
+    map.getByRole("button", { name: "Show the 1 inside Plans box" }),
+  ).toBeVisible();
 });
 
 test("Admin → Design fits a phone's width: the canvas pans, the page never scrolls sideways", async ({
@@ -408,6 +897,8 @@ test("Admin → Design fits a phone's width: the canvas pans, the page never scr
   if (testInfo.project.name === "desktop")
     await page.setViewportSize({ width: 390, height: 844 });
   await signedInAdmin(page);
+  // It checks the layout, not what the frames draw.
+  await stubFrames(page);
   await page.goto("/admin/design");
   await expect(cards(page, "ui")).toHaveCount(ui.length);
   expect(await overflow(page)).toBeLessThanOrEqual(0);
@@ -422,25 +913,62 @@ test("Admin → Design fits a phone's width: the canvas pans, the page never scr
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
   }
 
-  await page.goto("/admin/design?view=pages&page=site:pricing");
-  await expect(page.locator('[data-record="block:PricingPlans"]')).toHaveCount(
-    2,
-  );
+  // The pages table, as a list and as a grid, its toolbar whole.
+  await page.goto("/admin/design?view=pages");
+  await expect(page.locator('[data-page-row="pricing"]')).toBeVisible();
   expect(await overflow(page)).toBeLessThanOrEqual(0);
-  const picker = await page
-    .getByRole("combobox", { name: "Page to draw" })
-    .boundingBox();
-  expect((picker?.x ?? 0) + (picker?.width ?? 0)).toBeLessThanOrEqual(390);
+  await page.getByRole("radio", { name: "Grid" }).click();
+  await expect(
+    page.getByRole("button", { name: "Open Pricing's map" }),
+  ).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await expect(page.getByRole("button", { name: "New page" })).toBeInViewport({
+    ratio: 1,
+  });
+  // Admin → Pages has the toggle and two more actions in the same row.
+  await page.goto("/admin/pages?layout=grid");
+  await expect(
+    page.getByRole("button", { name: "Select Pricing", exact: true }),
+  ).toBeVisible();
+  for (const control of [
+    page.getByRole("radio", { name: "Grid" }),
+    page.getByRole("button", { name: "Install site template" }),
+    page.getByRole("button", { name: "New page" }),
+  ])
+    await expect(control).toBeInViewport({ ratio: 1 });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  // A map pans and zooms inside its canvas, and its Explorer is a sheet.
+  await page.goto("/admin/design?view=pages&page=site:pricing");
+  await expect(page.locator("[data-map-card]")).toHaveCount(5);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await expect(page.getByRole("navigation", { name: "Layers" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Explorer" }).click();
+  const sheet = page.getByRole("dialog", { name: "Explorer" });
+  await expect(sheet).toBeVisible();
+  const sheetBox = await sheet.boundingBox();
+  expect((sheetBox?.x ?? -1) >= 0).toBe(true);
+  expect((sheetBox?.x ?? 0) + (sheetBox?.width ?? 0)).toBeLessThanOrEqual(390);
+  await sheet.locator('[data-explorer-row="team"]').click();
+  await expect(sheet).toBeHidden();
+  await expect(page).toHaveURL(/node=team/);
+  const actions = page.getByRole("region", { name: "Team plans: actions" });
+  await expect(actions).toBeVisible();
+  const menu = await actions.boundingBox();
+  expect((menu?.x ?? 0) + (menu?.width ?? 0)).toBeLessThanOrEqual(390);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
   if (testInfo.project.name === "mobile")
-    await page.screenshot({ path: testInfo.outputPath("design-pages.png") });
+    await page.screenshot({ path: testInfo.outputPath("design-map.png") });
 });
 
 test("a kind with nothing in it says so only when a search finds nothing", async ({
   page,
 }) => {
   await signedInAdmin(page, {
-    ...manifest,
-    records: manifest.records.filter((record) => record.kind !== "block"),
+    drawn: {
+      ...manifest,
+      records: manifest.records.filter((record) => record.kind !== "block"),
+    },
   });
   await page.goto("/admin/design");
   const blocks = page.getByRole("region", { name: "Site blocks" });

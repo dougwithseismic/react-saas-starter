@@ -2,12 +2,21 @@
  * A workshop frame as the view around it holds it (PRD 108, part A): an
  * iframe on the app's own origin at a CSS width, drawn scaled to fit, as
  * tall as what it draws. Each frame boots the app, so frames load once
- * they're near the screen and only two at a time; the theme and page
- * background reach a loaded frame by message, without loading it again.
+ * they're near the screen, a few at a time (frames.ts), and one that hasn't
+ * drawn in time stops and says so; the theme and page background reach a
+ * loaded frame by message, without loading it again.
  */
-import { cn } from "@repo/ui";
+import { Button, cn } from "@repo/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useUiStore } from "../../stores/ui-store";
+import {
+  frameLoads,
+  lendsSession,
+  tooLong,
+  tooLongMessage,
+  useFramePlace,
+  useOnScreen,
+} from "./frames";
 import {
   type FrameMessage,
   frameSrc,
@@ -15,40 +24,6 @@ import {
   type LiveMessage,
   type ViewMessage,
 } from "./workshop";
-
-/* Turns: so many at a time, first come first served ------------------- */
-
-function turns(limit: number) {
-  const held = new Set<symbol>();
-  const waiting: { key: symbol; start: () => void }[] = [];
-  const next = () => {
-    while (held.size < limit) {
-      const turn = waiting.shift();
-      if (!turn) return;
-      held.add(turn.key);
-      turn.start();
-    }
-  };
-  /** Waits for a turn and calls `start`; the function returned gives it back. */
-  return (start: () => void) => {
-    const key = Symbol("turn");
-    waiting.push({ key, start });
-    next();
-    return () => {
-      const at = waiting.findIndex((turn) => turn.key === key);
-      if (at >= 0) waiting.splice(at, 1);
-      if (held.delete(key)) next();
-    };
-  };
-}
-
-/** Two frames load at a time. */
-const loadTurn = turns(2);
-/**
- * A dozen frames that let go off screen draw at once (cards, and a view's
- * frames per state): each runs the app.
- */
-const drawTurn = turns(12);
 
 /* The app's theme, as the frames should draw it ----------------------- */
 
@@ -117,9 +92,13 @@ export function LiveFrame({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
-  const [near, setNear] = useState(false);
+  const { near, seen } = useOnScreen(box, 300);
+  const seenNow = useRef(seen);
+  seenNow.current = seen;
   const [shown, setShown] = useState(false);
   const [ready, setReady] = useState(false);
+  // It took too long: it says so until it's next brought to the screen.
+  const [failed, setFailed] = useState(false);
   const [reported, setReported] = useState<number | null>(null);
   const look = useRef({ theme, bg });
   look.current = { theme, bg };
@@ -134,19 +113,16 @@ export function LiveFrame({
   );
 
   useEffect(() => {
-    const element = box.current;
-    if (!element) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setNear(Boolean(entry?.isIntersecting)),
-      { rootMargin: "300px" },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
+    if (!near) setFailed(false);
+  }, [near]);
 
-  const wanted = near || (keepLoaded && shown);
+  const wanted = !failed && (near || (keepLoaded && shown));
+  // A frame that lets go off screen draws in one of the shared places; one
+  // kept loaded only waits for a turn to load.
+  const placed = useFramePlace(wanted && !keepLoaded, seen);
+  const go = keepLoaded ? wanted : placed;
   useEffect(() => {
-    if (!wanted) return;
+    if (!go) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let loading: (() => void) | null = null;
     const loaded = () => {
@@ -154,16 +130,20 @@ export function LiveFrame({
       loading?.();
       loading = null;
     };
-    const load = () => {
-      loading = loadTurn(() => {
+    loading = frameLoads(
+      () => {
         setShown(true);
-        // A frame that never says it's drawn gives its turn up anyway.
-        timer = setTimeout(loaded, 10_000);
-      });
-    };
-    let drawing: (() => void) | null = null;
-    if (keepLoaded) load();
-    else drawing = drawTurn(load);
+        // Still loading: it stops, so the turn it gives back isn't a fifth
+        // frame loading.
+        timer = setTimeout(() => {
+          loaded();
+          setShown(false);
+          setReady(false);
+          setFailed(true);
+        }, tooLong);
+      },
+      () => seenNow.current,
+    );
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (event.source !== frame.current?.contentWindow) return;
@@ -178,13 +158,12 @@ export function LiveFrame({
     return () => {
       window.removeEventListener("message", onMessage);
       loaded();
-      drawing?.();
       if (!keepLoaded) {
         setShown(false);
         setReady(false);
       }
     };
-  }, [wanted, keepLoaded]);
+  }, [go, keepLoaded]);
 
   // The theme and background, once the frame listens and whenever they change.
   useEffect(() => {
@@ -216,10 +195,27 @@ export function LiveFrame({
       className={cn("relative overflow-hidden", className)}
       style={{ width: width * scale, height: height * scale }}
     >
+      {failed && (
+        <div className="absolute inset-0 grid place-content-center justify-items-center gap-2 p-2 text-center">
+          <span role="alert" className="text-[11px] text-destructive">
+            {`Couldn't draw ${title}: ${tooLongMessage}`}
+          </span>
+          {interactive && (
+            <Button
+              variant="secondary"
+              className="h-7 px-2"
+              onClick={() => setFailed(false)}
+            >
+              Try again
+            </Button>
+          )}
+        </div>
+      )}
       {shown && wanted && (
         <iframe
           ref={frame}
           src={src}
+          {...lendsSession}
           title={title}
           tabIndex={interactive ? undefined : -1}
           aria-hidden={interactive ? undefined : true}

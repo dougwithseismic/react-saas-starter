@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { mediaManifestSchema } from "./media.js";
+import { publicPageSchema } from "./pages.js";
 
 /*
  * The design workspace (PRD 107): the design manifest the server build
@@ -103,6 +105,20 @@ export const designPagesResponseSchema = z.object({
   pages: z.array(designPageSchema),
 });
 export type DesignPagesResponse = z.infer<typeof designPagesResponseSchema>;
+
+/**
+ * A site page's draft as Admin → Design draws it live (PRD 107, part B): the
+ * page's draft between the header's and footer's drafts, as a preview link
+ * opens it, with the library images they show. The header and footer
+ * themselves come back alone, with both parts null.
+ */
+export const designDraftSchema = z.object({
+  page: publicPageSchema,
+  header: publicPageSchema.nullable(),
+  footer: publicPageSchema.nullable(),
+  media: mediaManifestSchema.optional(),
+});
+export type DesignDraft = z.infer<typeof designDraftSchema>;
 
 /** Matches a record by its name, code name, id, file or group. */
 export function designRecordMatches(record: DesignRecord, query: string) {

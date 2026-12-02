@@ -409,8 +409,9 @@ test("a record with no workshop says where to look instead", async ({
   await page.goto("/admin/design/c/route:%2Fadmin");
   await page.getByRole("link", { name: "Open it in Pages" }).click();
   await expect(page).toHaveURL(/view=pages/);
+  // Its map (PRD 107, part B).
   await expect(
-    page.getByRole("combobox", { name: "Page to draw" }),
+    page.getByRole("region", { name: "Map of /admin" }),
   ).toBeVisible();
 });
 

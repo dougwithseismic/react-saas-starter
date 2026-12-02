@@ -2,14 +2,27 @@ import { authMethodsResponseSchema } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { authClient, unwrap } from "../../lib/auth-client";
+import {
+  borrowedSession,
+  framedSession,
+  lendSession,
+} from "../../lib/frame-session";
+import { queryClient } from "../../lib/query-client";
 export const sessionKey = ["auth", "session"] as const;
+const fetchSession = async (signal: AbortSignal) =>
+  unwrap(await authClient.getSession({ fetchOptions: { signal } }));
 export const sessionOptions = queryOptions({
   queryKey: sessionKey,
+  // A frame in Admin → Design takes the session of the page around it
+  // (lib/frame-session.ts) and keeps it while it's drawn.
   queryFn: async ({ signal }) =>
-    unwrap(await authClient.getSession({ fetchOptions: { signal } })),
-  staleTime: 0,
+    (borrowedSession() as
+      | Awaited<ReturnType<typeof fetchSession>>
+      | undefined) ?? fetchSession(signal),
+  staleTime: framedSession ? Number.POSITIVE_INFINITY : 0,
   retry: false,
 });
+lendSession(() => queryClient.getQueryData(sessionKey));
 
 /** Which sign-in methods this deployment has configured (public). */
 export const authMethodsOptions = queryOptions({

@@ -278,3 +278,97 @@ type signatures such as `(open: boolean) => void`; there's no source. `/api/admi
 answers 200 with 63 pages, and `/pricing` is published with 15 blocks of 11 kinds. `/admin/design`
 answers 200, and `get_design_map` is listed among 79 agent tools (admin, on). PRD 108 part A (live
 cards and the component view) is building.
+
+### Part B (2026-12-02)
+
+Where things live:
+
+- **Contracts**: `designDraftSchema` in `packages/contracts/src/design.ts`.
+- **Server**: `GET /api/admin/design/pages/{pageId}/draft` (`draft` in
+  `modules/design/service.ts`, behind `requireAdmin`, `private, no-store`, 404 for a missing
+  page), with its integration test in `tests/integration/design.test.ts`. A page's nodes now list
+  linked canvases first, as the editor's Layers panel does.
+- **Web**: `features/admin/pages.tsx` (`PagesList`, now shared by Admin → Pages and Design →
+  Pages), `pages-grid.tsx`, `page-folders.tsx` (`pageGroups`, `pagesInFolder`);
+  `features/design/` `preview.tsx`, `frames.ts`, `screens.tsx`, `draft-frame.tsx`, `instance.ts`,
+  `page-map.tsx`, `map-layout.ts`, `map-store.ts`, `shell.tsx`; `lib/frame-session.ts` with
+  `sessionOptions` in `features/auth/queries.ts`; `pagesLayout` and `pagesFolder` in
+  `features/admin/search.ts`; the screen-frame name in `router.tsx`'s root.
+- **Docs**: handbook 45, with notes in 00, 11, 22 and 23.
+- No migration: where cards were moved is a Zustand store persisted in the browser (`design-map`,
+  version 1, keyed by admin and page, the 50 most recent kept), a UI preference that never reaches
+  the server.
+
+Decisions made while building:
+
+- **One table, two places.** Design → Pages renders Admin → Pages' own `PagesList` with `onOpen`,
+  `marked` and `screens`, so folders, search, states and the new Grid stay one component. The
+  layout and folder are search params in both routes.
+- **Previews.** A preview is a same-origin iframe at 1280 × 800, scaled and `inert`. Site pages
+  draw their draft through the workshop frame (`?page=<id>`), so unpublished work shows. App
+  screens load the route itself in a frame whose name the root route reads: untracked, with no
+  toasts, tours, cart or agent panel. App screens leave out routes with a parameter, Admin →
+  Design, `/new` routes, and `unscreened` ones that act when opened or send a signed-in admin
+  elsewhere (sign-in, onboarding, cart, checkout), and Admin → Pages (below).
+- **One budget for every frame, by what can be seen.** Previews, live cards and the component
+  view's frames share `frames.ts`. Every frame that can be seen draws; frames only near the screen
+  draw ahead of it up to 20 in all and give their places up to one that comes into sight; 4 load
+  at once, those in sight first. The first version gave places to frames merely near the screen,
+  20 in all, so on a 1080p grid (about 25 cards in sight) or a map of more than 20 cards the last
+  ones in sight stayed placeholders until a scroll; the review caught it, and an e2e at
+  2560 × 1440 now checks every preview in sight draws. Live cards draw from 30% zoom.
+- **Frames draw in the top window only.** Admin → Pages was among App screens, and its rows were
+  previews, so its screen preview drew more previews with turns of their own: 4 + 4 loading and up
+  to 20 + 20 frames. Now no frame draws in a window that's itself a frame (`isTopWindow`, unit
+  tested), Admin → Pages is in `unscreened`, and Admin → Pages' rows have no preview at all (its
+  Grid has them; the PRD only gives it the Grid), which also stops it booting a copy of the app
+  per row.
+- **One time limit.** A live card gave its load turn back after 10 s while still loading, and a
+  preview failed at 15 s, so slow frames made a fifth loading. Both now stop at 20 s
+  (`tooLong`) and say they couldn't draw; a preview tries again when it's next on screen and a
+  component view's frame has Try again.
+- **The lead's note on 108A** (a `rootMargin` measured against the window has no effect inside a
+  box that clips): `useOnScreen` watches each frame against the nearest `FrameRoot`, the pages
+  table's scrolling box or the canvas, so previews (200 px) and live cards (300 px) load ahead of
+  the visible part again.
+- **Frames borrow the session.** Each frame is a copy of the app, and its session query (stale at
+  once) asked the server about four times while booting: 54 requests in 20 s for the Grid's first
+  13 frames on the dev stack. Scrolling a grid would reach Better Auth's limit (100 per 10 s per
+  IP), and then the admin's own page failed its session check. The e2e suite stubs the API, so
+  it didn't show there. Now the page publishes a reader for the session it already holds, and an
+  iframe marked `data-session-from-parent` (`lendsSession`) takes it and keeps it while drawn
+  (`lib/frame-session.ts`, `sessionOptions`). The Grid then made 2 session requests, the page's
+  own, and the Pages e2e asserts that no frame asks.
+- **Instances.** `instanceContent` keeps the chain of blocks above the node (a section's
+  background, a column's width) with their other children removed, so a card draws the block as
+  the page places it, with the props the page gives it. It finds only the page's own nodes
+  (`Object.hasOwn`): `?node=constructor` or `__proto__` passed the first version's check.
+- **The map pans to a pick.** Clearing the node to reveal right after scheduling the pan ran the
+  effect again, and its cleanup cancelled the pan, so neither an Explorer pick of a card off
+  screen nor a `?node=` link moved the canvas. It's cleared once the pan has run, and the e2e
+  checks the card ends wholly in view on a page taller than the screen. Opening what a selection
+  is inside now runs once per selection (and on an Explorer pick), so its parent can be closed
+  again.
+- **One click on Design's rows.** A row or grid card in Design opens the map on the first click,
+  so a double-click could never land; Design leaves it out, and Admin → Pages keeps
+  click-to-select, double-click-to-edit. Double-click stays on the map's cards, where a click
+  only selects.
+- **The editor already read `node`** (`pageEditorSearch`, from the site audit's "Open in
+  editor"), so Edit in page editor only links to it; no editor change was needed.
+- **Show usage goes to the table**, not the map: it opens Design → Pages with every page and app
+  screen that uses the component marked and the rest faded (`?uses=`). The map draws one page at
+  a time, and the table is where every page is.
+- **No view transition for selection.** The router's default view transition holds hit-testing on
+  the document while it runs, so selecting a row, a node or a layout navigates with
+  `viewTransition: false`. Card drags take pointer capture on pointerdown.
+- **Phones.** The map pans and pinches inside the screen, the Explorer is a sheet and a selected
+  card's actions sit along the bottom. Design's rows leave the small preview out (Grid draws them
+  large), and Admin → Pages' toolbar shows New page and Install site template as icons so the
+  List and Grid switch fits without sideways scroll. That removed a 39 px overflow at 390 px that
+  main already had; a page-folders test that relied on it to reach a row under the details sheet
+  now closes the sheet first.
+- **Rebased onto #144** (PRD 108A): its local frame turns moved into `frames.ts`, and its pan and
+  `inert` fixes are kept.
+
+Left: the whole-product Map, feature components, developer extras (Open in editor) and the agent
+actions (PRD 109) stay in part C and later PRDs.

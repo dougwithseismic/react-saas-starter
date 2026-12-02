@@ -1,8 +1,8 @@
 /*
  * Admin → Design's canvases as plain data (PRD 107): the Components
- * canvas's columns and groups, the use counts its cards show, the pages the
- * Pages view can draw, and what each one draws. Tested on their own in
- * tests/design.test.ts.
+ * canvas's columns and groups, the use counts its cards show, the page a
+ * map draws, the app screens a preview can draw, and where a component is
+ * used. Tested on their own in tests/design.test.ts.
  */
 import {
   type DesignKind,
@@ -109,102 +109,92 @@ export function usesLabel(
     : "Uses no UI kit";
 }
 
-export type PageOption = { value: string; label: string };
-
-/** The site's pages, then its header and footer, then the app's routes. */
-export function pageOptions(
-  records: readonly DesignRecord[],
-  pages: readonly DesignPage[],
-) {
-  const site = (page: DesignPage): PageOption => ({
-    value: `site:${page.slug}`,
-    label: `${page.title} · ${page.path}`,
-  });
-  return {
-    site: pages.filter((page) => !page.part).map(site),
-    parts: pages
-      .filter((page) => page.part)
-      .map((page) => ({ value: `site:${page.slug}`, label: page.title })),
-    routes: records
-      .filter((record) => record.kind === "route" && record.path)
-      .map((record) => ({
-        value: record.id,
-        label: `${record.path} · ${record.code}`,
-      })),
-  };
-}
-
 export type DrawnPage =
   | { kind: "site"; page: DesignPage }
   | { kind: "route"; route: DesignRecord };
 
-/**
- * The page a `page` value names, or the first one: the home page, then any
- * site page, then the app's own home route.
- */
-export function pickPage(
+/** The page a map's `page` value names (part B), or null: no first page. */
+export function findPage(
   value: string | undefined,
   records: readonly DesignRecord[],
   pages: readonly DesignPage[],
 ): DrawnPage | null {
-  const route = (id: string) => {
-    const found = records.find(
-      (record) => record.kind === "route" && record.id === id,
-    );
-    return found ? ({ kind: "route", route: found } as const) : null;
-  };
-  if (value?.startsWith("site:")) {
+  if (!value) return null;
+  if (value.startsWith("site:")) {
     const page = pages.find((each) => `site:${each.slug}` === value);
-    if (page) return { kind: "site", page };
-  } else if (value) {
-    const found = route(value);
-    if (found) return found;
+    return page ? { kind: "site", page } : null;
   }
-  const home =
-    pages.find((page) => !page.part && page.path === "/") ??
-    pages.find((page) => !page.part);
-  if (home) return { kind: "site", page: home };
-  return route("route:/") ?? null;
+  const route = records.find(
+    (record) => record.kind === "route" && record.id === value,
+  );
+  return route ? { kind: "route", route } : null;
 }
 
-export type DrawnBlock = {
-  /** The node's id on the page: a block used twice is drawn twice. */
-  key: string;
-  /** The block's record; null for a block the manifest doesn't list. */
-  record: DesignRecord | null;
-  block: string;
-  /** The name the editor's layers give it, when it was renamed. */
-  label: string | null;
-  /** 0 for the page's own blocks, 1 inside one of them, and on. */
-  depth: number;
-};
+// Routes a preview mustn't open: they act on load (confirm an email, start
+// a checkout, create a draft) or send a signed-in admin away. Admin → Pages
+// draws live previews of its own; in a frame they'd stay placeholders
+// (frames.ts), so it isn't drawn at all.
+const unscreened = [
+  "/admin/pages",
+  "/admin/pages/",
+  "/",
+  "/sign-in",
+  "/sign-up",
+  "/forgot-password",
+  "/reset-password",
+  "/two-factor",
+  "/onboarding",
+  "/organisations",
+  "/cart",
+  "/checkout",
+  "/checkout/complete",
+];
 
-/** A site page's blocks under the page, in the order they're drawn. */
-export function siteBlocks(
-  page: DesignPage,
-  byId: ReadonlyMap<string, DesignRecord>,
-): DrawnBlock[] {
-  return page.nodes
-    .filter((node) => node.depth > 0)
-    .map((node) => ({
-      key: node.id,
-      record: byId.get(`block:${node.block}`) ?? null,
-      block: node.block,
-      label: node.label,
-      depth: node.depth - 1,
-    }));
+/**
+ * The app's screens a live preview can draw (part B), by group: routes at a
+ * fixed address, not the design workspace itself, not those that act when
+ * opened, and a layout only when it has no index of its own. A route with
+ * a parameter has no one address: it's in Components instead.
+ */
+export function screenRoutes(records: readonly DesignRecord[]) {
+  const routes = records.filter(
+    (record): record is DesignRecord & { path: string } =>
+      record.kind === "route" && typeof record.path === "string",
+  );
+  const paths = new Set(routes.map((route) => route.path));
+  const groups = new Map<string, (DesignRecord & { path: string })[]>();
+  for (const route of routes) {
+    const { path } = route;
+    if (/[$({]/.test(path)) continue;
+    if (unscreened.includes(path)) continue;
+    if (path.startsWith("/admin/design") || path.startsWith("/email/"))
+      continue;
+    if (path.endsWith("/new")) continue;
+    if (!path.endsWith("/") && paths.has(`${path}/`)) continue;
+    const group = groups.get(route.group);
+    if (group) group.push(route);
+    else groups.set(route.group, [route]);
+  }
+  return [...groups].map(([name, list]) => ({
+    name,
+    routes: list.sort((a, b) => a.path.localeCompare(b.path)),
+  }));
 }
 
-/** A route's parents, outermost first. */
-export function routeParents(
-  route: DesignRecord,
-  byId: ReadonlyMap<string, DesignRecord>,
+/** The site pages and app screens a record is used on ("Show usage"). */
+export function usesOf(
+  id: string,
+  records: readonly DesignRecord[],
+  pages: readonly DesignPage[],
 ) {
-  const parents: DesignRecord[] = [];
-  let parent = route.parent ? byId.get(route.parent) : undefined;
-  while (parent && parents.length < 20) {
-    parents.unshift(parent);
-    parent = parent.parent ? byId.get(parent.parent) : undefined;
-  }
-  return parents;
+  const [kind, name] = id.split(/:(.*)/);
+  const onPages = new Set<string>();
+  const onScreens = new Set<string>();
+  if (kind === "block")
+    for (const page of pages)
+      if (page.nodes.some((node) => node.block === name)) onPages.add(page.id);
+  for (const record of records)
+    if (record.kind === "route" && record.renders.includes(id))
+      onScreens.add(record.id);
+  return { pages: onPages, screens: onScreens };
 }

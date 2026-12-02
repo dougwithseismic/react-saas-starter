@@ -1,5 +1,6 @@
 import { designKinds } from "@repo/contracts";
 import { z } from "zod";
+import { pagesFolder, pagesLayout } from "../admin/search";
 
 export const designViews = ["components", "pages"] as const;
 export type DesignView = (typeof designViews)[number];
@@ -7,7 +8,10 @@ export type DesignView = (typeof designViews)[number];
 /**
  * Admin → Design (PRD 107) keeps its view, the Components filter and search,
  * and the page the Pages view draws in the URL. `page` is `site:<slug>` for
- * a site page or a route's record id (`route:/admin/users`).
+ * a site page or a route's record id (`route:/admin/users`): with one, Pages
+ * draws its map (part B), `node` being the block selected on it. Without
+ * one, Pages is the pages table, with `layout` and `folder` as in Admin →
+ * Pages, and `uses` a record id whose pages are marked ("Show usage").
  */
 export const designSearch = z.object({
   view: z.enum(designViews).optional().catch(undefined),
@@ -19,11 +23,27 @@ export const designSearch = z.object({
     .optional()
     .catch(undefined),
   page: z.string().max(300).optional().catch(undefined),
+  node: z.string().max(100).optional().catch(undefined),
+  layout: pagesLayout,
+  folder: pagesFolder,
+  uses: z.string().max(200).optional().catch(undefined),
 });
 export type DesignSearch = z.infer<typeof designSearch>;
 
 /** The workshop's frame (PRD 108): a component drawn alone, for its view. */
 export const workshopFramePath = "/admin/design/frame";
+
+/**
+ * The window name of an app screen's live preview (PRD 107, part B): the
+ * route as the admin sees it, which the root route leaves untracked and
+ * draws without the app's overlays.
+ */
+export const screenFrameName = "design-screen";
+/** Whether this window is an app screen's preview. */
+export const inScreenFrame =
+  typeof window !== "undefined" &&
+  window.parent !== window &&
+  window.name === screenFrameName;
 
 const workshopTheme = z.enum(["light", "dark"]).optional().catch(undefined);
 // A page background, as the Page block stores it.
@@ -71,11 +91,18 @@ export const workshopSearch = z.object({
 });
 export type WorkshopSearch = z.infer<typeof workshopSearch>;
 
-/** The frame's address: one state of `id`, or (with no `state`) every state. */
+/**
+ * The frame's address: one state of `id`, or (with no `state`) every state.
+ * With `page` (a page's id, PRD 107 part B) it draws that page's draft
+ * between the header's and footer's instead, and with `node` as well, only
+ * that block of it: an instance, with the props the page gives it.
+ */
 export const workshopFrameSearch = z.object({
   id: z.string().max(200).catch(""),
   state: z.string().max(60).optional().catch(undefined),
   theme: workshopTheme,
   bg: workshopBackground,
+  page: z.string().max(100).optional().catch(undefined),
+  node: z.string().max(100).optional().catch(undefined),
 });
 export type WorkshopFrameSearch = z.infer<typeof workshopFrameSearch>;
