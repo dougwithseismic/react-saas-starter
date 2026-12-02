@@ -256,7 +256,7 @@ a cut."
 | Polish | 77B → 78, 94B/C, 95B/C, 96B, 97B, 98B | as each PRD says |
 | Show | 104A → 106A → 104B (after 93B) → 106B (as features land) → each new feature's clip → 89C last | the feature catalogue, `/features/<slug>`, the Features menu, home bands, `/demos`, clip recipes, the checkout preview |
 
-- [~] PRD 104 (part A building since 2026-12-01, autopilot builder: branch `autopilot/104a-feature-pages`, ports 8300/8301, test DBs starter_gate_104a/starter_dev_104a, template points regenerated at merge; part B building since 2026-12-02, autopilot builder: branch `autopilot/104b-checkout-preview`, ports 8340/8341, test DBs starter_gate_104b/starter_dev_104b) — Every feature shown:
+- [~] PRD 104 (part A building since 2026-12-01, autopilot builder: branch `autopilot/104a-feature-pages`, ports 8300/8301, test DBs starter_gate_104a/starter_dev_104a, template points regenerated at merge; part B LIVE 2026-12-02 6f628fce (#135, migration 0082_store-checkout-preview): with no Stripe keys the basket works and checkout opens as a labelled preview ("Preview: payments aren't connected yet", Pay "Preview only"), nothing created, admins see Connect Stripe, Admin → Store setting on by default; store clip published (17.3 s)) — Every feature shown:
   - Part A: `/features/<slug>` for every feature, a Features menu (desktop panel, phone
     accordion), home bands with every live feature, a strict coverage test, published clips and
     `/demos` for every live feature (PRD 89B and 91B), and the site patch.

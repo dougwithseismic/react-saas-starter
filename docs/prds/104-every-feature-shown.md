@@ -231,3 +231,14 @@ re-rendered at the end.
   once both are in.
 - **Not in this part.** Publishing the clip, and the store's feature page (part A's catalogue
   entry and `/features/store`).
+
+**In production (2026-12-02):**
+- Merged as 6f628fce (#135). Server and web deployed at 08:32Z, and migration 0082 ran.
+- The site patch had nothing to add or replace.
+- Read-only checks as the demo viewer:
+  - `GET /api/store/checkout` returns `enabled: false`, `checkoutPreview: true` and `missing: null` (setting names go to admins only).
+  - `/shop` lists Fit for Business.
+  - `/products/fit-for-business` shows Add to cart and Buy now with the preview label.
+  - `/checkout` with an empty basket renders.
+- Adding to the basket writes a server-side cart, so the drawer and a filled checkout weren't exercised on production. The e2e suite (desktop and mobile) and the recorded clip cover them.
+- The store clip was published with `demos:publish store`, dry run first: 17.3 s, 9 files, 3.3 MB, recorded in `demos/published.json`.

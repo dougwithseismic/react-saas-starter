@@ -1,1 +1,32 @@
-{}
+{
+  "store": {
+    "site": "starter.withseismic.com",
+    "title": "Store",
+    "alt": "The shop, the Fit for Business guide with an edition picked and added to the cart, then checkout's preview: the order beside a payment form that can't be used until Stripe is connected.",
+    "docs": "the-store",
+    "duration": 17.321,
+    "files": {
+      "video": {
+        "id": "4da65aa56cd684d1bfae80d504281466",
+        "revision": "5692bd55",
+        "bytes": 2104498
+      },
+      "webm": {
+        "id": "9126a1cc0f0cb04949cc567f7691a610",
+        "revision": "aaa773b6",
+        "bytes": 1132088
+      },
+      "poster": {
+        "id": "0e32cde0609f8854e783ca2b87b836a5",
+        "revision": "c54c6b93",
+        "bytes": 126645
+      },
+      "captions": {
+        "id": "33de9e37de450d740a08915a78d9b6bf",
+        "revision": "dfc1258a",
+        "bytes": 517
+      }
+    },
+    "publishedAt": "2026-12-02T08:34:50.508Z"
+  }
+}
