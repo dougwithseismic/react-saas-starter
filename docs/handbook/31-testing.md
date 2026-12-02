@@ -139,9 +139,11 @@ watch it, then publish it.
 (`featureClipKeys`, see [Site editor](site-editor)): one per feature, and the montage.
 `apps/web/tests/feature-catalogue.test.ts` checks every live feature and names what it lacks, as
 "forms is missing a docs page: docs/public/NN-forms.md": its page at `/features/<slug>` playing its clip,
-its docs page with the `::video` line, a recipe with steps, and, once `demos/published.json`
-lists any clip, its published clip. A feature marked `status: "building"` is asked for none of
-these. The test also fails a recipe no feature has, and the other way round, a public docs page
+its docs page with the `::video` line, and a recipe with steps. A feature marked
+`status: "building"` is asked for none of these. A clip is published after its feature is
+deployed, so the test doesn't ask for one; it checks that each clip in `demos/published.json`
+is a live feature's (or the montage's), under its docs page, and that a feature's runs 10 to 25
+seconds. The test also fails a recipe no feature has, and the other way round, a public docs page
 or a guide, use-case, integration or comparison page that no feature claims (unless it's on the
 test's short list of pages that sell nothing), so a new page can't ship without its clip slot.
 A recipe not written yet is a `stub(feature, title, alt, docs)`, allowed only for a feature

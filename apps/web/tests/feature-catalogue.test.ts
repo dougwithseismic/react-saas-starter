@@ -2,12 +2,13 @@
 /*
  * The feature catalogue (PRDs 91 and 104) against everything that hangs off
  * it. Every live feature has its own page carrying its clip, a public docs
- * page that plays the clip, a written recipe that records it and, once
- * clips are published, a published clip; a feature still being built
- * (`status: "building"`) needs none of those yet, and stays off the menu,
- * the home page and /features. Every recipe is a feature's (or the
- * montage's), and every template page that sells a feature carries its
- * clip slot. And the other way: every public docs page, and every guide,
+ * page that plays the clip and a written recipe that records it; a feature
+ * still being built (`status: "building"`) needs none of those yet, and
+ * stays off the menu, the home page and /features. A clip is published
+ * after its feature is deployed, so a live feature may not have one yet;
+ * every clip that is published is a live feature's (or the montage's).
+ * Every recipe is a feature's (or the montage's), and every template page
+ * that sells a feature carries its clip slot. And the other way: every public docs page, and every guide,
  * use case, integration and comparison page, belongs to a feature (or the
  * montage) or is on a short list of pages that sell none, so a new one
  * can't go without its clip.
@@ -16,6 +17,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import {
   type CatalogueFeature,
   demoKeysIn,
+  demosPublishedSchema,
   featureByKey,
   featureCatalogue,
   featureClipKeys,
@@ -49,13 +51,13 @@ const docText = (slug: string) => {
   return file ? readFileSync(new URL(file, docsDir), "utf8") : "";
 };
 /** The clips production has (`pnpm demos:publish --apply` writes the file). */
-const publishedClips = Object.keys(
+const published = demosPublishedSchema.parse(
   JSON.parse(
     readFileSync(
       new URL("../../../demos/published.json", import.meta.url),
       "utf8",
     ),
-  ) as Record<string, unknown>,
+  ),
 );
 /** Public docs pages that aren't a feature's, and why. */
 const docsSellingNone: Record<string, string> = {
@@ -118,11 +120,6 @@ function missingFor(feature: CatalogueFeature): string[] {
   else if (recipe.stub)
     missing.push(
       `a written clip recipe: "${feature.clip}" is still a stub in apps/web/tests/demos/recipes/`,
-    );
-  // Once production has clips, every live feature has one.
-  if (publishedClips.length > 0 && !publishedClips.includes(feature.clip))
-    missing.push(
-      `a published clip: "${feature.clip}" isn't in demos/published.json (pnpm demos:record ${feature.clip}, then pnpm demos:publish)`,
     );
   return missing;
 }
@@ -213,7 +210,7 @@ describe("the feature catalogue", () => {
 });
 
 describe("each live feature", () => {
-  it("has a page, a docs page, a recipe and, once clips are published, a clip", () => {
+  it("has a page, a docs page and a written recipe", () => {
     const missing = featureCatalogue.flatMap((feature) =>
       missingFor(feature).map((what) => `${feature.key} is missing ${what}`),
     );
@@ -256,6 +253,26 @@ describe("each feature's docs and clip", () => {
     expect(docText(montageClip.docs)).toContain(
       `::video{demo="${montageClip.key}"`,
     );
+  });
+
+  it("publishes only a live feature's clip or the montage, under its docs page", () => {
+    // Production gets a clip after its feature is deployed (pnpm demos:publish),
+    // so the merge that ships a feature can't have one: until then the places
+    // that play it show nothing.
+    for (const [key, clip] of Object.entries(published)) {
+      if (key === montageClip.key) {
+        expect(clip.docs, key).toBe(montageClip.docs);
+        continue;
+      }
+      const feature = liveFeatures.find((each) => each.clip === key);
+      expect(
+        feature,
+        `${key} is published, but no live feature's clip`,
+      ).toBeDefined();
+      expect(clip.docs, key).toBe(feature?.docs);
+      expect(clip.duration, key).toBeGreaterThanOrEqual(10);
+      expect(clip.duration, key).toBeLessThanOrEqual(25);
+    }
   });
 
   it("has every recipe a feature's or the montage's", () => {

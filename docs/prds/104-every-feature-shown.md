@@ -217,14 +217,16 @@ re-rendered at the end.
 - **Clips.** Recipes are in `apps/web/tests/demos/recipes/`, a file per group plus the montage
   and the sample course's lessons. Every live feature has a written recipe, 10–25 seconds with
   captions paced at about 20 characters a second. All of them were recorded locally from the
-  rebased branch; none are published.
+  rebased branch, the store's with part B's `storeRecipe` (17.4 s). Part B published the store's
+  clip; the others aren't published.
 - **Docs.** `docs/public/24-courses.md` is new; the store's page gained the sample products,
   adding a product, options, categories and settings. Every live feature's docs page has its
   `::video` line.
 - **Coverage.** `apps/web/tests/feature-catalogue.test.ts` fails `pnpm verify` and names what a
-  live feature lacks: its page, its clip on that page, a docs page, its clip there, a written
-  recipe or (once clips are published) a published clip. A `building` entry is asked for none of
-  it. Added to the definition of done in `docs/DECISIONS.md`.
+  live feature lacks: its page, its clip on that page, a docs page, its clip there or a written
+  recipe. A `building` entry is asked for none of it. It also checks each clip in
+  `demos/published.json` is a live feature's (or the montage's), under its docs page, and that a
+  feature's runs 10–25 seconds. Added to the definition of done in `docs/DECISIONS.md`.
 - **Site patch.** On a copy seeded like production (main's template at point 37, then a person's
   edits), the dry run adds the 34 new feature pages and `/demos`, replaces the header, the footer,
   `/pricing`, `/customers/this-site` and the unedited old feature pages, drafts the new Sell and
@@ -241,6 +243,10 @@ re-rendered at the end.
 - An old feature page a person edited is left as it is and reported, since the new page shares
   none of its sections. `--replace features/<slug>` brings the new one in over the edits.
 - Steps are text only. "Stills or a second clip where one helps" isn't done.
+- The coverage test doesn't ask a live feature for a published clip. A clip is published after its
+  feature deploys, so the merge that ships a feature can't have one. The first version asked for
+  every feature's clip once any was published, and part B publishing the store's failed the other
+  42. Until a clip is published, the places that play it show nothing.
 - `seo.ts` doesn't import the catalogue: the catalogue imports the app's events, which import
   the store's schemas, which import `seo.ts`. A clip without a title of its own is named by its
   description in the media library.
@@ -251,9 +257,9 @@ re-rendered at the end.
 (`cta2`) beside Try it on its page (`featurePage`), and the Features menu's links row
 (`.nav-fm-links` in `FeaturesMenuContent`) is kept for "What's built in?".
 
-**Left for part B:** the checkout preview when Stripe isn't configured, the store recipe through
-the basket and checkout (104B's `storeRecipe` replaces `shopRecipe` at the marked line in
-`recipes/sell.ts`), and publishing the clips after deploy.
+**After part B:** `recipes/sell.ts` uses part B's `storeRecipe` for the store's clip, in place of
+the shop-only recipe part A had there. Left: publishing the other 42 clips and the montage after
+deploy (`pnpm demos:publish`, dry run first).
 
 ### Part B: the checkout preview and the store clip
 

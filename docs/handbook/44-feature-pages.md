@@ -1,6 +1,6 @@
 ---
 title: Feature pages and demos
-summary: The feature catalogue drives a page per live feature at /features/<slug>, the header's Features menu, the home page's bands, /features, /demos and the footer; a coverage test names what a shipped feature still lacks (page, docs, recipe, published clip), and a feature still being built is asked for none of it.
+summary: The feature catalogue drives a page per live feature at /features/<slug>, the header's Features menu, the home page's bands, /features, /demos and the footer; a coverage test names what a shipped feature still lacks (page, docs, recipe), and a feature still being built is asked for none of it.
 area: Product
 order: 44
 ---
@@ -24,7 +24,7 @@ The groups are Build, Grow, Sell, Teach and community, and Run (`featureGroupInf
 Features column has the first eight lead features, then All features and Demos.
 
 Before a clip is published, every place that plays it shows nothing: no frame, no gap. The pages
-and the test work the same with no clip published as with all of them.
+and the test work the same with none, some or all of the clips published.
 
 ## Ship a feature
 
@@ -39,8 +39,8 @@ and the test work the same with no clip published as with all of them.
 4. Write its clip's recipe in its group's file in `apps/web/tests/demos/recipes/` (see
    [Testing](testing)): 10 to 25 seconds, every caption held long enough to read.
 5. Run `pnpm --filter @repo/server site:versions`, since the template has a new page.
-6. Record the clip (`pnpm demos:record <key>`), watch it, and publish it
-   (`pnpm demos:publish <key> --apply`).
+6. Record the clip (`pnpm demos:record <key>`) and watch it. Once the feature is deployed,
+   publish it (`pnpm demos:publish <key> --apply`) and commit `demos/published.json`.
 
 `apps/web/tests/feature-catalogue.test.ts` names what's missing, one line per gap:
 
@@ -49,9 +49,12 @@ store is missing a docs page: docs/public/NN-the-store.md
 store is missing a written clip recipe: "store" is still a stub in apps/web/tests/demos/recipes/
 ```
 
-It checks the page exists and plays the clip, the docs page and its video line, a recipe that
-isn't a stub, and, once `demos/published.json` lists any clip, that the feature's is published.
-It also holds each page to the template's shape (opening, points, steps, related features, call to
+It checks the page exists and plays the clip, the docs page and its video line, and a recipe
+that isn't a stub. It doesn't ask for a published clip: production gets a clip after its feature
+is deployed, so the merge that ships a feature can't have one, and until then the places that
+play it show nothing. It does check that every clip in `demos/published.json` is a live
+feature's (or the montage's), under that feature's docs page, and that a feature's runs 10 to 25
+seconds. It also holds each page to the template's shape (opening, points, steps, related features, call to
 action), `/features`, `/demos` and the home page to every live feature, and building features off
 all three.
 
