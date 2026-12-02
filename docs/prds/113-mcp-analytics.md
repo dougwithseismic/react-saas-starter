@@ -208,4 +208,67 @@ A new Analytics tab beside the call log, on desktop and at 390px. It has a range
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+### Part A (2026-12-02)
+
+**PostHog: `posthog-node`, not `@posthog/mcp`.** We send with the `posthog-node` client the server
+already depends on (`^5.54.1`), so there's no new dependency. The event and property names are
+`@posthog/mcp` 1.10.0's own constants, so PostHog's dashboards read our events as theirs. We
+didn't use the wrapper, for four reasons:
+
+- It instruments an MCP SDK server object. Ours is a stateless JSON-RPC handler written without
+  an SDK (`agent-tools/mcp.ts`), so there's nothing for the wrapper to hold.
+- Its sessions live in the process. Ours are derived in Postgres from the call log, so they hold
+  across replicas and restarts.
+- The PRD's `beforeSend` contract has to run on our side: async, with a 50 ms limit, dropping the
+  event (never sending the original) when it throws or runs late. That's simplest where we own
+  the queue.
+- A narrow `PostHogClient` type lets every test use a fake client, so tests never reach PostHog.
+
+**What's sent.**
+
+- `$mcp_tool_call`, plus `$mcp_unknown_tool` for a missing tool, as `@posthog/mcp` does, so
+  misses aren't counted as tool calls.
+- `$mcp_tools_list`.
+- `$mcp_initialize`, for `initialize` and `server/discover`.
+- The `$mcp_*` properties and `$session_id`.
+- GeoIP is off. The distinct id is `u:<userId>` or the hashed `n:` key.
+
+**The settings live in the Analytics tab, not Settings → Analytics.** There is no Settings →
+Analytics page, so "Keep arguments and responses" and "Send MCP events to PostHog" sit under
+the Overview.
+
+- Each change is audited (`mcp_analytics.settings_updated`). Viewers see the switches but can't
+  change them.
+- The PostHog switch is on by default but does nothing without `POSTHOG_PROJECT_KEY`. Without
+  the key it's disabled and says that no MCP data leaves the server.
+
+**The `service.ts` seam.**
+
+- `record()` now hands each call to `analytics.record` (`modules/mcp-analytics/index.ts`), which
+  writes the row.
+- The prune calls `analytics.prune`, which rolls days up first.
+- A missing tool goes through the same `finish` as every other call, so it is logged.
+- An approved proposal's run is logged with `X-Agent-Client: admin`.
+- Everything else (client detection, sessions, redaction, rollups, reports, routes, the tool and
+  PostHog) is in new files under `modules/mcp-analytics/`.
+- `mcp.ts` passes each request's client info to the handlers and reports listings through an
+  optional `listed`.
+
+**Decisions made while building.**
+
+- **Switched-off tools:** a tool that's switched off answers as if it didn't exist, so its calls
+  are logged as `unknown_tool`, not `forbidden`. `forbidden` is the audience check.
+- **Approved proposals:** logged under the "Admin panel" harness, as the person the tool ran as.
+  For a starter tool that's the approving admin; for the buyer's tool it's the person who asked.
+  Both match the audit log.
+- **The admin runner and WebMCP:** both send `X-Agent-Client` (`admin`, `webmcp`). It only
+  names the harness.
+- **Legacy clients:** a legacy client's later calls name it from the user agent's first product
+  (for example `Cursor/2.3.1`). The server is stateless, so it keeps nothing from `initialize`.
+- **Client conversation ids:** stored as `c:` plus a hash of the id. Derived sessions are `d:`
+  plus random bytes, found again through the call log (indexed on caller, harness and time).
+- **90-day percentiles:** these come from rollup histograms (`histogram.ts`), so they're within
+  about a tenth. A tool's drawer and the sessions reach back 30 days. The tab says so.
+- **Demo data:** the demo seed (`scripts/demos-stage-biz.ts`) adds three weeks of calls from
+  four clients, with rollups, for the clip.
+- **Migration:** `0087_mcp-analytics.sql`.

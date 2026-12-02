@@ -2,6 +2,30 @@
 
 ## 2026-12-03
 
+### See what agents do with your MCP server (PRD 113, part A) · New
+- **Admin → Agents → Analytics** shows which agents call your MCP server and how each tool holds
+  up: calls, error rate, how slow the slowest calls are, sessions and callers, over the last 24
+  hours, 7, 30 or 90 days, each against the period before.
+- **Tools** ranks every tool by calls, error rate or speed. Open one for its errors by type, its
+  slowest calls, the agents that call it and the inputs they send. **Clients** lists each agent
+  and version, and **Sessions** shows each agent's run of calls in order.
+- Each agent is named from what it sends: Claude Code, Cursor, VS Code, ChatGPT, Codex and a
+  dozen more. Anything else shows as "Other" with its own name, and nothing is guessed.
+- Calls to tools that don't exist, or that the caller may not use, are now logged, so you can
+  see what agents went looking for.
+- Only the names of a call's inputs are kept. An admin can turn on keeping inputs and responses
+  in full, up to 2 KB each, with passwords, tokens, emails and phone numbers taken out, and
+  never for admin tools.
+- An admin's agent can ask for the same numbers with the new `get_mcp_usage` tool.
+- With PostHog set up, the calls also go to PostHog's MCP analytics, in its own format. Your app
+  file can change or drop each event first with `analytics.beforeSend`. Without a PostHog key,
+  no MCP data leaves your server.
+- The range, view, filter and whatever you have open are in the address, so a link opens the
+  same view. It works on a phone too.
+- New docs: MCP analytics, and what goes to PostHog in Hooks.
+- Try it: connect Claude Code or Cursor to your MCP endpoint, ask it to call a tool or two, then
+  open Admin → Agents → Analytics.
+
 ### See the whole product on one map (PRD 107, part C) · New
 - **Admin → Design → Map** puts every site page, site block, app screen, layout, feature
   component and UI kit component on one canvas, in a column each. Solid lines show what renders

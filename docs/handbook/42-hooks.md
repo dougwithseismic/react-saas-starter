@@ -8,7 +8,7 @@ order: 41
 ## What it does
 
 `apps/server/src/app/index.ts` is the buyer's one place to plug code in (PRD 105, parts A, B1
-and C1). It exports `defineApp({ hooks, guards, jobs, routes, tools })`:
+and C1). It exports `defineApp({ hooks, guards, jobs, routes, tools, analytics })`:
 
 - **Hooks** are typed functions registered under an event's name
   (`hooks: { "user.signed_up": [welcome, crm] }`). Each runs after the change is saved, in the
@@ -25,6 +25,8 @@ and C1). It exports `defineApp({ hooks, guards, jobs, routes, tools })`:
   then snake_case. They're listed and called over MCP (`POST /api/mcp`, with a personal access
   token) and WebMCP beside the starter's tools, through the same registry and checks (see
   [Agent tools](agent-tools)).
+- **Analytics** (PRD 113) is `{ beforeSend(event) }`. It sees each MCP analytics event before
+  it goes to PostHog, and returns it (changed or not) or `null` to drop it.
 
 Starter updates never change `apps/server/src/app/` beyond the example file, and the starter's
 modules import from it only through `index.ts` (in `apps/server/src/index.ts`, `hooks-fire.ts`
@@ -362,6 +364,43 @@ logged. An approved proposal that ran past the limit is stored as `unknown`, not
 name, title, description, audience, `writes`, `timeoutMs`), and the generated Reference page
 lists them with the starter's.
 
+**Analytics** (PRD 113; `AppAnalytics` and `PostHogEvent` in `define.ts`, used by
+`modules/mcp-analytics/posthog.ts`). `defineApp({ analytics: { beforeSend } })` gives the buyer
+the last word on what MCP analytics sends to PostHog. `defineApp` refuses a `beforeSend` that
+isn't a function, and an app without one sends events as they are.
+
+```ts
+export default defineApp({
+  analytics: {
+    async beforeSend(event) {
+      if (event.properties.$mcp_tool_name === "app_open_tickets") return null;
+      delete event.properties.$mcp_parameters;
+      return event;
+    },
+  },
+});
+```
+
+The event is `{ event, distinctId, properties }`:
+
+- `event` is `$mcp_tool_call`, `$mcp_unknown_tool`, `$mcp_tools_list` or `$mcp_initialize`.
+- `distinctId` is the user id, or the hashed caller key. It is never an email.
+- `properties` are PostHog's `$mcp_*` ones.
+
+`beforeSend` gets a copy, may be async, and returns the event (changed or not) or `null`. The
+sender runs it off the call's path, in the bounded queue, after the call log is written.
+
+- **It throws:** the event is dropped and a warning is logged once.
+- **It takes longer than 50 ms:** the event is dropped and a warning is logged once.
+- **It returns something other than an event or `null`:** the event is dropped and a warning is
+  logged once.
+- The original is never sent instead, so a broken scrubber can't leak what it was meant to
+  remove.
+- Nothing it does can fail or delay the agent's call.
+
+`beforeSend` only runs when PostHog would get the event, that is with `POSTHOG_PROJECT_KEY` set
+and sending on in Agents → Analytics. See [Agent tools](agent-tools) and [Analytics](analytics).
+
 **Replay** (`replay` in `service.ts`). Any event in the outbox (30 days) can be replayed, not
 only one with a failed run: a new `hook_runs` row per hook registered for its name now, and a
 new delivery per integration that got it the first time and still hears it (each consumer's
@@ -420,7 +459,8 @@ step-up like every admin write.
   [Webhooks](webhooks)).
 - `apps/server/src/app/index.ts`: the buyer's file, with the examples.
 - `apps/server/src/modules/hooks/`: `define.ts` (`defineApp`, `defineTool`, `ToolError`, the
-  `Hook`, `Guard`, `Job`, `AppRoutes`, `Tool` and `ToolContext` types, cron and tool checks), `service.ts` (outbox, worker, guards, listeners, replay, the
+  `Hook`, `Guard`, `Job`, `AppRoutes`, `Tool`, `ToolContext`, `AppAnalytics` and `PostHogEvent`
+  types, cron and tool checks), `service.ts` (outbox, worker, guards, listeners, replay, the
   admin methods), `jobs.ts` (the jobs' claim, runs and log), `app-routes.ts` (the `/api/app`
   mount, `appRoute` and the helpers), `run.ts` (deadlines and errors), `payloads.ts` (shared
   with webhooks), `testing.ts` (`fireAppEvent`, `callAppTool`), `routes.ts` (`/api/admin/developers`: `hooks`,
@@ -491,6 +531,8 @@ action. Never move the action out of its owner to run a guard.
 - The buyer's tools go through the agent tools registry and `service.call` like the
   starter's. Never give them a registry, route or check of their own. Their names start with
   `app_`, and the starter's never do.
+- `analytics.beforeSend` runs off the call's path with a 50 ms limit. If it fails, the event is
+  dropped; the original is never sent instead, and the call is never failed or delayed.
 - Billing events come only from Stripe's webhook, and the listeners stay read-only.
 - Guards stay inside Better Auth's and the organisation plugin's own hooks. A broken guard
   refuses.
