@@ -504,6 +504,9 @@ function legacyText(kind: "Text" | "Heading", raw: Props): Props {
   if (align && align !== "inherit") desktop.textAlign = textAlign[align];
   return {
     text: props.text,
+    // Its formatting (PRD 97 part B), when an agent or an import wrote
+    // formatted words in the old shape.
+    ...(props.format !== undefined ? { format: props.format } : {}),
     tag:
       kind === "Heading"
         ? (({ 1: "h1", 3: "h3" } as Record<number, string>)[
