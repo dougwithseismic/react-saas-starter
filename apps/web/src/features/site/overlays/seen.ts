@@ -150,7 +150,7 @@ export function noteQuiet(overlayId: string) {
 }
 
 /** Whether how often it shows lets an automatic trigger show it now. */
-export function due(overlay: SiteOverlay) {
+export function due(overlay: Pick<SiteOverlay, "id" | "settings">) {
   const seen = readSeen(overlay.id);
   const { frequency } = overlay.settings;
   const now = Date.now();

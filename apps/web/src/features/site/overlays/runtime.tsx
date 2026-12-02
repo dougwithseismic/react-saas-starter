@@ -106,6 +106,7 @@ import {
   whenCountdownEnds,
 } from "./facts";
 import {
+  adoptBannerRoom,
   bannerRoomHeld,
   followBanner,
   overlayRoomOn,
@@ -328,7 +329,7 @@ const focusable = [
  * page's end clear) takes its height in room, and the site header moves
  * below it. One that scrolls away gives the header its place back as the
  * page scrolls. A top one whose room the server's HTML kept (room.tsx)
- * takes no more.
+ * takes no more: the room lets its copy go and follows this one's height.
  */
 function useBannerRoom(
   box: RefObject<HTMLDivElement | null>,
@@ -344,6 +345,8 @@ function useBannerRoom(
     const html = document.documentElement;
     const kept = position === "top" && bannerRoomHeld(id);
     if (!kept) html.dataset.siteBanner = position;
+    // Drawn here, over its room: the room keeps only its height.
+    const unadopt = kept ? adoptBannerRoom(id, element) : null;
     const follow = followBanner(
       element,
       { away, offset: position === "top" },
@@ -353,6 +356,7 @@ function useBannerRoom(
     );
     return () => {
       follow.stop();
+      unadopt?.();
       delete html.dataset.siteBanner;
       html.style.removeProperty("--site-banner-space");
       if (position === "top") html.style.removeProperty("--site-banner-offset");

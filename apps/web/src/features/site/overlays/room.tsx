@@ -8,7 +8,8 @@
  * visit (how often it shows; quiet time leaves banners be) takes no room,
  * and the fixed header moves below one that is. The runtime opens it over
  * its room, or gives the room back when another banner opens first or it
- * won't show; it also goes as the banner closes.
+ * won't show; it also goes as the banner closes. Opened over it, the room
+ * lets its copy go and keeps its height, so the banner is drawn once.
  */
 import { Editor, Frame } from "@craftjs/core";
 import {
@@ -40,13 +41,15 @@ import "./overlays.css";
  * a delay, a scroll or anything else gets no room, and moves the page as
  * it arrives). Not one whose rule asks more than the page (the server has
  * decided that): who the visitor is, where they're from or what they've
- * done is known only once the page is up.
+ * done is known only once the page is up. Not a paused one, which doesn't
+ * open by itself.
  */
 export function overlayRoomOn(overlays: SiteOverlay[]) {
   return (
     overlays.find(
       (overlay) =>
         overlay.targeted &&
+        !overlay.settings.paused &&
         overlayOpensOnlyOnLoad(overlay.settings) &&
         overlayPushesPage(overlay.settings) &&
         overlayConditionsOf(overlay.settings.audience).every(
@@ -59,6 +62,8 @@ export function overlayRoomOn(overlays: SiteOverlay[]) {
 /* Whether the room is still held: the runtime gives it back. ------------ */
 
 const released = new Set<string>();
+/** Opened over their rooms: each room keeps only its height. */
+const adopted = new Set<string>();
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -72,12 +77,32 @@ export function releaseBannerRoom(id: string) {
   released.add(id);
   for (const listener of listeners) listener();
 }
-/** Whether the page holds a room for it now, so it needs no other. */
-export const bannerRoomHeld = (id: string) =>
-  !released.has(id) &&
-  !!document.querySelector(
+const roomOf = (id: string) =>
+  document.querySelector<HTMLElement>(
     `[data-overlay-room="${CSS.escape(id)}"]:not([hidden])`,
   );
+/** Whether the page holds a room for it now, so it needs no other. */
+export const bannerRoomHeld = (id: string) => !released.has(id) && !!roomOf(id);
+
+/**
+ * The runtime opened it over its room: the banner is drawn once, there.
+ * The room lets its copy go and keeps only its height, which follows the
+ * open banner's (its layout size, never its entrance's transform) until
+ * it closes. Returns how to stop following.
+ */
+export function adoptBannerRoom(id: string, banner: HTMLElement) {
+  const room = roomOf(id);
+  if (!room) return () => {};
+  room.style.height = `${room.getBoundingClientRect().height}px`;
+  adopted.add(id);
+  for (const listener of listeners) listener();
+  const sizes = new ResizeObserver(([entry]) => {
+    const height = entry?.borderBoxSize?.[0]?.blockSize;
+    if (height !== undefined) room.style.height = `${height}px`;
+  });
+  sizes.observe(banner);
+  return () => sizes.disconnect();
+}
 
 /**
  * Moves the fixed header below a top banner. The offset is on the root,
@@ -142,9 +167,12 @@ export function BannerRoom({
 }) {
   const { id, settings } = overlay;
   const room = useRef<HTMLDivElement>(null);
-  // Each page's room is its own: one given back on the last page isn't
-  // given back on this one.
-  useState(() => released.delete(id));
+  // Each page's room is its own: one given back (or opened over) on the
+  // last page isn't on this one.
+  useState(() => {
+    released.delete(id);
+    adopted.delete(id);
+  });
   // Decided once, as it arrives: showing it marks it seen, and its room
   // stays until it closes.
   const decided = useRef<boolean | null>(null);
@@ -155,6 +183,12 @@ export function BannerRoom({
       return decided.current && !released.has(id);
     },
     () => true,
+  );
+  // Opened over it: the banner is drawn there, and this keeps its height.
+  const open = useSyncExternalStore(
+    subscribe,
+    () => adopted.has(id),
+    () => false,
   );
   const content = useMemo(
     () =>
@@ -187,22 +221,24 @@ export function BannerRoom({
         // Its script hides it before the first paint when it isn't due.
         suppressHydrationWarning
       >
-        <OverlayShell
-          settings={settings}
-          title={overlay.title}
-          phone={false}
-          frame={{
-            background: root?.background,
-            color: root?.color,
-            style: root?.style,
-          }}
-        >
-          <SiteContext.Provider value={{ nav, part: true, overlay: true }}>
-            <Editor resolver={resolver} enabled={false}>
-              <Frame data={content} />
-            </Editor>
-          </SiteContext.Provider>
-        </OverlayShell>
+        {!open && (
+          <OverlayShell
+            settings={settings}
+            title={overlay.title}
+            phone={false}
+            frame={{
+              background: root?.background,
+              color: root?.color,
+              style: root?.style,
+            }}
+          >
+            <SiteContext.Provider value={{ nav, part: true, overlay: true }}>
+              <Editor resolver={resolver} enabled={false}>
+                <Frame data={content} />
+              </Editor>
+            </SiteContext.Provider>
+          </OverlayShell>
+        )}
       </div>
       <script
         // biome-ignore lint/security/noDangerouslySetInnerHtml: our own script, built from the overlay's id and frequency

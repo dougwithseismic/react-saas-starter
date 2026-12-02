@@ -1217,7 +1217,12 @@ audiences' content, or in an overlay already carried (so one overlay can open an
 `overlayRules` (quiet time and the time zone). Their images join the page's media manifest and
 their split tests its running experiments. With
 none, `page.tsx` loads nothing; with some, the lazy `features/site/overlays/runtime.tsx` mounts
-after hydration, so the server's HTML never holds an overlay, but for one room. A top banner
+after hydration, so the server's HTML never holds an overlay, but for one room. It loads only
+while one of them can still open without a link (`overlaysMayOpen` in `overlays/facts.ts`, PRD
+106): a click on its anchor layer, its teaser, or an automatic trigger on a page its rule allows,
+not paused, that how often it shows still lets through. A visitor who closed the site-wide
+banner for good loads none of it on the next page; a link to an overlay still loads it then
+(`useOverlaysWanted`). A top banner
 that makes room (`banner.push`) and opens as the page opens with no other trigger
 (`overlayOpensOnlyOnLoad` in contracts; `overlayRoomOn` in `overlays/room.tsx`; only one whose
 rule asks nothing but the page, since who the visitor is, where they're from and what they've
@@ -1225,12 +1230,14 @@ done are known only later) is drawn by the server in the page's flow above the h
 and out of reach (`BannerRoom`): its height is the room, so the page never jumps. A line of
 script after it (`roomScript`, running `holdRoom`, in `overlays/room-script.ts`) reads this browser's storage before the
 first paint by the runtime's rules: how often (`site-overlay:<id>`, "this visit" read from
-`site-visit` and its 30-minute timeout) and the site's quiet time (`site-overlays:quiet`). A
-banner that isn't due takes no room, and the fixed header moves below one that is
+`site-visit` and its 30-minute timeout); quiet time leaves banners be (PRD 106). A paused banner
+keeps no room. A banner that isn't due takes no room, and the fixed header moves below one that is
 (`--site-banner-offset`). That offset is on the root, so every change restyles the whole page:
 the script, the room and the opened banner all measure it the same way
 (`getBoundingClientRect`) and write it through `setBannerOffset`, which writes only a new value,
-so hydrating and opening over the room cost nothing. The runtime arms that banner like any other, so priority applies:
+so hydrating and opening over the room cost nothing. Opened over its room, the banner is drawn
+once: the room lets its copy go and keeps its height, following the open banner's layout size
+(`adoptBannerRoom`), until it closes. The runtime arms that banner like any other, so priority applies:
 when another overlay opens first, or its verdict says no, the room goes (`releaseBannerRoom`),
 and it opens later, if it still may, making its own. A push banner with any other trigger keeps
 no room and moves the page down as it arrives; the Overlay tab says which.

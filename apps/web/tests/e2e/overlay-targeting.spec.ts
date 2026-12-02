@@ -588,6 +588,67 @@ test("a top banner that scrolls away opens over the room the page kept for it, a
   expect(Math.abs(Number.parseFloat(room.offset) - height)).toBeLessThan(2);
 });
 
+test("a banner is drawn once over its room, and closed for good the next page loads no overlay code while a link still opens one", async ({
+  page,
+  context,
+}) => {
+  const closesOnce = overlay("top-bar", {
+    id: "page_overlay_bar",
+    name: "launch-bar",
+    title: "Launch bar",
+    priority: 1,
+    change: (settings) => ({
+      ...settings,
+      position: "top",
+      banner: { scroll: "stays", push: true },
+      triggers: { ...noTriggers, load: true },
+      frequency: { ...always, closes: 1 },
+    }),
+  });
+  const seen = await visit(context, [closesOnce, newsletter]);
+  const loads: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/overlays/runtime")) loads.push(request.url());
+  });
+  await page.goto("/offers");
+  const bar = page.getByRole("region", { name: "Launch bar" });
+  await expect(bar).toBeVisible();
+  // Opened over the room the page kept, it's drawn there once: the room
+  // keeps its height and lets its copy go.
+  const room = page.locator("[data-overlay-room]");
+  await expect(room).toHaveCount(1);
+  await expect(room.locator(".site-overlay-box")).toHaveCount(0);
+  const height = (await bar.boundingBox())?.height ?? 0;
+  expect(
+    Math.abs(
+      (await room.evaluate((el) => (el as HTMLElement).offsetHeight)) - height,
+    ),
+  ).toBeLessThan(2);
+  expect(loads.length).toBeGreaterThan(0);
+  const shown = () =>
+    heard(seen, "overlay_shown").map((event) => event.trigger);
+  await expect.poll(shown).toEqual(["load"]);
+  await bar.getByRole("button", { name: "Close" }).click();
+  await expect(bar).toBeHidden();
+
+  // Closed once is closed for good: the next page keeps no room for it,
+  // and nothing else can open by itself, so no overlay code loads.
+  loads.length = 0;
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Offers", level: 1 }),
+  ).toBeVisible();
+  await settle(page);
+  await expect(room).toHaveCount(0);
+  await expect(bar).toHaveCount(0);
+  expect(loads).toEqual([]);
+  // A link to one still opens it, loading the code then.
+  await page.getByRole("link", { name: "Get the newsletter" }).click();
+  await expect(page.getByRole("dialog", { name: "Newsletter" })).toBeVisible();
+  expect(loads.length).toBeGreaterThan(0);
+  await expect.poll(shown).toEqual(["load", "click"]);
+});
+
 test("a top banner that waits for a delay keeps no room, and opens when it's up", async ({
   page,
   context,

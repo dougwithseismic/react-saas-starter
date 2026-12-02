@@ -59,6 +59,7 @@ import { SiteContext } from "./kit/editable";
 import { MediaContext } from "./kit/media";
 import { type PreviewMarkMap, PreviewMarks } from "./kit/preview-marks";
 import { useOverlayRequests, useOverlaysWanted } from "./overlays/context";
+import { overlaysMayOpen } from "./overlays/facts";
 import { InPlaceContext } from "./overlays/in-place";
 import { BannerRoom, overlayRoomOn } from "./overlays/room";
 import { PasswordGate } from "./password-gate";
@@ -212,17 +213,25 @@ export default function SiteView(): ReactNode {
     (new URLSearchParams(search).has(overlayAddressParam) ||
       hash.startsWith("overlay-"));
   // None on the coming soon or maintenance page (PRD 92).
+  const overlaysAllowed = !editing && !data?.locked && !data?.siteStatus;
+  // The page's own load the overlay code only while one can still open
+  // without a link (PRD 106): closed for good or shown enough, they don't.
+  const carried = data?.overlays;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: weighed again on each page, whose overlays may be the same list
+  const mayOpen = useMemo(
+    () => hydrated && !!carried?.length && overlaysMayOpen(carried),
+    [hydrated, carried, pathname],
+  );
   const overlaysOn =
-    !editing &&
-    !data?.locked &&
-    !data?.siteStatus &&
-    (overlays.length > 0 || !!previewOverlay || wanted || addressed);
+    overlaysAllowed && (mayOpen || !!previewOverlay || wanted || addressed);
   // Each page view counts towards overlay rules' visit facts.
   useEffect(() => {
     if (data && !data.missing) noteVisit(pathname);
   }, [data, pathname]);
   // A top banner that makes room keeps it from the server's first paint.
-  const room = overlaysOn && !previewOverlay ? overlayRoomOn(overlays) : null;
+  // As the server drew it: the room decides for itself whether it's due.
+  const room =
+    overlaysAllowed && !previewOverlay ? overlayRoomOn(overlays) : null;
   // What the page shows without a test, for the preview bar to compare with.
   const previewContents = useMemo(
     () =>

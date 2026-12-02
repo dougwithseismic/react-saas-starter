@@ -272,5 +272,6 @@ same load. Medians:
 - The home page's first button is now "Start the free lesson", so the experiments' button
   template (`findPrimaryCta`) tests that one.
 - Installing the showcase forms adds the launch checklist download to Audience → Downloads.
-- What's new is on every page but the changelog, so the overlays runtime now loads on all of
-  them, where before it loaded only on pages with an overlay.
+- What's new is on every page but the changelog, so the overlays runtime loads on all of them
+  while it can still show; once it's closed (and nothing else can open by itself), a page loads
+  none of it, as before.
