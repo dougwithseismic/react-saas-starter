@@ -303,7 +303,7 @@ leak through the normal flows. What changed, and the choices made:
 
 ### Part B (2026-12-01)
 
-Built on part A and PRD 99's grant rule. Migration `0082_paywall-meter.sql` (self-contained,
+Built on part A and PRD 99's grant rule. Migration `0083_paywall-meter.sql` (self-contained,
 so it regenerates with one `drizzle-kit generate` if another lands first) adds
 `paywall_readers` (`id`, `user_id` with `cascade`, `subscriber_id` with `set null`, `email_at`,
 `email_paywall`, `link_sent_at`, `bound_at`; indexed by user, by subscriber where set, and by
@@ -311,8 +311,9 @@ so it regenerates with one `drizzle-kit generate` if another lands first) adds
 `paywall_source_reads` (primary key `source, day`, a count), `paywall_link_sends` (primary key
 `subscriber_id, day`, with `cascade`: links sent to an address a UTC day, and the last one's
 time), `answers.access` and `site_settings.paywall_meter` (default `{"reads":3}`). It was
-regenerated after the third review; a database that ran an earlier `0082_paywall-meter` (a
-builder's or a PR preview's) needs resetting.
+regenerated after the third review, after main's `0082_store-checkout-preview`; a database that
+ran an earlier `0072_paywall-meter` or `0082_paywall-meter` (a builder's or a PR preview's)
+needs resetting.
 
 - **Free reads** (`apps/server/src/modules/paywalls/readers.ts`, `meter` on a page's, folder's or
   answer's access). Counted on the server per subject: the account (`u:<id>`) when signed in,
