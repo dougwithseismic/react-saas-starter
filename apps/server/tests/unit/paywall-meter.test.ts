@@ -25,6 +25,7 @@ import {
 } from "@repo/contracts";
 import { addressBlock } from "../../src/lib/client-ip.js";
 import { isBot } from "../../src/modules/experiments/visitor.js";
+import { oneDeletedRow } from "../../src/modules/paywalls/service.js";
 import { asksEmail } from "../../src/modules/paywalls/site.js";
 
 /*
@@ -341,4 +342,41 @@ test("a lock that asks for an email is known by its rule, or a Locked block's", 
     asksForEmail(null, [undefined, locked({ signedIn: true })]),
     false,
   );
+});
+
+test("paywalls since deleted earn as one row", () => {
+  const row = (id: string, deleted: boolean, shows: number, usd: number) => ({
+    id,
+    title: deleted ? "A deleted paywall" : id,
+    deleted,
+    shows,
+    clicks: 1,
+    conversions: 0,
+    mrr: usd ? [{ currency: "usd", amount: usd }] : [],
+    joined: 1,
+  });
+  const one = [row("a", false, 5, 0), row("x", true, 7, 0)];
+  assert.deepEqual(oneDeletedRow(one), one);
+  const merged = oneDeletedRow([
+    row("x", true, 7, 500),
+    row("a", false, 9, 0),
+    row("y", true, 1, 250),
+  ]);
+  assert.deepEqual(
+    merged.map((each) => [each.id, each.shows]),
+    [
+      ["a", 9],
+      ["deleted", 8],
+    ],
+  );
+  assert.deepEqual(merged[1], {
+    id: "deleted",
+    title: "Paywalls since deleted",
+    deleted: true,
+    shows: 8,
+    clicks: 2,
+    conversions: 0,
+    mrr: [{ currency: "usd", amount: 750 }],
+    joined: 2,
+  });
 });

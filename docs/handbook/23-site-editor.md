@@ -591,7 +591,7 @@ search, assistants or the share card.
   dialog, claimed after hydration (`paywall/claims.ts`), so the server's HTML draws each in place
   and the two agree.
 - Paywalls themselves are overlays of the kind `paywall` (see Overlays below and
-  [Admin panel](admin-panel)): four starters in the gallery, Design only in the Overlay tab, and
+  [Admin panel](admin-panel)): five starters in the gallery (one for "Free with your email"), Design only in the Overlay tab, and
   no triggers, audience, frequency, link or pause.
 
 **Lead-ins (PRD 94, part B).** Ways in short of a plan, and locks on answers (see

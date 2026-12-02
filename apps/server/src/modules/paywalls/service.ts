@@ -87,6 +87,47 @@ export function withoutPaywallParams(path: string) {
 const managerRoles = (role: string) =>
   role.split(",").some((each) => each === "owner" || each === "admin");
 
+type EarnedRow = {
+  id: string;
+  title: string;
+  deleted: boolean;
+  shows: number;
+  clicks: number;
+  conversions: number;
+  mrr: { currency: string; amount: number }[];
+  joined: number;
+};
+
+/**
+ * Paywalls since deleted, as one row: nothing is left to tell them apart
+ * by, so two rows of "A deleted paywall" would only puzzle.
+ */
+export function oneDeletedRow(rows: EarnedRow[]): EarnedRow[] {
+  const gone = rows.filter((row) => row.deleted);
+  if (gone.length < 2) return rows;
+  const mrr = new Map<string, number>();
+  for (const row of gone)
+    for (const each of row.mrr)
+      mrr.set(each.currency, (mrr.get(each.currency) ?? 0) + each.amount);
+  const total = (key: "shows" | "clicks" | "conversions" | "joined") =>
+    gone.reduce((sum, row) => sum + row[key], 0);
+  return [
+    ...rows.filter((row) => !row.deleted),
+    {
+      id: "deleted",
+      title: "Paywalls since deleted",
+      deleted: true,
+      shows: total("shows"),
+      clicks: total("clicks"),
+      conversions: total("conversions"),
+      mrr: [...mrr]
+        .map(([currency, amount]) => ({ currency, amount }))
+        .sort((a, b) => b.amount - a.amount),
+      joined: total("joined"),
+    },
+  ].sort((a, b) => b.conversions - a.conversions || b.shows - a.shows);
+}
+
 const notFound = (message = "There's no page with that id") =>
   new HTTPException(404, { message });
 
@@ -751,33 +792,37 @@ export function createPaywalls(
           conversions: earnings.conversions,
           trials: earnings.trials,
           mrr: earnings.mrr,
-          paywalls: [
-            ...earnings.paywalls,
-            // A paywall addresses were given on with no events of its own
-            // counted (an ad blocker stops those, not the form).
-            ...[...joinedBy.keys()]
-              .filter((id) => !earnings.paywalls.some((each) => each.id === id))
-              .map((id) => ({
-                id,
-                shows: 0,
-                clicks: 0,
-                conversions: 0,
-                mrr: [],
-              })),
-          ].map((each) => ({
-            id: each.id,
-            title:
-              titles.get(each.id) ??
-              (each.id === "default"
-                ? "The plain message (no paywall published)"
-                : "A deleted paywall"),
-            deleted: each.id !== "default" && !titles.has(each.id),
-            shows: each.shows,
-            clicks: each.clicks,
-            conversions: each.conversions,
-            mrr: each.mrr,
-            joined: joinedBy.get(each.id) ?? 0,
-          })),
+          paywalls: oneDeletedRow(
+            [
+              ...earnings.paywalls,
+              // A paywall addresses were given on with no events of its own
+              // counted (an ad blocker stops those, not the form).
+              ...[...joinedBy.keys()]
+                .filter(
+                  (id) => !earnings.paywalls.some((each) => each.id === id),
+                )
+                .map((id) => ({
+                  id,
+                  shows: 0,
+                  clicks: 0,
+                  conversions: 0,
+                  mrr: [],
+                })),
+            ].map((each) => ({
+              id: each.id,
+              title:
+                titles.get(each.id) ??
+                (each.id === "default"
+                  ? "The plain message (no paywall published)"
+                  : "A deleted paywall"),
+              deleted: each.id !== "default" && !titles.has(each.id),
+              shows: each.shows,
+              clicks: each.clicks,
+              conversions: each.conversions,
+              mrr: each.mrr,
+              joined: joinedBy.get(each.id) ?? 0,
+            })),
+          ),
           pages: earnings.pages,
         },
         emails: {

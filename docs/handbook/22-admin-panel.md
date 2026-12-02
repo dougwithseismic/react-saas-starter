@@ -36,9 +36,9 @@ place an admin can:
   a page row's or folder's menu has "Make it members-only" (an Access dialog: Everyone, Signed
   in, Any paid plan, These plans or a plan feature, the paywall, and for a page how many
   sections show above it), locked rows carry a Members badge and the page's details an Access
-  line; Admin → Overlays → New → Paywall starts one from four starters, and a paywall's card
-  reads "Paywall · In place" (or "Over the page", with "· default" for the site's default),
-  "Shown where a page is locked" under its title, and opens results of shows, clicks,
+  line; Admin → Overlays → New → Paywall starts one from five starters (the fifth, part B's, for
+  "Free with your email"), and a paywall's card reads "Paywall · In place" (or "Over the page",
+  with "· default" for the site's default), "Shown where a page is locked" under its title, and opens results of shows, clicks,
   subscriptions (trials counted, without monthly revenue until they pay) and new monthly revenue
   (see [Site editor and pages](site-editor));
 - see what's locked and what it earns in Growth → Paywalls (`/admin/paywalls`, PRD 94, part B;
@@ -53,7 +53,7 @@ place an admin can:
   days of `paywall_shown`, `paywall_clicked` and `paywall_converted` counted as each paywall's
   results and Analytics count them (shows, clicks, subscriptions, trials, new monthly revenue, by
   paywall and by page; the plain message is one row, `default`, and a paywall since deleted is
-  named so, with no link). The Emails column is the distinct addresses given on each paywall in
+  named so, with no link, or "Paywalls since deleted" for two or more, as one row, `deleted`). The Emails column is the distinct addresses given on each paywall in
   the same 30 days, and the line under the tiles says how many of them confirmed after they were
   given. Nothing is estimated: each empty table says nothing happened
   yet. On a phone the tables keep to the screen: long names and paths wrap, and Clicks, Emails,

@@ -424,7 +424,8 @@ Nineteen findings, none high. What changed:
   not for "already" or a bot check.
 - **Admin → Paywalls numbers**: emails in the 30-day window, per paywall (`email_paywall`),
   confirmed only after they were given; locks with free reads counted once each, published and
-  not lifted; the Resets hint. The tables fit a 390px phone (a Playwright case checks it), and
+  not lifted; the Resets hint; two or more paywalls since deleted are one row ("Paywalls since
+  deleted"). The tables fit a 390px phone (a Playwright case checks it), and
   the lock dialogs read `GET /api/admin/paywalls/meter` instead of the whole overview.
 - **Wording**: "You've used your 3 free reads this month."; the email form says what it did
   ("We've sent a link to open this device for good."); a signed-in unverified address is told

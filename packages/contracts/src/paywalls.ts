@@ -1211,7 +1211,10 @@ export const paywallOverviewSchema = z.object({
     mrr: z.array(z.object({ currency: z.string(), amount: tally })),
     paywalls: z.array(
       z.object({
-        /** The paywall's id, or "default" for the plain message. */
+        /**
+         * The paywall's id, "default" for the plain message, or "deleted"
+         * for two or more paywalls since deleted, as one row.
+         */
         id: z.string(),
         title: z.string(),
         /** No longer there, so nothing to open. */

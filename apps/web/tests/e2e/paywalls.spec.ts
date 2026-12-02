@@ -978,13 +978,15 @@ test("an admin starts a paywall from the gallery and sets how it shows", async (
     route.fulfill({ json: { linked: false, missingTargets: [], forms: [] } }),
   );
 
-  // The gallery's paywalls: four starting points.
+  // The gallery's paywalls: five starting points, the last for "Free with
+  // your email" (part B).
   await page.goto("/admin/overlays/new?kind=paywall");
   const cards = page
     .getByRole("region", { name: "Starting points" })
     .getByRole("listitem");
-  await expect(cards).toHaveCount(4);
+  await expect(cards).toHaveCount(5);
   await expect(cards.first()).toContainText("Paywall");
+  await expect(cards.last()).toContainText("Free with your email");
   await page
     .getByRole("button", { name: "Use this: Subscribe to keep reading" })
     .click();
