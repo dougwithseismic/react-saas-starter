@@ -244,3 +244,32 @@ Decisions made while building:
   events.
 - The daily prune keeps only the `payment.first:` keyed events forever; keyed `form.submitted`
   events go with the rest after 30 days.
+
+### Part A in production (2026-12-02)
+
+- Merged as ffc04c6 (#123) and live on server and web at 00:34Z. Migrations 0074_hooks and
+  0075_hooks-payment-first-backfill ran (76 migration rows). The backfill copied 0 markers,
+  since production has no `payment.first` webhook events yet.
+- Site patch applied:
+  - added `/features/hooks`;
+  - replaced `/`, `/features` and `/pricing`;
+  - left `/store/product` alone, since it has unpublished changes.
+- Checked:
+  - `/features/hooks` and `/docs/hooks` ("Hooks: run your code when things happen") answer
+    200 signed out;
+  - `GET /api/admin/developers/hooks` answers 401 signed out, and 200 for the read-only viewer
+    account, with the whole event catalogue and no hooks registered (the examples ship switched
+    off);
+  - `/api/admin/developers/runs` is empty;
+  - `app_events` and `hook_runs` are empty;
+  - the server log shows no hooks or worker errors since the deploy.
+- Review before the merge (all fixed in 013d55e):
+  - a run for a hook the claiming server doesn't have now waits on the usual schedule;
+  - an event and its runs are saved in one transaction;
+  - the shutdown drain is capped at 7 s, beside analytics' flush;
+  - the guard's input is read inside its deadline;
+  - `payment.first` is skipped when webhooks marked an earlier invoice.
+- The docs pages were renumbered to `42-hooks.md` (handbook) and `57-hooks.md` (public) after
+  the newsletter's, in 915bd5e.
+- Not checked in production: a real sign-up running a hook, since no hook is registered there.
+  The integration tests cover it (110/110), and so do the Developers e2e.
