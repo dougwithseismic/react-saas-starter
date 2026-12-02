@@ -33,6 +33,22 @@ const workshopBackground = z
   .optional()
   .catch(undefined);
 
+/** The inspector's tabs (PRD 108, part B). */
+export const workshopPanels = ["props", "tokens"] as const;
+export type WorkshopPanel = (typeof workshopPanels)[number];
+
+/**
+ * Edits kept in the address, compactly encoded (live-edits.ts), up to this
+ * many characters each: longer ones are shown but not kept.
+ */
+export const workshopEditLimit = 4000;
+const workshopEdits = z
+  .string()
+  .max(workshopEditLimit)
+  .regex(/^[\w-]+$/)
+  .optional()
+  .catch(undefined);
+
 /**
  * A component's view (PRD 108, part A): `/admin/design/c/<id>`. No `state`
  * draws every state; one focuses it. `width` is "all" (the default: a
@@ -46,6 +62,12 @@ export const workshopSearch = z.object({
     .catch(undefined),
   theme: workshopTheme,
   bg: workshopBackground,
+  // Part B: the inspector's tab (on a phone, the sheet that's open), the
+  // code dock, and the props and tokens edited, until Reset.
+  panel: z.enum(workshopPanels).optional().catch(undefined),
+  code: z.boolean().optional().catch(undefined),
+  props: workshopEdits,
+  tokens: workshopEdits,
 });
 export type WorkshopSearch = z.infer<typeof workshopSearch>;
 

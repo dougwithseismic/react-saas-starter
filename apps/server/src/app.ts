@@ -65,6 +65,7 @@ import { isCommunityUpload } from "./modules/community/routes.js";
 import { courseOpens } from "./modules/courses/routes.js";
 import { courseOrderGrants, createCourses } from "./modules/courses/service.js";
 import { courseSources } from "./modules/courses/sources.js";
+import { designSourceRoutes } from "./modules/design/source.js";
 import { docsSource, publicDocsRoutes } from "./modules/docs/public-routes.js";
 import {
   openApiDocument,
@@ -650,6 +651,14 @@ export function createApp(
   });
   if (buyerRoutes) app.route("/api/app", buyerRoutes);
   app.route("/api", handbookRoutes(auth, handbook));
+  // The workshop's code dock (PRD 108, part B), on a development server
+  // only. The production build defines SERVER_BUILD, which drops this
+  // branch and the module with it (tsdown.config.ts checks).
+  if (
+    process.env.SERVER_BUILD !== "production" &&
+    env.NODE_ENV !== "production"
+  )
+    app.route("/api", designSourceRoutes(auth));
   const changelog = createChangelog({
     reload: env.NODE_ENV === "development",
     logger,

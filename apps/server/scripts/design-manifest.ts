@@ -70,6 +70,7 @@ import {
   SymbolFlags,
   type Symbol as TsSymbol,
   type Type,
+  TypeFlags,
 } from "typescript/unstable/sync";
 
 export const repoRoot = resolve(import.meta.dirname, "../../..");
@@ -81,6 +82,8 @@ export const defaultManifestFile = resolve(
 /** Props listed per record; the rest are counted in `moreProps`. */
 const propLimit = 40;
 const typeLimit = 100;
+/** Literals listed for a union (PRD 108, part B's props panel). */
+const valueLimit = 40;
 
 const blockGroups: [readonly string[], string][] = [
   [basicBlockNames, "Basic"],
@@ -170,6 +173,26 @@ function stringOf(node: Expression | undefined) {
     (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node))
     ? node.text
     : undefined;
+}
+
+/**
+ * A union of string or number literals (a variant's names), whole, leaving
+ * out null and undefined; anything else in it (a boolean, an object) and
+ * it's not one.
+ */
+function literals(type: Type): (string | number)[] | undefined {
+  if (!type.isUnionType()) return undefined;
+  const values: (string | number)[] = [];
+  for (const member of type.getTypes() ?? []) {
+    if (member.flags & (TypeFlags.Null | TypeFlags.Undefined)) continue;
+    if (!member.isStringLiteralType() && !member.isNumberLiteralType())
+      return undefined;
+    const value = member.value;
+    if (typeof value !== "string" && typeof value !== "number")
+      return undefined;
+    values.push(value);
+  }
+  return values.length > 1 ? values.slice(0, valueLimit) : undefined;
 }
 
 function walk(node: Node, visit: (node: Node) => void) {
@@ -325,7 +348,13 @@ class Reader {
       let text = found ? this.checker.typeToString(found) : "unknown";
       if (optional) text = text.replace(/ \| undefined$/, "");
       if (text.length > typeLimit) text = `${text.slice(0, typeLimit - 1)}…`;
-      return { name: symbol.name, type: text, optional };
+      const values = found && literals(found);
+      return {
+        name: symbol.name,
+        type: text,
+        optional,
+        ...(values ? { values } : {}),
+      };
     });
     return { props, moreProps: symbols.length - props.length };
   }

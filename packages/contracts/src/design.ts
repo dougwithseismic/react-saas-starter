@@ -21,6 +21,11 @@ export const designPropSchema = z.object({
   name: z.string(),
   type: z.string(),
   optional: z.boolean(),
+  /**
+   * A union of string or number literals, whole (`type` is cut at 100
+   * characters): what the workshop's props panel offers (PRD 108).
+   */
+  values: z.array(z.union([z.string(), z.number()])).optional(),
 });
 export type DesignProp = z.infer<typeof designPropSchema>;
 
@@ -111,3 +116,22 @@ export function designRecordMatches(record: DesignRecord, query: string) {
     record.file.toLowerCase().includes(q)
   );
 }
+
+/**
+ * The workshop's code dock (PRD 108, part B): one source file, read-only,
+ * from a route only a local development server has. Production has no
+ * such route and never serves source code.
+ */
+export const designSourcePath = "/api/admin/design/source";
+export const designSourceLimits = {
+  /** Bytes of one file. */
+  bytes: 512 * 1024,
+  /** Characters of a requested path. */
+  path: 300,
+} as const;
+export const designSourceSchema = z.object({
+  /** Repo-relative path, as the design manifest records it. */
+  file: z.string(),
+  text: z.string(),
+});
+export type DesignSource = z.infer<typeof designSourceSchema>;

@@ -9,6 +9,7 @@ import {
   importBlocks,
   type PageComponentName,
   type PageContent,
+  type SiteStyles,
 } from "@repo/contracts";
 import { Fragment, type ReactNode, useMemo } from "react";
 import { ExperimentContext } from "../experiments/split-test";
@@ -18,6 +19,7 @@ import { upgradeContent } from "../site/primitives";
 import { resolver } from "../site/resolver";
 import { templateProps } from "../site/template-props";
 import { DraftSiteStyles } from "../site-styles/draft";
+import { SiteStylesContext, SiteStylesSheet } from "../site-styles/sheet";
 import { isBlockName, isCatalogueBlock, isSectionBlock } from "./workshop";
 
 const noMedia = { entries: {} };
@@ -78,18 +80,22 @@ function BlockState({
   name,
   state,
   background,
+  patch,
 }: {
   name: PageComponentName;
   state: string;
   background: string;
+  /** Props changed in the view (PRD 108, part B), over the state's. */
+  patch?: Record<string, unknown>;
 }) {
-  const data = useMemo(
-    () =>
-      JSON.stringify(
-        upgradeContent(blockContent(name, blockProps(name, state), background)),
-      ),
-    [name, state, background],
-  );
+  const data = useMemo(() => {
+    const content = upgradeContent(
+      blockContent(name, blockProps(name, state), background),
+    ) as Record<string, { props?: Record<string, unknown> }>;
+    const node = content[name === "Page" ? "ROOT" : "block"];
+    if (patch && node) node.props = { ...node.props, ...patch };
+    return JSON.stringify(content);
+  }, [name, state, background, patch]);
   return (
     <Editor resolver={resolver} enabled={false}>
       <Frame data={data} />
@@ -103,16 +109,22 @@ export default function BlockStates({
   states,
   background,
   cell,
+  edits,
+  styles,
 }: {
   name: string;
   states: readonly string[];
   background: string;
   /** Wraps each state: its label and error boundary. */
   cell: (state: string, drawn: ReactNode) => ReactNode;
+  /** One state's props changed in the view (PRD 108, part B). */
+  edits?: { state: string; patch: Record<string, unknown> };
+  /** The site's styles with the view's token edits, in place of the draft. */
+  styles?: SiteStyles;
 }) {
   if (!isBlockName(name)) return null;
   return (
-    <DraftSiteStyles>
+    <LiveStyles styles={styles}>
       <MediaContext.Provider value={noMedia}>
         <ExperimentContext.Provider value={noTests}>
           <SiteContext.Provider value={site}>
@@ -123,10 +135,11 @@ export default function BlockStates({
                   // A new background draws the page again: Frame reads its
                   // data once.
                   <BlockState
-                    key={background}
+                    key={`${background}:${edits?.state === state ? JSON.stringify(edits.patch) : ""}`}
                     name={name}
                     state={state}
                     background={background}
+                    patch={edits?.state === state ? edits.patch : undefined}
                   />,
                 )}
               </Fragment>
@@ -134,6 +147,23 @@ export default function BlockStates({
           </SiteContext.Provider>
         </ExperimentContext.Provider>
       </MediaContext.Provider>
-    </DraftSiteStyles>
+    </LiveStyles>
+  );
+}
+
+/** The view's styles while it sends them; the site's draft until then. */
+function LiveStyles({
+  styles,
+  children,
+}: {
+  styles?: SiteStyles;
+  children: ReactNode;
+}) {
+  if (!styles) return <DraftSiteStyles>{children}</DraftSiteStyles>;
+  return (
+    <SiteStylesContext.Provider value={styles}>
+      <SiteStylesSheet styles={styles} />
+      {children}
+    </SiteStylesContext.Provider>
   );
 }

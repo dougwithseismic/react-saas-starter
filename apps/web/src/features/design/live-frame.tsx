@@ -12,6 +12,7 @@ import {
   type FrameMessage,
   frameSrc,
   isWorkshopMessage,
+  type LiveMessage,
   type ViewMessage,
 } from "./workshop";
 
@@ -86,7 +87,10 @@ export function LiveFrame({
   keepLoaded = true,
   onFocusState,
   className,
+  live,
 }: {
+  /** Props and tokens edited in the view (PRD 108, part B). */
+  live?: Omit<LiveMessage, "source" | "type">;
   /** The design record's id. */
   id: string;
   /** One state; every state when left out. */
@@ -190,6 +194,20 @@ export function LiveFrame({
         window.location.origin,
       );
   }, [ready, theme, bg]);
+
+  // Props and tokens edited, the same way (PRD 108, part B).
+  const edits = useMemo(() => (live ? JSON.stringify(live) : null), [live]);
+  useEffect(() => {
+    if (ready && edits)
+      frame.current?.contentWindow?.postMessage(
+        {
+          source: "workshop",
+          type: "live",
+          ...JSON.parse(edits),
+        } satisfies LiveMessage,
+        window.location.origin,
+      );
+  }, [ready, edits]);
 
   const height = Math.min(maxHeight, Math.max(minHeight, reported ?? 160));
   return (

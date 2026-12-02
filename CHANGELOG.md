@@ -2,6 +2,26 @@
 
 ## 2026-12-02
 
+### Tweak any component's props and the site's colours live, beside it (PRD 108, part B) · New
+- A component's page in **Admin → Design** now has an inspector beside it. **Props** changes the
+  state you're looking at, and every width shows the change at once. A site block gets the same
+  fields as in the page editor. A UI kit component gets a form: text, numbers, switches, a menu
+  for its fixed choices, and JSON for the rest.
+- **Tokens** lists every design token in the app's styles, grouped, with a colour picker for
+  colours and a number for sizes. Change one and every frame updates at once.
+- For a site block, Tokens also shows your site's colours. **Save** puts them in the site's draft
+  styles, ready to publish from the page editor's Styles tab. The read-only demo account can try
+  colours but can't save them.
+- The app's own tokens live in code, so instead of Save there's **Copy as CSS**. It copies only
+  the lines you changed, ready to paste.
+- Your edits stay in the address until you press Reset, so a reload or a shared link shows them.
+  Nothing else is saved, and no page changes.
+- On a phone, the inspector opens as a sheet from the Props and Tokens buttons.
+- When you run the starter on your own computer, **Source** shows the component's code,
+  read-only, at the line where it starts. It's never there on a live site.
+- Try it: Admin → Design → Components, click Button, open Tokens, search "tint" and pick a new
+  colour. Every Button changes with it.
+
 ### Format words on the page itself, write articles in place, and play library videos in answers (PRD 97, part B) · New
 - Select words in a Text block on the canvas and make them bold, italic, code or a link from the
   small bar over them, or with ⌘B, ⌘I, ⌘E and ⌘K. The block stays exactly where it is while you

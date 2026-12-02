@@ -23,10 +23,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { liveTokensCss, readLiveMessage } from "./live-edits";
 import { workshopFramePath } from "./search";
 import {
   type FrameMessage,
   isWorkshopMessage,
+  type LiveMessage,
   type ViewMessage,
   workshopEntry,
 } from "./workshop";
@@ -100,13 +102,18 @@ export default function WorkshopFramePage(): ReactNode {
     bg: search.bg,
   });
   const root = useRef<HTMLElement>(null);
+  // Props and tokens edited in the view (PRD 108, part B).
+  const [live, setLive] = useState<ReturnType<typeof readLiveMessage> | null>(
+    null,
+  );
 
-  // The view sends the theme and background as they change.
+  // The view sends the theme and background as they change, and edits.
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (event.source !== window.parent) return;
-      if (!isWorkshopMessage<ViewMessage>(event.data)) return;
+      if (!isWorkshopMessage<ViewMessage | LiveMessage>(event.data)) return;
+      if (event.data.type === "live") setLive(readLiveMessage(event.data));
       if (event.data.type !== "view") return;
       setView({ theme: event.data.theme, bg: event.data.bg });
     };
@@ -120,6 +127,19 @@ export default function WorkshopFramePage(): ReactNode {
   }, [view.theme]);
 
   useLayoutEffect(() => forcePseudoStates(document), []);
+
+  // Tokens edited in the view, over the stylesheet's.
+  const tokensCss = live ? liveTokensCss(live.tokens) : "";
+  useLayoutEffect(() => {
+    if (!tokensCss) return;
+    const sheet = document.createElement("style");
+    sheet.dataset.workshopTokens = "";
+    sheet.textContent = tokensCss;
+    document.head.append(sheet);
+    return () => sheet.remove();
+  }, [tokensCss]);
+  const edited = (state: string) =>
+    live?.props?.state === state ? live.props.patch : undefined;
 
   // Links stay put and forms hold, portals' included.
   useEffect(() => {
@@ -209,13 +229,23 @@ export default function WorkshopFramePage(): ReactNode {
             states={states}
             background={view.bg ?? "#ffffff"}
             cell={cell}
+            edits={live?.props}
+            styles={live?.site}
           />
         </Suspense>
       ) : (
         workshop &&
-        states.map((state) =>
-          cell(state, <WorkshopState entry={workshop} state={state} />),
-        )
+        states.map((state) => {
+          const patch = edited(state);
+          return cell(
+            state,
+            <WorkshopState
+              entry={workshop}
+              state={state}
+              props={patch && { ...workshop.states[state], ...patch }}
+            />,
+          );
+        })
       )}
     </main>
   );

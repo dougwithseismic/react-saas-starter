@@ -1,6 +1,6 @@
 ---
 title: Design workspace
-summary: Admin → Design draws every app route, site block and UI kit component on one pan-and-zoom canvas, searchable and filtered by kind, and draws any site page or app route with everything it renders; the workshop draws any UI kit component or site block alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages from the database, admin-only, with `get_design_map` for agents.
+summary: Admin → Design draws every app route, site block and UI kit component on one pan-and-zoom canvas, searchable and filtered by kind, and draws any site page or app route with everything it renders; the workshop draws any UI kit component or site block alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages from the database, admin-only, with `get_design_map` for agents.
 area: Platform
 order: 45
 ---
@@ -50,9 +50,34 @@ its view at `/admin/design/c/<id>` (`/admin/design/c/ui:Button`, `/admin/design/
 
 An app route has no workshop: its card draws it in Pages instead.
 
+**Live props and tokens** (PRD 108, part B). The inspector beside the frames has two tabs:
+
+- **Props** edits the focused state's props, and every frame shows the change at once.
+  - A site block gets the page editor's own fields for that block.
+  - A UI kit component gets a typed form: text, numbers, switches, a menu for a union of
+    literals (`"sm" | "md"`) and JSON for plain data.
+  - What a workshop file draws itself (an icon, a handler) is shown but not edited.
+  - With no state focused, the panel asks you to pick one.
+- **Tokens** lists every custom property in the UI kit's `tokens.css`, grouped as the file groups
+  them. Colours get a colour picker; lengths and numbers get a number field. A change shows in
+  every frame at once, in the theme you're looking at.
+  - App tokens have no Save. **Copy as CSS** copies only the changed lines, to paste into
+    `tokens.css`.
+  - A site block also shows the site's colours. **Save** puts them in the site's draft styles, as
+    the editor's Styles tab does; you publish them from there. The read-only demo account can try
+    colours but can't save them.
+
+Edits stay in the URL until **Reset**, so a reload or a shared link shows them. Nothing else is
+saved, and no page changes. An edit too long for the URL (over 4000 characters) still shows, with
+a note that a reload will lose it. On a phone the inspector opens as a sheet from the Props and
+Tokens buttons.
+
+**The code dock** shows the component's source, read-only, scrolled to the line it's declared at.
+It's only there on your own machine in development: press **Source** in the toolbar.
+
 PRD 107 part B adds the Map (pages, layouts and components joined by edges), feature components,
-a remembered layout and the local-only developer extras. PRD 108 part B adds the props panel, the
-tokens panel and the code dock to the component view.
+a remembered layout and the local-only developer extras. Saving props as variants and asking an
+agent to make a design change belong to PRD 109.
 
 ## How it works
 
@@ -206,6 +231,84 @@ doesn't move them. A live render is `inert`, so nothing in it takes a pointer or
 card's own link opens the view. A drag that pans the canvas doesn't count as a click, and the
 click after a pan that ended without one (a middle-button or touch pan) does.
 
+### Live props, tokens and the code dock
+
+**In the URL** (`live-edits.ts`). The view keeps two edits in its URL: `props` and `tokens`. Each
+holds only what differs from the state or the stylesheet, as base64url-encoded JSON. `workshopSearch`
+drops anything that isn't base64url or is over `workshopEditLimit` (4000 characters). The view
+holds an edit in memory as it changes and writes it to the URL 150 ms later, replacing the history
+entry. Back or a link reads it again. Props belong to a state: picking another state clears them.
+
+**To the frames.** The view sends each frame a `live` message, checked against the origin and the
+window like the others. It carries:
+
+- the props patch, with the state it's for;
+- the changed app tokens, each scoped `all`, `light` or `dark`;
+- for a site block, the site's styles with the colour edits applied.
+
+`readLiveMessage` drops anything malformed. A token's name must be a custom property, and its
+value can't hold `;`, `{`, `}`, `<`, `>` or `\`, so it can't end the rule it's written into. The
+frame writes the tokens into a `<style data-workshop-tokens>` that outweighs `tokens.css` wherever
+the sheets sit:
+
+- `:root:root` for a token with one value;
+- `:root:not([data-theme="dark"])` for a light value;
+- `:root:root[data-theme="dark"]` for a dark one.
+
+A UI kit state draws with its props merged with the patch. A site block's state merges the patch
+into the block's node and redraws, with the edited styles as its `SiteStylesContext`.
+
+**The props panel** (`props-panel.tsx`, `block-props.tsx`). For a site block, the panel runs a
+Craft editor of its own that holds the block alone and is never drawn. It shows the block's
+`related.settings`: the same panel the page editor shows (`editor/panels.tsx`), built from the
+block's schema with the editor's field components. Each change in that editor becomes a patch over
+the state's props (`propsPatch`), and a prop that's removed becomes `null`. The editor loads the
+block in an effect, after the panel subscribes, so the panel sees it arrive. For a UI kit
+component, `propFields` builds the form from the state's values and the design manifest's props.
+The generator now records a union of string or number literals whole, as the prop's `values` (up to
+40). A function or a React element is shown but not edited.
+
+**The tokens panel** (`tokens.ts`, `tokens-panel.tsx`). `parseTokens` reads `tokens.css` (imported
+`?raw`) into every custom property:
+
+- its group, from the comment above it;
+- its light value, and its dark value from `:root[data-theme="dark"]`;
+- for the `@theme inline` block, the token it aliases.
+
+Tailwind writes an `@theme inline` value straight into each utility, so `--color-accent` isn't on
+the page: editing it edits `--accent`, the token it names. A theme token that isn't an alias is
+shown, not edited. Edits are `{ a, d, s }`: app tokens' light (or only) values, their dark values,
+and site colours by id. **Copy as CSS** (`changedTokensCss`) writes a `:root` block and a dark block
+holding only the changed lines. Site colours go through `useSiteStylesDraft().update`, the Styles
+tab's own save. It's a `PUT /api/admin/site/styles` behind `requireAdmin`, and the read-only
+middleware refuses it for the demo account (the panel hides Save for it too). Once saved, the
+colour edits leave the URL because the draft now holds them.
+
+**The inspector** (`inspector.tsx`) is the editor's right `SidePanel` from 1024 px up. Below that
+it's a bottom sheet, up to 62% of the screen, with a Close button. Escape closes it too. Its tab is
+`panel` in the URL. The view is a grid: toolbar, then the frames with the inspector beside them,
+then the dock. The page never scrolls sideways.
+
+**The code dock** (`code-dock.tsx`, `apps/server/src/modules/design/source.ts`). It asks for
+`GET /api/admin/design/source?file=` with the file the manifest records. The route exists only in
+a development server:
+
+- `app.ts` mounts it only outside production.
+- The production bundle doesn't hold it. `tsdown.config.ts` sets `SERVER_BUILD`, which removes the
+  branch that mounts it. Its `build:done` hook fails the build if the route's refusal message is
+  still in a chunk.
+- On the web side, `import.meta.env.DEV` leaves the dock and its Source button out of a production
+  bundle.
+
+It answers only a request from this machine. The client address the entry point read from the
+socket must be loopback, and the host name too. An `Origin` from anywhere else is refused, as is an
+`X-Forwarded-For` or `X-Real-IP` naming another machine, and any `Forwarded` header. So a phone on
+the same network, a proxy elsewhere, or a site rebinding its name to 127.0.0.1 gets 403. It then checks `requireAdmin` and serves
+only a source file (`.ts`, `.tsx`, `.js`, `.jsx`, `.mts`, `.cts` or `.css`) in an app's or a
+package's `src` folder. It refuses `..`, absolute paths, hidden files and `node_modules`. It
+resolves the real path again, so a symlink can't lead out. A file over 512 KB answers 413. The
+dock only reads: the browser never writes a file.
+
 ## Where it lives
 
 - `packages/contracts/src/design.ts`: the kinds and their labels, the record, manifest and page
@@ -225,7 +328,15 @@ click after a pan that ended without one (a middle-button or touch pan) does.
   - `component-view.tsx`: the view at `/admin/design/c/<id>`;
   - `live-frame.tsx`: one frame, sized to what it draws, loaded lazily, a few at a time;
   - `frame.tsx`: what the iframe draws;
-  - `block-frame.tsx`: a site block's states, through the editor's resolver.
+  - `block-frame.tsx`: a site block's states, through the editor's resolver;
+  - `live-view.tsx`: part B's toolbar buttons, inspector and dock for the view, and the edits
+    kept in the URL;
+  - `live-edits.ts`: the URL encoding, props patches, and what a frame takes from a `live`
+    message;
+  - `inspector.tsx`, `props-panel.tsx`, `block-props.tsx`, `tokens.ts`, `tokens-panel.tsx`
+    and `code-dock.tsx`: the panels and the dock.
+- `apps/server/src/modules/design/source.ts`: the code dock's development-only route, mounted in
+  `app.ts`, with `apps/server/tsdown.config.ts` keeping it out of the production build.
 - `packages/ui/src/workshop.tsx` (`@repo/ui/workshop`): `workshop()`, `WorkshopState` and the
   forced pseudo-classes.
 - `packages/ui/src/workshops.ts` (`@repo/ui/workshops`) and
@@ -266,8 +377,16 @@ A new site block needs no workshop file. Its catalogue example and schema give i
 ### Change the component view
 
 All view state is in `workshopSearch` (`search.ts`). Put a new control's value there, not in
-component state, so a reload keeps it. Part B's props panel passes live props to `WorkshopState`'s
-`props`. Send anything the frame must follow without reloading as a `view` message.
+component state, so a reload keeps it. Send anything the frame must follow without reloading as a
+message: `view` for the view's settings, `live` for edits. Validate what a frame reads from a
+message (`readLiveMessage`), since the frame writes it into CSS and props.
+
+### Give a prop a better field
+
+A UI kit prop gets a menu when its type is a union of string or number literals. Write the type
+out (`size?: "sm" | "md"`), or use a `VariantProps` the compiler can expand, and the manifest
+records its `values`. A site block's fields come from its schema in the block's `defineBlock`, the
+same as in the page editor.
 
 ### Add a page to the router
 
@@ -280,8 +399,12 @@ mistakes there.
 ## Rules
 
 - **Never serve source code.** The manifest holds paths, lines, names, prop types and counts.
-  Production has no route that reads a file. The developer extras in part B run only locally and
-  refuse other machines.
+  Production has no route that reads a file. The code dock's route exists only in development,
+  and the server build fails if it reaches the bundle. It refuses other machines, and serves only
+  source files under `apps/*/src` and `packages/*/src`. Keep its server test passing.
+- **The browser never writes files.** App tokens are copied as CSS; the person pastes them.
+- **The workshop saves nothing but site colours,** and only through the site styles' own save and
+  permissions. Props and app tokens live in the URL until Reset.
 - **Authorize on the server.** Both routes go through `requireAdmin`, and the tool has the admin
   audience. Hiding the nav item isn't access control. The workshop's view and frame are admin
   routes behind the admin gate. A member who opens a frame's address directly gets "Admins only".
@@ -298,11 +421,25 @@ mistakes there.
 
 ```sh
 pnpm design:manifest      # writes apps/server/dist/design-manifest.json and prints the counts
-pnpm --filter @repo/server exec tsx --test tests/unit/design-manifest.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/design-manifest.test.ts tests/unit/design-source.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/design.test.ts
-pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/workshop.test.tsx
-pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/workshop.spec.ts
+pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/workshop.test.tsx tests/workshop-live.test.tsx
+pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts
 ```
+
+- `tests/unit/design-source.test.ts` covers the code dock's route:
+  - it refuses a request without a loopback client address, from another host name or origin,
+    or through a forwarding header;
+  - it gives 401 to a signed-out caller and 403 to a member;
+  - it returns a file inside `src` and refuses traversal: `..`, encoded `..`, absolute paths,
+    hidden files, `node_modules`, built output and a symlink out of the repo.
+- `tests/workshop-live.test.tsx` covers several pieces:
+  - the URL encoding and its cap;
+  - props patches;
+  - what a frame drops from a `live` message;
+  - the CSS it writes;
+  - `parseTokens` against the real `tokens.css` (every property, groups, dark values, aliases);
+  - Copy as CSS, site colour edits, and the typed props form's fields.
 
 - The generator test builds the manifest from this repo and checks that every catalogue block,
   every UI kit export and the admin routes are listed, with real files and lines.
@@ -326,4 +463,12 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
   - the view without a design manifest;
   - a member refused the frame;
   - no sideways scroll at 390 px.
+- `tests/e2e/workshop-live.spec.ts`, on desktop and on a phone:
+  - the Hero's title edited live, kept in the URL and across a reload, then Reset, with nothing
+    written;
+  - `--color-accent` changed in all three Button frames but not in the admin around them, with
+    Copy as CSS and no Save;
+  - a site colour that shows live and saves to the draft styles;
+  - the demo account, which can try a colour but gets no Save;
+  - the code dock at the declared line, read-only.
 - `pnpm build` writes `apps/server/dist/design-manifest.json`. Open Admin → Design to see it.
