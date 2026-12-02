@@ -24,6 +24,7 @@ import {
   formOtherLabel,
   formOtherMax,
   formOtherValue,
+  formRouteFor,
   formScreenActionsFor,
   formScreenContent,
   formVisibility,
@@ -401,8 +402,11 @@ export function FormRenderer({
           return;
         }
         overlay?.onSubmitted();
-        if (settings.redirectUrl && !overlay?.goesTo) {
-          window.location.assign(settings.redirectUrl);
+        // A page picked by their answers (PRD 106), or the form's own.
+        const goesTo =
+          formRouteFor(definition, answers) ?? settings.redirectUrl;
+        if (goesTo && !overlay?.goesTo) {
+          window.location.assign(goesTo);
           return;
         }
         moved.current = true;
@@ -473,6 +477,10 @@ export function FormRenderer({
       />
     );
   const shown = closedProp || closedNow ? "closed" : screen;
+  const previewGoesTo =
+    mode === "preview" && shown === "success"
+      ? (formRouteFor(definition, answers) ?? settings.redirectUrl)
+      : null;
   if (shown && resolver)
     return (
       <FormScreen
@@ -488,7 +496,9 @@ export function FormRenderer({
       >
         {mode === "preview" && shown === "success" && (
           <p className="t-sm pb-4" style={{ color: "var(--fm-faint)" }}>
-            Preview: nothing was sent.
+            {previewGoesTo
+              ? `Preview: nothing was sent. Live, these answers go to ${previewGoesTo}.`
+              : "Preview: nothing was sent."}
           </p>
         )}
         {mode === "preview" && shown === "error" && (

@@ -9,24 +9,33 @@
 import {
   type FormDefinition,
   type FormDetail,
+  type FormRoute,
   type FormScreenKind,
   type FormSettings,
   type FormUpdate,
+  formFields,
+  formFieldTypeInfo,
   formLimits,
   formScreenLabels,
   formSlugSchema,
 } from "@repo/contracts";
 import {
+  Button,
   Field,
   Input,
   Segmented,
   SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SettingsCard,
   SettingsPage,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, FileText, ShieldCheck } from "lucide-react";
+import { ArrowRight, FileText, Plus, ShieldCheck, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { publicFormOptions } from "../api";
 import type { Problem } from "./draft";
@@ -54,6 +63,182 @@ function ScreenLink({
         Design {formScreenLabels[kind]}
         <ArrowRight className="size-3.5" aria-hidden="true" />
       </Link>
+    </div>
+  );
+}
+
+/**
+ * Pages to send visitors to by an answer (PRD 106): "if What are you
+ * building? is A shop, go to /features/store". A route made elsewhere
+ * with a longer rule (by an agent, say) keeps it, and says so.
+ */
+function RoutesField({
+  definition,
+  routes,
+  problemAt,
+  onChange,
+}: {
+  definition: FormDefinition;
+  routes: FormRoute[];
+  problemAt: (key: string) => string | undefined;
+  onChange: (routes: FormRoute[] | undefined) => void;
+}) {
+  const choices = formFields(definition).filter(
+    (field) => formFieldTypeInfo[field.type].choices && field.options?.length,
+  );
+  const set = (index: number, route: FormRoute) =>
+    onChange(routes.map((item, at) => (at === index ? route : item)));
+  const add = () => {
+    const field = choices[0];
+    if (!field) return;
+    onChange([
+      ...routes,
+      {
+        id: `r${Date.now().toString(36)}`,
+        when: {
+          match: "all",
+          conditions: [
+            { field: field.id, op: "equals", value: field.options?.[0]?.value },
+          ],
+        },
+        to: "",
+      },
+    ]);
+  };
+  return (
+    <div className="grid gap-2">
+      <span className="font-[550]">By their answer</span>
+      <span className="text-muted-foreground leading-[1.6]">
+        {choices.length
+          ? "Send people to the page that fits what they chose. The first that matches wins; anyone else gets what's set above."
+          : "Add a choice question to send people to a page by their answer."}
+      </span>
+      {routes.length > 0 && (
+        <ul className="grid gap-2">
+          {routes.map((route, index) => {
+            const [condition] = route.when.conditions;
+            const simple =
+              route.when.conditions.length === 1 && condition?.op === "equals";
+            const field = choices.find((item) => item.id === condition?.field);
+            const problem =
+              problemAt(`routes.${index}.to`) ??
+              problemAt(`routes.${index}.when.conditions.0.field`);
+            return (
+              <li key={route.id} className="grid gap-1.5 rounded-md border p-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {simple && condition ? (
+                    <>
+                      <span className="text-muted-foreground">If</span>
+                      <Select
+                        value={field ? condition.field : ""}
+                        onValueChange={(next) => {
+                          const target = choices.find(
+                            (item) => item.id === next,
+                          );
+                          set(index, {
+                            ...route,
+                            when: {
+                              match: "all",
+                              conditions: [
+                                {
+                                  field: next,
+                                  op: "equals",
+                                  value: target?.options?.[0]?.value,
+                                },
+                              ],
+                            },
+                          });
+                        }}
+                      >
+                        <SelectTrigger
+                          aria-label="Question"
+                          className="min-w-0 flex-1"
+                        >
+                          <SelectValue placeholder="A question" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {choices.map((item) => (
+                            <SelectItem key={item.id} value={item.id}>
+                              {item.label || item.key}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <span className="text-muted-foreground">is</span>
+                      <Select
+                        value={condition.value ?? ""}
+                        onValueChange={(value) =>
+                          set(index, {
+                            ...route,
+                            when: {
+                              match: "all",
+                              conditions: [{ ...condition, value }],
+                            },
+                          })
+                        }
+                      >
+                        <SelectTrigger
+                          aria-label="Answer"
+                          className="min-w-0 flex-1"
+                        >
+                          <SelectValue placeholder="Choose" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {field?.options?.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label || option.value}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </>
+                  ) : (
+                    <span className="flex-1 text-muted-foreground">
+                      When its rule of {route.when.conditions.length} conditions
+                      holds
+                    </span>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Remove this page"
+                    onClick={() => {
+                      const rest = routes.filter((_, at) => at !== index);
+                      onChange(rest.length ? rest : undefined);
+                    }}
+                  >
+                    <X />
+                  </Button>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-muted-foreground">go to</span>
+                  <Input
+                    aria-label="Page"
+                    value={route.to}
+                    maxLength={500}
+                    placeholder="/features/store"
+                    onChange={(event) =>
+                      set(index, { ...route, to: event.target.value })
+                    }
+                  />
+                </div>
+                {problem && <span className="text-destructive">{problem}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {choices.length > 0 && routes.length < formLimits.routes && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="justify-self-start"
+          onClick={add}
+        >
+          <Plus aria-hidden="true" />
+          Add a page
+        </Button>
+      )}
     </div>
   );
 }
@@ -250,6 +435,12 @@ export function FormSettingsTab({
               text="What they see is a screen you design like a page, with any blocks."
             />
           )}
+          <RoutesField
+            definition={definition}
+            routes={settings.routes ?? []}
+            problemAt={problemAt}
+            onChange={(routes) => set({ routes }, "routes")}
+          />
           <ScreenLink
             formId={form.id}
             kind="error"

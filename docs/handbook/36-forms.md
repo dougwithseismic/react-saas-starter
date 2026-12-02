@@ -205,6 +205,12 @@ from the same blocks.
   same attempt at the same instant can both store (there's no unique index).
 - **Redirect.** Settings → After sending is "Show the Thank you screen" or "Go to a page". With
   a page set, the Thank you editor says visitors won't see it.
+- **Routes (PRD 106).** `settings.routes` sends visitors to a page by their answers: each route is
+  a rule (`formRuleSchema`, any field in the form) and an address, and `formRouteFor` picks the
+  first whose rule passes, reading only answers the visitor could see. None passing, the form
+  does what After sending says. Settings → After sending → By their answer edits one-condition
+  routes ("If What are you building? is A shop, go to /features/store"); a longer rule set by an
+  agent keeps its rule and shows as one. The builder's preview says where the answers would go.
 
 ### The Form screen (PRD 87, part B)
 

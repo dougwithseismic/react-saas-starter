@@ -53,7 +53,7 @@ In the page editor, open **Insert** and add a **Form** block, then choose your f
 ## What happens when someone sends it
 
 - The server checks every answer against the published form. Visitors see the same messages under each question before they send.
-- They see your Thank you screen, or go to a page you choose, like `/thanks` (Settings → After sending).
+- They see your Thank you screen, or go to a page you choose, like `/thanks` (Settings → After sending). Under **By their answer** you can send them to the page that fits what they chose instead: "If What are you building? is A shop, go to /features/store". The first that matches wins.
 - The answer lands in the form's **Submissions** inbox with the page they were on, the referring site, the campaign tags and ad click ids, the page they first landed on, the tests they were in, their device and country, and their account if they were signed in.
 
 **Spam protection is always on.** A field only bots can see, a check that the form wasn't sent faster than a person could, and a daily cap per form. Add Cloudflare Turnstile keys (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) on the server for an invisible human check as well. Suspect answers are kept under **Spam**, never deleted, so you can restore a real one.
