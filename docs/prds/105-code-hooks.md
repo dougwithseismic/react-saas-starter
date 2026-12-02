@@ -645,3 +645,12 @@ viewer: `/api/admin/agent-tools` answers 200 with 76 tools, `/api/admin/develope
 example), and `/features/hooks` answers 200. CI first failed twice on a real race in feeds builds
 (a build that read old settings could overwrite a newer one); that was fixed separately in #138
 before this merged.
+
+### Part C1 follow-up in production (2026-12-02)
+
+Merged as 2e5c185c (#142) and deployed (server only; web skipped), with migration
+`0085_proposal-asked-from`. It was regenerated at merge from the builder's 0084, which #137's
+`0084_store-bundles` had taken. Read-only checks as the demo viewer: `/api/admin/agent-tools/proposals`
+answers 200 and selects the three new columns, and `/api/admin/agent-tools` and
+`/api/admin/developers/hooks` answer 200. The one existing proposal predates 0085, so it has no
+saved organisation and would run with none if approved, as designed.
