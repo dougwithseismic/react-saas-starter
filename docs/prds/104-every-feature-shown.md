@@ -298,8 +298,24 @@ on main left by the coordinator):
   (`lib/arrival.ts`), so the router's restored scroll stands.
 - **Menu fields.** The Style panel shows an Every feature entry's demos link only, and an own
   menu's kicker, items and card only. The drawer's See all links are 44px tall.
-- **Store clip text.** The recipe calls Fit for Business a book; `demos/published.json` on main
-  still says "guide" until it's republished.
+- **Store clip text.** The recipe calls Fit for Business a book. The clip's alt text was corrected
+  in production on 2026-12-02 (metadata only, no new upload).
+
+#### In production (2026-12-02)
+
+- Merged as bf13afa0 (#141, no migration). The server and web deploys finished at 12:01Z.
+- **Site patch** (dry run, then apply): 35 added, 15 replaced, 0 drafted, 36 up to date, and
+  `/store/product` left alone. The 15 replaced were `/site-header`, `/site-footer`, `/`, `/features`,
+  ten feature pages, `/pricing` and `/customers/this-site`. That's three more than the
+  production-like copy predicted; none had been edited by a person.
+- **Pages:** production has 98 site pages, 43 of them under `/features/`. `/`, `/features`,
+  `/demos`, `/pricing` and the spot-checked feature pages answer 200 with their h1.
+- **Clips:** 43 published with `pnpm demos:publish` (dry run first): 42 features and the
+  montage, 396 files, 101 MB. The store clip from part B stayed and only its alt text changed.
+  `demos/published.json` holds 44 clips, from 13.8 to 24.0 seconds.
+  - Each feature page now carries its clip and one `VideoObject`.
+  - `/demos` shows 43 clips.
+  - The catalogue test passes 22/22 against the new record.
 
 ### Part B: the checkout preview and the store clip
 

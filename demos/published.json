@@ -1,32 +1,1322 @@
 {
+  "ab-tests": {
+    "site": "starter.withseismic.com",
+    "title": "A/B tests",
+    "alt": "The experiments list with a finished headline test, opened to its results: each variant's conversion, its chance of being best, and the daily numbers.",
+    "docs": "ab-and-bandit-tests",
+    "duration": 16.766,
+    "files": {
+      "video": {
+        "id": "992fdbd53a0d1514f332f239f3d27637",
+        "revision": "6989aaf8",
+        "bytes": 1172193
+      },
+      "webm": {
+        "id": "f81056dafbba30d7d441728aa0de45e9",
+        "revision": "294498ee",
+        "bytes": 880275
+      },
+      "poster": {
+        "id": "4b50315b969f01098ced8bb064401f13",
+        "revision": "adc55ca0",
+        "bytes": 147714
+      },
+      "captions": {
+        "id": "c5bee5f51e2f7b9973fb67b1c4d9ca79",
+        "revision": "5bb5dde7",
+        "bytes": 475
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.698Z"
+  },
+  "admin-panel": {
+    "site": "starter.withseismic.com",
+    "title": "Admin panel",
+    "alt": "The admin panel's overview, a user searched for and opened with their role and actions, the organisations with their plans, then the audit log.",
+    "docs": "the-admin-panel",
+    "duration": 22.494,
+    "files": {
+      "video": {
+        "id": "3ef56611e7825e6f7870aa3f27add211",
+        "revision": "f90c91a1",
+        "bytes": 814914
+      },
+      "webm": {
+        "id": "32ee997d21b57002fb402d2892a70542",
+        "revision": "1a4efbc1",
+        "bytes": 903712
+      },
+      "poster": {
+        "id": "ad51529ea1fed587e9f93390f56030a3",
+        "revision": "8f304717",
+        "bytes": 74750
+      },
+      "captions": {
+        "id": "03b9bd42abdaae33ff7a868d8caba1a3",
+        "revision": "2e794a35",
+        "bytes": 444
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.698Z"
+  },
+  "affiliates": {
+    "site": "starter.withseismic.com",
+    "title": "Refer and earn",
+    "alt": "A customer's affiliate page: visits, sign-ups and earnings for the last 30 days, a tagged link built to a landing page, and the balance due at the next payout.",
+    "docs": "the-affiliate-program",
+    "duration": 15.821,
+    "files": {
+      "video": {
+        "id": "6c0bc32ce85f8d41ea9e7d0b2285dcb9",
+        "revision": "309a5be7",
+        "bytes": 540211
+      },
+      "webm": {
+        "id": "98499a858d278665d2edba893dd2e104",
+        "revision": "91787fce",
+        "bytes": 375265
+      },
+      "poster": {
+        "id": "96882bb6e24d4af0d623a37f7583588f",
+        "revision": "6a564493",
+        "bytes": 111981
+      },
+      "captions": {
+        "id": "f4e9a0c1dc5ca88763a672e47b8052cc",
+        "revision": "80bf7ad9",
+        "bytes": 384
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.698Z"
+  },
+  "agents": {
+    "site": "starter.withseismic.com",
+    "title": "Agents and the API",
+    "alt": "Admin → Agents: an agent's proposed experiment with its reasoning, approved and run, then a writing tool set to ask for approval.",
+    "docs": "agents-and-the-api",
+    "duration": 17.312,
+    "files": {
+      "video": {
+        "id": "91de9959293b6180d6a00aa098aaaafb",
+        "revision": "5b36aaba",
+        "bytes": 1819676
+      },
+      "webm": {
+        "id": "57892b02699dd0f2afca702513379e61",
+        "revision": "072978cb",
+        "bytes": 1105740
+      },
+      "poster": {
+        "id": "ed1c97d6dfb8038f1cdb5e9f59c8a705",
+        "revision": "3ca31521",
+        "bytes": 124207
+      },
+      "captions": {
+        "id": "729554c2d1c5167df7769ba5bb179810",
+        "revision": "87b2a951",
+        "bytes": 418
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "analytics": {
+    "site": "starter.withseismic.com",
+    "title": "Analytics and speed",
+    "alt": "Admin → Analytics: 30 days of visitors and sessions, the top pages and the sites that sent visitors, then the Speed view's Core Web Vitals by page.",
+    "docs": "analytics-and-the-audience",
+    "duration": 19.102,
+    "files": {
+      "video": {
+        "id": "f0e7a6b7a3c72f6c336a210efec19d56",
+        "revision": "5e3ecf0e",
+        "bytes": 1367185
+      },
+      "webm": {
+        "id": "efe478c4297508228d086447285ecf6d",
+        "revision": "d39a26ba",
+        "bytes": 867490
+      },
+      "poster": {
+        "id": "f7b3342992790acf1025f8f71b9a5ff0",
+        "revision": "1c860ce4",
+        "bytes": 126865
+      },
+      "captions": {
+        "id": "1a5f120dc159ffdd11e0235aaa08e8f3",
+        "revision": "4f7faa79",
+        "bytes": 419
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "answers": {
+    "site": "starter.withseismic.com",
+    "title": "Answers",
+    "alt": "The answers library searched as you type, then an answer opened: its short answer first, its outline and the full answer.",
+    "docs": "answers-comparisons-and-free-tools",
+    "duration": 19.006,
+    "files": {
+      "video": {
+        "id": "aff9d06a76fdec0df786b059f5a2e6b7",
+        "revision": "388659e9",
+        "bytes": 1681708
+      },
+      "webm": {
+        "id": "07724f38609bd7acf7114ffaa3e7a630",
+        "revision": "b1f5eb66",
+        "bytes": 1130880
+      },
+      "poster": {
+        "id": "3f56685f47ef27fe78b0d68cc00e18a6",
+        "revision": "900f0588",
+        "bytes": 119460
+      },
+      "captions": {
+        "id": "b121cf7a5ed0d0b5a5a1e13ee5355147",
+        "revision": "c881e162",
+        "bytes": 460
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "audience": {
+    "site": "starter.withseismic.com",
+    "title": "Audience",
+    "alt": "Admin → Audience: subscribers with their status and the form they used, then an enquiry from the contact form read and marked handled.",
+    "docs": "analytics-and-the-audience",
+    "duration": 17.865,
+    "files": {
+      "video": {
+        "id": "ff14799c4276cf63aeb118c16300b206",
+        "revision": "fe7960c1",
+        "bytes": 1540098
+      },
+      "webm": {
+        "id": "c93bb6641fdc0b43d83989613ad55c34",
+        "revision": "7712793b",
+        "bytes": 976927
+      },
+      "poster": {
+        "id": "c7c8f57f87465da186628bc9b22bc4ee",
+        "revision": "c4207612",
+        "bytes": 149246
+      },
+      "captions": {
+        "id": "b2c986e4ee60f9c90843662a0989abff",
+        "revision": "9dde8f0e",
+        "bytes": 421
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "automations": {
+    "site": "starter.withseismic.com",
+    "title": "Automations",
+    "alt": "Admin → Automations: the weekly report turned on with its schedule, where it goes and the numbers it would send, then the site audit's settings. This server has no channels set up, so it says nothing will be sent.",
+    "docs": "automations",
+    "duration": 17.802,
+    "files": {
+      "video": {
+        "id": "68b84b4211d609bbf88e4c5283f7a949",
+        "revision": "b52a8709",
+        "bytes": 948812
+      },
+      "webm": {
+        "id": "88f6102153e59285897258f479bf2201",
+        "revision": "e5dbe96e",
+        "bytes": 643705
+      },
+      "poster": {
+        "id": "b80bc788814165b54b8fbace0d9c1194",
+        "revision": "20c63b9d",
+        "bytes": 88493
+      },
+      "captions": {
+        "id": "11a35e914812815a70d65baffc666cf7",
+        "revision": "4ed32b6a",
+        "bytes": 500
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "billing": {
+    "site": "starter.withseismic.com",
+    "title": "Stripe billing",
+    "alt": "The pricing page's plans, an organisation's plan, seats and plans on its billing page, and every subscription's status in the admin panel. The demo server has no Stripe keys, so it says billing is switched off.",
+    "docs": "plans-and-billing",
+    "duration": 19.38,
+    "files": {
+      "video": {
+        "id": "dff0eaa1a384d87222f387b55ca8aa98",
+        "revision": "4bc1e032",
+        "bytes": 973784
+      },
+      "webm": {
+        "id": "5614f04b2dadec1a9832f39060ccaeda",
+        "revision": "086e8ef5",
+        "bytes": 662118
+      },
+      "poster": {
+        "id": "906bbea36bc919504d63d63a80102db6",
+        "revision": "f4ffda87",
+        "bytes": 103140
+      },
+      "captions": {
+        "id": "2382590b8ccafdf8308a66fe7c517d56",
+        "revision": "71ceb97d",
+        "bytes": 550
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "comments": {
+    "site": "starter.withseismic.com",
+    "title": "Comments",
+    "alt": "A teammate's comment pinned to the pricing page's heading in the editor, a reply that mentions her, then the thread resolved.",
+    "docs": "comments-and-presence",
+    "duration": 20.142,
+    "files": {
+      "video": {
+        "id": "bdfae73515c2711922a6fcfe45a54c9a",
+        "revision": "d32fe279",
+        "bytes": 671862
+      },
+      "webm": {
+        "id": "46b358a6f50bd74cc8ef8c927770b276",
+        "revision": "1b8ac60b",
+        "bytes": 730983
+      },
+      "poster": {
+        "id": "973f66ac88cfc09d475ec609e62e02de",
+        "revision": "9508c21a",
+        "bytes": 172409
+      },
+      "captions": {
+        "id": "9b1e6384b3bef1aab80e512dbb45779a",
+        "revision": "847d7f78",
+        "bytes": 439
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "comparisons": {
+    "site": "starter.withseismic.com",
+    "title": "Comparisons and case studies",
+    "alt": "The starter against building it yourself, narrowed to the rows where they differ, then the alternatives list and the case study's figures.",
+    "docs": "answers-comparisons-and-free-tools",
+    "duration": 20.495,
+    "files": {
+      "video": {
+        "id": "2ad0eb2332ebf5b7bdc566b6263f343d",
+        "revision": "5f431d4a",
+        "bytes": 3191429
+      },
+      "webm": {
+        "id": "de809d7fd10ecbd6d9f5e34e7f0ef1bc",
+        "revision": "e8e11903",
+        "bytes": 1651092
+      },
+      "poster": {
+        "id": "b01c8ef79426fccb4d443f5ea73ccd97",
+        "revision": "415f91af",
+        "bytes": 119028
+      },
+      "captions": {
+        "id": "b6f0a771bd67faef8b13b7d2b934dcb7",
+        "revision": "52ba85a4",
+        "bytes": 453
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "cookie-banner": {
+    "site": "starter.withseismic.com",
+    "title": "Cookie banner",
+    "alt": "The cookie banner set to Ask first with a link to the privacy policy, then shown on the live site in a corner and declined.",
+    "docs": "cookie-banner",
+    "duration": 19.462,
+    "files": {
+      "video": {
+        "id": "50206b2386d1d7db43d6a004b5eae8be",
+        "revision": "0e8057a2",
+        "bytes": 761748
+      },
+      "webm": {
+        "id": "fb63a2decb3de744695818d291f5f7e3",
+        "revision": "247e80c9",
+        "bytes": 568244
+      },
+      "poster": {
+        "id": "340debd7b3abc627b48cf8bce05e91f0",
+        "revision": "8a4251c6",
+        "bytes": 117639
+      },
+      "captions": {
+        "id": "321cb76c6affc5f4542e61d7a3cb3382",
+        "revision": "8f88b1a3",
+        "bytes": 505
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "courses": {
+    "site": "starter.withseismic.com",
+    "title": "Courses",
+    "alt": "The sample course's page with its syllabus, a free preview lesson opened in the player, and the next lesson.",
+    "docs": "courses",
+    "duration": 16.443,
+    "files": {
+      "video": {
+        "id": "feb5b5b65840ad244bdc08a8e1d3b621",
+        "revision": "8b69dedb",
+        "bytes": 1347134
+      },
+      "webm": {
+        "id": "f901c0759f16598eb7796da1f0cbd014",
+        "revision": "e98165be",
+        "bytes": 918181
+      },
+      "poster": {
+        "id": "404bff4cf488568339f085daf5477da2",
+        "revision": "a7e6e555",
+        "bytes": 174753
+      },
+      "captions": {
+        "id": "47eaa732df9e07e0c39e274a4e327496",
+        "revision": "60d3610e",
+        "bytes": 440
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "deploy": {
+    "site": "starter.withseismic.com",
+    "title": "Deploy to Railway",
+    "alt": "The deploy guide with its Deploy on Railway button and steps, then Admin → Setup's live checks of the deployed app's address and database.",
+    "docs": "deploy-to-railway",
+    "duration": 15.843,
+    "files": {
+      "video": {
+        "id": "2d029d6f3c28218106bf67f685961cc6",
+        "revision": "f89a1f68",
+        "bytes": 980708
+      },
+      "webm": {
+        "id": "8b3d7bb4005876fd5c45f87451a82e23",
+        "revision": "23c5c68e",
+        "bytes": 637653
+      },
+      "poster": {
+        "id": "188ef0cfcf9b9f3c8ab6ef57447fdd77",
+        "revision": "1e401d18",
+        "bytes": 102820
+      },
+      "captions": {
+        "id": "e7fc8d8d55fed8a15700be9300c0a852",
+        "revision": "ce09fba7",
+        "bytes": 421
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "effects": {
+    "site": "starter.withseismic.com",
+    "title": "Hover, press and scroll effects",
+    "alt": "On the about page in the editor, a figure card given a hover look that lifts it, the image section under it set to rise and fade in as it scrolls into view, then both tried in Preview.",
+    "docs": "hover-press-and-scroll-effects",
+    "duration": 20.013,
+    "files": {
+      "video": {
+        "id": "284bcf8d27b4d076ea05563ed82dcdfc",
+        "revision": "23e4f0a0",
+        "bytes": 2763645
+      },
+      "webm": {
+        "id": "c1d67d05aa7ab47a7ff68a76a909f999",
+        "revision": "a3610d4e",
+        "bytes": 1316360
+      },
+      "poster": {
+        "id": "77ed02c8767c6d924e4dd9d7bccdd616",
+        "revision": "58ed2bac",
+        "bytes": 89480
+      },
+      "captions": {
+        "id": "bfe6eef965a6be37429185677d13466a",
+        "revision": "bd42fab2",
+        "bytes": 314
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "email": {
+    "site": "starter.withseismic.com",
+    "title": "Email",
+    "alt": "Admin → Setup's email checks, which say no email goes out until a Loops key is set, then the email guide they link to, with the templates to set.",
+    "docs": "email",
+    "duration": 18.563,
+    "files": {
+      "video": {
+        "id": "255fbfbd43c1bfe7b69e0d199c92301c",
+        "revision": "a8d7322a",
+        "bytes": 891070
+      },
+      "webm": {
+        "id": "316c7cd06b109fe1cd9983046f53ad28",
+        "revision": "3981318c",
+        "bytes": 878070
+      },
+      "poster": {
+        "id": "ae5800cb8a7d55026aeee86639d0105d",
+        "revision": "31942a6f",
+        "bytes": 118004
+      },
+      "captions": {
+        "id": "3de29f529afbdc733e178cae0a57391b",
+        "revision": "18392ce9",
+        "bytes": 502
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "embeds": {
+    "site": "starter.withseismic.com",
+    "title": "Videos, maps, tabs and slideshows",
+    "alt": "The editor's Insert tab with its tabs, accordion, slideshow, video, map and embed blocks, a slideshow added to the integrations page and set to two slides at a time, then moved through on the live page.",
+    "docs": "embeds-tabs-and-slideshows",
+    "duration": 20.465,
+    "files": {
+      "video": {
+        "id": "e9799bea005a7241184d50740a39c939",
+        "revision": "8a023ee3",
+        "bytes": 1885431
+      },
+      "webm": {
+        "id": "46bdb41b60fddb21c24368872c14d285",
+        "revision": "9227d532",
+        "bytes": 801225
+      },
+      "poster": {
+        "id": "1ef496a2ed8248276574c5c1e04e2358",
+        "revision": "9c1664ae",
+        "bytes": 142799
+      },
+      "captions": {
+        "id": "f3cd8d429d463bd326df5a04b3b4d0a5",
+        "revision": "4b57498e",
+        "bytes": 335
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "forms": {
+    "site": "starter.withseismic.com",
+    "title": "Forms",
+    "alt": "A question on the contact form renamed in Admin → Forms and published, the form filled in and sent on the contact page, then the answer opened in the form's inbox.",
+    "docs": "forms",
+    "duration": 22.083,
+    "files": {
+      "video": {
+        "id": "a02af4d5a51b6a234191edcf3149f51b",
+        "revision": "c39d03c8",
+        "bytes": 502200
+      },
+      "webm": {
+        "id": "9ac3ade33855317bbc230662c0c72f6a",
+        "revision": "656faa11",
+        "bytes": 528105
+      },
+      "poster": {
+        "id": "cf427b15ec4d2aa75d1fe430b43d3dc0",
+        "revision": "73b72b24",
+        "bytes": 77730
+      },
+      "captions": {
+        "id": "77de18cbbeb95205b00f154c42a875a9",
+        "revision": "cdb0f8d8",
+        "bytes": 401
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "free-tools": {
+    "site": "starter.withseismic.com",
+    "title": "Free tools",
+    "alt": "The A/B test duration calculator: the daily visitors changed and the answer following, a bolder lift tried, and the result copied as a link.",
+    "docs": "answers-comparisons-and-free-tools",
+    "duration": 14.436,
+    "files": {
+      "video": {
+        "id": "650a60dbf4b23277d2fa1353b54e15fe",
+        "revision": "fecf5d21",
+        "bytes": 727414
+      },
+      "webm": {
+        "id": "d7eb7b47169bd1235fc4f08b846825bf",
+        "revision": "f91d3b4e",
+        "bytes": 601741
+      },
+      "poster": {
+        "id": "6691924d1c8e94469e726126f981c447",
+        "revision": "4f0cecf4",
+        "bytes": 136382
+      },
+      "captions": {
+        "id": "6e04ca1ff30fe48456c19d64bc990f9b",
+        "revision": "daddc1c3",
+        "bytes": 372
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "glossary": {
+    "site": "starter.withseismic.com",
+    "title": "Glossary",
+    "alt": "The glossary searched by an abbreviation, a term opened with its short definition first, and a term link's definition card in its explanation.",
+    "docs": "the-glossary",
+    "duration": 14.397,
+    "files": {
+      "video": {
+        "id": "b872733b9fa29382bbaddd8138db7eb8",
+        "revision": "fbe94c52",
+        "bytes": 2087072
+      },
+      "webm": {
+        "id": "4b8f6979acb6774eaaf6d58619e5d53b",
+        "revision": "d67e5671",
+        "bytes": 1135633
+      },
+      "poster": {
+        "id": "a9aa1425bf39ab5dba982e1c567004ea",
+        "revision": "9d51136a",
+        "bytes": 137582
+      },
+      "captions": {
+        "id": "96b7eff1b5dac59203f293990d6795c0",
+        "revision": "7ef48177",
+        "bytes": 348
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "headers-and-files": {
+    "site": "starter.withseismic.com",
+    "title": "Response headers and files",
+    "alt": "The secure headers every page sends, a Referrer-Policy added from a starting point and checked for an address, then an ads.txt file added and opened at its address.",
+    "docs": "headers-and-files",
+    "duration": 22.242,
+    "files": {
+      "video": {
+        "id": "7e3a847dd61eec0fa0428785c82a543c",
+        "revision": "443e893b",
+        "bytes": 640127
+      },
+      "webm": {
+        "id": "fa16dffa71407b8165a1266f5ffcbc0f",
+        "revision": "66840b6d",
+        "bytes": 594148
+      },
+      "poster": {
+        "id": "0d8cdec2976f04c76b5e1e1ab2fd6ff5",
+        "revision": "bc710949",
+        "bytes": 123147
+      },
+      "captions": {
+        "id": "6b62f7b8e5ee281aa831cf6eb79afb23",
+        "revision": "791e0323",
+        "bytes": 480
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "hooks": {
+    "site": "starter.withseismic.com",
+    "title": "Hooks",
+    "alt": "Admin → Developers before any hook is registered: the example to copy, the events a hook can run on, the guards and the empty run log.",
+    "docs": "hooks",
+    "duration": 20.703,
+    "files": {
+      "video": {
+        "id": "5d9e82c83d88ac43b3c6efa2116f7adf",
+        "revision": "cb37d2f4",
+        "bytes": 1186663
+      },
+      "webm": {
+        "id": "8fc281f9ffdb5a7e29ee636619024c30",
+        "revision": "22efa783",
+        "bytes": 790416
+      },
+      "poster": {
+        "id": "a40d67054022a8b0f5987664586cfe7b",
+        "revision": "2c8b76ba",
+        "bytes": 130520
+      },
+      "captions": {
+        "id": "a48aa21f7c5c0141b8586995bc21ff30",
+        "revision": "128bb896",
+        "bytes": 577
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "languages": {
+    "site": "starter.withseismic.com",
+    "title": "Languages",
+    "alt": "French added in Site settings, the pricing page translated in the editor and published, then read at /fr/pricing with the language switcher in the footer.",
+    "docs": "languages-and-translations",
+    "duration": 23.984,
+    "files": {
+      "video": {
+        "id": "b6638fab819d062473f2ca52dce1e68c",
+        "revision": "9f65612a",
+        "bytes": 2071031
+      },
+      "webm": {
+        "id": "a1e3e283c1fa99870b463bb344ee1570",
+        "revision": "b2699e17",
+        "bytes": 1496917
+      },
+      "poster": {
+        "id": "a4215f61d4163ce44bf0ab50a6125ba2",
+        "revision": "6e67b71c",
+        "bytes": 112105
+      },
+      "captions": {
+        "id": "35e5916968c3525083f5492447cf2f3c",
+        "revision": "2fddfd1f",
+        "bytes": 453
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "media": {
+    "site": "starter.withseismic.com",
+    "title": "Media library",
+    "alt": "Four images uploaded to Admin → Media, alt text written for one, then that image put on the about page from the editor's Library.",
+    "docs": "the-media-library",
+    "duration": 21.634,
+    "files": {
+      "video": {
+        "id": "a858b8096410f2243fb9739f9aec0cd9",
+        "revision": "6828ebc6",
+        "bytes": 1219374
+      },
+      "webm": {
+        "id": "254fea7bdbf5a12828a6066212885ad5",
+        "revision": "6793d85b",
+        "bytes": 1061395
+      },
+      "poster": {
+        "id": "b226c427c470138774cfb6838eac7e0d",
+        "revision": "ef5e6a04",
+        "bytes": 123451
+      },
+      "captions": {
+        "id": "5c3c260d11c0a0bc6edc4c15bda9ece7",
+        "revision": "514a17aa",
+        "bytes": 431
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "montage": {
+    "site": "starter.withseismic.com",
+    "title": "A tour of the starter",
+    "alt": "The starter in quick cuts: its home page, pricing and contact form as a visitor sees them, the home page in the editor, a finished test's results, the affiliate programme and an agent's proposal waiting for approval.",
+    "docs": "whats-in-the-starter",
+    "duration": 23.921,
+    "files": {
+      "video": {
+        "id": "23a2d74b6205e332d472d88812e59050",
+        "revision": "42904ef9",
+        "bytes": 1783729
+      },
+      "webm": {
+        "id": "9b17f75b1800f70523d53954226c46cf",
+        "revision": "36ed674e",
+        "bytes": 1386145
+      },
+      "poster": {
+        "id": "63f159fd0a1d8ddba9aba441c74bd161",
+        "revision": "4d1e360d",
+        "bytes": 174668
+      },
+      "captions": {
+        "id": "c57c4dbc1d00363878df5337892daab8",
+        "revision": "135eade3",
+        "bytes": 698
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "newsletter": {
+    "site": "starter.withseismic.com",
+    "title": "Newsletter",
+    "alt": "A new newsletter post written in Admin → Newsletter, with a paywall break and a paid part, its email previewed as free and paid readers get it, then the sending domain's records.",
+    "docs": "the-newsletter",
+    "duration": 23.968,
+    "files": {
+      "video": {
+        "id": "adc1eade199f29ad2190aa6a0a74649d",
+        "revision": "4926dbb9",
+        "bytes": 1881059
+      },
+      "webm": {
+        "id": "168223a1109431445d8eba93d22da26e",
+        "revision": "7fa254b0",
+        "bytes": 1116863
+      },
+      "poster": {
+        "id": "041c6d4f3b56bf8ee8cc3f98b68c6fab",
+        "revision": "52abf0a1",
+        "bytes": 104181
+      },
+      "captions": {
+        "id": "292f392d0ddec1aca270b2ee5e9cda96",
+        "revision": "f4941b56",
+        "bytes": 443
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "organisation-settings": {
+    "site": "starter.withseismic.com",
+    "title": "Organisation settings",
+    "alt": "Organisation settings: a logo uploaded on General, three addresses pasted and invited at once on Members, then the seats on Billing and the changes in the Audit log.",
+    "docs": "organisations-members-and-roles",
+    "duration": 18.508,
+    "files": {
+      "video": {
+        "id": "589bc90b1a99221a461410cee0db9ae0",
+        "revision": "be8ff883",
+        "bytes": 661107
+      },
+      "webm": {
+        "id": "97ebc946668544fa71f71e28671325fb",
+        "revision": "124b17bd",
+        "bytes": 763313
+      },
+      "poster": {
+        "id": "5530accb31db75151c08ae639bc89a96",
+        "revision": "6df72525",
+        "bytes": 130615
+      },
+      "captions": {
+        "id": "402caa6da5dcc06388d8af1c4f41aedf",
+        "revision": "a15c5b37",
+        "bytes": 501
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "organisations": {
+    "site": "starter.withseismic.com",
+    "title": "Organisations and roles",
+    "alt": "An organisation's members: someone invited by email as an admin, their invitation link copied, and a member's role changed.",
+    "docs": "organisations-members-and-roles",
+    "duration": 15.775,
+    "files": {
+      "video": {
+        "id": "271dbc9fb6d97c0038cd2c650ef6f61f",
+        "revision": "478dd93e",
+        "bytes": 731963
+      },
+      "webm": {
+        "id": "d1d955e39ca8f2d3dc59f3634ba441bc",
+        "revision": "d88a5b0e",
+        "bytes": 441936
+      },
+      "poster": {
+        "id": "a2cbda44f553fa5a88e2558055ac6afa",
+        "revision": "a61cf744",
+        "bytes": 116736
+      },
+      "captions": {
+        "id": "1c3cd35b2baea317383c7e63f85a3893",
+        "revision": "16f2d740",
+        "bytes": 335
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "overlays": {
+    "site": "starter.withseismic.com",
+    "title": "Overlays",
+    "alt": "The overlay gallery narrowed to Announce, where the top bar plays its entrance, then searched for surveys: the NPS survey and the pricing page's exit survey. The exit survey opens in the editor over the pricing page, already set to open as visitors head to leave, at most once every 30 days.",
+    "docs": "overlays",
+    "duration": 22.831,
+    "files": {
+      "video": {
+        "id": "6b8b96b70e16d5a78b44e30822176f5a",
+        "revision": "ee27c3d6",
+        "bytes": 1133142
+      },
+      "webm": {
+        "id": "6ca4ea2bef7de47fa821626df770016b",
+        "revision": "8b9e277a",
+        "bytes": 1001867
+      },
+      "poster": {
+        "id": "641cfbb696dac771bec3ef81a71fe8b7",
+        "revision": "a1440189",
+        "bytes": 121869
+      },
+      "captions": {
+        "id": "3ac1204435d0dab039594191317a6e5f",
+        "revision": "131b0bce",
+        "bytes": 390
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "page-editor": {
+    "site": "starter.withseismic.com",
+    "title": "Page editor",
+    "alt": "The blog page open in the editor: its heading retyped on the canvas, made bigger for phones only, then published and seen on the live page.",
+    "docs": "edit-pages-in-place",
+    "duration": 16.551,
+    "files": {
+      "video": {
+        "id": "efcd725e4ebaf65bc0aecf2084c327bd",
+        "revision": "cc850b16",
+        "bytes": 1248669
+      },
+      "webm": {
+        "id": "854282cb396568381c673d75f3acc641",
+        "revision": "ee820aad",
+        "bytes": 947883
+      },
+      "poster": {
+        "id": "105264b427b8afa3865b8695651d4301",
+        "revision": "7be3b06e",
+        "bytes": 141163
+      },
+      "captions": {
+        "id": "d55136440fb12cebda34bf8fb39af267",
+        "revision": "f211992d",
+        "bytes": 294
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "page-history": {
+    "site": "starter.withseismic.com",
+    "title": "Page history",
+    "alt": "The use-cases page's history: three publishes grouped by day, the first one compared with the draft with its differences outlined, then restored to the draft.",
+    "docs": "page-history",
+    "duration": 13.833,
+    "files": {
+      "video": {
+        "id": "7160c25b5e2042e4c8b59b3d4b03467b",
+        "revision": "e7306271",
+        "bytes": 760864
+      },
+      "webm": {
+        "id": "4d980c2f70f846ce9e875ca94038de3e",
+        "revision": "81f28f6f",
+        "bytes": 717805
+      },
+      "poster": {
+        "id": "11889beb6709c989cf6bc025c76d8e9f",
+        "revision": "820d25b3",
+        "bytes": 136566
+      },
+      "captions": {
+        "id": "4af5c7e95f29955cabb1adde17c120c6",
+        "revision": "1c3cf2e5",
+        "bytes": 327
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "paywalls": {
+    "site": "starter.withseismic.com",
+    "title": "Members-only content",
+    "alt": "A paywall made from the Subscribe to keep reading starter in Admin → Overlays and published, a use-case page locked to paid plans from its settings, then the page as a visitor sees it: its opening section fading into the paywall with the plans.",
+    "docs": "members-only-content",
+    "duration": 21.324,
+    "files": {
+      "video": {
+        "id": "977a68ba873fb6f7f9749742e88083ec",
+        "revision": "161ab335",
+        "bytes": 1993878
+      },
+      "webm": {
+        "id": "1899900815a9453c8b256c7ede2c413a",
+        "revision": "11418f8f",
+        "bytes": 1399039
+      },
+      "poster": {
+        "id": "3c33b971ced12cad3942f7ea23dc283e",
+        "revision": "bebe06ab",
+        "bytes": 90835
+      },
+      "captions": {
+        "id": "cb7ae3eb9d18a25d4786743cc857f1e9",
+        "revision": "af4a62a5",
+        "bytes": 380
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "personalisation": {
+    "site": "starter.withseismic.com",
+    "title": "Audiences and personalisation",
+    "alt": "A finished headline test split by device: the control leads on desktops, the new headline on phones, and the new headline kept for phones in one click.",
+    "docs": "ab-and-bandit-tests",
+    "duration": 14.288,
+    "files": {
+      "video": {
+        "id": "9d2462b3848da4dd0cdfdd7ca683c30e",
+        "revision": "24dcfe9d",
+        "bytes": 655667
+      },
+      "webm": {
+        "id": "b84af0733907ef1c4cf0dd31af304111",
+        "revision": "dabeda72",
+        "bytes": 598100
+      },
+      "poster": {
+        "id": "9c59bc552342af1450397878f3df6b77",
+        "revision": "e534428c",
+        "bytes": 163570
+      },
+      "captions": {
+        "id": "f8c7ac86cf197f949f1cc2d9f29a8441",
+        "revision": "13d0d818",
+        "bytes": 411
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "preview-and-schedule": {
+    "site": "starter.withseismic.com",
+    "title": "Preview links and scheduled publishing",
+    "alt": "The contact page's heading changed in the editor, a preview link made for the draft and opened signed out, then a publish scheduled for tomorrow morning.",
+    "docs": "preview-links-and-scheduling",
+    "duration": 23.127,
+    "files": {
+      "video": {
+        "id": "91328ba6bfaf74a3b714ba1ce30c1efa",
+        "revision": "d43eb43d",
+        "bytes": 1319050
+      },
+      "webm": {
+        "id": "4c322c5199c208d1a9a9466bc9922f6b",
+        "revision": "432f5497",
+        "bytes": 1036960
+      },
+      "poster": {
+        "id": "13caa6a3dc2493b70ed051a11db4c074",
+        "revision": "499f0aa6",
+        "bytes": 88036
+      },
+      "captions": {
+        "id": "0ae3a58b00e2949bba6c2d20bcc4b992",
+        "revision": "0bfc2f6d",
+        "bytes": 432
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "product-feeds": {
+    "site": "starter.withseismic.com",
+    "title": "Product feeds for ad platforms",
+    "alt": "Admin → Store → Feeds: the platforms a new feed can go to, then a Meta feed's address, the first rows as Meta reads them, a product held back with the reason and its title template, then what's connected on the Events page.",
+    "docs": "product-feeds-and-meta",
+    "duration": 21.51,
+    "files": {
+      "video": {
+        "id": "c9da329b353c5cb2987caf43f5327c0f",
+        "revision": "cfc2edad",
+        "bytes": 2152426
+      },
+      "webm": {
+        "id": "71aa2db0177547515234400e26ba8e20",
+        "revision": "9dd221b3",
+        "bytes": 1277725
+      },
+      "poster": {
+        "id": "3abceb127c27f43e112d765033421b8b",
+        "revision": "050f1676",
+        "bytes": 109259
+      },
+      "captions": {
+        "id": "8254431a0ba42a1d9e104f98bb5f1357",
+        "revision": "d5cce4fe",
+        "bytes": 577
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "redirects": {
+    "site": "starter.withseismic.com",
+    "title": "Redirects and custom code",
+    "alt": "An old address redirected to the pricing page and followed, its visit counted, then a verification tag added to every page in Custom code.",
+    "docs": "redirects-and-custom-code",
+    "duration": 22.737,
+    "files": {
+      "video": {
+        "id": "ba48ea317bd7ffdbda4034025fdc6317",
+        "revision": "c581368f",
+        "bytes": 701199
+      },
+      "webm": {
+        "id": "fef802a5a6d715a2b62ab75a5ae64bf4",
+        "revision": "8ced850f",
+        "bytes": 694916
+      },
+      "poster": {
+        "id": "bd3ba794485f19818eb7a30395ac1a28",
+        "revision": "0ab6e2fb",
+        "bytes": 81003
+      },
+      "captions": {
+        "id": "3bb346d9875e8147ac896eab6a171830",
+        "revision": "a49195e0",
+        "bytes": 635
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "rich-text": {
+    "site": "starter.withseismic.com",
+    "title": "Formatted text",
+    "alt": "An answer's full text in the formatted text editor: a heading from the slash menu, a list typed as Markdown and a link found by searching the site, with the preview beside it, then the Markdown underneath.",
+    "docs": "writing-formatted-text",
+    "duration": 19.268,
+    "files": {
+      "video": {
+        "id": "0787a7c0a47d3811cd12fcc58ee8d7a0",
+        "revision": "7a9b8166",
+        "bytes": 1207884
+      },
+      "webm": {
+        "id": "ac26a312159f9d9b677cb47e0b22033c",
+        "revision": "7839eb32",
+        "bytes": 1054959
+      },
+      "poster": {
+        "id": "0a96d3a6072fbd520c4f5ef6508c5334",
+        "revision": "8591b27d",
+        "bytes": 182623
+      },
+      "captions": {
+        "id": "0fd71e95174e30c9258f9b7983f8017a",
+        "revision": "0bd22f5e",
+        "bytes": 519
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "seo": {
+    "site": "starter.withseismic.com",
+    "title": "Search engines and assistants",
+    "alt": "Admin → Site settings: the site's summary changed with its link preview updating as it's typed and saved, then the llms.txt file showing it and the sitemap.",
+    "docs": "search-engines-and-assistants",
+    "duration": 19.516,
+    "files": {
+      "video": {
+        "id": "3742a994388f55794fc712f0e2d093d1",
+        "revision": "0a4e8a92",
+        "bytes": 1183307
+      },
+      "webm": {
+        "id": "f5e94045f255021ad691a17e5da85ff7",
+        "revision": "d5ca0cac",
+        "bytes": 1406405
+      },
+      "poster": {
+        "id": "660e87771ce9f7589e04255666ee7061",
+        "revision": "d714b822",
+        "bytes": 102608
+      },
+      "captions": {
+        "id": "081acc793b50da021197e29d7efd625c",
+        "revision": "6cb16e13",
+        "bytes": 468
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "sign-in": {
+    "site": "starter.withseismic.com",
+    "title": "Sign-in and accounts",
+    "alt": "The sign-in page's passkey, password and single sign-on choices, then Account → Security, where a passkey is added and two-factor is turned on.",
+    "docs": "sign-in-and-accounts",
+    "duration": 15.811,
+    "files": {
+      "video": {
+        "id": "12090ce1b02564b23b0f5f6d5ced5b8d",
+        "revision": "0f926458",
+        "bytes": 604994
+      },
+      "webm": {
+        "id": "d6405b0a6f73a5d00401093c5c95af5c",
+        "revision": "59d575c7",
+        "bytes": 445776
+      },
+      "poster": {
+        "id": "3771cc2d333a8937e6c056601fd1545b",
+        "revision": "ee9618ff",
+        "bytes": 76508
+      },
+      "captions": {
+        "id": "78ae3b458db1f3ea0faf2db0c2d4d4cd",
+        "revision": "60ad5499",
+        "bytes": 404
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "site-search": {
+    "site": "starter.withseismic.com",
+    "title": "Site search",
+    "alt": "A visitor opens search with ⌘K, finds pages, answers and guides as they type, narrows it with a second word and opens the answer it finds.",
+    "docs": "site-search",
+    "duration": 14.976,
+    "files": {
+      "video": {
+        "id": "1c810ba71f8d5835790724a2e2851089",
+        "revision": "7c9df6f8",
+        "bytes": 946445
+      },
+      "webm": {
+        "id": "d4aee4250bd5aa645735d13b2931f725",
+        "revision": "8731ff1f",
+        "bytes": 830487
+      },
+      "poster": {
+        "id": "8d0641c351787ef61a465f29b5158345",
+        "revision": "fe972054",
+        "bytes": 105959
+      },
+      "captions": {
+        "id": "0248c50e747deb40a6fab1ecc7eab5ff",
+        "revision": "15fbaef3",
+        "bytes": 367
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "site-status": {
+    "site": "starter.withseismic.com",
+    "title": "Coming soon and maintenance mode",
+    "alt": "Site status switched to coming soon with a launch time three weeks out, then the coming soon page with its countdown and waitlist, as a visitor sees it.",
+    "docs": "coming-soon-and-maintenance-mode",
+    "duration": 18.3,
+    "files": {
+      "video": {
+        "id": "3edd391e5b5753c4502508765e5b6d08",
+        "revision": "c5471623",
+        "bytes": 799350
+      },
+      "webm": {
+        "id": "6bfc8192a3682a0f5854239a4492ec9a",
+        "revision": "8165387a",
+        "bytes": 602355
+      },
+      "poster": {
+        "id": "2a0f10d0f5482cd1ee66eb73be84c50c",
+        "revision": "5b071708",
+        "bytes": 85822
+      },
+      "captions": {
+        "id": "bed528968677d310a8ca4b588a091e9e",
+        "revision": "e0ac2b0c",
+        "bytes": 422
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
+  "sso": {
+    "site": "starter.withseismic.com",
+    "title": "Single sign-on and audit log",
+    "alt": "Single sign-on settings for an OpenID Connect provider: the redirect URI copied, a verified domain and single sign-on made required, then the audit log filtered to that change, ready to export.",
+    "docs": "single-sign-on-and-the-audit-log",
+    "duration": 21.526,
+    "files": {
+      "video": {
+        "id": "76a21651ce2089325cd10b81b8db8cc3",
+        "revision": "468ef6c2",
+        "bytes": 944086
+      },
+      "webm": {
+        "id": "079efe61bc693ce76b625e057554fd59",
+        "revision": "36d895fa",
+        "bytes": 797016
+      },
+      "poster": {
+        "id": "dbe03ff8835fa75717c994afdc3003a4",
+        "revision": "2cccf961",
+        "bytes": 71779
+      },
+      "captions": {
+        "id": "3ec9aaa02418d52d081b1cc4e5968baa",
+        "revision": "13e43791",
+        "bytes": 603
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
+  },
   "store": {
     "site": "starter.withseismic.com",
     "title": "Store",
-    "alt": "The shop, the Fit for Business guide with an edition picked and added to the cart, then checkout's preview: the order beside a payment form that can't be used until Stripe is connected.",
+    "alt": "The shop, the Fit for Business book with an edition picked and added to the cart, then checkout's preview: the order beside a payment form that can't be used until Stripe is connected.",
     "docs": "the-store",
-    "duration": 17.321,
+    "duration": 17.376,
     "files": {
       "video": {
         "id": "4da65aa56cd684d1bfae80d504281466",
-        "revision": "5692bd55",
-        "bytes": 2104498
+        "revision": "aab717ef",
+        "bytes": 2139613
       },
       "webm": {
         "id": "9126a1cc0f0cb04949cc567f7691a610",
-        "revision": "aaa773b6",
-        "bytes": 1132088
+        "revision": "e8b82215",
+        "bytes": 1113829
       },
       "poster": {
         "id": "0e32cde0609f8854e783ca2b87b836a5",
-        "revision": "c54c6b93",
-        "bytes": 126645
+        "revision": "5f5fc3ee",
+        "bytes": 126664
       },
       "captions": {
         "id": "33de9e37de450d740a08915a78d9b6bf",
-        "revision": "dfc1258a",
+        "revision": "e36b70d3",
         "bytes": 517
       }
     },
-    "publishedAt": "2026-12-02T08:34:50.508Z"
+    "publishedAt": "2026-12-02T12:05:13.168Z"
+  },
+  "webhooks": {
+    "site": "starter.withseismic.com",
+    "title": "Webhooks and alerts",
+    "alt": "Admin → Integrations: a webhook sending first payments to a CRM, its deliveries with a retried attempt and the signed payload, the events a new webhook can hear, then Admin → Alerts.",
+    "docs": "webhooks-and-alerts",
+    "duration": 19.422,
+    "files": {
+      "video": {
+        "id": "6e7993a221c30394c69f9e4ea98dba4e",
+        "revision": "6d7de975",
+        "bytes": 816889
+      },
+      "webm": {
+        "id": "5f25671054ea7d55973ae0a47e20a4f3",
+        "revision": "10466ffd",
+        "bytes": 561705
+      },
+      "poster": {
+        "id": "8310a5945ef329a34f3eb760727dbf92",
+        "revision": "b3aac77b",
+        "bytes": 104186
+      },
+      "captions": {
+        "id": "bdac51875f2f5e44949e83eb90071ff5",
+        "revision": "7a74d29f",
+        "bytes": 457
+      }
+    },
+    "publishedAt": "2026-12-02T12:04:21.699Z"
   }
 }
