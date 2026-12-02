@@ -222,24 +222,45 @@ calls on them:
 - Draft saves keep props and overrides whose layer is gone, so an undo or a cut and paste on the
   main (which keeps layer ids) brings them back; a publish tidies them.
 - Scheduling asks the same "publish these components too?" question; the answer is stored with
-  the schedule (`page_schedules.components`) and done when it runs.
+  the schedule (`page_schedules.components`) and done when it runs. Saving the schedule without
+  an answer (moving it from Admin → Pages) publishes the page alone, and says so.
 - Translation: an instance's text props are translated as its values, and the main's other words
   as overrides in the translation's copy, using the existing translations model
   (`pageTextFields`, `setInstanceText`). The main has no per-language copy of its own.
-- Previews show what a publish would put live: component drafts, but a draft variant as Default.
-  The editor and the workshop still show draft variants. A page's Publish offers the components
-  it uses with the draft variants it shows, so a preview of a page showing a draft variant
-  differs from what "Publish page and …" would make live. That's the cost of keeping previews
-  honest about the page alone.
+- Previews show what "Publish page and …", the default, would put live: component drafts, with
+  the draft variants the page shows made ready and any other draft variant as Default. The
+  editor and the workshop still show draft variants.
 - Renaming or locking a layer on a variant's canvas is refused with a toast.
 - A component's tree is a page tree, so its saves refuse a link the site doesn't allow (PRD 97
   part B) in the main or any variant, and a page's write refuses one an instance's values or
   overrides would put in, each read as its layer reads it.
 - Restoring a page version shows each component as it is now; the History dialog says so.
 - Undoing Create component offers Delete component in a toast once the last instance is gone.
-- The zoom flash after detach-all is cosmetic and stays. Usage is still worked out per request
-  in JavaScript; one SQL query can replace it when sites grow. Insert thumbnails now draw only
-  near the viewport.
+- Insert thumbnails now draw only near the viewport.
+
+**After the second review (2026-12-02).** Every finding fixed:
+
+- A page's publish that readies a variant or drops settings moves the component's `updatedAt`,
+  so its canvas open from before gets the conflict prompt; the variants bar and a variant's
+  canvas send one variant's change (`variant` on the patch), never the whole list.
+- Previews ready the variants the page shows, as above.
+- The list's usage scan is kept ten seconds like the live components and forgotten after every
+  admin write.
+- The canvas measures its fit before the first paint, so it no longer shows a frame at 100%
+  after Detach all and delete (or any open).
+- One lock order for writes that meet components: pages by id, translations, `site_components`
+  by id, then templates, split-test variants and audiences. Delete locks the component
+  `FOR UPDATE` after the pages it rewrites and starts again (three tries) when a new holder
+  appears; a save reads it `FOR SHARE`, so it waits for a delete and then sees it.
+- Overrides and props set any value where the main's setting is unset or null.
+- A deleted component nothing holds any more is purged a week after the delete, with its
+  versions, by the hourly prune (`component.purged`, "Component cleanup").
+- At the props limit, the toast says when props of removed layers fill it and that publishing
+  drops them. The page's Publish prompt says how many settings each component's publish drops;
+  a scheduled publish doesn't tidy.
+- A translation that would pass an instance's overrides limit is refused naming the fields, and
+  a person's translation save takes `baseUpdatedAt` (409 when an agent saved since).
+- `isUniqueViolation` lives in the server's lib.
 
 **Known limits, left for later.**
 
@@ -255,7 +276,11 @@ its audit, visitors 401 and members 403),
 version restored and a scheduled publish after a delete, undo keeping props and overrides,
 restore clashes and limits, draft previews, split tests, audiences and templates on delete,
 scheduled components, translated instances, the name race, presence after delete, and links
-the site refuses), `apps/web/tests/editor-speed.test.ts` (copying
+the site refuses), `apps/server/tests/integration/component-writes.test.ts` (a page publish
+readying a variant then a stale save, one variant's patch beside another's, the list's counts
+after a page save, a delete racing a save, a full instance's translation, a stale translation
+save, and the purge), `apps/web/tests/editor-speed.test.ts` (copying
 instances with their plain copy) and `apps/web/tests/e2e/components.spec.ts` (make a component
 from a selection, add a variant, set an instance's prop, publish, and see the live page change
-only after the publish).
+only after the publish; no frame at 100% after Detach all and delete; the publish prompt's
+dropped settings).

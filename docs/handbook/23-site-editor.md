@@ -201,9 +201,10 @@ again moves it.
   scheduled publish, and a publish of a draft page before its scheduled unpublish. Scheduling
   again clears an earlier failure and its error count. A publish can carry `components` (PRD
   78): reusable components on the page to publish with it when it runs, the answer to the same
-  question the editor's Publish asks (400 for one not on the page; moved without `components`,
-  it keeps the ones it had). The runner publishes those still on the page and not deleted in
-  the page's transaction, audited as `component.published` with `scheduled: true`.
+  question the editor's Publish asks (400 for one not on the page). Without `components`, or as
+  an unpublish, it publishes the page alone: a publish moved from Admin → Pages drops the ones
+  the editor chose, and its dialog says so. The runner publishes those still on the page and not
+  deleted in the page's transaction, audited as `component.published` with `scheduled: true`.
 - `run()` (every minute from `index.ts`, up to 50 per check) takes the oldest due one with `for
   update of page_schedules, pages skip locked` in a transaction held until it's done, so one
   server runs it however many check, and a page being saved or deleted is skipped that minute.
@@ -1771,7 +1772,9 @@ pick them up.
   (a toast says to unlock it or do it in Layers); from Layers they are, ⌥↑/⌥↓ included, but a
   drag in Layers leaves them be. The menu, the panel and ⇧⌘L unlock it.
 - Zoom: the level is a UI preference (`editorZoom` in `stores/ui-store.ts`), so it stays
-  between pages. The frame is drawn with CSS `zoom`; a zoom around a point keeps the spot under
+  between pages. The fit is measured before the canvas's first paint and again on every resize,
+  so a canvas that has just opened (after Detach all and delete, say) never shows a frame at
+  100% first. The frame is drawn with CSS `zoom`; a zoom around a point keeps the spot under
   it still: the pointer for the wheel and a pinch, the canvas's middle for the keys. At any zoom
   each edge of the page scrolls into view, ⌘0 fits and centres it, and ⌘1 keeps the middle.
   Ctrl-wheel and Safari's gesture events are taken over on the canvas only (its scroller holds
@@ -2180,8 +2183,14 @@ and its translation takes the page's format with the words: saving a field sets 
 `format` to the page's, so a Text formatted after the translation started is shown formatted
 there too, and its links are read and checked as the page reads them. It refuses keys that
 aren't in the page, a field whose Markdown link or image addresses differ from the original
-(naming the fields), a link the site refuses (400), and answers 409 `CONFLICT` when the
-translation changed since `baseUpdatedAt`. It never publishes, and it's off until an admin turns
+(naming the fields), a link the site refuses (400), a field going into a component instance
+that already has `componentLimits.overrides` overrides (400 naming the fields, rather than
+keeping the main's words unseen), and answers 409 `CONFLICT` when the translation changed since
+`baseUpdatedAt`. A person's save of a translation (`PATCH .../translations/{language}`) takes
+`baseUpdatedAt` too, checked under the row lock as a page's: the translation editor sends the
+draft's `updatedAt` it last loaded or saved (`heldDraft` in `translation-save.ts`), so a save
+from a tab opened before an agent's translation gets the conflict prompt and Reload instead of
+writing over it; requests without it save as before. It never publishes, and it's off until an admin turns
 it on (or to Approval) in Admin → Agents. On a translation, the Style panel (nothing selected)
 shows "Translate with an agent": the tool's mode, a prompt to copy and the `claude mcp add`
 command. The editor reloads to pick up an agent's draft when it has no unsaved edits of its own
@@ -2390,12 +2399,18 @@ published components (`components.live()`, cached 10 s in the process and droppe
 and a page's `updatedAt` there is the later of its own and its components' publishes, so the
 sitemap's dates move. A split test's variant and a sealed page go through `expandLive`;
 previews (`/api/preview/*`) through `expandDrafts`, with only the drafts of the components they
-show. A component that was never published is left out of a live page until it is.
+show and the variants they show made ready. A component that was never published is left out of
+a live page until it is.
 
 Routes are `/api/admin/components…` (`modules/components/routes.ts`, `requireAdmin` on all):
 list (with each one's usage, by page and by variant, and `elsewhere`: the started and draft split
-tests, audiences and templates holding it), create, get, patch (the draft, with the `updatedAt`
-it started from as `baseUpdatedAt`; a stale one is a 409, so nobody's edit is overwritten),
+tests, audiences and templates holding it; the scan is kept like `live()`, ten seconds, and
+forgotten after every admin write, so the counts follow a page's save), create, get, patch (the
+draft, with the `updatedAt` it started from as `baseUpdatedAt`; a stale one is a 409, so
+nobody's edit is overwritten; `variant`, `componentVariantPatchSchema`, changes one variant by id
+(its name, overrides, draft flag or place, or removes it) and leaves the others as they are now,
+so the canvas of one variant never writes another's back, and part of a variant deleted
+elsewhere is a 409 rather than a variant brought back half-made),
 publish (with `variants`, the draft variants to go live, and `forms`, draft forms inside it to
 publish with it), versions and restore (the newest 100, in `site_component_versions`), the
 presence beat (`site_component_presence`, the page presence helpers in `pages/presence.ts`; 404
@@ -2408,13 +2423,24 @@ once the component is deleted), and delete. Names are unique among components no
   and the editor show only those. A publish tidies the rest (`tidyComponent`), and the publish
   dialog says how many settings it drops.
 - **Publishing** checks the data as a save does (`checked`) and, with a page's publish, locks
-  the components in id order (`publishWithin`), so two publishes never deadlock. The live cache
-  is forgotten after the transaction commits.
+  the components in id order (`publishWithin`), so two publishes never deadlock. When a page's
+  publish changes a draft (variants it shows made ready, settings for removed layers dropped),
+  the draft's `updatedAt` and `updatedBy` move, so the component's canvas open from before gets
+  the 409 instead of saving the old draft back. A scheduled publish doesn't tidy (nobody sees it
+  happen, and an undo on the canvas can still bring them back); one clicked does, and the page's
+  Publish prompt says how many settings it drops, as the component's own Publish does. The live
+  cache is forgotten after the transaction commits.
 - **Restore** writes the version into the draft and keeps draft variants made since; one named
   like a restored variant is renamed ("Dark 2", `freeName`), and a restore that would pass the
   variant limit is refused (400) rather than drop any.
 - **Delete is Detach all and delete, and keeps the row.** In one transaction it locks the pages
-  and translations that hold an instance (pages, then translations, then the component), turns
+  and translations that hold an instance, then the component (`FOR UPDATE`), then templates,
+  split-test variants and audiences, each in id order: one lock order for every write that
+  meets components (pages by id, translations, `site_components` by id, then the rest), which
+  overlay rename and page publish follow too, so none deadlock. Holders that appear between the
+  scan and the locks make it start again (three tries, then a 409 "Try again"). A save racing it
+  reads the component `FOR SHARE` in `settleDeleted`, so it waits for the delete and then sees
+  it, or the delete waits for the save and then detaches what it saved. It turns
   every instance in their drafts and published copies into plain layers (the draft's look in
   drafts, the published one's on live copies) and moves their `updatedAt` and `updatedBy` when
   the draft changed, so an editor opened before the delete gets the conflict prompt instead of
@@ -2423,7 +2449,11 @@ once the component is deleted), and delete. Names are unique among components no
   detached too. The row stays with `deleted_at` and `deleted_by` set, with its versions: it's
   left out of the list, get, Insert and usage, and its last published copy stays in `live()`
   for any copy still holding an instance. The answer and the `component.deleted` audit row
-  list the pages, the instance count and `elsewhere`.
+  list the pages, the instance count and `elsewhere`. A week after the delete, once no page or
+  translation (draft or published), page version, template, split-test variant or audience holds
+  an instance of it, the hourly prune in `index.ts` deletes the row for good with its versions
+  and presence (`components.purge`, each locked and checked again in its own transaction),
+  audited as `component.purged` by "Component cleanup".
 - **Anything that meets an instance of a deleted component later expands it.** `settleDeleted`
   (`components/settle.ts`) turns those instances into plain layers from the last published copy
   (the draft, if it was never published), so nothing renders blank and the instance never comes
@@ -2431,14 +2461,17 @@ once the component is deleted), and delete. Names are unique among components no
   tab's autosave without `baseUpdatedAt`) and publish (a scheduled one too), a translation's
   save, agent save and publish, and a split test's variant save. A page version read for the
   history preview is settled too (`versions.get`), so the preview shows what restoring it gives.
+  An instance of a component that has been purged (no row at all) has nothing to become, so it's
+  dropped there.
 
-Every write is audited (`component.created`, `.updated`, `.published`, `.version_restored`, and
-`.deleted` with the instance count, the pages' titles and `elsewhere`); a presence beat isn't. A
+Every write is audited (`component.created`, `.updated`, `.published`, `.version_restored`,
+`.deleted` with the instance count, the pages' titles and `elsewhere`, and `.purged` for the
+cleanup); a presence beat isn't. A
 page's publish takes `components` too (`pagePublishSchema`): they're published in the page's
 transaction (`publishWithin`), each with its own `component.published` row. A scheduled publish
 does the same when it runs: Schedule asks the same question as Publish, and the answer is kept in
-`page_schedules.components` (only components on the page; moving the schedule without
-`components` keeps them). The runner publishes the ones still on the page and not deleted, with
+`page_schedules.components` (only components on the page; saving the schedule without
+`components` clears them). The runner publishes the ones still on the page and not deleted, with
 the draft variants their instances show, in the page's transaction, audited as
 `component.published` with `{ with: <pageId>, scheduled: true }`.
 
@@ -2449,12 +2482,12 @@ overrides in the translation's copy (`<instance>--<layer>:<path>`), so each lang
 own words and the main stays shared. In the editor, a translation's instance panel edits the
 same values and overrides.
 
-Previews show what a publish would put live: preview links (`expandDrafts`) and the overlay
-preview use the components' drafts, but a draft variant shows as Default, as visitors would see
-it. The editor, the component's canvas and PRD 108's workshop still show draft variants. A
+Previews show what "Publish page and …", the default answer, would put live: preview links
+(`expandDrafts`) and the overlay preview use the components' drafts with the draft variants the
+page shows made ready (`readyVariants`, as that publish does), and any other draft variant as
+Default. The editor, the component's canvas and PRD 108's workshop show draft variants too. A
 page's Publish offers to publish the components it uses with their draft variants (that's how a
-draft variant goes live), so a preview can differ from what Publish page and … would make live
-when the page shows a draft variant.
+draft variant goes live); "Page only" shows the live copies, as the page's live view does.
 
 A restored page version holds instances, not copies: they show as each component is now, and a
 deleted component's come back as plain layers. The History dialog's Restore tooltip and toast
@@ -2477,11 +2510,15 @@ variant the canvas is the main with the variant applied and `diffOverrides` turn
 into its overrides (adding, moving or removing a layer there is undone with a note, as is
 anything `structureChanged` finds the main can't hold; renaming or locking a layer there is
 refused with a toast saying to do it on Default, `fixed` in `useLayerToolsFor`). Its writes go
-through one queue with the draft's `updatedAt`. Its Publish lists the live pages it changes,
+through one queue with the draft's `updatedAt`; a variant's canvas and the variants bar send that
+variant's change alone (`variant`), so they never rewrite another variant's overrides or draft
+flag. At 30 props, exposing another says when some of them belong to layers that were removed,
+and that publishing drops them (the limit counts them until then). Its Publish lists the live pages it changes,
 where else it is (`elsewhereWords`), the draft variants to take live and the draft forms in it
 to publish too; the page's Publish and Schedule ask about components with unpublished changes
 or draft variants the page shows (`usePublishWithComponents`: "Publish page and …" or "Page
-only", counting distinct pages), and the publish checks include forms inside them. A split
+only", counting distinct pages, and, for a publish now, how many settings for removed layers
+each would drop), and the publish checks include forms inside them. A split
 test's variant editor opens a component the same way (`variantEditorSearch`), and Back returns
 to the variant. Making a component that then fails to save ungroups the selection again; if an
 undo takes a made component's last instance off the page, a toast offers Delete component
