@@ -375,6 +375,9 @@ const overflow = (page: Page) =>
 // A live preview boots the app in its frame, four at a time: on a busy
 // runner that takes longer than a click.
 const live = { timeout: 20_000 };
+// A fifth frame waits for one of the four to draw, which may take a frame's
+// whole time limit (20 s, frames.ts), and then loads itself.
+const queued = { timeout: 45_000 };
 
 test("an admin sees every route, site block and UI kit component, and searches them as they type", async ({
   page,
@@ -555,8 +558,9 @@ test("opening Pricing draws its map: the page, a card for each block, connectors
     testInfo.project.name !== "desktop",
     "A phone's map is tested on its own below",
   );
-  // Each card boots the app in its frame, and an instance's is checked.
-  test.setTimeout(60_000);
+  // Each card boots the app in its frame, and an instance's is checked: five
+  // frames, four loading at once.
+  test.setTimeout(90_000);
   await signedInAdmin(page);
   await page.goto("/admin/design?view=pages&layout=grid");
   await page.getByRole("button", { name: "Open Pricing's map" }).click();
@@ -575,7 +579,7 @@ test("opening Pricing draws its map: the page, a card for each block, connectors
   await expect(team.locator("[data-preview]")).toHaveAttribute(
     "data-preview-state",
     "ready",
-    live,
+    queued,
   );
   const teamFrame = page.frameLocator('[data-map-card="team"] iframe');
   await expect(teamFrame.getByText("Pricing: Team plans")).toBeVisible(live);
