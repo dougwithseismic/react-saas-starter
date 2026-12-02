@@ -2474,7 +2474,7 @@ component is unknown, or into a component's canvas, uses it (`layersForSite`).
   `component-instance.ts` (`componentInstanceBlock`, `componentLimits`, the instance's props and
   overrides);
   `packages/db/src/schema/components.ts` (`site_components`, `site_component_versions`,
-  `site_component_presence`, migration `0086_components`); `apps/server/src/modules/components/`
+  `site_component_presence`, migration `0087_components`); `apps/server/src/modules/components/`
   (`service.ts`: `createComponents`; `live.ts`: `withLiveComponents`, `expandTrees`,
   `expandLive`, `expandDrafts`; `presence.ts`; `routes.ts`); the `components` publish in
   `modules/pages/routes.ts`; `apps/web/src/features/editor/components/` (`queries.ts`,

@@ -206,7 +206,7 @@ The shapes above hold, with these refinements, sent to the lead:
 - Restoring a version keeps the draft variants made since, as drafts, so none is lost.
 - An instance's props panel shows the component's own value until the instance sets one; a blue
   dot resets it.
-- The migration is `0086_components` (`site_components`, `site_component_versions`,
+- The migration is `0087_components` (`site_components`, `site_component_versions`,
   `site_component_presence`).
 
 **Known limits, left for later.**
