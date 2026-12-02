@@ -57,6 +57,7 @@ export * from "./captions.js";
 export * from "./changelog.js";
 export * from "./community.js";
 export * from "./compare.js";
+export * from "./components.js";
 export * from "./consent.js";
 export * from "./countdown.js";
 export * from "./countries.js";

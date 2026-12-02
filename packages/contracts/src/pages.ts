@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { isCommunityPageSlug, siteCommunitySchema } from "./community.js";
 import {
+  componentBlockNames,
+  componentInstanceBlock,
+  componentInstanceIssue,
+} from "./component-instance.js";
+import {
   coursePageSlugs,
   isCoursePageSlug,
   siteCourseSchema,
@@ -71,6 +76,8 @@ export const pageComponentNames = [
   // a paywall offers.
   ...lockBlockNames,
   ...starterBlockNames,
+  // Reusable components (PRD 78): an instance of one, by reference.
+  ...componentBlockNames,
 ] as const;
 export type PageComponentName = (typeof pageComponentNames)[number];
 
@@ -127,6 +134,14 @@ function propIssues(value: unknown, key: string, depth = 0): Issue[] {
     );
   return [];
 }
+
+/**
+ * Whether a layer's props hold a string that's too long or a link or image
+ * address that isn't safe, the checks every saved tree's props get (an
+ * instance's overrides are checked again once applied, PRD 78).
+ */
+export const unsafeProps = (props: Record<string, unknown>) =>
+  propIssues(props, "").length > 0;
 
 /** One Craft.js node whose block is one of `names`. */
 function nodeSchemaOf<const T extends readonly [string, ...string[]]>(
@@ -241,6 +256,10 @@ export function checkContentTree(
       });
     const embed = embedIssue(node.type.resolvedName, node.props);
     if (embed) ctx.addIssue({ code: "custom", message: embed });
+    if (node.type.resolvedName === componentInstanceBlock) {
+      const instance = componentInstanceIssue(node.props, node.nodes);
+      if (instance) ctx.addIssue({ code: "custom", message: instance });
+    }
     if (
       node.type.resolvedName === lockedBlockName &&
       !readAccessRule(node.props.rule)

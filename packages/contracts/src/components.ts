@@ -1,0 +1,886 @@
+/*
+ * Reusable components with variants (PRD 78). A component is a main tree,
+ * the props its instances set and its variants (named sets of overrides on
+ * the main). A page holds instances by reference; what an instance shows is
+ * built here, in this order: the main, then its variant's overrides, then
+ * the instance's prop values, then its own overrides. The editor, the server
+ * (which renders instances as plain layers) and PRD 109's agent variants all
+ * build on these shapes.
+ */
+import { z } from "zod";
+import {
+  type ComponentInstance,
+  type ComponentOverride,
+  componentInstanceBlock,
+  componentInstanceSchema,
+  componentLimits,
+  componentOverrideSchema,
+  isOverridePath,
+} from "./component-instance.js";
+import { embedIssue } from "./embeds.js";
+import { buttonVariants, layoutIssues } from "./layout.js";
+import {
+  experimentBlockNames,
+  type PageContent,
+  pageContentSchema,
+  unsafeProps,
+} from "./pages.js";
+import { lockBlockNames } from "./paywalls.js";
+import { sitePartBlockNames } from "./site.js";
+import { settingKeys } from "./text-fields.js";
+import { sameTree } from "./tree-diff.js";
+
+export * from "./component-instance.js";
+
+type Tree = PageContent;
+type TreeNode = Tree[string];
+
+/* Shapes ------------------------------------------------------------------ */
+
+export const componentPropKinds = [
+  "text",
+  "richtext",
+  "image",
+  "link",
+  "colour",
+  "toggle",
+  "option",
+] as const;
+export type ComponentPropKind = (typeof componentPropKinds)[number];
+
+const variantIdPattern = /^[A-Za-z0-9_-]{1,40}$/;
+const propKeyPattern = /^[a-z][a-zA-Z0-9]{0,39}$/;
+
+/**
+ * A setting of an inner layer the main exposes by name ("Title", "Button
+ * link"), which each instance sets as a plain field. `layer` and `prop` say
+ * where its value goes, as an override's do.
+ */
+export const componentPropSchema = z.strictObject({
+  key: z
+    .string()
+    .regex(propKeyPattern, "A prop's key is letters and digits, like title"),
+  label: z.string().trim().min(1, "Name the prop").max(componentLimits.label),
+  kind: z.enum(componentPropKinds),
+  layer: z.string().min(1).max(100),
+  prop: z.string().refine(isOverridePath, "A prop names a setting by its path"),
+  /** Applied with the main, before any variant; the editor leaves it out. */
+  default: z.unknown().optional(),
+  /** The choices of an `option` prop. */
+  options: z
+    .array(z.string().min(1).max(60))
+    .max(componentLimits.options)
+    .optional(),
+});
+export type ComponentProp = {
+  key: string;
+  label: string;
+  kind: ComponentPropKind;
+  layer: string;
+  prop: string;
+  default?: unknown;
+  options?: string[];
+};
+
+/**
+ * A named set of overrides on the main ("Secondary", "Compact"). The main's
+ * own tree is Default, which isn't listed. A draft variant shows only in the
+ * editor (and PRD 108's workshop) until it's published; `note` is why it was
+ * made, as PRD 109's agent variants say.
+ */
+export const componentVariantSchema = z.strictObject({
+  id: z
+    .string()
+    .regex(variantIdPattern, "A variant's id is letters and digits"),
+  name: z.string().trim().min(1, "Name the variant").max(componentLimits.name),
+  overrides: z.array(componentOverrideSchema).max(componentLimits.overrides),
+  draft: z.boolean(),
+  note: z.string().max(componentLimits.note).optional(),
+});
+export type ComponentVariant = {
+  id: string;
+  name: string;
+  overrides: ComponentOverride[];
+  draft: boolean;
+  note?: string;
+};
+
+/** Blocks a component can't hold, and why, in words for the editor. */
+const refusedBlocks: ReadonlyMap<string, string> = new Map([
+  ...sitePartBlockNames.map((name) => [name, "the header or footer"] as const),
+  ...experimentBlockNames.map((name) => [name, "a split test"] as const),
+  ...lockBlockNames.map((name) => [name, "members-only content"] as const),
+  ["InPlaceOverlay", "an overlay's spot"],
+  [componentInstanceBlock, "another component"],
+]);
+
+/**
+ * Why a tree can't be a component's, or null. Its ROOT is a Page holding one
+ * layer, the main, and none of its layers is a header, footer, split test,
+ * members-only block, overlay spot or another component's instance.
+ */
+export function componentTreeIssue(
+  tree: Record<string, { type: { resolvedName: string }; nodes: string[] }>,
+): string | null {
+  const root = tree.ROOT;
+  if (root?.nodes.length !== 1)
+    return "A component is one layer, with what's inside it";
+  if (Object.keys(tree).length > componentLimits.nodes)
+    return `A component can hold up to ${componentLimits.nodes} layers`;
+  for (const node of Object.values(tree)) {
+    const refused = refusedBlocks.get(node.type.resolvedName);
+    if (refused) return `A component can't hold ${refused}`;
+  }
+  return null;
+}
+
+/** A component's tree: page content with one layer, the main, at ROOT. */
+export const componentTreeSchema = pageContentSchema.superRefine(
+  (tree, ctx) => {
+    const issue = componentTreeIssue(tree);
+    if (issue) ctx.addIssue({ code: "custom", message: issue });
+    if (tree.ROOT?.props.overlay !== undefined)
+      ctx.addIssue({ code: "custom", message: "A component isn't an overlay" });
+  },
+);
+
+/** What a component's draft, or its published copy, holds. */
+export type ComponentData = {
+  tree: Tree;
+  props: ComponentProp[];
+  variants: ComponentVariant[];
+};
+
+export const componentDataSchema = z
+  .strictObject({
+    tree: componentTreeSchema,
+    props: z.array(componentPropSchema).max(componentLimits.props),
+    variants: z.array(componentVariantSchema).max(componentLimits.variants),
+  })
+  .superRefine((data, ctx) => {
+    const keys = new Set<string>();
+    for (const prop of data.props) {
+      if (keys.has(prop.key))
+        ctx.addIssue({
+          code: "custom",
+          message: `Two props share the key ${prop.key}`,
+        });
+      keys.add(prop.key);
+      if (prop.kind === "option" && !prop.options?.length)
+        ctx.addIssue({
+          code: "custom",
+          message: `Give the ${prop.label} prop its choices`,
+        });
+    }
+    const ids = new Set<string>();
+    const names = new Set<string>();
+    for (const variant of data.variants) {
+      const name = variant.name.toLowerCase();
+      if (ids.has(variant.id) || names.has(name) || name === "default")
+        ctx.addIssue({
+          code: "custom",
+          message: `There's a variant called ${variant.name} already`,
+        });
+      ids.add(variant.id);
+      names.add(name);
+    }
+  });
+
+/** A component as the editor and agents see it: its draft. */
+export const siteComponentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  tree: pageContentSchema,
+  props: z.array(componentPropSchema),
+  variants: z.array(componentVariantSchema),
+  updatedAt: z.string(),
+  updatedBy: z.string().nullable(),
+  publishedAt: z.string().nullable(),
+  /** The draft differs from what live pages show (true before publishing). */
+  hasUnpublishedChanges: z.boolean(),
+});
+export type SiteComponent = z.infer<typeof siteComponentSchema>;
+
+/** A page an instance of the component is on. */
+export const componentUsageSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  /** Its address on the site, or null for one without (the header). */
+  path: z.string().nullable(),
+  /** Instances in the page's draft. */
+  instances: z.number().int(),
+  /** Its published copy holds an instance, so a publish changes it. */
+  live: z.boolean(),
+});
+export type ComponentUsage = z.infer<typeof componentUsageSchema>;
+
+export const componentListSchema = z.object({
+  components: z.array(
+    siteComponentSchema.extend({ usage: z.array(componentUsageSchema) }),
+  ),
+});
+export type ComponentList = z.infer<typeof componentListSchema>;
+
+const componentNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Name the component")
+  .max(componentLimits.name, `Use up to ${componentLimits.name} characters`);
+
+export const componentCreateSchema = z.object({
+  name: componentNameSchema,
+  tree: componentTreeSchema,
+  props: z.array(componentPropSchema).max(componentLimits.props).default([]),
+  variants: z
+    .array(componentVariantSchema)
+    .max(componentLimits.variants)
+    .default([]),
+});
+export type ComponentCreate = z.input<typeof componentCreateSchema>;
+
+/**
+ * A change to a component's draft. Props and variants whose layer is gone
+ * are dropped on save. `baseUpdatedAt` works as a page's does: a draft
+ * changed since is refused with CONFLICT.
+ */
+export const componentUpdateSchema = z
+  .object({
+    name: componentNameSchema,
+    tree: componentTreeSchema,
+    props: z.array(componentPropSchema).max(componentLimits.props),
+    variants: z.array(componentVariantSchema).max(componentLimits.variants),
+  })
+  .partial()
+  .extend({ baseUpdatedAt: z.string().datetime({ offset: true }).optional() })
+  .refine(
+    ({ baseUpdatedAt: _, ...change }) => Object.keys(change).length > 0,
+    "Nothing to change",
+  );
+export type ComponentUpdate = z.infer<typeof componentUpdateSchema>;
+
+/** A component's publish: its draft variants to publish with it, by id. */
+export const componentPublishSchema = z.strictObject({
+  variants: z.array(z.string().min(1).max(100)).max(componentLimits.variants),
+});
+export type ComponentPublish = z.infer<typeof componentPublishSchema>;
+
+/** What Detach all and delete changed. */
+export const componentDeletedSchema = z.object({
+  pages: z.array(z.object({ id: z.string(), title: z.string() })),
+  instances: z.number().int(),
+});
+export type ComponentDeleted = z.infer<typeof componentDeletedSchema>;
+
+/** Component publishes kept per component, as page versions (PRD 81). */
+export const componentVersionLimits = { keep: 100 };
+export const componentVersionSummarySchema = z.object({
+  id: z.string(),
+  number: z.number().int(),
+  name: z.string(),
+  createdAt: z.string(),
+  publishedBy: z.string().nullable(),
+});
+export type ComponentVersionSummary = z.infer<
+  typeof componentVersionSummarySchema
+>;
+export const componentVersionListSchema = z.object({
+  versions: z.array(componentVersionSummarySchema),
+});
+export const componentVersionSchema = componentVersionSummarySchema.extend({
+  tree: pageContentSchema,
+  props: z.array(componentPropSchema),
+  variants: z.array(componentVariantSchema),
+});
+export type ComponentVersion = z.infer<typeof componentVersionSchema>;
+
+/* Building what an instance shows ---------------------------------------- */
+
+/** The main layer's id: the one layer ROOT holds. */
+export function mainLayerOf(tree: Tree): string | null {
+  return tree.ROOT?.nodes[0] ?? null;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The value at a dot path in a layer's props ("style.desktop.color"). */
+export function readPath(props: unknown, path: string): unknown {
+  let value = props;
+  for (const part of path.split(".")) {
+    if (Array.isArray(value)) value = value[Number(part)];
+    else if (isRecord(value) && Object.hasOwn(value, part)) value = value[part];
+    else return undefined;
+  }
+  return value;
+}
+
+/**
+ * `props` with the value at `path` set, copying only what it passes
+ * through; null removes a key. A list index past the end, or a path through
+ * a string or number, leaves the props as they were.
+ */
+function writePath(
+  props: Record<string, unknown>,
+  parts: string[],
+  value: unknown,
+): Record<string, unknown> | null {
+  const [head, ...rest] = parts as [string, ...string[]];
+  const write = (container: unknown): unknown => {
+    if (rest.length === 0) return value;
+    if (container === undefined || container === null)
+      return writePath({}, rest, value);
+    if (Array.isArray(container)) return writeList(container, rest, value);
+    return isRecord(container) ? writePath(container, rest, value) : null;
+  };
+  if (rest.length === 0 && value === null) {
+    const { [head]: _, ...without } = props;
+    return without;
+  }
+  const next = write(props[head]);
+  return next === null ? null : { ...props, [head]: next };
+}
+function writeList(
+  list: unknown[],
+  parts: string[],
+  value: unknown,
+): unknown[] | null {
+  const [head, ...rest] = parts as [string, ...string[]];
+  const index = Number(head);
+  if (!Number.isInteger(index) || index < 0 || index >= list.length)
+    return null;
+  const item = list[index];
+  const next =
+    rest.length === 0
+      ? value
+      : Array.isArray(item)
+        ? writeList(item, rest, value)
+        : isRecord(item)
+          ? writePath(item, rest, value)
+          : null;
+  if (next === null) return null;
+  const copy = [...list];
+  copy[index] = next;
+  return copy;
+}
+
+/**
+ * Whether a value may replace what's there: a string, number or switch only
+ * by its own kind (or null, to unset it), so an override can't turn a
+ * heading's text into a list the block can't draw.
+ */
+function fits(current: unknown, value: unknown) {
+  if (value === null) return true;
+  const kind = typeof current;
+  if (kind === "string" || kind === "number" || kind === "boolean")
+    return typeof value === kind;
+  return true;
+}
+
+/** Whether a layer's settings pass the checks a saved page's do. */
+function layerOk(node: TreeNode) {
+  return (
+    layoutIssues(node.type.resolvedName, node.props).length === 0 &&
+    !embedIssue(node.type.resolvedName, node.props) &&
+    !unsafeProps(node.props)
+  );
+}
+
+export type Applied = {
+  tree: Tree;
+  /** Overrides whose layer isn't in the tree any more. */
+  dropped: ComponentOverride[];
+  /** Overrides left out because the layer would fail a page's checks. */
+  refused: ComponentOverride[];
+};
+
+/**
+ * The tree with each override applied in turn. One whose layer is gone is
+ * dropped; a layer whose overrides would break a page's checks (an unsafe
+ * link, a style the editor can't draw) keeps its settings, and its overrides
+ * come back refused.
+ */
+export function applyOverrides(
+  tree: Tree,
+  overrides: readonly ComponentOverride[],
+): Applied {
+  const out: Tree = { ...tree };
+  const dropped: ComponentOverride[] = [];
+  const refused: ComponentOverride[] = [];
+  const touched = new Map<string, ComponentOverride[]>();
+  for (const override of overrides) {
+    const node = out[override.layer];
+    if (!node || override.layer === "ROOT" || !isOverridePath(override.prop)) {
+      dropped.push(override);
+      continue;
+    }
+    let next: TreeNode | null = null;
+    if (override.prop === "hidden") {
+      if (override.value === null || typeof override.value === "boolean")
+        next = { ...node, hidden: override.value === true };
+    } else if (fits(readPath(node.props, override.prop), override.value)) {
+      const props = writePath(
+        node.props,
+        override.prop.split("."),
+        override.value,
+      );
+      if (props) next = { ...node, props };
+    }
+    if (!next) {
+      refused.push(override);
+      continue;
+    }
+    out[override.layer] = next;
+    touched.set(override.layer, [
+      ...(touched.get(override.layer) ?? []),
+      override,
+    ]);
+  }
+  for (const [layer, list] of touched) {
+    const node = out[layer] as TreeNode;
+    if (layerOk(node)) continue;
+    out[layer] = tree[layer] as TreeNode;
+    refused.push(...list);
+  }
+  return { tree: out, dropped, refused };
+}
+
+/** A variant an instance may show: never a draft one on a live page. */
+export function variantFor(
+  data: Pick<ComponentData, "variants">,
+  id: string | null,
+  options: { drafts: boolean },
+): ComponentVariant | null {
+  if (id === null) return null;
+  return (
+    data.variants.find(
+      (variant) => variant.id === id && (options.drafts || !variant.draft),
+    ) ?? null
+  );
+}
+
+/** An instance's prop values as overrides, by each prop's layer and path. */
+export function valueOverrides(
+  props: readonly ComponentProp[],
+  values: Record<string, unknown>,
+): ComponentOverride[] {
+  return props.flatMap((prop) =>
+    Object.hasOwn(values, prop.key) && values[prop.key] !== undefined
+      ? [{ layer: prop.layer, prop: prop.prop, value: values[prop.key] }]
+      : [],
+  );
+}
+
+/** The main with its props' defaults and a variant's overrides applied. */
+export function variantTree(
+  data: ComponentData,
+  variant: ComponentVariant | null,
+): Tree {
+  const defaults = data.props.flatMap((prop) =>
+    prop.default === undefined
+      ? []
+      : [{ layer: prop.layer, prop: prop.prop, value: prop.default }],
+  );
+  return applyOverrides(data.tree, [...defaults, ...(variant?.overrides ?? [])])
+    .tree;
+}
+
+export type Resolved = Applied & {
+  /** The variant shown: null when it's Default, or one it can't show. */
+  variant: ComponentVariant | null;
+};
+
+/**
+ * What an instance shows: the main, then its variant's overrides, then its
+ * prop values, then its own overrides. `dropped` and `refused` are the
+ * instance's own; a value whose prop is gone is just not used.
+ */
+export function resolveInstance(
+  data: ComponentData,
+  instance: Pick<ComponentInstance, "variant" | "values" | "overrides">,
+  options: { drafts: boolean },
+): Resolved {
+  const variant = variantFor(data, instance.variant, options);
+  const base = variantTree(data, variant);
+  const applied = applyOverrides(base, [
+    ...valueOverrides(data.props, instance.values),
+    ...instance.overrides,
+  ]);
+  return { ...applied, variant };
+}
+
+/** The id a component's layer gets inside an instance on a page. */
+export const instanceLayerId = (instanceId: string, layerId: string) =>
+  `${instanceId}--${layerId}`;
+
+/**
+ * An instance's layers as plain ones, ready to stand in its place: the main
+ * takes the instance's id, parent and visibility, and the layers inside it
+ * get ids made from the instance's (or from `idFor`, for fresh ones).
+ */
+export function instanceLayers(
+  data: ComponentData,
+  instanceId: string,
+  instanceNode: Pick<TreeNode, "parent" | "hidden" | "props">,
+  options: { drafts: boolean; idFor?: (layerId: string) => string },
+): { root: string; nodes: Tree } | null {
+  const parsed = componentInstanceSchema.safeParse(instanceNode.props);
+  if (!parsed.success) return null;
+  const { tree } = resolveInstance(data, parsed.data, options);
+  const main = mainLayerOf(tree);
+  if (!main || !tree[main]) return null;
+  const idFor =
+    options.idFor ??
+    ((layerId: string) => instanceLayerId(instanceId, layerId));
+  const ids = new Map<string, string>([[main, instanceId]]);
+  const mapped = (id: string) => {
+    let next = ids.get(id);
+    if (next === undefined) {
+      next = idFor(id);
+      ids.set(id, next);
+    }
+    return next;
+  };
+  const nodes: Tree = {};
+  const stack = [main];
+  while (stack.length > 0) {
+    const id = stack.pop() as string;
+    const node = tree[id];
+    if (!node || Object.hasOwn(nodes, mapped(id))) continue;
+    const linked = node.linkedNodes ?? {};
+    nodes[mapped(id)] = {
+      ...node,
+      nodes: node.nodes.map(mapped),
+      linkedNodes: Object.fromEntries(
+        Object.entries(linked).map(([slot, child]) => [slot, mapped(child)]),
+      ),
+      parent:
+        id === main ? (instanceNode.parent ?? null) : mapped(node.parent ?? ""),
+      ...(id === main && instanceNode.hidden ? { hidden: true } : {}),
+    };
+    stack.push(...node.nodes, ...Object.values(linked));
+  }
+  return { root: instanceId, nodes };
+}
+
+/** The ids of the components a page's tree uses. */
+export function componentIdsIn(
+  content: Record<string, { type: { resolvedName: string }; props: unknown }>,
+): Set<string> {
+  const ids = new Set<string>();
+  for (const node of Object.values(content)) {
+    if (node.type.resolvedName !== componentInstanceBlock) continue;
+    const component = (node.props as { component?: unknown }).component;
+    if (typeof component === "string") ids.add(component);
+  }
+  return ids;
+}
+
+/** How many instances of the component a page's tree holds. */
+export function countInstances(
+  content: Record<string, { type: { resolvedName: string }; props: unknown }>,
+  componentId: string,
+): number {
+  let count = 0;
+  for (const node of Object.values(content))
+    if (
+      node.type.resolvedName === componentInstanceBlock &&
+      (node.props as { component?: unknown }).component === componentId
+    )
+      count++;
+  return count;
+}
+
+/**
+ * A page's tree with its instances turned into plain layers, as visitors
+ * get it. An instance whose component is gone (or not in `only`, when it's
+ * given) is left out, or kept, as `only` says: `detach` expands just those
+ * components' instances and keeps the rest.
+ */
+export function expandInstances(
+  content: Tree,
+  components: ReadonlyMap<string, ComponentData>,
+  options: { drafts: boolean; only?: ReadonlySet<string> },
+): Tree {
+  const instances = Object.entries(content).filter(
+    ([, node]) => node.type.resolvedName === componentInstanceBlock,
+  );
+  if (instances.length === 0) return content;
+  const out: Tree = { ...content };
+  const removed = new Set<string>();
+  for (const [id, node] of instances) {
+    const componentId = (node.props as { component?: unknown }).component;
+    if (options.only && !options.only.has(componentId as string)) continue;
+    const data =
+      typeof componentId === "string" ? components.get(componentId) : undefined;
+    const layers = data && instanceLayers(data, id, node, options);
+    delete out[id];
+    if (!layers) {
+      removed.add(id);
+      continue;
+    }
+    for (const [layerId, layer] of Object.entries(layers.nodes))
+      if (layerId === id || !Object.hasOwn(content, layerId))
+        out[layerId] = layer;
+  }
+  if (removed.size > 0)
+    for (const [id, node] of Object.entries(out))
+      if (node.nodes.some((child) => removed.has(child)))
+        out[id] = {
+          ...node,
+          nodes: node.nodes.filter((child) => !removed.has(child)),
+        };
+  return out;
+}
+
+/* Editing a component ------------------------------------------------------ */
+
+/**
+ * Whether two trees differ in their layers rather than their settings: a
+ * layer added, removed, moved or turned into another block. A variant can
+ * only change settings.
+ */
+export function structureChanged(base: Tree, edited: Tree): boolean {
+  const ids = Object.keys(base);
+  if (ids.length !== Object.keys(edited).length) return true;
+  return ids.some((id) => {
+    const before = base[id] as TreeNode;
+    const after = edited[id];
+    return (
+      !after ||
+      after.type.resolvedName !== before.type.resolvedName ||
+      !sameTree(after.nodes, before.nodes) ||
+      !sameTree(after.linkedNodes ?? {}, before.linkedNodes ?? {})
+    );
+  });
+}
+
+/** Leaf by leaf, what turns `before` into `after`, as path and value pairs. */
+function propChanges(
+  before: unknown,
+  after: unknown,
+  path: string[],
+  out: { prop: string; value: unknown }[],
+) {
+  if (sameTree(before, after)) return;
+  // A style set where there was none saves key by key too, so the main's
+  // later changes to its other keys still show.
+  const from = before === undefined ? {} : before;
+  if (isRecord(from) && isRecord(after) && path.length < 7) {
+    for (const key of new Set([...Object.keys(from), ...Object.keys(after)]))
+      propChanges(from[key], after[key], [...path, key], out);
+    return;
+  }
+  const prop = path.join(".");
+  if (!isOverridePath(prop)) return;
+  out.push({ prop, value: after === undefined ? null : after });
+}
+
+/**
+ * The overrides that turn the main's tree into `edited`, the same layers
+ * with other settings: what a variant saves when it's edited on the canvas.
+ */
+export function diffOverrides(base: Tree, edited: Tree): ComponentOverride[] {
+  const overrides: ComponentOverride[] = [];
+  for (const [layer, node] of Object.entries(base)) {
+    const after = edited[layer];
+    if (!after || layer === "ROOT") continue;
+    const changes: { prop: string; value: unknown }[] = [];
+    propChanges(node.props, after.props, [], changes);
+    for (const change of changes) overrides.push({ layer, ...change });
+    if (Boolean(node.hidden) !== Boolean(after.hidden))
+      overrides.push({ layer, prop: "hidden", value: Boolean(after.hidden) });
+  }
+  return overrides;
+}
+
+/** A component's draft with props and overrides whose layer is gone dropped. */
+export function tidyComponent(data: ComponentData): {
+  data: ComponentData;
+  dropped: number;
+} {
+  const live = (layer: string) => layer !== "ROOT" && Boolean(data.tree[layer]);
+  let dropped = 0;
+  const props = data.props.filter((prop) => live(prop.layer));
+  dropped += data.props.length - props.length;
+  const variants = data.variants.map((variant) => {
+    const overrides = variant.overrides.filter((override) =>
+      live(override.layer),
+    );
+    dropped += variant.overrides.length - overrides.length;
+    return overrides.length === variant.overrides.length
+      ? variant
+      : { ...variant, overrides };
+  });
+  return { data: { ...data, props, variants }, dropped };
+}
+
+/** The published copy of a draft: its draft variants left out. */
+export function publishedCopy(
+  data: ComponentData,
+  publish: readonly string[] = [],
+): ComponentData {
+  return {
+    ...data,
+    variants: data.variants
+      .map((variant) =>
+        variant.draft && publish.includes(variant.id)
+          ? { ...variant, draft: false }
+          : variant,
+      )
+      .filter((variant) => !variant.draft),
+  };
+}
+
+/** A setting of a layer the main can expose as a prop. */
+export type ExposableSetting = {
+  kind: ComponentPropKind;
+  prop: string;
+  label: string;
+  options?: string[];
+};
+
+const colourLabels: Record<string, string> = {
+  color: "Text colour",
+  background: "Fill",
+};
+const textBlocks = new Set(["Text", "Heading"]);
+const boxBlocks = new Set(["Section", "Stack", "Grid", "Item"]);
+
+/** "cards.0.title" as "Cards 1 title", for a setting with no name of its own. */
+function settingLabel(path: string[]) {
+  const words = path
+    .map((part) => (/^\d+$/.test(part) ? String(Number(part) + 1) : part))
+    .join(" ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** Setting keys (to translations) that are words to a component's props. */
+const wordKeys = new Set([
+  "name",
+  "company",
+  "date",
+  "price",
+  "amount",
+  "value",
+  "email",
+  "phone",
+]);
+const isSettingKey = (key: string | undefined) =>
+  key !== undefined && settingKeys.has(key) && !wordKeys.has(key);
+
+/** The words, links and images in a section block's props, by path. */
+function sectionSettings(
+  value: unknown,
+  path: string[],
+  out: ExposableSetting[],
+) {
+  if (out.length >= 40 || path.length > 4) return;
+  const key = path.at(-1);
+  if (typeof value === "string") {
+    const prop = path.join(".");
+    if (!isOverridePath(prop)) return;
+    if (key === "href")
+      out.push({ kind: "link", prop, label: settingLabel(path) });
+    else if (key === "src")
+      out.push({ kind: "image", prop, label: settingLabel(path) });
+    else if (value.length > 0 && !isSettingKey(key))
+      out.push({ kind: "text", prop, label: settingLabel(path) });
+    return;
+  }
+  if (isSettingKey(key) && key !== "href" && key !== "src") return;
+  if (Array.isArray(value))
+    for (const [index, item] of value.entries())
+      sectionSettings(item, [...path, String(index)], out);
+  else if (isRecord(value))
+    for (const [child, item] of Object.entries(value))
+      sectionSettings(item, [...path, child], out);
+}
+
+/**
+ * What a layer of the main can expose as a prop: a text's words and colour,
+ * a button's label, link and style, an image and its alt text, a box's fill
+ * and link, a section's words, links and images, and any layer's visibility.
+ */
+export function layerSettings(node: TreeNode): ExposableSetting[] {
+  const name = node.type.resolvedName;
+  const settings: ExposableSetting[] = [];
+  const colour = (key: keyof typeof colourLabels) =>
+    settings.push({
+      kind: "colour",
+      prop: `style.desktop.${key}`,
+      label: colourLabels[key] as string,
+    });
+  if (textBlocks.has(name)) {
+    settings.push({ kind: "text", prop: "text", label: "Text" });
+    colour("color");
+  } else if (name === "Button") {
+    settings.push(
+      { kind: "text", prop: "label", label: "Label" },
+      { kind: "link", prop: "href", label: "Link" },
+      {
+        kind: "option",
+        prop: "variant",
+        label: "Style",
+        options: [...buttonVariants],
+      },
+    );
+  } else if (name === "Image") {
+    settings.push(
+      { kind: "image", prop: "src", label: "Image" },
+      { kind: "text", prop: "alt", label: "Alt text" },
+    );
+  } else if (boxBlocks.has(name)) {
+    colour("background");
+    settings.push(
+      { kind: "link", prop: "href", label: "Link" },
+      { kind: "image", prop: "image.src", label: "Cover image" },
+    );
+  } else if (name === "Icon") {
+    colour("color");
+  } else sectionSettings(node.props, [], settings);
+  settings.push({ kind: "toggle", prop: "hidden", label: "Visible" });
+  return settings;
+}
+
+/**
+ * A component's tree made from layers of a page: the layer (with what's in
+ * it) under a fresh ROOT, keeping its ids so the page's instance can show
+ * the same thing. Null when the layer isn't there.
+ */
+export function componentTreeFrom(content: Tree, layerId: string): Tree | null {
+  const top = content[layerId];
+  if (!top || layerId === "ROOT") return null;
+  const root = content.ROOT;
+  const tree: Tree = {
+    ROOT: {
+      type: { resolvedName: "Page" },
+      isCanvas: true,
+      props: {},
+      displayName: root?.displayName ?? "Page",
+      custom: {},
+      hidden: false,
+      nodes: [layerId],
+      linkedNodes: {},
+      parent: null,
+    },
+  };
+  const stack = [layerId];
+  while (stack.length > 0) {
+    const id = stack.pop() as string;
+    const node = content[id];
+    if (!node || tree[id]) continue;
+    tree[id] = id === layerId ? { ...node, parent: "ROOT" } : node;
+    stack.push(...node.nodes, ...Object.values(node.linkedNodes ?? {}));
+  }
+  return tree;
+}
+
+/** The props of a new instance of a component: Default, nothing set. */
+export const newInstanceProps = (componentId: string): ComponentInstance => ({
+  component: componentId,
+  variant: null,
+  values: {},
+  overrides: [],
+});

@@ -1,0 +1,346 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  applyOverrides,
+  type ComponentData,
+  componentDataSchema,
+  componentTreeFrom,
+  componentTreeIssue,
+  diffOverrides,
+  expandInstances,
+  instanceLayers,
+  layerSettings,
+  type PageContent,
+  pageContentSchema,
+  publishedCopy,
+  readPath,
+  resolveInstance,
+  structureChanged,
+  tidyComponent,
+} from "@repo/contracts";
+
+// Reusable components (PRD 78): what an instance shows, built from the main,
+// its variant, its values and its overrides, and how pages expand them.
+
+const node = (
+  resolvedName: string,
+  props: Record<string, unknown>,
+  parent: string | null,
+  nodes: string[] = [],
+) => ({
+  type: { resolvedName },
+  isCanvas: nodes.length > 0 || resolvedName === "Page",
+  props,
+  displayName: resolvedName,
+  custom: {},
+  hidden: false,
+  nodes,
+  linkedNodes: {},
+  parent,
+});
+
+const card = (): ComponentData => ({
+  tree: {
+    ROOT: node("Page", {}, null, ["card"]),
+    card: node("Stack", {}, "ROOT", ["title", "cta"]),
+    title: node("Text", { text: "Starter", tag: "h3" }, "card"),
+    cta: node(
+      "Button",
+      { label: "Buy", href: "/buy", variant: "dark" },
+      "card",
+    ),
+  },
+  props: [
+    {
+      key: "title",
+      label: "Title",
+      kind: "text",
+      layer: "title",
+      prop: "text",
+    },
+  ],
+  variants: [
+    {
+      id: "secondary",
+      name: "Secondary",
+      draft: false,
+      overrides: [
+        { layer: "cta", prop: "variant", value: "light" },
+        { layer: "title", prop: "text", value: "From Secondary" },
+      ],
+    },
+    {
+      id: "compact",
+      name: "Compact",
+      draft: true,
+      overrides: [{ layer: "cta", prop: "hidden", value: true }],
+    },
+  ],
+});
+
+test("an instance shows the main, then its variant, then its values, then its overrides", () => {
+  const { tree, variant } = resolveInstance(
+    card(),
+    {
+      variant: "secondary",
+      values: { title: "Pro" },
+      overrides: [{ layer: "cta", prop: "label", value: "Upgrade" }],
+    },
+    { drafts: false },
+  );
+  assert.equal(variant?.id, "secondary");
+  assert.equal(
+    tree.title?.props.text,
+    "Pro",
+    "the value wins over the variant",
+  );
+  assert.equal(tree.cta?.props.variant, "light", "the variant's style shows");
+  assert.equal(tree.cta?.props.label, "Upgrade");
+  assert.equal(
+    card().tree.title?.props.text,
+    "Starter",
+    "the main is untouched",
+  );
+});
+
+test("Default shows the main as it is", () => {
+  const { tree } = resolveInstance(
+    card(),
+    { variant: null, values: {}, overrides: [] },
+    { drafts: false },
+  );
+  assert.deepEqual(tree, card().tree);
+});
+
+test("a draft variant never shows on a live page, only in the editor", () => {
+  const instance = { variant: "compact", values: {}, overrides: [] };
+  const live = resolveInstance(card(), instance, { drafts: false });
+  assert.equal(live.variant, null);
+  assert.equal(live.tree.cta?.hidden, false);
+  const editor = resolveInstance(card(), instance, { drafts: true });
+  assert.equal(editor.variant?.id, "compact");
+  assert.equal(editor.tree.cta?.hidden, true);
+});
+
+test("an override whose layer was removed from the main is dropped and reported", () => {
+  const data = card();
+  delete data.tree.cta;
+  data.tree.card = { ...data.tree.card, nodes: ["title"] } as never;
+  const { tree, dropped } = resolveInstance(
+    data,
+    {
+      variant: null,
+      values: {},
+      overrides: [
+        { layer: "cta", prop: "label", value: "Gone" },
+        { layer: "title", prop: "style.desktop.color", value: "#ff0000" },
+      ],
+    },
+    { drafts: false },
+  );
+  assert.deepEqual(dropped, [{ layer: "cta", prop: "label", value: "Gone" }]);
+  assert.equal(
+    readPath(tree.title?.props, "style.desktop.color"),
+    "#ff0000",
+    "an override of a style survives edits to the main",
+  );
+});
+
+test("an override that would break a page's checks is refused, its layer kept", () => {
+  const { tree, refused } = applyOverrides(card().tree, [
+    { layer: "cta", prop: "href", value: "javascript:alert(1)" },
+    { layer: "cta", prop: "label", value: "Fine" },
+    { layer: "title", prop: "text", value: ["not", "words"] },
+  ]);
+  assert.equal(tree.cta?.props.href, "/buy");
+  assert.equal(
+    tree.cta?.props.label,
+    "Buy",
+    "the layer's overrides go together",
+  );
+  assert.equal(tree.title?.props.text, "Starter");
+  assert.equal(refused.length, 3);
+});
+
+test("null unsets a setting, and a path never reaches a prototype", () => {
+  const { tree, dropped } = applyOverrides(card().tree, [
+    { layer: "cta", prop: "href", value: null },
+    { layer: "cta", prop: "__proto__.polluted", value: true },
+  ]);
+  assert.equal(Object.hasOwn(tree.cta?.props ?? {}, "href"), false);
+  assert.equal(dropped.length, 1);
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+});
+
+test("a page's instances expand into plain layers, the main taking the instance's place", () => {
+  const page: PageContent = {
+    ROOT: node("Page", {}, null, ["hero", "inst"]),
+    hero: node("Section", {}, "ROOT"),
+    inst: node(
+      "ComponentInstance",
+      {
+        component: "c1",
+        variant: "secondary",
+        values: { title: "Team" },
+        overrides: [],
+      },
+      "ROOT",
+    ),
+    gone: node(
+      "ComponentInstance",
+      { component: "missing", variant: null, values: {}, overrides: [] },
+      "hero",
+    ),
+  };
+  page.hero = { ...page.hero, nodes: ["gone"] } as never;
+  const out = expandInstances(page, new Map([["c1", card()]]), {
+    drafts: false,
+  });
+  assert.equal(out.inst?.type.resolvedName, "Stack");
+  assert.equal(out.inst?.parent, "ROOT");
+  assert.deepEqual(out.inst?.nodes, ["inst--title", "inst--cta"]);
+  assert.equal(out["inst--title"]?.props.text, "Team");
+  assert.equal(out["inst--title"]?.parent, "inst");
+  assert.equal(out.gone, undefined, "an instance of a deleted component goes");
+  assert.deepEqual(out.hero?.nodes, []);
+  assert.equal(pageContentSchema.safeParse(out).success, true);
+});
+
+test("detaching gives the same layers with fresh ids", () => {
+  let n = 0;
+  const layers = instanceLayers(
+    card(),
+    "inst",
+    {
+      parent: "ROOT",
+      hidden: false,
+      props: { component: "c1", variant: null, values: {}, overrides: [] },
+    },
+    { drafts: true, idFor: () => `fresh${++n}` },
+  );
+  assert.ok(layers);
+  assert.equal(layers.root, "inst");
+  assert.deepEqual(Object.keys(layers.nodes).sort(), [
+    "fresh1",
+    "fresh2",
+    "inst",
+  ]);
+});
+
+test("a page holds an instance as a leaf with valid props", () => {
+  const page = (props: Record<string, unknown>, nodes: string[] = []) => ({
+    ROOT: node("Page", {}, null, ["inst"]),
+    inst: { ...node("ComponentInstance", props, "ROOT"), nodes },
+  });
+  const ok = { component: "c1", variant: null, values: {}, overrides: [] };
+  assert.equal(pageContentSchema.safeParse(page(ok)).success, true);
+  assert.equal(
+    pageContentSchema.safeParse(page({ ...ok, extra: 1 })).success,
+    false,
+  );
+  assert.equal(
+    pageContentSchema.safeParse(
+      page({ ...ok, overrides: [{ layer: "a", prop: "a..b", value: 1 }] }),
+    ).success,
+    false,
+  );
+});
+
+test("a component's tree is one layer, with no header, test, lock or instance", () => {
+  assert.equal(componentTreeIssue(card().tree), null);
+  const two = card().tree;
+  two.ROOT = { ...two.ROOT, nodes: ["card", "extra"] } as never;
+  assert.match(componentTreeIssue(two) ?? "", /one layer/);
+  const nested = card().tree;
+  nested.title = node(
+    "ComponentInstance",
+    { component: "c2", variant: null, values: {}, overrides: [] },
+    "card",
+  );
+  assert.match(componentTreeIssue(nested) ?? "", /another component/);
+  assert.equal(componentDataSchema.safeParse(card()).success, true);
+  const clash = card();
+  clash.variants.push({ ...clash.variants[0], id: "x" } as never);
+  assert.equal(componentDataSchema.safeParse(clash).success, false);
+});
+
+test("a layer of a page becomes a component's tree with its ids kept", () => {
+  const page: PageContent = {
+    ROOT: node("Page", {}, null, ["hero"]),
+    hero: node("Section", {}, "ROOT", ["title"]),
+    title: node("Text", { text: "Hi" }, "hero"),
+  };
+  const tree = componentTreeFrom(page, "hero");
+  assert.ok(tree);
+  assert.deepEqual(tree.ROOT?.nodes, ["hero"]);
+  assert.equal(tree.hero?.parent, "ROOT");
+  assert.equal(tree.title?.props.text, "Hi");
+  assert.equal(componentTreeFrom(page, "ROOT"), null);
+});
+
+test("a variant edited on the canvas saves as overrides; structure changes are spotted", () => {
+  const main = card().tree;
+  const edited = structuredClone(main);
+  (edited.cta as { props: Record<string, unknown> }).props.variant = "accent";
+  (edited.title as { props: Record<string, unknown> }).props.style = {
+    desktop: { color: "#111111" },
+  };
+  (edited.cta as { hidden: boolean }).hidden = true;
+  assert.deepEqual(diffOverrides(main, edited), [
+    { layer: "title", prop: "style.desktop.color", value: "#111111" },
+    { layer: "cta", prop: "variant", value: "accent" },
+    { layer: "cta", prop: "hidden", value: true },
+  ]);
+  assert.equal(structureChanged(main, edited), false);
+  const moved = structuredClone(main);
+  (moved.card as { nodes: string[] }).nodes = ["cta", "title"];
+  assert.equal(structureChanged(main, moved), true);
+});
+
+test("tidying drops props and overrides whose layer is gone", () => {
+  const data = card();
+  delete data.tree.title;
+  data.tree.card = { ...data.tree.card, nodes: ["cta"] } as never;
+  const { data: tidy, dropped } = tidyComponent(data);
+  assert.equal(dropped, 2);
+  assert.deepEqual(tidy.props, []);
+  assert.equal(tidy.variants[0]?.overrides.length, 1);
+});
+
+test("the published copy leaves draft variants out unless they're published with it", () => {
+  assert.deepEqual(
+    publishedCopy(card()).variants.map((variant) => variant.id),
+    ["secondary"],
+  );
+  const both = publishedCopy(card(), ["compact"]).variants;
+  assert.deepEqual(
+    both.map((variant) => [variant.id, variant.draft]),
+    [
+      ["secondary", false],
+      ["compact", false],
+    ],
+  );
+});
+
+test("a layer offers its words, links, images, colours and visibility as props", () => {
+  const button = layerSettings(card().tree.cta as never).map((s) => s.prop);
+  assert.deepEqual(button, ["label", "href", "variant", "hidden"]);
+  const section = layerSettings(
+    node(
+      "PricingPlans",
+      {
+        heading: "Plans",
+        plans: [{ name: "Pro", cta: { label: "Go", href: "/go" } }],
+        style: { desktop: { color: "#000" } },
+      },
+      "ROOT",
+    ) as never,
+  ).map((s) => `${s.kind}:${s.prop}`);
+  assert.deepEqual(section, [
+    "text:heading",
+    "text:plans.0.name",
+    "text:plans.0.cta.label",
+    "link:plans.0.cta.href",
+    "toggle:hidden",
+  ]);
+});
