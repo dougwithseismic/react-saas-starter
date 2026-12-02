@@ -499,7 +499,11 @@ work. Viewers see every screen with the controls disabled; the server refuses th
   drawer on small screens) are a stack in `lib/layers.ts`, and one Escape closes only the top
   one. On close, focus goes to the shown item's row (`aria-selected`), else to what opened it,
   else to the table. A drawer re-keyed to show another item (Next, Previous) isn't a close: the
-  new one inherits the opener and focuses the same control, without scrolling;
+  new one inherits the opener, its place among the layers (still under a navigation opened
+  after it) and, if focus was still in the drawer, focuses the same control, without
+  scrolling. Focus that has left the drawer (a click on a blank part of the page) isn't
+  brought back. A list's own shortcuts (Submissions' j and k) wait while a layer other than its
+  drawer is on top (`covered("details")`);
 - `Fact` and `EmptyRow`.
 
 Search, page and selected row live in the URL, validated by `adminListSearch` in

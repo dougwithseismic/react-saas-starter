@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { openLayer, openLayers } from "../../lib/layers";
+import { type Layer, openLayer, openLayers, placeOf } from "../../lib/layers";
 
 /** The 51px bar above a table: title, count, search and actions. */
 export function ListToolbar({
@@ -189,13 +189,19 @@ const ownEscape =
 const shownRow = 'tr[aria-selected="true"], [role=row][aria-selected="true"]';
 const focusable = "a[href], button, input, select, textarea, [tabindex]";
 
+// Where a drawer sits among the open layers: its place in the stack, and
+// whether it's drawn over the layers under it.
+type Place = { at: number; over: boolean };
+
 // Next and Previous show another item by putting a new drawer in the old
-// one's place. It inherits what opened the first one and, when focus was in
+// one's place. It inherits what opened the first one, its place among the
+// layers (under a navigation opened after it, say) and, when focus was in
 // the drawer, focus on the same control.
 let handoff: {
   slot: Element;
   opener: Element | null;
   focus: string | null;
+  place: Place;
 } | null = null;
 
 /** The first match outside the drawer, in the nearest container that has one. */
@@ -251,6 +257,8 @@ export function Inspector({
   close.current = onClose;
   const opener = useRef<Element | null>(null);
   const started = useRef(false);
+  // Its place among the layers, kept across Strict Mode's second run.
+  const place = useRef<Place | null>(null);
   // Where focus goes when it closes, noted while it's open.
   const back = useRef<{ row: Element | null; table: Element | null }>({
     row: null,
@@ -281,7 +289,11 @@ export function Inspector({
     const title = heading.current;
     const inherited = handoff && handoff.slot === slot ? handoff : null;
     if (inherited) handoff = null;
-    setOver(openLayers() > 0);
+    place.current ??= inherited?.place ?? {
+      at: openLayers(),
+      over: openLayers() > 0,
+    };
+    setOver(place.current.over);
     // The control focused in this drawer, if focus is in it.
     let inside: Element | null = null;
     const onFocusIn = (event: FocusEvent) => {
@@ -290,7 +302,16 @@ export function Inspector({
           ? event.target
           : null;
     };
+    // Focus that leaves for nowhere (a click on a blank part of the page)
+    // has no focusin, so it's checked once it has gone. A drawer taken out
+    // of the page keeps what it had, for the next one.
+    const onFocusOut = () =>
+      queueMicrotask(() => {
+        if (node.isConnected && !node.contains(document.activeElement))
+          inside = null;
+      });
     document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
     // Once, though Strict Mode runs effects twice.
     if (!started.current) {
       started.current = true;
@@ -306,17 +327,25 @@ export function Inspector({
         focusFirst([title], { preventScroll: true });
     }
     if (node.contains(document.activeElement)) inside = document.activeElement;
-    const removeLayer = openLayer({
+    const layer: Layer = {
+      name: "details",
       close: closeNow,
       takes: (event) => {
         const target = event.target instanceof Element ? event.target : null;
         const owner = target?.closest(ownEscape);
         return !owner || owner.contains(node);
       },
-    });
+    };
+    const removeLayer = openLayer(layer, place.current.at);
     return () => {
+      const kept: Place = {
+        at: placeOf(layer),
+        over: place.current?.over ?? false,
+      };
+      place.current = kept;
       removeLayer();
       document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
       // Still in the page: Strict Mode checking the effect.
       if (node.isConnected) return;
       const focused = document.activeElement;
@@ -329,6 +358,7 @@ export function Inspector({
           slot,
           opener: opener.current,
           focus: lost && inside ? nameOf(inside) : null,
+          place: kept,
         };
         // The new drawer takes it in this same pass, or nothing does.
         queueMicrotask(() => {

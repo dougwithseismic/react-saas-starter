@@ -114,7 +114,10 @@ export function AppShell() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: on navigation
   useEffect(() => close(), [pathname, close]);
   // Escape closes it, unless something opened over it takes the Escape.
-  useEffect(() => (open ? openLayer({ close }) : undefined), [open, close]);
+  useEffect(
+    () => (open ? openLayer({ name: "navigation", close }) : undefined),
+    [open, close],
+  );
   const mac = isMac();
   return (
     <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">

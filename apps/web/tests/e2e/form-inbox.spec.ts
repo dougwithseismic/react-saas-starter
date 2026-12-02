@@ -189,3 +189,34 @@ test("Next and Previous in the inbox drawer keep focus, and closing it focuses t
   await expect(page).not.toHaveURL(/open=/);
   await expect(rows.nth(2)).toBeFocused();
 });
+
+test("once focus leaves the inbox drawer for the page, j leaves it there", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "on a phone the drawer covers the page");
+  await stubInbox(page);
+  await page.goto(`/admin/forms/${form.id}?tab=submissions&open=sub_1`);
+  const drawer = page.getByRole("complementary", { name: "Details" });
+  await expect(drawer.getByRole("heading", { name: "Grace" })).toBeVisible();
+  const next = drawer.getByRole("button", { name: "Next" });
+  await next.focus();
+  await page.keyboard.press("Enter");
+  await expect(drawer.getByRole("heading", { name: "Hedy" })).toBeVisible();
+  await expect(next).toBeFocused();
+  // A click on a blank part of the page takes focus out of the drawer.
+  await page.getByRole("columnheader", { name: "Received" }).click();
+  await expect(next).not.toBeFocused();
+  await page.keyboard.press("j");
+  await expect(page).toHaveURL(/open=sub_3/);
+  await expect(
+    drawer.getByRole("heading", { name: "Katherine" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      document
+        .querySelector("[data-inspector]")
+        ?.contains(document.activeElement),
+    ),
+  ).toBe(false);
+});

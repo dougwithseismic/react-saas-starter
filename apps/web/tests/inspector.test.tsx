@@ -1,9 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useCallback, useEffect, useState } from "react";
+import { StrictMode, useCallback, useEffect, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Inspector, SelectableRow } from "../src/features/admin/list";
-import { openLayer } from "../src/lib/layers";
+import { covered, openLayer } from "../src/lib/layers";
 
 // The shared details drawer: focus when it shows another item and when it
 // closes, and one Escape per layer.
@@ -16,7 +16,7 @@ function Navigation({
   onClose: () => void;
   onShow: (id: string) => void;
 }) {
-  useEffect(() => openLayer({ close: onClose }), [onClose]);
+  useEffect(() => openLayer({ name: "navigation", close: onClose }), [onClose]);
   return (
     <nav aria-label="Navigation">
       <button type="button" onClick={() => onShow("b")}>
@@ -26,13 +26,24 @@ function Navigation({
   );
 }
 
-/** A list with a drawer re-keyed per item, like Submissions. */
+/** A list with a drawer re-keyed per item, like Submissions, and its j/k. */
 function List({ ids = ["a", "b", "c", "d", "e"] }: { ids?: string[] }) {
   const [items, setItems] = useState(ids);
   const [open, setOpen] = useState<string | null>(null);
   const [navigation, setNavigation] = useState(false);
   const closeNavigation = useCallback(() => setNavigation(false), []);
   const index = open ? items.indexOf(open) : -1;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (covered("details") || event.target instanceof HTMLInputElement)
+        return;
+      const step = event.key === "j" ? 1 : event.key === "k" ? -1 : 0;
+      const next = items[index + step];
+      if (step && next) setOpen(next);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
   return (
     <div>
       <button type="button" onClick={() => setNavigation(true)}>
@@ -202,6 +213,56 @@ describe("Inspector", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("navigation")).toBeNull();
   });
+
+  it("doesn't bring focus back into the next drawer once it has left for the page", async () => {
+    const user = userEvent.setup();
+    render(<List />);
+    await user.click(row("a"));
+    await user.click(screen.getByRole("textbox", { name: "Note" }));
+    // A click on a blank part of the page: focus goes nowhere.
+    await user.click(document.body);
+    expect(document.body).toHaveFocus();
+    await user.keyboard("j");
+    expect(drawer()).toHaveTextContent("Item b");
+    expect(document.body).toHaveFocus();
+    // Focus that stays in the drawer still goes to the same control.
+    await user.click(screen.getByRole("textbox", { name: "Note" }));
+    screen.getByRole("button", { name: "Next" }).click();
+    await vi.waitFor(() => expect(drawer()).toHaveTextContent("Item c"));
+    expect(screen.getByRole("textbox", { name: "Note" })).toHaveFocus();
+  });
+
+  for (const strict of [false, true])
+    it(`keeps a drawer shown under the navigation there, and waits with j and k${strict ? " (Strict Mode)" : ""}`, async () => {
+      const user = userEvent.setup();
+      render(
+        strict ? (
+          <StrictMode>
+            <List />
+          </StrictMode>
+        ) : (
+          <List />
+        ),
+      );
+      await user.click(row("a"));
+      await user.click(screen.getByRole("button", { name: "Open navigation" }));
+      // j and k are the list's: not while the navigation is over it.
+      await user.keyboard("j");
+      expect(drawer()).toHaveTextContent("Item a");
+      // Another item shown under the navigation stays under it.
+      await user.click(row("b"));
+      expect(drawer()).toHaveTextContent("Item b");
+      expect(drawer()?.className).not.toMatch(/z-50/);
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("navigation")).toBeNull();
+      expect(drawer()).toHaveTextContent("Item b");
+      // With the navigation closed, j moves again.
+      row("b").focus();
+      await user.keyboard("j");
+      expect(drawer()).toHaveTextContent("Item c");
+      await user.keyboard("{Escape}");
+      expect(drawer()).toBeNull();
+    });
 
   it("leaves Escape to a text field, and to whatever handled it first", async () => {
     const user = userEvent.setup();

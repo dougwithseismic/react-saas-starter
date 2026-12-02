@@ -64,6 +64,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
+import { covered } from "../../../lib/layers";
 import { relativeTime } from "../../account/shared";
 import { EmptyRow, Inspector, Pager } from "../../admin/list";
 import { overlaysOptions } from "../../admin/queries";
@@ -660,9 +661,13 @@ export function Submissions({ form }: { form: FormDetail }) {
   };
 
   // j/k move, x picks, s stars, e archives, u marks unread, / searches.
+  // Not while a layer other than the drawer is on top (lib/layers.ts). The
+  // form's page sits outside the app shell, so its navigation can't be one
+  // today, but anything that opens a layer over the inbox stops them.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (covered("details")) return;
       const target = event.target as HTMLElement | null;
       if (
         isTyping(target) ||
