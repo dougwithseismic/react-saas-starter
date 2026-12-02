@@ -230,6 +230,46 @@ test("the Button at three widths in every state, hover and focus forced, all of 
   ).toBeVisible();
 });
 
+test("a component drawn outside the flow opens at one width, and its frames per state load near the screen", async ({
+  page,
+}) => {
+  await signedIn(page);
+  await page.goto("/admin/design/c/ui:SelectTrigger");
+  await expect(page.getByRole("radio", { name: "390" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  const frame = (state: string) =>
+    page.locator(`iframe[title="SelectTrigger, ${state} at 390 px"]`);
+  await expect(frame("default")).toHaveAttribute("data-ready", "true", {
+    timeout: 30_000,
+  });
+  // The last state is far below: its frame waits until it's near, and the
+  // first lets go once it's far above.
+  await expect(frame("disabled")).toHaveCount(0);
+  await page
+    .getByRole("region", { name: "disabled", exact: true })
+    .scrollIntoViewIfNeeded();
+  await expect(frame("disabled")).toHaveAttribute("data-ready", "true", {
+    timeout: 30_000,
+  });
+  await expect(frame("default")).toHaveCount(0);
+
+  // All three widths, asked for.
+  await page.getByRole("radio", { name: "All" }).click();
+  await expect(page).toHaveURL(/width=all/);
+  const widths = page
+    .getByRole("region", { name: "disabled", exact: true })
+    .locator("figure");
+  await expect(widths).toHaveCount(3);
+  await widths.last().scrollIntoViewIfNeeded();
+  await expect(
+    page.locator('iframe[title="SelectTrigger, disabled at 1280 px"]'),
+  ).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
+  expect(await page.locator("iframe").count()).toBeLessThanOrEqual(12);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
 test("a site block draws from the block catalogue's example on the page background picked", async ({
   page,
 }, testInfo) => {

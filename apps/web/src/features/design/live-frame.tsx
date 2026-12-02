@@ -43,8 +43,11 @@ function turns(limit: number) {
 
 /** Two frames load at a time. */
 const loadTurn = turns(2);
-/** A dozen cards draw live at once: each frame runs the app. */
-const cardTurn = turns(12);
+/**
+ * A dozen frames that let go off screen draw at once (cards, and a view's
+ * frames per state): each runs the app.
+ */
+const drawTurn = turns(12);
 
 /* The app's theme, as the frames should draw it ----------------------- */
 
@@ -100,8 +103,8 @@ export function LiveFrame({
   /** Pointer and keyboard reach the component; off for a card's thumbnail. */
   interactive?: boolean;
   /**
-   * The view keeps a frame that's scrolled away. A card's lets it go, and
-   * waits for one of a few turns to draw live.
+   * Keeps the frame once it's scrolled away. Off, it lets go off screen and
+   * waits for one of a few turns to draw: a card's, and one of many in a view.
    */
   keepLoaded?: boolean;
   /** A state's name was clicked in a frame that draws every state. */
@@ -156,7 +159,7 @@ export function LiveFrame({
     };
     let drawing: (() => void) | null = null;
     if (keepLoaded) load();
-    else drawing = cardTurn(load);
+    else drawing = drawTurn(load);
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (event.source !== frame.current?.contentWindow) return;

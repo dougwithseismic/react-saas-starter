@@ -129,7 +129,15 @@ function ComponentView({
     search.state && entry.states.includes(search.state)
       ? search.state
       : undefined;
-  const single = typeof search.width === "number" ? search.width : null;
+  // A component drawn outside the flow (a dialog, a menu) gets a frame of
+  // its own per state, and each frame runs the app: it opens at one width.
+  const opensAt = entry.minHeight ? (entry.widths[0] ?? null) : null;
+  const single =
+    typeof search.width === "number"
+      ? search.width
+      : search.width === "all"
+        ? null
+        : opensAt;
 
   // The stage's width, for the scale the frames draw at.
   const stage = useRef<HTMLDivElement>(null);
@@ -165,10 +173,11 @@ function ComponentView({
   const scaleOf = (value: number) =>
     sideBySide ? shared : Math.min(1, room / value);
 
-  // A component drawn outside the flow (a dialog, a menu) gets a frame of
-  // its own per state; anything else draws every state in one.
+  // Every state in one frame, or for a component drawn outside the flow a
+  // frame per state, which lets go once it's off screen.
   const groups: (string | undefined)[] =
     entry.minHeight && !state ? [...entry.states] : [state];
+  const letsGo = groups.length > 1;
   const forced = entry.workshop
     ? entry.states.filter(
         (name) => entry.workshop && forcedPseudos(entry.workshop, name).length,
@@ -188,7 +197,7 @@ function ComponentView({
           </figcaption>
           <div className="flex items-stretch">
             <LiveFrame
-              key={`${entry.id}:${shown ?? ""}`}
+              key={`${entry.id}:${shown ?? ""}:${letsGo}`}
               id={entry.id}
               state={shown}
               width={value}
@@ -196,6 +205,7 @@ function ComponentView({
               theme={theme}
               bg={bg}
               minHeight={entry.minHeight}
+              keepLoaded={!letsGo}
               title={`${entry.name}${shown ? `, ${shown}` : ""} at ${value} px`}
               onFocusState={(name) => set({ state: name })}
               className="rounded-md shadow-card ring-1 ring-(--fr-card-border)"
@@ -279,7 +289,9 @@ function ComponentView({
           <WidthControls
             widths={entry.widths}
             width={single}
-            onChange={(next) => set({ width: next ?? undefined })}
+            onChange={(next) =>
+              set({ width: next ?? (opensAt === null ? undefined : "all") })
+            }
           />
           {block && (
             <Background
