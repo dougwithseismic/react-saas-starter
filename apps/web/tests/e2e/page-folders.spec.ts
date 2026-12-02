@@ -304,6 +304,9 @@ test("pages sit in folders that close, and renaming a folder moves its pages", a
   await expect(
     table.getByRole("checkbox", { name: "Select Header" }),
   ).toHaveCount(0);
+  // Rows here have no live previews: each would boot the app (PRD 107,
+  // part B). Admin → Design's rows and this page's Grid draw them.
+  await expect(table.locator("[data-preview]")).toHaveCount(0);
 
   const blog = rows.nth(2);
   await blog.getByText("blog", { exact: true }).click();

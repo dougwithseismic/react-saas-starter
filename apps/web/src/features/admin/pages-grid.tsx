@@ -149,7 +149,8 @@ export function PagesGrid({
   /** Pages being looked for ("Show usage"); the others fade. */
   marked?: ReadonlySet<string>;
   onOpen: (page: PageSummary) => void;
-  onEdit: (page: PageSummary) => void;
+  /** A double-click: left out where the click has gone somewhere already. */
+  onEdit?: (page: PageSummary) => void;
   status: (page: PageSummary) => ReactNode;
   openLabel: (page: PageSummary) => string;
   /** More sections under the pages: Design's app screens. */
@@ -205,7 +206,7 @@ export function PagesGrid({
                 dimmed={marked ? !marked.has(page.id) : false}
                 label={openLabel(page)}
                 onOpen={() => onOpen(page)}
-                onDoubleClick={() => onEdit(page)}
+                onDoubleClick={onEdit && (() => onEdit(page))}
                 preview={<PagePreview pageId={page.id} title={page.title} />}
               />
             ))}

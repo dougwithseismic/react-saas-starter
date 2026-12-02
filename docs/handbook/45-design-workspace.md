@@ -21,17 +21,20 @@ exists before you change it.
     **Show only** button opens it alone);
   - the app's own screens follow as **App screens**, by area, drawn as the signed-in admin sees
     them.
-  Admin → Pages has the same List and Grid toggle: it's one component in both places. The layout
-  and the folder are in the URL (`?layout=grid&folder=blog`).
-- **Opening a page draws its map.** Click a row or a card:
+  Admin → Pages has the same List and Grid toggle: it's one component in both places. Its rows
+  have no preview (its Grid draws them), and there a click selects a page and a double-click
+  edits it. The layout and the folder are in the URL (`?layout=grid&folder=blog`).
+- **Opening a page draws its map.** Click a row or a card (one click: in Design a row has no
+  double-click):
   - the page's live preview is the card on the left;
   - each block it places (or, for an app screen, each UI kit component it uses) is a live card
     to the right, joined to the page by a line. A block inside another branches off its parent.
     The first two levels start open; a block deeper down that holds more starts closed, with a
     **+N inside** button. A block used twice is drawn twice, each with the props this page gives
     it;
-  - the **Explorer** on the left lists the same tree. Picking a row selects its card and pans to
-    it, and selecting a card highlights its row.
+  - the **Explorer** on the left lists the same tree. Picking a row opens what its card is inside,
+    selects it and pans until it's all in view, and selecting a card highlights its row. A link
+    with `?node=` opens the map the same way. What a selected card is inside can be closed again.
   - Drag a card to move it. The map remembers where you put it, in this browser, for you and
     this page, until **Reset layout**.
 - **Select a card** for what you can do with it, in a menu beside the card:
@@ -195,26 +198,43 @@ nothing in it can be clicked or focused:
 - `WorkshopPreview` draws a UI kit component's workshop `default`.
 
 Each preview loads when it's within 200 px of what its list or canvas shows, and lets its frame
-go when it leaves. `useNearScreen` in `frames.ts` watches it against the nearest `FrameRoot`, the
-scrolling box the pages table and the canvas provide: a margin measured against the window
-doesn't reach past a box that clips. Every frame in Admin → Design (previews, live cards and the
-component view) shares the turns in `frames.ts`: at most four load at once and twenty stay drawn.
+go when it leaves. `useOnScreen` in `frames.ts` watches it against the nearest `FrameRoot`, the
+scrolling box the pages table and the canvas provide (a margin measured against the window
+doesn't reach past a box that clips), and says both whether it's near and whether it can be
+seen. Every frame in Admin → Design (previews, live cards and the component view) shares what
+`frames.ts` allows:
+
+- **Places** (`framePlaces`, `useFramePlace`): every frame that can be seen draws, however many
+  that is. Frames only near the screen draw ahead of it while fewer than twenty are drawn, and
+  the first of them to ask gives its place up when one comes into sight. A 1440p grid shows
+  more than twenty cards, and none of them waits for a scroll.
+- **Turns** (`frameLoads`): four load at once, frames that can be seen first.
+- **Time** (`tooLong`): a frame that hasn't drawn after 20 s stops loading and says so, so the turn
+  it gives back never makes a fifth loading. A preview tries again when it's next brought to the
+  screen; a frame in the component view has **Try again**.
+- **The top window only** (`isTopWindow`): in a window that's itself a frame, nothing draws but
+  the placeholders, so frames never nest and one window's limits are the only ones. Admin →
+  Pages is also left out of App screens.
+
 A site page counts as drawn when its frame says so; an app screen, 800 ms after it loads. One
-that fails, or takes over 15 s, shows the page's name and why.
+that fails shows the page's name and why.
 
 Every frame takes the admin's session from the page instead of asking the server
 (`lendsSession` in `frames.ts`, `lib/frame-session.ts`). Each copy of the app would otherwise ask
 about four times as it boots, and a grid of them reached Better Auth's limit of 100 requests per
 10 s, after which the page's own session check failed too.
 
-On a phone the table's rows leave the small preview out, so a row keeps its width; Grid draws the
-previews full width. Admin → Pages' toolbar shows its actions as icons there (New page and
-Install site template keep their names for screen readers), so the List and Grid switch fits.
+The small previews in the rows are Design's only (`onOpen` set): in Admin → Pages each row would
+boot a copy of the app, and its Grid draws them. On a phone Design's rows leave the preview out
+too, so a row keeps its width; Grid draws the previews full width. Admin → Pages' toolbar shows
+its actions as icons there (New page and Install site template keep their names for screen
+readers), so the List and Grid switch fits.
 
 App screens are the manifest's routes with a fixed address (`screenRoutes` in `layout.ts`). It
 leaves out routes with a parameter, Admin → Design itself, `/new` routes, and the routes in
-`unscreened`, which act when opened or send a signed-in admin elsewhere (sign-in, onboarding,
-checkout). A layout with an index of its own is drawn by the index.
+`unscreened`: those that act when opened or send a signed-in admin elsewhere (sign-in,
+onboarding, checkout), and Admin → Pages, whose previews couldn't draw in a frame. A layout with
+an index of its own is drawn by the index.
 
 **The draft frame** (`draft-frame.tsx`). With `page` in its search, the workshop frame draws that
 page's draft between its header and footer with the site's draft styles, read-only, as the
@@ -322,9 +342,10 @@ go. Arrow keys move it by 10 px (50 px with Shift).
 `canvas.tsx`), which includes the zoom Components opens at, a card with a workshop draws its
 default state in a frame, scaled into the card. A UI kit component draws at 390 px and a site
 block at 1280 px. A frame loads once it's within 300 px of the canvas's visible part and unloads
-when it leaves. Cards, a view's frames per state and the previews share the turns in `frames.ts`:
-at most 20 frames drawn and 4 loading at once, each load released when its first height arrives
-(or after 10 s). Below 30% the cards keep their space, so zooming doesn't move them. A live render
+when it leaves. Cards, a view's frames per state and the previews share the places and turns in
+`frames.ts` (above): every card that can be seen draws, twenty in all with those only near, four
+loading at once, each load released when its first height arrives or, after 20 s, by stopping
+the frame. Below 30% the cards keep their space, so zooming doesn't move them. A live render
 is `inert`, so nothing in it takes a pointer or focus: the card's own link opens the view. A drag
 that pans the canvas doesn't count as a click, and the click after a pan that ended without one (a
 middle-button or touch pan) does.
@@ -457,8 +478,9 @@ dock only reads: the browser never writes a file.
   `app.ts`, with `apps/server/tsdown.config.ts` keeping it out of the production build.
 - `apps/web/src/features/design/` for Pages and the page map (PRD 107, part B):
   - `shell.tsx`: the heading and View switch every view shares, and the "not found" message;
-  - `preview.tsx`: the live previews; `frames.ts`: the turns every frame shares;
-    `apps/web/src/lib/frame-session.ts`: the session a frame takes from its page;
+  - `preview.tsx`: the live previews; `frames.ts`: the places, turns and time every frame shares,
+    and the top-window check; `apps/web/src/lib/frame-session.ts`: the session a frame takes
+    from its page;
   - `screens.tsx`: the App screens rows and grid sections;
   - `draft-frame.tsx`: a draft, or one block of it, in the workshop frame; `instance.ts`: one
     block with the blocks above it;
@@ -556,10 +578,13 @@ mistakes there.
 - **Previews only look.** A preview's frame is `inert`, and its links and forms do nothing. An app
   screen that acts when opened stays out of App screens (`unscreened`). The draft route only
   reads.
-- **Every frame takes a turn.** Anything new in Admin → Design that draws in an iframe waits for
-  `frameSlots` and `frameLoads` (`frames.ts`), so a long list never boots dozens of copies of the
-  app at once. Spread `lendsSession` on its iframe too, so it never asks the server for the
-  session.
+- **Every frame takes a turn.** Anything new in Admin → Design that draws in an iframe watches
+  itself with `useOnScreen`, draws only with a place from `useFramePlace`, loads in a
+  `frameLoads` turn (passing whether it can be seen) and stops at `tooLong` (`frames.ts`), so a
+  long list never boots dozens of copies of the app at once, and never in a frame. Spread
+  `lendsSession` on its iframe too, so it never asks the server for the session.
+- **Ids from the address are only the page's own.** `instanceContent` looks a node up with
+  `Object.hasOwn`, so `?node=constructor` or `__proto__` finds nothing.
 - **The workshop draws what's in the bundle.** Workshop files ship with the admin's code, like the
   components themselves. Never put real customer data or secrets in a state.
 - **The manifest comes from the build.** Don't commit it or write it by hand. The server build
@@ -574,7 +599,7 @@ mistakes there.
 pnpm design:manifest      # writes apps/server/dist/design-manifest.json and prints the counts
 pnpm --filter @repo/server exec tsx --test tests/unit/design-manifest.test.ts tests/unit/design-source.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/design.test.ts
-pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/workshop.test.tsx tests/workshop-live.test.tsx
+pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/design-frames.test.tsx tests/workshop.test.tsx tests/workshop-live.test.tsx
 pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts
 ```
 
@@ -605,9 +630,12 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
   the draft route it checks access the same way, that a block only in the draft comes back with
   the header, `no-store` and `noindex`, and that a missing page is 404.
 - `tests/design.test.ts` covers what a map draws (`siteTree`, `routeTree`, `layoutMap`,
-  `connector`), an instance (`instanceContent`), App screens (`screenRoutes`), usage (`usesOf`),
-  the URL's params and the moved-cards store. `tests/page-folders.test.ts` covers the grid's
-  groups.
+  `connector`), an instance (`instanceContent`, and no node by an inherited name), App screens
+  (`screenRoutes`), usage (`usesOf`), the URL's params and the moved-cards store (the fifty moved
+  on last, by distinct times out of order). `tests/design-frames.test.tsx` covers the turns
+  (frames that can be seen first), the places (every frame that can be seen, those only near
+  giving way), a preview drawing only its placeholder inside a frame, and the session a marked
+  frame borrows. `tests/page-folders.test.ts` covers the grid's groups.
 - `tests/e2e/design.spec.ts`, on desktop and on a phone:
   - Components, with search timed under 100 ms;
   - Pages as the table with each draft drawn live, App screens, the grid in the URL, and a draft
@@ -616,13 +644,17 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
     in step, a card's actions and their links, a dragged card kept after a reload and reset,
     Show usage, an app screen's map, ⌘K and a double-click to the component view;
   - sixty pages in the grid, never more than four loading or twenty drawn at once, and frames let
-    go far off screen;
+    go far off screen; on a 2560 × 1440 screen, every one of the more than twenty previews in
+    sight drawn;
+  - a block picked in the Explorer, and one named by `?node=`, panned wholly into view on a page
+    taller than the screen, and a selected block's parent closed without opening again;
   - no sideways scroll at 390 px, the Explorer as a sheet, and the actions on screen, with Admin →
     Pages' toolbar and grid fully on screen too.
   Each frame runs the app, so the spec's stubs answer for the frames as well. The tests of the
-  search, the phone layout and the frames' turns give every frame a stand-in page instead
-  (`stubFrames`; the turns test's says it's drawn after 250 ms): CI serves the app from the dev
-  server, where each frame booting it is slow and takes the CPU those tests time.
+  search, the phone layout, the frames' turns and places and the map's panning give every frame
+  a stand-in page instead (`stubFrames`; the turns test's says it's drawn after 250 ms): CI
+  serves the app from the dev server, where each frame booting it is slow and takes the CPU
+  those tests time. `tests/e2e/page-folders.spec.ts` checks Admin → Pages' rows have no preview.
 - `tests/workshop.test.tsx` fails when a UI kit component file has no workshop file or an export
   is in none, and names it. It also draws every state of every workshop, checks forced hover and
   focus on the Button, and checks a site block's states against its catalogue example and schema.

@@ -1,0 +1,227 @@
+/*
+ * Admin → Design's frames (PRD 107, part B): the turns four of them load
+ * in, the places they draw in (every frame that can be seen, frames only
+ * near the screen while there's room), no frames inside a frame, and the
+ * session a frame borrows from the page around it.
+ */
+import { act, render, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isTopWindow, places, turns } from "../src/features/design/frames";
+import { PagePreview } from "../src/features/design/preview";
+
+describe("turns", () => {
+  it("lets so many go at once, the rest in the order they asked", () => {
+    const take = turns(2);
+    const started: string[] = [];
+    const giveA = take(() => started.push("a"));
+    const giveB = take(() => started.push("b"));
+    const giveC = take(() => started.push("c"));
+    expect(started).toEqual(["a", "b"]);
+    giveA();
+    expect(started).toEqual(["a", "b", "c"]);
+    // Given back twice, or by one that never had it: nothing more starts.
+    giveA();
+    take(() => started.push("d"));
+    expect(started).toEqual(["a", "b", "c"]);
+    giveB();
+    giveC();
+    expect(started).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("starts a frame that can be seen before those that can't", () => {
+    const take = turns(1);
+    const started: string[] = [];
+    const giveA = take(() => started.push("a"));
+    take(() => started.push("near"));
+    let seen = false;
+    take(
+      () => started.push("seen"),
+      () => seen,
+    );
+    // It came into sight while it waited.
+    seen = true;
+    giveA();
+    expect(started).toEqual(["a", "seen"]);
+  });
+
+  it("forgets one that stops waiting", () => {
+    const take = turns(1);
+    const started: string[] = [];
+    const giveA = take(() => started.push("a"));
+    const stopB = take(() => started.push("b"));
+    take(() => started.push("c"));
+    stopB();
+    giveA();
+    expect(started).toEqual(["a", "c"]);
+  });
+});
+
+describe("places to draw in", () => {
+  const setUp = (limit: number) => {
+    const place = places(limit);
+    const held = new Map<string, boolean>();
+    const ask = (name: string, seen: boolean) => {
+      const claim = place(seen, (now) => held.set(name, now));
+      return {
+        see: claim.see,
+        // Its frame is gone with it.
+        release: () => {
+          claim.release();
+          held.delete(name);
+        },
+      };
+    };
+    const drawn = () =>
+      [...held]
+        .filter(([, now]) => now)
+        .map(([name]) => name)
+        .sort();
+    return { ask, drawn };
+  };
+
+  it("draws every frame that can be seen, past the limit, and frames near it only while there's room", () => {
+    const { ask, drawn } = setUp(2);
+    const a = ask("a", false);
+    ask("b", false);
+    ask("c", false);
+    expect(drawn()).toEqual(["a", "b"]);
+    // Coming into sight, frames take the places of those only near, the
+    // first to ask first.
+    const one = ask("seen-1", true);
+    expect(drawn()).toEqual(["b", "seen-1"]);
+    ask("seen-2", true);
+    expect(drawn()).toEqual(["seen-1", "seen-2"]);
+    const three = ask("seen-3", true);
+    expect(drawn()).toEqual(["seen-1", "seen-2", "seen-3"]);
+    // Out of sight but still near, it's back under the limit.
+    three.see(false);
+    expect(drawn()).toEqual(["seen-1", "seen-2"]);
+    // A place given back goes to the first still waiting.
+    one.release();
+    expect(drawn()).toEqual(["a", "seen-2"]);
+    a.release();
+    expect(drawn()).toEqual(["b", "seen-2"]);
+  });
+
+  it("gives a place to one that comes into sight while it waits", () => {
+    const { ask, drawn } = setUp(1);
+    ask("a", false);
+    const waiting = ask("b", false);
+    expect(drawn()).toEqual(["a"]);
+    waiting.see(true);
+    expect(drawn()).toEqual(["b"]);
+    // Released while it waited, it's never told it has a place.
+    const gone = ask("c", false);
+    gone.release();
+    waiting.release();
+    expect(drawn()).toEqual(["a"]);
+  });
+});
+
+describe("frames only in the top window", () => {
+  /** Everything is on screen. */
+  class OnScreen {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      this.callback(
+        [{ isIntersecting: true, target } as IntersectionObserverEntry],
+        this as unknown as IntersectionObserver,
+      );
+    }
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+  }
+
+  beforeEach(() => vi.stubGlobal("IntersectionObserver", OnScreen));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("knows the top window from a frame's", () => {
+    expect(isTopWindow(window)).toBe(true);
+    expect(isTopWindow(null)).toBe(false);
+    const frame = { top: window } as unknown as Window;
+    expect(isTopWindow(Object.assign(frame, { self: frame }))).toBe(false);
+    const elsewhere = Object.defineProperty({}, "top", {
+      get: () => {
+        throw new Error("Blocked a frame with another origin");
+      },
+    }) as Window;
+    expect(isTopWindow(elsewhere)).toBe(false);
+  });
+
+  it("draws a page's preview in the top window, and only its placeholder in a frame", async () => {
+    const top = render(
+      <PagePreview pageId="page_pricing" title="Pricing" width={64} />,
+    );
+    await waitFor(() =>
+      expect(top.container.querySelector("iframe")).not.toBeNull(),
+    );
+    top.unmount();
+
+    // The same preview in a screen that's itself drawn in a frame.
+    const host = document.createElement("iframe");
+    document.body.append(host);
+    const inside = host.contentDocument as Document;
+    expect(isTopWindow(host.contentWindow)).toBe(false);
+    const container = inside.createElement("div");
+    inside.body.append(container);
+    const framed = render(
+      <PagePreview pageId="page_pricing" title="Pricing" width={64} />,
+      { container },
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const preview = container.querySelector("[data-preview]");
+    expect(preview?.getAttribute("data-preview-state")).toBe("idle");
+    expect(container.querySelector("iframe")).toBeNull();
+    framed.unmount();
+    host.remove();
+  });
+});
+
+describe("a frame's borrowed session", () => {
+  afterEach(() => {
+    vi.resetModules();
+    Reflect.deleteProperty(window, "frameElement");
+    Reflect.deleteProperty(window, "__starterSession");
+  });
+
+  /** frame-session.ts as a window whose frame element is `element` loads it. */
+  const loadIn = async (element: Element | null) => {
+    Object.defineProperty(window, "frameElement", {
+      configurable: true,
+      get: () => element,
+    });
+    vi.resetModules();
+    return import("../src/lib/frame-session");
+  };
+
+  it("reads a copy of the page's session in a frame the page marked", async () => {
+    const session = { user: { id: "user_1", role: "admin" } };
+    const marked = document.createElement("iframe");
+    marked.setAttribute("data-session-from-parent", "");
+    const frame = await loadIn(marked);
+    expect(frame.framedSession).toBe(true);
+    // In jsdom the page around this window is this window.
+    frame.lendSession(() => session);
+    const borrowed = frame.borrowedSession();
+    expect(borrowed).toEqual(session);
+    expect(borrowed).not.toBe(session);
+    // Nothing to lend yet: it asks the server.
+    frame.lendSession(() => undefined);
+    expect(frame.borrowedSession()).toBeUndefined();
+  });
+
+  it("asks the server in any other frame, and in the page itself", async () => {
+    const unmarked = await loadIn(document.createElement("iframe"));
+    unmarked.lendSession(() => ({ user: { id: "user_1" } }));
+    expect(unmarked.framedSession).toBe(false);
+    expect(unmarked.borrowedSession()).toBeUndefined();
+    const page = await loadIn(null);
+    expect(page.framedSession).toBe(false);
+    expect(page.borrowedSession()).toBeUndefined();
+  });
+});

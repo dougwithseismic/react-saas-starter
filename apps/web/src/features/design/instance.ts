@@ -18,15 +18,22 @@ const blankRoot: PageNode = {
   parent: null,
 };
 
+/**
+ * The page's own node by that id. Only its own: an id from the address
+ * (`?node=constructor`, `__proto__`) never finds what every object has.
+ */
+const nodeIn = (content: PageContent, id: string): PageNode | undefined =>
+  Object.hasOwn(content, id) ? content[id] : undefined;
+
 /** The nodes from the root down to `nodeId`, or null when it's cut off. */
 function pathTo(content: PageContent, nodeId: string): string[] | null {
   const path = [nodeId];
-  let at = content[nodeId]?.parent ?? null;
+  let at = nodeIn(content, nodeId)?.parent ?? null;
   while (at && path.length < 200) {
-    if (path.includes(at) || !content[at]) return null;
+    if (path.includes(at) || !nodeIn(content, at)) return null;
     path.unshift(at);
     if (at === "ROOT") return path;
-    at = content[at]?.parent ?? null;
+    at = nodeIn(content, at)?.parent ?? null;
   }
   return null;
 }
@@ -45,16 +52,18 @@ export function instanceContent(
   content: PageContent,
   nodeId: string,
 ): PageContent | null {
-  if (nodeId === "ROOT") return content.ROOT ? content : null;
-  const node = content[nodeId];
+  const pageRoot = nodeIn(content, "ROOT");
+  if (nodeId === "ROOT") return pageRoot ? content : null;
+  const node = nodeIn(content, nodeId);
   if (!node) return null;
-  const root = content.ROOT ?? blankRoot;
+  const root = pageRoot ?? blankRoot;
   // A node whose parents don't reach the root sits on the root itself.
-  const path = (content.ROOT && pathTo(content, nodeId)) || ["ROOT", nodeId];
+  const path = (pageRoot && pathTo(content, nodeId)) || ["ROOT", nodeId];
   const out: PageContent = {};
+  const done = (id: string) => Object.hasOwn(out, id);
   const hollow = (id: string, parent: string) => {
-    const each = content[id];
-    if (!each || out[id]) return;
+    const each = nodeIn(content, id);
+    if (!each || done(id)) return;
     out[id] = {
       ...each,
       parent,
@@ -65,9 +74,9 @@ export function instanceContent(
   for (let at = 0; at < path.length - 1; at += 1) {
     const id = path[at] as string;
     const next = path[at + 1] as string;
-    const each = id === "ROOT" ? root : (content[id] as PageNode);
-    const linked = Object.entries(each.linkedNodes ?? {}).filter(
-      ([, child]) => content[child],
+    const each = id === "ROOT" ? root : (nodeIn(content, id) as PageNode);
+    const linked = Object.entries(each.linkedNodes ?? {}).filter(([, child]) =>
+      nodeIn(content, child),
     );
     out[id] = {
       ...each,
@@ -88,15 +97,15 @@ export function instanceContent(
   const stack: [string, string][] = [[nodeId, path.at(-2) as string]];
   while (stack.length > 0) {
     const [id, parent] = stack.pop() as [string, string];
-    const each = content[id];
-    if (!each || out[id]) continue;
-    const linked = Object.entries(each.linkedNodes ?? {}).filter(
-      ([, child]) => content[child],
+    const each = nodeIn(content, id);
+    if (!each || done(id)) continue;
+    const linked = Object.entries(each.linkedNodes ?? {}).filter(([, child]) =>
+      nodeIn(content, child),
     );
     out[id] = {
       ...each,
       parent,
-      nodes: each.nodes.filter((child) => content[child]),
+      nodes: each.nodes.filter((child) => nodeIn(content, child)),
       ...(each.linkedNodes ? { linkedNodes: Object.fromEntries(linked) } : {}),
     };
     for (const child of each.nodes) stack.push([child, id]);

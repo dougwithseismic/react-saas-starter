@@ -192,12 +192,24 @@ function MapView({
   // A node selected out of sight (from the Explorer, or by its address)
   // opens what it's inside, and the canvas pans to it.
   const [reveal, setReveal] = useState<string | null>(selected);
+  const openTo = useCallback(
+    (id: string) => {
+      const above = ancestorsOf(tree, id);
+      setOpen((now) =>
+        above.every((each) => now.has(each))
+          ? now
+          : new Set([...now, ...above]),
+      );
+    },
+    [tree],
+  );
+  // Once for each selection, so what it's inside can be closed again.
+  const openedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!selected || selected === root) return;
-    const above = ancestorsOf(tree, selected);
-    if (above.some((id) => !open.has(id)))
-      setOpen((now) => new Set([...now, ...above]));
-  }, [selected, tree, open]);
+    if (selected === openedFor.current) return;
+    openedFor.current = selected;
+    if (selected && selected !== root) openTo(selected);
+  }, [selected, openTo]);
 
   const layout = useMemo(
     () =>
@@ -212,9 +224,12 @@ function MapView({
     if (!reveal) return;
     const box = boxOf(reveal);
     if (!box) return;
-    // After the canvas has drawn its start.
-    const frame = requestAnimationFrame(() => canvas.current?.reveal(box));
-    setReveal(null);
+    // After the canvas has drawn its start. Done only once it has panned:
+    // clearing it sooner would run this again and cancel the pan.
+    const frame = requestAnimationFrame(() => {
+      canvas.current?.reveal(box);
+      setReveal(null);
+    });
     return () => cancelAnimationFrame(frame);
   }, [reveal, boxOf]);
 
@@ -222,11 +237,13 @@ function MapView({
     (id: string, from: "canvas" | "explorer") => {
       select(id);
       if (from === "explorer") {
+        // Picked again after what it's inside was closed: open it again.
+        if (id !== root) openTo(id);
         setReveal(id);
         setSheet(false);
       }
     },
-    [select],
+    [select, openTo],
   );
   const toggle = useCallback(
     (id: string) =>

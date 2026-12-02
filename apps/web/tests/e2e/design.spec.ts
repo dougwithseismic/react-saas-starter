@@ -692,18 +692,19 @@ test("opening Pricing draws its map: the page, a card for each block, connectors
   await expect(page).toHaveURL(/\/admin\/design\/c\/ui(%3A|:)Button/);
 });
 
-test("sixty pages draw a few at a time: never more than four loading at once", async ({
-  page,
-}) => {
-  // It waits for frames to load at four places down the grid.
-  test.setTimeout(120_000);
-  const many = Array.from({ length: 60 }, (_, index) =>
-    sitePage(`page-${index}`, {
-      title: `Page ${index}`,
-      nodes: [node("ROOT", "Page", 0), node("hero", "PageHero", 1)],
-    }),
-  );
-  // Counted on every change, from before the app starts.
+/** Sixty pages of one block each. */
+const sixty = Array.from({ length: 60 }, (_, index) =>
+  sitePage(`page-${index}`, {
+    title: `Page ${index}`,
+    nodes: [node("ROOT", "Page", 0), node("hero", "PageHero", 1)],
+  }),
+);
+
+/**
+ * Counts the previews loading, drawn and with a frame on every change, from
+ * before the app starts, keeping the most of each: read with `mostPreviews`.
+ */
+async function countPreviews(page: Page) {
   await page.addInitScript(() => {
     if (window.top !== window) return;
     const most = { loading: 0, frames: 0, ready: 0 };
@@ -731,9 +732,27 @@ test("sixty pages draw a few at a time: never more than four loading at once", a
       attributeFilter: ["data-preview-state"],
     });
   });
+}
+
+const mostPreviews = (page: Page) =>
+  page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __previews: { loading: number; frames: number; ready: number };
+        }
+      ).__previews,
+  );
+
+test("sixty pages draw a few at a time: never more than four loading at once", async ({
+  page,
+}) => {
+  // It waits for frames to load at four places down the grid.
+  test.setTimeout(120_000);
+  await countPreviews(page);
   await signedInAdmin(page, {
     drawn: { ...manifest, records: [...blocks, ...ui] },
-    site: many,
+    site: sixty,
   });
   // It counts the turns: each frame says it's drawn a moment after loading.
   await stubFrames(page, { drawnAfter: 250 });
@@ -749,15 +768,123 @@ test("sixty pages draw a few at a time: never more than four loading at once", a
       live,
     );
   }
-  const most = await page.evaluate(
-    () =>
-      (window as unknown as { __previews: Record<string, number> }).__previews,
-  );
+  const most = await mostPreviews(page);
   expect(most.loading).toBeGreaterThan(0);
   expect(most.loading).toBeLessThanOrEqual(4);
   expect(most.frames).toBeLessThanOrEqual(20);
   // Far off screen, the first ones have let their frames go.
   await expect(gridCards.first().locator("iframe")).toHaveCount(0);
+});
+
+test("on a large screen every preview that can be seen draws, more than twenty at once", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "A large screen's grid");
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await countPreviews(page);
+  await signedInAdmin(page, {
+    drawn: { ...manifest, records: [...blocks, ...ui] },
+    site: sixty,
+  });
+  await stubFrames(page, { drawnAfter: 150 });
+  await page.goto("/admin/design?view=pages&layout=grid");
+  const gridCards = page.locator("[data-grid-card]");
+  await expect(gridCards).toHaveCount(60);
+  // The cards whose previews can be seen in the list that scrolls them.
+  const onScreen = await gridCards.evaluateAll((cards) => {
+    let box = cards[0]?.parentElement ?? null;
+    while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY))
+      box = box.parentElement;
+    const list = box?.getBoundingClientRect();
+    const top = Math.max(0, list?.top ?? 0) + 2;
+    const bottom = Math.min(innerHeight, list?.bottom ?? innerHeight) - 2;
+    return cards.flatMap((card, at) => {
+      const preview = card.querySelector("[data-preview]");
+      const rect = preview?.getBoundingClientRect();
+      return rect && rect.bottom > top && rect.top < bottom ? [at] : [];
+    });
+  });
+  expect(onScreen.length).toBeGreaterThan(20);
+  for (const at of onScreen)
+    await expect(gridCards.nth(at).locator("[data-preview]")).toHaveAttribute(
+      "data-preview-state",
+      "ready",
+      live,
+    );
+  const most = await mostPreviews(page);
+  expect(most.ready).toBeGreaterThan(20);
+  expect(most.loading).toBeLessThanOrEqual(4);
+});
+
+test("a block picked in the Explorer or named in the address is brought into view, and what it's inside closes again", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop",
+    "A phone's map is tested on its own below",
+  );
+  test.setTimeout(60_000);
+  // Taller than the screen: the last blocks start below the map's bottom.
+  const guide = sitePage("guide", {
+    title: "Guide",
+    nodes: [
+      node("ROOT", "Page", 0),
+      node("box", "PricingPlans", 1, "Plans box"),
+      { id: "inner", block: "FaqList", label: null, parent: "box", depth: 2 },
+      ...Array.from({ length: 14 }, (_, at) =>
+        node(`part-${at}`, "PageHero", 1, `Part ${at}`),
+      ),
+    ],
+  });
+  await signedInAdmin(page, { site: [...pages, guide] });
+  await stubFrames(page, { drawnAfter: 100 });
+  await page.goto("/admin/design?view=pages&page=site:guide");
+  const map = page.getByRole("region", { name: "Map of Guide" });
+  await expect(map.locator("[data-map-card]")).toHaveCount(17);
+  const cardIn = async (id: string) => {
+    const [card, frame] = await Promise.all([
+      map.locator(`[data-map-card="${id}"]`).boundingBox(),
+      map.boundingBox(),
+    ]);
+    if (!card || !frame) throw new Error(`${id}'s card or the map isn't drawn`);
+    return { card, frame };
+  };
+  const whollyInView = async (id: string) => {
+    const { card, frame } = await cardIn(id);
+    return (
+      card.x >= frame.x &&
+      card.y >= frame.y &&
+      card.x + card.width <= frame.x + frame.width &&
+      card.y + card.height <= frame.y + frame.height
+    );
+  };
+  const start = await cardIn("part-13");
+  expect(start.card.y).toBeGreaterThan(start.frame.y + start.frame.height);
+
+  // Picked in the Explorer, the canvas pans until it's all in view.
+  const layers = page.getByRole("navigation", { name: "Layers" });
+  await layers.locator('[data-explorer-row="part-13"]').click();
+  await expect(page).toHaveURL(/node=part-13/);
+  await expect.poll(() => whollyInView("part-13")).toBe(true);
+
+  // Named in the address, the map opens on it.
+  await page.goto("/admin/design?view=pages&page=site:guide&node=part-12");
+  await expect(map.locator('[data-map-card="part-12"]')).toHaveAttribute(
+    "data-selected",
+    "true",
+  );
+  await expect.poll(() => whollyInView("part-12")).toBe(true);
+
+  // Selected, a block inside another stays shut once what it's in is closed.
+  await layers.locator('[data-explorer-row="inner"]').click();
+  await expect(page).toHaveURL(/node=inner/);
+  await layers.locator('[data-explorer-row="box"] > span').first().click();
+  await expect(map.locator('[data-map-card="inner"]')).toHaveCount(0);
+  await expect(layers.locator('[data-explorer-row="inner"]')).toHaveCount(0);
+  await expect(
+    map.getByRole("button", { name: "Show the 1 inside Plans box" }),
+  ).toBeVisible();
 });
 
 test("Admin → Design fits a phone's width: the canvas pans, the page never scrolls sideways", async ({

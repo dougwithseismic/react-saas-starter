@@ -6,13 +6,21 @@
  * as the signed-in admin sees it.
  *
  * Each frame boots the app, so a preview loads once it's near the screen,
- * waits for one of the shared turns (frames.ts: four loading, twenty
- * drawn), and lets its frame go when it leaves. One that can't be drawn
- * says so, with the page's name and why.
+ * waits for a place and a turn (frames.ts: every preview that can be seen
+ * draws, twenty in all, four loading), and lets its frame go when it
+ * leaves. One that can't be drawn says so, with the page's name and why,
+ * and tries again when it's next brought to the screen.
  */
 import { cn } from "@repo/ui";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { frameLoads, frameSlots, lendsSession, useNearScreen } from "./frames";
+import {
+  frameLoads,
+  lendsSession,
+  tooLong,
+  tooLongMessage,
+  useFramePlace,
+  useOnScreen,
+} from "./frames";
 import { screenFrameName } from "./search";
 import {
   draftFrameSrc,
@@ -28,7 +36,6 @@ export const previewViewport = { width: 1280, height: 800 } as const;
 // An app screen says nothing when it's drawn: it counts as drawn a moment
 // after it loads, once its first data is in.
 const screenSettle = 800;
-const tooLong = 15_000;
 
 export function PreviewFrame({
   src,
@@ -55,9 +62,15 @@ export function PreviewFrame({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
-  const near = useNearScreen(box, 200);
-  const [state, setState] = useState<PreviewState>("idle");
-  const [error, setError] = useState<string | null>(null);
+  const { near, seen } = useOnScreen(box, 200);
+  const seenNow = useRef(seen);
+  seenNow.current = seen;
+  const [step, setStep] = useState<"waiting" | "loading" | "ready">("waiting");
+  // Why it couldn't draw this address, until it's next brought to the screen.
+  const [failed, setFailed] = useState<{ src: string; why: string } | null>(
+    null,
+  );
+  const error = failed?.src === src ? failed.why : null;
   const settle = useRef<(() => void) | null>(null);
   const [fit, setFit] = useState(0);
   const shownScale = scale ?? fit;
@@ -73,38 +86,40 @@ export function PreviewFrame({
     return () => observer.disconnect();
   }, [scale, width]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new address loads again
   useEffect(() => {
-    if (!near || !sized) return;
-    setState("waiting");
-    setError(null);
+    if (!near) setFailed(null);
+  }, [near]);
+
+  const wanted = near && sized && error === null;
+  const placed = useFramePlace(wanted, seen);
+
+  // A new address loads again.
+  useEffect(() => {
+    if (!placed) return;
+    setStep("waiting");
     let timer: ReturnType<typeof setTimeout> | undefined;
     let loading: (() => void) | null = null;
-    let drawing: (() => void) | null = null;
     const loaded = () => {
       clearTimeout(timer);
       loading?.();
       loading = null;
     };
-    const fail = (message: string) => {
+    // A frame that failed is no longer wanted: it gives its place back.
+    const fail = (why: string) => {
       loaded();
-      setError(message);
-      setState("failed");
-      // A frame that failed gives its place back; it tries again when
-      // it's next on screen.
-      drawing?.();
-      drawing = null;
+      setFailed({ src, why });
     };
     const drawn = () => {
       loaded();
-      setState((now) => (now === "loading" ? "ready" : now));
+      setStep((now) => (now === "loading" ? "ready" : now));
     };
-    drawing = frameSlots(() => {
-      loading = frameLoads(() => {
-        setState("loading");
-        timer = setTimeout(() => fail("It took too long to draw."), tooLong);
-      });
-    });
+    loading = frameLoads(
+      () => {
+        setStep("loading");
+        timer = setTimeout(() => fail(tooLongMessage), tooLong);
+      },
+      () => seenNow.current,
+    );
     settle.current = () => {
       clearTimeout(timer);
       timer = setTimeout(drawn, screenSettle);
@@ -122,11 +137,12 @@ export function PreviewFrame({
       window.removeEventListener("message", onMessage);
       settle.current = null;
       loaded();
-      drawing?.();
-      setState("idle");
+      setStep("waiting");
     };
-  }, [near, sized, src]);
+  }, [placed, src]);
 
+  const state: PreviewState =
+    error !== null ? "failed" : !wanted ? "idle" : !placed ? "waiting" : step;
   const mounted = state === "loading" || state === "ready";
   return (
     <div

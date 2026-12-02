@@ -131,8 +131,12 @@ export function findPage(
 }
 
 // Routes a preview mustn't open: they act on load (confirm an email, start
-// a checkout, create a draft) or send a signed-in admin away.
+// a checkout, create a draft) or send a signed-in admin away. Admin → Pages
+// draws live previews of its own; in a frame they'd stay placeholders
+// (frames.ts), so it isn't drawn at all.
 const unscreened = [
+  "/admin/pages",
+  "/admin/pages/",
   "/",
   "/sign-in",
   "/sign-up",

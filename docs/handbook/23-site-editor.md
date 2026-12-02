@@ -339,14 +339,14 @@ the address. A taken slug is 409. Old `/p/<slug>` links redirect to `/<slug>` (`
 with a 301 to the new one; the editor says so under the Address field, and the redirects are
 listed in Admin → Site settings (see 25-seo-and-crawlers).
 
-**List or grid (PRD 107, part B).** Each row of the pages list has a small live preview of the
-page's draft, and the toolbar's List and Grid toggle shows every page as a large live preview
-instead, grouped by folder (`pageGroups`), with a folder's **Show only** button for one folder
-alone (`pagesInFolder`). Both are in the URL (`?layout=grid&folder=blog`). On a phone the rows
-leave the preview out and the toolbar's New page and Install site template are icons, so the
-toggle fits. Admin → Design → Pages renders the same `PagesList`, where a click opens the page's
-map; the previews, their limits and the draft route they read are in
-[Design workspace](design-workspace).
+**List or grid (PRD 107, part B).** The toolbar's List and Grid toggle shows every page as a
+large live preview of its draft instead of a row, grouped by folder (`pageGroups`), with a
+folder's **Show only** button for one folder alone (`pagesInFolder`). Both are in the URL
+(`?layout=grid&folder=blog`). The list's rows have no preview here: each would boot a copy of the
+app. On a phone the toolbar's New page and Install site template are icons, so the toggle fits.
+Admin → Design → Pages renders the same `PagesList`, where a click opens the page's map (so it
+has no double-click) and each row has a small live preview; the previews, their limits and the
+draft route they read are in [Design workspace](design-workspace).
 
 **Folders, many pages at once and duplicates (PRD 80, part G).** A folder is the start the
 addresses of its pages share (`inFolder`, `pageName` in `packages/contracts/src/pages.ts`), so it has no

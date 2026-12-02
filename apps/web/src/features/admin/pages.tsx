@@ -661,8 +661,10 @@ export default function AdminPagesPage() {
  * The site's pages, in folders, as rows or as a grid of live previews. One
  * component in two places (PRD 107, part B): in Admin → Pages a click
  * selects a page into the inspector and a double-click edits it; in Admin →
- * Design → Pages a click opens the page's map (`onOpen`), the pages that use
- * a component can be marked, and the app's own screens follow the pages.
+ * Design → Pages a click opens the page's map (`onOpen`), each row has a
+ * small live preview, the pages that use a component can be marked, and
+ * the app's own screens follow the pages. Admin → Pages' rows have no
+ * preview: each would boot the app, and its Grid draws them.
  */
 export function PagesList({
   view: search,
@@ -901,7 +903,7 @@ export function PagesList({
                   selected={selected?.id}
                   marked={marked?.ids}
                   onOpen={open}
-                  onEdit={edit}
+                  onEdit={onOpen ? undefined : edit}
                   status={(page) => <PageStatus page={page} />}
                   openLabel={(page) =>
                     onOpen ? `Open ${page.title}'s map` : `Select ${page.title}`
@@ -978,7 +980,8 @@ export function PagesList({
                         data-page-row={page.slug}
                         selected={selected?.id === page.id}
                         onSelect={() => open(page)}
-                        onDoubleClick={() => edit(page)}
+                        // In Design the click has opened the map already.
+                        onDoubleClick={onOpen ? undefined : () => edit(page)}
                         aria-label={
                           onOpen ? `Open ${page.title}'s map` : undefined
                         }
@@ -1006,19 +1009,24 @@ export function PagesList({
                                 <span aria-hidden="true" className="w-3.5" />
                                 <FileText
                                   aria-hidden="true"
-                                  className="size-3.5 shrink-0 text-(--fr-text-muted) sm:hidden"
+                                  className={cn(
+                                    "size-3.5 shrink-0 text-(--fr-text-muted)",
+                                    onOpen && "sm:hidden",
+                                  )}
                                 />
                               </>
                             )}
-                            {/* Its draft, live (PRD 107, part B). Not on a
-                                phone, where the row keeps its width and
-                                Grid draws them large. */}
-                            <PagePreview
-                              pageId={page.id}
-                              title={page.title}
-                              width={64}
-                              className="rounded-[3px] border border-(--fr-card-border) max-sm:hidden"
-                            />
+                            {/* In Design, its draft, live (PRD 107, part
+                                B). Not on a phone, where the row keeps its
+                                width and Grid draws them large. */}
+                            {onOpen && (
+                              <PagePreview
+                                pageId={page.id}
+                                title={page.title}
+                                width={64}
+                                className="rounded-[3px] border border-(--fr-card-border) max-sm:hidden"
+                              />
+                            )}
                             <span className="truncate">{page.title}</span>
                             <PageOpenBy pageId={page.id} />
                           </span>

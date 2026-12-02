@@ -4,7 +4,7 @@
  * screens, usage marks, page map and instances (part B).
  */
 import type { DesignPage, DesignRecord, PageContent } from "@repo/contracts";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { instanceContent } from "../src/features/design/instance";
 import {
   blockUses,
@@ -201,6 +201,9 @@ describe("the Pages view (part B)", () => {
   it("previews app screens at a fixed address that don't act when opened", () => {
     const screens = screenRoutes([
       ...records,
+      record("route:/admin/forms", { path: "/admin/forms", group: "Admin" }),
+      record("route:/admin/forms/", { path: "/admin/forms/", group: "Admin" }),
+      // Admin → Pages draws previews of its own: never inside a preview.
       record("route:/admin/pages", { path: "/admin/pages", group: "Admin" }),
       record("route:/admin/pages/", { path: "/admin/pages/", group: "Admin" }),
       record("route:/admin/pages/$pageId", {
@@ -226,7 +229,7 @@ describe("the Pages view (part B)", () => {
       ]),
     ).toEqual([
       // A layout with an index of its own is drawn by its index.
-      ["Admin", ["/admin", "/admin/pages/", "/admin/users"]],
+      ["Admin", ["/admin", "/admin/forms/", "/admin/users"]],
       ["Account", ["/account"]],
     ]);
   });
@@ -382,6 +385,12 @@ describe("an instance", () => {
   it("is the whole page for the root, and nothing for a node it hasn't got", () => {
     expect(instanceContent(content, "ROOT")).toBe(content);
     expect(instanceContent(content, "nope")).toBeNull();
+    // From the address: what every object has isn't one of the page's nodes.
+    for (const inherited of ["__proto__", "constructor", "toString"])
+      expect(instanceContent(content, inherited)).toBeNull();
+    const rootless = { ...content } as Record<string, unknown>;
+    delete rootless.ROOT;
+    expect(instanceContent(rootless as PageContent, "ROOT")).toBeNull();
   });
 
   it("copies the block and what's inside it, inside what it sits in, with the rest left out", () => {
@@ -465,19 +474,39 @@ describe("the address", () => {
 });
 
 describe("where cards were moved", () => {
-  it("is kept per admin and page until Reset layout, the fifty latest pages", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("is kept per admin and page until Reset layout, the fifty moved on last", () => {
+    useMapStore.setState({ layouts: {} });
+    const clock = vi.spyOn(Date, "now");
     const key = mapKey("user_1", "site:pricing");
     expect(key).toBe("user_1|site:pricing");
     expect(mapKey(undefined, "site:pricing")).toBe("anyone|site:pricing");
     const { move, reset } = useMapStore.getState();
+    clock.mockReturnValue(2_005.5);
     move(key, "plans", { x: 10.4, y: 20.6 });
     expect(useMapStore.getState().layouts[key]?.moved).toEqual({
       plans: { x: 10, y: 21 },
     });
-    for (let at = 0; at < 60; at += 1)
+    // Sixty more, each at its own time, out of the order they're stored in.
+    const movedAt = (at: number) => 2_000 + ((at * 37) % 60);
+    for (let at = 0; at < 60; at += 1) {
+      clock.mockReturnValue(movedAt(at));
       move(`user_1|page-${at}`, "a", { x: 0, y: 0 });
-    expect(Object.keys(useMapStore.getState().layouts)).toHaveLength(50);
-    expect(useMapStore.getState().layouts[key]).toBeUndefined();
+    }
+    const kept = () => Object.keys(useMapStore.getState().layouts).sort();
+    const latest = Array.from({ length: 60 }, (_, at) => at)
+      .filter((at) => movedAt(at) >= 2_010)
+      .map((at) => `user_1|page-${at}`);
+    // The eleven moved on longest ago are gone, Pricing among them.
+    expect(kept()).toEqual(latest.sort());
+    // Moved on again, a page is kept, and the oldest left goes instead.
+    expect(movedAt(10)).toBe(2_010);
+    clock.mockReturnValue(3_000);
+    move(key, "plans", { x: 0, y: 0 });
+    expect(kept()).toContain(key);
+    expect(kept()).not.toContain("user_1|page-10");
+    expect(kept()).toHaveLength(50);
     reset("user_1|page-59");
     expect(useMapStore.getState().layouts["user_1|page-59"]).toBeUndefined();
   });
