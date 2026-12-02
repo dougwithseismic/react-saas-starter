@@ -283,6 +283,7 @@ import {
 import { adminCourseSearch } from "../features/courses/search";
 import {
   designSearch,
+  inScreenFrame,
   workshopFramePath,
   workshopFrameSearch,
   workshopSearch,
@@ -410,7 +411,12 @@ function Root() {
   // The workshop's frames (PRD 108) draw one component: untracked, without
   // the app's overlays, in the theme the view picks.
   const framed = pathname === workshopFramePath;
-  const untracked = impersonating || previewing || framed;
+  // An app screen's live preview in Admin → Design (PRD 107, part B) is the
+  // route as the admin sees it: untracked, and its overlays go once it's
+  // hydrated (the server drew it as a page).
+  const hydrated = useHydrated();
+  const screen = inScreenFrame && hydrated;
+  const untracked = impersonating || previewing || framed || inScreenFrame;
   useEffect(() => analytics.pause(untracked), [untracked]);
   useEffect(() => {
     if (session.isSuccess) analytics.identify(session.data?.user.id ?? null);
@@ -472,11 +478,15 @@ function Root() {
       </a>
       <ImpersonationBanner />
       <Outlet />
-      <Toaster theme={theme} />
-      <StepUpDialog />
-      <AgentTools />
-      <TourHost />
-      <CartHost />
+      {!screen && (
+        <>
+          <Toaster theme={theme} />
+          <StepUpDialog />
+          <AgentTools />
+          <TourHost />
+          <CartHost />
+        </>
+      )}
     </>
   );
 }

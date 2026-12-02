@@ -6,7 +6,10 @@ import type { PageSummary } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
 import {
   deleteWarning,
+  pageGroups,
+  pagesInFolder,
   passwordChanges,
+  sharedGroup,
 } from "../src/features/admin/page-folders";
 
 const page = (slug: string, extra: Partial<PageSummary> = {}): PageSummary => ({
@@ -147,5 +150,41 @@ describe("deleteWarning", () => {
       pages: [{ ...home, passwordProtected: true }, first],
     };
     expect(deleteWarning([first.id], own)).toBe("");
+  });
+});
+
+describe("the pages grid's groups (PRD 107, part B)", () => {
+  const pages = [
+    page("pricing"),
+    page("blog/launch"),
+    page("site-header"),
+    page("home"),
+    page("about"),
+    page("blog/2026/recap"),
+    page("blog"),
+  ];
+
+  it("puts the pages in no folder first, home leading, then each folder, then shared pages", () => {
+    expect(
+      pageGroups(pages).map((group) => [
+        group.folder,
+        group.pages.map((each) => each.slug),
+      ]),
+    ).toEqual([
+      ["", ["home", "about", "blog", "pricing"]],
+      ["blog", ["blog/launch"]],
+      ["blog/2026", ["blog/2026/recap"]],
+      [sharedGroup, ["site-header"]],
+    ]);
+  });
+
+  it("shows a folder alone with its own page and everything inside it", () => {
+    expect(pagesInFolder(pages, "blog").map((each) => each.slug)).toEqual([
+      "blog/launch",
+      "blog/2026/recap",
+      "blog",
+    ]);
+    expect(pagesInFolder(pages, undefined)).toHaveLength(pages.length);
+    expect(pagesInFolder(pages, "blo")).toEqual([]);
   });
 });

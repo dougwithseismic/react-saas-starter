@@ -1,21 +1,35 @@
 /*
- * Admin → Design's canvases as data (PRD 107, part A): the Components
- * columns and their search, the use counts cards show, and what the Pages
- * view draws for a site page and an app route.
+ * Admin → Design's canvases as data (PRD 107): the Components columns and
+ * their search, the use counts cards show (part A), and the Pages view's
+ * screens, usage marks, page map and instances (part B).
  */
-import type { DesignPage, DesignRecord } from "@repo/contracts";
+import type { DesignPage, DesignRecord, PageContent } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
+import { instanceContent } from "../src/features/design/instance";
 import {
   blockUses,
   componentColumns,
+  findPage,
   matchRecords,
-  pageOptions,
-  pickPage,
-  routeParents,
+  screenRoutes,
   shownOf,
-  siteBlocks,
   usesLabel,
+  usesOf,
 } from "../src/features/design/layout";
+import {
+  ancestorsOf,
+  connector,
+  insideCount,
+  layoutMap,
+  type MapNode,
+  mapSize,
+  nodeName,
+  openAtFirst,
+  routeTree,
+  siteTree,
+  treeOrder,
+} from "../src/features/design/map-layout";
+import { mapKey, useMapStore } from "../src/features/design/map-store";
 import { designSearch } from "../src/features/design/search";
 
 const record = (
@@ -166,64 +180,251 @@ describe("use counts", () => {
   });
 });
 
-describe("the Pages view", () => {
-  const byId = new Map(records.map((each) => [each.id, each]));
+describe("the Pages view (part B)", () => {
   const header = page("site-header", { title: "Header", part: true });
   const pages = [pricing, page("home", { title: "Home" }), header];
 
-  it("lists site pages, the header and footer, then routes with an address", () => {
-    const options = pageOptions(records, pages);
-    expect(options.site.map((option) => option.value)).toEqual([
-      "site:pricing",
-      "site:home",
-    ]);
-    expect(options.parts).toEqual([
-      { value: "site:site-header", label: "Header" },
-    ]);
-    expect(options.routes.map((option) => option.value)).toEqual([
-      "route:/admin",
-      "route:/admin/users",
-    ]);
-  });
-
-  it("draws the page named, else the home page, else the app's home route", () => {
-    expect(pickPage("site:pricing", records, pages)).toEqual({
+  it("opens the page or screen named, and nothing when it's gone", () => {
+    expect(findPage("site:pricing", records, pages)).toEqual({
       kind: "site",
       page: pricing,
     });
-    expect(pickPage("route:/admin/users", records, pages)).toMatchObject({
+    expect(findPage("route:/admin/users", records, pages)).toMatchObject({
       kind: "route",
       route: { id: "route:/admin/users" },
     });
-    expect(pickPage("site:gone", records, pages)).toMatchObject({
-      kind: "site",
-      page: { slug: "home" },
-    });
-    expect(pickPage(undefined, records, [])).toBeNull();
+    expect(findPage("site:gone", records, pages)).toBeNull();
+    expect(findPage("block:PricingPlans", records, pages)).toBeNull();
+    expect(findPage(undefined, records, pages)).toBeNull();
   });
 
-  it("draws a block used twice twice, under the page, keeping renamed layers", () => {
-    const drawn = siteBlocks(pricing, byId);
-    expect(drawn.map((block) => [block.key, block.block, block.depth])).toEqual(
-      [
-        ["hero", "PageHero", 0],
-        ["a", "PricingPlans", 0],
-        ["b", "PricingPlans", 1],
-        ["c", "Retired", 0],
-      ],
-    );
-    // One record, drawn under each placement.
-    expect(drawn[1]?.record).toBe(drawn[2]?.record);
-    expect(drawn[2]?.label).toBe("Team plans");
-    expect(drawn[3]?.record).toBeNull();
-  });
-
-  it("finds a route's parents, outermost first", () => {
+  it("previews app screens at a fixed address that don't act when opened", () => {
+    const screens = screenRoutes([
+      ...records,
+      record("route:/admin/pages", { path: "/admin/pages", group: "Admin" }),
+      record("route:/admin/pages/", { path: "/admin/pages/", group: "Admin" }),
+      record("route:/admin/pages/$pageId", {
+        path: "/admin/pages/$pageId",
+        group: "Admin",
+      }),
+      record("route:/admin/pages/new", {
+        path: "/admin/pages/new",
+        group: "Admin",
+      }),
+      record("route:/admin/design", { path: "/admin/design", group: "Admin" }),
+      record("route:/checkout", { path: "/checkout", group: "Store" }),
+      record("route:/{signInDonePath}", {
+        path: "/{signInDonePath}",
+        group: "Sign-in",
+      }),
+      record("route:/account", { path: "/account", group: "Account" }),
+    ]);
     expect(
-      routeParents(byId.get("route:/admin/users") as DesignRecord, byId).map(
-        (parent) => parent.id,
-      ),
-    ).toEqual(["route:__root__", "route:/admin"]);
+      screens.map((group) => [
+        group.name,
+        group.routes.map((route) => route.path),
+      ]),
+    ).toEqual([
+      // A layout with an index of its own is drawn by its index.
+      ["Admin", ["/admin", "/admin/pages/", "/admin/users"]],
+      ["Account", ["/account"]],
+    ]);
+  });
+
+  it("finds every page and screen a component is on", () => {
+    const home = page("home", {
+      nodes: [node("ROOT", "Page", 0), node("x", "PageHero", 1)],
+    });
+    const plans = usesOf("block:PricingPlans", records, [pricing, home]);
+    expect([...plans.pages]).toEqual(["page-pricing"]);
+    expect(plans.screens.size).toBe(0);
+    const hero = usesOf("block:PageHero", records, [pricing, home]);
+    expect([...hero.pages]).toEqual(["page-pricing", "page-home"]);
+    const button = usesOf("ui:Button", records, [pricing]);
+    expect([...button.screens]).toEqual(["route:/admin/users"]);
+    expect(button.pages.size).toBe(0);
+  });
+});
+
+describe("the page map", () => {
+  const byId = new Map(records.map((each) => [each.id, each]));
+  // ROOT → hero, a → b (renamed), c (not in the manifest)
+  const nested = page("pricing", {
+    nodes: [
+      node("ROOT", "Page", 0),
+      node("hero", "PageHero", 1),
+      node("a", "PricingPlans", 1),
+      { ...node("b", "PricingPlans", 2), parent: "a", label: "Team plans" },
+      node("c", "Retired", 1),
+    ],
+  });
+
+  it("draws a site page's blocks as its layers, a block used twice twice", () => {
+    const tree = siteTree(nested, byId);
+    expect(tree.roots).toEqual(["hero", "a", "c"]);
+    expect(tree.nodes.get("a")?.children).toEqual(["b"]);
+    expect(tree.nodes.get("b")).toMatchObject({ parent: "a", depth: 1 });
+    // One record, drawn for each placement.
+    expect(tree.nodes.get("b")?.record).toBe(tree.nodes.get("a")?.record);
+    expect(nodeName(tree.nodes.get("b") as MapNode)).toBe("Team plans");
+    expect(nodeName(tree.nodes.get("a") as MapNode)).toBe("Pricing plans");
+    expect(tree.nodes.get("c")?.record).toBeNull();
+    expect(nodeName(tree.nodes.get("c") as MapNode)).toBe("Retired");
+    expect(treeOrder(tree).map((each) => each.id)).toEqual([
+      "hero",
+      "a",
+      "b",
+      "c",
+    ]);
+    expect(ancestorsOf(tree, "b")).toEqual(["a"]);
+    expect(insideCount(tree, "a")).toBe(1);
+    expect([...openAtFirst(tree)]).toEqual(["a"]);
+  });
+
+  it("draws an app screen's UI kit components, once each", () => {
+    const route = record("route:/x", {
+      path: "/x",
+      renders: ["ui:Button", "ui:Badge", "ui:Button", "ui:Gone"],
+    });
+    const tree = routeTree(route, byId);
+    expect(tree.roots).toEqual(["ui:Button", "ui:Badge", "ui:Gone"]);
+    expect(tree.nodes.get("ui:Gone")).toMatchObject({
+      code: "Gone",
+      record: null,
+    });
+  });
+
+  it("lays the page out left to right: a parent level with its first child", () => {
+    const tree = siteTree(nested, byId);
+    const {
+      page: pageBox,
+      boxes,
+      width,
+      height,
+    } = layoutMap(tree, new Set(["a"]));
+    const { card, gapX, gapY } = mapSize;
+    expect(pageBox).toMatchObject({ x: 0, y: 0 });
+    const first = mapSize.page.w + gapX;
+    expect(boxes.get("hero")).toMatchObject({ x: first, y: 0 });
+    expect(boxes.get("a")).toMatchObject({ x: first, y: card.h + gapY });
+    expect(boxes.get("b")).toMatchObject({
+      x: first + card.w + gapX,
+      y: card.h + gapY,
+    });
+    expect(boxes.get("c")).toMatchObject({ x: first, y: 2 * (card.h + gapY) });
+    expect(width).toBe(first + 2 * card.w + gapX);
+    expect(height).toBe(2 * (card.h + gapY) + card.h);
+    // Closed, what's inside isn't drawn.
+    expect(layoutMap(tree, new Set()).boxes.has("b")).toBe(false);
+  });
+
+  it("keeps a moved card where it was put, and the canvas grows to hold it", () => {
+    const tree = siteTree(nested, byId);
+    const layout = layoutMap(tree, new Set(), { c: { x: 2000, y: 1500 } });
+    expect(layout.boxes.get("c")).toMatchObject({ x: 2000, y: 1500 });
+    expect(layout.width).toBe(2000 + mapSize.card.w);
+    expect(layout.height).toBe(1500 + mapSize.card.h);
+  });
+
+  it("joins a card to its parent with an elbow, or a curve when moved behind it", () => {
+    const from = { x: 0, y: 0, w: 100, h: 100 };
+    expect(connector(from, { x: 200, y: 0, w: 100, h: 100 })).toBe(
+      "M 100 50 H 200",
+    );
+    const elbow = connector(from, { x: 200, y: 300, w: 100, h: 100 });
+    expect(elbow.startsWith("M 100 50 H 140 Q 150 50 150 60 V 340")).toBe(true);
+    expect(elbow.endsWith("H 200")).toBe(true);
+    expect(connector(from, { x: 50, y: 300, w: 100, h: 100 })).toMatch(
+      /^M 100 50 C /,
+    );
+  });
+});
+
+describe("an instance", () => {
+  const block = (
+    resolvedName: string,
+    parent: string | null,
+    nodes: string[] = [],
+    extra: Record<string, unknown> = {},
+  ) => ({
+    type: { resolvedName },
+    isCanvas: nodes.length > 0,
+    props: { name: resolvedName },
+    displayName: resolvedName,
+    custom: {},
+    hidden: false,
+    nodes,
+    linkedNodes: {},
+    parent,
+    ...extra,
+  });
+  const content = {
+    ROOT: block("Page", null, ["hero", "faq"], {
+      props: { background: "#000000" },
+    }),
+    hero: block("Section", "ROOT", ["stack"], { hidden: true }),
+    stack: block("Stack", "hero", ["title", "gone"]),
+    title: block("Text", "stack"),
+    faq: block("Columns", "ROOT", [], {
+      linkedNodes: { left: "col-a", right: "col-b" },
+    }),
+    "col-a": block("Column", "faq", ["q1"]),
+    "col-b": block("Column", "faq", ["q2"]),
+    q1: block("Text", "col-a"),
+    q2: block("Split", "col-b", [], {
+      hidden: true,
+      linkedNodes: { a: "arm-a" },
+    }),
+    "arm-a": block("Stack", "q2", ["q3"]),
+    q3: block("Text", "arm-a", [], { hidden: true }),
+  } as unknown as PageContent;
+
+  it("is the whole page for the root, and nothing for a node it hasn't got", () => {
+    expect(instanceContent(content, "ROOT")).toBe(content);
+    expect(instanceContent(content, "nope")).toBeNull();
+  });
+
+  it("copies the block and what's inside it, inside what it sits in, with the rest left out", () => {
+    const out = instanceContent(content, "stack") as PageContent;
+    expect(Object.keys(out).sort()).toEqual(
+      ["ROOT", "hero", "stack", "title"].sort(),
+    );
+    // The page's look stays; it holds only the way down.
+    expect(out.ROOT?.props).toEqual({ background: "#000000" });
+    expect(out.ROOT?.nodes).toEqual(["hero"]);
+    // What it's in is shown even when the page hides it.
+    expect(out.hero).toMatchObject({ nodes: ["stack"], hidden: false });
+    // A child the page has lost is dropped.
+    expect(out.stack?.nodes).toEqual(["title"]);
+    expect(out.stack?.parent).toBe("hero");
+  });
+
+  it("keeps a linked canvas beside its own empty, and a split test's arms whole", () => {
+    const out = instanceContent(content, "q2") as PageContent;
+    expect(out.faq).toMatchObject({
+      nodes: [],
+      linkedNodes: { left: "col-a", right: "col-b" },
+    });
+    expect(out["col-a"]?.nodes).toEqual([]);
+    expect(out.q1).toBeUndefined();
+    expect(out["col-b"]?.nodes).toEqual(["q2"]);
+    // The node is shown; what's hidden inside it stays hidden.
+    expect(out.q2).toMatchObject({
+      hidden: false,
+      linkedNodes: { a: "arm-a" },
+    });
+    expect(out["arm-a"]?.nodes).toEqual(["q3"]);
+    expect(out.q3?.hidden).toBe(true);
+  });
+
+  it("sits on the page itself when its parents don't reach the root", () => {
+    const cut = {
+      ...content,
+      orphan: block("Text", "missing"),
+    } as unknown as PageContent;
+    const out = instanceContent(cut, "orphan") as PageContent;
+    expect(out.ROOT?.nodes).toEqual(["orphan"]);
+    expect(out.orphan?.parent).toBe("ROOT");
   });
 });
 
@@ -238,5 +439,46 @@ describe("the address", () => {
       kind: "ui",
       page: undefined,
     });
+  });
+
+  it("keeps the pages view's layout, folder, usage and the map's page and block", () => {
+    expect(
+      designSearch.parse({
+        view: "pages",
+        layout: "grid",
+        folder: "blog",
+        uses: "block:PricingPlans",
+        page: "site:pricing",
+        node: "plans",
+      }),
+    ).toMatchObject({
+      layout: "grid",
+      folder: "blog",
+      uses: "block:PricingPlans",
+      page: "site:pricing",
+      node: "plans",
+    });
+    expect(
+      designSearch.parse({ layout: "table", node: "x".repeat(101) }),
+    ).toMatchObject({ layout: undefined, node: undefined });
+  });
+});
+
+describe("where cards were moved", () => {
+  it("is kept per admin and page until Reset layout, the fifty latest pages", () => {
+    const key = mapKey("user_1", "site:pricing");
+    expect(key).toBe("user_1|site:pricing");
+    expect(mapKey(undefined, "site:pricing")).toBe("anyone|site:pricing");
+    const { move, reset } = useMapStore.getState();
+    move(key, "plans", { x: 10.4, y: 20.6 });
+    expect(useMapStore.getState().layouts[key]?.moved).toEqual({
+      plans: { x: 10, y: 21 },
+    });
+    for (let at = 0; at < 60; at += 1)
+      move(`user_1|page-${at}`, "a", { x: 0, y: 0 });
+    expect(Object.keys(useMapStore.getState().layouts)).toHaveLength(50);
+    expect(useMapStore.getState().layouts[key]).toBeUndefined();
+    reset("user_1|page-59");
+    expect(useMapStore.getState().layouts["user_1|page-59"]).toBeUndefined();
   });
 });

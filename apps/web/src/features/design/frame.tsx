@@ -39,6 +39,7 @@ import {
 } from "./workshop";
 
 const BlockStates = lazy(() => import("./block-frame"));
+const DraftFrame = lazy(() => import("./draft-frame"));
 
 const framed = typeof window !== "undefined" && window.parent !== window;
 
@@ -111,6 +112,10 @@ export default function WorkshopFramePage(): ReactNode {
   const [live, setLive] = useState<ReturnType<typeof readLiveMessage> | null>(
     null,
   );
+  // A page's draft (PRD 107, part B) is drawn once it has loaded; until
+  // then the frame doesn't report a height, so the view waits for it.
+  const draft = search.page;
+  const [drawn, setDrawn] = useState(!draft);
 
   // The view sends the theme and background as they change, and edits.
   useEffect(() => {
@@ -173,7 +178,7 @@ export default function WorkshopFramePage(): ReactNode {
   // The view sizes the iframe to what's drawn.
   useLayoutEffect(() => {
     const element = root.current;
-    if (!element) return;
+    if (!element || !drawn) return;
     const report = () =>
       tell({
         source: "workshop",
@@ -184,7 +189,29 @@ export default function WorkshopFramePage(): ReactNode {
     observer.observe(element);
     report();
     return () => observer.disconnect();
-  }, []);
+  }, [drawn]);
+
+  if (draft)
+    return (
+      <main
+        ref={root}
+        id="main-content"
+        data-workshop-frame={search.node ? `${draft}:${search.node}` : draft}
+        data-drawn={drawn || undefined}
+        className="min-w-0"
+      >
+        <Suspense fallback={null}>
+          <DraftFrame
+            page={draft}
+            node={search.node}
+            onDrawn={() => setDrawn(true)}
+            onError={(message) =>
+              tell({ source: "workshop", type: "error", message })
+            }
+          />
+        </Suspense>
+      </main>
+    );
 
   const states = !entry
     ? []

@@ -203,13 +203,23 @@ async function stubPages(
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   runtimeErrors.set(page, errors);
-  page.on("pageerror", (error) => errors.push(error.message));
+  // A row's live preview runs the app in a frame. When page.goto cuts it
+  // short, WebKit reports its fetches as access-control failures and its
+  // half-loaded chunks as failed imports; neither is one.
+  const cutShort = (text: string) =>
+    text.endsWith("due to access control checks.") ||
+    text.includes("TypeError: Importing a module script failed.");
+  page.on("pageerror", (error) => {
+    if (!cutShort(error.message)) errors.push(error.message);
+  });
   page.on("console", (message) => {
+    const text = message.text();
     if (
       message.type() === "error" &&
-      !message.text().startsWith("Failed to load resource:")
+      !text.startsWith("Failed to load resource:") &&
+      !cutShort(text)
     )
-      errors.push(message.text());
+      errors.push(text);
   });
   await stubShell(page);
   await page.route("**/api/auth/get-session*", (route) =>
@@ -589,6 +599,8 @@ test("a page made at /glossary before the glossary says so, and no folder can mo
   await page.getByRole("table").getByText("Launch", { exact: true }).click();
   await expect(page.getByRole("note")).toHaveCount(0);
 
+  // The page's details close first: on a phone they cover the list.
+  await page.getByRole("button", { name: "Close details" }).click();
   await page.getByRole("button", { name: "/blog/ actions" }).click();
   await page.getByRole("menuitem", { name: "Rename folder" }).click();
   const rename = page.getByRole("dialog");

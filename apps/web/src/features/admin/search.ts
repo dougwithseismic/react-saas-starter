@@ -97,7 +97,15 @@ export const closedHistory = {
   against: undefined,
   device: undefined,
 } satisfies Record<keyof PageHistorySearch, undefined>;
-export const pagesSearch = adminListSearch.extend(pageHistorySearch.shape);
+/** How a list of pages shows them (PRD 107, part B): rows, or a grid of previews. */
+export const pagesLayout = z.enum(["grid"]).optional().catch(undefined);
+/** A folder of pages shown alone: "blog", "docs/guides". */
+export const pagesFolder = z.string().max(300).optional().catch(undefined);
+export const pagesSearch = adminListSearch.extend({
+  ...pageHistorySearch.shape,
+  layout: pagesLayout,
+  folder: pagesFolder,
+});
 export type PagesSearch = z.infer<typeof pagesSearch>;
 
 /** The new-overlay gallery's filters: what it's for and how it shows. */

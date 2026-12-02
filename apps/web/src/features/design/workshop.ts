@@ -93,10 +93,19 @@ export function frameSrc(search: WorkshopFrameSearch) {
   return `${workshopFramePath}${defaultStringifySearch(search)}`;
 }
 
-/** What a frame tells the view around it. */
+/** A page's draft in a frame (PRD 107, part B), or one block of it. */
+export function draftFrameSrc(page: string, node?: string) {
+  return frameSrc({ id: "", page, node });
+}
+
+/**
+ * What a frame tells the view around it: its height once it's drawn, a
+ * state's name clicked, or (for a page's draft) why it couldn't be drawn.
+ */
 export type FrameMessage =
   | { source: "workshop"; type: "size"; height: number }
-  | { source: "workshop"; type: "focus"; state: string };
+  | { source: "workshop"; type: "focus"; state: string }
+  | { source: "workshop"; type: "error"; message: string };
 
 /** What the view tells its frames: the theme and a site block's page background. */
 export type ViewMessage = {

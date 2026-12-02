@@ -1,0 +1,107 @@
+/*
+ * One block of a page as the page map's cards draw it (PRD 107, part B):
+ * the block and everything inside it, copied out of the page's draft with
+ * the props the page gives it, inside what it sits in on the page (a
+ * section's background, a column's width) with the rest of the page left
+ * out. Plain data, tested in tests/design.test.ts.
+ */
+import type { PageContent } from "@repo/contracts";
+
+type PageNode = PageContent[string];
+
+const blankRoot: PageNode = {
+  type: { resolvedName: "Page" },
+  isCanvas: true,
+  props: {},
+  nodes: [],
+  linkedNodes: {},
+  parent: null,
+};
+
+/** The nodes from the root down to `nodeId`, or null when it's cut off. */
+function pathTo(content: PageContent, nodeId: string): string[] | null {
+  const path = [nodeId];
+  let at = content[nodeId]?.parent ?? null;
+  while (at && path.length < 200) {
+    if (path.includes(at) || !content[at]) return null;
+    path.unshift(at);
+    if (at === "ROOT") return path;
+    at = content[at]?.parent ?? null;
+  }
+  return null;
+}
+
+/**
+ * The page's root (its background, colour and nav) holding `nodeId` inside
+ * the nodes it sits in, each of those holding only the way down to it; a
+ * linked canvas off that way (a column beside its column) stays, empty, so
+ * the block around it lays out as on the page. Then the node's subtree: its
+ * children and linked canvases (a Split test's arms), and theirs, as the
+ * page has them. The node and what it's inside are shown even if the page
+ * hides them; what's hidden inside it stays hidden. Null when the page has
+ * no such node.
+ */
+export function instanceContent(
+  content: PageContent,
+  nodeId: string,
+): PageContent | null {
+  if (nodeId === "ROOT") return content.ROOT ? content : null;
+  const node = content[nodeId];
+  if (!node) return null;
+  const root = content.ROOT ?? blankRoot;
+  // A node whose parents don't reach the root sits on the root itself.
+  const path = (content.ROOT && pathTo(content, nodeId)) || ["ROOT", nodeId];
+  const out: PageContent = {};
+  const hollow = (id: string, parent: string) => {
+    const each = content[id];
+    if (!each || out[id]) return;
+    out[id] = {
+      ...each,
+      parent,
+      nodes: [],
+      ...(each.linkedNodes ? { linkedNodes: {} } : {}),
+    };
+  };
+  for (let at = 0; at < path.length - 1; at += 1) {
+    const id = path[at] as string;
+    const next = path[at + 1] as string;
+    const each = id === "ROOT" ? root : (content[id] as PageNode);
+    const linked = Object.entries(each.linkedNodes ?? {}).filter(
+      ([, child]) => content[child],
+    );
+    out[id] = {
+      ...each,
+      parent: id === "ROOT" ? null : (path[at - 1] as string),
+      nodes: each.nodes.includes(next) || id === "ROOT" ? [next] : [],
+      ...(id === "ROOT"
+        ? { linkedNodes: {} }
+        : each.linkedNodes
+          ? { linkedNodes: Object.fromEntries(linked) }
+          : {}),
+      ...(id === "ROOT" ? {} : { hidden: false }),
+    };
+    if (id !== "ROOT")
+      for (const [, child] of linked) if (child !== next) hollow(child, id);
+  }
+  // Depth-first, each node once: a tree that lists a node twice (which the
+  // schema refuses) can't loop here.
+  const stack: [string, string][] = [[nodeId, path.at(-2) as string]];
+  while (stack.length > 0) {
+    const [id, parent] = stack.pop() as [string, string];
+    const each = content[id];
+    if (!each || out[id]) continue;
+    const linked = Object.entries(each.linkedNodes ?? {}).filter(
+      ([, child]) => content[child],
+    );
+    out[id] = {
+      ...each,
+      parent,
+      nodes: each.nodes.filter((child) => content[child]),
+      ...(each.linkedNodes ? { linkedNodes: Object.fromEntries(linked) } : {}),
+    };
+    for (const child of each.nodes) stack.push([child, id]);
+    for (const [, child] of linked) stack.push([child, id]);
+  }
+  out[nodeId] = { ...(out[nodeId] as PageNode), hidden: false };
+  return out;
+}

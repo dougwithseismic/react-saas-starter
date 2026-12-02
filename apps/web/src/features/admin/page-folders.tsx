@@ -129,6 +129,57 @@ export function pageRows(
   return rows;
 }
 
+/** A group of the pages grid (PRD 107, part B): the pages right inside a folder. */
+export type PageGroup = {
+  /** "" for the pages in no folder, sharedGroup for those with no address. */
+  folder: string;
+  pages: PageSummary[];
+};
+export const sharedGroup = "~shared";
+
+/**
+ * The pages grid's groups, in the list's order: the pages in no folder
+ * (the home page first), then each folder's own pages by its path, then
+ * the header, footer and other pages without an address. A folder only
+ * holding folders has no group of its own.
+ */
+export function pageGroups(pages: readonly PageSummary[]): PageGroup[] {
+  const byFolder = new Map<string, PageSummary[]>();
+  const shared: PageSummary[] = [];
+  for (const page of pages) {
+    if (!pageHasAddress(page.slug)) {
+      shared.push(page);
+      continue;
+    }
+    const folder = page.slug.split("/").slice(0, -1).join("/");
+    const group = byFolder.get(folder);
+    if (group) group.push(page);
+    else byFolder.set(folder, [page]);
+  }
+  const order = (list: PageSummary[]) =>
+    list.sort(
+      (a, b) =>
+        Number(b.slug === homeSlug) - Number(a.slug === homeSlug) ||
+        pageName(a.slug).localeCompare(pageName(b.slug)),
+    );
+  const groups = [...byFolder]
+    .sort(([a], [b]) => (a === "" ? -1 : b === "" ? 1 : a.localeCompare(b)))
+    .map(([folder, list]) => ({ folder, pages: order(list) }));
+  if (shared.length) groups.push({ folder: sharedGroup, pages: shared });
+  return groups;
+}
+
+/** The pages in a folder, its own page and those in folders inside it too. */
+export function pagesInFolder<T extends { slug: string }>(
+  pages: readonly T[],
+  folder: string | undefined,
+): T[] {
+  if (!folder) return [...pages];
+  return pages.filter(
+    (page) => page.slug === folder || page.slug.startsWith(`${folder}/`),
+  );
+}
+
 /** Every folder in use, shortest first: "blog", "blog/2026", "docs". */
 export function pageFolders(pages: PageSummary[]) {
   const folders = new Set<string>();

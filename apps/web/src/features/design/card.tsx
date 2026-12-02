@@ -179,25 +179,3 @@ export const DesignCard = memo(function DesignCard({
     </li>
   );
 });
-
-/** A block on a page the manifest doesn't list: removed, or from a newer build. */
-export function MissingCard({
-  block,
-  style,
-}: {
-  block: string;
-  style?: CSSProperties;
-}) {
-  return (
-    <li
-      aria-label={block}
-      data-card=""
-      data-record={`block:${block}`}
-      style={style}
-      className="grid w-50 gap-1.5 rounded-lg border border-(--fr-card-border) border-dashed bg-card p-2.5 text-muted-foreground"
-    >
-      <span className="truncate font-[550]">{block}</span>
-      <span className="text-[11px]">Not in this build's manifest</span>
-    </li>
-  );
-}

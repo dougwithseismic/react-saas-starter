@@ -20,10 +20,13 @@ import {
 } from "@repo/ui";
 import { ChevronDown, Minus, Plus } from "lucide-react";
 import {
+  createContext,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -35,17 +38,36 @@ import {
   zoomShortcuts,
 } from "../editor/shortcuts";
 import { LiveCards } from "./card";
+import { FrameRoot } from "./frames";
 
-type View = { x: number; y: number; zoom: number };
+export type View = { x: number; y: number; zoom: number };
 type Point = { x: number; y: number };
+/** A box on the canvas, in its own units. */
+export type CanvasBox = { x: number; y: number; w: number; h: number };
+
+/** What a canvas lets what it draws (and the page around it) do. */
+export type CanvasApi = {
+  /** The zoom now, in percent: a card being dragged moves by this. */
+  zoom: () => number;
+  /** Pans (and zooms out if it must) until the box is in view. */
+  reveal: (box: CanvasBox) => void;
+};
+export const CanvasContext = createContext<CanvasApi>({
+  zoom: () => 100,
+  reveal: () => {},
+});
 type Gesture =
   | { kind: "pending"; id: number; start: Point; view: View }
   | { kind: "pan"; id: number; start: Point; view: View }
   | { kind: "pinch"; distance: number; mid: Point; view: View };
 
 const pad = 24;
-/** From this zoom up, cards draw their components live (PRD 108). */
-const liveZoom = 75;
+/**
+ * From this zoom up, cards draw their components live (PRD 108). Low enough
+ * that every canvas starts live (PRD 107, part B): the shared turns in
+ * frames.ts cap what that costs.
+ */
+const liveZoom = 30;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const middle = (a: Point, b: Point) => ({
   x: (a.x + b.x) / 2,
@@ -61,6 +83,9 @@ export function DesignCanvas({
   resetKey,
   start = "read",
   onFind,
+  api,
+  overlay,
+  onBackground,
   children,
 }: {
   label: string;
@@ -73,6 +98,12 @@ export function DesignCanvas({
   start?: "read" | "width";
   /** ⌘K: the view's search or picker. */
   onFind?: () => void;
+  /** Filled with the canvas's api, for the page around it. */
+  api?: RefObject<CanvasApi | null>;
+  /** Drawn over the canvas at screen size, placed by the view (a card's menu). */
+  overlay?: (view: View) => ReactNode;
+  /** A click on the empty canvas, not ending a pan: clears a selection. */
+  onBackground?: () => void;
   children: ReactNode;
 }) {
   const viewport = useRef<HTMLElement>(null);
@@ -141,6 +172,46 @@ export function DesignCanvas({
     },
     [fitAll, zoomAt],
   );
+
+  const canvasApi = useMemo<CanvasApi>(
+    () => ({
+      zoom: () => current.current.zoom,
+      reveal: (box) => {
+        const { width, height } = size();
+        if (!width || !height) return;
+        setView((prev) => {
+          const fits = Math.min(
+            ((width - pad * 2) / Math.max(1, box.w)) * 100,
+            ((height - pad * 2) / Math.max(1, box.h)) * 100,
+          );
+          const zoom = fits < prev.zoom ? clampZoom(fits) : prev.zoom;
+          const scale = zoom / 100;
+          const left = prev.x + box.x * scale;
+          const top = prev.y + box.y * scale;
+          const inside =
+            zoom === prev.zoom &&
+            left >= pad &&
+            top >= pad &&
+            left + box.w * scale <= width - pad &&
+            top + box.h * scale <= height - pad;
+          if (inside) return prev;
+          return {
+            zoom,
+            x: width / 2 - (box.x + box.w / 2) * scale,
+            y: height / 2 - (box.y + box.h / 2) * scale,
+          };
+        });
+      },
+    }),
+    [size],
+  );
+  useEffect(() => {
+    if (!api) return;
+    api.current = canvasApi;
+    return () => {
+      api.current = null;
+    };
+  }, [api, canvasApi]);
 
   // The start, from the top: as wide as fits, at no more than 100% and no
   // less than half size, or (for a wide canvas on a phone) at full size so
@@ -247,6 +318,7 @@ export function DesignCanvas({
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: a click on the empty canvas is a pointer shortcut; Escape does it from the keyboard */}
       <section
         ref={viewport}
         aria-label={label}
@@ -323,6 +395,14 @@ export function DesignCanvas({
           event.preventDefault();
           event.stopPropagation();
         }}
+        onClick={(event) => {
+          if (
+            onBackground &&
+            event.target instanceof Element &&
+            !event.target.closest("a, button, input, [data-card]")
+          )
+            onBackground();
+        }}
       >
         <div
           ref={world}
@@ -331,11 +411,17 @@ export function DesignCanvas({
             transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.zoom / 100})`,
           }}
         >
-          <LiveCards.Provider value={view.zoom >= liveZoom}>
-            {children}
-          </LiveCards.Provider>
+          <CanvasContext.Provider value={canvasApi}>
+            {/* Frames load near the canvas's visible part: it clips them. */}
+            <FrameRoot.Provider value={viewport}>
+              <LiveCards.Provider value={view.zoom >= liveZoom}>
+                {children}
+              </LiveCards.Provider>
+            </FrameRoot.Provider>
+          </CanvasContext.Provider>
         </div>
       </section>
+      {overlay?.(view)}
       <TooltipProvider delayDuration={300}>
         <FloatingToolbar aria-label="Zoom" className="gap-0.5 p-1.25">
           <Tooltip content={`Zoom out ${shortcutText("zoomOut")}`} side="top">

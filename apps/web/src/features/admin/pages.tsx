@@ -49,6 +49,8 @@ import {
   FloatingToolbar,
   Input,
   PanelSection,
+  Segmented,
+  SegmentedItem,
   Table,
   TableBody,
   TableCell,
@@ -68,21 +70,27 @@ import {
   FolderInput,
   FolderOpen,
   Hourglass,
+  LayoutGrid,
   LayoutTemplate,
+  List,
   LockKeyhole,
   LockKeyholeOpen,
   MoreHorizontal,
+  PackagePlus,
   Pencil,
   Plus,
+  Scan,
   Trash2,
   X,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { DraftedByAgent } from "../agent-tools/agent-handoff";
 import { sessionOptions } from "../auth/queries";
 import { formatDate } from "../billing/copy";
+import { FrameRoot } from "../design/frames";
+import { PagePreview } from "../design/preview";
 import { PageOpenBy } from "../editor/comments/presence";
 import { PageAudiences } from "../experiments/audience-rules";
 import { count, plural } from "../experiments/queries";
@@ -110,7 +118,9 @@ import {
   MovePagesDialog,
   type PageRow,
   pageFolders,
+  pageGroups,
   pageRows,
+  pagesInFolder,
   RemoveFolderPasswordDialog,
   RenameFolderDialog,
 } from "./page-folders";
@@ -123,6 +133,7 @@ import {
   TemplatePicker,
 } from "./page-templates";
 import { PageTranslations } from "./page-translations";
+import { PagesGrid } from "./pages-grid";
 import { adminKey, pageRulesOptions, pagesKey, pagesOptions } from "./queries";
 
 export function slugify(title: string) {
@@ -574,7 +585,9 @@ function InstallTemplate() {
         disabled={install.isPending}
         onClick={() => install.mutate()}
       >
-        Install site template
+        {/* On a phone the toolbar's actions are icons, to fit its width. */}
+        <PackagePlus className="sm:hidden" />
+        <span className="max-sm:sr-only">Install site template</span>
       </Button>
     </div>
   );
@@ -620,9 +633,54 @@ function TickCell({
 
 const indent = (depth: number) => ({ paddingInlineStart: depth * 18 });
 
+/**
+ * What a pages list shows, kept in its address: the search, the page in the
+ * inspector, rows or a grid (PRD 107, part B), and a folder shown alone.
+ */
+export type PagesListView = {
+  q?: string;
+  selected?: string;
+  layout?: "grid";
+  folder?: string;
+};
+
 export default function AdminPagesPage() {
   const search = useSearch({ from: "/admin/pages" });
   const navigate = useNavigate({ from: "/admin/pages" });
+  return (
+    <PagesList
+      view={search}
+      onView={(patch) =>
+        void navigate({ search: (prev) => ({ ...prev, ...patch }) })
+      }
+    />
+  );
+}
+
+/**
+ * The site's pages, in folders, as rows or as a grid of live previews. One
+ * component in two places (PRD 107, part B): in Admin → Pages a click
+ * selects a page into the inspector and a double-click edits it; in Admin →
+ * Design → Pages a click opens the page's map (`onOpen`), the pages that use
+ * a component can be marked, and the app's own screens follow the pages.
+ */
+export function PagesList({
+  view: search,
+  onView,
+  onOpen,
+  marked,
+  screens,
+}: {
+  view: PagesListView;
+  onView: (patch: Partial<PagesListView>) => void;
+  /** Opens a page instead of selecting it: Design's map. */
+  onOpen?: (page: PageSummary) => void;
+  /** Pages to mark, the rest faded, with a note over the list saying why. */
+  marked?: { ids: ReadonlySet<string>; note: ReactNode };
+  /** More under the pages, as rows and as grid sections: Design's app screens. */
+  screens?: { rows: ReactNode; grid: ReactNode };
+}) {
+  const go = useNavigate();
   const queryClient = useQueryClient();
   const list = useQuery(pagesOptions);
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
@@ -650,19 +708,24 @@ export default function AdminPagesPage() {
     return null;
   };
   const anchor = useRef<string | null>(null);
+  // The list scrolls on its own: previews load near what it shows.
+  const scroller = useRef<HTMLDivElement>(null);
   const site = list.data ?? { pages: [], folderPasswords: [] };
   const all = site.pages;
+  const grid = search.layout === "grid";
+  // A folder shown alone: its own page and everything inside it.
+  const scoped = pagesInFolder(all, search.folder);
   const term = search.q?.toLowerCase() ?? "";
   const matching = term
-    ? all.filter(
+    ? scoped.filter(
         (page) =>
           page.title.toLowerCase().includes(term) || page.slug.includes(term),
       )
-    : all;
+    : scoped;
   // Searching lists the pages that match by their full address, no folders.
   const rows: PageRow[] = term
     ? matching.map((page) => ({ kind: "page", page, depth: 0 }))
-    : pageRows(all, closed);
+    : pageRows(scoped, closed);
   const nested = rows.some((row) => row.kind === "folder");
   const tickable = matching.filter((page) => pageHasAddress(page.slug));
   const chosen = all.filter((page) => ticked.has(page.id));
@@ -670,9 +733,16 @@ export default function AdminPagesPage() {
   const order = rows.flatMap((row) =>
     row.kind === "page" && pageHasAddress(row.page.slug) ? [row.page.id] : [],
   );
-  const selected = all.find((page) => page.id === search.selected);
-  const select = (id: string | undefined) =>
-    void navigate({ search: (prev) => ({ ...prev, selected: id }) });
+  // Design opens pages rather than selecting them: it has no inspector.
+  const selected = onOpen
+    ? undefined
+    : all.find((page) => page.id === search.selected);
+  const select = (id: string | undefined) => onView({ selected: id });
+  const edit = (page: PageSummary) =>
+    void go({ to: "/admin/pages/$pageId/edit", params: { pageId: page.id } });
+  const open = (page: PageSummary) => (onOpen ? onOpen(page) : select(page.id));
+  const dimmed = (page: PageSummary) =>
+    marked ? !marked.ids.has(page.id) : false;
   const tick = (ids: string[], on: boolean) =>
     setTicked((current) => withIds(current, ids, on));
   const tickPage = (id: string, range: boolean) => {
@@ -730,157 +800,260 @@ export default function AdminPagesPage() {
       <div className="relative flex min-w-0 flex-1 flex-col">
         <ListToolbar
           title="Pages"
+          titleOnPhones={false}
           total={list.data?.pages.length}
           search={search.q}
-          onSearch={(q) =>
-            void navigate({
-              search: (prev) => ({ ...prev, q: q || undefined }),
-            })
-          }
+          onSearch={(q) => onView({ q: q || undefined })}
         >
-          <InstallTemplate />
-          <ImportWithAgentDialog />
-          <Button onClick={() => setCreating("")}>
+          <Segmented
+            type="single"
+            aria-label="Show pages as"
+            value={grid ? "grid" : "list"}
+            className="w-auto shrink-0"
+            onValueChange={(value) =>
+              value && onView({ layout: value === "grid" ? "grid" : undefined })
+            }
+          >
+            <SegmentedItem
+              value="list"
+              aria-label="List"
+              title="List"
+              className="w-8 flex-none"
+            >
+              <List />
+            </SegmentedItem>
+            <SegmentedItem
+              value="grid"
+              aria-label="Grid"
+              title="Grid"
+              className="w-8 flex-none"
+            >
+              <LayoutGrid />
+            </SegmentedItem>
+          </Segmented>
+          {!onOpen && <InstallTemplate />}
+          {!onOpen && <ImportWithAgentDialog />}
+          <Button onClick={() => setCreating(search.folder ?? "")}>
             <Plus />
-            New page
+            <span className="max-sm:sr-only">New page</span>
           </Button>
         </ListToolbar>
+        {(search.folder || marked) && (
+          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-border border-b px-5 py-2 max-sm:px-3">
+            {search.folder && (
+              <nav
+                aria-label="Folder"
+                className="flex min-w-0 flex-wrap items-center gap-1"
+              >
+                <Button
+                  variant="ghost"
+                  className="h-6 px-1.5"
+                  onClick={() => onView({ folder: undefined })}
+                >
+                  All pages
+                </Button>
+                {foldersOver(search.folder).map((folder) => (
+                  <span key={folder} className="flex items-center gap-1">
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-3 text-(--fr-text-muted)"
+                    />
+                    <Button
+                      variant="ghost"
+                      className="h-6 px-1.5 font-mono text-[11px]"
+                      aria-current={
+                        folder === search.folder ? "page" : undefined
+                      }
+                      onClick={() => onView({ folder })}
+                    >
+                      {pageName(folder)}/
+                    </Button>
+                  </span>
+                ))}
+              </nav>
+            )}
+            {marked?.note}
+          </div>
+        )}
         <div
+          ref={scroller}
           className={cn(
             "min-h-0 flex-1 overflow-auto",
             chosen.length > 0 && "pb-16",
           )}
         >
-          {list.isError ? (
-            <div className="p-5">
-              <QueryError error={list.error} retry={() => list.refetch()} />
-            </div>
-          ) : (
-            <Table>
-              <TableHeader data-tour="pages-list">
-                <TableRow>
-                  <TickCell
-                    label="Select every page shown"
-                    checked={tickState(shownTicked, tickable.length)}
-                    onTick={
-                      tickable.length
-                        ? () =>
-                            tick(
-                              tickable.map((page) => page.id),
-                              shownTicked < tickable.length,
-                            )
-                        : undefined
-                    }
-                  />
-                  <TableHead>Title</TableHead>
-                  <TableHead>Address</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="max-md:hidden">Edited</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.data && rows.length === 0 && (
-                  <EmptyRow columns={5}>
-                    {term ? (
-                      "No pages match."
-                    ) : (
-                      <span className="grid justify-items-center gap-3">
-                        No pages yet. Create one to start building, or bring
-                        your current site over.
-                        <ImportWithAgentDialog variant="primary" />
-                      </span>
-                    )}
-                  </EmptyRow>
-                )}
-                {rows.map((row) => {
-                  if (row.kind === "folder")
-                    return (
-                      <FolderRow
-                        key={`folder:${row.path}`}
-                        row={row}
-                        ticked={ticked}
-                        onTick={tick}
-                        onToggle={(open) => toggle(row.path, open)}
-                        locked={site.folderPasswords.includes(row.path)}
-                        onNewPage={() => setCreating(row.path)}
-                        onRename={() => setRenaming(row.path)}
-                        onPassword={(mode) =>
-                          setLocking({ folder: row.path, mode })
-                        }
-                        members={!!folderAccess(row.path)?.rule}
-                        onAccess={() => setMembering(row.path)}
-                      />
-                    );
-                  const { page } = row;
-                  const addressed = pageHasAddress(page.slug);
-                  return (
-                    <SelectableRow
-                      key={page.id}
-                      selected={search.selected === page.id}
-                      onSelect={() => select(page.id)}
-                      onDoubleClick={() =>
-                        void navigate({
-                          to: "/admin/pages/$pageId/edit",
-                          params: { pageId: page.id },
-                        })
+          <FrameRoot.Provider value={scroller}>
+            {list.isError ? (
+              <div className="p-5">
+                <QueryError error={list.error} retry={() => list.refetch()} />
+              </div>
+            ) : grid ? (
+              list.data && matching.length === 0 && !screens ? (
+                <p className="p-5 text-muted-foreground">
+                  {term ? "No pages match." : "No pages yet."}
+                </p>
+              ) : (
+                <PagesGrid
+                  groups={pageGroups(matching)}
+                  closed={closed}
+                  onToggle={(folder) => toggle(folder)}
+                  onFolder={(folder) => onView({ folder })}
+                  selected={selected?.id}
+                  marked={marked?.ids}
+                  onOpen={open}
+                  onEdit={edit}
+                  status={(page) => <PageStatus page={page} />}
+                  openLabel={(page) =>
+                    onOpen ? `Open ${page.title}'s map` : `Select ${page.title}`
+                  }
+                  after={screens?.grid}
+                />
+              )
+            ) : (
+              <Table>
+                <TableHeader data-tour="pages-list">
+                  <TableRow>
+                    <TickCell
+                      label="Select every page shown"
+                      checked={tickState(shownTicked, tickable.length)}
+                      onTick={
+                        tickable.length
+                          ? () =>
+                              tick(
+                                tickable.map((page) => page.id),
+                                shownTicked < tickable.length,
+                              )
+                          : undefined
                       }
-                    >
-                      <TickCell
-                        label={`Select ${page.title}`}
-                        checked={ticked.has(page.id)}
-                        onTick={
-                          addressed
-                            ? (range) => tickPage(page.id, range)
-                            : undefined
-                        }
-                      />
-                      <TableCell>
-                        <span
-                          className="flex items-center gap-1.5"
-                          style={indent(row.depth)}
-                        >
-                          {nested && (
-                            <>
-                              <span aria-hidden="true" className="w-3.5" />
-                              <FileText
-                                aria-hidden="true"
-                                className="size-3.5 shrink-0 text-(--fr-text-muted)"
-                              />
-                            </>
-                          )}
-                          <span className="truncate">{page.title}</span>
-                          <PageOpenBy pageId={page.id} />
+                    />
+                    <TableHead>Title</TableHead>
+                    <TableHead>Address</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="max-md:hidden">Edited</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {list.data && rows.length === 0 && (
+                    <EmptyRow columns={5}>
+                      {term ? (
+                        "No pages match."
+                      ) : (
+                        <span className="grid justify-items-center gap-3">
+                          No pages yet. Create one to start building, or bring
+                          your current site over.
+                          <ImportWithAgentDialog variant="primary" />
                         </span>
-                      </TableCell>
-                      <TableCell>
-                        {sitePartSlugs.includes(page.slug) ? (
-                          <Badge variant="component">Shared</Badge>
-                        ) : isModePageSlug(page.slug) ? (
-                          <Badge variant="label">Site status</Badge>
-                        ) : isStorePageSlug(page.slug) ? (
-                          <Badge variant="label">Store</Badge>
-                        ) : isNewsletterPageSlug(page.slug) ? (
-                          <Badge variant="label">Newsletter</Badge>
-                        ) : isMembersHomePageSlug(page.slug) ? (
-                          <Badge variant="label">Members</Badge>
-                        ) : isCommunityPageSlug(page.slug) ? (
-                          <Badge variant="label">Community</Badge>
-                        ) : (
-                          pagePath(page.slug)
+                      )}
+                    </EmptyRow>
+                  )}
+                  {rows.map((row) => {
+                    if (row.kind === "folder")
+                      return (
+                        <FolderRow
+                          key={`folder:${row.path}`}
+                          row={row}
+                          ticked={ticked}
+                          onTick={tick}
+                          onToggle={(open) => toggle(row.path, open)}
+                          locked={site.folderPasswords.includes(row.path)}
+                          onNewPage={() => setCreating(row.path)}
+                          onRename={() => setRenaming(row.path)}
+                          onPassword={(mode) =>
+                            setLocking({ folder: row.path, mode })
+                          }
+                          members={!!folderAccess(row.path)?.rule}
+                          onAccess={() => setMembering(row.path)}
+                          onAlone={
+                            row.path === search.folder
+                              ? undefined
+                              : () => onView({ folder: row.path })
+                          }
+                        />
+                      );
+                    const { page } = row;
+                    const addressed = pageHasAddress(page.slug);
+                    return (
+                      <SelectableRow
+                        key={page.id}
+                        data-page-row={page.slug}
+                        selected={selected?.id === page.id}
+                        onSelect={() => open(page)}
+                        onDoubleClick={() => edit(page)}
+                        aria-label={
+                          onOpen ? `Open ${page.title}'s map` : undefined
+                        }
+                        className={cn(
+                          "transition-opacity",
+                          dimmed(page) && "opacity-40",
                         )}
-                      </TableCell>
-                      <TableCell>
-                        <PageStatus page={page} />
-                      </TableCell>
-                      <TableCell className="max-md:hidden">
-                        {formatDate(page.updatedAt)}
-                      </TableCell>
-                    </SelectableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
+                      >
+                        <TickCell
+                          label={`Select ${page.title}`}
+                          checked={ticked.has(page.id)}
+                          onTick={
+                            addressed
+                              ? (range) => tickPage(page.id, range)
+                              : undefined
+                          }
+                        />
+                        <TableCell>
+                          <span
+                            className="flex items-center gap-1.5"
+                            style={indent(row.depth)}
+                          >
+                            {nested && (
+                              <>
+                                <span aria-hidden="true" className="w-3.5" />
+                                <FileText
+                                  aria-hidden="true"
+                                  className="size-3.5 shrink-0 text-(--fr-text-muted) sm:hidden"
+                                />
+                              </>
+                            )}
+                            {/* Its draft, live (PRD 107, part B). Not on a
+                                phone, where the row keeps its width and
+                                Grid draws them large. */}
+                            <PagePreview
+                              pageId={page.id}
+                              title={page.title}
+                              width={64}
+                              className="rounded-[3px] border border-(--fr-card-border) max-sm:hidden"
+                            />
+                            <span className="truncate">{page.title}</span>
+                            <PageOpenBy pageId={page.id} />
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          {sitePartSlugs.includes(page.slug) ? (
+                            <Badge variant="component">Shared</Badge>
+                          ) : isModePageSlug(page.slug) ? (
+                            <Badge variant="label">Site status</Badge>
+                          ) : isStorePageSlug(page.slug) ? (
+                            <Badge variant="label">Store</Badge>
+                          ) : isNewsletterPageSlug(page.slug) ? (
+                            <Badge variant="label">Newsletter</Badge>
+                          ) : isMembersHomePageSlug(page.slug) ? (
+                            <Badge variant="label">Members</Badge>
+                          ) : isCommunityPageSlug(page.slug) ? (
+                            <Badge variant="label">Community</Badge>
+                          ) : (
+                            pagePath(page.slug)
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <PageStatus page={page} />
+                        </TableCell>
+                        <TableCell className="max-md:hidden">
+                          {formatDate(page.updatedAt)}
+                        </TableCell>
+                      </SelectableRow>
+                    );
+                  })}
+                  {screens?.rows}
+                </TableBody>
+              </Table>
+            )}
+          </FrameRoot.Provider>
         </div>
         {chosen.length > 0 && (
           <FloatingToolbar
@@ -1014,6 +1187,7 @@ function FolderRow({
   onPassword,
   members,
   onAccess,
+  onAlone,
 }: {
   row: Extract<PageRow, { kind: "folder" }>;
   ticked: ReadonlySet<string>;
@@ -1027,6 +1201,8 @@ function FolderRow({
   /** Locked to members (PRD 94). */
   members: boolean;
   onAccess: () => void;
+  /** Shows the folder alone (PRD 107, part B); not when it already is. */
+  onAlone?: () => void;
 }) {
   const inside = row.pages.filter((page) => ticked.has(page.id)).length;
   const published = row.pages.filter(
@@ -1090,6 +1266,7 @@ function FolderRow({
             onRename={onRename}
             onPassword={onPassword}
             onAccess={onAccess}
+            onAlone={onAlone}
           />
         </span>
       </TableCell>
@@ -1115,6 +1292,7 @@ function FolderMenu({
   onRename,
   onPassword,
   onAccess,
+  onAlone,
 }: {
   folder: string;
   locked: boolean;
@@ -1123,6 +1301,7 @@ function FolderMenu({
   onRename: () => void;
   onPassword: (mode: "set" | "remove") => void;
   onAccess: () => void;
+  onAlone?: () => void;
 }) {
   return (
     <DropdownMenu>
@@ -1137,6 +1316,12 @@ function FolderMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {onAlone && (
+          <DropdownMenuItem onSelect={onAlone}>
+            <Scan />
+            Show only this folder
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={onNewPage}>
           <Plus />
           New page here
