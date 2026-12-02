@@ -577,8 +577,9 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
 503 `TOOL_ERROR`. `read_handbook_page` with slug `reference` returns the generated reference.
 
 **Design map.** `get_design_map` (`{ q?, kind? }`, admin, reads only) returns the design manifest
-Admin → Design draws: every app route, site block and UI kit component with its file and line,
-and the site's pages with their state and the blocks each uses. With `q` the first 20 matches
+Admin → Design draws: every app route, site block, UI kit component and feature component with
+its file and line, and the site's pages with their state and the blocks each uses (`kind:
+"feature"` lists only the app's feature components). With `q` the first 20 matches
 add their props and where they're used. See [Design workspace](design-workspace).
 
 ## Where it lives

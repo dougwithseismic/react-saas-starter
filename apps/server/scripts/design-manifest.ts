@@ -1,7 +1,8 @@
 /*
- * The design manifest (PRD 107): every app route, site block and UI kit
- * component, with its file and line, a props summary and what it renders,
- * read from the code with the TypeScript compiler API already installed.
+ * The design manifest (PRD 107): every app route, site block, UI kit
+ * component and feature component (PRD 108, part C1), with its file and
+ * line, a props summary and what it renders, read from the code with the
+ * TypeScript compiler API already installed.
  *
  *   pnpm design:manifest            writes apps/server/dist/design-manifest.json
  *   tsx scripts/design-manifest.ts --out <file>
@@ -34,6 +35,7 @@ import {
   isAsExpression,
   isBinaryExpression,
   isCallExpression,
+  isExportAssignment,
   isExportDeclaration,
   isExpressionStatement,
   isFunctionDeclaration,
@@ -108,10 +110,12 @@ export function buildDesignManifest(root = repoRoot): DesignManifest {
     const project = snapshot.getProjects()[0];
     if (!project) throw new Error("Couldn't open apps/web/tsconfig.json");
     const reader = new Reader(root, project);
-    // The UI kit first: routes keep only the names it exports.
+    // The UI kit first: routes keep only the names it exports. Blocks and
+    // routes before features, which leave out what those already list.
     const ui = reader.uiKit();
-    const routes = reader.routes();
     const blocks = reader.blocks();
+    const routes = reader.routes();
+    const features = reader.features(blocks, routes);
     const uses = reader.uiUses();
     const records: DesignRecord[] = [
       ...routes.map((record) => ({
@@ -125,6 +129,7 @@ export function buildDesignManifest(root = repoRoot): DesignManifest {
         renders: [],
         uses: uses.get(record.code) ?? 0,
       })),
+      ...features,
     ];
     return { version: 1, generatedAt: new Date().toISOString(), records };
   } finally {
@@ -211,20 +216,76 @@ function variable(file: SourceFile, name: string) {
   return undefined;
 }
 
+const hasModifier = (node: Node, kind: SyntaxKind) =>
+  (node as { modifiers?: readonly Node[] }).modifiers?.some(
+    (modifier) => modifier.kind === kind,
+  ) ?? false;
+
+// What wraps a component and is still one.
+const componentWrappers = new Set(["memo", "forwardRef", "lazy"]);
+
+/**
+ * A file's named exports that are components: a PascalCase function, or a
+ * const holding an arrow, a function or `memo`/`forwardRef`/`lazy` of one.
+ * Constants (`WRAP`), contexts and default exports are left out.
+ */
+function exportedComponents(file: SourceFile) {
+  const out: [string, Node][] = [];
+  const pascal = (name: string | undefined): name is string =>
+    name !== undefined && /^[A-Z]/.test(name) && !/^[A-Z0-9_]+$/.test(name);
+  for (const statement of file.statements) {
+    if (
+      !hasModifier(statement, SyntaxKind.ExportKeyword) ||
+      hasModifier(statement, SyntaxKind.DefaultKeyword)
+    )
+      continue;
+    if (isFunctionDeclaration(statement)) {
+      const name = nameText(statement.name);
+      if (pascal(name) && statement.body) out.push([name, statement]);
+      continue;
+    }
+    if (!isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      const name = nameText(declaration.name);
+      const value = declaration.initializer && strip(declaration.initializer);
+      if (!pascal(name) || !value) continue;
+      if (isArrowFunction(value) || isFunctionExpression(value))
+        out.push([name, declaration]);
+      else if (isCallExpression(value)) {
+        const callee = strip(value.expression);
+        const called = isPropertyAccessExpression(callee)
+          ? nameText(callee.name)
+          : nameText(callee);
+        if (called && componentWrappers.has(called))
+          out.push([name, declaration]);
+      }
+    }
+  }
+  return out;
+}
+
+/** "agent-tools" → "Agent tools". */
+const folderName = (folder: string) => humanize(folder.replaceAll("-", " "));
+
 type Value = string | Record<string, string>;
 type Found = { modules: string[]; ui: Set<string>; code?: string };
+type Imports = {
+  files: string[];
+  ui: string[];
+  /** Named imports from the web app's own files: `<path>#<name>`. */
+  named: string[];
+};
 
 class Reader {
   private readonly checker: Checker;
   private readonly files: Set<string>;
   private readonly webSrc: string;
   private readonly routerFile: string;
-  private readonly importCache = new Map<
-    string,
-    { files: string[]; ui: string[] }
-  >();
+  private readonly importCache = new Map<string, Imports>();
   private readonly craftCache = new Map<string, Map<string, string>>();
   private uiNames = new Set<string>();
+  /** Each route record's page modules, for the feature components it uses. */
+  private readonly routeModules = new Map<string, string[]>();
 
   constructor(
     private readonly root: string,
@@ -515,16 +576,149 @@ class Reader {
     );
   }
 
+  /** The web app's own files: not its tests or workshop files. */
+  private appFiles() {
+    return [...this.files].filter(
+      (file) =>
+        file.startsWith(`${this.webSrc}/`) &&
+        !/\.(test|workshop)\.tsx?$/.test(file),
+    );
+  }
+
   /** How many of the app's files import each UI kit component. */
   uiUses() {
+    return this.importCounts("ui");
+  }
+
+  /** How many of the app's files import each of `field`'s names. */
+  private importCounts(field: "ui" | "named") {
     const uses = new Map<string, number>();
-    for (const file of this.files) {
-      if (!file.startsWith(`${this.webSrc}/`) || /\.test\.tsx?$/.test(file))
-        continue;
-      for (const name of new Set(this.imports(file).ui))
+    for (const file of this.appFiles())
+      for (const name of new Set(this.imports(file)[field]))
         uses.set(name, (uses.get(name) ?? 0) + 1);
-    }
     return uses;
+  }
+
+  /* Feature components (PRD 108, part C1) ----------------------------- */
+
+  /**
+   * The components exported under apps/web/src/features (see
+   * `exportedComponents`) that have a workshop: a colocated
+   * `<file>.workshop.tsx` whose default export has an entry under the
+   * component's name. Not the design workspace's own, a site block (a
+   * `block` record) or a route's page (a `route` record). `uses` counts the
+   * app's files that import it, as the UI kit's do.
+   *
+   * An id is `feature:<Name>`. A name exported by more than one file gets
+   * the folders that tell them apart (`feature:admin.Tile`), counted over
+   * every feature component, with a workshop or not, so an id stays put as
+   * workshops are added. Fills in the routes' `renders`.
+   */
+  features(blocks: readonly Draft[], routes: Draft[]): DesignRecord[] {
+    const featuresDir = `${this.webSrc}/features/`;
+    const taken = new Set([
+      ...blocks.map((draft) => `${draft.file}:${draft.line}`),
+      ...routes.flatMap((draft) =>
+        draft.module ? [`${draft.module}#${draft.code}`] : [],
+      ),
+    ]);
+    type Found = {
+      name: string;
+      path: string;
+      /** The path under features/, without `.tsx`, by folder. */
+      parts: string[];
+      declaration: Node;
+      where: { file: string; line: number };
+    };
+    const byName = new Map<string, Found[]>();
+    const found: Found[] = [];
+    for (const path of this.appFiles().sort()) {
+      if (!path.startsWith(featuresDir) || !path.endsWith(".tsx")) continue;
+      if (path.startsWith(`${featuresDir}design/`)) continue;
+      const parts = path.slice(featuresDir.length, -4).split("/");
+      for (const [name, declaration] of exportedComponents(this.file(path))) {
+        const where = this.where(declaration);
+        if (
+          taken.has(`${where.file}:${where.line}`) ||
+          taken.has(`${where.file}#${name}`)
+        )
+          continue;
+        const item = { name, path, parts, declaration, where };
+        found.push(item);
+        byName.set(name, [...(byName.get(name) ?? []), item]);
+      }
+    }
+    // The fewest leading folders that tell a name's files apart.
+    const qualified = (item: Found) => {
+      const same = byName.get(item.name) ?? [];
+      for (let depth = 0; depth < item.parts.length; depth++) {
+        const prefix = item.parts.slice(0, depth).join(".");
+        const alike = same.filter(
+          (other) => other.parts.slice(0, depth).join(".") === prefix,
+        );
+        if (alike.length === 1)
+          return prefix ? `${prefix}.${item.name}` : item.name;
+      }
+      return `${item.parts.join(".")}.${item.name}`;
+    };
+    const uses = this.importCounts("named");
+    const ids = new Map<string, string>();
+    const records: DesignRecord[] = [];
+    for (const item of found) {
+      if (!this.workshopNames(item.path).has(item.name)) continue;
+      const id = `feature:${qualified(item)}`;
+      const key = `${item.path}#${item.name}`;
+      ids.set(key, id);
+      records.push({
+        id,
+        kind: "feature",
+        name: item.name,
+        code: item.name,
+        group: folderName(item.parts[0] ?? ""),
+        ...item.where,
+        ...this.props(item.declaration),
+        renders: [],
+        uses: uses.get(key) ?? 0,
+      });
+    }
+    // A route uses the feature components its own page modules import.
+    for (const route of routes) {
+      const modules = this.routeModules.get(route.id) ?? [];
+      const used = new Set<string>();
+      for (const module of modules)
+        for (const key of this.imports(module).named) {
+          const id = ids.get(key);
+          if (id) used.add(id);
+        }
+      route.renders = [...used].sort().concat(route.renders ?? []);
+    }
+    return records.sort(
+      (a, b) =>
+        a.group.localeCompare(b.group) ||
+        b.uses - a.uses ||
+        a.name.localeCompare(b.name),
+    );
+  }
+
+  /** The names a component file's workshop file draws: its default export's keys. */
+  private workshopNames(path: string) {
+    const names = new Set<string>();
+    const workshop = path.replace(/\.tsx$/, ".workshop.tsx");
+    if (!this.files.has(workshop)) return names;
+    for (const statement of this.file(workshop).statements) {
+      if (!isExportAssignment(statement) || statement.isExportEquals) continue;
+      const value = strip(statement.expression);
+      if (!isObjectLiteralExpression(value)) continue;
+      for (const property of value.properties) {
+        const name =
+          isPropertyAssignment(property) ||
+          isShorthandPropertyAssignment(property)
+            ? nameText(property.name)
+            : undefined;
+        if (name) names.add(name);
+      }
+    }
+    return names;
   }
 
   /* Module graph ----------------------------------------------------- */
@@ -543,11 +737,15 @@ class Reader {
     return undefined;
   }
 
-  /** A file's static, non-type imports inside the web app, and its UI kit names. */
+  /**
+   * A file's static, non-type imports inside the web app (not workshop
+   * files: they're the workshop's, not the product's), its UI kit names and
+   * the names it imports from the app's own files.
+   */
   private imports(path: string) {
     const cached = this.importCache.get(path);
     if (cached) return cached;
-    const found = { files: [] as string[], ui: [] as string[] };
+    const found: Imports = { files: [], ui: [], named: [] };
     this.importCache.set(path, found);
     const file = this.project.program.getSourceFile(path);
     if (!file) return found;
@@ -568,7 +766,16 @@ class Reader {
           continue;
         }
         const target = this.resolveModule(path, specifier);
-        if (target?.startsWith(`${this.webSrc}/`)) found.files.push(target);
+        if (!target?.startsWith(`${this.webSrc}/`)) continue;
+        if (/\.workshop\.tsx?$/.test(target)) continue;
+        found.files.push(target);
+        const bindings = clause?.namedBindings;
+        if (bindings && isNamedImports(bindings))
+          for (const element of bindings.elements)
+            if (!element.isTypeOnly)
+              found.named.push(
+                `${target}#${nameText(element.propertyName) ?? element.name.text}`,
+              );
       } else if (isExportDeclaration(statement) && !statement.isTypeOnly) {
         const specifier = stringOf(statement.moduleSpecifier);
         const target = specifier && this.resolveModule(path, specifier);
@@ -717,6 +924,7 @@ class Reader {
           }),
         );
         const module = found.modules[0];
+        this.routeModules.set(id, found.modules);
         drafts.push({
           id,
           kind: "route",

@@ -76,6 +76,8 @@ const records = [
   record("block:Page", { name: "Page", group: "Layout" }),
   record("ui:Button", { group: "Button", uses: 40 }),
   record("ui:Badge", { group: "Badge", uses: 1 }),
+  // A feature component (PRD 108, part C1).
+  record("feature:ListToolbar", { group: "Admin", uses: 25 }),
 ];
 
 const page = (slug: string, extra: Partial<DesignPage> = {}): DesignPage => ({
@@ -121,6 +123,7 @@ describe("the Components canvas", () => {
       ["route", 3],
       ["block", 3],
       ["ui", 2],
+      ["feature", 1],
     ]);
     expect(columns[1]?.groups.map((group) => group.name)).toEqual([
       "Site sections",
@@ -174,6 +177,9 @@ describe("use counts", () => {
     expect(usesLabel(byId.get("ui:Badge") as DesignRecord, uses)).toBe(
       "In 1 file",
     );
+    expect(
+      usesLabel(byId.get("feature:ListToolbar") as DesignRecord, uses),
+    ).toBe("In 25 files");
     expect(
       usesLabel(byId.get("route:/admin/users") as DesignRecord, uses),
     ).toBe("Uses 2 components");

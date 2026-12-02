@@ -3,8 +3,8 @@
  * it's used, with the file and line it's declared at on hover. A record is
  * one card however often it's drawn, keyed by its id (`ui:Button`). A click
  * opens its component view at /admin/design/c/<id> (PRD 108), or draws an
- * app route in Pages. Zoomed in, a UI kit component or site block draws
- * live on its card through the workshop.
+ * app route in Pages. Zoomed in, a UI kit component, feature component or
+ * site block draws live on its card through the workshop.
  */
 import {
   type DesignKind,
@@ -23,13 +23,16 @@ import {
   useRef,
   useState,
 } from "react";
+import { entryFor } from "./entry";
 import { LiveFrame, useAppTheme } from "./live-frame";
-import { type WorkshopEntry, workshopEntry } from "./workshop";
+import type { WorkshopEntry } from "./workshop";
 
-const kindBadge = {
+/** Each kind's badge, wherever a record's kind is shown. */
+export const kindBadge = {
   route: "neutral",
   block: "tint",
   ui: "component",
+  feature: "outline",
 } as const satisfies Record<DesignKind, string>;
 
 /** Whether the canvas is zoomed in far enough for cards to draw live. */
@@ -130,7 +133,7 @@ export const DesignCard = memo(function DesignCard({
   style?: CSSProperties;
 }) {
   const title = name || record.name;
-  const entry = useMemo(() => workshopEntry(record.id), [record.id]);
+  const entry = useMemo(() => entryFor(record.id), [record.id]);
   return (
     <li
       aria-label={title}

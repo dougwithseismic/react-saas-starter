@@ -4,7 +4,11 @@
  * before it changes anything. The same manifest Admin → Design draws, and
  * the site's pages with the blocks each one uses. Paths and lines only.
  */
-import { type DesignRecord, designKinds } from "@repo/contracts";
+import {
+  type DesignRecord,
+  designKinds,
+  isDesignComponent,
+} from "@repo/contracts";
 import { z } from "zod";
 import type { Design } from "../design/service.js";
 import { type AgentTool, AgentToolFailure, defineTool } from "./registry.js";
@@ -29,7 +33,9 @@ const inputSchema = z
     kind: z
       .enum(designKinds)
       .optional()
-      .describe("Only app routes, site blocks or UI kit components"),
+      .describe(
+        "Only app routes, site blocks, UI kit components or feature components",
+      ),
   })
   .strict();
 
@@ -55,7 +61,7 @@ export function designTools({ design }: { design?: Design }): AgentTool[] {
       name: "get_design_map",
       title: "Get the design map",
       description:
-        "The product's design map, as Admin → Design shows it: every app route, site block and UI kit component (id, name, file and line), and the site's pages with their state (draft, published, scheduled, locked, in an experiment) and the blocks each one uses. Search with q to get a component's props, what it renders and where it's used, before you open its file.",
+        "The product's design map, as Admin → Design shows it: every app route, site block, UI kit component and feature component (the app's own, with a workshop; id, name, file and line), and the site's pages with their state (draft, published, scheduled, locked, in an experiment) and the blocks each one uses. Search with q to get a component's props, what it renders and where it's used, before you open its file.",
       audience: "admin",
       input: inputSchema,
       annotations: readOnly,
@@ -103,7 +109,7 @@ export function designTools({ design }: { design?: Design }): AgentTool[] {
               file: record.file,
               line: record.line,
               ...(record.path ? { path: record.path } : {}),
-              ...(record.kind === "ui" ? { uses: record.uses } : {}),
+              ...(isDesignComponent(record.kind) ? { uses: record.uses } : {}),
             };
             if (!input.q || index >= detailLimit) return summary;
             return {
@@ -113,7 +119,7 @@ export function designTools({ design }: { design?: Design }): AgentTool[] {
               props: record.props,
               moreProps: record.moreProps,
               ...(record.kind === "route" ? { renders: record.renders } : {}),
-              ...(record.kind === "ui"
+              ...(isDesignComponent(record.kind)
                 ? { usedBy: routesRendering(record.id) }
                 : {}),
               ...(record.kind === "block"

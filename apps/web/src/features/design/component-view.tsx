@@ -39,11 +39,13 @@ import {
   useState,
 } from "react";
 import { siteStylesOptions } from "../site-styles/queries";
+import { kindBadge } from "./card";
+import { entryFor } from "./entry";
 import { LiveFrame, useAppTheme } from "./live-frame";
 import { useLiveView } from "./live-view";
 import { designManifestOptions } from "./queries";
 import type { WorkshopSearch } from "./search";
-import { type WorkshopEntry, workshopEntry } from "./workshop";
+import type { WorkshopEntry } from "./workshop";
 
 const allStates = "__all";
 const minWidth = 240;
@@ -63,7 +65,7 @@ export default function WorkshopComponentPage(): ReactNode {
   const { id } = useParams({ from: "/admin/design/c/$id" });
   // Only for where it's declared: the view doesn't wait for it.
   const manifest = useQuery(designManifestOptions);
-  const entry = useMemo(() => workshopEntry(id), [id]);
+  const entry = useMemo(() => entryFor(id), [id]);
 
   if (!entry)
     return (
@@ -260,7 +262,7 @@ function ComponentView({
           <h1 className="truncate font-[550] text-[13px] text-foreground">
             {entry.name}
           </h1>
-          <Badge variant={block ? "tint" : "component"}>
+          <Badge variant={kindBadge[entry.kind]}>
             {designKindLabels[entry.kind]}
           </Badge>
           {entry.owner && (

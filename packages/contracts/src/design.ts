@@ -9,15 +9,26 @@ import { publicPageSchema } from "./pages.js";
  * `route:/admin/pages`), so the workshop (PRD 108) can link to it.
  */
 
-/** What a record is. Part B adds layouts and feature components. */
-export const designKinds = ["route", "block", "ui"] as const;
+/**
+ * What a record is. Feature components (PRD 108, part C1) are the app's own,
+ * exported from `apps/web/src/features`.
+ */
+export const designKinds = ["route", "block", "ui", "feature"] as const;
 export type DesignKind = (typeof designKinds)[number];
 
 export const designKindLabels: Record<DesignKind, string> = {
   route: "App route",
   block: "Site block",
   ui: "UI kit",
+  feature: "Feature",
 };
+
+/**
+ * The kinds that are components in the code: the app's files import them
+ * (`uses`) and routes render them.
+ */
+export const isDesignComponent = (kind: DesignKind) =>
+  kind === "ui" || kind === "feature";
 
 export const designPropSchema = z.object({
   name: z.string(),
@@ -39,7 +50,7 @@ export const designRecordSchema = z.object({
   name: z.string(),
   /** What code calls it: the stored block name, the export, the route's component. */
   code: z.string(),
-  /** A block's catalogue group, a UI kit file, a route's area. */
+  /** A block's catalogue group, a UI kit file, a route's area, a feature's folder. */
   group: z.string(),
   /** Repo-relative path and 1-based line. Never the file's contents. */
   file: z.string(),
@@ -54,9 +65,12 @@ export const designRecordSchema = z.object({
   path: z.string().optional(),
   parent: z.string().optional(),
   module: z.string().optional(),
-  /** Ids this record renders (a route's UI kit components). "Used by" is the reverse. */
+  /**
+   * Ids this record renders: a route's UI kit components, and the feature
+   * components its page imports. "Used by" is the reverse.
+   */
   renders: z.array(z.string()),
-  /** UI kit: how many of the app's files use it. */
+  /** UI kit and feature components: how many of the app's files import it. */
   uses: z.number().int(),
 });
 export type DesignRecord = z.infer<typeof designRecordSchema>;

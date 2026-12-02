@@ -123,6 +123,50 @@ test("the manifest lists the app's routes with their addresses and parents", () 
     for (const id of route.renders) assert.ok(ids.has(id), id);
 });
 
+test("the manifest lists feature components that have a workshop (PRD 108, part C1)", () => {
+  const features = manifest().records.filter((r) => r.kind === "feature");
+  assert.ok(features.length >= 20, `${features.length} feature components`);
+  assert.equal(new Set(features.map((r) => r.id)).size, features.length);
+  const toolbar = byId("feature:ListToolbar");
+  assert.equal(toolbar?.file, "apps/web/src/features/admin/list.tsx");
+  assert.equal(toolbar?.group, "Admin");
+  assert.ok((toolbar?.uses ?? 0) >= 20, "uses count the app's files");
+  assert.ok(toolbar?.props.some((prop) => prop.name === "title"));
+  // A name more than one file exports gets the folders that tell it apart.
+  assert.equal(byId("feature:Tile"), undefined);
+  assert.equal(byId("feature:admin.Tile")?.code, "Tile");
+  for (const record of features) {
+    assert.match(record.id, /^feature:([a-z0-9-]+\.)*[A-Z]\w*$/);
+    assert.match(record.file, /^apps\/web\/src\/features\/.+\.tsx$/);
+    // Each has a workshop file beside it, and none is the workspace's own.
+    assert.ok(
+      existsSync(
+        join(repoRoot, record.file.replace(/\.tsx$/, ".workshop.tsx")),
+      ),
+      record.id,
+    );
+    assert.doesNotMatch(record.file, /\/features\/design\//);
+    assert.deepEqual(record.renders, []);
+  }
+  // A component with no workshop isn't listed, nor is a block or a route's page.
+  assert.equal(byId("feature:GlossaryTerms"), undefined);
+  const blockFiles = new Set(
+    manifest()
+      .records.filter((r) => r.kind !== "feature")
+      .map((r) => `${r.file}:${r.line}`),
+  );
+  for (const record of features)
+    assert.ok(!blockFiles.has(`${record.file}:${record.line}`), record.id);
+  // A route renders the feature components its page imports.
+  const users = byId("route:/admin/users");
+  for (const id of [
+    "feature:ListToolbar",
+    "feature:Pager",
+    "feature:Inspector",
+  ])
+    assert.ok(users?.renders.includes(id), id);
+});
+
 test("the manifest holds paths and lines, never source code", () => {
   const allowed = new Set(Object.keys(designRecordSchema.shape));
   for (const record of manifest().records) {

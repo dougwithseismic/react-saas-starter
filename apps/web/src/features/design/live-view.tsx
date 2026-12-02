@@ -153,7 +153,7 @@ export function useLiveView({
     [block, siteState.data, tokens.s],
   );
   // The props the component declares: a part's are its owner's.
-  const owner = `ui:${entry.owner ?? entry.name}`;
+  const owner = entry.owner ? `${entry.kind}:${entry.owner}` : entry.id;
   const declared = useMemo(
     () => manifest.data?.records.find((item) => item.id === owner)?.props ?? [],
     [manifest.data, owner],

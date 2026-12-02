@@ -3,7 +3,9 @@
  * frame both read them. A UI kit export's states come from its workshop
  * file (`@repo/ui/workshops`); a site block's need no file: `default` is
  * what the editor's Insert tab drops in, `example` the block catalogue's
- * example where it has one, and `empty` the schema's defaults.
+ * example where it has one, and `empty` the schema's defaults. A feature
+ * component's (part C1) come from its own file, through `entryFor` in
+ * entry.ts, so what draws none doesn't load them.
  */
 import {
   type ImportBlockName,
@@ -21,12 +23,12 @@ import { type WorkshopFrameSearch, workshopFramePath } from "./search";
 
 export type WorkshopEntry = {
   id: string;
-  kind: "ui" | "block";
+  kind: "ui" | "block" | "feature";
   /** The export or block name. */
   name: string;
   /** UI kit: the export whose workshop draws this one, when it's a part. */
   owner?: string;
-  /** UI kit: the workshop itself. */
+  /** UI kit and feature components: the workshop itself. */
   workshop?: Workshop;
   states: readonly string[];
   widths: readonly number[];
@@ -60,7 +62,10 @@ export function blockStates(name: string): string[] {
   ];
 }
 
-/** What the workshop draws for a design record's id, or null when it has none. */
+/**
+ * What the workshop draws for a UI kit component's or site block's id, or
+ * null when it has none. `entryFor` (entry.ts) takes feature components too.
+ */
 export function workshopEntry(id: string): WorkshopEntry | null {
   const [kind, name = ""] = id.split(/:(.*)/);
   if (kind === "ui") {
@@ -142,8 +147,9 @@ export type LiveMessage = {
   source: "workshop";
   type: "live";
   /**
-   * `fields`: the props a UI kit component's panel edits beyond the state's
-   * own (its declared simple props). A frame applies nothing else.
+   * `fields`: the props a UI kit or feature component's panel edits beyond
+   * the state's own (its declared simple props). A frame applies nothing
+   * else.
    */
   props?: { state: string; patch: Record<string, unknown>; fields?: string[] };
   tokens: LiveToken[];
