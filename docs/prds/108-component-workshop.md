@@ -304,3 +304,24 @@ Known:
 - Locally, `workshop.spec.ts`'s "Components cards … from the keyboard after a middle-button pan"
   fails on desktop Chrome. It fails on a clean checkout of the base commit too, so it isn't part B.
 
+### Part B in production (2026-12-02)
+
+Merged as eede138c (#148), deployed 19:46Z (server and web SUCCESS). No migration, no site patch.
+Gated locally because GitHub Actions is off: `pnpm verify` green on 007c982c; the whole e2e suite
+had 1165 passed and 1 failure, a WebKit console message in `page-folders.spec.ts` from requests
+cancelled mid-navigation. That spec isn't touched here and passed 3 of 3 on its own.
+
+Checked read-only in production as the demo viewer:
+- `/admin/design/c/ui:Button?state=default&panel=props&props=…` with a link carrying
+  `children: "Prod check"` and a `dangerouslySetInnerHTML` image whose onerror sets a flag on the
+  parent. All three frames (390, 768, 1280) show the button as "Prod check", the props panel reads
+  `children=Prod check`, and no `img[src=x]` is in any frame. The flag stays unset.
+- `panel=tokens` lists the app tokens from the UI kit's `tokens.css` in 13 groups (Surfaces 13,
+  Text 8, Controls 13, Accent and status 12, …, Tailwind theme 47), with search and Copy as CSS.
+- The Source button doesn't show for the demo viewer. `GET /api/admin/design/source` answers 404
+  in production: the dock serves files only on a local checkout.
+- While the browser pane is hidden, a background tab in it can stay on the boot screen. That's
+  the pane, not the app: fronting the tab loads the page normally.
+
+Open: "Ask your agent" waits for PRD 109; part C (visual checks, feature components, the public
+Components page).
