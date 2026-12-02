@@ -59,6 +59,10 @@ const AdminAutomationsPage = lazy(
 const AdminMediaPage = lazy(() => import("../features/media/library"));
 const AdminDevelopersPage = lazy(() => import("../features/admin/developers"));
 const AdminDesignPage = lazy(() => import("../features/design/page"));
+const WorkshopComponentPage = lazy(
+  () => import("../features/design/component-view"),
+);
+const WorkshopFramePage = lazy(() => import("../features/design/frame"));
 const AdminIntegrationsPage = lazy(
   () => import("../features/admin/integrations"),
 );
@@ -277,7 +281,12 @@ import {
   loadCertificate,
 } from "../features/courses/certificate-route";
 import { adminCourseSearch } from "../features/courses/search";
-import { designSearch } from "../features/design/search";
+import {
+  designSearch,
+  workshopFramePath,
+  workshopFrameSearch,
+  workshopSearch,
+} from "../features/design/search";
 import { docHead, docsHead, loadDoc, loadDocs } from "../features/docs/routes";
 import { docsSearch as publicDocsSearch } from "../features/docs/search";
 import { useMetaPixel } from "../features/feeds/pixel";
@@ -398,7 +407,10 @@ function Root() {
   // Nor is anything on a preview link's draft (PRD 81, part B).
   const impersonating = Boolean(session.data?.session.impersonatedBy);
   const previewing = previewTokenOf(pathname) !== null;
-  const untracked = impersonating || previewing;
+  // The workshop's frames (PRD 108) draw one component: untracked, without
+  // the app's overlays, in the theme the view picks.
+  const framed = pathname === workshopFramePath;
+  const untracked = impersonating || previewing || framed;
   useEffect(() => analytics.pause(untracked), [untracked]);
   useEffect(() => {
     if (session.isSuccess) analytics.identify(session.data?.user.id ?? null);
@@ -431,6 +443,7 @@ function Root() {
   );
   const theme = useUiStore((state) => state.theme);
   useEffect(() => {
+    if (framed) return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     function update() {
       document.documentElement.dataset.theme =
@@ -439,7 +452,7 @@ function Root() {
     update();
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
-  }, [theme]);
+  }, [theme, framed]);
   useEffect(() => onRemoteAuthChange(() => void router.invalidate()), []);
   // index.html shows a loading bar until the first screen is ready.
   // A server-rendered page is hydrated or replaced by now: show any
@@ -450,6 +463,7 @@ function Root() {
     root?.removeAttribute("data-ssr");
     root?.removeAttribute("data-ssr-hold");
   }, []);
+  if (framed) return <Outlet />;
   return (
     <>
       <RouterHead />
@@ -1175,6 +1189,13 @@ const adminDesign = createRoute({
   component: AdminDesignPage,
   validateSearch: (search) => designSearch.parse(search),
 });
+// A component alone, at three widths, in all its states (PRD 108).
+const adminDesignComponent = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "design/c/$id",
+  component: WorkshopComponentPage,
+  validateSearch: (search) => workshopSearch.parse(search),
+});
 const adminAudit = createRoute({
   getParentRoute: () => adminRoute,
   path: "audit",
@@ -1450,6 +1471,20 @@ const affiliateAdmin = createRoute({
   ),
   validateSearch: (search) => affiliateAdminSearch.parse(search),
 });
+// What the component view draws in its iframes: the component alone.
+const designFrame = createRoute({
+  getParentRoute: () => root,
+  path: workshopFramePath,
+  validateSearch: (search) => workshopFrameSearch.parse(search),
+  component: () => (
+    <AdminGate>
+      <WorkshopFramePage />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
 // The editor fills the window, outside the admin shell.
 const pageEditor = createRoute({
   getParentRoute: () => root,
@@ -1626,6 +1661,7 @@ const routeTree = root.addChildren([
     adminIntegrations,
     adminDevelopers,
     adminDesign,
+    adminDesignComponent,
     adminSite,
     adminSiteCode,
     adminSiteCookies,
@@ -1661,6 +1697,7 @@ const routeTree = root.addChildren([
     adminCommunity,
   ]),
   pageEditor,
+  designFrame,
   formEditor,
   variantEditor,
   compareVariants,
@@ -1680,6 +1717,8 @@ export function createAppRouter(options: { history?: RouterHistory } = {}) {
     defaultPendingComponent: PageLoading,
     defaultViewTransition: true,
     scrollRestoration: true,
+    // Design records' ids (`ui:Button`) read as they are in the address.
+    pathParamsAllowedCharacters: [":"],
   });
 }
 export type AppRouter = ReturnType<typeof createAppRouter>;
