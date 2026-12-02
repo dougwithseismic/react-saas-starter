@@ -62,8 +62,12 @@ export type ComponentOverride = { layer: string; prop: string; value: unknown };
 /** The props of the instance block on a page. */
 export const componentInstanceSchema = z.strictObject({
   component: z.string().min(1).max(100),
-  /** The variant it shows; null is the main's own tree, Default. */
-  variant: z.string().min(1).max(100).nullable(),
+  /**
+   * The variant it shows; null is the main's own tree, Default. Craft.js
+   * drops null props when it saves a page, so a saved Default instance has
+   * none: read it as `variant ?? null`.
+   */
+  variant: z.string().min(1).max(100).nullable().default(null),
   /** Values for the main's props, by ComponentProp.key. */
   values: z
     .record(z.string().min(1).max(componentLimits.key), z.unknown())
@@ -75,7 +79,8 @@ export const componentInstanceSchema = z.strictObject({
 });
 export type ComponentInstance = {
   component: string;
-  variant: string | null;
+  /** Missing on a saved Default instance (see the schema). */
+  variant?: string | null;
   values: Record<string, unknown>;
   overrides: ComponentOverride[];
 };

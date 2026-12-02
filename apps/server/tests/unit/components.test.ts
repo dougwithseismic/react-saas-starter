@@ -238,6 +238,14 @@ test("a page holds an instance as a leaf with valid props", () => {
   });
   const ok = { component: "c1", variant: null, values: {}, overrides: [] };
   assert.equal(pageContentSchema.safeParse(page(ok)).success, true);
+  // Craft.js drops null props when it saves, so Default has no variant.
+  const saved = { component: "c1", values: {}, overrides: [] };
+  assert.equal(pageContentSchema.safeParse(page(saved)).success, true);
+  assert.equal(instanceIssue(card(), saved), null);
+  const drawn = expandInstances(page(saved), new Map([["c1", card()]]), {
+    drafts: false,
+  });
+  assert.equal(drawn.inst?.type.resolvedName, "Stack");
   assert.equal(
     pageContentSchema.safeParse(page({ ...ok, extra: 1 })).success,
     false,

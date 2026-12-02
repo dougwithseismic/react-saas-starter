@@ -114,6 +114,11 @@ const refusedBlocks: ReadonlyMap<string, string> = new Map([
   [componentInstanceBlock, "another component"],
 ]);
 
+/** The blocks a component can't hold (the editor's Insert leaves them out). */
+export const componentRefusedBlocks: ReadonlySet<string> = new Set(
+  refusedBlocks.keys(),
+);
+
 /**
  * Why a tree can't be a component's, or null. Its ROOT is a Page holding one
  * layer, the main, and none of its layers is a header, footer, split test,
@@ -303,6 +308,19 @@ export type ComponentVersion = z.infer<typeof componentVersionSchema>;
 /** The main layer's id: the one layer ROOT holds. */
 export function mainLayerOf(tree: Tree): string | null {
   return tree.ROOT?.nodes[0] ?? null;
+}
+
+/**
+ * The width, in a page's pixels, the main had on the page it was made
+ * from, kept in ROOT's custom: its own canvas and the Insert panel draw it
+ * that wide (never wider than the page), as it looked there. None for a
+ * section, which takes the page's width, or a main an agent made.
+ */
+export function componentWidth(tree: Tree): number | undefined {
+  const width = tree.ROOT?.custom?.width;
+  return typeof width === "number" && width >= 1 && width <= 4000
+    ? width
+    : undefined;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -504,7 +522,7 @@ export function resolveInstance(
   instance: Pick<ComponentInstance, "variant" | "values" | "overrides">,
   options: { drafts: boolean },
 ): Resolved {
-  const variant = variantFor(data, instance.variant, options);
+  const variant = variantFor(data, instance.variant ?? null, options);
   const base = variantTree(data, variant);
   const applied = applyOverrides(base, [
     ...valueOverrides(data.props, instance.values),
@@ -523,11 +541,9 @@ export function instanceIssue(
   data: Pick<ComponentData, "props" | "variants">,
   instance: Pick<ComponentInstance, "variant" | "values">,
 ): string | null {
-  if (
-    instance.variant !== null &&
-    !data.variants.some((variant) => variant.id === instance.variant)
-  )
-    return `It has no variant "${instance.variant}": use a variant's id, or null for Default`;
+  const id = instance.variant ?? null;
+  if (id !== null && !data.variants.some((variant) => variant.id === id))
+    return `It has no variant "${id}": use a variant's id, or null for Default`;
   for (const [key, value] of Object.entries(instance.values)) {
     const prop = data.props.find((each) => each.key === key);
     if (!prop) return `It has no prop "${key}"`;
