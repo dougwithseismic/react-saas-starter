@@ -225,8 +225,7 @@ async function signedInAdmin(
   {
     drawn = manifest,
     site = pages,
-    draftDelay = 0,
-  }: { drawn?: DesignManifest; site?: DesignPage[]; draftDelay?: number } = {},
+  }: { drawn?: DesignManifest; site?: DesignPage[] } = {},
 ) {
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({
@@ -307,8 +306,6 @@ async function signedInAdmin(
   await page.route("**/api/admin/design/pages/*/draft", async (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-2);
     const found = site.find((each) => each.id === id);
-    if (draftDelay)
-      await new Promise((resolve) => setTimeout(resolve, draftDelay));
     await route.fulfill(
       found
         ? { json: draftOf(found) }
@@ -322,6 +319,32 @@ async function signedInAdmin(
       body: "<!doctype html><title>Screen</title><p>A screen</p>",
     }),
   );
+}
+
+/**
+ * Every frame gets a page of its own instead of the app: blank, or one that
+ * says it's drawn after `drawnAfter` ms, as a draft's frame does. For tests
+ * of the layout, the search or the frames' turns, not of what a frame draws:
+ * each frame booting the dev server's app is slow on CI's runners, and it
+ * takes the CPU those tests time. Call it after `signedInAdmin`.
+ */
+async function stubFrames(
+  page: Page,
+  { drawnAfter }: { drawnAfter?: number } = {},
+) {
+  const says =
+    drawnAfter === undefined
+      ? ""
+      : `<script>setTimeout(() => parent.postMessage({ source: "workshop", type: "size", height: 800 }, location.origin), ${drawnAfter});</script>`;
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    if (request.isNavigationRequest() && request.frame() !== page.mainFrame())
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><title>Frame</title>${says}`,
+      });
+    return route.fallback();
+  });
 }
 
 const cards = (page: Page, kind: string) =>
@@ -357,6 +380,8 @@ test("an admin sees every route, site block and UI kit component, and searches t
   page,
 }, testInfo) => {
   await signedInAdmin(page);
+  // It times the search: the cards' frames are workshop.spec's.
+  await stubFrames(page);
   await page.goto("/admin/design");
 
   const canvas = page.getByRole("region", { name: "Components", exact: true });
@@ -530,6 +555,8 @@ test("opening Pricing draws its map: the page, a card for each block, connectors
     testInfo.project.name !== "desktop",
     "A phone's map is tested on its own below",
   );
+  // Each card boots the app in its frame, and an instance's is checked.
+  test.setTimeout(60_000);
   await signedInAdmin(page);
   await page.goto("/admin/design?view=pages&layout=grid");
   await page.getByRole("button", { name: "Open Pricing's map" }).click();
@@ -707,8 +734,9 @@ test("sixty pages draw a few at a time: never more than four loading at once", a
   await signedInAdmin(page, {
     drawn: { ...manifest, records: [...blocks, ...ui] },
     site: many,
-    draftDelay: 250,
   });
+  // It counts the turns: each frame says it's drawn a moment after loading.
+  await stubFrames(page, { drawnAfter: 250 });
   await page.goto("/admin/design?view=pages&layout=grid");
   const gridCards = page.locator("[data-grid-card]");
   await expect(gridCards).toHaveCount(60);
@@ -738,6 +766,8 @@ test("Admin → Design fits a phone's width: the canvas pans, the page never scr
   if (testInfo.project.name === "desktop")
     await page.setViewportSize({ width: 390, height: 844 });
   await signedInAdmin(page);
+  // It checks the layout, not what the frames draw.
+  await stubFrames(page);
   await page.goto("/admin/design");
   await expect(cards(page, "ui")).toHaveCount(ui.length);
   expect(await overflow(page)).toBeLessThanOrEqual(0);

@@ -619,7 +619,10 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
     go far off screen;
   - no sideways scroll at 390 px, the Explorer as a sheet, and the actions on screen, with Admin →
     Pages' toolbar and grid fully on screen too.
-  Each frame runs the app, so the spec's stubs answer for the frames as well.
+  Each frame runs the app, so the spec's stubs answer for the frames as well. The tests of the
+  search, the phone layout and the frames' turns give every frame a stand-in page instead
+  (`stubFrames`; the turns test's says it's drawn after 250 ms): CI serves the app from the dev
+  server, where each frame booting it is slow and takes the CPU those tests time.
 - `tests/workshop.test.tsx` fails when a UI kit component file has no workshop file or an export
   is in none, and names it. It also draws every state of every workshop, checks forced hover and
   focus on the Button, and checks a site block's states against its catalogue example and schema.
