@@ -17,7 +17,7 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
   `LOOPS_API_KEY` on Railway's server service, then the templates (variables in
   `docs/handbook/12-email.md` and `27-audience.md`): the three auth ones, the audience's
   `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID`, `LOOPS_DOWNLOAD_TEMPLATE_ID`,
-  `LOOPS_ENQUIRY_TEMPLATE_ID`, `LOOPS_ORDER_TEMPLATE_ID` (the store's order receipt) and `CONTACT_EMAIL`, and `LOOPS_AFFILIATE_TEMPLATE_ID` (also used for
+  `LOOPS_ENQUIRY_TEMPLATE_ID`, `LOOPS_ORDER_TEMPLATE_ID` (the store's order receipt), `LOOPS_COURSE_TEMPLATE_ID` (course welcome, lesson openings, nudges and completion; the server warns at start-up while a course is published without it) and `CONTACT_EMAIL`, and `LOOPS_AFFILIATE_TEMPLATE_ID` (also used for
   the daily experiment email unless `LOOPS_NOTICE_TEMPLATE_ID` is set). For PRD 42's welcome
   sequence also set `LOOPS_AUDIENCE_SYNC=true` and build the loop in Loops (recipe in
   `27-audience.md`).
@@ -293,7 +293,7 @@ a cut."
   - Grants are given only on Stripe's paid webhook, and refunds revoke them.
   - A fair upgrade price for items the buyer already owns.
   - (User ask 2026-12-01; after 93B and 93C. Spec in `docs/prds/93-store.md`.)
-- [~] PRD 99 (part A LIVE 2026-12-01 1fbae15 (#120, migration 0070_courses; site patch added Course and Course list pages and the sample course, refreshed / and /customers/this-site); part B1 building since 2026-12-02, autopilot builder: ports 8380/8381, test DBs starter_gate_99b/starter_dev_99b, migration regenerated at merge) — Courses:
+- [~] PRD 99 (part A LIVE 2026-12-01 1fbae15 (#120, migration 0070_courses; site patch added Course and Course list pages and the sample course, refreshed / and /customers/this-site); part B1 LIVE 2026-12-02 e199f68 (#125, migration 0077_courses-run-themselves; no site patch): timed release by date or cohort, quizzes that complete lessons, the Students tab and course emails with a one-click reminders opt-out; part B2 (certificates, the Analytics funnel and revenue per course, the A/B target, narrated clips) next) — Courses:
   - Part A:
     - modules and lessons, each lesson a page in the editor;
     - a course page with the full syllabus and the teacher, with `Course` data;

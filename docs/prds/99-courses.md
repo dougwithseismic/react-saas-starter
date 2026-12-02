@@ -381,3 +381,18 @@ Open:
 - A form's summary `quiz` flag counts a draft or live quiz, so a form can show as a quiz in
   the picker before its quiz is published. Attaching one is allowed; the lesson falls back and
   shows its `quizProblem` until the quiz is published.
+
+### Part B1 in production (2026-12-02)
+
+- Merged as e199f68 (#125) at 03:41Z; Railway deployed server and web by 03:42Z. Production has
+  78 migration rows (0077_courses-run-themselves applied) with `course_cohorts`, `course_emails`
+  and `form_quiz_attempts`.
+- The site patch had nothing to do (51 up to date; /store/product left alone).
+- Signed-in reads: the sample course's lessons carry `release`, `completeWhen` (all `marked`, as
+  seeded), `quizFormId` and `quizProblem`; the Students tab lists the one staff enrolment with no
+  cohort; the public course list still serves the sample course.
+- Course emails stay off in production until Loops is set up: `LOOPS_API_KEY` and
+  `LOOPS_COURSE_TEMPLATE_ID` are in Needs you.
+- Open: part B2 (certificates, the Analytics funnel and revenue per course, the A/B target,
+  narrated clips) and `removeSampleCourse` from part A.
+
