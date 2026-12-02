@@ -120,7 +120,13 @@ export type ShowcaseForm = {
   usedBy: string;
 };
 
+/*
+ * The showcases keep only their answers (PRD 106): each keeps what it
+ * asks and the page it was sent from, and nothing about who sent it, as
+ * anyone in the read-only demo can read their inboxes.
+ */
 const launchChecklistForm = form([email()], {
+  answersOnly: true,
   submitLabel: "Send it to me",
   successTitle: "Check your inbox",
   successMessage:
@@ -140,15 +146,23 @@ const helpfulForm = form(
       lowLabel: "Not really",
       highLabel: "Yes",
     },
+    // Choices, not typed text: what one visitor writes isn't put in front
+    // of the demo's visitors, or the agents that read its inbox.
     {
       key: "missing",
-      type: "textarea",
-      label: "What was missing?",
-      maxLength: 1000,
+      type: "checkboxes",
+      label: "What would have helped?",
+      options: options(
+        ["example", "A worked example"],
+        ["steps", "Clearer steps"],
+        ["fit", "How it fits with the rest"],
+        ["visual", "A screenshot or a video"],
+      ),
       showIf: when("f1", "lt", "1"),
     },
   ],
   {
+    answersOnly: true,
     submitLabel: "Send",
     successTitle: "Thanks for telling us",
     successMessage: "It helps us make these pages better.",
@@ -202,6 +216,7 @@ const getStartedForm: FormDefinition = {
   ],
   settings: {
     ...defaultFormSettings,
+    answersOnly: true,
     submitLabel: "Show me where to start",
     progress: "steps",
     successTitle: "Here's where to start",
@@ -217,8 +232,9 @@ const getStartedForm: FormDefinition = {
 
 /**
  * The Try it here form: a sandbox, so its answers stay in its inbox and
- * reach no audience, webhook or hook. It asks nothing personal and takes
- * no typed text, as anyone in the read-only demo can read its inbox.
+ * reach no audience, webhook, hook, conversion or experiment, and keep
+ * nothing about who sent them. It asks nothing personal and takes no
+ * typed text, as anyone in the read-only demo can read its inbox.
  */
 const tryForm: FormDefinition = {
   steps: [

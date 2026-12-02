@@ -23,6 +23,7 @@ import {
   formDefinitionSchema,
   formFieldScore,
   formFields,
+  formKeepsAnswersOnly,
   formLayoutIssues,
   formLayoutSchema,
   formLimits,
@@ -693,13 +694,19 @@ export function createForms(
     }
   }
 
+  /**
+   * Where an answer came from, as the inbox shows it. A form that keeps
+   * only its answers (a sandbox's, the showcases': PRD 106) keeps the page
+   * and the overlay it was sent from, and nothing about who sent it.
+   */
   async function context(
     input: FormSubmitInput,
     meta: SubmitMeta,
     spamReason: string | null,
+    answersOnly: boolean,
   ): Promise<SubmissionContext> {
-    const utm = compact(input.utm);
-    const clickIds = compact(input.clickIds);
+    const utm = answersOnly ? {} : compact(input.utm);
+    const clickIds = answersOnly ? {} : compact(input.clickIds);
     let firstTouch: SubmissionContext["firstTouch"] = null;
     let variants: SubmissionContext["variants"] = [];
     // The overlay it was sent from (PRD 79, part C): kept only when it's a
@@ -720,7 +727,7 @@ export function createForms(
           )
           .limit(1)
       : [];
-    if (meta.visitorId) {
+    if (meta.visitorId && !answersOnly) {
       const [[touchRow], assigned] = await Promise.all([
         db
           .select()
@@ -771,16 +778,20 @@ export function createForms(
         : {}),
       page: cleanPath(input.page),
       title: input.title?.slice(0, 300) || null,
-      referrer: input.referrer ? referrerHost(input.referrer, ownHost) : null,
+      referrer:
+        input.referrer && !answersOnly
+          ? referrerHost(input.referrer, ownHost)
+          : null,
       utm,
       clickIds,
       firstTouch,
-      locale: input.locale || null,
-      device: meta.userAgent ? deviceClass(meta.userAgent) : null,
-      country: meta.country,
+      locale: answersOnly ? null : input.locale || null,
+      device:
+        meta.userAgent && !answersOnly ? deviceClass(meta.userAgent) : null,
+      country: answersOnly ? null : meta.country,
       variants,
-      userId: meta.userId,
-      userEmail: meta.userEmail,
+      userId: answersOnly ? null : meta.userId,
+      userEmail: answersOnly ? null : meta.userEmail,
       spamReason,
       ...(input.attempt ? { attempt: input.attempt } : {}),
     };
@@ -856,8 +867,9 @@ export function createForms(
   /**
    * Tells everyone who listens that an answer arrived: the stored
    * `form.submitted` event (experiment goals) and the form's listeners
-   * (destinations and webhooks). A sandbox form's answers (PRD 106) stop
-   * at the event: they stay in its inbox and go nowhere else. Never throws.
+   * (destinations and webhooks). A sandbox form's answers (PRD 106) stay
+   * in its inbox: they go nowhere else, and as a try of a form rather than
+   * a lead, they never count as a conversion. Never throws.
    */
   async function announce(
     form: FormSubmitted["form"],
@@ -866,6 +878,7 @@ export function createForms(
       userId: string | null;
     },
   ) {
+    if (form.definition.settings.sandbox) return;
     void events?.enqueue([
       {
         name: "form.submitted",
@@ -879,7 +892,6 @@ export function createForms(
         occurredAt: entry.createdAt,
       },
     ]);
-    if (form.definition.settings.sandbox) return;
     const { visitorId: _visitor, userId: _user, ...submission } = entry;
     for (const listener of listeners) {
       try {
@@ -1351,7 +1363,9 @@ export function createForms(
       const { email, searchText } = indexes(definition, answers);
       const submissionId = crypto.randomUUID();
       const createdAt = now();
-      const stored = await context(input, meta, spamReason);
+      // A quiz counts each person's tries, so it always knows who.
+      const answersOnly = !quiz && formKeepsAnswersOnly(definition.settings);
+      const stored = await context(input, meta, spamReason, answersOnly);
       // Scored on the server against every question with an answer set:
       // one a rule hid comes back unanswered and counts as wrong, so
       // steering the rules can't raise a score.
@@ -1368,8 +1382,8 @@ export function createForms(
             context: stored,
             email,
             searchText,
-            visitorId: meta.visitorId,
-            userId: meta.userId,
+            visitorId: answersOnly ? null : meta.visitorId,
+            userId: answersOnly ? null : meta.userId,
             createdAt,
           });
           if (scored && quiz && meta.userId) {
@@ -1441,7 +1455,9 @@ export function createForms(
           email,
           createdAt,
           visitorId: meta.visitorId,
-          userId: meta.userId,
+          // An answer kept on its own counts on the site, not against
+          // the account that sent it.
+          userId: answersOnly ? null : meta.userId,
         },
       );
       if (!scored || !meta.userId) return { ok: true, id: submissionId };

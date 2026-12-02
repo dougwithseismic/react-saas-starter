@@ -15,6 +15,7 @@ import {
   type FormUpdate,
   formFields,
   formFieldTypeInfo,
+  formKeepsAnswersOnly,
   formLimits,
   formScreenLabels,
   formSlugSchema,
@@ -33,6 +34,7 @@ import {
   SelectValue,
   SettingsCard,
   SettingsPage,
+  Switch,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -271,6 +273,7 @@ export function FormSettingsTab({
     : slugCheck.error.issues[0]?.message;
   const live = useQuery({ ...publicFormOptions(form.id), retry: false });
   const [redirect, setRedirect] = useState(Boolean(settings.redirectUrl));
+  const quizOn = Boolean(form.quiz?.enabled);
   return (
     <div className="min-h-0 flex-1 overflow-auto">
       <SettingsPage
@@ -478,6 +481,26 @@ export function FormSettingsTab({
             kind="closed"
             text="When you close the form from its menu, or it's had its most answers for the day, visitors see the Closed screen."
           />
+          <span className="flex items-center justify-between gap-3">
+            <label htmlFor="form-answers-only" className="grid gap-0.5">
+              <span className="text-foreground">Keep only its answers</span>
+              <span className="text-muted-foreground leading-[1.5]">
+                {settings.sandbox
+                  ? "A sandbox always does: each answer keeps the page it was sent from, and nothing about who sent it."
+                  : quizOn
+                    ? "A quiz knows who takes it, as it counts each person's tries."
+                    : "Each answer keeps the page it was sent from, and nothing about who sent it: not their account, where they came from, their device or their country."}
+              </span>
+            </label>
+            <Switch
+              id="form-answers-only"
+              checked={!quizOn && formKeepsAnswersOnly(settings)}
+              disabled={Boolean(settings.sandbox) || quizOn}
+              onCheckedChange={(answersOnly) =>
+                set({ answersOnly }, "answersOnly")
+              }
+            />
+          </span>
         </SettingsCard>
 
         <QuizSettingsCard

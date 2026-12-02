@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   formDefinitionSchema,
   formDestinationConfigSchema,
+  formKeepsAnswersOnly,
   isTemplateOwned,
   overlayFolder,
   overlayHasAutoTrigger,
@@ -143,6 +144,19 @@ test("each showcase form is valid, and installed with a page that has its Form b
         assert.ok(
           !["email", "phone", "file"].includes(field.type),
           `${form.id} asks for ${field.type}`,
+        );
+  }
+  // Each keeps only what it asks and the page it was sent from, as anyone
+  // in the read-only demo can read their inboxes; and takes no typed text
+  // but an email, so a stranger can't put words in front of the demo's
+  // visitors or the agents that read it.
+  for (const form of showcaseForms) {
+    assert.ok(formKeepsAnswersOnly(form.definition.settings), form.id);
+    for (const step of form.definition.steps)
+      for (const field of step.fields)
+        assert.ok(
+          !["text", "textarea", "url", "phone", "file"].includes(field.type),
+          `${form.id} takes ${field.type}`,
         );
   }
 });

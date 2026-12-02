@@ -442,11 +442,22 @@ export const formSettingsSchema = z.object({
   progress: z.enum(["bar", "steps", "none"]),
   // A sandbox (PRD 106): a form for trying forms out, like the site's own
   // "Try it here". Its answers stay in its own inbox: no destination,
-  // webhook or hook hears of them, so none reaches the audience. Ask no
+  // webhook or hook hears of them, none reaches the audience, and none
+  // counts as a conversion. It keeps only its answers (below). Ask no
   // personal details in one; anyone who can read the inbox sees them.
   sandbox: z.boolean().optional(),
+  // Keeps only the answers and the page they were sent from (PRD 106):
+  // nothing about who sent them (their account, where they came from,
+  // their device or country). A sandbox always does; a quiz never does,
+  // as it counts each person's tries.
+  answersOnly: z.boolean().optional(),
 });
 export type FormSettings = z.infer<typeof formSettingsSchema>;
+
+/** Whether a form keeps only its answers and the page they came from. */
+export const formKeepsAnswersOnly = (
+  settings: Pick<FormSettings, "answersOnly" | "sandbox">,
+) => settings.answersOnly === true || settings.sandbox === true;
 
 export const defaultFormSettings: FormSettings = {
   submitLabel: "Send",

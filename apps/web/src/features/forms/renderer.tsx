@@ -382,8 +382,8 @@ export function FormRenderer({
           return;
         }
         // For overlays opened by a sent form, or shown to those who sent one
-        // (PRD 88, part B).
-        if (formId) noteFormSent(formId);
+        // (PRD 88, part B). A sandbox's try (PRD 106) isn't a sent form.
+        if (formId && !settings.sandbox) noteFormSent(formId);
         // A quiz shows its mark here, not the Thank you screen.
         if (result.quiz) {
           moved.current = true;
