@@ -153,16 +153,31 @@ test("a request from anywhere but this machine is refused", async () => {
   }
 });
 
-test("only an admin, or the read-only demo account, reads it", async () => {
+test("only an admin reads it: not a member, and not the read-only demo account", async () => {
   const repo = fixtureRepo();
   const file = "packages/ui/src/components/button.tsx";
   try {
     assert.equal((await get(appFor(repo.root, null), file)).status, 401);
     assert.equal((await get(appFor(repo.root, "user"), file)).status, 403);
-    assert.equal((await get(appFor(repo.root, "viewer"), file)).status, 200);
+    const viewer = await get(appFor(repo.root, "viewer"), file);
+    assert.equal(viewer.status, 403);
+    assert.doesNotMatch(await viewer.text(), /export function Button/);
+    assert.equal((await get(appFor(repo.root, "admin"), file)).status, 200);
   } finally {
     repo.done();
   }
+});
+
+test("the production build looks for the very refusal the route sends", () => {
+  // tsdown.config.ts fails a build that holds this text. Reworded in one
+  // place and not the other, the guard would pass every build quietly.
+  const config = readFileSync(
+    join(import.meta.dirname, "../../tsdown.config.ts"),
+    "utf8",
+  );
+  const marker = /const devOnlyMarker =\s*"([^"]+)";/.exec(config)?.[1];
+  assert.equal(marker, notLocalMessage);
+  assert.match(config, /chunk\.code\.includes\(devOnlyMarker\)/);
 });
 
 test("only a file in an app's or a package's src folder: no way out", async () => {

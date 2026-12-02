@@ -242,21 +242,35 @@ entry. Back or a link reads it again. Props belong to a state: picking another s
 **To the frames.** The view sends each frame a `live` message, checked against the origin and the
 window like the others. It carries:
 
-- the props patch, with the state it's for;
+- the props patch, with the state it's for, and for a UI kit component the `fields` its panel
+  edits beyond the state's own props;
 - the changed app tokens, each scoped `all`, `light` or `dark`;
 - for a site block, the site's styles with the colour edits applied.
 
-`readLiveMessage` drops anything malformed. A token's name must be a custom property, and its
-value can't hold `;`, `{`, `}`, `<`, `>` or `\`, so it can't end the rule it's written into. The
-frame writes the tokens into a `<style data-workshop-tokens>` that outweighs `tokens.css` wherever
-the sheets sit:
+`readLiveMessage` drops anything malformed. A token's name must be a custom property. Its value
+can't hold `;`, `{`, `}`, `<`, `>` or `\`, so it can't end the rule it's written into. It can't call
+`url()`, `image()`, `image-set()`, `cross-fade()`, `src()` or `element()` either, so a link can't
+make a frame fetch another site (`isSafeTokenValue`). The frame writes the tokens into a
+`<style data-workshop-tokens>` that outweighs `tokens.css` wherever the sheets sit:
 
 - `:root:root` for a token with one value;
 - `:root:not([data-theme="dark"])` for a light value;
 - `:root:root[data-theme="dark"]` for a dark one.
 
-A UI kit state draws with its props merged with the patch. A site block's state merges the patch
-into the block's node and redraws, with the edited styles as its `SiteStylesContext`.
+A props patch comes from the URL, and anyone can put one in a link, so a frame applies only what
+the props panel could have made (`livePatch`):
+
+- For a UI kit component: the props the state sets to plain data, and the `fields` (its declared
+  text, number, switch and choice props), which take only a simple value.
+- For a site block: its schema's fields (`blockFields`). A block without a schema, such as the page
+  or a layout primitive, takes the props it starts with.
+- Never, for either: a handler (`on…`), `ref`, `key`, `style`, an address (`href`, `src`,
+  `srcSet`, `action`, `formAction`), `srcDoc` or `dangerouslySetInnerHTML` (`liveProp`).
+- At any depth, `dangerouslySetInnerHTML` and `javascript:` addresses are taken out.
+
+The view filters the patch the same way before its panel shows it. A UI kit state draws with its
+props merged with the patch. A site block's state merges the patch into the block's node and
+redraws, with the edited styles as its `SiteStylesContext`.
 
 **The props panel** (`props-panel.tsx`, `block-props.tsx`). For a site block, the panel runs a
 Craft editor of its own that holds the block alone and is never drawn. It shows the block's
@@ -266,7 +280,8 @@ the state's props (`propsPatch`), and a prop that's removed becomes `null`. The 
 block in an effect, after the panel subscribes, so the panel sees it arrive. For a UI kit
 component, `propFields` builds the form from the state's values and the design manifest's props.
 The generator now records a union of string or number literals whole, as the prop's `values` (up to
-40). A function or a React element is shown but not edited.
+40). A function, a React element, or a prop a frame never applies from a link is shown but not
+edited.
 
 **The tokens panel** (`tokens.ts`, `tokens-panel.tsx`). `parseTokens` reads `tokens.css` (imported
 `?raw`) into every custom property:
@@ -278,8 +293,11 @@ The generator now records a union of string or number literals whole, as the pro
 Tailwind writes an `@theme inline` value straight into each utility, so `--color-accent` isn't on
 the page: editing it edits `--accent`, the token it names. A theme token that isn't an alias is
 shown, not edited. Edits are `{ a, d, s }`: app tokens' light (or only) values, their dark values,
-and site colours by id. **Copy as CSS** (`changedTokensCss`) writes a `:root` block and a dark block
-holding only the changed lines. Site colours go through `useSiteStylesDraft().update`, the Styles
+and site colours by id. `readTokenEdits` checks each value on its own, so one bad value in the URL
+drops alone. A typed value goes through `tidyTokenValue`: a trailing `;` is dropped, and a value that
+would break out of its rule or load a file stays in the box, with the reason under it, and changes
+nothing. A site colour takes only a hex colour. **Copy as CSS** (`changedTokensCss`) writes a `:root`
+block and a dark block holding only the changed lines. Site colours go through `useSiteStylesDraft().update`, the Styles
 tab's own save. It's a `PUT /api/admin/site/styles` behind `requireAdmin`, and the read-only
 middleware refuses it for the demo account (the panel hides Save for it too). Once saved, the
 colour edits leave the URL because the draft now holds them.
@@ -296,15 +314,17 @@ a development server:
 - `app.ts` mounts it only outside production.
 - The production bundle doesn't hold it. `tsdown.config.ts` sets `SERVER_BUILD`, which removes the
   branch that mounts it. Its `build:done` hook fails the build if the route's refusal message is
-  still in a chunk.
+  still in a chunk. The config holds that message word for word, since its loader can't import the
+  route, and `design-source.test.ts` checks it matches `notLocalMessage`.
 - On the web side, `import.meta.env.DEV` leaves the dock and its Source button out of a production
   bundle.
 
 It answers only a request from this machine. The client address the entry point read from the
 socket must be loopback, and the host name too. An `Origin` from anywhere else is refused, as is an
 `X-Forwarded-For` or `X-Real-IP` naming another machine, and any `Forwarded` header. So a phone on
-the same network, a proxy elsewhere, or a site rebinding its name to 127.0.0.1 gets 403. It then checks `requireAdmin` and serves
-only a source file (`.ts`, `.tsx`, `.js`, `.jsx`, `.mts`, `.cts` or `.css`) in an app's or a
+the same network, a proxy elsewhere, or a site rebinding its name to 127.0.0.1 gets 403. It then
+checks `requireAdmin`, and then that the role is `admin`: the read-only demo account opens the
+admin panel but gets 403 here, and the view shows it no Source button. It serves only a source file (`.ts`, `.tsx`, `.js`, `.jsx`, `.mts`, `.cts` or `.css`) in an app's or a
 package's `src` folder. It refuses `..`, absolute paths, hidden files and `node_modules`. It
 resolves the real path again, so a symlink can't lead out. A file over 512 KB answers 413. The
 dock only reads: the browser never writes a file.
@@ -401,7 +421,11 @@ mistakes there.
 - **Never serve source code.** The manifest holds paths, lines, names, prop types and counts.
   Production has no route that reads a file. The code dock's route exists only in development,
   and the server build fails if it reaches the bundle. It refuses other machines, and serves only
-  source files under `apps/*/src` and `packages/*/src`. Keep its server test passing.
+  source files under `apps/*/src` and `packages/*/src`, to an admin only. Keep its server test
+  passing.
+- **A link's edit is never trusted.** A frame applies only the props the panel could have made, and
+  never HTML, a handler, a style or an address. Token values can't load a file. Keep `livePatch` and
+  `isSafeTokenValue` between the URL and every frame.
 - **The browser never writes files.** App tokens are copied as CSS; the person pastes them.
 - **The workshop saves nothing but site colours,** and only through the site styles' own save and
   permissions. Props and app tokens live in the URL until Reset.
@@ -430,13 +454,18 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
 - `tests/unit/design-source.test.ts` covers the code dock's route:
   - it refuses a request without a loopback client address, from another host name or origin,
     or through a forwarding header;
-  - it gives 401 to a signed-out caller and 403 to a member;
+  - it gives 401 to a signed-out caller, and 403 to a member and to the demo account;
   - it returns a file inside `src` and refuses traversal: `..`, encoded `..`, absolute paths,
-    hidden files, `node_modules`, built output and a symlink out of the repo.
+    hidden files, `node_modules`, built output and a symlink out of the repo;
+  - the build guard's marker is the route's refusal, word for word.
 - `tests/workshop-live.test.tsx` covers several pieces:
   - the URL encoding and its cap;
   - props patches;
   - what a frame drops from a `live` message;
+  - what it applies from a props edit: a link's `dangerouslySetInnerHTML` payload drawn without
+    the HTML, handlers, styles and addresses refused, and a block kept to its schema's fields;
+  - token values tidied as they're typed, refused when they load a file, and read one by one
+    from the URL;
   - the CSS it writes;
   - `parseTokens` against the real `tokens.css` (every property, groups, dark values, aliases);
   - Copy as CSS, site colour edits, and the typed props form's fields.
@@ -466,8 +495,9 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
 - `tests/e2e/workshop-live.spec.ts`, on desktop and on a phone:
   - the Hero's title edited live, kept in the URL and across a reload, then Reset, with nothing
     written;
-  - `--color-accent` changed in all three Button frames but not in the admin around them, with
-    Copy as CSS and no Save;
+  - a link whose props edit holds HTML with a script, which draws the Button without it;
+  - `--color-accent` changed in all three Button frames but not in the admin around them, with a
+    pasted `;` let go, a `url()` refused where it's typed, Copy as CSS and no Save;
   - a site colour that shows live and saves to the draft styles;
   - the demo account, which can try a colour but gets no Save;
   - the code dock at the declared line, read-only.

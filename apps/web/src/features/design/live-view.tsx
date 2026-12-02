@@ -18,10 +18,17 @@ import {
   useRef,
   useState,
 } from "react";
+import { sessionOptions } from "../auth/queries";
 import { siteStylesOptions } from "../site-styles/queries";
 import { Inspector, panelLabels, useWide } from "./inspector";
-import { decodeEdits, editsParam, type Json } from "./live-edits";
-import { PropsPanel } from "./props-panel";
+import {
+  decodeEdits,
+  editsParam,
+  type Json,
+  livePatch,
+  stateAllowed,
+} from "./live-edits";
+import { PropsPanel, propFields } from "./props-panel";
 import { designManifestOptions } from "./queries";
 import type { WorkshopPanel, WorkshopSearch } from "./search";
 import {
@@ -114,6 +121,7 @@ export function useLiveView({
   const wide = useWide();
   const manifest = useQuery(designManifestOptions);
   const siteState = useQuery({ ...siteStylesOptions, enabled: block });
+  const session = useQuery(sessionOptions);
 
   const props = useKeptEdits(search.props, (param) =>
     set({ props: param }, true),
@@ -144,19 +152,44 @@ export function useLiveView({
         : null,
     [block, siteState.data, tokens.s],
   );
+  // The props the component declares: a part's are its owner's.
+  const owner = `ui:${entry.owner ?? entry.name}`;
+  const declared = useMemo(
+    () => manifest.data?.records.find((item) => item.id === owner)?.props ?? [],
+    [manifest.data, owner],
+  );
+  // What the panel edits beyond the state's own props: a frame applies
+  // nothing else, and neither does the panel, as the edit may be a link's.
+  // (A block's frame and panel keep to its schema's fields.)
+  const own = useMemo(
+    () => ((state && entry.workshop?.states[state]) ?? {}) as Json,
+    [state, entry],
+  );
+  const fields = useMemo(
+    () =>
+      propFields(own, declared)
+        .filter((field) => field.kind !== "fixed")
+        .map((field) => field.name),
+    [own, declared],
+  );
+  const patch = useMemo(
+    () =>
+      props.value && !block
+        ? livePatch(props.value, stateAllowed(own, fields))
+        : props.value,
+    [props.value, block, own, fields],
+  );
   const live = useMemo<LiveEdits>(
     () => ({
-      props: state && props.value ? { state, patch: props.value } : undefined,
+      props:
+        state && patch
+          ? { state, patch, fields: block ? undefined : fields }
+          : undefined,
       tokens: liveTokens(appTokens, tokens),
       site: site ?? undefined,
     }),
-    [state, props.value, tokens, site],
+    [state, patch, block, fields, tokens, site],
   );
-
-  // The props the component declares: a part's are its owner's.
-  const owner = `ui:${entry.owner ?? entry.name}`;
-  const declared =
-    manifest.data?.records.find((item) => item.id === owner)?.props ?? [];
   const panel = search.panel;
   const openPanel = (next: WorkshopPanel) => set({ panel: next }, true);
 
@@ -172,7 +205,7 @@ export function useLiveView({
           entry={entry}
           state={state}
           states={entry.states}
-          patch={props.value ?? {}}
+          patch={patch ?? {}}
           onPatch={(next) => props.change(next)}
           onReset={() => props.change(null, true)}
           onPickState={(name) => set({ state: name })}
@@ -195,7 +228,11 @@ export function useLiveView({
     />
   );
 
-  const source = import.meta.env.DEV && record ? record : undefined;
+  // The dock reads source on this machine, for an admin only.
+  const source =
+    import.meta.env.DEV && record && session.data?.user.role === "admin"
+      ? record
+      : undefined;
   const buttons = (
     <>
       {!wide &&

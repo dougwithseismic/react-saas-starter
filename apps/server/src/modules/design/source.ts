@@ -26,7 +26,10 @@ import type { AppEnv } from "../../lib/context.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
 
-/** The refusal for anyone not on this machine. The build looks for it. */
+/**
+ * The refusal for anyone not on this machine. The production build looks
+ * for it, word for word (tsdown.config.ts; a test keeps the two the same).
+ */
 export const notLocalMessage =
   "The code dock only answers requests from this machine.";
 
@@ -131,6 +134,15 @@ export function designSourceRoutes(
       await next();
     },
     requireAdmin(auth),
+    // An admin's alone: the read-only demo account opens admin pages, not
+    // the source.
+    async (c, next) => {
+      if (c.get("session")?.user.role !== "admin")
+        throw new HTTPException(403, {
+          message: "Only an admin can read source files.",
+        });
+      await next();
+    },
     async (c) => {
       const requested = c.req.query("file") ?? "";
       const file = sourceFile(root, requested);

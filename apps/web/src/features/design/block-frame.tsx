@@ -15,11 +15,13 @@ import { Fragment, type ReactNode, useMemo } from "react";
 import { ExperimentContext } from "../experiments/split-test";
 import { SiteContext } from "../site/kit/editable";
 import { MediaContext } from "../site/kit/media";
+import type { BlockSchema } from "../site/kit/ui";
 import { upgradeContent } from "../site/primitives";
 import { resolver } from "../site/resolver";
 import { templateProps } from "../site/template-props";
 import { DraftSiteStyles } from "../site-styles/draft";
 import { SiteStylesContext, SiteStylesSheet } from "../site-styles/sheet";
+import { livePatch } from "./live-edits";
 import { isBlockName, isCatalogueBlock, isSectionBlock } from "./workshop";
 
 const noMedia = { entries: {} };
@@ -43,6 +45,33 @@ export function blockProps(
   }
   if (state === "empty") return {};
   return isSectionBlock(name) ? templateProps(name) : {};
+}
+
+type Described = { schema?: BlockSchema; craft?: { props?: object } };
+
+/**
+ * The props a live edit may set on a block (PRD 108, part B): its
+ * schema's fields, the ones its Style panel edits. A block without a
+ * schema (the page, a layout primitive) takes the props it starts with.
+ */
+export function blockFields(
+  name: PageComponentName,
+  own: Record<string, unknown>,
+): string[] {
+  const block = (resolver as Record<string, Described | undefined>)[name];
+  const fields = block?.schema?.fields;
+  if (fields)
+    return [
+      ...new Set(
+        fields.map((field) => field.key.split(".")[0] ?? "").filter(Boolean),
+      ),
+    ];
+  return [
+    ...new Set([
+      ...Object.keys(block?.craft?.props ?? {}),
+      ...Object.keys(own),
+    ]),
+  ];
 }
 
 /** The block alone on a page: the Page root and the block. */
@@ -89,11 +118,17 @@ function BlockState({
   patch?: Record<string, unknown>;
 }) {
   const data = useMemo(() => {
+    const own = blockProps(name, state);
     const content = upgradeContent(
-      blockContent(name, blockProps(name, state), background),
+      blockContent(name, own, background),
     ) as Record<string, { props?: Record<string, unknown> }>;
     const node = content[name === "Page" ? "ROOT" : "block"];
-    if (patch && node) node.props = { ...node.props, ...patch };
+    // Only the block's own fields: the edit comes from a link.
+    if (patch && node)
+      node.props = {
+        ...node.props,
+        ...livePatch(patch, { data: blockFields(name, own) }),
+      };
     return JSON.stringify(content);
   }, [name, state, background, patch]);
   return (

@@ -11,7 +11,11 @@
  * here, only copied as CSS, the changed lines alone: the browser never
  * writes files.
  */
-import { isReadOnly, type SiteStylesState } from "@repo/contracts";
+import {
+  hexColorPattern,
+  isReadOnly,
+  type SiteStylesState,
+} from "@repo/contracts";
 import {
   Button,
   cn,
@@ -38,6 +42,7 @@ import {
   splitLength,
   type TokenEdits,
   themeValues,
+  tidyTokenValue,
   tokenGroups,
   tokenKind,
   withSiteEdits,
@@ -452,19 +457,63 @@ function TokenRow({
   );
 }
 
-/** A text box that changes on Enter or when it's left. */
-function useDraft(value: string, onChange: (value: string) => void) {
+type Tidy = (typed: string) => ReturnType<typeof tidyTokenValue>;
+
+/** A site colour: a hex colour only. */
+const tidyHex: Tidy = (typed) => {
+  const value = typed.trim().replace(/[\s;]+$/, "");
+  return hexColorPattern.test(value)
+    ? { value }
+    : { error: "A hex colour, like #3b82f6" };
+};
+
+/**
+ * A text box that changes on Enter or when it's left, with what's typed
+ * tidied first. What `tidy` refuses stays in the box, with the reason
+ * under it, and changes nothing.
+ */
+function useDraft(
+  value: string,
+  onChange: (value: string) => void,
+  tidy: Tidy = tidyTokenValue,
+) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const [error, setError] = useState<string | null>(null);
+  const errorId = useId();
+  useEffect(() => {
+    setDraft(value);
+    setError(null);
+  }, [value]);
+  const commit = () => {
+    if (draft === value) return setError(null);
+    const tidied = tidy(draft);
+    if (tidied.error !== undefined) return setError(tidied.error);
+    setError(null);
+    setDraft(tidied.value || value);
+    onChange(tidied.value);
+  };
   return {
-    value: draft,
-    onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
-      setDraft(event.target.value),
-    onBlur: () => {
-      if (draft !== value) onChange(draft);
-    },
-    onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
-      if (event.key === "Enter" && draft !== value) onChange(draft);
+    error: error && (
+      <p
+        id={errorId}
+        role="alert"
+        className="text-[11px] text-destructive leading-tight"
+      >
+        {error}
+      </p>
+    ),
+    input: {
+      value: draft,
+      "aria-invalid": error ? true : undefined,
+      "aria-describedby": error ? errorId : undefined,
+      onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+        setDraft(event.target.value);
+        setError(null);
+      },
+      onBlur: commit,
+      onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === "Enter") commit();
+      },
     },
   };
 }
@@ -498,34 +547,34 @@ function ColorInput({
 }) {
   const id = useId();
   const picked = sixDigits(resolved);
-  const commit = (next: string) => {
-    const text = next.trim();
-    if (hexOnly && !/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(text))
-      return;
-    onChange(text);
-  };
-  const draft = useDraft(value, commit);
+  const draft = useDraft(value, onChange, hexOnly ? tidyHex : tidyTokenValue);
   return (
-    <div className="flex h-7.5 w-full min-w-0 items-center gap-1.5 rounded-md bg-input pl-1.25">
-      <label
-        className="relative size-5 shrink-0 overflow-hidden rounded-sm"
-        style={{ background: resolved, boxShadow: "inset 0 0 0 1px #0000001a" }}
-      >
-        <span className="sr-only">Pick {label}</span>
+    <div className="grid w-full min-w-0 gap-1">
+      <div className="flex h-7.5 w-full min-w-0 items-center gap-1.5 rounded-md bg-input pl-1.25">
+        <label
+          className="relative size-5 shrink-0 overflow-hidden rounded-sm"
+          style={{
+            background: resolved,
+            boxShadow: "inset 0 0 0 1px #0000001a",
+          }}
+        >
+          <span className="sr-only">Pick {label}</span>
+          <input
+            type="color"
+            value={picked.hex}
+            onChange={(event) => onChange(event.target.value + picked.alpha)}
+            className="absolute inset-0 cursor-pointer opacity-0"
+          />
+        </label>
         <input
-          type="color"
-          value={picked.hex}
-          onChange={(event) => onChange(event.target.value + picked.alpha)}
-          className="absolute inset-0 cursor-pointer opacity-0"
+          id={id}
+          aria-label={label}
+          spellCheck={false}
+          {...draft.input}
+          className="h-full w-full min-w-0 border-0 bg-transparent pr-1.5 font-mono text-(--fr-input-text) text-[11px] outline-none"
         />
-      </label>
-      <input
-        id={id}
-        aria-label={label}
-        spellCheck={false}
-        {...draft}
-        className="h-full w-full min-w-0 border-0 bg-transparent pr-1.5 font-mono text-(--fr-input-text) text-[11px] outline-none"
-      />
+      </div>
+      {draft.error}
     </div>
   );
 }
@@ -591,12 +640,15 @@ function TextInput({
 }) {
   const draft = useDraft(value, onChange);
   return (
-    <Input
-      aria-label={label}
-      spellCheck={false}
-      title={value}
-      {...draft}
-      className="min-w-0 font-mono text-[11px]"
-    />
+    <div className="grid w-full min-w-0 gap-1">
+      <Input
+        aria-label={label}
+        spellCheck={false}
+        title={value}
+        {...draft.input}
+        className="min-w-0 font-mono text-[11px]"
+      />
+      {draft.error}
+    </div>
   );
 }

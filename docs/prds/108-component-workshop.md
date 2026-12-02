@@ -267,9 +267,21 @@ Decisions made while building:
   edits `--accent`. Live CSS outweighs `tokens.css` by selector weight (`:root:root`, and
   `:not(...)` for light), not by order, since a lazy chunk can add its sheet later.
 - **Values reaching a frame are validated:**
-  - a token's name must be a custom property, and its value has no `; { } < > \`;
-  - props must be plain JSON;
+  - a token's name must be a custom property, and its value has no `; { } < > \` and calls no
+    `url()` or other function that loads a file;
+  - props must be plain JSON, and only what the panel could have made: a UI kit state's own data
+    props and its declared simple props, or a block's schema fields. Never a handler, `ref`, `key`,
+    `style`, an address, `srcDoc` or `dangerouslySetInnerHTML`, and at any depth no
+    `dangerouslySetInnerHTML` or `javascript:` address (`livePatch`, applied in the frame);
   - site styles go through `siteStylesSchema`.
+- **Review fixes.** Review found that a link's `props` could set `dangerouslySetInnerHTML` on a UI
+  kit component and run script as the admin. The frame now filters as above, and a unit test and
+  an e2e test cover that payload. Also from review:
+  - token edits in the URL are read one by one, so one bad value no longer drops them all;
+  - a typed value loses a trailing `;`, and a value that breaks out or loads a file shows an
+    inline error instead;
+  - the code dock is for the `admin` role only, not the demo viewer;
+  - the build guard's marker is checked against the route's message by a test.
 - **Saving site colours** goes through `useSiteStylesDraft().update`, the Styles tab's flow. Its
   PUT is refused for the demo viewer by the read-only middleware, and the panel hides Save for it.
 - **The local-only check** reads the socket address the entry point sets. It also needs a loopback
@@ -277,7 +289,8 @@ Decisions made while building:
   phone on the LAN, or a DNS rebind to 127.0.0.1, is refused even though it reaches the dev
   server.
 - **Ask your agent is left out.** No design-task mechanism exists yet (PRD 109). The acceptance
-  line's "Ask your agent SHALL" waits for it.
+  criterion "Copy as CSS and Ask your agent SHALL" exist for an app token is **still open**: Copy
+  as CSS is done, and Ask your agent waits for PRD 109's design tasks.
 - **Polish:**
   - token names wrap at hyphens instead of being cut;
   - the inspector reuses `SidePanel`, `PanelSection` and `PropertyRow`, as the page editor's

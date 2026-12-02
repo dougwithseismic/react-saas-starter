@@ -132,7 +132,11 @@ export type LiveToken = {
 export type LiveMessage = {
   source: "workshop";
   type: "live";
-  props?: { state: string; patch: Record<string, unknown> };
+  /**
+   * `fields`: the props a UI kit component's panel edits beyond the state's
+   * own (its declared simple props). A frame applies nothing else.
+   */
+  props?: { state: string; patch: Record<string, unknown>; fields?: string[] };
   tokens: LiveToken[];
   site?: SiteStyles;
 };

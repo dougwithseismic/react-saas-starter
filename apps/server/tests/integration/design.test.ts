@@ -270,11 +270,10 @@ test("Admin → Design: admins and the demo account read it; members are refused
     ]);
 
     // No route serves a file's contents, but the code dock (PRD 108, part
-    // B): a development server's, for an admin on this machine, and only a
-    // file in an app's or a package's src folder. The production build has
-    // no such route (tsdown.config.ts fails if it does).
+    // B), below: a development server's, for an admin on this machine, and
+    // only a file in an app's or a package's src folder. The production
+    // build has no such route (tsdown.config.ts fails if it does).
     for (const path of [
-      "/api/admin/design/source?file=apps/web/src/app/router.tsx",
       "/api/admin/design/file/apps/web/src/app/router.tsx",
       "/design-manifest.json",
     ])
@@ -292,6 +291,7 @@ test("Admin → Design: admins and the demo account read it; members are refused
       /createRouter|routeTree/,
     );
     assert.equal((await source(router, member.cookie)).status, 403);
+    assert.equal((await source(router, demo.cookie)).status, 403);
     assert.equal(
       (await source(router, admin.cookie, "203.0.113.9")).status,
       403,

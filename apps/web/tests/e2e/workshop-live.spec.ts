@@ -220,6 +220,37 @@ test("a site block's props change live in its frame, kept in the URL until Reset
   expect(writes).toEqual([]);
 });
 
+test("a link's props edit never puts HTML in a frame", async ({ page }) => {
+  const writes = await signedIn(page);
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.message());
+    void dialog.dismiss();
+  });
+  // What anyone could send an admin: HTML for the button, with a script.
+  const attack = Buffer.from(
+    JSON.stringify({
+      children: null,
+      dangerouslySetInnerHTML: { __html: "<img src=x onerror=alert(1)>" },
+    }),
+  ).toString("base64url");
+  await page.goto(
+    `/admin/design/c/ui:Button?state=default&width=390&props=${attack}`,
+  );
+  const title = 'iframe[title="Button, default at 390 px"]';
+  await expect(page.locator(title)).toHaveAttribute("data-ready", "true", {
+    timeout: 30_000,
+  });
+  const button = page
+    .frameLocator(title)
+    .locator("[data-workshop-state] button");
+  // The edit the panel could make (no label) shows; the HTML doesn't.
+  await expect(button).toHaveText("");
+  await expect(page.frameLocator(title).locator("img")).toHaveCount(0);
+  expect(dialogs).toEqual([]);
+  expect(writes).toEqual([]);
+});
+
 test("--color-accent changes every frame at once, and app tokens are copied, never saved", async ({
   page,
 }) => {
@@ -251,7 +282,8 @@ test("--color-accent changes every frame at once, and app tokens are copied, nev
     name: "--color-accent",
     exact: true,
   });
-  await accent.fill("#e5484d");
+  // Pasted from a stylesheet, its ; is let go.
+  await accent.fill("#e5484d;");
   await accent.press("Enter");
   await expect.poll(accents).toEqual(["#e5484d", "#e5484d", "#e5484d"]);
   // An alias edits the token it names; the admin around the frames keeps
@@ -261,6 +293,19 @@ test("--color-accent changes every frame at once, and app tokens are copied, nev
     .toEqual({
       a: { "--accent": "#e5484d" },
     });
+  // A value that would load a file is refused where it's typed, and the
+  // edit already made stays.
+  await accent.fill("url(https://example.com/x.png)");
+  await accent.press("Enter");
+  await expect(accent).toHaveAttribute("aria-invalid", "true");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Can't load a file" }),
+  ).toBeVisible();
+  expect(kept(page, "tokens")).toEqual({ a: { "--accent": "#e5484d" } });
+  await expect.poll(accents).toEqual(["#e5484d", "#e5484d", "#e5484d"]);
+  await accent.fill("#e5484d");
+  await accent.press("Enter");
+  await expect(accent).not.toHaveAttribute("aria-invalid", "true");
   expect(
     await page.evaluate(() =>
       getComputedStyle(document.documentElement)

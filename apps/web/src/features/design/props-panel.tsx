@@ -33,7 +33,7 @@ import {
   useId,
   useState,
 } from "react";
-import { isJsonValue, type Json } from "./live-edits";
+import { isJsonValue, type Json, liveProp } from "./live-edits";
 import type { WorkshopEntry } from "./workshop";
 
 const BlockProps = lazy(() => import("./block-props"));
@@ -51,8 +51,6 @@ export type PropField =
   | { name: string; kind: "json" }
   | { name: string; kind: "fixed"; why: string };
 
-const handler = /^on[A-Z]/;
-const skipped = new Set(["ref", "key"]);
 const plainType = (type: string) =>
   type.replace(/\s*\|\s*(?:undefined|null)\b/g, "").trim();
 
@@ -71,6 +69,10 @@ export function propFields(
     value: unknown,
     set: boolean,
   ): PropField | null => {
+    // What a frame never applies from a link (a handler, a style, an
+    // address, HTML) is shown, not edited.
+    if (!liveProp(name))
+      return { name, kind: "fixed", why: "Kept as the workshop file sets it" };
     const prop = byName.get(name);
     if (
       prop?.values?.length &&
@@ -107,13 +109,12 @@ export function propFields(
     return null;
   };
   for (const [name, value] of Object.entries(values)) {
-    if (skipped.has(name)) continue;
+    if (name === "ref" || name === "key") continue;
     const made = field(name, value, true);
     if (made) fields.push(made);
   }
   for (const prop of declared) {
-    if (Object.hasOwn(values, prop.name) || skipped.has(prop.name)) continue;
-    if (handler.test(prop.name)) continue;
+    if (Object.hasOwn(values, prop.name) || !liveProp(prop.name)) continue;
     const made = field(prop.name, undefined, false);
     if (made) fields.push(made);
   }

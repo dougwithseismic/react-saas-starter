@@ -23,8 +23,8 @@ import { EditorMedia } from "../media/editor-media";
 import { SiteContext } from "../site/kit/editable";
 import { upgradeContent } from "../site/primitives";
 import { SiteStylesContext } from "../site-styles/sheet";
-import { blockContent, blockProps } from "./block-frame";
-import { type Json, propsPatch } from "./live-edits";
+import { blockContent, blockFields, blockProps } from "./block-frame";
+import { type Json, livePatch, propsPatch } from "./live-edits";
 
 const site = { nav: "light" as const, part: true, preview: true };
 
@@ -106,14 +106,20 @@ export default function BlockProps({
     () => baseBlockProps(name, state, background),
     [name, state, background],
   );
-  // The block as the frame draws it, with what's been changed so far.
+  // The block as the frame draws it, with what's been changed so far: its
+  // own fields only, as the frame takes them.
   const start = useRef(patch);
   const data = useMemo(() => {
+    const own = blockProps(name, state);
     const content = upgradeContent(
-      blockContent(name, blockProps(name, state), background),
+      blockContent(name, own, background),
     ) as Record<string, { props?: Json }>;
     const target = content[node];
-    if (target) target.props = { ...target.props, ...start.current };
+    if (target)
+      target.props = {
+        ...target.props,
+        ...livePatch(start.current, { data: blockFields(name, own) }),
+      };
     return JSON.stringify(content);
   }, [name, state, background, node]);
   const report = useRef(onPatch);

@@ -3,7 +3,9 @@ import { defineConfig } from "tsdown";
 // The workshop's code dock (PRD 108, part B) reads source files, so it must
 // never ship: SERVER_BUILD drops the branch that mounts it (app.ts), and
 // the build fails if its refusal, which only that module holds, is still
-// in the bundle.
+// in the bundle. It's `notLocalMessage` word for word: the config loader
+// can't import the module, so tests/unit/design-source.test.ts checks the
+// two match.
 const devOnlyMarker = "The code dock only answers requests from this machine.";
 
 export default defineConfig({

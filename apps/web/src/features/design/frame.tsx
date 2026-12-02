@@ -23,7 +23,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { liveTokensCss, readLiveMessage } from "./live-edits";
+import {
+  livePatch,
+  liveTokensCss,
+  readLiveMessage,
+  stateAllowed,
+} from "./live-edits";
 import { workshopFramePath } from "./search";
 import {
   type FrameMessage,
@@ -138,8 +143,17 @@ export default function WorkshopFramePage(): ReactNode {
     document.head.append(sheet);
     return () => sheet.remove();
   }, [tokensCss]);
+  // Only what the props panel could have made: the address is a link's.
   const edited = (state: string) =>
-    live?.props?.state === state ? live.props.patch : undefined;
+    live?.props?.state === state && entry?.workshop
+      ? livePatch(
+          live.props.patch,
+          stateAllowed(
+            (entry.workshop.states[state] ?? {}) as Record<string, unknown>,
+            live.props.fields,
+          ),
+        )
+      : undefined;
 
   // Links stay put and forms hold, portals' included.
   useEffect(() => {

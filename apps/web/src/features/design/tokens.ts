@@ -10,8 +10,7 @@ import {
   type SiteColorStyle,
   type SiteStyles,
 } from "@repo/contracts";
-import { z } from "zod";
-import type { Json } from "./live-edits";
+import { isSafeTokenValue, type Json } from "./live-edits";
 import type { LiveToken } from "./workshop";
 
 export type TokenKind = "color" | "length" | "number" | "text";
@@ -97,30 +96,77 @@ export function tokenGroups(tokens: readonly AppToken[]) {
 
 /* Edits ---------------------------------------------------------------- */
 
-const safeValue = z
-  .string()
-  .max(300)
-  .regex(/^[^;{}<>\\]*$/);
-const hex = z.string().regex(hexColorPattern);
-const tokenEditsSchema = z.object({
+/** Edits to the tokens, as the address keeps them. */
+export type TokenEdits = {
   /** App tokens: light, or both themes for a token with one value. */
-  a: z.record(z.string().regex(/^--[\w-]+$/), safeValue).optional(),
+  a?: Record<string, string>;
   /** App tokens' dark values. */
-  d: z.record(z.string().regex(/^--[\w-]+$/), safeValue).optional(),
+  d?: Record<string, string>;
   /** Site colours by id: light and dark. */
-  s: z
-    .record(
-      z.string().max(60),
-      z.object({ l: hex.optional(), d: hex.optional() }),
-    )
-    .optional(),
-});
-export type TokenEdits = z.infer<typeof tokenEditsSchema>;
+  s?: Record<string, { l?: string; d?: string }>;
+};
 
-/** Token edits from the address: anything malformed is dropped. */
+const tokenName = /^--[\w-]+$/;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** One side of the app token edits, each value checked on its own. */
+function appEdits(value: unknown) {
+  if (!isRecord(value)) return undefined;
+  const kept = Object.entries(value).filter(
+    (item): item is [string, string] =>
+      tokenName.test(item[0]) &&
+      typeof item[1] === "string" &&
+      isSafeTokenValue(item[1]),
+  );
+  return kept.length ? Object.fromEntries(kept) : undefined;
+}
+
+const siteColour = (value: unknown) =>
+  typeof value === "string" && hexColorPattern.test(value) ? value : undefined;
+
+/**
+ * Token edits from the address, one by one: a value that's malformed, or
+ * would load a file, is dropped and the others kept.
+ */
 export function readTokenEdits(value: Json | null): TokenEdits {
-  const parsed = tokenEditsSchema.safeParse(value ?? {});
-  return parsed.success ? parsed.data : {};
+  const out: TokenEdits = {};
+  const light = appEdits(value?.a);
+  const dark = appEdits(value?.d);
+  if (light) out.a = light;
+  if (dark) out.d = dark;
+  if (isRecord(value?.s)) {
+    const site: NonNullable<TokenEdits["s"]> = {};
+    for (const [id, edit] of Object.entries(value.s)) {
+      if (id.length > 60 || !isRecord(edit)) continue;
+      const l = siteColour(edit.l);
+      const d = siteColour(edit.d);
+      if (l !== undefined || d !== undefined)
+        site[id] = {
+          ...(l !== undefined && { l }),
+          ...(d !== undefined && { d }),
+        };
+    }
+    if (Object.keys(site).length) out.s = site;
+  }
+  return out;
+}
+
+/**
+ * A value typed for a token, tidied: a trailing `;` is let go, and one
+ * that would break out of its declaration or load a file is refused, with
+ * the reason. Empty puts the token back.
+ */
+export function tidyTokenValue(
+  typed: string,
+): { value: string; error?: undefined } | { error: string } {
+  const value = typed.trim().replace(/[\s;]+$/, "");
+  if (!value) return { value };
+  if (value.length > 300) return { error: "Up to 300 characters" };
+  if (/[;{}<>\\]/.test(value)) return { error: "Can't hold ; { } < > or \\" };
+  if (!isSafeTokenValue(value)) return { error: "Can't load a file (url)" };
+  return { value };
 }
 
 /** Edits with empty parts left out, or null when there are none. */
