@@ -16,6 +16,8 @@
  *   subscribers, enquiries and download requests;
  * - a finished headline test whose leader differs by device, and an
  *   agent's proposal waiting for approval;
+ * - three weeks of agents' MCP calls, from Claude Code, Cursor, VS Code
+ *   and a client nobody knows, with their daily rollups (PRD 113);
  * - a webhook that has sent the newest customers' first payments to a
  *   CRM. It hears only first payments, which no clip makes, and its
  *   address can't resolve, so nothing is ever sent from a run.
@@ -28,10 +30,11 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { sampleTour, stripeActorId } from "@repo/contracts";
-import { type Database, eq, schema } from "@repo/db";
+import { type Database, eq, schema, sql } from "@repo/db";
 import type Stripe from "stripe";
 import { applyStripeEvent } from "../src/modules/billing/webhook.js";
 import { createGlossary } from "../src/modules/glossary/service.js";
+import { rollUp } from "../src/modules/mcp-analytics/rollups.js";
 
 const day = 24 * 60 * 60 * 1000;
 const orgId = sampleTour.organizationId;
@@ -75,6 +78,7 @@ export async function stageBusinessClips(
   await audience(db, now);
   await phoneHeadlineTest(db, now);
   await agentProposal(db, adminId, now);
+  await mcpUsage(db, adminId, now);
   await webhookHistory(db, adminId, now);
 }
 
@@ -1057,6 +1061,151 @@ async function agentProposal(db: Database, adminId: string, now: Date) {
     status: "pending",
     createdAt: new Date(now.getTime() - 38 * 60_000),
   });
+}
+
+/**
+ * Three weeks of agents' calls to the MCP server, written as the server
+ * writes them (PRD 113): admins' sessions from Claude Code (which names its
+ * conversation), Cursor and VS Code, visitors' agents reading the public
+ * tools, and a client nobody knows. Cursor 2.3 keeps asking for a
+ * create_page tool that doesn't exist. Finished days are rolled up, as the
+ * server does each night.
+ */
+async function mcpUsage(db: Database, adminId: string, now: Date) {
+  const random = generator(113);
+  type Client = [harness: string, name: string, version: string];
+  const clients: (readonly [Client, number])[] = [
+    [["Claude Code", "claude-code", "2.1.4"], 5],
+    [["Cursor", "cursor-vscode", "2.3.1"], 3],
+    [["VS Code", "Visual Studio Code", "1.107.0"], 1.5],
+    [["Other (acme-agent)", "acme-agent", "0.4.0"], 0.5],
+  ];
+  // name, weight, typical duration (ms), chance it fails and how.
+  type Tool = [name: string, ms: number, fails: number, as: string];
+  const adminTools: (readonly [Tool, number])[] = [
+    [["get_experiments_dashboard", 90, 0.01, "internal_error"], 6],
+    [["get_experiment_results", 140, 0.05, "not_found"], 5],
+    [["get_page_text", 70, 0.02, "not_found"], 4],
+    [["propose_page_edit", 260, 0.08, "invalid_input"], 2],
+    [["list_form_submissions", 120, 0.02, "invalid_input"], 2],
+    [["get_site_audit", 380, 0.03, "timeout"], 1],
+  ];
+  const publicTools: (readonly [Tool, number])[] = [
+    [["list_site_pages", 30, 0, "tool_error"], 3],
+    [["get_pricing", 25, 0, "tool_error"], 2],
+  ];
+  const codes: Record<string, [string, string]> = {
+    not_found: ["NOT_FOUND", "No page or experiment has that id"],
+    invalid_input: ["INVALID_INPUT", "fields: Expected an object"],
+    internal_error: ["INTERNAL_ERROR", "Something went wrong"],
+    timeout: ["TOOL_ERROR", "The tool ran past its time limit"],
+    unknown_tool: ["NOT_FOUND", "No such tool"],
+  };
+  const visitors = ["n:sample_visitor_a", "n:sample_visitor_b"];
+  const rows: (typeof schema.agentToolCalls.$inferInsert)[] = [];
+  const lists = new Map<string, number>();
+  for (let ago = 20; ago >= 0; ago--) {
+    const dayStart = Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate() - ago,
+    );
+    const sessions = 6 + Math.floor(random() * 6) + (20 - ago) / 4;
+    for (let n = 0; n < sessions; n++) {
+      const [harness, clientName, clientVersion] = pick(random, clients);
+      const visitor = random() < 0.25;
+      const callerKey = visitor
+        ? (visitors[n % visitors.length] as string)
+        : `u:${adminId}`;
+      const sessionKey =
+        harness === "Claude Code"
+          ? `c:sample_${ago}_${n}`
+          : `d:sample_${ago}_${n}`;
+      let at = dayStart + (7 + random() * 12) * 3_600_000;
+      const length = 3 + Math.floor(random() * 8);
+      for (let call = 0; call < length && at < now.getTime(); call++) {
+        const asks =
+          harness === "Cursor" && !visitor && random() < 0.12
+            ? (["create_page", 3, 1, "unknown_tool"] as Tool)
+            : pick(random, visitor ? publicTools : adminTools);
+        const [tool, ms, fails, as] = asks;
+        const failed = random() < fails;
+        const durationMs =
+          as === "timeout" && failed
+            ? 10_000
+            : Math.round(ms * (0.5 + random() ** 2 * 3));
+        const [errorCode, errorMessage] = failed
+          ? (codes[as] ?? ["TOOL_ERROR", "The tool failed"])
+          : [null, null];
+        rows.push({
+          id: `sample_mcp_${rows.length}`,
+          tool,
+          userId: visitor ? null : adminId,
+          audience: visitor ? "public" : "admin",
+          source: "mcp",
+          ok: !failed,
+          durationMs,
+          errorCode,
+          clientName,
+          clientVersion,
+          harness,
+          protocolVersion:
+            harness === "Claude Code" ? "2026-07-28" : "2025-06-18",
+          errorType: failed ? as : null,
+          errorMessage,
+          callerKey,
+          sessionKey,
+          argKeys:
+            tool === "get_experiment_results"
+              ? ["experimentId"]
+              : tool === "get_page_text" || tool === "propose_page_edit"
+                ? ["path", "language"]
+                : [],
+          createdAt: new Date(at),
+        });
+        at += (20 + random() * 220) * 1000;
+      }
+      // Each session lists the tools first; legacy clients say hello too.
+      const day = new Date(dayStart).toISOString().slice(0, 10);
+      const methods =
+        harness === "Claude Code"
+          ? ["tools/list"]
+          : ["initialize", "tools/list"];
+      for (const method of methods) {
+        const key = [day, harness, clientVersion, method].join("\n");
+        lists.set(key, (lists.get(key) ?? 0) + 1);
+      }
+    }
+  }
+  for (let start = 0; start < rows.length; start += 500)
+    await db
+      .insert(schema.agentToolCalls)
+      .values(rows.slice(start, start + 500));
+  await db
+    .insert(schema.mcpListCounts)
+    .values(
+      [...lists].map(([key, count]) => {
+        const [day, harness, clientVersion, method] = key.split("\n");
+        return {
+          day: day as string,
+          harness: harness as string,
+          clientVersion: clientVersion as string,
+          method: method as string,
+          count,
+        };
+      }),
+    )
+    // Added to any the server counted today while staging.
+    .onConflictDoUpdate({
+      target: [
+        schema.mcpListCounts.day,
+        schema.mcpListCounts.harness,
+        schema.mcpListCounts.clientVersion,
+        schema.mcpListCounts.method,
+      ],
+      set: { count: sql`${schema.mcpListCounts.count} + excluded.count` },
+    });
+  await rollUp(db, now);
 }
 
 /**
