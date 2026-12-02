@@ -40,20 +40,57 @@ export const wellFormed = (text: string) =>
     "\ufffd",
   );
 
+// What keys, tokens, emails and IPv6 addresses are made of, in any script
+// written with spaces between words. A cut inside a run of these may leave
+// part of a secret or an address too short for redaction to know, so that
+// part goes. A run in a script written without spaces (Chinese, Japanese,
+// Thai and the like) is a sentence, not a token, so it's cut where it is.
+const tokenLike = /[\p{L}\p{M}\p{N}_+/=.~%@:-]/u;
+const unspaced =
+  /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}\p{sc=Tibetan}]/u;
+const isTokenChar = (char: string) =>
+  tokenLike.test(char) && !unspaced.test(char);
+// A phone or card number written with spaces, brackets or slashes, as one run.
+const numberChar = /[\d\s()./+-]/;
+const numberRunMax = 64;
+
+/**
+ * Text cut to at most `at` characters. A run of token characters the cut
+ * splits, or a spaced number with digits on both sides of it, is replaced
+ * by "…", so no head of a key, email, address or phone number is left.
+ */
+export function cutText(text: string, at: number) {
+  if (text.length <= at) return text;
+  let start = at;
+  if (isTokenChar(text.charAt(at)))
+    while (start > 0 && isTokenChar(text.charAt(start - 1))) start--;
+  if (/^[\s()./+-]{0,8}\d/.test(text.slice(at, at + 9))) {
+    let from = at;
+    while (
+      from > 0 &&
+      at - from < numberRunMax &&
+      numberChar.test(text.charAt(from - 1))
+    )
+      from--;
+    if (/\d/.test(text.slice(from, at))) start = Math.min(start, from);
+  }
+  return start === at ? text.slice(0, at) : `${text.slice(0, start)}…`;
+}
+
 /**
  * What a client sent about itself, made safe to store and show: control
- * characters out, well-formed, at most `max` characters. It's still the
- * caller's text.
+ * characters out, whitespace runs as one space, at most `max` characters
+ * (cut by `cutText`), well-formed. It's still the caller's text. Whitespace
+ * collapses before the cut, so padding can't pull a cut-off tail inside the
+ * limit; the request's 1 MB body limit bounds what that costs.
  */
 export function cleanClientText(value: unknown, max = 100) {
   if (typeof value !== "string") return null;
   const text = value
-    // Cut first, so a megabyte costs no more than `max` characters.
-    .slice(0, max * 2)
     // biome-ignore lint/suspicious/noControlCharactersInRegex: strips them
-    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/[\s\u0000-\u001f\u007f]+/g, " ")
     .trim();
-  return text ? wellFormed(text.slice(0, max)) : null;
+  return text ? wellFormed(cutText(text, max)) : null;
 }
 
 // Names agents send (a tool nobody has, an argument's key) are kept only

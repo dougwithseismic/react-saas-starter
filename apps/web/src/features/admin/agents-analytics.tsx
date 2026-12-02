@@ -1105,10 +1105,11 @@ function Settings() {
           or a code that isn't a zip, country, status or other plain one
           (licenseKey and smsCode go; zipCode and sortBy stay); bearer and Basic
           credentials, API keys, AWS key ids, JWTs, webhook URLs and secrets in
-          links; long hex, base64 and random-looking ids; and email addresses,
-          phone numbers, card numbers and IP addresses. Names, postal addresses
-          and other free text stay as sent. A change reaches every server within
-          10 seconds.
+          links; long hex, base64 and random-looking ids; email addresses, card
+          numbers and IP addresses; and phone numbers written as 9 to 15 digits
+          with spaces, dots, dashes, brackets or a slash. Numbers in words or
+          under 9 digits, names, postal addresses and other free text stay as
+          sent. A change reaches every server within 10 seconds.
         </>,
       )}
       {row(

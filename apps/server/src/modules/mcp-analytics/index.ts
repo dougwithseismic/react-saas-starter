@@ -6,7 +6,8 @@
  * finished days up before the 30-day prune, from the server's hourly upkeep
  * (modules/agent-tools/prune.ts); reads the numbers back for Agents →
  * Analytics and get_mcp_usage; and, with PostHog set up and allowed, sends
- * each call there too, after the log is written. The agent tools' service
+ * each call there too, after the log is written, and the listing counts as
+ * each flush writes them. The agent tools' service
  * calls record() at the one place it logged calls before
  * (modules/agent-tools/service.ts).
  */
@@ -21,8 +22,8 @@ import {
 } from "@repo/contracts";
 import {
   and,
+  asc,
   type Database,
-  desc,
   eq,
   gte,
   inArray,
@@ -30,6 +31,7 @@ import {
   lt,
   schema,
 } from "@repo/db";
+import { addressBlock } from "../../lib/client-ip.js";
 import type { Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
 import { type McpRequestInfo, serverInfo } from "../agent-tools/mcp.js";
@@ -37,7 +39,7 @@ import { type AgentCaller, audienceOf } from "../agent-tools/registry.js";
 import type { AgentToolSource, CallOutcome } from "../agent-tools/service.js";
 import type { AppAnalytics, PostHogEvent } from "../hooks/define.js";
 import { type CallClient, callerKeyOf, clientOf } from "./client.js";
-import { createListingCounts } from "./listings.js";
+import { createListingCounts, type ListingRow } from "./listings.js";
 import {
   createPostHogSender,
   mcpEvents,
@@ -51,8 +53,6 @@ import { createSessions, derivedStart } from "./sessions.js";
 
 // Calls deleted a statement at a time, so the prune never holds a long lock.
 const deleteBatch = 5000;
-// Listing events on their way to PostHog at once; past it, more aren't sent.
-const sendingMax = 100;
 
 /**
  * A time-ordered (version 7) UUID, as RFC 9562 lays it out, with `ms` as
@@ -162,6 +162,8 @@ export function createMcpAnalytics(
   });
   let isTool: (name: string) => boolean = () => true;
   const report = createReport(db, { now, isTool: (name) => isTool(name) });
+  // The earliest derived session in the log since `since`: what every
+  // server reads alike (sessions.ts).
   const sessionFor = createSessions(async (callerKey, harness, since) => {
     const [row] = await db
       .select({ key: calls.sessionKey })
@@ -174,10 +176,10 @@ export function createMcpAnalytics(
           like(calls.sessionKey, "d:%"),
         ),
       )
-      .orderBy(desc(calls.createdAt))
+      .orderBy(asc(calls.createdAt))
       .limit(1);
     return row?.key ?? null;
-  }, now);
+  });
 
   const ttl = options.settingsTtlMs ?? 10_000;
   // Calls made at once share one read.
@@ -240,9 +242,6 @@ export function createMcpAnalytics(
     });
   }
 
-  // Listing events waiting on the settings or their session, before
-  // PostHog's queue: no listing waits for them.
-  const sending = new Set<Promise<void>>();
   /** Queues an event with the properties every one carries. */
   function sendWith(
     client: CallClient,
@@ -259,37 +258,41 @@ export function createMcpAnalytics(
     );
   }
 
-  const listings = createListingCounts(db, { now, logger: options.logger });
-
-  async function sendListing(
-    caller: AgentCaller & { request: McpRequestInfo },
-    client: CallClient,
-    tools?: string[],
-  ) {
-    try {
-      const settings = await stored();
-      if (!settings.sendToPostHog) return;
-      const callerKey = callerKeyOf(caller.session, caller.ip, secret);
-      const sessionKey = await sessionFor(
-        callerKey,
-        client.harness,
-        client.conversationId,
-      );
-      sendWith(client, sessionKey, caller.session, {
+  /**
+   * What a flush of the listing counts wrote, to PostHog: an event per
+   * client and method with how many there were (`count`), about no one, so
+   * listings cost PostHog an event per client every few seconds at most,
+   * however many are made.
+   */
+  async function sendListings(rows: ListingRow[]) {
+    if (!posthog.enabled) return;
+    if (!(await stored()).sendToPostHog) return;
+    for (const row of rows)
+      posthog.send({
         event:
-          caller.request.method === "tools/list"
+          row.method === "tools/list"
             ? mcpEvents.toolsList
             : mcpEvents.initialize,
-        distinctId: distinctIdOf(callerKey, caller.session),
-        properties: tools ? { $mcp_listed_tool_names: tools } : {},
+        distinctId: `mcp-server:${serverInfo.name}`,
+        properties: {
+          $mcp_interface: "mcp",
+          $mcp_server_name: serverInfo.name,
+          $mcp_server_version: serverInfo.version,
+          $mcp_client_version: row.clientVersion || undefined,
+          $mcp_method: row.method,
+          harness: row.harness,
+          count: row.count,
+          day: row.day,
+          $process_person_profile: false,
+        },
       });
-    } catch (error) {
-      options.logger?.warn(
-        { errorName: error instanceof Error ? error.name : "Error" },
-        "Sending an MCP listing failed",
-      );
-    }
   }
+
+  const listings = createListingCounts(db, {
+    now,
+    logger: options.logger,
+    onWritten: sendListings,
+  });
 
   return {
     report,
@@ -305,9 +308,15 @@ export function createMcpAnalytics(
         const { caller, outcome } = entry;
         const client = clientOf(caller.headers, caller.request, caller.client);
         const callerKey = callerKeyOf(caller.session, caller.ip, secret);
+        const at = now();
         const [settings, sessionKey] = await Promise.all([
           stored(),
-          sessionFor(callerKey, client.harness, client.conversationId),
+          sessionFor(
+            callerKey,
+            client.harness,
+            client.conversationId,
+            at.getTime(),
+          ),
         ]);
         const failed = outcome.ok ? null : outcome;
         const errorType = failed ? errorTypeOf(failed) : null;
@@ -344,7 +353,7 @@ export function createMcpAnalytics(
           argKeys,
           arguments: parameters,
           response,
-          createdAt: now(),
+          createdAt: at,
         });
         if (!posthog.enabled || !settings.sendToPostHog) return;
         sendWith(client, sessionKey, caller.session, {
@@ -379,24 +388,19 @@ export function createMcpAnalytics(
     },
 
     /**
-     * Counts a tools/list, server/discover or initialize, and sends it to
-     * PostHog, without the caller waiting for either. Never throws.
+     * Counts a tools/list, server/discover or initialize, without the
+     * caller waiting; the counts reach PostHog as they're written. Never
+     * throws.
      */
-    listed(
-      caller: AgentCaller & { request: McpRequestInfo },
-      tools?: string[],
-    ) {
+    listed(caller: AgentCaller & { request: McpRequestInfo }) {
       try {
         const client = clientOf(caller.headers, caller.request);
         listings.count(
           client.harness,
           client.clientVersion ?? "",
           caller.request.method,
+          addressBlock(caller.ip),
         );
-        if (!posthog.enabled || sending.size >= sendingMax) return;
-        const done = sendListing(caller, client, tools);
-        sending.add(done);
-        void done.finally(() => sending.delete(done));
       } catch (error) {
         options.logger?.warn(
           { errorName: error instanceof Error ? error.name : "Error" },
@@ -410,7 +414,6 @@ export function createMcpAnalytics(
      * event so far is in PostHog's queue.
      */
     async idle() {
-      while (sending.size) await Promise.all(sending);
       await listings.flush();
     },
 

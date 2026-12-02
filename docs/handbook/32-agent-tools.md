@@ -594,11 +594,11 @@ disabled tool is JSON-RPC error `-32602`, and is logged as `unknown_tool`. Calls
 logged with source `mcp`, with the client read from `initialize`'s `clientInfo` or the
 2026-07-28 `_meta` (`io.modelcontextprotocol/clientInfo`). `initialize` and `server/discover`
 count against the caller's call limits (`handlers.throttle`, the service's `throttle`), and so
-does `tools/list` from a signed-out caller: each listing is counted and sent to PostHog (billed
-per event), so a script can't send more than its address's limit. Past it they answer 429 with
-JSON-RPC error `-32029` and `Retry-After`, and aren't counted or sent. A signed-in caller's
-`tools/list` doesn't take from its calls. `initialize`, `server/discover` and `tools/list` are
-counted per harness per day (`handlers.listed`), without the reply waiting for the count.
+does `tools/list` from a signed-out caller, so one address can't flood the server with them.
+Past it they answer 429 with JSON-RPC error `-32029` and `Retry-After`, and aren't counted. A
+signed-in caller's `tools/list` doesn't take from its calls. `initialize`, `server/discover` and
+`tools/list` are counted per harness per day (`handlers.listed`), without the reply waiting for
+the count, and reach PostHog only as those counts, never an event each (see PostHog, below).
 
 **WebMCP in the browser.** `<AgentTools />` is mounted once in `apps/web/src/app/router.tsx`.
 `findModelContext` (`model-context.ts`) looks for `document.modelContext` (the current draft),
@@ -682,12 +682,16 @@ when it looks like a name, and capped in number (below).
 
 **Redaction** (`redact.ts`). Each string is cut to its limit plus 256 characters before any
 pattern runs, and every pattern is bounded, so a megabyte costs what a short string does. A cut
-that lands inside a run of the characters keys, emails and IPv6 addresses are made of (letters,
-digits and `_+/=.~%@:-`), or inside a phone or card number written with spaces or brackets,
+that lands inside a run of the characters keys, emails and IPv6 addresses are made of (letters
+and digits in any script written with spaces between words, and `_+/=.~%@:-`; Chinese, Japanese,
+Thai and the like are cut where they are), or inside a phone or card number written with spaces,
+brackets or slashes,
 replaces that run's visible part with `…`, before redacting and again at the limit, since part
 of a secret is too short for the rules to know. That holds for client names, versions, the user
-agent and `x-anthropic-client` too: `clientOf` cleans them well past their limit and leaves both
-cuts to redaction. What comes out is well-formed. Taken out:
+agent and `x-anthropic-client` too: `cleanClientText` (contracts) collapses whitespace and
+control characters into one space first, then cuts well past the limit by the same rule
+(`cutText`), so padding can't pull a cut address inside it, and redaction cuts again. What comes
+out is well-formed. Taken out:
 
 - values under keys with a secret word (`[redacted]`), by `isSecretKey`. A key is split into
   words on camelCase, snake_case, kebab-case and digits, and counts when a word is key, secret,
@@ -707,9 +711,14 @@ cuts to redaction. What comes out is well-formed. Taken out:
 - Bearer and Basic credentials, `sk_`/`ghp_`/`xox…`/`whsec_` style tokens, AWS key ids, JWTs,
   Slack and Discord webhook paths, secrets in a URL's query or fragment (however short), long
   base64, long hex and long opaque ids (`[token]`);
-- email addresses, IPv4 and IPv6 addresses, card numbers that pass the Luhn check, and phone
-  numbers (9 to 15 digits; not a date, and not digits split by dots alone into three or more
-  parts, such as 131.0.6778.85, unless laid out as 555.123.4567).
+- email addresses, accented ones included (`jöhn@exämple.de`), IPv4 and IPv6 addresses, card
+  numbers that pass the Luhn check, and phone numbers: 9 to 15 digits split by spaces, dots,
+  dashes, brackets or a slash (`030/12345678`), not a date. A run that spaces merge past 15
+  digits is split into numbers (`07700 900123 07700 900124` is two), leaving any date in it. In
+  free text, digits split by dots alone are a phone (`06.12.34.56.78`, `131.0.6778.85`) unless
+  they follow `/` or `v` (`Chrome/131.0.6778.85` in a user agent). Only in a client's version
+  and protocol version (`redactVersion`) are they a build number and kept, unless laid out with
+  spaces, brackets or a leading `+`; so a phone number written with dots alone stays there.
 
 Names, postal addresses and other free text stay as sent. Arrays and objects stop at 50 entries,
 and the walk stops once it has spent the 2 KB: each value, key and container costs at least 8
@@ -720,11 +729,16 @@ bytes of it, so a megabyte of empty strings or arrays costs what 2 KB of text do
 - A client that names its conversation gets `c:<hash>` of it:
   - the `Mcp-Session-Id` header;
   - or the harness's `_meta` key, such as `com.anthropic/session` or `gen_ai.conversation.id`.
-- Otherwise the session is `d:<start>.<random>`, its start in milliseconds in base 36. A call
-  joins the latest derived session of the same caller and harness if that session's last call
-  was less than 30 minutes ago.
-  - That lookup reads the call log, so it holds across servers.
-  - A short in-memory map stops simultaneous calls from each starting a session.
+- Otherwise calls by one caller from one harness less than 30 minutes apart share a session,
+  read from the call log alone, never from a server's memory, so every server gives a call the
+  same one:
+  - a call joins the session of the earliest derived call the log has from its caller and
+    harness in the 30 minutes before it (earliest, so two sessions started at once on two
+    servers become one from the next call);
+  - with none, it starts `d:<window>.<hash>`: the 30-minute window it starts in, in milliseconds
+    in base 36, and a hash of the caller, harness and window. Two servers starting one at the
+    same moment agree; two runs of calls are 30 minutes apart, so they never share a window.
+  - Listings don't look sessions up or start them.
 
 **Rollups** (`rollups.ts`).
 
@@ -749,17 +763,23 @@ bytes of it, so a megabyte of empty strings or arrays costs what 2 KB of text do
   - counted in memory and written every 5 seconds, or at 200 rows, in one upsert, one write at a
     time, so a flood of handshakes is a write every few seconds, not one each. Shutdown and
     `idle()` write what's left;
-  - a server names up to 1,000 clients a day (`listingNamesHeld`); later ones are counted as
-    `(other)` the way the rollup names them, under their harness if it's a known one or keeps a
-    client, so made-up names can't fill the table;
+  - a server names up to 1,000 clients a day (`listingNamesHeld`), and one address (an IPv6 one
+    by its /64) up to 5 new ones (`newNamesPerAddress`); past either, a client is counted as
+    `(other)` the way the rollup names them, under its harness if it's a known one or keeps a
+    client, so one caller can't fill the day's names;
   - the hourly upkeep caps any finished day whose listings name more than 100 clients to its
     busiest 100, by that day's rollups and listings, whatever its age, and folds the rest into
     `(other)`. So 100 made-up names sent at midnight can't push out a busy client that comes
-    later. Rows already `(other)` don't take one of the 100;
+    later. Rows already `(other)` don't take one of the 100. It locks the day's rows
+    (`FOR UPDATE`) in the transaction that reads them, deletes exactly the rows it folds and adds
+    what they held to the `(other)` rows, so a flush meanwhile waits and loses nothing (a count
+    added to a folded client after the fold lands as a new row, folded next time);
   - text is well-formed before it's counted, so two names Postgres would store alike are one
-    row. If a write fails, its rows are written one at a time, so a row Postgres refuses loses
-    only its own count, with one warning; after three failures in a row the rest are dropped
-    (the database is likely down).
+    row. A write Postgres refused (an error with a SQLSTATE, `refused`) is written again a row
+    at a time, so a bad row loses only its own count; after three failures in a row the rest are
+    dropped. One that may have been written (a timeout, a lost connection, a shutdown: no
+    SQLSTATE, or class 08, 57P or XX) is never written again, so a count is never added twice.
+    Either way it warns once.
 
 **Reading** (`report.ts`).
 
@@ -807,13 +827,18 @@ server caches the row for 10 seconds, so a change reaches the others within that
   so ours (`sessionUuid`) has the session's start as its 48-bit time and the rest from a hash
   of the session key. The start comes from the key and the event's time alone
   (`sessionStartOf`), so the same session gives the same id on any server and after a restart:
-  a derived session's start is in its key, and a client-named one (`c:`) takes the start of the
-  event's UTC day, so its id changes at midnight. A session longer than a day takes a new id
-  each day. The user agent and `x-anthropic-client` are the ones `clientOf` redacted.
-- Listing events wait on the settings and a session lookup; past 100 waiting at once, more
-  aren't sent (they're still counted). A signed-out caller's listings take from its address's
-  call limit, so one address sends PostHog at most that many a minute.
-- The distinct id is the user id, or the hashed caller key (`n:<hmac>`). It is never an email.
+  a derived session's start (its window's) is in its key, which every server reads from the
+  log, and a client-named one (`c:`) takes the start of the event's UTC day, so its id changes
+  at midnight. A session longer than a day takes a new id each day. The user agent and
+  `x-anthropic-client` are the ones `clientOf` redacted.
+- Listings go from the counts, not one event each: after each flush writes them, an event per
+  row written (`$mcp_tools_list`, or `$mcp_initialize` for `initialize` and `server/discover`)
+  with `count`, `day`, `$mcp_method`, `harness` and `$mcp_client_version`. It's about no one
+  (distinct id `mcp-server:<server name>`, `$process_person_profile: false`) and has no
+  `$session_id`, tool names or user agent, so listings cost PostHog an event per client and
+  method every few seconds at most, signed in or not. Sum `count` for how many there were.
+- A call's distinct id is the user id, or the hashed caller key (`n:<hmac>`). It is never an
+  email.
 - `defineApp({ analytics: { beforeSend } })` sees each event first; see [Hooks](hooks).
   - If it throws, takes longer than 50 ms or returns something that isn't an event, the event is
     dropped and a warning is logged once.

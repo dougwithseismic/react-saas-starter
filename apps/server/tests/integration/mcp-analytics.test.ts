@@ -821,10 +821,11 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
       assert.match(String(ids[0]), v7);
       const first = calls[0]?.createdAt.getTime() ?? 0;
       assert.ok(timeOf(ids[0]) <= first, `${harness}: no later than its start`);
+      // A derived session starts with the 30-minute window of its first
+      // call, and one the client names with its UTC day: what every server
+      // agrees on.
       if (harness === "Cursor")
-        assert.ok(timeOf(ids[0]) >= started.getTime(), harness);
-      // A session the client names starts with its UTC day, which every
-      // server agrees on.
+        assert.equal(timeOf(ids[0]), Math.floor(first / 1_800_000) * 1_800_000);
       else
         assert.equal(
           timeOf(ids[0]),
@@ -866,28 +867,37 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
           event.properties.$mcp_tool_name === missing,
       ),
     );
+    // Listings go as the counts each flush wrote: an event per client and
+    // method with its count, about no one, never one per request.
+    const listingEvents = sent.filter(
+      (event) =>
+        event.event === "$mcp_tools_list" || event.event === "$mcp_initialize",
+    );
     assert.ok(
-      sent.some(
+      listingEvents.some(
         (event) =>
           event.event === "$mcp_initialize" &&
-          event.properties.harness === "Cursor",
+          event.properties.harness === "Cursor" &&
+          Number(event.properties.count) >= 1,
       ),
     );
-    const listed = sent.find(
+    const listed = listingEvents.filter(
       (event) =>
         event.event === "$mcp_tools_list" &&
         event.properties.harness === probeHarness,
     );
-    assert.equal(
-      (
-        listed?.properties.$mcp_listed_tool_names as string[] | undefined
-      )?.includes(names.echo),
-      true,
-    );
-    assert.equal(
-      listed?.properties.$mcp_client_user_agent,
-      "python-httpx/0.28.1 ([email])",
-    );
+    // The probe's first two tools/list went in one flush: one event.
+    assert.equal(listed[0]?.properties.count, 2);
+    assert.equal(listed[0]?.properties.$mcp_method, "tools/list");
+    assert.equal(listed[0]?.properties.$mcp_client_version, "0.1.0");
+    assert.equal(listed[0]?.properties.day, dayOf(new Date()));
+    for (const event of listingEvents) {
+      assert.match(event.distinctId, /^mcp-server:/);
+      assert.equal(event.properties.$process_person_profile, false);
+      assert.equal(event.properties.$session_id, undefined);
+      assert.equal(event.properties.$mcp_listed_tool_names, undefined);
+      assert.equal(event.properties.$mcp_client_user_agent, undefined);
+    }
     assert.ok(
       !JSON.stringify(sent).includes(`@example.com`),
       "no email ever leaves",
@@ -1116,6 +1126,188 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
   }
 });
 
+test("two servers on one call log give a derived session one key and one PostHog id", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const { db, pool } = createDatabase(process.env.TEST_DATABASE_URL ?? "");
+  const minute = 60_000;
+  const tool = `app_mcp_probe_two_${randomInt(1e9)}`;
+  const ip = `10.${randomInt(0, 255)}.${randomInt(0, 255)}.${randomInt(1, 254)}`;
+  // Two hours ago, 25 minutes into a 30-minute window.
+  let at =
+    Math.floor((Date.now() - 2 * 60 * minute) / (30 * minute)) * 30 * minute +
+    25 * minute;
+  const servers = ["A", "B"].map((name) => {
+    const sent: PostHogEvent[] = [];
+    const analytics = createMcpAnalytics(db, {
+      now: () => new Date(at),
+      secret: "one-secret-for-every-server",
+      settingsTtlMs: 0,
+      posthog: { capture: (event) => void sent.push(event) },
+    });
+    return { name, sent, analytics };
+  });
+  const [a, b] = servers as [(typeof servers)[0], (typeof servers)[0]];
+  // Claude Desktop names no conversation, so its session is derived.
+  const caller = (method: string) => ({
+    session: null,
+    headers: new Headers(),
+    ip,
+    request: {
+      method,
+      protocolVersion: "2025-11-25",
+      clientInfo: { name: "claude-ai", version: "0.14.10" },
+      meta: null,
+    },
+  });
+  const call = (server: typeof a) =>
+    server.analytics.record({
+      tool,
+      caller: caller("tools/call"),
+      source: "mcp",
+      durationMs: 4,
+      outcome: { ok: true, result: {} },
+      input: {},
+      toolAudience: "user",
+    });
+  const keys = async () =>
+    (
+      await db
+        .select({ key: schema.agentToolCalls.sessionKey })
+        .from(schema.agentToolCalls)
+        .where(eq(schema.agentToolCalls.tool, tool))
+        .orderBy(schema.agentToolCalls.createdAt)
+    ).map((row) => row.key);
+  try {
+    await db
+      .delete(schema.mcpAnalyticsSettings)
+      .where(eq(schema.mcpAnalyticsSettings.id, "mcp"));
+    // initialize on A and tools/list on B, then two first calls at once,
+    // one on each, then calls back and forth.
+    a.analytics.listed(caller("initialize"));
+    b.analytics.listed(caller("tools/list"));
+    await Promise.all([call(a), call(b)]);
+    for (const server of [a, b, a, b, a, b]) {
+      at += 4 * minute;
+      await call(server);
+    }
+    // 29 minutes on: still the same session, past the window it began in.
+    at += 29 * minute;
+    await call(b);
+    const firstRun = await keys();
+    assert.equal(firstRun.length, 9);
+    assert.equal(new Set(firstRun).size, 1, firstRun.join());
+    assert.match(firstRun[0] ?? "", /^d:/);
+    // 31 minutes after the last call: a new session, the same on both.
+    at += 31 * minute;
+    await call(a);
+    at += minute;
+    await call(b);
+    const all = await keys();
+    assert.equal(new Set(all.slice(9)).size, 1);
+    assert.notEqual(all[9], all[0]);
+    // PostHog has one id a session, whichever server sent the event.
+    for (const server of servers) {
+      await server.analytics.idle();
+      await server.analytics.posthog.flush();
+    }
+    const idsOf = (server: typeof a) =>
+      server.sent
+        .filter((event) => event.event === "$mcp_tool_call")
+        .map((event) => String(event.properties.$session_id));
+    const ids = [...idsOf(a), ...idsOf(b)];
+    assert.equal(ids.length, 11);
+    assert.equal(new Set(ids).size, 2, ids.join());
+  } finally {
+    await db
+      .delete(schema.agentToolCalls)
+      .where(eq(schema.agentToolCalls.tool, tool));
+    await pool.end();
+  }
+});
+
+test("the upkeep folds a day's list counts with them locked, so a flush meanwhile loses nothing", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const { db, pool } = createDatabase(process.env.TEST_DATABASE_URL ?? "");
+  const dayMs = 86_400_000;
+  const suffix = crypto
+    .randomUUID()
+    .replaceAll("-", "")
+    .slice(0, 10)
+    .replace(/\d/g, (digit) => "ghijklmnop"[Number(digit)] ?? "");
+  const day = dayOf(Date.now() - (400 + randomInt(0, 100)) * dayMs);
+  const name = (n: number | string) => `Other (lock-${suffix}-${n})`;
+  const countsOf = () =>
+    db
+      .select()
+      .from(schema.mcpListCounts)
+      .where(eq(schema.mcpListCounts.day, day));
+  const total = async () =>
+    (await countsOf()).reduce((sum, row) => sum + row.count, 0);
+  // Another connection waiting on a row lock in this database.
+  const lockWaitSeen = async () => {
+    for (let tries = 0; tries < 100; tries++) {
+      const { rows } = await pool.query(
+        `select count(*)::int as waiting from pg_stat_activity
+         where datname = current_database() and wait_event_type = 'Lock'
+           and query ilike '%mcp_list_counts%'`,
+      );
+      if (rows[0]?.waiting > 0) return true;
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+    return false;
+  };
+  try {
+    // 120 clients, the nth with n + 1 listings: past the 100 a day keeps.
+    await db.insert(schema.mcpListCounts).values(
+      Array.from({ length: 120 }, (_, n) => ({
+        day,
+        harness: name(n),
+        clientVersion: "1.0",
+        method: "initialize",
+        count: n + 1,
+      })),
+    );
+    const before = (120 * 121) / 2;
+    const listings = createListingCounts(db, {
+      now: () => new Date(`${day}T23:59:59Z`),
+    });
+    let flushed: Promise<void> | null = null;
+    let waited = false;
+    await rollUp(db, new Date(), {
+      whileListsLocked: async (locked) => {
+        if (locked !== day || flushed) return;
+        // A late flush: to a client being folded, a kept one and a new one.
+        listings.count(name(0), "1.0", "initialize", "a");
+        listings.count(name(119), "1.0", "initialize", "b");
+        listings.count(name("new"), "1.0", "initialize", "c");
+        flushed = listings.flush();
+        waited = await lockWaitSeen();
+      },
+    });
+    assert.ok(flushed, "the day was folded");
+    await flushed;
+    assert.equal(await total(), before + 3, "every count is kept");
+    assert.equal(waited, true, "the flush waited for the fold");
+    let rows = await countsOf();
+    assert.equal(rows.find((row) => row.harness === name(119))?.count, 121);
+    assert.equal(rows.find((row) => row.harness === "(other)")?.count, 210);
+    // What landed on a folded client after the fold is folded next time.
+    assert.equal(rows.find((row) => row.harness === name(0))?.count, 1);
+    await rollUp(db, new Date());
+    rows = await countsOf();
+    assert.equal(await total(), before + 3);
+    assert.equal(rows.filter((row) => row.harness !== "(other)").length, 100);
+    assert.equal(rows.find((row) => row.harness === "(other)")?.count, 212);
+  } finally {
+    await db
+      .delete(schema.mcpListCounts)
+      .where(eq(schema.mcpListCounts.day, day));
+    await pool.end();
+  }
+});
+
 test("flat traffic reads 0% against the period before, on every range", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async () => {
@@ -1203,7 +1395,7 @@ test("flat traffic reads 0% against the period before, on every range", {
   }
 });
 
-test("listings are written in batches, held to 1,000 clients a day, and keep the busiest 100", {
+test("listings are written in batches, held to 1,000 clients a day and 5 new ones an address, and keep the busiest 100", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async () => {
   const { db, pool } = createDatabase(process.env.TEST_DATABASE_URL ?? "");
@@ -1220,20 +1412,28 @@ test("listings are written in batches, held to 1,000 clients a day, and keep the
   const crowdedDay = dayOf(at.getTime() - dayMs);
   const midnightDay = dayOf(at.getTime() - 2 * dayMs);
   const poisonDay = dayOf(at.getTime() - 3 * dayMs);
-  const days = [day, crowdedDay, midnightDay, poisonDay];
+  const budgetDay = dayOf(at.getTime() - 4 * dayMs);
+  const days = [day, crowdedDay, midnightDay, poisonDay, budgetDay];
   const analytics = createMcpAnalytics(db, { now: () => at });
   const countsOf = (which: string) =>
     db
       .select()
       .from(schema.mcpListCounts)
       .where(eq(schema.mcpListCounts.day, which));
+  // Each from an address of its own, unless one is given: an address names
+  // at most 5 new clients a day.
+  let sent = 0;
   const initializeOn =
     (where: ReturnType<typeof createMcpAnalytics>) =>
-    (name: string, version = "1.0") =>
+    (
+      name: string,
+      version = "1.0",
+      ip = `10.9.${(++sent >> 8) & 255}.${sent & 255}`,
+    ) =>
       where.listed({
         session: null,
         headers: new Headers(),
-        ip: "10.0.0.1",
+        ip,
         request: {
           method: "initialize",
           protocolVersion: "2025-11-25",
@@ -1412,6 +1612,25 @@ test("listings are written in batches, held to 1,000 clients a day, and keep the
     assert.ok(!poisoned.some((row) => row.harness === `Other (y-${suffix})`));
     assert.equal(warnings.length, 1);
     assert.equal((warnings[0] as { rows: number }).rows, 1);
+
+    // One address names 5 new clients a day; past that they're "(other)",
+    // and another address may still name them.
+    const budget = createMcpAnalytics(db, {
+      now: () => new Date(`${budgetDay}T12:00:00Z`),
+    });
+    const fromOne = initializeOn(budget);
+    for (let n = 0; n < 8; n++)
+      fromOne(`b${n}-${suffix}`, "1.0", "203.0.113.9");
+    fromOne(`b7-${suffix}`, "1.0", "198.51.100.7");
+    await budget.idle();
+    const spent = await countsOf(budgetDay);
+    assert.deepEqual(
+      spent.map((row) => `${row.harness}:${row.count}`).sort(),
+      [
+        "(other):3",
+        ...[0, 1, 2, 3, 4, 7].map((n) => `Other (b${n}-${suffix}):1`),
+      ].sort(),
+    );
   } finally {
     await db
       .delete(schema.mcpListCounts)

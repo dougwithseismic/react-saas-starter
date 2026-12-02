@@ -11,7 +11,16 @@ import {
   mcpOtherName,
   unknownHarness,
 } from "@repo/contracts";
-import { type Database, eq, lt, min, type SQL, schema, sql } from "@repo/db";
+import {
+  and,
+  type Database,
+  eq,
+  lt,
+  min,
+  type SQL,
+  schema,
+  sql,
+} from "@repo/db";
 import {
   addHistogram,
   bucketSql,
@@ -308,59 +317,130 @@ function capLists(rows: ListRow[], clients: NonNullable<ClientsCap>) {
   return [...merged.values()];
 }
 
-/** Writes one finished day's rollups whole, in one transaction. */
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+// Told when a day's list counts are locked, before they're changed: a seam
+// for tests.
+type WhileLocked = (day: string) => Promise<void> | void;
+
+/**
+ * A day's list counts, locked until the transaction ends: a listing flush
+ * adding to one waits, so nothing is added to a row while it's folded.
+ */
+const lockLists = (tx: Transaction, day: string) =>
+  tx
+    .select()
+    .from(mcpListCounts)
+    .where(eq(mcpListCounts.day, day))
+    .orderBy(
+      mcpListCounts.harness,
+      mcpListCounts.clientVersion,
+      mcpListCounts.method,
+    )
+    .for("update");
+
+/**
+ * Folds the locked list counts of clients past the day's 100 into
+ * "(other)": deletes exactly those rows and adds what they held to the
+ * "(other)" rows, so a count a flush adds meanwhile is never lost (a row
+ * added after the lock isn't touched; one added to a row deleted here
+ * lands as a new row, which a later upkeep folds).
+ */
+async function foldLists(
+  tx: Transaction,
+  day: string,
+  lists: ListRow[],
+  clients: NonNullable<ClientsCap>,
+) {
+  const moved = lists.filter((row) => {
+    const [harness, version] = clients.rename(row.harness, row.clientVersion);
+    return harness !== row.harness || version !== row.clientVersion;
+  });
+  const gone: ListRow[] = [];
+  for (let at = 0; at < moved.length; at += 500) {
+    const keys = moved
+      .slice(at, at + 500)
+      .map((row) => sql`(${row.harness}, ${row.clientVersion}, ${row.method})`);
+    gone.push(
+      ...(await tx
+        .delete(mcpListCounts)
+        .where(
+          and(
+            eq(mcpListCounts.day, day),
+            sql`(${mcpListCounts.harness}, ${mcpListCounts.clientVersion}, ${mcpListCounts.method}) in (${sql.join(keys, sql`, `)})`,
+          ),
+        )
+        .returning()),
+    );
+  }
+  const folded = capLists(gone, clients);
+  for (let at = 0; at < folded.length; at += 500)
+    await tx
+      .insert(mcpListCounts)
+      .values(folded.slice(at, at + 500))
+      .onConflictDoUpdate({
+        target: [
+          mcpListCounts.day,
+          mcpListCounts.harness,
+          mcpListCounts.clientVersion,
+          mcpListCounts.method,
+        ],
+        set: { count: sql`${mcpListCounts.count} + excluded.count` },
+      });
+}
+
+/**
+ * Writes one finished day's rollups whole, in one transaction, which locks
+ * the day's list counts before it reads them.
+ */
 async function rollDay(
   db: Database,
   day: string,
   isTool: (name: string) => boolean,
+  whileLocked?: WhileLocked,
 ) {
   const from = new Date(`${day}T00:00:00Z`);
   const to = new Date(from.getTime() + dayMs);
-  const [usage, people, lists] = await Promise.all([
+  const [usage, people] = await Promise.all([
     usageRows(db, from, to),
     callersRows(db, from, to),
-    db.select().from(mcpListCounts).where(eq(mcpListCounts.day, day)),
   ]);
-  const clients = clientsCap(usage, lists);
-  const usageCapped = capUsage(usage, isTool, clients);
   await db.transaction(async (tx) => {
+    const lists = await lockLists(tx, day);
+    await whileLocked?.(day);
+    const clients = clientsCap(usage, lists);
+    const usageCapped = capUsage(usage, isTool, clients);
     await tx.delete(mcpUsageDaily).where(eq(mcpUsageDaily.day, day));
     for (let at = 0; at < usageCapped.length; at += 500)
       await tx.insert(mcpUsageDaily).values(usageCapped.slice(at, at + 500));
     await tx.delete(mcpCallersDaily).where(eq(mcpCallersDaily.day, day));
     if (people.length)
       await tx.insert(mcpCallersDaily).values(capCallers(people, clients));
-    // List counts are only rewritten when they're capped.
-    if (clients && lists.length) await rewriteLists(tx, day, lists, clients);
+    // List counts only change when they're capped.
+    if (clients && lists.length) await foldLists(tx, day, lists, clients);
   });
-}
-
-type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
-async function rewriteLists(
-  tx: Transaction,
-  day: string,
-  lists: ListRow[],
-  clients: NonNullable<ClientsCap>,
-) {
-  const capped = capLists(lists, clients);
-  await tx.delete(mcpListCounts).where(eq(mcpListCounts.day, day));
-  for (let at = 0; at < capped.length; at += 500)
-    await tx.insert(mcpListCounts).values(capped.slice(at, at + 500));
 }
 
 /**
  * A day whose list counts alone name more clients than a day keeps (made-up
  * names in handshakes, with no calls to roll up): its lists capped, by the
- * day's rollups and listings, whatever its age.
+ * day's rollups and listings, whatever its age. Reads and folds them in one
+ * transaction, with them locked.
  */
-async function capListDay(db: Database, day: string) {
-  const [usage, lists] = await Promise.all([
-    db.select().from(mcpUsageDaily).where(eq(mcpUsageDaily.day, day)),
-    db.select().from(mcpListCounts).where(eq(mcpListCounts.day, day)),
-  ]);
-  const clients = clientsCap(usage, lists);
-  if (clients)
-    await db.transaction((tx) => rewriteLists(tx, day, lists, clients));
+async function capListDay(
+  db: Database,
+  day: string,
+  whileLocked?: WhileLocked,
+) {
+  await db.transaction(async (tx) => {
+    const lists = await lockLists(tx, day);
+    await whileLocked?.(day);
+    const usage = await tx
+      .select()
+      .from(mcpUsageDaily)
+      .where(eq(mcpUsageDaily.day, day));
+    const clients = clientsCap(usage, lists);
+    if (clients) await foldLists(tx, day, lists, clients);
+  });
 }
 
 type RollUpOptions = {
@@ -369,6 +449,7 @@ type RollUpOptions = {
   from?: Date;
   // Whether a tool has this name; other names are capped a day.
   isTool?: (name: string) => boolean;
+  whileListsLocked?: WhileLocked;
 };
 
 /**
@@ -388,7 +469,8 @@ export async function rollUp(
   const today = startOfDay(now);
   const isTool = options.isTool ?? (() => true);
   const days = await callDays(db, today, options.from);
-  for (const day of days) await rollDay(db, day, isTool);
+  for (const day of days)
+    await rollDay(db, day, isTool, options.whileListsLocked);
   // Finished days whose listings name more clients than a day keeps,
   // besides those already capped ("(other)").
   const crowded = await db.execute<{ day: string }>(sql`
@@ -399,7 +481,8 @@ export async function rollUp(
     group by 1
     having count(distinct (${mcpListCounts.harness}, ${mcpListCounts.clientVersion})) > ${mcpAnalyticsLimits.namesKept}
     order by 1`);
-  for (const { day } of crowded.rows) await capListDay(db, day);
+  for (const { day } of crowded.rows)
+    await capListDay(db, day, options.whileListsLocked);
   return [...new Set([...days, ...crowded.rows.map((row) => row.day)])];
 }
 

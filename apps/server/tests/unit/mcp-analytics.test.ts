@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   adminHarness,
+  cleanClientText,
   detectHarness,
   errorTypeOf,
   type McpUsage,
@@ -13,6 +14,7 @@ import {
   webMcpHarness,
   wellFormed,
 } from "@repo/contracts";
+import type { Database } from "@repo/db";
 import { defineApp, type PostHogEvent } from "../../src/modules/hooks/index.js";
 import {
   callerKeyOf,
@@ -29,6 +31,12 @@ import {
   sessionUuid,
   uuidV7,
 } from "../../src/modules/mcp-analytics/index.js";
+import {
+  createListingCounts,
+  type ListingRow,
+  newNamesPerAddress,
+  refused,
+} from "../../src/modules/mcp-analytics/listings.js";
 import {
   createPostHogSender,
   type PostHogClient,
@@ -48,6 +56,7 @@ import {
 } from "../../src/modules/mcp-analytics/rollups.js";
 import {
   createSessions,
+  derivedKey,
   derivedStart,
 } from "../../src/modules/mcp-analytics/sessions.js";
 import { forAgents } from "../../src/modules/mcp-analytics/tools.js";
@@ -336,6 +345,68 @@ test("a version keeps its build numbers and loses its keys", () => {
   assert.ok(!client.userAgent?.includes("ghp_"), client.userAgent ?? "");
 });
 
+test("dotted, slashed and run-together phone numbers and accented emails go from free text", () => {
+  const cases: [string, string][] = [
+    // Dots are a build number's only in a version field (below).
+    ["ring 01.23.45.67.89", "ring [phone]"],
+    ["ring 06.12.34.56.78 today", "ring [phone] today"],
+    ["toll free 1.800.555.1234", "toll free [phone]"],
+    ["mobile 0475.12.34.56", "mobile [phone]"],
+    ["app 131.0.6778.85", "app [phone]"],
+    // Runs that whitespace merges past 15 digits, a number at a time.
+    ["07700 900123 07700 900124", "[phone] [phone]"],
+    ["numbers 7700900123 7700900124", "numbers [phone] [phone]"],
+    ["0161 496 0000 0161 496 0001", "[phone] [phone]"],
+    [
+      "Duplicate contact 07700 900123 2025-12-02T10:00",
+      "Duplicate contact [phone] 2025-12-02T10:00",
+    ],
+    // German numbers with a slash; a date with slashes stays.
+    ["Tel. 030/12345678", "Tel. [phone]"],
+    ["mobil 0171/1234567", "mobil [phone]"],
+    ["+49 30/12345678", "[phone]"],
+    ["date 02/12/2025", "date 02/12/2025"],
+    // Emails with letters past ASCII, whole.
+    ["jöhn@exämple.de", "[email]"],
+    ["write jose@münchen.de", "write [email]"],
+    ["rené.dupont@example.fr", "[email]"],
+  ];
+  for (const [text, expected] of cases)
+    assert.equal(redactText(text, 500), expected, text);
+  // A version field keeps a dotted build whole.
+  const versionOf = (version: string) =>
+    clientOf(new Headers(), {
+      method: "initialize",
+      protocolVersion: "2025-11-25",
+      clientInfo: { name: "bot", version },
+      meta: null,
+    }).clientVersion;
+  assert.equal(versionOf("131.0.6778.85"), "131.0.6778.85");
+});
+
+test("padding before a client's name or version never cuts what follows", () => {
+  for (const pad of [
+    "\n".repeat(1270),
+    " ".repeat(1272),
+    "\u0000\t".repeat(700),
+  ]) {
+    const client = clientOf(new Headers(), {
+      method: "initialize",
+      protocolVersion: "2025-11-25",
+      clientInfo: {
+        name: `${pad}jane.doe@example.com`,
+        version: `${pad}jane.doe@example.com`,
+      },
+      meta: null,
+    });
+    assert.equal(client.clientName, "[email]");
+    assert.equal(client.clientVersion, "[email]");
+  }
+  // The first cut is collapsed first and ends on a whole token.
+  assert.equal(cleanClientText(`${" ".repeat(300)}ab cdefghij`, 6), "ab …");
+  assert.equal(cleanClientText(`${"\n".repeat(300)}jane@example.com`, 10), "…");
+});
+
 test("errors are typed, timeouts included", () => {
   assert.equal(
     errorTypeOf({ code: "NOT_FOUND", missing: true }),
@@ -412,10 +483,17 @@ test("redaction takes out tokens, passwords, emails and phone numbers", () => {
     count: 3,
   });
   // At most 2 KB, cut without splitting a character.
-  const long = captureJson({ text: "é".repeat(3000) }) ?? "";
+  const long = captureJson({ text: "café crème ".repeat(400) }) ?? "";
   assert.ok(Buffer.byteLength(long) <= 2048, String(Buffer.byteLength(long)));
   assert.ok(long.endsWith("…"));
   assert.ok(!long.includes("\ufffd"));
+  // Text written without spaces is cut where it is, not taken out as one
+  // long token.
+  const japanese = captureJson({
+    text: "ファイルが見つかりません。".repeat(200),
+  });
+  assert.ok(japanese?.startsWith('{"text":"ファイルが見つかりません。'));
+  assert.ok(Buffer.byteLength(japanese ?? "") > 1500);
   assert.equal(captureJson(undefined), null);
 
   // Key names only, by default, and only names that look like names.
@@ -771,10 +849,15 @@ test("names agents send are kept only when they look like names", () => {
     42,
   ])
     assert.equal(safeToolName(name), mcpInvalidName, String(name));
-  // A client's name is cut to 64 characters, control characters out.
+  // A client's name is cut to 64 characters, control characters out, and a
+  // word the cut splits goes whole, so no head of a key or address is left.
   assert.equal(
     detectHarness({ clientName: `${"a".repeat(80)}\u0007` }),
-    `Other (${"a".repeat(64)})`,
+    "Other (…)",
+  );
+  assert.equal(
+    detectHarness({ clientName: `Acme\u0007 ${"agents ".repeat(12)}` }),
+    `Other (Acme ${"agents ".repeat(8)}…)`,
   );
 });
 
@@ -964,49 +1047,201 @@ test("get_mcp_usage marks the text callers chose", () => {
   ]);
 });
 
-test("sessions: a conversation id, else calls under 30 minutes apart", async () => {
-  let at = Date.parse("2026-12-02T10:00:00Z");
-  const now = () => new Date(at);
+test("sessions: a conversation id, else calls under 30 minutes apart, read from the log alone", async () => {
+  const start = Date.parse("2026-12-02T10:00:00Z");
   const lookups: string[] = [];
   let stored: string | null = null;
   const sessionFor = createSessions(async (callerKey, harness, since) => {
     lookups.push(`${callerKey}/${harness}/${since.toISOString()}`);
     return stored;
-  }, now);
+  });
 
   // A conversation id is the session, the same for each call.
-  const named = await sessionFor("u:1", "Claude Code", "conv-1");
+  const named = await sessionFor("u:1", "Claude Code", "conv-1", start);
   assert.match(named, /^c:[\w-]{22}$/);
-  assert.equal(await sessionFor("u:1", "Claude Code", "conv-1"), named);
-  assert.notEqual(await sessionFor("u:2", "Claude Code", "conv-1"), named);
+  assert.equal(
+    await sessionFor("u:1", "Claude Code", "conv-1", start + 99),
+    named,
+  );
+  assert.notEqual(
+    await sessionFor("u:2", "Claude Code", "conv-1", start),
+    named,
+  );
   assert.equal(lookups.length, 0);
 
-  // Calls at once share one session and one lookup.
-  const [first, second] = await Promise.all([
-    sessionFor("u:1", "Cursor", null),
-    sessionFor("u:1", "Cursor", null),
-  ]);
+  // Nothing in the log: the key comes from the caller, the harness and the
+  // 30-minute window, so another server (with nothing in memory) agrees.
+  const at = start + 7 * 60_000;
+  const first = await sessionFor("u:1", "Cursor", null, at);
   assert.match(first, /^d:[0-9a-z]+\.[\w-]{22}$/);
-  assert.equal(first, second);
-  // A derived key says when its session started, for PostHog's id.
-  assert.equal(derivedStart(first), at);
+  assert.equal(lookups.at(-1), "u:1/Cursor/2026-12-02T09:37:00.000Z");
+  const otherServer = createSessions(async () => null);
+  assert.equal(await otherServer("u:1", "Cursor", null, at + 60_000), first);
+  assert.equal(derivedKey("u:1", "Cursor", start), first);
+  // A derived key says when its session started, for PostHog's id: the
+  // window's start, at or before its first call.
+  assert.equal(derivedStart(first), start);
   assert.equal(derivedStart(named), null);
-  assert.equal(lookups.length, 1);
-  assert.equal(lookups[0], "u:1/Cursor/2026-12-02T09:30:00.000Z");
-  // 29 minutes later: the same session.
-  at += 29 * 60_000;
-  assert.equal(await sessionFor("u:1", "Cursor", null), first);
-  // Another harness or caller is another session.
-  assert.notEqual(await sessionFor("u:1", "Claude Code", null), first);
-  assert.notEqual(await sessionFor("n:abc", "Cursor", null), first);
-  // 30 minutes after the last call: a new one, unless the log knows one
-  // (another server's call in between).
-  at += 30 * 60_000;
-  const third = await sessionFor("u:1", "Cursor", null);
-  assert.notEqual(third, first);
-  at += 31 * 60_000;
-  stored = "d:from-the-log";
-  assert.equal(await sessionFor("u:1", "Cursor", null), "d:from-the-log");
+  // Another harness, caller or window is another session.
+  assert.notEqual(await sessionFor("u:1", "Claude Code", null, at), first);
+  assert.notEqual(await sessionFor("n:abc", "Cursor", null, at), first);
+  assert.notEqual(derivedKey("u:1", "Cursor", start + 30 * 60_000), first);
+  // The log's earliest session in the last 30 minutes wins: a run of calls
+  // keeps the key its first call had, past the window it started in.
+  stored = first;
+  assert.equal(
+    await sessionFor("u:1", "Cursor", null, start + 50 * 60_000),
+    first,
+  );
+  // A lookup that fails falls back to the window's key.
+  const down = createSessions(async () => {
+    throw new Error("down");
+  });
+  assert.equal(await down("u:1", "Cursor", null, at), first);
+});
+
+// A database whose listing upserts answer as `answer` says.
+function listingDb(answer: (rows: ListingRow[]) => void) {
+  const writes: ListingRow[][] = [];
+  const db = {
+    insert: () => ({
+      values: (rows: ListingRow[]) => ({
+        onConflictDoUpdate: async () => {
+          writes.push(rows.map((row) => ({ ...row })));
+          answer(rows);
+        },
+      }),
+    }),
+  } as unknown as Database;
+  return { db, writes };
+}
+// As Drizzle throws a Postgres error: wrapped, with the SQLSTATE below.
+const pgError = (code: string) =>
+  Object.assign(new Error("Failed query"), {
+    cause: Object.assign(new Error("refused"), { code, severity: "ERROR" }),
+  });
+
+test("listings: only a statement Postgres refused is written again, a row at a time", async () => {
+  for (const code of ["22021", "23505", "40P01", "54000", "57014"])
+    assert.equal(refused(pgError(code)), true, code);
+  for (const error of [
+    pgError("08006"),
+    pgError("57P01"),
+    pgError("XX000"),
+    new Error("Query read timeout"),
+    Object.assign(new Error("reset"), { code: "ECONNRESET" }),
+    null,
+  ])
+    assert.equal(refused(error), false, String(error));
+
+  const now = () => new Date("2026-12-02T10:00:00Z");
+  const warnings: unknown[] = [];
+  const logger = { warn: (fields: unknown) => warnings.push(fields) };
+  // The batch's reply is lost (it may have been written): not tried again,
+  // so no count is added twice.
+  {
+    const sent: ListingRow[][] = [];
+    const { db, writes } = listingDb(() => {
+      throw new Error("Query read timeout");
+    });
+    const listings = createListingCounts(db, {
+      now,
+      logger,
+      onWritten: (rows) => void sent.push(rows),
+    });
+    listings.count("Cursor", "1.0", "tools/list", "a");
+    listings.count("Cursor", "1.0", "initialize", "a");
+    listings.count("Claude Code", "2.0", "tools/list", "a");
+    await listings.flush();
+    assert.equal(writes.length, 1);
+    assert.deepEqual(sent, []);
+    assert.deepEqual(warnings.splice(0), [{ errorName: "Error", rows: 3 }]);
+  }
+  // Refused: a row at a time, so one bad row loses only its own count.
+  {
+    const sent: ListingRow[][] = [];
+    const { db, writes } = listingDb((rows) => {
+      if (rows.length > 1 || rows[0]?.harness === "Bad") throw pgError("22021");
+    });
+    const listings = createListingCounts(db, {
+      now,
+      logger,
+      onWritten: (rows) => void sent.push(rows),
+    });
+    listings.count("Cursor", "1.0", "tools/list", "a");
+    listings.count("Bad", "1.0", "tools/list", "b");
+    listings.count("Cursor", "1.0", "tools/list", "a");
+    listings.count("Claude Code", "2.0", "tools/list", "c");
+    await listings.flush();
+    assert.deepEqual(
+      writes.map((rows) => rows.map((row) => `${row.harness}:${row.count}`)),
+      [
+        ["Cursor:2", "Bad:1", "Claude Code:1"],
+        ["Cursor:2"],
+        ["Bad:1"],
+        ["Claude Code:1"],
+      ],
+    );
+    assert.deepEqual(
+      sent.flat().map((row) => `${row.harness}:${row.count}`),
+      ["Cursor:2", "Claude Code:1"],
+    );
+    assert.deepEqual(warnings.splice(0), [{ errorName: "Error", rows: 1 }]);
+  }
+  // A row whose reply is lost stops the rest: they aren't tried either.
+  {
+    let calls = 0;
+    const { db, writes } = listingDb(() => {
+      calls++;
+      if (calls === 1) throw pgError("22021");
+      if (calls === 2) throw pgError("08006");
+    });
+    const listings = createListingCounts(db, { now, logger });
+    listings.count("A", "1", "tools/list", "a");
+    listings.count("B", "1", "tools/list", "b");
+    listings.count("C", "1", "tools/list", "c");
+    await listings.flush();
+    assert.equal(writes.length, 2);
+    assert.deepEqual(warnings.splice(0), [{ errorName: "Error", rows: 3 }]);
+  }
+});
+
+test("listings: one address names at most 5 new clients a day", async () => {
+  let at = Date.parse("2026-12-02T10:00:00Z");
+  const { db, writes } = listingDb(() => {});
+  const listings = createListingCounts(db, { now: () => new Date(at) });
+  const flushed = async () => {
+    writes.length = 0;
+    await listings.flush();
+    return writes
+      .flat()
+      .map((row) => `${row.harness}/${row.clientVersion}:${row.count}`)
+      .sort();
+  };
+  assert.equal(newNamesPerAddress, 5);
+  for (let version = 1; version <= 7; version++)
+    listings.count("Cursor", `${version}.0`, "tools/list", "203.0.113.9");
+  listings.count("made-up", "1", "tools/list", "203.0.113.9");
+  // Another address may name its own, and use names already counted.
+  listings.count("Cursor", "1.0", "tools/list", "198.51.100.7");
+  listings.count("Cursor", "6.0", "tools/list", "198.51.100.7");
+  assert.deepEqual(await flushed(), [
+    "(other)/:1",
+    "Cursor/(other):2",
+    "Cursor/1.0:2",
+    "Cursor/2.0:1",
+    "Cursor/3.0:1",
+    "Cursor/4.0:1",
+    "Cursor/5.0:1",
+    "Cursor/6.0:1",
+  ]);
+  // A name it brought stays its own; a new day starts a new budget.
+  listings.count("Cursor", "5.0", "tools/list", "203.0.113.9");
+  listings.count("Cursor", "8.0", "tools/list", "203.0.113.9");
+  assert.deepEqual(await flushed(), ["Cursor/(other):1", "Cursor/5.0:1"]);
+  at += 86_400_000;
+  listings.count("Cursor", "8.0", "tools/list", "203.0.113.9");
+  assert.deepEqual(await flushed(), ["Cursor/8.0:1"]);
 });
 
 test("latency buckets and rollups give percentiles within a bucket", () => {

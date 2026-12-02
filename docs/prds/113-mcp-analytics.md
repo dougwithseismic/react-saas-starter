@@ -228,14 +228,19 @@ didn't use the wrapper, for four reasons:
 
 - `$mcp_tool_call`, plus `$mcp_unknown_tool` for a missing tool, as `@posthog/mcp` does, so
   misses aren't counted as tool calls.
-- `$mcp_tools_list`.
-- `$mcp_initialize`, for `initialize` and `server/discover`.
+- `$mcp_tools_list`, and `$mcp_initialize` for `initialize` and `server/discover`, as counts:
+  each write of the listing counts sends an event per client and method written, with `count`
+  and `day`, about no one (`mcp-server:<name>`, no person profile, no `$session_id`), so a
+  caller listing in a loop, signed in or not, costs PostHog an event every few seconds, not one
+  each. PostHog's dashboards sum `count`; ours read the database.
 - The `$mcp_*` properties and `$session_id`, a UUIDv7 of our session key: PostHog keys sessions
   by a UUIDv7 whose time is at or before the session's first event, and the raw `c:`/`d:` key
-  isn't one. Its time is the session's start (a `d:` key carries it; a `c:` session takes the
-  start of the event's UTC day), so every server and every restart give the same id, and a
-  session longer than a day takes a new one each day.
-- GeoIP is off. The distinct id is the user id, or the hashed caller key (`n:<hmac>`). The user
+  isn't one. Its time is the session's start (a `d:` key carries its 30-minute window's start; a
+  `c:` session takes the start of the event's UTC day). A `d:` key comes from the call log
+  alone (the earliest derived call in the last 30 minutes, else a hash of the caller, harness
+  and window), so every server and every restart give the same id, and a session longer than a
+  day takes a new one each day.
+- GeoIP is off. A call's distinct id is the user id, or the hashed caller key (`n:<hmac>`). The user
   agent and `x-anthropic-client` are redacted first.
 - Sent 50 at a time. A synchronous `beforeSend` is timed with `performance.now()` and dropped past
   50 ms too, though it has blocked the server while it ran; the hooks docs say so.
@@ -276,7 +281,8 @@ the Overview.
 - **Legacy clients:** a legacy client's later calls name it from the user agent's first product
   (for example `Cursor/2.3.1`). The server is stateless, so it keeps nothing from `initialize`.
 - **Client conversation ids:** stored as `c:` plus a hash of the id. Derived sessions are `d:`
-  plus random bytes, found again through the call log (indexed on caller, harness and time).
+  plus their 30-minute window and a hash of the caller, harness and window, found again through
+  the call log (indexed on caller, harness and time).
 - **90-day percentiles:** these come from rollup histograms (`histogram.ts`), so they're within
   about a tenth. A tool's drawer and the sessions reach back 30 days. The tab says so.
 - **Demo data:** the demo seed (`scripts/demos-stage-biz.ts`) adds three weeks of calls from
@@ -296,8 +302,10 @@ the Overview.
 - **Callers' text is untrusted:** a name no tool has is kept only if it looks like one, else
   `(invalid name)`; client names stop at 64 characters without control characters, redacted
   before they're cut; echoed key names follow the same rule; past a day's busiest 100 names,
-  the rest are `(other)`. Listing counts hold up to 1,000 clients a server a day and the upkeep
-  keeps the busiest 100 of each finished day, so names sent first can't take the slots.
+  the rest are `(other)`. Listing counts hold up to 1,000 clients a server a day, at most 5 of
+  them new from any one address (an IPv6 /64), and the upkeep keeps the busiest 100 of each
+  finished day. So one caller can't take the day's slots; many addresses sending made-up names
+  early still can, on that server, until the upkeep folds them.
   `get_mcp_usage` marks caller text as `{ callerSupplied }`.
 - **Rollups hold counts, not identities:** `mcp_callers_daily` has how many callers and sessions,
   so no id outlives the 30-day log. Over 90 days callers are the average a day. Deleting an

@@ -60,9 +60,9 @@ export type McpHandlers = {
     input: unknown,
     request: McpRequestInfo,
   ): Promise<CallOutcome>;
-  // Told about each initialize, server/discover and tools/list, with the
-  // names listed, for MCP analytics (PRD 113). Returns at once.
-  listed?(request: McpRequestInfo, tools?: string[]): void;
+  // Told about each initialize, server/discover and tools/list, for MCP
+  // analytics (PRD 113) to count. Returns at once.
+  listed?(request: McpRequestInfo): void;
   // Counts a handshake (or a signed-out listing) against the caller's
   // tool-call limit: seconds to wait when over it, else null.
   throttle?(): number | null;
@@ -247,8 +247,9 @@ export async function handleMcp(
   });
 
   // Handshakes share the caller's tool-call limit, and so does a signed-out
-  // caller's tools/list: each one is counted and sent to PostHog, so one
-  // address can't send the buyer's PostHog more than its limit allows.
+  // caller's tools/list, so one address can't flood the server with them.
+  // They're counted in memory and reach PostHog as those counts (MCP
+  // analytics' listings.ts), never one event each.
   if (
     method === "initialize" ||
     method === "server/discover" ||
@@ -296,10 +297,7 @@ export async function handleMcp(
       });
     case "tools/list": {
       const tools = (await handlers.list()).map(tool);
-      handlers.listed?.(
-        request,
-        tools.map((entry) => entry.name),
-      );
+      handlers.listed?.(request);
       return ok(
         modern
           ? {

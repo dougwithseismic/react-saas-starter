@@ -384,8 +384,11 @@ export default defineApp({
 The event is `{ event, distinctId, properties }`:
 
 - `event` is `$mcp_tool_call`, `$mcp_unknown_tool`, `$mcp_tools_list` or `$mcp_initialize`.
-- `distinctId` is the user id, or the hashed caller key. It is never an email.
-- `properties` are PostHog's `$mcp_*` ones, and `$session_id` (a UUID).
+- `distinctId` is the user id, or the hashed caller key. It is never an email. Listing events
+  (`$mcp_tools_list`, `$mcp_initialize`) are counts about no one: `mcp-server:<server name>`.
+- `properties` are PostHog's `$mcp_*` ones, and `$session_id` (a UUID) on calls. Listing events
+  carry `count` (how many in that write), `day`, `$mcp_method` and `harness` instead, and no
+  `$session_id`.
 
 `beforeSend` gets a copy, may be async, and returns the event (changed or not) or `null`. The
 sender runs it off the call's path, in the bounded queue, after the call log is written.

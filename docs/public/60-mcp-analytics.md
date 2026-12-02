@@ -63,7 +63,7 @@ Before anything is kept, these are taken out:
 - numbers that read as card numbers (not times), numbers too long to check, and numbers under a phone name;
 - bearer and Basic credentials, API keys and tokens, AWS key ids, JWTs, webhook URLs, and secrets in a link's query;
 - long hex, base64 and random-looking ids;
-- email addresses, phone numbers, card numbers and IP addresses.
+- email addresses, card numbers, IP addresses, and phone numbers written as 9 to 15 digits with spaces, dots, dashes, brackets or a slash (`+44 20 7946 0958`, `06.12.34.56.78`, `030/12345678`), but not dotted numbers after a `/` or `v`, which read as versions (`Chrome/131.0.6778.85`). A number spelled out in words, under 9 digits, or over 15 digits with no break stays.
 
 Names, postal addresses and other free text are kept as sent, so think about what your tools take before you turn this on.
 
@@ -75,8 +75,9 @@ Admins' agents get a read-only tool, `get_mcp_usage`, with the same numbers as t
 
 If you use PostHog, the same calls can go to PostHog's MCP analytics as well, in its own format, so its MCP dashboards fill too. Once `POSTHOG_PROJECT_KEY` is set on the server, they're sent unless you turn off **Send MCP events to PostHog** under the Overview. Without the key, or with the switch off, no MCP data leaves your server.
 
-- Tool calls are sent as `$mcp_tool_call` (calls to a tool that doesn't exist as `$mcp_unknown_tool`), tool lists as `$mcp_tools_list` and handshakes as `$mcp_initialize`, with PostHog's `$mcp_*` properties.
-- Each event is about the signed-in person's id, or the hashed key of a signed-out caller, never an email address. Location lookup is off, and contact details in an agent's user agent, name and version are taken out.
+- Tool calls are sent as `$mcp_tool_call` (calls to a tool that doesn't exist as `$mcp_unknown_tool`), with PostHog's `$mcp_*` properties.
+- Tool lists and handshakes are sent as counts, not one event each: every few seconds, a `$mcp_tools_list` or `$mcp_initialize` per app and version with a `count` of how many there were. Sum `count` in PostHog to see them. These events aren't about any person.
+- Each tool call is about the signed-in person's id, or the hashed key of a signed-out caller, never an email address. Location lookup is off, and contact details in an agent's user agent, name and version are taken out.
 - Your own log is written first. Sending happens afterwards and in the background, so PostHog being slow or down never fails or slows an agent's call. Turning sending off also drops events still waiting to go.
 
 To change or drop events before they leave, give `analytics.beforeSend` in your app file; see [Hooks: What goes to PostHog](/docs/hooks#what-goes-to-posthog).

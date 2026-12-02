@@ -2,59 +2,61 @@
  * Agent sessions without server sessions (PRD 113). A client that names its
  * conversation (Mcp-Session-Id, or a conversation id in `_meta`) gets that
  * as its session. Otherwise calls by one caller from one harness less than
- * 30 minutes apart share a session: the latest one is looked up in the
- * call log (so it holds across servers) and remembered here for a moment,
- * so calls made at once don't each start their own. A derived key carries
- * when its session started (d:<ms in base 36>.<random>), which PostHog's
- * session id is built from.
+ * 30 minutes apart share a session, read from the call log alone, never
+ * from one server's memory, so every server gives a call the same one:
+ *
+ * - A call joins the session of the earliest derived call the log has from
+ *   its caller and harness in the 30 minutes before it. Earliest, not
+ *   latest, so if two servers ever started two sessions at once, every
+ *   later call joins the first.
+ * - With none, it starts one whose key comes from the caller, the harness
+ *   and the 30-minute window it starts in (d:<window start in base 36>.
+ *   <hash>), so two servers starting one at the same moment agree. Two runs
+ *   of calls are at least 30 minutes apart, so they never share a window.
+ *
+ * The window's start is the session's start as PostHog's session id has it:
+ * at or before its first call, and less than 30 minutes before.
  */
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { mcpAnalyticsLimits } from "@repo/contracts";
 
-/** The latest derived session of this caller and harness since `since`. */
-type LatestSession = (
+/** The earliest derived session of this caller and harness since `since`. */
+type EarliestSession = (
   callerKey: string,
   harness: string,
   since: Date,
 ) => Promise<string | null>;
 
-const remembered = 5000;
-
 const gapMs = mcpAnalyticsLimits.sessionGapMs;
 
-export function createSessions(latest: LatestSession, now: () => Date) {
-  const recent = new Map<string, { key: Promise<string>; at: number }>();
-  return function sessionFor(
+const hashOf = (text: string) =>
+  createHash("sha256").update(text).digest("base64url").slice(0, 22);
+
+/**
+ * The key of a derived session that starts at `at`: the same on every
+ * server for the same caller, harness and 30-minute window.
+ */
+export function derivedKey(callerKey: string, harness: string, at: number) {
+  const start = Math.floor(at / gapMs) * gapMs;
+  return `d:${start.toString(36)}.${hashOf(`${callerKey}\n${harness}\n${start}`)}`;
+}
+
+export function createSessions(earliest: EarliestSession) {
+  /** The session of a call at `at` (ms). */
+  return async function sessionFor(
     callerKey: string,
     harness: string,
     conversationId: string | null,
+    at: number,
   ): Promise<string> {
-    if (conversationId) {
-      const hash = createHash("sha256")
-        .update(`${callerKey}\n${harness}\n${conversationId}`)
-        .digest("base64url")
-        .slice(0, 22);
-      return Promise.resolve(`c:${hash}`);
-    }
-    const id = `${callerKey}\n${harness}`;
-    const at = now().getTime();
-    const known = recent.get(id);
-    recent.delete(id);
-    if (known && at - known.at < gapMs) {
-      recent.set(id, { key: known.key, at });
-      return known.key;
-    }
-    const fresh = () =>
-      `d:${at.toString(36)}.${randomBytes(16).toString("base64url")}`;
-    const key = latest(callerKey, harness, new Date(at - gapMs))
-      .then((found) => found ?? fresh())
-      .catch(fresh);
-    recent.set(id, { key, at });
-    if (recent.size > remembered) {
-      const oldest = recent.keys().next().value;
-      if (oldest !== undefined) recent.delete(oldest);
-    }
-    return key;
+    if (conversationId)
+      return `c:${hashOf(`${callerKey}\n${harness}\n${conversationId}`)}`;
+    const found = await earliest(
+      callerKey,
+      harness,
+      new Date(at - gapMs),
+    ).catch(() => null);
+    return found ?? derivedKey(callerKey, harness, at);
   };
 }
 

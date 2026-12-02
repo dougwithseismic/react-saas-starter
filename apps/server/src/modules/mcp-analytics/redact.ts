@@ -10,7 +10,12 @@
  * spaced phone or card number a cut splits goes whole, since what's left of
  * it is too short to recognise. What's kept is well-formed text.
  */
-import { mcpAnalyticsLimits, safeKeyName, wellFormed } from "@repo/contracts";
+import {
+  cutText,
+  mcpAnalyticsLimits,
+  safeKeyName,
+  wellFormed,
+} from "@repo/contracts";
 
 // A secret cut in two by a length cap still has to be caught, so text is cut
 // this far past its limit, redacted, then cut to the limit. Text that's
@@ -129,28 +134,105 @@ const ipv4Part = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
 
 type Rule = [RegExp, (match: string, ...groups: string[]) => string];
 const fixed = (text: string) => () => text;
+// In any script: jöhn@exämple.de, rené.dupont@example.fr.
 const email: Rule = [
-  /(?<![\w.%+-])[\w.%+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){0,8}\.[a-z]{2,24}/gi,
+  /(?<![\p{L}\p{M}\p{N}_.%+-])[\p{L}\p{M}\p{N}_.%+-]{1,64}@[\p{L}\p{M}\p{N}_-]{1,63}(?:\.[\p{L}\p{M}\p{N}_-]{1,63}){0,8}\.(?:[\p{L}\p{M}]{2,24}|xn--[a-z0-9-]{1,59})/giu,
   fixed("[email]"),
 ];
 const phonePattern = /\+?\(?\d[\d\s().-]{6,}\d/g;
-// Nine to fifteen digits with the usual separators. Not a date, and not a
-// version or build number (131.0.6778.85: three or more parts split by dots
-// alone) unless it's laid out as a phone number is (555.123.4567).
+const digitsIn = (text: string) => text.replace(/\D/g, "").length;
+// Nine to fifteen digits with the usual separators, and not a date.
 const asPhone = (match: string) => {
-  const digits = match.replace(/\D/g, "").length;
-  if (digits < 9 || digits > 15 || /^\d{4}-\d{2}-\d{2}/.test(match))
-    return match;
-  if (/^\d+(?:\.\d+){2,}$/.test(match) && !/^\d{3}\.\d{3}\.\d{4}$/.test(match))
-    return match;
-  return "[phone]";
+  const digits = digitsIn(match);
+  return digits < 9 || digits > 15 || /^\d{4}-\d{2}-\d{2}/.test(match)
+    ? match
+    : "[phone]";
 };
-const phone: Rule = [phonePattern, asPhone];
+/**
+ * A run of digits and separators as phone numbers: one, or past 15 digits
+ * several run together by spaces (07700 900123 07700 900124, or a number
+ * then a date), split where the fewest digits are left showing.
+ */
+function phoneRun(match: string) {
+  if (digitsIn(match) <= 15) return asPhone(match);
+  // Pieces between spaces, each with the spaces after it.
+  const pieces = [...match.matchAll(/(\S+)(\s*)/g)].map(
+    ([, text = "", space = ""]) => ({ text, space, digits: digitsIn(text) }),
+  );
+  // From piece `at` on: the fewest digits left showing, and where its first
+  // group ends (after piece `end`) and whether that group is a phone number.
+  const best: { shown: number; end: number; phone: boolean }[] = [];
+  best[pieces.length] = { shown: 0, end: pieces.length, phone: false };
+  for (let at = pieces.length - 1; at >= 0; at--) {
+    const alone = pieces[at]?.digits ?? 0;
+    let choice = {
+      shown: alone + (best[at + 1]?.shown ?? 0),
+      end: at,
+      phone: false,
+    };
+    let text = "";
+    let digits = 0;
+    for (let end = at; end < pieces.length && end < at + 16; end++) {
+      const piece = pieces[end];
+      if (!piece) break;
+      text += (end > at ? pieces[end - 1]?.space : "") + piece.text;
+      digits += piece.digits;
+      if (digits > 15) break;
+      const after = best[end + 1]?.shown ?? 0;
+      // A date isn't part of a phone number, wherever it is in the group.
+      if (
+        after < choice.shown &&
+        asPhone(text) === "[phone]" &&
+        !/\d{4}-\d{2}-\d{2}/.test(text)
+      )
+        choice = { shown: after, end, phone: true };
+    }
+    best[at] = choice;
+  }
+  let result = "";
+  for (let at = 0; at < pieces.length; ) {
+    const choice = best[at];
+    if (!choice) break;
+    const group = pieces.slice(at, choice.end + 1);
+    const text = group
+      .map(
+        (piece, index) =>
+          piece.text + (index < group.length - 1 ? piece.space : ""),
+      )
+      .join("");
+    result += (choice.phone ? "[phone]" : text) + (group.at(-1)?.space ?? "");
+    at = choice.end + 1;
+  }
+  return result;
+}
+// A dotted run of three parts or more straight after "/" or "v" is a
+// version (Chrome/131.0.6778.85, v10.0.19045.1234); any other dotted run is
+// read as a phone number, as France, Belgium and Switzerland write them
+// (01.23.45.67.89, 0475.12.34.56) or the US does (1.800.555.1234).
+const dottedOnly = /^\d+(?:\.\d+){2,}$/;
+const phone: Rule = [
+  phonePattern,
+  // replace passes the match's offset and the whole text last.
+  (match, ...rest) => {
+    const offset = Number(rest[rest.length - 2]);
+    const before = String(rest[rest.length - 1] ?? "").charAt(offset - 1);
+    return dottedOnly.test(match) && /[/v]/i.test(before)
+      ? match
+      : phoneRun(match);
+  },
+];
+// German numbers with a slash after the area code: 030/12345678,
+// 0171/1234567, +49 30/1234567.
+const slashPhone: Rule = [
+  /(?<![\w/.+-])(?:\+\d{1,3}[ -]?(?:\(0\) ?)?|0)\d{1,5} ?\/ ?\d[\d -]{2,12}\d(?![\w/])/g,
+  asPhone,
+];
 // In a version, a number is a phone number only if it's spaced, bracketed or
-// starts with "+": 243.21565.193 and 0.1.0-dev.1764700000 are builds.
+// starts with "+": 131.0.6778.85, 243.21565.193 and 0.1.0-dev.1764700000 are
+// builds, however many dotted parts they have.
 const versionPhone: Rule = [
   phonePattern,
-  (match) => (/[\s()]|^\+/.test(match) ? asPhone(match) : match),
+  (match) => (/[\s()]|^\+/.test(match) ? phoneRun(match) : match),
 ];
 const isCard = (digits: string) =>
   digits.length >= 13 && digits.length <= 19 && luhn(digits);
@@ -240,44 +322,15 @@ const rules: Rule[] = [
         ? "[token]"
         : match,
   ],
+  slashPhone,
   phone,
 ];
 
-// What keys and tokens are made of, with emails and IPv6 addresses whole. A
-// cut inside a run of these may leave part of a secret too short for the
-// rules to know, so that part goes.
-const tokenChar = /[\w+/=.~%@:-]/;
-// A phone or card number written with spaces or brackets, as one run.
-const numberChar = /[\d\s().+-]/;
-const numberRunMax = 64;
-
-/**
- * At most `at` characters. A run of token characters the cut splits, or a
- * spaced number with digits on both sides of it, is replaced by "…".
- */
-function cut(text: string, at: number) {
-  if (text.length <= at) return text;
-  let start = at;
-  if (tokenChar.test(text.charAt(at)))
-    while (start > 0 && tokenChar.test(text.charAt(start - 1))) start--;
-  if (/^[\s().+-]{0,8}\d/.test(text.slice(at, at + 9))) {
-    let from = at;
-    while (
-      from > 0 &&
-      at - from < numberRunMax &&
-      numberChar.test(text.charAt(from - 1))
-    )
-      from--;
-    if (/\d/.test(text.slice(from, at))) start = Math.min(start, from);
-  }
-  return start === at ? text.slice(0, at) : `${text.slice(0, start)}…`;
-}
-
 function redactWith(list: Rule[], text: string, max: number) {
-  let result = cut(text, max + margin);
+  let result = cutText(text, max + margin);
   for (const [pattern, replace] of list)
     result = result.replace(pattern, replace);
-  return wellFormed(cut(result, max));
+  return wellFormed(cutText(result, max));
 }
 
 /**
@@ -295,7 +348,7 @@ export function redactText(text: string, max: number) {
  */
 export function redactVersion(text: string, max: number) {
   return redactWith(
-    [bearer, prefixed, aws, jwt, email, versionPhone],
+    [bearer, prefixed, aws, jwt, email, slashPhone, versionPhone],
     text,
     max,
   );
