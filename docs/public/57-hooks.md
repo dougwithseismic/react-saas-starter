@@ -1,8 +1,8 @@
 ---
 title: "Hooks: run your code when things happen"
-summary: Register your own typed functions for sign-ups, payments, form answers and 17 more events in one file. They run after the change is saved, are retried for about a day, and every run is in Admin → Developers. Guards can turn away a sign-up or a new organisation.
+summary: Register your own typed functions for sign-ups, payments, form answers and 17 more events in one file. They run after the change is saved, are retried for about a day, and every run is in Admin → Developers. Guards can turn away a sign-up or a new organisation, jobs run your code on a schedule, routes add your own API, and any event can be replayed.
 section: Operate
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 Hooks are for the code only your business needs: a welcome email from your own template, a row in your CRM when a customer first pays, a lead tagged when a form comes in. You write a function, register it for an event in one file, and the app runs it every time that thing happens. It runs after the change is saved, is retried for about a day if it fails, and every run is in **Admin → Developers**.
@@ -29,7 +29,7 @@ export default defineApp({
 
 The event's name autocompletes, and the payload is typed from it, so `user.email` is checked as you write. Restart the server, sign up, and the run shows in **Admin → Developers**.
 
-The example file ships with four real examples, each switched off: a welcome email on sign-up, a Slack message on the first payment, tagging whoever sends a form in Loops, and a guard that lets only listed email domains sign up. Uncomment one at the bottom of the file and set the environment variable it names.
+The example file ships with six real examples, each switched off: a welcome email on sign-up, a Slack message on the first payment, tagging whoever sends a form in Loops, a guard that lets only listed email domains sign up, a Monday job that posts last week's sign-ups to Slack, and a small API route for plans with API access. Uncomment one at the bottom of the file and set the environment variable it names.
 
 Give each hook a name: a named function as above, or `{ name: "crm", timeoutMs: 10_000, run }`. The name is how Admin → Developers lists it and how a retry finds it again.
 
@@ -44,7 +44,7 @@ The payload is the event's, and the second argument has what most hooks need:
 | `ctx.email.send(template, to, data)` | A Loops transactional email, sent once even if the hook is retried |
 | `ctx.track(event, properties, userId)` | An event in the app's own analytics |
 | `ctx.entitlements(organizationId)` | An organisation's plan's features and limits |
-| `ctx.event` | `id`, `name`, `occurredAt`, `attempt`, and `test` for a test event |
+| `ctx.event` | `id`, `name`, `occurredAt`, `attempt`, `test` for a test event, and `replay` for a replayed one |
 | `ctx.signal` | Aborted when the hook's time is up; pass it to `fetch` and stop when it fires |
 
 ## The events
@@ -90,6 +90,12 @@ Open a run to see the payload and every attempt, newest first, with how long it 
 
 Only admins see payloads and errors, retry runs and send tests. Viewers see the hooks and runs. Runs and events are kept for 30 days.
 
+## Replay an event
+
+**Events** in Admin → Developers lists the latest events your app raised, whether a hook ran on them or not, with how their runs went. **Replay** sends one again to the hooks registered for it now, for example after you've fixed a bug or added a hook. You can also replay from an open run with **Replay event**.
+
+Each hook gets a new run, marked **Replay**, and runs like any other (retried if it fails). The event's first runs stay as they were. Only your hooks run: webhooks aren't sent again. Inside the hook, `ctx.event.replay` is `true`, and `ctx.email.send` sends again rather than skipping the email the first run sent. Only admins can replay, and each replay is in the audit log.
+
 ## Guards: say no before it happens
 
 A guard runs before something is saved and can turn it away. There are two:
@@ -112,6 +118,67 @@ export default defineApp({ guards: { beforeSignUp: workEmailsOnly } });
 
 A guard has 5 seconds. If it throws or takes longer, the answer is no, with "Sign-up is paused, try again shortly": a broken gate stays shut. The real error is in **Admin → Developers → Guards**, with each guard's refusals and failures for the last 7 days. An admin creating a user from the admin panel skips the guard.
 
+## Jobs: run your code on a schedule
+
+A job runs on a cron schedule: a nightly clean-up, a weekly report, a sync every few minutes. Add it under `jobs`:
+
+```ts
+import { defineApp, type Job } from "../modules/hooks/index.js";
+
+export const nightlyCleanup: Job = {
+  cron: "0 3 * * *", // every day at 03:00
+  async run(ctx) {
+    ctx.logger.info({ due: ctx.job.dueAt }, "Cleaning up");
+  },
+};
+
+export default defineApp({ jobs: { nightlyCleanup } });
+```
+
+The schedule has five fields (minute, hour, day of month, month, day of week) and runs in UTC unless you set `timeZone: "Europe/London"` or another time zone. A job gets the same `ctx.db`, `ctx.logger`, `ctx.email.send`, `ctx.track`, `ctx.entitlements` and `ctx.signal` as a hook, and `ctx.job` with its `name`, `runId`, `dueAt` (the time it was due) and `manual`.
+
+- **Once, however many servers.** With more than one server running, each due time runs on one of them only.
+- **Failures wait for the next time.** A job that throws or runs past its time limit (30 seconds unless you set `timeoutMs`, up to 5 minutes) is logged with its error and runs again at its next due time, not sooner.
+- **Missed while everything was down.** If every server was down when a job fell due, it runs once when the first one starts, however many times it was missed, then carries on with its schedule.
+- **A new job waits for its first time.** Adding a job doesn't run it straight away; **Run now** does.
+
+**Admin → Developers → Jobs** shows each job's schedule in plain words ("At 03:00 (UTC)"), when it runs next, its last run and how many failed in the last 7 days. **Job runs** lists the latest runs with how long each took and, for admins, the error and stack of a failed one. **Run now** runs a job once straight away, marked **Manual**, without changing its schedule; a job that's already running isn't started twice. Only admins can run a job now; viewers see the jobs and runs.
+
+## Routes: your own API
+
+Add your own API endpoints under `/api/app`. They're listed in the [API reference](/docs/api) under **App**, and their input is checked before your code runs:
+
+```ts
+import { z } from "zod";
+import { type AppRoutes, appRoute, json, requireEntitlement } from "../modules/hooks/index.js";
+
+export const notes: AppRoutes = (routes) =>
+  routes.openapi(
+    appRoute({
+      method: "post",
+      path: "/notes",
+      middleware: [requireEntitlement("apiAccess")] as const,
+      request: { body: { required: true, content: json(z.object({ title: z.string().max(80) })) } },
+      responses: {
+        200: { description: "The note", content: json(z.object({ title: z.string() })) },
+      },
+    }),
+    (c) => c.json({ title: c.req.valid("json").title }, 200),
+  );
+
+export default defineApp({ routes: [notes] });
+```
+
+Three helpers decide who may call a route, all checked on the server:
+
+| | |
+| --- | --- |
+| `requireUser` | Signed in. `c.var.user` is who |
+| `requireAdmin` | Someone who opens the admin panel, by their role; viewers only for reads |
+| `requireEntitlement(feature)` | A member of their active organisation, whose plan includes the feature (`apiAccess`, `prioritySupport`, `auditLog`). `c.var.organizationId` and `c.var.entitlements` say which and what |
+
+Someone signed out gets 401; someone without the role, the organisation or the plan gets 403 (`UPGRADE_REQUIRED` for the plan). Every route can use `c.var.db` and `c.var.logger`.
+
 ## Try it on your machine
 
 Run an event's hooks against your local database, in the foreground:
@@ -121,6 +188,14 @@ pnpm hooks:fire user.signed_up
 ```
 
 It sends the event's sample payload, or your own with `--payload answer.json`, prints how each hook went, and marks the run as a test in Admin → Developers.
+
+Run a job now, in the foreground, the same way:
+
+```bash
+pnpm jobs:run nightlyCleanup
+```
+
+It prints how the job went, with its error and stack if it failed, and the run shows in Admin → Developers marked **Manual**. `pnpm jobs:run --list` lists your jobs and their schedules.
 
 In your own tests, `fireAppEvent` runs a hook without a server and records the emails it would send:
 
@@ -134,4 +209,4 @@ const fired = await fireAppEvent(app, "user.signed_up", {
 // fired.emails, fired.tracked and fired.results say what happened.
 ```
 
-Pass `{ db }` for a hook that reads the database. Coding agents can read the events, the hooks and their runs through three read-only tools: `list_app_events`, `list_hooks` and `hook_runs`; see [Agents and the API](/docs/agents-and-the-api).
+Pass `{ db }` for a hook that reads the database. Coding agents can read the events, the hooks, the jobs and their runs through five read-only tools: `list_app_events`, `list_hooks`, `hook_runs`, `list_jobs` and `job_runs`; see [Agents and the API](/docs/agents-and-the-api).

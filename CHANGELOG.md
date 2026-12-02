@@ -2,6 +2,30 @@
 
 ## 2026-12-02
 
+### Run your own jobs and API routes, and replay events (PRD 105, part B1) · New
+- Jobs run your code on a schedule: add one under `jobs` in `apps/server/src/app/index.ts` with
+  a cron line (`0 3 * * *`) and, if you like, a time zone. With more than one server, each due
+  time runs on one of them only. A job that throws or runs past its time limit is logged with its
+  error and runs again at its next due time, not sooner. If every server was down when a job fell
+  due, it runs once when the first one starts, however many times it was missed.
+- Admin → Developers → Jobs shows each schedule in plain words ("At 03:00 (UTC)"), when it runs
+  next, its last run and how many failed in the last 7 days, and lists the runs with how long each
+  took and, for admins, the error and stack. **Run now** runs a job straight away, marked
+  **Manual**, without moving its schedule. `pnpm jobs:run <job>` does the same in your terminal.
+- Routes add your own API under `/api/app`, listed in the API reference under **App**, with their
+  input checked before your code runs. `requireUser`, `requireAdmin` and
+  `requireEntitlement("apiAccess")` decide who may call one, on the server: someone on a plan
+  without the feature gets `UPGRADE_REQUIRED`.
+- **Events** in Admin → Developers lists the latest events whether a hook ran on them or not.
+  **Replay** sends one again to the hooks registered for it now, as new runs marked **Replay**:
+  the first runs stay as they were, webhooks aren't sent again, and each replay is in the audit
+  log. Only admins can replay or run a job now.
+- The example file gains two more examples, switched off: a Monday job that posts last week's
+  sign-ups to Slack, and a small API route for plans with API access. Agents can read jobs and
+  their runs too.
+- Try it: switch on the weekly sign-ups example, run `pnpm jobs:run weeklySignUps`, then open
+  Admin → Developers and press **Run now**.
+
 ### Courses that run themselves: timed lessons, cohorts, quizzes, a Students tab and emails (PRD 99, part B1) · New
 - Open a module or a lesson some days after each student enrols, on a date, or some days after
   their cohort starts. Until then the syllabus, the course page and the lesson itself say

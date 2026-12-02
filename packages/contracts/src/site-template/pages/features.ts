@@ -69,7 +69,7 @@ const extras: Record<string, { icons: string[]; points: [string, string][] }> =
       ],
     },
     "features/hooks": {
-      icons: ["code", "zap", "shield", "terminal", "dashboard"],
+      icons: ["code", "history", "shield", "calendar", "server"],
       points: [
         ["code", "Your code in your own folder"],
         ["database", "Saved before it runs"],
@@ -396,8 +396,8 @@ const details: Detail[] = [
     slug: "features/hooks",
     title: "Hooks",
     description:
-      "Your own functions, run when someone signs up, pays or sends a form, with retries and a run log.",
-    lead: "Write a typed function, register it for an event in one file, and it runs every time that thing happens: a sign-up, a first payment, a form answer, a finished lesson. It runs after the change is saved, it's retried for about a day if it fails, and every run is in the admin panel.",
+      "Your own functions, run when someone signs up or pays, or on a schedule, with your own API routes and a run log.",
+    lead: "Write a typed function, register it for an event in one file, and it runs every time that thing happens: a sign-up, a first payment, a form answer, a finished lesson. It runs after the change is saved, it's retried for about a day if it fails, and every run is in the admin panel. Jobs run your code on a schedule, and routes add your own API endpoints beside the app's.",
     included: {
       paragraphs: [
         "Your hooks live in a folder of their own that starter updates never touch, so you pull new releases without merge conflicts in your code. Event names autocomplete and each payload is typed from its schema.",
@@ -405,16 +405,16 @@ const details: Detail[] = [
       ],
       checks: [
         "20 events, from sign-ups to finished courses",
-        "Retries for about a day, then Retry now",
+        "Retries for about a day, Retry now and Replay",
         "Guards before sign-up and new organisations",
-        "Every run with its error and payload",
-        "A test event from the admin panel",
+        "Scheduled jobs that run once, however many servers",
+        "Your own API routes, checked by role or plan",
       ],
     },
     how: {
       paragraphs: [
         "A guard runs before a sign-up or a new organisation and can turn it away with a message the person sees. If a guard throws or takes longer than 5 seconds, the answer is no: a broken gate stays shut.",
-        "Fire an event at your local database from the terminal, or call the test helper from your own tests, to watch a hook run before you deploy it.",
+        "Fire an event or run a job against your local database from the terminal, or call the test helper from your own tests, to watch your code run before you deploy it.",
       ],
       steps: [
         "Open the hooks file in the server's app folder",

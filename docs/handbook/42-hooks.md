@@ -1,26 +1,33 @@
 ---
-title: Hooks and guards
-summary: The buyer's own code in apps/server/src/app runs on 20 app events through an outbox (saved with the change, claimed with FOR UPDATE SKIP LOCKED, retried for about a day), guards can refuse a sign-up or a new organisation, and Admin → Developers shows every run.
+title: Hooks, guards, jobs and app routes
+summary: The buyer's own code in apps/server/src/app runs on 20 app events through an outbox (saved with the change, claimed with FOR UPDATE SKIP LOCKED, retried for about a day), guards can refuse a sign-up or a new organisation, jobs run on a cron schedule once per due time across servers, routes add the buyer's own API under /api/app, any event can be replayed to its hooks, and Admin → Developers shows every run.
 area: Platform
 order: 41
 ---
 
 ## What it does
 
-`apps/server/src/app/index.ts` is the buyer's one place to plug code in (PRD 105, part A). It
-exports `defineApp({ hooks, guards })`:
+`apps/server/src/app/index.ts` is the buyer's one place to plug code in (PRD 105, parts A and
+B1). It exports `defineApp({ hooks, guards, jobs, routes })`:
 
 - **Hooks** are typed functions registered under an event's name
   (`hooks: { "user.signed_up": [welcome, crm] }`). Each runs after the change is saved, in the
   background, retried for about a day.
 - **Guards** run inline before a sign-up (`beforeSignUp`) or a new organisation
   (`beforeOrganizationCreate`) and return `{ allow: true }` or `{ allow: false, message }`.
+- **Jobs** run on a five-field cron schedule
+  (`jobs: { nightlyCleanup: { cron: "0 3 * * *", run } }`), in UTC unless `timeZone` names
+  another, once per due time across every server.
+- **Routes** are functions that add OpenAPI routes to a Hono app mounted at `/api/app`
+  (`routes: [notes]`), guarded on the server with `requireUser`, `requireAdmin` or
+  `requireEntitlement(feature)`.
 
 Starter updates never change `apps/server/src/app/` beyond the example file, and the starter's
-modules import from it only through `index.ts` (in `apps/server/src/index.ts` and
-`hooks-fire.ts`). The example file ships four examples, all switched off: a welcome email, a
-Slack message on the first payment, tagging a form's sender in Loops, and a listed-domains
-sign-up guard.
+modules import from it only through `index.ts` (in `apps/server/src/index.ts`, `hooks-fire.ts`
+and `jobs-run.ts`). The example file ships six examples, all switched off: a welcome email, a
+Slack message on the first payment, tagging a form's sender in Loops, a listed-domains sign-up
+guard, a Monday job posting last week's sign-ups to Slack (`weeklySignUps`), and a
+`GET /api/app/hello` route for plans with API access (`hello`).
 
 Admins and viewers open Admin → Developers (`/admin/developers`, in the Settings group):
 
@@ -35,13 +42,27 @@ Admins and viewers open Admin → Developers (`/admin/developers`, in the Settin
   payload, and **Retry now** for a run that isn't succeeded.
 - **Guards**: each guard, whether one is registered, what it's given, its refusals and failures
   in the last 7 days and the latest refusals.
+- **Jobs** (`developers-jobs.tsx`): each job's name, cron, the schedule in plain words ("At
+  03:00 (UTC)", from cronstrue), when it next falls due, its time limit, its last run (manual or
+  not) and its failures in the last 7 days (a link to them). Admins get **Run now**. With no
+  jobs, the card shows an example and `pnpm jobs:run`.
+- **Job runs**: the latest 50, filtered by job and status in the address
+  (`?job=nightlyCleanup&jobStatus=failed`), each with its due time, duration and, for admins,
+  its error and stack.
+- **Events**: the outbox, the latest 50 events newest first, hooked or not, filtered by event
+  (`?outbox=user.signed_up`), with their runs by status and how many replays. Admins get
+  **Replay** on an event that has hooks now, and **Replay event** in a run's dialog. Replay runs
+  are marked "Replay" in the runs list and the dialog.
 
 Viewers see everything but payloads, errors, stacks and guard input (the API leaves them out),
 and no buttons.
 
 Developers also get `pnpm hooks:fire <event> [--payload file.json]` (`--list` shows the events
 and their hooks; the runs are claimed as they're written, so a server on the same database
-doesn't take them, and the context reads plans and records analytics as the server's does), the `fireAppEvent` test helper, and three read-only agent tools (see
+doesn't take them, and the context reads plans and records analytics as the server's does),
+`pnpm jobs:run <job>` (`--list` shows the jobs; it runs the job in the foreground against your
+database, marked manual, with the same context as the server's, and says so instead if a server
+is running it), the `fireAppEvent` test helper, and five read-only agent tools (see
 [Agent tools](agent-tools)).
 
 ## How it works
@@ -152,7 +173,8 @@ on the page). A refused organisation answers 403.
 
 **Retention.** Once a day (`prune`, claimed in `job_runs` as `hooks.prune`, so one replica does
 it), finished runs older than 30 days go with their attempts, then events older than 30 days
-that no run points at, then old guard records. The `payment.first:<orgId>` markers are never
+that no run points at, then old guard records and job runs older than 30 days. (`job_runs` is
+the starter's own table of daily chores; the buyer's jobs are `app_jobs` and `app_job_runs`.) The `payment.first:<orgId>` markers are never
 deleted: they're how "first" stays first. Migration `0075_hooks-payment-first-backfill.sql`
 copies the existing markers from `webhook_events`, so an organisation that already paid doesn't
 send `payment.first` to hooks. An organisation that first pays on an older server after the
@@ -160,29 +182,98 @@ migration gets only webhooks' marker, so `invoicePaid` also skips `payment.first
 marked another invoice (`paidBefore`); webhooks' marker for this invoice, written earlier in the
 same transaction, doesn't count.
 
+**Jobs** (`modules/hooks/jobs.ts`, part B1). `defineApp` checks each job when the server
+starts: a name like a hook's, a function, a five-field cron that croner parses and that falls
+due at all, a real IANA time zone (`timeZone`, default UTC) and `timeoutMs` within the hooks'
+limits. Each job has one `app_jobs` row (name, cron, time zone, `next_due_at`, a `claim_token`
+and a `lease_until`). Every server looks every 15 seconds (`jobLimits.checkEveryMs`, the
+interval in `index.ts`) and once when it starts:
+
+- The first look writes each job's row if it's missing, with its next due time after now, so a
+  new job doesn't run at once. A row whose cron or time zone changed starts again from now; a
+  matching row keeps its `next_due_at`.
+- Runs still `running` whose lease ran out (their server stopped) are marked failed, "The
+  server stopped before it finished".
+- A job is due when `next_due_at <= now` and its lease is free. Claiming it is one conditional
+  `UPDATE` (name, cron and time zone match, still due, lease free) that moves `next_due_at` to
+  the next time after now and takes the lease (`now()` plus the time limit and a minute, on the
+  database's clock). Only one server's update matches; the others find nothing. The same
+  transaction logs the run in `app_job_runs` for the latest due time at or before now, and a
+  partial unique index on `(job, due_at) where not manual` makes it once per due time even if
+  two servers' clocks disagree.
+
+Because the next due time is worked out from now, due times missed while every server was down
+make **one** run when the first server starts (for the latest of them), not one each, and the
+schedule carries on from there. A job that throws or times out is logged (`failed` or
+`timed_out`, the error and a trimmed stack) and runs again at its next due time, never sooner:
+there's no retry. A run has the hooks' deadlines (`attemptTask`, 30 seconds by default) and its
+context has `db`, `logger`, `email.send` (with an `Idempotency-Key` from the run, template and
+address), `track`, `entitlements`, `signal` and `job` (`name`, `runId`, `dueAt`, `manual`). The
+result is written back only while the run is still `running`, and the lease is released only
+while it holds this run's token.
+
+**Run now** (and `pnpm jobs:run`) takes the same lease without moving `next_due_at`, so a job
+never runs twice at once (409 while it's running), and logs a run marked `manual` with
+`due_at` = now. It's admin-only, audited (`job.run_now`, target `app_job`) and needs the passkey
+step-up. On shutdown the server stops looking and refuses Run now, and `drain(7_000)` waits for
+jobs as for hooks; a job cut off is marked failed once its lease runs out and runs at its next
+due time. With no jobs, the looks do nothing and write nothing.
+
+**Routes** (`modules/hooks/app-routes.ts`). With `routes` in the definition, `app.ts` mounts an
+`OpenAPIHono` at `/api/app` (with none, nothing is mounted and `/api/app/*` is a 404 as before).
+Each entry is `(routes) => routes.openapi(appRoute({ ... }), handler)`. `appRoute` is
+`createRoute` with the "App" tag; with a helper in `middleware` it also marks the route as
+needing a session and lists 401 and 403. Every route under the mount is forced under "App" in
+`/openapi.json`. Input is checked by the route's zod schemas before the handler runs (400 with
+the usual `invalidRequest` body). Every handler can read `c.var.db` and `c.var.logger`. The
+helpers, all checked on the server through Better Auth's session (`requestSession`):
+
+- `requireUser`: 401 signed out; sets `c.var.user` and `c.var.session`.
+- `requireAdmin`: `opensAdmin(role)` as the admin panel checks it, viewers for GET and HEAD
+  only; 403 otherwise.
+- `requireEntitlement(feature)`: a feature from `featureIds` (an unknown one throws when the
+  file loads). 403 with no active organisation, for someone who isn't a member of it, and with
+  code `UPGRADE_REQUIRED` when the plan, as billing reads it now (`billing.entitlements`),
+  lacks it. Sets `c.var.organizationId` and `c.var.entitlements` too.
+
+**Replay** (`replay` in `service.ts`). Any event in the outbox (30 days) can be replayed, not
+only one with a failed run: a new `hook_runs` row per hook registered for its name now, marked
+`replay`, due now, run by the worker like any other (retried on the schedule; a test event's
+replays are tried once). The event's first runs aren't touched; a partial unique index on
+`(event_id, hook) where not replay` keeps first runs once per hook and lets replays repeat. A
+replay's hooks get `ctx.event.replay = true`, and their email idempotency key includes the run,
+so a replay sends again. Only hooks run: webhooks, automations and the rest of the app never see
+a replay. 404 for an event that's gone, 400 when no hook runs on it now. Admin-only, audited
+(`hook.replayed`, target `app_event`) and behind the step-up.
+
 **Admin access.** `/api/admin/developers/*` sits behind `requireAdmin`: 401 signed out, 403 for
 anyone without an admin-panel role, and viewers can only read. Payloads, errors, stacks and guard
-input are sent to `role = admin` only. Retry now and Send a test event are audited
-(`hook.retried`, `hook.test_sent`) and need a passkey step-up like every admin write.
+input are sent to `role = admin` only. Retry now, Send a test event, Replay and Run now are
+audited (`hook.retried`, `hook.test_sent`, `hook.replayed`, `job.run_now`) and need a passkey
+step-up like every admin write.
 
 ## Where it lives
 
-- `packages/contracts/src/app-events.ts`: the catalogue, `hookLimits`, `guardInfo` and the
-  Developers DTOs.
+- `packages/contracts/src/app-events.ts`: the catalogue, `hookLimits`, `jobLimits`, `guardInfo`
+  and the Developers DTOs (outbox, jobs and job runs too).
 - `packages/db/src/schema/hooks.ts`: `app_events`, `hook_runs`, `hook_attempts`, `guard_runs`
   (migration `0074_hooks`), and `0075_hooks-payment-first-backfill.sql`, a custom migration.
-  Keep it after the schema migration if that one is regenerated.
+  Keep it after the schema migration if that one is regenerated. Part B1 adds `app_jobs`,
+  `app_job_runs` and `hook_runs.replay` (migration `0076_app-jobs.sql`).
 - `apps/server/src/app/index.ts`: the buyer's file, with the examples.
-- `apps/server/src/modules/hooks/`: `define.ts` (`defineApp`, the `Hook` and `Guard` types),
-  `service.ts` (outbox, worker, guards, listeners, the admin methods), `run.ts` (deadlines and
-  errors), `payloads.ts` (shared with webhooks), `testing.ts` (`fireAppEvent`), `routes.ts`
-  (`/api/admin/developers`: `hooks`, `runs`, `runs/{runId}`, `runs/{runId}/retry`, `test`).
-- `apps/server/src/hooks-fire.ts`: `pnpm hooks:fire`.
-- `apps/server/src/index.ts` and `app.ts`: wiring the listeners, the 30-second nudge and the
-  hourly check for the daily prune.
+- `apps/server/src/modules/hooks/`: `define.ts` (`defineApp`, the `Hook`, `Guard`, `Job` and
+  `AppRoutes` types, cron checks), `service.ts` (outbox, worker, guards, listeners, replay, the
+  admin methods), `jobs.ts` (the jobs' claim, runs and log), `app-routes.ts` (the `/api/app`
+  mount, `appRoute` and the helpers), `run.ts` (deadlines and errors), `payloads.ts` (shared
+  with webhooks), `testing.ts` (`fireAppEvent`), `routes.ts` (`/api/admin/developers`: `hooks`,
+  `runs`, `runs/{runId}`, `runs/{runId}/retry`, `test`, `events`, `events/{eventId}/replay`,
+  `jobs`, `jobs/runs`, `jobs/{job}/run`), `index.ts` (what the buyer's folder imports).
+- `apps/server/src/hooks-fire.ts` and `jobs-run.ts`: `pnpm hooks:fire` and `pnpm jobs:run`.
+- `apps/server/src/index.ts` and `app.ts`: wiring the listeners, the 30-second nudge, the
+  15-second job check, the `/api/app` mount and the hourly check for the daily prune.
 - `apps/server/src/modules/agent-tools/hook-tools.ts`: `list_app_events`, `list_hooks`,
-  `hook_runs`.
-- `apps/web/src/features/admin/developers.tsx`: the page.
+  `hook_runs`, `list_jobs`, `job_runs`.
+- `apps/web/src/features/admin/developers.tsx` and `developers-jobs.tsx`: the page.
 
 ## Change it
 
@@ -199,6 +290,12 @@ input are sent to `role = admin` only. Retry now and Send a test event are audit
 
 Payloads are a contract with the buyer's code: add fields, never rename or remove them.
 
+### Add a route helper
+
+Add it to `app-routes.ts` as `guard(createMiddleware<…>(…))` so `appRoute` documents it, check
+everything on the server from the session (never from the request body), and export it from
+`modules/hooks/index.ts`. Cover it in `tests/integration/hooks-jobs.test.ts`.
+
 ### Add a guard
 
 Add it to `guardNames` and `guardInfo` in the contracts, its input type in `define.ts`, and a
@@ -212,6 +309,13 @@ action. Never move the action out of its owner to run a guard.
   nothing; otherwise raise only after the commit.
 - Never claim, run or write back a run without holding its claim; Retry now claims it too. Never
   give a hook a deadline that could outlast the lease.
+- A job runs only after the one conditional update that moves its next due time and takes its
+  lease; Run now takes the lease too. Never retry a failed job before its next due time.
+- A replay writes only new `hook_runs` rows. It never touches the first runs and never reaches
+  webhooks or automations.
+- The buyer's routes guard themselves with the helpers, which check the session, role, membership
+  and plan on the server. Nothing outside `apps/server/src/app/` imports from it except through
+  its `index.ts`.
 - Billing events come only from Stripe's webhook, and the listeners stay read-only.
 - Guards stay inside Better Auth's and the organisation plugin's own hooks. A broken guard
   refuses.
@@ -223,14 +327,15 @@ action. Never move the action out of its owner to run a guard.
 ## Check it
 
 ```sh
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/hooks.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/hooks.test.ts tests/integration/hooks-jobs.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/hooks.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts
 ```
 
 - `tests/unit/hooks.test.ts`: every sample parses, the retry schedule equals webhooks', the
-  webhook events are unchanged, the example file has every example off, `defineApp`'s checks,
-  `fireAppEvent`, plan changes and custom event properties.
+  webhook events are unchanged, the example file has every example off, `defineApp`'s checks
+  (jobs' cron, time zone and time limit, and the next and latest due times), `fireAppEvent`,
+  plan changes and custom event properties.
 - `tests/integration/hooks.test.ts`, against a database: 401 and 403 on every route, a sign-up's
   hook run once after the account is saved, a throwing hook keeping the sign-up and retried
   through the whole schedule, Retry now and its audit entry, Send a test event, guards refusing
@@ -238,7 +343,18 @@ pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts
   organisation guard, the Stripe `invoice.paid` fixture giving `payment.first` once, a rollback
   running no hook, two workers on one database running each hook once, and the daily prune
   keeping the first-payment markers.
+- `tests/integration/hooks-jobs.test.ts`, against a database: two servers on one clock running a
+  due job once with one run logged, a new job not running at once, a throwing job logged and run
+  again only at its next due time, a whole missed hour making one run, a dead server's run
+  marked failed, a time limit, who may read and run jobs (403 for members, viewers read only and
+  without errors), Run now marked manual without moving the schedule, its audit entry and its
+  409 while running, `requireEntitlement` refusing without an organisation, for a stranger and
+  on Free (`UPGRADE_REQUIRED`) and running with typed input on Pro, `requireUser` and
+  `requireAdmin`, the "App" tag in `/openapi.json`, a replay making new runs marked replay with
+  the first untouched, no webhook and no request sent, and its audit entry, shutdown waiting for
+  a running job; and with no jobs or routes, nothing written and nothing mounted.
 - `tests/integration/store-checkout.test.ts`: a paid order raises `order.paid` once however often
   Stripe replays it, and each refund that changes the amount raises one `order.refunded`.
 - `apps/web/tests/e2e/developers.spec.ts`: the page on desktop and mobile with the API stubbed,
-  including a viewer's view.
+  including a viewer's view, Run now, the job log (nothing past the right edge at 390 px),
+  Replay from the outbox and from a run.

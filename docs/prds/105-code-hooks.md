@@ -278,3 +278,69 @@ Decisions made while building:
   the newsletter's, in 915bd5e.
 - Not checked in production: a real sign-up running a hook, since no hook is registered there.
   The integration tests cover it (110/110), and so do the Developers e2e.
+
+### Part B1 (2026-12-02)
+
+Where things live:
+
+- **Contracts**: `app-events.ts` gains `jobLimits`, the job and job-run DTOs (`appJobSchema`,
+  `jobRunSchema`, `jobRunQuerySchema`), the outbox's (`outboxEventSchema`, `outboxQuerySchema`)
+  and `replay` on a hook run. Audit actions `hook.replayed` and `job.run_now`, and the target
+  type `app_job`, in `audit.ts`.
+- **Database**: migration `0076_app-jobs.sql`: `app_jobs` (one row per job: the next due time and
+  the lease), `app_job_runs` (the run log, unique per job and due time for scheduled runs) and
+  `hook_runs.replay`. The unique `(event_id, hook)` constraint became a unique index for runs
+  that aren't replays.
+- **Server**: `modules/hooks/jobs.ts` (claiming, running, the run log, Run now);
+  `modules/hooks/app-routes.ts` (`appRoute`, `requireUser`, `requireAdmin`,
+  `requireEntitlement`, mounting at `/api/app`); `define.ts` checks `jobs` and `routes`;
+  `service.ts` adds the outbox, replay and the jobs; the Developers routes for events, replay,
+  jobs, job runs and Run now in `routes.ts`; `jobs-run.ts` (`pnpm jobs:run`); `list_jobs` and
+  `job_runs` in `agent-tools/hook-tools.ts`. Hook-in points: the job check in `index.ts` (at
+  start and every 15 seconds, drained on shutdown), the routes in `app.ts`.
+- **Web**: `apps/web/src/features/admin/developers-jobs.tsx` (Jobs and Job runs), and the
+  Events card and Replay buttons in `developers.tsx`; the `job`, `jobStatus` and `outbox`
+  search params.
+- **Docs**: handbook page 42, with notes in 00, 22 and 32; public docs page `hooks`; the
+  feature catalogue's `hooks` entry and `/features/hooks`.
+
+Decisions made while building:
+
+- A due time is claimed by one conditional update of the job's row: its schedule must match the
+  server's, its next due time must have passed and its lease must be free. The update moves the
+  next due time on from now and takes the lease (the time limit plus a minute, on the
+  database's clock). The run is logged in the same transaction for the latest due time by now,
+  so due times missed while every server was down make one run. A unique index on job and due
+  time keeps two servers whose clocks disagree from running one due time twice.
+- Scheduling uses the app's clock (injectable, so the tests move time on); leases use the
+  database's, as the hooks' do.
+- A job's row is written once per process at its first check. A new job first falls due at
+  its next time, not at once. A changed schedule starts again from now. A server whose schedule
+  for a job differs from the row's doesn't claim it, so an older server in a rolling deploy
+  can't run the old schedule.
+- A failed or timed-out run isn't retried: the job runs at its next due time. A run whose
+  server stopped mid-run is marked failed ("The server stopped before it finished") once its
+  lease runs out.
+- Run now takes the same lease without moving the schedule, so a job never runs twice at once
+  (409 while it's running, or while the server is shutting down). Its run is marked manual and
+  isn't bound by the per-due-time index. `pnpm jobs:run` is Run now in the foreground.
+- Jobs get the hooks' context (`db`, `logger`, `email`, `track`, `entitlements`, `signal`) and
+  `ctx.job`; an email's idempotency key is the run's. The time limits are the hooks'.
+- Shutdown stops claiming jobs and waits for running ones within the hooks' 7 seconds.
+- Routes mount only when there are some, so with none `/api/app` answers 404 and the OpenAPI
+  document is unchanged. Every route the buyer adds is tagged "App", whatever its own tags say.
+  `appRoute` lists 401 and 403 and the session requirement when one of the helpers guards the
+  route.
+- `requireAdmin` is the admin panel's rule: admins, and viewers for reads. `requireEntitlement`
+  reads the session's active organisation, checks membership, then the plan as billing reads
+  it, and answers 403 with `UPGRADE_REQUIRED` when the plan lacks the feature.
+- Replay adds a run marked `replay` for each hook registered for the event now, through the
+  usual worker and retries; the event's first runs and its webhook rows aren't touched, and it
+  never reaches webhook delivery. A replayed run's email idempotency key includes the run, so
+  a replay sends again. An event with no hook registered answers 400. Only admins replay or run
+  a job now (the Developers routes' viewer rule), and both are in the audit log.
+- Job runs are kept 30 days with the hook runs, in the same daily prune.
+- The example file gains `weeklySignUps` (a Monday job) and `hello` (a route needing
+  `apiAccess`), both switched off.
+- While building, a part A bug: an unregistered guard's card rendered a stray "0" from
+  `refusals && …`. Fixed with explicit comparisons.

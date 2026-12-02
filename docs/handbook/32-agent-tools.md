@@ -199,8 +199,11 @@ debugging the buyer's hooks. `list_app_events` returns every event with its "sen
 webhooks offer it and its sample payload. `list_hooks` returns the hooks registered in
 `apps/server/src/app/index.ts` by event, with their time limit, last run and failures, and the
 guards. `hook_runs` lists recent runs (filtered by `event` and `status`) or, given `runId`, one
-run with every attempt. Viewers get them too, without payloads, errors or guard input, as in
-Admin → Developers. See [Hooks and guards](hooks).
+run with every attempt. `list_jobs` (part B1) returns the scheduled jobs with their cron, time
+zone, schedule in plain words, next due time, last run and failures; `job_runs` lists recent job
+runs (filtered by `job` and `status`), each with its due time, whether it was manual, how long it
+took and, for admins, its error and stack. Viewers get them too, without payloads, errors, stacks
+or guard input, as in Admin → Developers. See [Hooks and guards](hooks).
 
 The feed tools (PRD 103, part A, `modules/agent-tools/feed-tools.ts`) call the feeds service, as
 Admin → Store → Feeds does. `feed_health` (`{ feed? }`) returns every feed's counts and push
