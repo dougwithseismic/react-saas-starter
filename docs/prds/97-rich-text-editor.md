@@ -388,8 +388,9 @@ beside it. Open: the server-side `javascript:` refusal above.
   (`CanvasEditorsProvider`). Only the `Text` primitive is `formattable`; a card's title or a
   button stays plain. Effects (typewriter, scramble) run on the words without the marks. The
   glossary's auto-links skip a formatted Text, since its words aren't the text as stored.
-- **Articles in place** (`CanvasArticle` in `kit/canvas-text.tsx`): a double-click on the body,
-  or Enter on it when selected, swaps the rendered body for the same `RichTextEditor` in the
+- **Articles in place** (`blocks/article.tsx`, with the editor from
+  `features/markdown/canvas-editors.tsx`): a double-click on the body (or Enter or Space on an
+  empty article's placeholder) swaps the rendered body for the same `RichTextEditor` in the
   `canvas` variant, inside the same `.answer-body`, so it's styled as published and nothing shifts
   (measured the same box before, during and after). It commits 250 ms after each pause (one undo
   step per pause on the page) and on Escape, Done or selecting another layer. Agents' proposals

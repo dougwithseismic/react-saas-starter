@@ -770,8 +770,9 @@ shows the text as it's typed and each pause is one undo step. Opening the block,
 the field, commits nothing and adds no undo step. Under the field it counts words, minutes and
 sections, with the writing checks beside them (PRD 97 part B; see [Admin panel](admin-panel)).
 
-**Writing an article in place** (PRD 97 part B). Double-clicking the body on the canvas, or Enter
-on it when it's selected, opens the same editor in the body's place (`CanvasArticle` in
+**Writing an article in place** (PRD 97 part B). Double-clicking the body on the canvas (or, on
+an empty article, Enter or Space on its placeholder) opens the same editor in the body's place
+(`Article` in `features/markdown/canvas-editors.tsx`, opened through `canvasEditing` in
 `kit/canvas-text.tsx`), styled as published: the page's own `.answer-body` type and widths, so
 nothing moves as it opens or closes. The cursor lands where the click was (a frame after the
 editor mounts, once its videos have drawn); from the keyboard it starts at the top. It passes the

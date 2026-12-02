@@ -30,8 +30,8 @@ editor. It counts the short answer's words against the 40 to 60 target and
 shows the answer as a search result. The full answer is written as it will look, with a
 toolbar, a slash menu, Markdown shortcuts, links from a search of the site and images from the
 media library, and is stored as Markdown (PRD 97; see [Admin panel](admin-panel) for the editor).
-Its hint lists the `##` sections as you write them. Type `/video` (or pick Video) to play a
-video from the media library: it's stored as the docs' `::video{src="media:<id>" title="…"}`
+Its hint lists the `##` sections as you write them. Type `/video` on an empty line and pick a
+video from the media library to play it: it's stored as the docs' `::video{src="media:<id>" title="…"}`
 line and plays on the page as the docs play it (PRD 97 part B). Under the field, writing checks
 count the words and minutes and point out, quietly, a heading that skips a level, an image
 without alt text, a link to a page that doesn't exist or isn't published, and a paragraph over
