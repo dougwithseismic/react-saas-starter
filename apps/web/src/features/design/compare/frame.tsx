@@ -16,6 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import {
+  type FormEvent,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -40,6 +41,14 @@ import {
 const framed = typeof window !== "undefined" && window.parent !== window;
 // Split tests show their first variant; no one is assigned.
 const noTests = {};
+
+// A signup or any other form sends nothing: its own submit handler never
+// runs. The Form block runs its preview, which sends nothing either.
+function holdSubmit(event: FormEvent) {
+  if ((event.target as Element).closest("[data-preview-safe]")) return;
+  event.preventDefault();
+  event.stopPropagation();
+}
 
 function tell(type: CompareFrameMessage["type"]) {
   if (framed)
@@ -82,23 +91,19 @@ export default function CompareFramePage(): ReactNode {
     document.documentElement.dataset.theme = "light";
   }, []);
 
-  // Links stay put and forms hold.
+  // Links stay put.
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest("a[href]"))
         event.preventDefault();
     };
-    const onSubmit = (event: Event) => event.preventDefault();
     document.addEventListener("click", onClick, true);
-    document.addEventListener("submit", onSubmit, true);
-    return () => {
-      document.removeEventListener("click", onClick, true);
-      document.removeEventListener("submit", onSubmit, true);
-    };
+    return () => document.removeEventListener("click", onClick, true);
   }, []);
 
-  // Drawn once the page has had two frames to lay out.
-  const failed = side.isError || search.page === "";
+  // Drawn once the page has had two frames to lay out. A refetch that
+  // fails (the window regains focus offline) keeps what's drawn.
+  const failed = (side.isError && !data) || search.page === "";
   useEffect(() => {
     if (failed) {
       tell("error");
@@ -143,7 +148,11 @@ export default function CompareFramePage(): ReactNode {
       <MediaContext.Provider value={media}>
         <ExperimentContext.Provider value={noTests}>
           {/* Light, or the site's dark mode where it has one (PRD 77). */}
-          <div data-scheme={state} data-compare-side={data.kind}>
+          <div
+            data-scheme={state}
+            data-compare-side={data.kind}
+            onSubmitCapture={holdSubmit}
+          >
             {data.header && (
               <SiteContext.Provider value={{ nav, part: true, preview: true }}>
                 <Content

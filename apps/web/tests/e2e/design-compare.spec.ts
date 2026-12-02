@@ -455,20 +455,20 @@ test("the keyboard switches modes, widths and Difference, but not while typing",
   await page.keyboard.press("1");
   await expect(page).toHaveURL(/mode=side/);
 
-  // Typing a custom width switches nothing.
+  // Typing a custom width switches nothing, though 3 and 2 are modes.
   const custom = page.getByRole("spinbutton", {
     name: "Custom width in pixels",
   });
   await custom.fill("");
-  await custom.pressSequentially("1000");
+  await custom.pressSequentially("1320");
   await custom.press("Enter");
-  await expect(page).toHaveURL(/width=1000/);
+  await expect(page).toHaveURL(/width=1320/);
   await expect(page).toHaveURL(/mode=side/);
-  await expect(frameWidth).toHaveCSS("width", "1000px");
+  await expect(frameWidth).toHaveCSS("width", "1320px");
   // Both sides always draw at the same width.
   await expect(box(page, "before").locator("iframe")).toHaveCSS(
     "width",
-    "1000px",
+    "1320px",
   );
 });
 

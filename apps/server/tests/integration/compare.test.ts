@@ -31,6 +31,9 @@ test("compare: a page's draft, live copy and versions, for those who can edit pa
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   const users: string[] = [];
   const pageIds: string[] = [];
+  // The site's header, as it was, to put back after (files run one at a
+  // time, so no other test sees it changed).
+  let headerBefore: typeof schema.pages.$inferSelect | undefined;
   const request = (path: string, cookie?: string) =>
     app.request(path, {
       headers: { origin: env.APP_ORIGIN, ...(cookie ? { cookie } : {}) },
@@ -179,10 +182,32 @@ test("compare: a page's draft, live copy and versions, for those who can edit pa
     const styles = siteStylesStateSchema.parse(
       await (await request("/api/admin/site/styles", admin.cookie)).json(),
     );
-    const [header] = await db
+    // A header whose draft and live copy differ, so each side shows its
+    // own.
+    [headerBefore] = await db
       .select()
       .from(schema.pages)
       .where(eq(schema.pages.slug, siteParts.header));
+    const headerCopies = {
+      title: "Header, edited",
+      published: { title: "Header", description: "", content: content("") },
+      publishedAt: new Date(),
+    };
+    if (headerBefore)
+      await db
+        .update(schema.pages)
+        .set(headerCopies)
+        .where(eq(schema.pages.id, headerBefore.id));
+    else {
+      const headerId = crypto.randomUUID();
+      pageIds.push(headerId);
+      await db.insert(schema.pages).values({
+        id: headerId,
+        slug: siteParts.header,
+        content: content(""),
+        ...headerCopies,
+      });
+    }
 
     // The draft: the page's draft, the header's draft, the draft styles.
     const draftResponse = await request(path(pageId, "draft"), admin.cookie);
@@ -196,7 +221,7 @@ test("compare: a page's draft, live copy and versions, for those who can edit pa
     assert.equal(heading(draft), "Simple pricing");
     assert.equal(draft.page.noindex, true);
     assert.deepEqual(draft.styles, styles.draft);
-    assert.equal(draft.header?.title ?? null, header?.title ?? null);
+    assert.equal(draft.header?.title, "Header, edited");
 
     // Live: what visitors see, between the published header and footer, in
     // the published styles.
@@ -207,10 +232,7 @@ test("compare: a page's draft, live copy and versions, for those who can edit pa
     assert.equal(live.page.title, "Pricing");
     assert.equal(heading(live), "Plans for teams");
     assert.deepEqual(live.styles, styles.published);
-    assert.equal(
-      live.header?.title ?? null,
-      header?.published ? header.published.title : null,
-    );
+    assert.equal(live.header?.title, "Header");
 
     // A saved version, with its number.
     const version = comparePageSideDataSchema.parse(
@@ -225,6 +247,7 @@ test("compare: a page's draft, live copy and versions, for those who can edit pa
     assert.deepEqual(version.version, { id: versionIds[0], number: 1 });
     assert.equal(heading(version), "Plans for everyone");
     assert.deepEqual(version.styles, styles.published);
+    assert.equal(version.header?.title, "Header");
 
     // Nothing is live on a page that was never published; a version of
     // another page, a missing version and a missing page are 404.
@@ -272,6 +295,13 @@ test("compare: a page's draft, live copy and versions, for those who can edit pa
       400,
     );
   } finally {
+    if (headerBefore) {
+      const { title, published, publishedAt } = headerBefore;
+      await db
+        .update(schema.pages)
+        .set({ title, published, publishedAt })
+        .where(eq(schema.pages.id, headerBefore.id));
+    }
     if (pageIds.length)
       await db.delete(schema.pages).where(inArray(schema.pages.id, pageIds));
     if (users.length)

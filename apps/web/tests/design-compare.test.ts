@@ -163,6 +163,13 @@ describe("shortcuts", () => {
     expect(shortcutFor({ key: "4" })).toBeNull();
     expect(shortcutFor({ key: "1", metaKey: true })).toBeNull();
     expect(shortcutFor({ key: "d", ctrlKey: true })).toBeNull();
+    expect(shortcutFor({ key: "2", altKey: true })).toBeNull();
+    // A bracket typed with AltGr or Option, as European keyboards need.
+    expect(shortcutFor({ key: "[", altKey: true })).toEqual({ step: -1 });
+    expect(shortcutFor({ key: "]", ctrlKey: true, altKey: true })).toEqual({
+      step: 1,
+    });
+    expect(shortcutFor({ key: "[", metaKey: true })).toBeNull();
   });
 
   it("shows the overlay for Difference, then turns it off and on", () => {
@@ -189,6 +196,10 @@ describe("shortcuts", () => {
     expect(typingIn(div)).toBe(false);
     expect(typingIn(button)).toBe(false);
     expect(typingIn(null)).toBe(false);
+    // The opacity slider takes arrows only, so the shortcuts still work.
+    const range = document.createElement("input");
+    range.type = "range";
+    expect(typingIn(range)).toBe(false);
   });
 });
 

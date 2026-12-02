@@ -81,7 +81,11 @@ export function shortcutFor(event: {
   ctrlKey?: boolean;
   altKey?: boolean;
 }): CompareShortcut | null {
-  if (event.metaKey || event.ctrlKey || event.altKey) return null;
+  // `[` and `]` need AltGr or Option on many European keyboards, so a key
+  // that already reads as a bracket counts with them held.
+  const bracket = event.key === "[" || event.key === "]";
+  if (event.metaKey || (!bracket && (event.ctrlKey || event.altKey)))
+    return null;
   switch (event.key) {
     case "1":
       return { mode: "side" };
@@ -103,7 +107,8 @@ export function shortcutFor(event: {
 
 /**
  * Whether a key press belongs to a field, so typing a custom width or a
- * version's name never switches modes.
+ * version's name never switches modes. A range takes only arrows, so the
+ * opacity slider keeps the shortcuts.
  */
 export function typingIn(target: EventTarget | null): boolean {
   if (!target || typeof (target as Element).closest !== "function")
@@ -112,7 +117,7 @@ export function typingIn(target: EventTarget | null): boolean {
   if (element.isContentEditable) return true;
   return Boolean(
     element.closest(
-      'input, textarea, select, [contenteditable="true"], [role="combobox"], [role="listbox"]',
+      'input:not([type="range"]), textarea, select, [contenteditable="true"], [role="combobox"], [role="listbox"]',
     ),
   );
 }

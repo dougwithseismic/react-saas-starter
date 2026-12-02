@@ -105,10 +105,17 @@ const modes: { value: CompareMode; label: string; icon: typeof Columns2 }[] = [
 
 type FrameStatus = "loading" | "ready" | "error";
 
-/** What a side is called: the draft, live, or a saved version's number. */
-function sideLabel(side: ComparePageSide, versions: PageVersionSummary[]) {
+/**
+ * What a side is called: the draft, live, or a saved version's number
+ * (just "Version" until the page's versions have loaded).
+ */
+function sideLabel(
+  side: ComparePageSide,
+  versions: PageVersionSummary[] | undefined,
+) {
   if (side === "draft") return "Draft";
   if (side === "live") return "Live";
+  if (!versions) return "Version";
   const version = versions.find((item) => item.id === versionIdOf(side));
   return version ? `Version ${version.number}` : "A version no longer kept";
 }
@@ -208,14 +215,14 @@ function SidePicker({
 }: {
   label: "Before" | "After";
   value: ComparePageSide;
-  versions: PageVersionSummary[];
+  versions: PageVersionSummary[] | undefined;
   published: boolean;
   onChange: (side: ComparePageSide) => void;
 }) {
   const known =
     value === "draft" ||
     value === "live" ||
-    versions.some((item) => versionSide(item.id) === value);
+    versions?.some((item) => versionSide(item.id) === value);
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       <span className="shrink-0 text-(--fr-text-muted) max-sm:sr-only">
@@ -233,7 +240,7 @@ function SidePicker({
           <SelectItem value="live" disabled={!published}>
             Live
           </SelectItem>
-          {versions.map((item) => (
+          {versions?.map((item) => (
             <SelectItem key={item.id} value={versionSide(item.id)}>
               {`Version ${item.number}${item.live ? " · live" : ""}`}
             </SelectItem>
@@ -370,6 +377,7 @@ function SliderHandle({
   onStart,
   onDrag,
   onEnd,
+  onLost,
   onKey,
 }: {
   box: Box;
@@ -380,6 +388,8 @@ function SliderHandle({
   onStart: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onDrag: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onEnd: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  /** The drag ended some other way: the capture was lost. */
+  onLost: () => void;
   onKey: (split: number) => void;
 }) {
   return (
@@ -391,6 +401,7 @@ function SliderHandle({
       onPointerMove={onDrag}
       onPointerUp={onEnd}
       onPointerCancel={onEnd}
+      onLostPointerCapture={onLost}
     >
       <div
         aria-hidden
@@ -477,7 +488,7 @@ export default function CompareView(): ReactNode {
     enabled: pageId !== "",
   });
   const styles = useQuery(siteStylesOptions);
-  const versions = versionList.data?.versions ?? [];
+  const versions = versionList.data?.versions;
   const published = page.data?.status === "published";
   const darkMode = Boolean(
     styles.data?.draft.dark || styles.data?.published.dark,
@@ -574,6 +585,9 @@ export default function CompareView(): ReactNode {
     set({ opacity: value }),
   );
   const [dragging, setDragging] = useState(false);
+  // A key that leaves the slider mid-drag takes the handle, and its
+  // pointerup, with it.
+  if (dragging && view.mode !== "slider") setDragging(false);
   const layout = stageLayout(view.mode, size, view.width);
   const splitAt = (event: ReactPointerEvent) => {
     const left = stage.current?.getBoundingClientRect().left ?? 0;
@@ -602,7 +616,8 @@ export default function CompareView(): ReactNode {
         />
       </main>
     );
-  if (page.isError)
+  // A refetch that fails keeps the frames already drawn.
+  if (page.isError && !page.data)
     return (
       <main
         id="main-content"
@@ -838,6 +853,7 @@ export default function CompareView(): ReactNode {
                   beforeLabel={beforeLabel}
                   afterLabel={afterLabel}
                   onStart={(event) => {
+                    if (event.button !== 0) return;
                     event.currentTarget.setPointerCapture(event.pointerId);
                     setDragging(true);
                     moveSplit(splitAt(event));
@@ -853,6 +869,7 @@ export default function CompareView(): ReactNode {
                     setDragging(false);
                     if (held) moveSplit(splitAt(event), true);
                   }}
+                  onLost={() => setDragging(false)}
                   onKey={(value) => moveSplit(value)}
                 />
               )}
