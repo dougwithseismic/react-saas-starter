@@ -1,6 +1,6 @@
 ---
 title: Courses
-summary: Admin → Courses holds courses of modules and lessons, where each lesson is a page made in the editor at /courses/<course>/<lesson>; lessons the visitor can't open are sealed on the server like a paywalled page, and the player keeps each learner's enrolment, progress and place in a video.
+summary: Admin → Courses holds courses of modules and lessons, where each lesson is a page made in the editor at /courses/<course>/<lesson>; lessons the visitor can't open, or that haven't opened on their timer, are sealed on the server like a paywalled page, the player keeps each learner's enrolment, progress and place in a video, quizzes complete lessons, cohorts start together, and the course emails its students.
 area: Product
 order: 40
 ---
@@ -9,9 +9,10 @@ order: 40
 
 A course is modules of lessons, and each lesson is a page written in the page editor, with
 every block. Part A of PRD 99 is a course people can take: the admin, the course pages, the
-player, free previews, access by account, email list or plan, and the sample course. Timed
-release, quizzes, certificates, the Students tab and the completion funnel come in part B, and
-selling a course on its own in part C.
+player, free previews, access by account, email list or plan, and the sample course. Part B1
+makes it run itself: lessons that open on a timer, cohorts with their own start dates, a lesson
+completed by passing a quiz form, the Students tab and the course's emails. Certificates and
+the completion funnel come in part B2, and selling a course on its own in part C.
 
 Admins can, in Admin → Courses (`/admin/courses`):
 
@@ -22,19 +23,32 @@ Admins can, in Admin → Courses (`/admin/courses`):
   down), set a lesson as a free preview, set its length in minutes, and add a module or a
   lesson. Adding a lesson creates its page as a draft in the course's folder and opens it in
   the editor;
+- on **Outline**, set when a module or a lesson opens ("When it opens…" in its menu): when they
+  enrol, some days after they enrol, some days after their cohort starts, or on a date. A
+  lesson can also follow its module. The outline badges each timer ("3 days after
+  enrolment"). A lesson's "How it's completed…" picks its tick or passing a quiz form (a form
+  in quiz mode, see [Forms](forms)), and the lesson is badged "Quiz";
 - on **Details**, set the summary, introduction (Markdown), cover, teachers (author profiles
   from `/authors/<slug>`), outcomes, FAQ, the follow-up the completion screen offers, and SEO;
 - on **Access**, choose who can open it: anyone with an account, people on the email list,
   members of the plans picked, or plans with a feature. The tab says it back in a sentence
   ("Included with Pro.");
+- on **Students**, add, rename, re-date and delete cohorts, and choose the one new enrolments
+  join ("Taking new enrolments"). The list shows each student's cohort (changed in place),
+  how they came in, when they enrolled, lessons done of all, when they were last active and
+  their best score on each quiz lesson. Search by name or email, show one cohort or people in
+  none, enrol someone by their account's email (into a cohort, or the one taking enrolments)
+  and remove someone. It lists the newest 200 that match;
 - publish, unpublish, preview or delete the course. Deleting it deletes its lesson pages.
 
-The tab is in the address (`?tab=details`). A course page or Course list page missing from the
-site shows a warning on the list with a button that adds it.
+The tab is in the address (`?tab=details`), and so are the Students tab's search and cohort
+(`?tab=students&q=ada&cohort=none`). A course page or Course list page missing from the site
+shows a warning on the list with a button that adds it.
 
 In the editor, a lesson's page settings have a **Lesson** section: the course and module it's in
-(a link back to the outline), the free preview switch and the length. The page's own password
-and access settings are hidden on a lesson: the course decides who opens it.
+(a link back to the outline), the free preview switch, the length, when it opens and how it's
+completed. The page's own password and access settings are hidden on a lesson: the course
+decides who opens it.
 
 Visitors get:
 
@@ -43,7 +57,11 @@ Visitors get:
   with lengths and free previews, what's included, the teacher, the FAQ and a closing offer.
   Every count comes from the course. It carries `Course` structured data;
 - `/courses/<course>/<lesson>`, the lesson in the player. A lesson they can't open shows the
-  course's offer in its place, with the syllabus beside it.
+  course's offer in its place, with the syllabus beside it. A lesson they have but whose timer
+  hasn't run out says "Opens on 4 Dec 2026" in its place (or that it opens with their cohort),
+  and so does its row in the syllabus, on the course page and in the player;
+- a quiz lesson has its quiz under the lesson in place of Mark complete. They see their mark,
+  each question's explanation and a retake while tries remain; passing completes the lesson.
 
 The offer follows the visitor: "Start the course" or "Continue" (with the lesson and the minute
 in the video) for a student, "Enrol free" (sign up and come back to the same lesson) when
@@ -71,10 +89,26 @@ to people the team enrols for a closed one.
 - `course_progress`: one per person and lesson, with the video's place in seconds, when it
   was completed and when it first was.
 
+Part B1 (migration `0074_courses-run-themselves.sql`) adds:
+
+- `release` (JSON) on `course_modules` and `course_lessons`: when it opens, or null (a module
+  opens on enrolment; a lesson follows its module);
+- `complete_when` (`marked` or `quiz`) and `quiz_form_id` on `course_lessons`. Deleting the
+  form clears the id;
+- `course_cohorts`: a course's cohorts, each with a name, `starts_at` and `enrolling`. A unique
+  partial index allows one enrolling cohort per course;
+- `cohort_id` on `course_enrolments`. Deleting a cohort leaves its students in none;
+- `course_emails`: one row per course email, unique on (enrolment, kind, key), with its status
+  (claimed, sent, failed or skipped).
+
 The shapes are in `packages/contracts/src/courses.ts`: `courseInputSchema` (a save changes only
 the fields it sends, so the Access tab never touches the details), `courseOutlineSchema`,
-`lessonCreateSchema`, `courseAccessSchema`, `courseAccessSentence`, `opensCourse` and the
-public `PublicCourse` and `CourseProgress`.
+`lessonCreateSchema`, `courseAccessSchema`, `courseAccessSentence`, `opensCourse`, the
+public `PublicCourse` and `CourseProgress`, and part B1's `courseStudentsSchema`,
+`studentEnrolInputSchema` and `studentUpdateInputSchema`. Timed release is in
+`packages/contracts/src/course-release.ts`: `releaseRuleSchema`, `releaseAt`, `isReleased`,
+`opensOn`, `lessonRelease`, `releaseWords`, `releaseDateWords`, `readReleaseRule` and the
+cohort schemas.
 
 **Lessons are pages.** A lesson's page lives at `courses/<course>/<lesson>`, and
 `lessonAddress(slug)` says whether a slug is one. "courses" is a reserved first segment for
@@ -106,6 +140,51 @@ counts only while the account's own address is verified (`emailVerified`): sign-
 require it, so anyone could register with a subscriber's address. The viewer hook passes it
 to `courses.grantsOf`.
 
+**Timed release (part B1).** A rule is `{ after: "enrolment", days }`, `{ after: "cohort",
+days }` (0 to 365) or `{ after: "date", at }`. A lesson's own rule wins over its module's
+(`lessonRelease`), and free previews have none. Each person's clock in a course is when they
+enrolled and when their cohort starts (`CourseClock`); the viewer hook reads it for every
+course they're enrolled in (`courses.clocksOf`, the viewer's `courseClocks`). Before they
+enrol, the clock is now and the cohort they'd join. A cohort rule without a cohort has no date
+and waits. The lock adds the timer to the course's access (`releasedFor` in `locks.ts`), so
+an unopened lesson is sealed in the HTML, the API and the server render exactly like one they
+can't open, and staff never wait. `CourseProgress.opensAt` lists each lesson that hasn't opened
+for them, with when (null for a cohort that hasn't been set), and writing progress to one
+answers 403 ("This lesson opens on …").
+
+**Quiz lessons (part B1).** A lesson with `completeWhen: "quiz"` needs `quizFormId`, a form
+that exists (400 otherwise). Its tick is refused (409). The forms service scores each try on
+the server and tells its `onQuizScored` listeners; `routes/index.ts` passes a pass to
+`courses.quizPassed`, which completes every quiz lesson using that form that the person can
+open and that has opened. A pass before the lesson opened completes it when they open it.
+Scoring, tries and the answers never reaching the browser are in [Forms](forms).
+
+**Cohorts and students (part B1).** New enrolments, whether they enrol themselves or an admin
+enrols them, join the course's enrolling cohort. An enrolment's cohort is always one of its
+course's: another course's cohort answers 404. Enrolling by email answers 404 when no account
+uses the address. Two cohorts made the enrolling one at once: the second gets 409. Moving a
+student and deleting a cohort keep their progress. Removing a student deletes their enrolment
+(and an admin's grant with it) but keeps their progress rows, so it's there if they come back.
+
+**Emails (part B1, `modules/courses/mail.ts`).** The server ticks `createCourseMail` every five
+minutes (`apps/server/src/index.ts`), sending through the Loops sender as the `course` kind,
+with `subject`, `body`, `url` and `name`:
+
+- a welcome, once per enrolment, within two days of enrolling. When some lessons are timed, it
+  says an email follows as each one opens;
+- "New lesson open", once per enrolment and opening, for timed lessons that opened after they
+  enrolled and in the last two days. Lessons that open together are one email;
+- a nudge, "Pick up <course> where you left off", after seven quiet days (not after 30), to
+  someone who hasn't finished. It goes once per quiet spell: a visit starts a new one;
+- a completion, once, within two days of finishing.
+
+Each email is claimed with an insert on `course_emails`' unique key before it's sent, so a
+second run or a second server finds the claim and sends nothing. Delivery is at most once: a
+send that fails is marked failed and not tried again. Someone who's lost the course, or has
+nothing open to pick up, is skipped. Staff enrolments and draft courses get none. Each kind
+takes at most 100 per run. Without `LOOPS_API_KEY` and `LOOPS_COURSE_TEMPLATE_ID`, nothing is
+claimed or sent and nothing breaks (see [Email](email)).
+
 **Learner routes** (`modules/courses/routes.ts`), each answering only the signed-in person:
 
 - `GET /api/courses/{slug}/progress`: the offer's state, completed lessons, video places and
@@ -130,8 +209,13 @@ passkey step-up and the audit log (`course.created`, `course.updated`, `course.d
 `course.lesson_deleted`, `course.pages_added`): `GET`/`POST /api/admin/courses`,
 `GET`/`PUT`/`DELETE /api/admin/courses/{courseId}`, `PUT …/outline`, `POST …/lessons`,
 `PUT`/`DELETE …/lessons/{lessonId}`, `GET /api/admin/lesson-pages/{pageId}` (the editor's
-Lesson section) and `POST /api/admin/course-pages`. Saves send `baseUpdatedAt` and get 409 when
-someone else saved first. The Outline tab sends its own writes one after another, each with the
+Lesson section) and `POST /api/admin/course-pages`. Part B1 adds `GET …/students`
+(`?q=&cohort=<id>|none`), `POST …/students` (enrol by email), `PUT`/`DELETE
+…/students/{enrolmentId}` (move to a cohort, remove), `POST …/cohorts` and `PUT`/`DELETE
+…/cohorts/{cohortId}`, audited as `course.student_enrolled`, `course.student_updated`,
+`course.student_removed`, `course.cohort_created`, `course.cohort_updated` and
+`course.cohort_deleted`. The outline save carries each module's `release`, and a lesson save
+its `release`, `completeWhen` and `quizFormId`. Saves send `baseUpdatedAt` and get 409 when someone else saved first. The Outline tab sends its own writes one after another, each with the
 copy the last one left, so quick moves in a row aren't taken for someone else's change.
 
 **The site.** The site template's Course page (`courses/course`) and Course list page
@@ -152,7 +236,10 @@ noindex, and a draft course's lessons are kept out of site search and the public
 - a video's place is saved every ten seconds and on leaving, and 90% watched completes the
   lesson. Writes show at once and are retried. The next lesson is prefetched when idle and on
   hover;
-- finishing the last lesson shows the completion screen with the course's follow-up.
+- finishing the last lesson shows the completion screen with the course's follow-up;
+- a lesson that hasn't opened shows a clock and "Opens on …" in the syllabus, and in its place
+  (`sealed.tsx`). A quiz lesson shows its quiz form under the lesson (`lesson-quiz.tsx`) and
+  no Mark complete; a pass reads progress again and ticks it.
 
 **The sample course**, "Zero to One Growth for Challenger Brands"
 (`packages/contracts/src/site-template/course.ts`): three modules, the first a free preview and
@@ -161,12 +248,20 @@ the template, and the site patch and `site-reset` add it to a site with no cours
 run adds nothing, and nor does a run after an admin deleted it. `removeSampleCourse` deletes it
 and its lesson pages.
 
-**Agent tools** (`modules/agent-tools/course-tools.ts`): `get_course` (outline and settings),
-`create_course` (a draft course with its modules' titles) and `add_lesson`, which creates the lesson's
-page as a draft for the page tools to write.
-Agents draft; publishing a lesson is the admin's choice in the editor.
+**Agent tools** (`modules/agent-tools/course-tools.ts`): `get_course` (outline and settings,
+with each module's and lesson's timer in words, how each lesson is completed and the course's
+cohorts), `create_course` (a draft course with its modules, each a title or `{ title, release
+}`) and `add_lesson`, which creates the lesson's page as a draft for the page tools to write,
+with an optional `release`, `completeWhen` and `quizFormId`. Agents draft; publishing a lesson
+is the admin's choice in the editor, and cohorts and students stay in Admin → Courses.
 
 **Tests**: `apps/server/tests/integration/courses.test.ts` (access, sealing, enrolment,
-progress, the outline, partial saves, the sample course) and `apps/web/tests/e2e/courses.spec.ts`
-(a sealed lesson's offer, marking a lesson complete, the admin's outline and an access-only
-save).
+progress, the outline, partial saves, the sample course),
+`apps/server/tests/integration/courses-run-themselves.test.ts` (part B1: a timed lesson sealed
+in the API and the server render and opening on time, cohort-timed lessons opening for members
+only, cohorts and the Students routes with their 403s, a failed and a passed quiz, and the
+emails sent once across two servers), `apps/server/tests/unit/courses-run-themselves.test.ts`
+(release rules, quiz scoring and the course email's template) and
+`apps/web/tests/e2e/courses.spec.ts` (a sealed lesson's offer, marking a lesson complete, the
+admin's outline and an access-only save, a timed lesson's "Opens on", a quiz lesson's fail and
+pass, and timing a lesson and the Students tab on a phone).

@@ -298,3 +298,53 @@ Checked signed out:
 - none of the lesson body text is in the HTML, only its title.
 
 Open: wiring `removeSampleCourse` into an admin action like the store's Remove sample products.
+
+### Part B1 (2026-12-02)
+
+Where things live:
+
+- **Contracts**: `packages/contracts/src/course-release.ts` (release rules, `releaseAt`,
+  `isReleased`, `opensOn`, `lessonRelease`, `releaseWords`, the course clock and the cohort
+  shapes); `form-quiz.ts` (the quiz, its public half, scoring, the mark and the standing);
+  the Students and lesson completion shapes in `courses.ts`; `quiz` on the form shapes in
+  `forms.ts`; the viewer's `courseClocks` in `paywalls.ts`; six `course.*` audit actions.
+- **Database**: migration `0074_courses-run-themselves.sql`: `release` on modules and lessons,
+  `complete_when` and `quiz_form_id` on lessons, `course_cohorts`, `cohort_id` on enrolments,
+  `course_emails`, `quiz` and `published_quiz` on forms, and `form_quiz_attempts`.
+- **Server**: the timer in `modules/courses/locks.ts` (`releasedFor`); cohorts, students,
+  `opensAt` in progress, quiz completion and the clocks in `service.ts` and `routes.ts`; the
+  emails in `modules/courses/mail.ts`, ticked every five minutes from `index.ts`; quiz scoring,
+  tries and `onQuizScored` in `modules/forms/service.ts`, and `GET /api/forms/{form}/quiz`; the
+  `course` email kind and `LOOPS_COURSE_TEMPLATE_ID`.
+- **Web**: `features/courses/admin/timing.tsx` (the When it opens and How it's completed
+  dialogs, the outline's badges), `admin/students.tsx` (the Students tab), `release.ts`,
+  `lesson-quiz.tsx`, and "Opens on" in the player, the sealed lesson and the Syllabus block;
+  `features/forms/admin/quiz.tsx` (Settings → Quiz) and `quiz-result.tsx` (the mark).
+- **Docs**: handbook 40, with notes in 00, 12, 23, 32 and 36.
+
+Decisions made while building:
+
+- A timed lesson is sealed by the same page lock as one the person can't open, so the HTML, the
+  API, search and the server render all leave it out. The timer counts from each person's
+  enrolment and cohort; before they enrol, from now and the cohort they'd join. Staff never wait.
+- A lesson's own rule wins over its module's; free previews ignore timers. A cohort rule
+  without a cohort has no date and waits ("Opens when your cohort starts").
+- New enrolments, their own or an admin's, join the course's one enrolling cohort. Moving
+  someone between cohorts is the Students tab's, with no email.
+- Quiz answers live in `forms.quiz`, outside the definition, so no public read can carry them.
+  A quiz needs an account (401 signed out), tries are counted per person under a lock, and a
+  mark shows the right answers only after a pass or the last try. A quiz lesson's tick is
+  refused (409); a pass completes every opened lesson that uses the form.
+- Course emails are at most once: each is claimed on a unique row before it's sent, and a send
+  that fails is marked failed and never retried, so two servers or two runs can't send one
+  twice. Emails older than two days (a server down for a while) are let go rather than sent
+  late. The nudge goes once per quiet spell.
+- The public `GET /api/forms/{form}/quiz` answers anyone (signed out, it says so), with no
+  answers in it.
+- Admin enrolment and the emails raise no analytics events of their own here.
+
+Open:
+
+- The setup checklist (`modules/setup/service.ts`) doesn't name `LOOPS_COURSE_TEMPLATE_ID` yet.
+- A form's summary `quiz` flag counts a draft or live quiz, so a form can show as a quiz in
+  the picker before its quiz is published.

@@ -67,7 +67,7 @@ Product
 - [Automations](automations): Admin → Automations sends a weekly report and publish notices by email, Slack or webhook, claimed once and logged run by run.
 - [Store](store): Admin → Store's products, variants and categories, and their server-rendered pages at `/products/…` and `/shop/…`, designed in the editor.
 - [Product feeds and Meta](product-feeds): Admin → Store → Feeds builds Meta catalogue feeds with bad rows held back and a builder of rules, templates and labels; the pixel and server events (only after a yes from the opt-in cookie banner) whose ids match the feed, Purchase only from Stripe's webhook; catalogue pushes that archive rather than delete and wait for an admin after a refusal or before a mass archive.
-- [Courses](courses): Admin → Courses' modules and lessons, each lesson a page made in the editor, sealed on the server for visitors the course doesn't open for, with the player, progress and the sample course.
+- [Courses](courses): Admin → Courses' modules and lessons, each lesson a page made in the editor, sealed on the server for visitors the course doesn't open for or until its timer opens it, with the player, progress, quizzes, cohorts, the Students tab, course emails and the sample course.
 - [Newsletter](newsletter): Admin → Newsletter's posts, published to `/newsletter` and emailed to confirmed subscribers from your own domain, with paid posts behind a paywall break, one-click unsubscribe and honest results.
 
 Operate

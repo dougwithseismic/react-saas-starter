@@ -14,6 +14,10 @@ and the owner's notice of a new enquiry.
 They go through [Loops](https://loops.so) using templates you publish there. Recipients are
 never added to a marketing audience.
 
+[Courses](courses) (PRD 99, part B1) send their students four more through the same sender, as
+the `course` kind: a welcome, a lesson opening on its timer, a nudge after a quiet week and a
+completion.
+
 Email is optional. Without the Loops settings the app runs, but those emails can't be sent,
 and the sign-in page leaves out magic links.
 
@@ -55,7 +59,7 @@ It looks up the Loops template id for `kind` and POSTs to
 | `url` | all | the action link from Better Auth, or the invitation link |
 | `name` | all | the recipient's name (empty for a magic link to a new address); for invitations, the inviter's name |
 | `organizationName` | invitations | the organisation's name |
-| `subject`, `body` | affiliate notices, admin notices (experiment flags, comment mentions), enquiries | the notice's subject and text |
+| `subject`, `body` | affiliate notices, admin notices (experiment flags, comment mentions), enquiries, course emails | the notice's subject and text |
 | `unsubscribeUrl` | `confirmSubscription`, `download` | the one-click unsubscribe page |
 | `title` | `download` | the download's title |
 | `replyTo` | `enquiry` | the visitor's address |
@@ -113,6 +117,7 @@ string counts as unset.
 | `LOOPS_DOWNLOAD_TEMPLATE_ID` | template for `download` |
 | `LOOPS_TOOL_RESULT_TEMPLATE_ID` | optional template for `toolResult` (a free tool's emailed result); unset, the download template is used |
 | `LOOPS_ENQUIRY_TEMPLATE_ID` | template for `enquiry` |
+| `LOOPS_COURSE_TEMPLATE_ID` | optional template for `course` emails to students, with `subject`, `body`, `url` (the course or lesson) and `name` (their first name); unset, course emails are skipped, nothing is claimed and no other template stands in (see [Courses](courses)) |
 
 They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/compose.yaml`,
 `deploy/RAILWAY.md` and the dev pass-through in `turbo.json`. In Loops, verify the sending

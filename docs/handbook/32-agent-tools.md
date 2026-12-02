@@ -184,6 +184,12 @@ service, as Admin → Courses does. `get_course` returns a course's outline and 
 closed until an admin sets its access, and `add_lesson` adds a lesson at the end of a module: a draft page in the course's
 folder with the lesson's title over an empty article, which the agent then writes with the page
 tools. Agents draft: publishing a course or a lesson stays with an admin. See [Courses](courses).
+Part B1 adds timers and quizzes: `create_course`'s modules can each be `{ title, release }`, and
+`add_lesson` takes an optional `release` (`{ after: "enrolment" | "cohort", days }` or
+`{ after: "date", at }`), `completeWhen` (`marked` or `quiz`) and `quizFormId` (a form in quiz
+mode). `get_course` returns each module's and lesson's timer (`release`, and `opens` in words),
+how each lesson is completed, and the course's cohorts. Cohorts and students are read only:
+they're made in Admin → Courses.
 
 The hook tools (PRD 105, `modules/agent-tools/hook-tools.ts`) are read-only, for a coding agent
 debugging the buyer's hooks. `list_app_events` returns every event with its "sent when", whether
