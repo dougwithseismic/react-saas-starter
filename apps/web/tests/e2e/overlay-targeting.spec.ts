@@ -465,6 +465,7 @@ test("quiet time keeps it to one a visit, and a link still opens the next", asyn
 const topBanner = (
   triggers: Partial<OverlaySettings["triggers"]>,
   priority = 1,
+  scroll: OverlaySettings["banner"]["scroll"] = "stays",
 ) =>
   overlay("top-bar", {
     id: "page_overlay_bar",
@@ -474,7 +475,7 @@ const topBanner = (
     change: (settings) => ({
       ...settings,
       position: "top",
-      banner: { scroll: "stays", push: true },
+      banner: { scroll, push: true },
       triggers: { ...noTriggers, ...triggers },
       frequency: always,
     }),
@@ -504,6 +505,31 @@ test("a top banner that makes room waits its turn by priority, and gives its roo
     "load",
     "load",
   ]);
+});
+
+test("a top banner that scrolls away opens over the room the page kept for it, at its size", async ({
+  page,
+  context,
+}) => {
+  await visit(context, [topBanner({ load: true }, 1, "away")]);
+  await page.goto("/offers");
+  const bar = page.getByRole("region", { name: "Launch bar" });
+  await expect(bar).toBeVisible();
+  // The room is as tall as the banner, and the header sits below it: the
+  // page doesn't move as it opens (a room of 0 let the header jump).
+  const height = (await bar.boundingBox())?.height ?? 0;
+  expect(height).toBeGreaterThan(0);
+  const room = await page.evaluate(() => {
+    const element = document.querySelector<HTMLElement>("[data-overlay-room]");
+    return {
+      height: element?.offsetHeight ?? 0,
+      offset: document.documentElement.style.getPropertyValue(
+        "--site-banner-offset",
+      ),
+    };
+  });
+  expect(Math.abs(room.height - height)).toBeLessThan(2);
+  expect(Math.abs(Number.parseFloat(room.offset) - height)).toBeLessThan(2);
 });
 
 test("a top banner that waits for a delay keeps no room, and opens when it's up", async ({

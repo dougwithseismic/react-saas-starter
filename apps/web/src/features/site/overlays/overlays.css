@@ -41,8 +41,13 @@
     position: absolute;
     z-index: 2;
   }
-  /* A top banner that scrolls away sits on the page, not the screen. */
-  .site-overlay-root[data-layout="bar"][data-scroll="away"]:not([data-stage]) {
+  /* A top banner that scrolls away sits on the page, not the screen. Not
+     in its room (below), which is in the page's flow: there, this would
+     take it out and leave the room empty, so the header jumps as it opens. */
+  .site-overlay-root[data-layout="bar"][data-scroll="away"]:not(
+    [data-stage],
+    .site-banner-room > *
+  ) {
     position: absolute;
     height: 100vh;
     bottom: auto;
