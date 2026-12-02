@@ -382,7 +382,7 @@ teardown in `docs/MARKET.md` ("Design workspaces").
 - [~] PRD 107 (part A — the manifest of site blocks, UI kit and app routes, Admin → Design with Components and Pages, site pages from the database, `get_design_map` — building since 2026-12-02, autopilot builder: ports 8450/8451, test DBs starter_gate_107a/starter_dev_107a, branch `autopilot/107a-design-map`, any migration regenerated at merge; part B (Map graph, feature components, dev extras) next) — The map: every page, layout and component on one canvas (Admin → Design; a build-time
   design manifest of routes, site blocks, the UI kit and feature components, plus the site's pages
   from the database; Components, Pages and Map views; `get_design_map`)
-- [ ] PRD 108 — The workshop: any component isolated at 390/768/1280 in all its states (typed
+- [~] PRD 108 (part A — the workshop format and `@repo/ui/workshop`, workshop files for the whole UI kit with the coverage test, site blocks from catalogue examples, the component view at `/admin/design/c/<id>` with widths, the states grid and theme — building since 2026-12-02, autopilot builder: ports 8470/8471, test DBs starter_gate_108a/starter_dev_108a, branch `autopilot/108a-workshop`, any migration regenerated at merge; parts B (props, tokens, code dock) and C (visual checks, feature components, public Components page) next) — The workshop: any component isolated at 390/768/1280 in all its states (typed
   `*.workshop.tsx` files, every UI kit component covered, site blocks from catalogue examples; live
   props and tokens; visual checks; a public Components page later)
 - [ ] PRD 109 — Explore: your agent generates variants of any component next to the baseline (design
