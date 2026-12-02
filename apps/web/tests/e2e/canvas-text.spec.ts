@@ -96,6 +96,9 @@ async function openCanvas(page: BrowserPage, content: PageContent) {
   await page.goto(`/admin/pages/${draft.id}/edit`);
   const frame = page.locator(".page-editor-frame");
   await expect(frame.locator("[data-block]").first()).toBeVisible();
+  // The canvas's editors load in the background as the editor opens; a
+  // double-click before they arrive edits in the panel or as plain text.
+  await page.waitForLoadState("networkidle");
   // On a phone the canvas shows the phone's layout, at a size to write in.
   if (test.info().project.name === "mobile")
     await page.getByRole("button", { name: "Phone width" }).click();
