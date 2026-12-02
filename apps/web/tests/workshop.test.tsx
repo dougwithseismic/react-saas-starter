@@ -225,6 +225,11 @@ describe("the component view's address", () => {
     expect(workshopEntry("route:/admin")).toBeNull();
     expect(workshopEntry("ui:Nope")).toBeNull();
     expect(workshopEntry("block:Nope")).toBeNull();
+    // Names off the object prototype aren't components.
+    for (const name of ["constructor", "__proto__", "toString"]) {
+      expect(workshopEntry(`ui:${name}`)).toBeNull();
+      expect(workshopEntry(`block:${name}`)).toBeNull();
+    }
   });
 
   it("keeps the state, width, theme and background, and drops what's off", () => {

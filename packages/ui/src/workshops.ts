@@ -61,7 +61,8 @@ export const uiWorkshops: Record<string, Workshop> = Object.assign(
 export function uiWorkshopFor(
   name: string,
 ): { name: string; workshop: Workshop } | null {
-  const own = uiWorkshops[name];
+  // Own keys only: a name from an address can be "constructor".
+  const own = Object.hasOwn(uiWorkshops, name) ? uiWorkshops[name] : undefined;
   if (own) return { name, workshop: own };
   for (const [owner, workshop] of Object.entries(uiWorkshops))
     if (workshop.parts.includes(name)) return { name: owner, workshop };
