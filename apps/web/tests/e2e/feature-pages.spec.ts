@@ -45,6 +45,8 @@ test("a feature's page opens with its name, then what it does, how it works with
   await expect(
     crumbs.getByRole("link", { name: featureGroupInfo[forms.group].name }),
   ).toHaveAttribute("href", `/features#${forms.group}`);
+  // The page itself ends the trail, for a screen reader.
+  await expect(crumbs.locator('[aria-current="page"]')).toHaveText(forms.name);
   await expect(
     hero.getByRole("link", { name: "Read the docs" }),
   ).toHaveAttribute("href", `/docs/${forms.docs}`);

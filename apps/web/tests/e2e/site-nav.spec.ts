@@ -14,7 +14,7 @@ import {
 const now = "2026-11-20T10:00:00.000Z";
 const headerPage = siteTemplate.find((page) => page.slug === "site-header");
 
-async function site(page: BrowserPage) {
+async function site(page: BrowserPage, path = "/pricing") {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/api/auth/get-session*", (route) =>
@@ -43,7 +43,7 @@ async function site(page: BrowserPage) {
         },
       }),
   );
-  await page.goto("/pricing");
+  await page.goto(path);
   await expect(
     page.getByRole("heading", { level: 1, name: "Pricing" }),
   ).toBeVisible();
@@ -152,13 +152,19 @@ test("on phones the drawer folds each group of features open, without running of
     page.getByRole("link", { name: "Watch the demos" }),
   ).toHaveAttribute("href", "/demos");
 
-  // Nothing runs off the side, at this width or the narrowest phones'.
+  // Nothing runs off the side, at this width or the narrowest phones':
+  // not the page, and not the open drawer, which clips what it holds.
+  const drawer = page.locator(".nav-drawer");
   for (const width of [390, 360]) {
     await page.setViewportSize({ width, height: 800 });
     const wide = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
     expect(wide, `${width}px`).toBeLessThanOrEqual(0);
+    const inside = await drawer.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    );
+    expect(inside, `the drawer at ${width}px`).toBeLessThanOrEqual(0);
   }
 
   await expect(
@@ -169,6 +175,31 @@ test("on phones the drawer folds each group of features open, without running of
   await page.keyboard.press("Escape");
   await expect(features).toBeHidden();
   await expect(burger).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test("on a feature's page, the menu marks its entry as the current page", async ({
+  page,
+  isMobile,
+}) => {
+  const errors = await site(page, "/features/authentication");
+  const features = page.getByRole("button", { name: "Features" });
+  if (isMobile) {
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await features.click();
+    await page
+      .getByRole("button", {
+        name: new RegExp(`^${featureGroupInfo.run.name}`),
+      })
+      .click();
+  } else await features.hover();
+  const auth = page.getByRole("link", { name: signIn });
+  await expect(auth).toBeVisible();
+  await expect(auth).toHaveAttribute("aria-current", "page");
+  // Only that one.
+  await expect(
+    page.locator('header a[aria-current="page"][href^="/features/"]'),
+  ).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 

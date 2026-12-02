@@ -70,6 +70,12 @@ function FeatureHeroView({ demo = "" }: FeatureHeroProps) {
             <ELink path="parent" />
             <span aria-hidden="true" className="mk-crumbs-dot" />
             <ELink path="group" />
+            {/* The page itself, for a screen reader: the heading below shows it. */}
+            {title && (
+              <span aria-current="page" className="sr-only">
+                {title.replace(/\n/g, " ")}
+              </span>
+            )}
           </nav>
           <div className="mk-hero-title">
             <EText path="title" as="h1" multiline className="t-hero" />
