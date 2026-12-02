@@ -10,7 +10,7 @@ import { orderStatuses, publicOrderSchema } from "./store-checkout.js";
  * and outbound webhooks (PRD 67) offer a subset of them with the same
  * payload as their `data`. Payload fields are a contract with the buyer's
  * code and other people's Zaps: add fields, never rename or remove them.
- * See docs/handbook/41-hooks.md.
+ * See docs/handbook/42-hooks.md.
  */
 
 const at = z.string().describe("An ISO 8601 time");
