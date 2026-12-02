@@ -364,6 +364,11 @@ test("Components cards draw live once zoomed in, and open the component's view",
   await expect(
     button.frameLocator("iframe").getByRole("button", { name: "Save changes" }),
   ).toBeVisible();
+  // Nothing in a thumbnail takes focus or a click.
+  await expect(button.locator("[data-live-render]")).toHaveAttribute(
+    "inert",
+    "",
+  );
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 
   // Zoomed out, they stop.

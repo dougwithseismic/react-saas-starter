@@ -56,9 +56,10 @@ function LiveRender({ entry, title }: { entry: WorkshopEntry; title: string }) {
     return () => observer.disconnect();
   }, []);
   return (
+    // Inert: nothing in the thumbnail's frame takes focus or a click.
     <div
       ref={box}
-      aria-hidden
+      inert
       data-live-render=""
       className="pointer-events-none flex h-24 items-center justify-center overflow-hidden rounded-md bg-canvas"
     >
