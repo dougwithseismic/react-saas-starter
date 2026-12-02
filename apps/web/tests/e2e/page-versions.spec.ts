@@ -16,6 +16,13 @@ import { stubShell } from "./shell";
 // apps/server.
 const ago = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
+// Minutes since local midnight, so "Today" and "Yesterday" hold whatever
+// time the suite runs: a fixed "30 minutes ago" is yesterday at 00:10.
+const sinceMidnight = () => {
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  return (Date.now() - midnight.getTime()) / 60_000;
+};
 const runtimeErrors = new WeakMap<BrowserPage, string[]>();
 test.afterEach(async ({ page }) => {
   expect(runtimeErrors.get(page) ?? []).toEqual([]);
@@ -86,7 +93,7 @@ function version(
 const versions = [
   version(
     3,
-    30,
+    Math.min(30, sinceMidnight() / 2),
     "Pricing and plans",
     contentWith("Plans for growing teams", { note: true }),
     {
@@ -101,10 +108,16 @@ const versions = [
       live: true,
     },
   ),
-  version(2, 60 * 26, "Pricing", contentWith("Plans for growing teams"), {
-    changes: { added: 0, changed: 1, removed: 0, moved: 0, fields: [] },
-    summary: "Changed 1 block",
-  }),
+  version(
+    2,
+    sinceMidnight() + 60 * 12,
+    "Pricing",
+    contentWith("Plans for growing teams"),
+    {
+      changes: { added: 0, changed: 1, removed: 0, moved: 0, fields: [] },
+      summary: "Changed 1 block",
+    },
+  ),
   version(1, 60 * 24 * 9, "Pricing", contentWith("Plans for every team"), {
     changes: {
       added: 0,

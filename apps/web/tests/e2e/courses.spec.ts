@@ -418,19 +418,21 @@ test("an admin finds a course, reads its outline and changes only its access", a
   await page.route("**/api/admin/courses", (route) =>
     route.fulfill({ json: list }),
   );
+  // The course as the last write left it: each save refetches the course,
+  // and a stale copy would undo the move while the next one's menu is open.
+  let current: typeof adminCourse = adminCourse;
   await page.route(`**/api/admin/courses/${course.id}`, (route) => {
     if (route.request().method() === "PUT") {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       saves.push(body);
-      return route.fulfill({
-        json: {
-          ...adminCourse,
-          ...body,
-          updatedAt: "2026-12-01T10:05:00.000Z",
-        },
-      });
+      current = {
+        ...current,
+        ...body,
+        updatedAt: "2026-12-01T10:05:00.000Z",
+      };
+      return route.fulfill({ json: current });
     }
-    return route.fulfill({ json: adminCourse });
+    return route.fulfill({ json: current });
   });
   await page.goto("/admin/courses");
   const row = page.getByRole("link", { name: course.title });
@@ -476,13 +478,12 @@ test("an admin finds a course, reads its outline and changes only its access", a
           }),
         };
       });
-      return route.fulfill({
-        json: {
-          ...adminCourse,
-          modules: moved,
-          updatedAt: `2026-12-01T10:0${saved}:00.000Z`,
-        },
-      });
+      current = {
+        ...current,
+        modules: moved,
+        updatedAt: `2026-12-01T10:0${saved}:00.000Z`,
+      };
+      return route.fulfill({ json: current });
     },
   );
   // Into module 2, then below its lesson: still the first lesson both times.
