@@ -9,19 +9,20 @@
   the platform's own steps for pasting the address in. There are no keys to add and nothing to
   connect: the platform fetches the address on its schedule.
 - Each platform's rules are checked before a row goes out. Google holds back a missing brand, a
-  brand it refuses such as "Generic", and clothing without a gender and an age group, and warns
-  about a barcode with a wrong check digit. Pinterest takes a row without a brand. TikTok warns
+  brand it refuses such as "Generic", and clothing without a gender, an age group and a colour,
+  and warns about a barcode with a wrong check digit. Pinterest takes a row without a brand. TikTok warns
   when an image isn't a JPG or PNG. Titles are cut to each platform's limit.
 - Digital products never go to Google, whose Shopping ads don't allow them. Pinterest and TikTok
   take the ones you opt in, with a warning to check the platform's diagnostics, since neither
   says whether its catalogue accepts them.
 - A product you archive, or a variant you switch off, drops out of Google's and Pinterest's
-  feeds and goes to TikTok as discontinued.
+  feeds, with the variants left out named on the product, and goes to TikTok as discontinued.
 - The preview shows the first rows as that platform reads them, and the feeds list says where
   each feed goes. Making a new address still stops the old one at once.
 - Agents can make a feed for any of the four platforms with `create_feed`, move one with
   `update_feed_rules`, and see feeds, rows and held-back products for each platform in
-  `feed_health`. Sending changes straight to a catalogue stays with Meta feeds.
+  `feed_health`. Sending changes straight to a catalogue stays with Meta feeds, and a feed that
+  sends changes keeps its platform until sending is switched off.
 - Every change, including the platform, is in the audit log.
 
 ### One delivery log for hooks, webhooks and automations, and replays to the webhooks that got an event (PRD 105, part B2) · Improved

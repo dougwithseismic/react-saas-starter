@@ -132,6 +132,7 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
               "A new feed for one destination (Meta, Google Merchant Center, Pinterest or TikTok) at a new private address, built at once, in that destination's format and fields. Digital products stay out until opted in, and never go to Google. Only a Meta feed sends changes to Meta's catalogue, and only when `push` is given.",
             content: json(feedSchema),
           },
+          400: errorResponse("Only a Meta feed sends to a catalogue"),
           401: unauthorised,
           403: forbidden,
           409: errorResponse("The store has as many feeds as it can"),
@@ -181,12 +182,17 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         },
         responses: {
           200: {
-            description: "Changed and built again",
+            description:
+              "Changed and built again. A new destination keeps the address; a feed leaving Meta drops its catalogue push state.",
             content: json(feedSchema),
           },
+          400: errorResponse("Only a Meta feed sends to a catalogue"),
           401: unauthorised,
           403: forbidden,
           404: errorResponse("No such feed"),
+          409: errorResponse(
+            "Switch sending off first: a feed sending to Meta's catalogue can't change destination",
+          ),
         },
       }),
       async (c) =>
@@ -258,6 +264,7 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
               "Sends to Meta's catalogue again after it stopped: once Meta's refusal is fixed, or with the large archive it held checked and agreed to (that many rows, for the next push). An admin's call only; no agent tool does this.",
             content: json(feedSchema),
           },
+          400: errorResponse("Only a Meta feed sends to a catalogue"),
           401: unauthorised,
           403: forbidden,
           404: errorResponse("No such feed"),

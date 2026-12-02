@@ -147,7 +147,7 @@ export function feedTools({
       name: "update_feed_rules",
       title: "Change a product feed",
       description:
-        "Changes a feed's name, destination (`meta`, `google`, `pinterest` or `tiktok`: the address stays, so paste it into the new platform; a feed moved off Meta stops sending to its catalogue), rules, title or description template, or custom labels (give only what changes; labels are all five, in order). It's built again at once: returns the new counts of rows in, products held back and products left out. Read feed_health for why.",
+        "Changes a feed's name, destination (`meta`, `google`, `pinterest` or `tiktok`: the address stays, so paste it into the new platform; a feed sending changes to Meta's catalogue keeps its destination until an admin switches sending off), rules, title or description template, or custom labels (give only what changes; labels are all five, in order). It's built again at once: returns the new counts of rows in, products held back and products left out. Read feed_health for why.",
       audience: "admin",
       input: updateInputSchema,
       annotations: writes,

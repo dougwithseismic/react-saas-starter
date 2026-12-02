@@ -21,7 +21,9 @@ import {
   noDetails,
   renderTemplate,
   toCsv,
+  toTsv,
   toXml,
+  tsvCell,
 } from "../../src/modules/feeds/build.js";
 import {
   destinations,
@@ -762,7 +764,28 @@ test("Google: what it would refuse is held back, with Google's reason", () => {
   assert.equal(bare.counts.held, 1);
   assert.match(
     reasonsOf(bare, "prod_tee"),
-    /Google needs a gender and an age group/,
+    /Google needs a gender, an age group \(newborn to adult\) and a colour for clothing, and this has no gender or age group/,
+  );
+  // A tee with only sizes has no colour, which Google needs for clothing.
+  const sized = buildFeed(
+    feed({ destination: "google" }),
+    catalogue(
+      [
+        tee({
+          options: [{ name: "Size", values: ["M", "L"] }],
+          variants: [
+            { ...teeVariant(0), options: ["M"] },
+            { ...teeVariant(1), options: ["L"] },
+          ],
+        }),
+      ],
+      dressed,
+    ),
+  );
+  assert.equal(sized.counts.held, 1);
+  assert.match(
+    reasonsOf(sized, "prod_tee"),
+    /this has no colour: .*colour as a Colour option on the product/,
   );
   // "All ages" isn't one of Google's.
   const allAges = buildFeed(
@@ -784,6 +807,18 @@ test("Google: what it would refuse is held back, with Google's reason", () => {
     catalogue([tee()], { prod_tee: { ...dressed.prod_tee, brand: "Generic" } }),
   );
   assert.match(reasonsOf(generic, "prod_tee"), /Google refuses "Generic"/);
+  // The site's name fills an empty brand, so it may be the refused word:
+  // the advice is a real brand, never "leave it empty".
+  const siteNamedNa = buildFeed(feed({ destination: "google" }), {
+    ...catalogue([tee()], dressed),
+    siteName: "NA",
+  });
+  const naReason = reasonsOf(siteNamedNa, "prod_tee");
+  assert.match(
+    naReason,
+    /Google refuses "NA" as a brand: set the product's real brand/,
+  );
+  assert.doesNotMatch(naReason, /empty|site's name/);
   // An id over Google's 50 characters.
   const long = buildFeed(
     feed({ destination: "google" }),
@@ -961,5 +996,60 @@ test("a stopped variant: Meta archives it, Google and Pinterest leave it out", (
       reasonsOf(built, "prod_old"),
       /Archived or switched off: left out, so (Google|Pinterest) drops it/,
     );
+    // Its sibling goes in, so the switched-off one is named, not dropped
+    // without a word.
+    assert.match(
+      warningsOf(built, "prod_tee"),
+      /Switched off, so left out and (Google|Pinterest) drops it at its next fetch: Ink \/ L/,
+    );
   }
+  assert.doesNotMatch(warningsOf(meta, "prod_tee"), /Switched off/);
+});
+
+test("a TSV cell is never a formula, a leading quote included", () => {
+  // Spreadsheets strip a wrapping quote on import and run what's inside.
+  const sneaky = '"=HYPERLINK(""https://evil.example"",""Open"")"';
+  assert.equal(tsvCell(sneaky), ` ${sneaky}`);
+  for (const formula of ["=1+1", "+44", "-SKU", "@sum"])
+    assert.equal(tsvCell(formula), ` ${formula}`);
+  // Tabs and line breaks become spaces, so a cell can't open with one.
+  assert.equal(tsvCell("\t=1+1"), " =1+1");
+  assert.equal(tsvCell("\r\n=1+1"), " =1+1");
+  assert.equal(tsvCell("Linen tee"), "Linen tee");
+  // C1 controls go too: NEL (U+0085) is a line break to some parsers.
+  assert.equal(tsvCell("Linen\u0085tee\u009f"), "Linentee");
+  assert.equal(csvCell("Linen\u0085tee"), "Linentee");
+  // Written and read back as it was.
+  const built = buildFeed(
+    feed({ destination: "google", titleTemplate: sneaky }),
+    catalogue([tee()], dressed),
+  );
+  const text = toTsv(built.rows, destinations.google);
+  const [header = [], first = []] = parseTsv(text);
+  assert.equal(first[header.indexOf("title")], sneaky);
+  assert.match(text, /\t "=HYPERLINK/);
+  assert.doesNotMatch(text, /\t"=HYPERLINK/);
+});
+
+test("Google leaves out item_group_id for a product with one variant", () => {
+  const single = tee({ variants: [teeVariant(0)] });
+  const google = buildFeed(
+    feed({ destination: "google" }),
+    catalogue([single], dressed),
+  );
+  assert.equal(google.rows[0]?.id, "TEE-BONE-M");
+  assert.equal("item_group_id" in (google.rows[0] ?? {}), false);
+  // Variants keep it; so do the other destinations for one.
+  const variants = buildFeed(
+    feed({ destination: "google" }),
+    catalogue([tee()], dressed),
+  );
+  assert.equal(variants.rows[0]?.item_group_id, "prod_tee");
+  for (const destination of ["meta", "pinterest", "tiktok"] as const)
+    assert.equal(
+      buildFeed(feed({ destination }), catalogue([single], dressed)).rows[0]
+        ?.item_group_id,
+      "prod_tee",
+      destination,
+    );
 });

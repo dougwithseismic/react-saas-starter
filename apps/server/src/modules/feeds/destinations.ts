@@ -46,6 +46,8 @@ export type DestinationSpec = {
   quoteAll?: boolean;
   /** XML repeats additional_image_link per image (Google), not one list. */
   repeatImages?: boolean;
+  /** item_group_id only for a product with more than one variant (Google). */
+  groupsVariantsOnly?: boolean;
   /** The row in the platform's names and words. */
   write(row: FeedRow): FeedRow;
   /** What it would refuse (held back), and what it may mark down. */
@@ -236,6 +238,7 @@ export const destinations: Record<FeedDestination, DestinationSpec> = {
     needsBrand: true,
     stopped: "left out",
     repeatImages: true,
+    groupsVariantsOnly: true,
     write: (row) =>
       only(
         {
@@ -249,20 +252,27 @@ export const destinations: Record<FeedDestination, DestinationSpec> = {
     check(row) {
       const problems: string[] = [];
       const warnings: string[] = [];
+      // The site's name fills an empty brand, so it may be the refused one:
+      // the fix is always a real brand.
       if (notBrands.has((row.brand ?? "").trim().toLowerCase()))
         problems.push(
-          `Google refuses "${row.brand}" as a brand: set the real one in Feed details, or leave it empty for the site's name`,
+          `Google refuses "${row.brand}" as a brand: set the product's real brand in Feed details`,
         );
-      // Google wants both for clothing in the UK, US, Brazil, France,
+      // Google wants all three for clothing in the UK, US, Brazil, France,
       // Germany and Japan. Only a category given by name can be told apart.
+      const missing = [
+        row.gender ? "" : "gender",
+        fiveAges(row.age_group) ? "" : "age group",
+        row.color ? "" : "colour",
+      ].filter(Boolean);
       if (
         /^apparel\s*&\s*accessories\b/i.test(
           row.google_product_category ?? "",
         ) &&
-        (!row.gender || !fiveAges(row.age_group))
+        missing.length
       )
         problems.push(
-          "Google needs a gender and an age group (newborn to adult) for clothing: set them in Feed details",
+          `Google needs a gender, an age group (newborn to adult) and a colour for clothing, and this has no ${missing.join(" or ")}: set gender and age group in Feed details, and colour as a Colour option on the product`,
         );
       if (row.gtin && !gtinChecks(row.gtin))
         warnings.push(

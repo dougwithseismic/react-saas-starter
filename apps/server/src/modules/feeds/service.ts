@@ -257,6 +257,8 @@ export function createFeeds(
   ): Feed {
     const token = reveal ? row.token : "•".repeat(8);
     const destination = destinationOf(row);
+    // Pushing is Meta's alone: another destination's feed has no push state.
+    const meta = destination === "meta";
     const urls = Object.fromEntries(
       feedDestinationFormats[destination].map((format) => [
         format,
@@ -271,16 +273,16 @@ export function createFeeds(
       titleTemplate: row.titleTemplate,
       descriptionTemplate: row.descriptionTemplate,
       labels: labelsOf(row),
-      push: row.push,
+      push: meta && row.push,
       urls: { ...urls, hidden: !reveal },
       builtAt: row.builtAt?.toISOString() ?? null,
       rows: row.rowCount,
       held: row.heldCount,
       excluded: row.excludedCount,
-      pushedAt: row.pushedAt?.toISOString() ?? null,
-      pushStatus: row.pushStatus,
-      pushHold: holdOf(row),
-      pushRetryAt: row.pushRetryAt?.toISOString() ?? null,
+      pushedAt: meta ? (row.pushedAt?.toISOString() ?? null) : null,
+      pushStatus: meta ? row.pushStatus : null,
+      pushHold: meta ? holdOf(row) : null,
+      pushRetryAt: meta ? (row.pushRetryAt?.toISOString() ?? null) : null,
       lastFetchedAt: lastFetch?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -808,7 +810,12 @@ export function createFeeds(
     const waiting = await db
       .select({ id: feeds.id, pushBatches: feeds.pushBatches })
       .from(feeds)
-      .where(sql`jsonb_array_length(${feeds.pushBatches}) > 0`);
+      .where(
+        and(
+          eq(feeds.destination, "meta"),
+          sql`jsonb_array_length(${feeds.pushBatches}) > 0`,
+        ),
+      );
     const at = now();
     for (const feed of waiting) {
       const batches = feed.pushBatches as PushBatch[];
@@ -1057,14 +1064,19 @@ export function createFeeds(
         titleTemplate: before.titleTemplate,
         descriptionTemplate: before.descriptionTemplate,
         labels: labelsOf(before),
-        push: before.push,
+        push: pushing(before),
       };
       const data = feedInputSchema.parse({ ...current, ...input });
-      // A feed moved off Meta stops sending; asking one to send is refused.
-      if (data.destination !== "meta" && data.push) {
-        if (input.push) throw metaOnly();
-        data.push = false;
-      }
+      const moves = data.destination !== current.destination;
+      // What a sending feed sent stays in Meta's catalogue: an admin
+      // switches sending off, knowingly, before the feed goes elsewhere.
+      if (moves && current.push)
+        throw new HTTPException(409, {
+          message:
+            "Switch sending off first: this feed sends changes to Meta's catalogue",
+        });
+      if (data.destination !== "meta" && data.push) throw metaOnly();
+      const leavesMeta = moves && current.destination === "meta";
       const startsPushing = data.push && !before.push;
       await db.transaction(async (tx) => {
         if (startsPushing) await tx.update(feeds).set({ push: false });
@@ -1073,8 +1085,8 @@ export function createFeeds(
           .set({
             ...data,
             // A feed newly pushing starts from nothing sent, and nothing
-            // left over from before.
-            ...(startsPushing
+            // left over from before; a feed leaving Meta keeps none of it.
+            ...(startsPushing || leavesMeta
               ? {
                   pushedRows: {},
                   pushHold: null,
@@ -1084,6 +1096,7 @@ export function createFeeds(
                   pushBatches: [],
                 }
               : {}),
+            ...(leavesMeta ? { pushedAt: null, pushStatus: null } : {}),
             updatedBy: actorId,
             updatedAt: now(),
           })
@@ -1117,6 +1130,7 @@ export function createFeeds(
      */
     async resumePush(id: string): Promise<Feed> {
       const found = await row(id);
+      if (destinationOf(found) !== "meta") throw metaOnly();
       const hold = holdOf(found);
       if (!hold)
         throw new HTTPException(409, {
@@ -1415,8 +1429,11 @@ export function parseTsv(tsv: string) {
   return tsv
     .split("\r\n")
     .filter(Boolean)
-    .map((line) => line.split("\t").map(unguard));
+    .map((line) =>
+      // A TSV cell's guard covers a leading quote as well (tsvCell).
+      line.split("\t").map((value) => value.replace(/^ (?=[=+\-@"])/, "")),
+    );
 }
 
-/** The text a cell had before its formula guard. */
+/** The text a CSV cell had before its formula guard. */
 const unguard = (value: string) => value.replace(/^ (?=[=+\-@])/, "");

@@ -44,9 +44,9 @@ Rows the platform would refuse stay out of the feed until they're fixed, so one 
 - no brand (the site's name is used when the product has none; Pinterest takes a row without one);
 - a variant with the same SKU as another, which the platform would keep only one of.
 
-A title longer than the platform takes (200 characters for Meta, 150 for Google, 500 for Pinterest) is cut and sent, with a note to shorten the template. Sold-out variants go in as out of stock, which the platforms stop advertising. Drafts never go in. An archived product, or a variant you've switched off, goes in as archived for Meta and discontinued for TikTok, and drops out of Google's and Pinterest's feeds.
+A title longer than the platform takes (200 characters for Meta, 150 for Google, 500 for Pinterest) is cut and sent, with a note to shorten the template. Sold-out variants go in as out of stock, which the platforms stop advertising. Drafts never go in. An archived product, or a variant you've switched off, goes in as archived for Meta and discontinued for TikTok, and drops out of Google's and Pinterest's feeds; the product's place under **Products** names the variants left out.
 
-Google is stricter. It also holds back a brand it refuses ("N/A", "Generic", "No brand" or "Does not exist") and clothing without a gender and an age group, and warns about a barcode whose check digit is wrong. TikTok warns when a product's image isn't a JPG or PNG, which its help asks for.
+Google is stricter. It also holds back a brand it refuses ("N/A", "Generic", "No brand" or "Does not exist", which includes your site's name when that's the brand filling in) and clothing without a gender, an age group and a colour (set gender and age group in **Feed details**, and colour as a Colour option), and warns about a barcode whose check digit is wrong. TikTok warns when a product's image isn't a JPG or PNG, which its help asks for.
 
 **Digital products stay out** unless you opt each one in under **Feed details** and switch on **Digital products** in the feed's rules: catalogue ads are for things that ship, and may refuse them. **They never go to Google**, whose Shopping ads don't allow digital products; the switch is off on a Google feed. Pinterest and TikTok don't say whether their catalogues take them, so their feeds warn you to check the platform's diagnostics after the first fetch.
 
@@ -66,7 +66,7 @@ The **Google categories** card sets a Google product category on each category, 
 
 ## Send changes to Meta
 
-This is for Meta feeds only: Google, Pinterest and TikTok fetch the address on their schedule. Meta fetches the address on its own schedule, at most hourly: set the scheduled feed to fetch hourly so price and stock changes reach it the same hour. Switch on **Send changes to Meta** and price and stock changes reach the catalogue within a few minutes as well, through Meta's batch API: only the rows that changed are sent, and rows that leave the feed are archived in the catalogue, not deleted, so they keep their history and come back as they were. One feed at a time sends changes, and a new feed never does until you switch it on.
+This is for Meta feeds only: Google, Pinterest and TikTok fetch the address on their schedule. A feed that sends changes keeps its platform until you switch sending off, since what it sent stays in Meta's catalogue. Meta fetches the address on its own schedule, at most hourly: set the scheduled feed to fetch hourly so price and stock changes reach it the same hour. Switch on **Send changes to Meta** and price and stock changes reach the catalogue within a few minutes as well, through Meta's batch API: only the rows that changed are sent, and rows that leave the feed are archived in the catalogue, not deleted, so they keep their history and come back as they were. One feed at a time sends changes, and a new feed never does until you switch it on.
 
 The card shows how the last send went, once Meta has worked through it: how many changes it took, and any rows it refused, with its reason. Sending stops and waits for you when:
 

@@ -101,10 +101,12 @@ Template placeholders that are empty drop out with the separator before them
 
 XML is RSS 2.0 with Google's `g:` namespace, which Meta and Google read; every value goes
 through `escapeXml`, which also strips characters XML 1.0 can't carry. CSV is RFC 4180 and TSV
-is tab-separated, both with every cell on one line (`oneLine` strips control characters and
-turns tabs and line breaks into spaces), and any cell starting with `=`, `+`, `-` or `@` (an id
-or a price as much as a title) gets a leading space so a spreadsheet never runs it as a formula
-(`csvCell`; the preview takes the space off again).
+is tab-separated, both with every cell on one line (`oneLine` strips C0 and C1 control
+characters, NEL included, and turns tabs and line breaks into spaces), and any cell starting
+with `=`, `+`, `-` or `@` (an id or a price as much as a title) gets a leading space so a
+spreadsheet never runs it as a formula (`csvCell`; the preview takes the space off again). TSV
+cells aren't quoted, so `tsvCell` also guards a cell that starts with `"`: a spreadsheet strips a
+wrapping quote on import and would run `"=HYPERLINK(...)"`.
 
 ### Destinations
 
@@ -127,12 +129,17 @@ makes the destination's files.
 | Digital (opted in) | goes | never (left out) | goes, warned | goes, warned |
 | Title / description | 200 / 9,999 | 150 / 5,000 | 500 / 10,000 | Meta's |
 
-- **Google** also holds back a brand it refuses ("N/A", "Generic", "No brand", "Does not exist")
-  and clothing (a Google category under "Apparel & Accessories" by name) without a gender and an
-  age group; it warns on a GTIN whose check digit is wrong (`gtinChecks`). Ages are Google's
-  five (a teen goes as adult, "all ages" as none). Extra images go as one comma list in the TSV
-  and one element each in the XML. Shipping isn't sent: the setup steps say to set it in
-  Merchant Center's shipping settings, which Google takes instead.
+- **Google** also holds back a brand it refuses ("N/A", "Generic", "No brand", "Does not exist";
+  the site's name fills an empty brand, so the advice is always a real brand) and clothing (a
+  Google category under "Apparel & Accessories" by name) without a gender, an age group and a
+  colour; it warns on a GTIN whose check digit is wrong (`gtinChecks`). Ages are Google's five (a
+  teen goes as adult, "all ages" as none). A product with one variant goes without
+  `item_group_id` (`groupsVariantsOnly`). Extra images go as one comma list in the TSV and one
+  element each in the XML. Shipping isn't sent: the setup steps say to set it in Merchant
+  Center's shipping settings, which Google takes instead.
+- **Google and Pinterest** have no way to say a variant stopped, so a switched-off variant is
+  left out, and while its siblings go in, the product carries a warning naming it ("Switched
+  off, so left out ...: Ink / L").
 - **Pinterest** cuts colour, size, material and pattern to 30 characters and product type to
   five levels, and quotes every CSV cell as its spec asks.
 - **TikTok** keeps three levels of the Google category and warns when the image address doesn't
@@ -140,9 +147,13 @@ makes the destination's files.
 - Links carry `utm_source=<destination>`.
 
 A destination only fetches: only a Meta feed pushes to a catalogue. Creating a non-Meta feed
-with `push`, or asking one to push, answers 400; moving a Meta feed to another destination
-switches its push off. The address stays when the destination changes (`PUT` or
-`update_feed_rules`), and the next build writes the new files.
+with `push`, asking one to push, or sending one again after a hold (`resumePush`) answers 400. A
+feed that sends changes can't change destination (409, "Switch sending off first"), since what
+it sent stays in Meta's catalogue; once sending is off it can, and leaving Meta clears its push
+state (rows sent, hold, status, batches, retries). `toFeed`, and so `feed_health`, give a
+non-Meta feed no push state, and only Meta feeds' batches are read back. The address stays when
+the destination changes (`PUT` or `update_feed_rules`), and the next build writes the new
+files.
 
 ### Builds, fetches and pushes
 
@@ -350,8 +361,8 @@ check.
 - Meta's token stays on the server. Tests never call Meta: they pass a fake `MetaGraph`.
 - A bad row is held back with its reason; it never stops the rest of the feed.
 - Digital products never go to Google. Only a Meta feed pushes.
-- Every value in the XML goes through `escapeXml`; every CSV and TSV cell through `oneLine`
-  (`csvCell` for CSV).
+- Every value in the XML goes through `escapeXml`; every CSV cell through `csvCell` and every
+  TSV cell through `tsvCell` (both `oneLine`, TSV guarding a leading quote too).
 - Admin routes check the role on the server; viewers only read. Every write is audited
   (`store.feed_*`, `store.meta_settings_updated`, `store.meta_resumed`). Only admins read a
   feed's address.
@@ -375,8 +386,11 @@ pnpm --filter @repo/web test:e2e tests/e2e/meta-feeds.spec.ts
   repeated XML images, Pinterest's quoted CSV and 30-character attributes, TikTok's `sku_id`,
   three category levels and `discontinued`, digital products never in Google's feed and warned
   in Pinterest's and TikTok's, a missing brand (held for Google and TikTok, not Pinterest), a
-  brand Google refuses, clothing without a gender, an id over Google's 50, GTIN check digits, and
-  stopped variants left out of Google's and Pinterest's feeds.
+  brand Google refuses (and the site's name as one), clothing without a gender, an age group or
+  a colour, an id over Google's 50, GTIN check digits, no `item_group_id` on Google for a product
+  with one variant, TSV cells guarded against formulas and a leading quote, C1 controls
+  stripped, and stopped variants left out of Google's and Pinterest's feeds, named on the
+  product.
 - `apps/server/tests/unit/consent.test.ts`: `marketingAllows` in every mode;
   `page-preview.test.ts`: a feed's token left out of the request log.
 - `apps/server/tests/integration/feeds.test.ts`: 401, 403 and read-only viewers who never see
@@ -396,8 +410,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/meta-feeds.spec.ts
 - `apps/server/tests/integration/feed-presets.test.ts`: Google, Pinterest and TikTok feeds over
   HTTP (each format its platform reads, the rest 404), the TSV read back as the preview, a
   digital product never in Google's and a brand Google refuses held with its reason, pushes
-  refused for anything but Meta (and switched off when a Meta feed moves), 401, 403 and a
-  viewer without the address, the agent tools with the destination and `byDestination`, the
+  refused for anything but Meta, a sending feed refused a new destination (409) and a moved
+  one cleared of its push state, push state never shown or resumed on a non-Meta feed, 401, 403
+  and a viewer without the address, the agent tools with the destination and `byDestination`, the
   audit with the destination.
 - `apps/web/tests/e2e/meta-feeds.spec.ts`: a Google feed picked when made (its XML and TSV
   addresses, Merchant Center's steps, `in_stock` in the preview, no Meta push card, the digital

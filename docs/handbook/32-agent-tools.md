@@ -224,7 +224,8 @@ so an agent can say what to fix. It never returns a feed's private address. `eve
 variables by name, the queued, sent and failed counts and the latest events. The writes
 `create_feed` (`{ name, destination?, ... }`, Meta by default) and `update_feed_rules` (`{ feedId,
 name?, destination?, rules?, titleTemplate?, descriptionTemplate?, labels? }`, only what's given
-changes; moving a Meta feed elsewhere switches its push off) are off until an admin turns them on;
+changes; a feed that sends changes to Meta's catalogue can't move until an admin switches
+sending off, and one that leaves Meta drops its push state) are off until an admin turns them on;
 they take no `push`, so a new feed never sends and sending changes to Meta's catalogue stays
 with an admin, as does sending again after a hold (no tool can). See
 [Product feeds](product-feeds).

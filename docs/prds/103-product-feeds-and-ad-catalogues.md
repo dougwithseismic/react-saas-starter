@@ -359,20 +359,29 @@ Decisions made while building:
   asks its `check` for problems and warnings, then writes it with `write`. Ages map to Google's
   five (teen goes as adult, "all ages" as none) for Google, Pinterest and TikTok.
 - Held back for Google: a missing brand, a brand it refuses ("N/A", "Generic", "No brand", "Does
-  not exist"), and clothing (a Google category under "Apparel & Accessories" given by name)
-  without a gender and an age group. A GTIN with a wrong check digit is a warning, not a hold.
+  not exist"; the site's name filling an empty brand can be one, so the advice is a real brand),
+  and clothing (a Google category under "Apparel & Accessories" given by name) without a gender,
+  an age group and a colour. A GTIN with a wrong check digit is a warning, not a hold. A product
+  with one variant goes to Google without `item_group_id`.
   Pinterest takes a row without a brand. TikTok holds a missing brand (required there) and warns
   when the image address doesn't end in JPG or PNG, since the store's images are WebP.
 - Digital products: never in a Google feed (Google's Shopping ads don't allow digital books or
   services), left out with that reason and the switch off in the admin. Pinterest and TikTok take
   opted-in ones, with a warning that neither says whether its catalogue accepts them.
 - Stopped variants: Meta `archived`, TikTok `discontinued` (its availability takes it), Google and
-  Pinterest left out (neither has a status for it), so their next full fetch drops the row.
+  Pinterest left out (neither has a status for it), so their next full fetch drops the row;
+  while its siblings go in, the product carries a warning naming the variants left out.
 - Shipping isn't sent to Google: the setup steps say to set it in Merchant Center's shipping
   settings, which Google takes in place of a feed attribute.
 - Links carry `utm_source=<destination>`.
-- Only Meta feeds push. Making a non-Meta feed with `push`, or asking one to push, answers 400;
-  moving a Meta feed to another destination switches its push off.
+- Only Meta feeds push. Making a non-Meta feed with `push`, asking one to push, or sending one
+  again after a hold answers 400. A feed that sends changes can't change destination (409,
+  "Switch sending off first"), so nothing it sent is left in Meta's catalogue unknowingly; a feed
+  leaving Meta drops its push state, and a non-Meta feed reports none (`toFeed`, `feed_health`).
+  Only Meta feeds' batches are read back.
+- TSV cells aren't quoted, so besides `=`, `+`, `-` and `@` a cell starting with `"` gets the
+  leading-space guard (a spreadsheet strips a wrapping quote and would run the formula). CSV and
+  TSV cells drop C0 and C1 control characters, NEL included.
 - `feed_health` adds counts for each destination (feeds, rows, held, left out). Audit details
   carry the destination; the token never appears.
 
@@ -385,6 +394,6 @@ Open (C2 and later):
   GTIN column is matched case-insensitively; Pinterest's and TikTok's digital product policy;
   Google's quoting rules in TSV (cells are kept on one line without tabs, so none is needed);
   TikTok's names for its update methods.
-- A Google category given as a number isn't recognised as clothing, so its gender and age group
-  check only runs for categories given by name.
+- A Google category given as a number isn't recognised as clothing, so its gender, age group
+  and colour check only runs for categories given by name.
 

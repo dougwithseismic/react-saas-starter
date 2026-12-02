@@ -324,6 +324,10 @@ function ruledOut(
 
 // --- The build ------------------------------------------------------------
 
+/** A variant in words: its options ("Ink / L"), or its SKU. */
+const variantName = (variant: CatalogueVariant) =>
+  variant.options.filter(Boolean).join(" / ") || variant.sku || variant.id;
+
 /** The campaign name a feed's links carry: its name, as an address would. */
 export function campaignOf(feed: { id: string; name: string }) {
   const slug = feed.name
@@ -399,6 +403,14 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
       );
       continue;
     }
+    // Its other variants go in: say which were left out, and why.
+    const switchedOff = dropsStopped
+      ? product.variants.filter((variant) => !variant.available)
+      : [];
+    if (switchedOff.length)
+      report.warnings.push(
+        `Switched off, so left out and ${spec.name} drops it at its next fetch: ${switchedOff.map(variantName).join(", ")}`,
+      );
 
     const firstCategory = product.categoryIds[0];
     const path = firstCategory
@@ -479,7 +491,10 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
       const mpn = identifiers?.mpn ?? "";
       const row: FeedRow = {
         id,
-        item_group_id: product.id,
+        // Google's is for variants: a product with one goes without.
+        ...(product.variants.length > 1 || !spec.groupsVariantsOnly
+          ? { item_group_id: product.id }
+          : {}),
         title,
         description: text,
         availability: inStock ? "in stock" : "out of stock",
@@ -646,15 +661,23 @@ export function csvCell(value: string, quote = false) {
 
 /**
  * A cell on one line with no control characters (tabs and line breaks
- * become spaces), never a formula.
+ * become spaces; C0 and C1 controls, NEL included, go), never a formula:
+ * a cell that starts like one gets a leading space.
  */
-function oneLine(value: string) {
+function oneLine(value: string, formula = /^[=+\-@]/) {
   const text = value
     // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "")
     .replace(/\s+/g, " ");
-  return /^[=+\-@]/.test(text) ? ` ${text}` : text;
+  return formula.test(text) ? ` ${text}` : text;
 }
+
+/**
+ * One TSV cell. Unquoted, so a cell that opens with a double quote is
+ * guarded too: spreadsheets strip a wrapping quote on import and would run
+ * the formula inside ("=HYPERLINK(...)").
+ */
+export const tsvCell = (value: string) => oneLine(value, /^[=+\-@"]/);
 
 export function toCsv(
   rows: FeedRow[],
@@ -672,7 +695,7 @@ export function toTsv(rows: FeedRow[], spec: DestinationSpec) {
   const lines = [spec.fields.join("\t")];
   for (const row of rows)
     lines.push(
-      spec.fields.map((field) => oneLine(row[field] ?? "")).join("\t"),
+      spec.fields.map((field) => tsvCell(row[field] ?? "")).join("\t"),
     );
   return `${lines.join("\r\n")}\r\n`;
 }

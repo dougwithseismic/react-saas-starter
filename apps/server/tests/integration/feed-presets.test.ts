@@ -377,7 +377,49 @@ test("feed presets: Google, Pinterest and TikTok feeds", {
     feedIds.push(metaFeed.id);
     assert.equal(metaFeed.destination, "meta", "Meta by default");
     assert.ok(metaFeed.urls.xml && metaFeed.urls.csv);
-    // Moved to TikTok: it stops sending, and keeps its address.
+    // What it sent last, as a real push would leave it.
+    const pushState = {
+      pushedRows: { [teeM]: "hash" },
+      pushedAt: new Date(),
+      pushStatus: "Meta took all 2 changes",
+      pushHold: { kind: "refused", message: "Meta refused it" },
+      pushArchiveOk: 3,
+      pushFailures: 1,
+      pushRetryAt: new Date(),
+      pushBatches: [
+        { handle: "batch-1", changes: 2, at: new Date().toISOString() },
+      ],
+    };
+    await db
+      .update(schema.storeFeeds)
+      .set(pushState)
+      .where(eq(schema.storeFeeds.id, metaFeed.id));
+    // While it sends, it can't go elsewhere: sending goes off first.
+    const refused = await call("PUT", `/api/admin/store/feeds/${metaFeed.id}`, {
+      cookie: admin.cookie,
+      body: { destination: "tiktok" },
+    });
+    assert.equal(refused.status, 409);
+    assert.match(await refused.text(), /Switch sending off first/);
+    assert.equal(
+      (
+        await call("PUT", `/api/admin/store/feeds/${metaFeed.id}`, {
+          cookie: admin.cookie,
+          body: { destination: "tiktok", push: false },
+        })
+      ).status,
+      409,
+      "not even in the same request",
+    );
+    const stopped = await ok<Feed>(
+      await call("PUT", `/api/admin/store/feeds/${metaFeed.id}`, {
+        cookie: admin.cookie,
+        body: { push: false },
+      }),
+    );
+    assert.equal(stopped.push, false);
+    assert.equal(stopped.pushStatus, "Meta took all 2 changes");
+    // Moved to TikTok: it keeps its address and none of Meta's push state.
     const moved = await ok<Feed>(
       await call("PUT", `/api/admin/store/feeds/${metaFeed.id}`, {
         cookie: admin.cookie,
@@ -386,12 +428,77 @@ test("feed presets: Google, Pinterest and TikTok feeds", {
     );
     assert.equal(moved.destination, "tiktok");
     assert.equal(moved.push, false);
+    assert.equal(moved.pushStatus, null);
+    assert.equal(moved.pushHold, null);
+    assert.equal(moved.pushedAt, null);
+    assert.equal(moved.pushRetryAt, null);
+    const [cleared] = await db
+      .select()
+      .from(schema.storeFeeds)
+      .where(eq(schema.storeFeeds.id, metaFeed.id));
+    assert.deepEqual(
+      {
+        pushedRows: cleared?.pushedRows,
+        pushedAt: cleared?.pushedAt,
+        pushStatus: cleared?.pushStatus,
+        pushHold: cleared?.pushHold,
+        pushArchiveOk: cleared?.pushArchiveOk,
+        pushFailures: cleared?.pushFailures,
+        pushRetryAt: cleared?.pushRetryAt,
+        pushBatches: cleared?.pushBatches,
+      },
+      {
+        pushedRows: {},
+        pushedAt: null,
+        pushStatus: null,
+        pushHold: null,
+        pushArchiveOk: null,
+        pushFailures: 0,
+        pushRetryAt: null,
+        pushBatches: [],
+      },
+    );
     assert.equal(moved.urls.csv, metaFeed.urls.csv);
     assert.equal(moved.urls.xml, undefined);
     assert.match(
       await (await call("GET", pathOf(moved.urls.csv))).text(),
       /^sku_id,/,
     );
+    // Push state on a feed that isn't Meta's (left by an older build) is
+    // never shown, and it can't be sent again.
+    await db
+      .update(schema.storeFeeds)
+      .set({ ...pushState, push: true })
+      .where(eq(schema.storeFeeds.id, googleFeed.id));
+    const { feed: leftover } = await ok<FeedDetail>(
+      await call("GET", `/api/admin/store/feeds/${googleFeed.id}`, {
+        cookie: admin.cookie,
+      }),
+    );
+    assert.deepEqual(
+      [
+        leftover.push,
+        leftover.pushStatus,
+        leftover.pushHold,
+        leftover.pushedAt,
+        leftover.pushRetryAt,
+      ],
+      [false, null, null, null, null],
+    );
+    const listed = await ok<{ feeds: Feed[] }>(
+      await call("GET", "/api/admin/store/feeds", { cookie: admin.cookie }),
+    );
+    assert.equal(
+      listed.feeds.find((each) => each.id === googleFeed.id)?.pushHold,
+      null,
+    );
+    const resumed = await call(
+      "POST",
+      `/api/admin/store/feeds/${googleFeed.id}/push`,
+      { cookie: admin.cookie },
+    );
+    assert.equal(resumed.status, 400);
+    assert.match(await resumed.text(), /Only a Meta feed/);
     // Changing anything else keeps the destination.
     const renamed = await ok<Feed>(
       await call("PUT", `/api/admin/store/feeds/${googleFeed.id}`, {
@@ -441,7 +548,12 @@ test("feed presets: Google, Pinterest and TikTok feeds", {
     assert.equal(agentMoved.result.destination, "pinterest");
     const health = await ok<{
       result: {
-        feeds: { id: string; destination: string }[];
+        feeds: {
+          id: string;
+          destination: string;
+          push: boolean;
+          pushStatus: string | null;
+        }[];
         byDestination: Record<string, { feeds: number; held: number }>;
       };
     }>(await tool("feed_health", admin.cookie));
@@ -455,11 +567,25 @@ test("feed presets: Google, Pinterest and TikTok feeds", {
     assert.ok((health.result.byDestination.tiktok?.feeds ?? 0) >= 2);
     const one = await ok<{
       result: {
-        feed: { destination: string };
+        feed: {
+          destination: string;
+          pushStatus: string | null;
+          pushHold: unknown;
+        };
         products: { productId: string; reasons: string[] }[];
       };
     }>(await tool("feed_health", admin.cookie, { feed: googleFeed.id }));
     assert.equal(one.result.feed.destination, "google");
+    // The push state left on it isn't reported: pushing is Meta's.
+    assert.equal(one.result.feed.pushStatus, null);
+    assert.equal(one.result.feed.pushHold, null);
+    const listedGoogle = health.result.feeds.find(
+      (each) => each.id === googleFeed.id,
+    );
+    assert.deepEqual(
+      [listedGoogle?.push, listedGoogle?.pushStatus],
+      [false, null],
+    );
     assert.match(
       one.result.products
         .find((each) => each.productId === ebook.id)
