@@ -16,14 +16,20 @@ import { useId, useState } from "react";
 import { sessionOptions } from "../auth/queries";
 import { courseProgressKey, issueCertificate } from "./queries";
 
-/** Whether a learner's progress has a certificate to show or to ask for. */
+/**
+ * Whether a learner's progress has a certificate to show or to ask for:
+ * theirs once issued, or the offer while every lesson published now has
+ * been completed (the server's own rule, so a lesson added since keeps it
+ * back and unticking one doesn't).
+ */
 export function certificateShown(
   course: Pick<PublicCourse, "certificates">,
   progress: CourseProgress | undefined,
 ) {
   if (!progress) return false;
   return (
-    !!progress.certificate || (!!course.certificates && !!progress.completedAt)
+    !!progress.certificate ||
+    (!!course.certificates && !!progress.everyLessonDone)
   );
 }
 

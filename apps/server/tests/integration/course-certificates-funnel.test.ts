@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   type CourseFunnel,
   type CourseProgress,
+  certificateLimits,
   coursePageSlugs,
   type OwnCertificate,
   type PublicCertificate,
@@ -20,10 +21,13 @@ import { testIp } from "./client-ip.js";
  * certificate is issued only to someone who finished, on a course that
  * gives them, and its public link (page JSON, PDF and image) says what the
  * certificate says and nothing private; an unknown or malformed link is a
- * 404 and a removed student's stops answering. The completion funnel counts
- * a seeded course's students step by step, names the lesson most of them
- * stop at and follows the window; revenue counts the subscriptions the
- * course's own offer started. The course page is an A/B test target whose
+ * 404 and a removed student's stops answering. Finishing means every lesson
+ * published now, so a lesson added later holds a certificate back until
+ * it's done (and unticking one doesn't); two first asks at once leave the
+ * second's name on it; the longest name allowed is drawn whole. The
+ * completion funnel counts a seeded course's students step by step, names
+ * the lesson most of them stop at and follows the window; revenue counts
+ * the subscriptions the course's own offer started. The course page is an A/B test target whose
  * enrolments convert, and course_funnel is a read-only agent tool.
  */
 
@@ -337,6 +341,22 @@ test("courses prove themselves: certificates, the funnel, revenue, tests and the
       [...png.subarray(0, 8)],
       [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
     );
+    // Drawn already, so asking again doesn't count against the address's
+    // limit of 30 drawings a minute: a widely shared link keeps answering
+    // link previews.
+    for (let n = 0; n < 35; n++)
+      assert.equal(
+        (
+          await call(
+            "GET",
+            `/api/certificates/${issued.id}/image`,
+            undefined,
+            undefined,
+            { [CLIENT_IP_HEADER]: "192.0.2.77" },
+          )
+        ).status,
+        200,
+      );
     // An unknown link, a malformed one, and their files: all 404.
     const unknown = "A".repeat(22);
     for (const path of [
@@ -562,6 +582,164 @@ test("courses prove themselves: certificates, the funnel, revenue, tests and the
       400,
     );
     assert.deepEqual(await snapshot(), beforeTool);
+
+    // --- A lesson published after they finished ------------------------------
+    // Late does the three lessons, then a fourth is published: finishing
+    // once isn't enough, it's every lesson published now.
+    const late = await signup("b2-late");
+    for (const lesson of [one, two, three]) {
+      await ok(await open(lesson.id, late.cookie));
+      await ok(await complete(lesson.id, late.cookie));
+    }
+    const four = await add("Lesson four");
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/pages/${four.pageId}/publish`,
+        admin.cookie,
+      ),
+    );
+    const progressFor = async (cookie: string) =>
+      ok<CourseProgress>(
+        await call("GET", `/api/courses/${slug}/progress`, cookie),
+      );
+    assert.equal((await progressFor(late.cookie)).everyLessonDone, false);
+    const refused = await issue(late.cookie);
+    assert.equal(refused.status, 409);
+    assert.match(
+      await refused.text(),
+      /Finish every lesson to get the certificate/,
+    );
+    // The finisher's certificate stays, but no one has finished the course
+    // as it is now, so the funnel's Completed is no one.
+    assert.equal(
+      (await ok<OwnCertificate>(await issue(finisher.cookie))).id,
+      issued.id,
+    );
+    assert.equal((await progressFor(finisher.cookie)).everyLessonDone, false);
+    const stepOf = (data: CourseFunnel, label: string) =>
+      data.steps.find((step) => step.label === label)?.people;
+    const longer = await ok<CourseFunnel>(
+      await call("GET", funnelPath, admin.cookie),
+    );
+    assert.equal(stepOf(longer, "Lesson four"), 0);
+    assert.equal(stepOf(longer, "Completed"), 0);
+    assert.equal(longer.certificates, 1);
+    // Done, then a lesson unticked: a lesson counts the first time, so
+    // the certificate is theirs, with four lessons and the day of the last.
+    await ok(await open(four.id, late.cookie));
+    await ok(await complete(four.id, late.cookie));
+    await ok(
+      await call(
+        "PUT",
+        `/api/courses/lessons/${two.id}/progress`,
+        late.cookie,
+        { complete: false },
+      ),
+    );
+    const lateProgress = await progressFor(late.cookie);
+    assert.equal(lateProgress.everyLessonDone, true);
+    assert.ok(!lateProgress.completed.includes(two.id));
+    const lateCertificate = await ok<OwnCertificate>(await issue(late.cookie));
+    const lateShown = await ok<PublicCertificate>(
+      await call("GET", `/api/certificates/${lateCertificate.id}`),
+    );
+    assert.equal(lateShown.lessons, 4);
+    assert.equal(lateShown.minutes, 40);
+    const [lastDone] = await db
+      .select({ at: schema.courseProgress.firstCompletedAt })
+      .from(schema.courseProgress)
+      .where(
+        and(
+          eq(schema.courseProgress.userId, late.id),
+          eq(schema.courseProgress.lessonId, four.id),
+        ),
+      );
+    assert.equal(lateShown.completedAt, lastDone?.at?.toISOString());
+    assert.equal(
+      stepOf(
+        await ok<CourseFunnel>(await call("GET", funnelPath, admin.cookie)),
+        "Completed",
+      ),
+      1,
+    );
+    // The longest name allowed goes on it whole, and is drawn.
+    const longest = `${"Ada Lovelace King ".repeat(7).slice(0, 119)}X`;
+    assert.equal(longest.length, certificateLimits.name);
+    assert.equal(
+      (await ok<OwnCertificate>(await issue(late.cookie, { name: longest })))
+        .name,
+      longest,
+    );
+    assert.equal(
+      (
+        await ok<PublicCertificate>(
+          await call("GET", `/api/certificates/${lateCertificate.id}`),
+        )
+      ).name,
+      longest,
+    );
+    for (const kind of ["image", "pdf"]) {
+      const file = await call(
+        "GET",
+        `/api/certificates/${lateCertificate.id}/${kind}`,
+      );
+      assert.equal(file.status, 200, kind);
+      assert.ok((await file.arrayBuffer()).byteLength > 1000, kind);
+    }
+
+    // --- Two first asks at once: the second's name stands --------------------
+    // Second finishes the course as it is now. Their ask is held at its
+    // insert while another one (inserted here, not yet committed) issues
+    // the certificate; once that commits, the held ask renames it, as
+    // asking again with a name does, rather than answer with a name it
+    // didn't ask for.
+    for (const lesson of [two, three, four]) {
+      await ok(await open(lesson.id, second.cookie));
+      await ok(await complete(lesson.id, second.cookie));
+    }
+    const [secondEnrolment] = await db
+      .select({ id: schema.courseEnrolments.id })
+      .from(schema.courseEnrolments)
+      .where(
+        and(
+          eq(schema.courseEnrolments.userId, second.id),
+          eq(schema.courseEnrolments.courseId, created.id),
+        ),
+      );
+    assert.ok(secondEnrolment);
+    const raceId = Buffer.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+    ).toString("base64url");
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query(
+        `insert into course_certificates (id, enrolment_id, course_id, name,
+           course_title, teachers, lessons, minutes, completed_at, issued_at)
+         values ($1, $2, $3, 'First Name', 'Proves itself', '[]'::jsonb, 4,
+           40, now(), now())`,
+        [raceId, secondEnrolment.id, created.id],
+      );
+      const held = issue(second.cookie, { name: "Second Name" });
+      let waiting = false;
+      for (let tries = 0; tries < 200 && !waiting; tries++) {
+        const { rows } = await pool.query<{ n: number }>(
+          `select count(*)::int as n from pg_stat_activity
+           where wait_event_type = 'Lock'
+             and query ilike 'insert into "course_certificates"%'`,
+        );
+        waiting = (rows[0]?.n ?? 0) > 0;
+        if (!waiting) await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await client.query("commit");
+      assert.ok(waiting, "the second ask waits at its insert");
+      const answered = await ok<OwnCertificate>(await held);
+      assert.equal(answered.id, raceId);
+      assert.equal(answered.name, "Second Name");
+    } finally {
+      client.release();
+    }
 
     // --- A removed student's certificate stops answering -------------------
     await ok(

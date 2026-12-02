@@ -1,7 +1,7 @@
 /*
- * Certificates of completion (PRD 99, part B2). A student who finished
- * every lesson of a course with certificates on asks for theirs from the
- * completion screen; it's issued once per enrolment, with what it says kept
+ * Certificates of completion (PRD 99, part B2). A student who has
+ * completed every lesson published now, on a course with certificates on,
+ * asks for theirs from the completion screen; it's issued once per enrolment, with what it says kept
  * as it was. Its id is its public link: 16 random bytes, so a link can't be
  * guessed, and nothing in it leads to another student's. Anyone with the
  * link sees the page, the PDF and the image, which carry the name on it, the
@@ -16,7 +16,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   certificateDate,
+  certificateLimits,
   certificatePath,
+  courseLimits,
   coursePath,
   formatMinutes,
   lessonCount,
@@ -92,10 +94,25 @@ const muted = "#5c5c5c";
 const shortLink = (certificate: PublicCertificate) =>
   `${certificate.site.url.replace(/^https?:\/\//, "")}${certificatePath(certificate.id)}`;
 
+/**
+ * The name's size: the longer it is, the smaller, so the whole of the
+ * longest name allowed fits in three lines (never cut short).
+ */
+export const nameSize = (name: string) =>
+  name.length > 90
+    ? 40
+    : name.length > 60
+      ? 46
+      : name.length > 36
+        ? 56
+        : name.length > 22
+          ? 72
+          : 88;
+
 function certificateTree(certificate: PublicCertificate) {
-  const name = clip(certificate.name, 60);
-  const nameSize = name.length > 36 ? 56 : name.length > 22 ? 72 : 88;
-  const title = clip(certificate.course.title, 110);
+  // Whole, as long as they're allowed to be: they wrap, and get smaller.
+  const name = clip(certificate.name, certificateLimits.name);
+  const title = clip(certificate.course.title, courseLimits.title);
   const titleSize = title.length > 70 ? 28 : title.length > 40 ? 34 : 40;
   const length = [
     certificate.lessons ? lessonCount(certificate.lessons) : "",
@@ -162,10 +179,13 @@ function certificateTree(certificate: PublicCertificate) {
           box(
             {
               fontFamily: display,
-              fontSize: nameSize,
-              lineHeight: 1,
+              fontSize: nameSize(name),
+              lineHeight: 1.05,
               textAlign: "center",
+              justifyContent: "center",
               maxWidth: 940,
+              // A name without spaces breaks rather than run off the page.
+              wordBreak: "break-word",
             },
             name.toUpperCase(),
           ),
@@ -176,7 +196,9 @@ function certificateTree(certificate: PublicCertificate) {
               fontSize: titleSize,
               lineHeight: 1.2,
               textAlign: "center",
+              justifyContent: "center",
               maxWidth: 880,
+              wordBreak: "break-word",
             },
             title,
           ),
@@ -328,10 +350,21 @@ async function drawPdf(certificate: PublicCertificate) {
 
 const maxDrawn = 100;
 
+/** One certificate's PDF or image: its ETag, and the file, drawn on asking. */
+export type CertificateFile = {
+  // From what it says, so it's known before anything's drawn.
+  etag: string;
+  // Drawn already (or being drawn), so asking for it costs nothing.
+  cached: boolean;
+  file: () => Promise<Buffer>;
+};
+
 /**
  * The PDF and the image of certificates, cached by what they say, so an
- * unchanged certificate is drawn once. The drawing libraries load on the
- * first one, so a missing native binary breaks these, never the server.
+ * unchanged certificate is drawn once. The ETag comes first, so a browser
+ * holding the file is answered without drawing it. The drawing libraries
+ * load on the first one, so a missing native binary breaks these, never
+ * the server.
  */
 export function createCertificateFiles(
   draw: {
@@ -344,21 +377,27 @@ export function createCertificateFiles(
     kind: "pdf" | "png",
     certificate: PublicCertificate,
     run: () => Promise<Buffer>,
-  ) => {
-    const etag = createHash("sha256")
+  ): CertificateFile => {
+    const key = createHash("sha256")
       .update(kind)
       .update(JSON.stringify(certificate))
       .digest("base64url")
       .slice(0, 16);
-    let file = cache.get(etag);
-    if (!file) {
-      file = run();
-      file.catch(() => cache.delete(etag));
-      if (cache.size >= maxDrawn)
-        cache.delete(cache.keys().next().value as string);
-      cache.set(etag, file);
-    }
-    return { file, etag: `"${etag}"` };
+    return {
+      etag: `"${key}"`,
+      cached: cache.has(key),
+      file: () => {
+        let file = cache.get(key);
+        if (!file) {
+          file = run();
+          file.catch(() => cache.delete(key));
+          if (cache.size >= maxDrawn)
+            cache.delete(cache.keys().next().value as string);
+          cache.set(key, file);
+        }
+        return file;
+      },
+    };
   };
   return {
     pdf: (certificate: PublicCertificate) =>

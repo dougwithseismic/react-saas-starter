@@ -3,18 +3,21 @@
 ## 2026-12-02
 
 ### Courses prove themselves: certificates, the completion funnel, revenue per course and A/B tests (PRD 99, part B2) · New
-- Turn on "Give a certificate of completion" in a course's Details. Students who finish every
-  lesson get one from the completion screen: they choose the name to put on it (their
-  account's to start with), then view it or download it as a PDF. The course page's What's
-  included says a certificate comes with it.
+- Turn on "Give a certificate of completion" in a course's Details. Students who have
+  completed every lesson get one from the completion screen: they choose the name to put on it
+  (their account's to start with, shown in full however long it is), then view it or download
+  it as a PDF. A lesson you add later has to be done too before a new certificate is given.
+  The course page's What's included says a certificate comes with it.
 - Each certificate has its own page at a link that can't be guessed, so anyone a student shares
   it with can check it's real: the name, the course, its length and teachers, the date they
   finished and your site. It never shows their email or anything else about them, it stays out
   of search engines, and it has Copy the link and Add it to LinkedIn buttons. Removing a student
-  takes their certificate down; turning certificates off stops new ones and keeps the old.
+  takes their certificate down, and the Students tab says so before you do; turning
+  certificates off stops new ones and keeps the old.
 - A course's new Analytics tab follows the people who enrolled, over all time or the last 7, 30
-  or 90 days: how many enrolled, opened a lesson, completed each lesson and finished, with the
-  lesson where most people stop highlighted. Your team isn't counted.
+  or 90 days: how many enrolled, opened a lesson, completed each lesson and finished (completed
+  every lesson there is now), with the lesson where most people stop highlighted. Your team
+  isn't counted.
 - Beside it is what the course brought in, from what your site records: the subscriptions its
   own offer started, their trials and new monthly revenue, and how students got in (a plan,
   free, your email list or added by you). A plan that includes several courses isn't split

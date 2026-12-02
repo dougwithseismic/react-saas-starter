@@ -428,22 +428,37 @@ Decisions made while building:
 - A certificate is issued on the student's ask, not automatically, so they choose the name on
   it (their account's to start with). It's once per enrolment: asking again with another name
   renames the same certificate, and the link never changes. What it says (course title,
-  teachers, lessons, minutes, first finish) is kept as it was issued, so editing the course
-  doesn't rewrite certificates already out.
-- It needs `first_completed_at`, so unticking a lesson after finishing doesn't block it.
-  Turning certificates off refuses new ones and leaves issued ones working. Removing the
-  student (or deleting the account or the course) deletes it, and the link answers 404.
+  teachers, lessons, minutes, the day they finished) is kept as it was issued, so editing the
+  course doesn't rewrite certificates already out.
+- It needs a first completion (`course_progress.first_completed_at`) of every lesson published
+  now (`finishedEvery`), and the day it gives is the latest of those. Unticking a lesson after
+  finishing doesn't block it, and a lesson published after they finished does until they've
+  done it. The enrolment's `first_completed_at` alone wasn't enough (review): it's never
+  cleared, so a student who'd finished three lessons could get a certificate saying eleven
+  after eight were added. `CourseProgress.everyLessonDone` carries the same rule to the offer,
+  so it no longer disappears when a lesson is unticked.
+- Two first asks at once make one certificate, and a name given in the later one renames it
+  (`on conflict do update`), as asking again with a name does; before the review the later
+  name was dropped while the ask still answered 200.
+- Turning certificates off refuses new ones and leaves issued ones working. Removing the
+  student (or deleting the account or the course) deletes it, and the link answers 404; the
+  Students tab's Remove says so for a student who has one. A refund or a cancelled plan
+  doesn't take it away: they finished the course.
 - The id is 16 random bytes in base64url. An unknown id and a malformed one get the same 404,
   so the route says nothing about what a real link looks like. The public view names the site
   (its name and `APP_ORIGIN`) and never the email, the account or the enrolment.
 - The PDF and image reuse the share-card renderer (`seo/og.ts`: satori and resvg) and add no
   dependency: the PDF is a one-page document written by hand around a JPEG of the drawing
   (sharp, already a dependency), with a link over its foot to the certificate's page. Drawn
-  files are cached in memory by an ETag of what they say (the last 100) and rate limited to 30
-  a minute per IP.
+  files are cached in memory by an ETag of what they say (the last 100). The ETag is worked
+  out before drawing, so a 304 draws nothing, and only a file not in memory yet counts against
+  the 30 drawings a minute per IP, so a widely shared link doesn't 429 link-preview crawlers.
+  The name and the course's title are never cut short: they wrap and get smaller, down to
+  three lines for the 120 characters allowed.
 - The funnel follows the people who enrolled in the window, so every step is a share of one
   group. A lesson step counts each person's first completion even if they unticked it since.
-  Only published lessons are steps. The drop-off is the lesson with the biggest absolute drop;
+  Only published lessons are steps. Completed is the certificate's rule (every lesson
+  published now), so it's never more than the last lesson's step. The drop-off is the lesson with the biggest absolute drop;
   the earliest wins a tie.
 - The team is left out by role as well as by staff enrolment: on a free course an admin is
   enrolled as `free`, so counting sources alone would have counted them (found while testing).
@@ -490,5 +505,14 @@ Open:
 - Refunds and cancellations beside the funnel, which the market gap above calls for: needs the
   subscription that a course's offer started to be linked to it (its id on `paywall_converted`)
   and read from billing.
+- Revenue matches the course's current address only: conversions recorded before its slug was
+  changed, and ones on a language-prefixed path (`/<lang>/courses/…`), aren't counted, and an
+  admin's own test checkouts are. Matching by the course's id on the event (and leaving out the
+  team, as the funnel does) would fix all three.
+- A certificate's name can be changed at any time, and its page still says "Verified
+  certificate". Limiting renames (say, within a few days of issue) or showing "Name changed on
+  …" would stop a link being passed from one person to another.
+- A refund or a cancelled plan keeps the certificate, since the course was finished (handbook
+  40). If a site wants otherwise, it's a rule to add, not a bug.
 - A voice for the clips, and recording and publishing them (above).
 - `removeSampleCourse` from part A still has no admin action.

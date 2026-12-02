@@ -158,6 +158,33 @@ function freeSlug(base: string, taken: ReadonlySet<string>) {
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 
 /**
+ * When someone finished every lesson published now (part B2): the latest
+ * of their first completions of those lessons, or null while one is
+ * missing (or nothing is published). A first completion stays when the
+ * lesson's unticked, so unticking doesn't take a certificate away; a
+ * lesson published later has none until it's done.
+ */
+export function finishedEvery(
+  lessonIds: readonly string[],
+  rows: readonly { lessonId: string; firstCompletedAt: Date | null }[],
+): Date | null {
+  if (!lessonIds.length) return null;
+  const first = new Map<string, Date>();
+  for (const row of rows)
+    if (row.firstCompletedAt) first.set(row.lessonId, row.firstCompletedAt);
+  let latest: Date | null = null;
+  for (const id of lessonIds) {
+    const at = first.get(id);
+    if (!at) return null;
+    if (!latest || at > latest) latest = at;
+  }
+  return latest;
+}
+
+const publishedLessonIds = (course: PublicCourse) =>
+  course.modules.flatMap((module) => module.lessons.map((one) => one.id));
+
+/**
  * How a lesson completes: by its quiz only while that's a live quiz (the
  * form live, in quiz mode, with a question to score). Otherwise it's ticked
  * as usual, so the course can always be finished.
@@ -971,6 +998,7 @@ export function createCourses(
       opensAt: {},
       cohort: null,
       quizzes: {},
+      everyLessonDone: false,
     };
     if (!user) return empty;
     const [enrolment, rows, quizRows] = await Promise.all([
@@ -995,9 +1023,8 @@ export function createCourses(
         : [],
       enrolment ? certificateOf(enrolment.id) : null,
     ]);
-    const shown = new Set(
-      course.modules.flatMap((module) => module.lessons.map((one) => one.id)),
-    );
+    const lessonIds = publishedLessonIds(course);
+    const shown = new Set(lessonIds);
     const completed = rows
       .filter((one) => one.completedAt && shown.has(one.lessonId))
       .map((one) => one.lessonId);
@@ -1076,6 +1103,7 @@ export function createCourses(
         : null,
       quizzes,
       certificate,
+      everyLessonDone: !!finishedEvery(lessonIds, rows),
     };
   }
 
@@ -2001,10 +2029,12 @@ export function createCourses(
     /**
      * The learner's certificate of a course they've finished (part B2):
      * issued the first time, once per enrolment, with the course's title,
-     * teachers and length as they are now and the date they first finished
-     * it. The name is their account's, or one they give; asking again with
-     * a name changes it on the same certificate. Refused while the course
-     * gives no certificates or they haven't finished every lesson.
+     * teachers and length as they are now and the date they finished it
+     * (their last first completion of a lesson published now). The name is
+     * their account's, or one they give; asking again with a name changes
+     * it on the same certificate. Refused while the course gives no
+     * certificates or they haven't completed every lesson published now
+     * (each counted the first time, so unticking one doesn't matter).
      */
     async certificate(
       slug: string,
@@ -2017,11 +2047,12 @@ export function createCourses(
         throw new HTTPException(403, {
           message: "This course doesn't give certificates",
         });
-      const enrolment = await enrolmentOf(row.id, user.id);
-      if (!enrolment?.firstCompletedAt)
-        throw new HTTPException(409, {
+      const unfinished = () =>
+        new HTTPException(409, {
           message: "Finish every lesson to get the certificate",
         });
+      const enrolment = await enrolmentOf(row.id, user.id);
+      if (!enrolment) throw unfinished();
       const existing = await certificateOf(enrolment.id);
       if (existing) {
         if (!input.name || input.name === existing.name) return existing;
@@ -2031,6 +2062,22 @@ export function createCourses(
           .where(eq(courseCertificates.id, existing.id));
         return { ...existing, name: input.name };
       }
+      // Every lesson published now, each completed at least once: the
+      // course finishing once isn't enough when lessons were added since.
+      const firsts = await db
+        .select({
+          lessonId: courseProgress.lessonId,
+          firstCompletedAt: courseProgress.firstCompletedAt,
+        })
+        .from(courseProgress)
+        .where(
+          and(
+            eq(courseProgress.courseId, row.id),
+            eq(courseProgress.userId, user.id),
+          ),
+        );
+      const completedAt = finishedEvery(publishedLessonIds(course), firsts);
+      if (!completedAt) throw unfinished();
       const [account] = await db
         .select({ name: users.name })
         .from(users)
@@ -2040,22 +2087,29 @@ export function createCourses(
         throw new HTTPException(400, {
           message: "Enter the name to put on it",
         });
-      await db
-        .insert(courseCertificates)
-        .values({
-          id: newCertificateId(),
-          enrolmentId: enrolment.id,
-          courseId: row.id,
-          name: name.slice(0, 120),
-          courseTitle: course.title,
-          teachers: course.teachers.map((teacher) => teacher.name),
-          lessons: course.totals.lessons,
-          minutes: course.totals.minutes,
-          completedAt: enrolment.firstCompletedAt,
-          issuedAt: now(),
-        })
-        // Asked twice at once: the first one stands.
-        .onConflictDoNothing({ target: courseCertificates.enrolmentId });
+      const issue = db.insert(courseCertificates).values({
+        id: newCertificateId(),
+        enrolmentId: enrolment.id,
+        courseId: row.id,
+        name: name.slice(0, 120),
+        courseTitle: course.title,
+        teachers: course.teachers.map((teacher) => teacher.name),
+        lessons: course.totals.lessons,
+        minutes: course.totals.minutes,
+        completedAt,
+        issuedAt: now(),
+      });
+      // Asked twice at once: the first one issues it, and a name given in
+      // the second renames it, as asking again with a name always does
+      // (without one, the name already on it stays).
+      await (input.name
+        ? issue.onConflictDoUpdate({
+            target: courseCertificates.enrolmentId,
+            set: { name: input.name },
+          })
+        : issue.onConflictDoNothing({
+            target: courseCertificates.enrolmentId,
+          }));
       return (await certificateOf(enrolment.id)) as OwnCertificate;
     },
 
@@ -2411,9 +2465,14 @@ export function createCourses(
             enrolment: courseEnrolments,
             name: users.name,
             email: users.email,
+            certificate: courseCertificates.id,
           })
           .from(courseEnrolments)
           .innerJoin(users, eq(users.id, courseEnrolments.userId))
+          .leftJoin(
+            courseCertificates,
+            eq(courseCertificates.enrolmentId, courseEnrolments.id),
+          )
           .where(where)
           .orderBy(desc(courseEnrolments.createdAt), asc(courseEnrolments.id))
           .limit(courseStudentLimit),
@@ -2482,7 +2541,7 @@ export function createCourses(
           : [],
       ]);
       return {
-        students: rows.map(({ enrolment, name, email }) => ({
+        students: rows.map(({ enrolment, name, email, certificate }) => ({
           enrolmentId: enrolment.id,
           userId: enrolment.userId,
           name,
@@ -2493,6 +2552,7 @@ export function createCourses(
           lastActiveAt: enrolment.lastActiveAt.toISOString(),
           completedAt: iso(enrolment.completedAt),
           done: done.find((one) => one.userId === enrolment.userId)?.done ?? 0,
+          certificate: !!certificate,
           quizzes: quizLessons.flatMap((lesson) => {
             const tried = tries.find(
               (one) =>

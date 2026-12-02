@@ -196,7 +196,7 @@ Admin → Courses.
 Part B2 adds `course_funnel` (`readOnly`, so it's on by default): a course by id or slug, with
 an optional `days` (7, 30 or 90; all time when left out), answered with the course's Analytics
 tab's numbers from the same `courses.funnel`. The steps (enrolled, started, each published
-lesson completed, finished) follow the people who enrolled in the window, the team left out,
+lesson completed, finished: every lesson published now completed) follow the people who enrolled in the window, the team left out,
 with each step's share and how many fewer got there; `dropOff` is the lesson most people stop
 at; `revenue` is the subscriptions the course's own offer started (`subscriptions`, `trials`,
 `mrr` by currency in the smallest unit) and how the people enrolled got in (`students`); and

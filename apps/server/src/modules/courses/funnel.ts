@@ -5,9 +5,11 @@
  * The funnel follows the people who enrolled in the window (the team,
  * admins and viewers, left out): how many opened a lesson, how many
  * completed each published lesson (the first time counts, even if it was
- * unticked since), and how many finished. Each step says how many fewer
- * got that far than the step before; the lesson with the biggest drop is
- * where most people stop.
+ * unticked since), and how many finished: completed every lesson published
+ * now, by the same rule, so a lesson added later counts against everyone
+ * until they've done it (what earns a certificate, too). Each step says
+ * how many fewer got that far than the step before; the lesson with the
+ * biggest drop is where most people stop.
  *
  * Revenue is only what the product records about this course: the
  * subscriptions its offer started (the paywall's checkout on the course's
@@ -48,7 +50,7 @@ export async function funnelOf(
   // or viewer who opens a free course is enrolled as free, so it's their
   // role that leaves them out, as well as a staff enrolment.
   const enrolled = sql`
-    select e.id, e.user_id, e.last_lesson_id, e.first_completed_at, e.source
+    select e.id, e.user_id, e.last_lesson_id, e.source
     from course_enrolments e
     join "user" u on u.id = e.user_id
     where e.course_id = ${input.courseId}
@@ -56,6 +58,19 @@ export async function funnelOf(
       and coalesce(u.role, '') not in ('admin', 'viewer')
       ${since ? sql`and e.created_at >= ${since}` : sql``}`;
   const path = coursePath(input.slug);
+  // Finished: a first completion of every lesson published now.
+  const lessonIds = input.lessons.map((lesson) => lesson.id);
+  const finished = lessonIds.length
+    ? sql`(
+        select count(distinct cp.lesson_id) from course_progress cp
+        where cp.course_id = ${input.courseId} and cp.user_id = p.user_id
+          and cp.first_completed_at is not null
+          and cp.lesson_id in (${sql.join(
+            lessonIds.map((id) => sql`${id}`),
+            sql`, `,
+          )})
+      ) = ${lessonIds.length}`
+    : sql`false`;
   const [people, lessons, sources, revenue] = await Promise.all([
     db.execute<{
       enrolled: unknown;
@@ -69,7 +84,7 @@ export async function funnelOf(
           select 1 from course_progress cp
           where cp.course_id = ${input.courseId} and cp.user_id = p.user_id
         )) as started,
-        count(*) filter (where p.first_completed_at is not null) as completed,
+        count(*) filter (where ${finished}) as completed,
         count(c.id) as certificates
       from people p
       left join course_certificates c on c.enrolment_id = p.id`),

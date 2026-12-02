@@ -686,6 +686,10 @@ export const courseProgressSchema = z.object({
   quizzes: z.record(z.string(), z.string()).optional(),
   // Their certificate of completion (part B2), once they've asked for it.
   certificate: ownCertificateSchema.nullable().optional(),
+  // Whether they've completed every lesson published now, each counted
+  // the first time (unticking one since doesn't undo it): what a
+  // certificate asks for, so a lesson added later must be done too.
+  everyLessonDone: z.boolean().optional(),
 });
 export type CourseProgress = z.infer<typeof courseProgressSchema>;
 
@@ -747,6 +751,9 @@ export const courseStudentSchema = z.object({
   completedAt: z.string().nullable(),
   // Published lessons they've done.
   done: z.number().int().nonnegative(),
+  // Whether they've a certificate of completion (PRD 99, part B2), which
+  // taking them off the course withdraws.
+  certificate: z.boolean().optional(),
   // Each quiz lesson they've tried: their best score and whether they
   // passed.
   quizzes: z.array(

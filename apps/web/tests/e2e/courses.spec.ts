@@ -196,6 +196,8 @@ async function learner(
 ) {
   const state = {
     completed: [...done],
+    // Lessons ever completed: a certificate counts the first time.
+    firstDone: new Set(done),
     writes: [] as unknown[],
     certificate: null as OwnCertificate | null,
     issued: [] as unknown[],
@@ -245,6 +247,9 @@ async function learner(
                 completedAt:
                   completed.length === course.totals.lessons ? now : null,
                 certificate: state.certificate,
+                everyLessonDone: course.modules
+                  .flatMap((module) => module.lessons)
+                  .every((one) => state.firstDone.has(one.id)),
               }
             : {}),
         };
@@ -306,11 +311,13 @@ async function learner(
       seconds?: number;
     };
     state.writes.push(body);
-    if (body.complete === true)
+    if (body.complete === true) {
       state.completed = [
         ...state.completed.filter((id) => id !== "lesson_2"),
         "lesson_2",
       ];
+      state.firstDone.add("lesson_2");
+    }
     if (body.complete === false)
       state.completed = state.completed.filter((id) => id !== "lesson_2");
     return route.fulfill({ json: progress(state.completed) });

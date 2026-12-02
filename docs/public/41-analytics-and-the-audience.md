@@ -33,7 +33,7 @@ The user and organisation panels in Admin show where each one first came from. E
 
 ## A course's funnel and revenue
 
-Each course in Admin → Courses has an **Analytics** tab. It follows the people who enrolled, over all time or the last 7, 30 or 90 days: how many enrolled, opened a lesson, completed each lesson in turn and finished. The lesson where most people stop is highlighted, so you know which one to look at first. Your own team, admins and viewers, isn't counted. It also shows how many certificates of completion were given.
+Each course in Admin → Courses has an **Analytics** tab. It follows the people who enrolled, over all time or the last 7, 30 or 90 days: how many enrolled, opened a lesson, completed each lesson in turn and finished (completed every lesson the course has now, so a lesson you add counts against everyone until they've done it). The lesson where most people stop is highlighted, so you know which one to look at first. Your own team, admins and viewers, isn't counted. It also shows how many certificates of completion were given.
 
 Below that is what the course brought in, counted only from what your site records:
 

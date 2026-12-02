@@ -48,7 +48,8 @@ Admins can, in Admin → Courses (`/admin/courses`):
   how they came in, when they enrolled, lessons done of all, when they were last active and
   their best score on each quiz lesson. Search by name or email, show one cohort or people in
   none, enrol someone by their account's email (into a cohort, or the one taking enrolments)
-  and remove someone. It lists the newest 200 that match;
+  and remove someone (removing someone with a certificate says it withdraws it: its page and
+  PDF stop working at that link). It lists the newest 200 that match;
 - on **Analytics** (part B2), read the completion funnel for everyone who enrolled, or those
   who enrolled in the last 7, 30 or 90 days: enrolled, started, each published lesson and
   finished, each with how many got there, their share and how many fewer than the step before.
@@ -84,7 +85,9 @@ Visitors get:
   reminders off in one click, at `/email/course-reminders`, with a button to turn them back
   on;
 - on a course that gives certificates (part B2), the completion screen, and the course's offer
-  once they've finished, ask for the name to put on it (their account's to start with) and
+  once they've completed every lesson published now (each the first time, so unticking one
+  doesn't hide it, and a lesson added since does until it's done), ask for the name to put on
+  it (their account's to start with) and
   issue it: "View your certificate" and "Download the PDF". The course page's What's included
   says a certificate comes with it;
 - `/certificates/<id>`, a certificate's own page, for anyone with the link: the certificate
@@ -274,13 +277,21 @@ run. Without `LOOPS_API_KEY` and `LOOPS_COURSE_TEMPLATE_ID`, nothing is claimed 
 nothing breaks (see [Email](email)); with the key but not the template, the server warns at
 start-up while a course is published.
 
-**Certificates (part B2, `modules/courses/certificates.ts`).** A student who has finished
-every lesson (`first_completed_at`, so unticking one later doesn't take it back) asks for theirs
-with `POST /api/courses/{slug}/certificate` (`{ name? }`). The first ask issues it, once per
-enrolment, with their account's name or the one they give (400 when neither has one); asking
-again with another name changes the name on the same certificate and link. It's refused while
-the course gives none (403) or they haven't finished (409). Two asks at once make one
-(`on conflict do nothing` on the enrolment).
+**Certificates (part B2, `modules/courses/certificates.ts`).** A student who has completed
+every lesson published now asks for theirs with `POST /api/courses/{slug}/certificate`
+(`{ name? }`). Each lesson counts by its `course_progress.first_completed_at`, so unticking one
+later doesn't take the certificate back, but a lesson published after they finished holds it
+back until they've done that one too (`finishedEvery`; the enrolment's own `first_completed_at`
+isn't enough, since it's never cleared). `CourseProgress.everyLessonDone` is the same rule, and
+the offer shows by it. The first ask issues it, once per enrolment, with their account's name or
+the one they give (400 when neither has one), the course's title, teachers, lessons and minutes
+as they are then, and the day they finished: the latest of those first completions. Asking again
+with another name changes the name on the same certificate and link. It's refused while the
+course gives none (403) or they haven't finished (409, "Finish every lesson to get the
+certificate"). Two first asks at once make one certificate (unique on the enrolment): a name
+given in the second renames it, as asking again does, so no ask answers with a name it didn't
+ask for. A refund or a cancelled plan doesn't touch it: they finished the course. The name can
+be changed at any time (see the PRD's open notes).
 
 The id is 16 random bytes in base64url (22 characters), so a link can't be guessed, and nothing
 in one leads to another. `GET /api/certificates/{id}` (public, `X-Robots-Tag: noindex`) answers
@@ -290,10 +301,13 @@ enrolment id. An unknown id and one of the wrong shape both get the same 404. Th
 (`…/pdf`, A4 landscape) and the image (`…/image`, 1200 pixels wide, the page's share image)
 are drawn the way share cards are (`seo/og.ts`): satori lays it out and resvg draws it, and the
 PDF is a hand-written one-page document around a JPEG of it, with a link over its foot to the
-certificate's page, so no PDF library is needed. Each carries an ETag of what it says (304 when
-unchanged), is cached for five minutes, is drawn once per content in memory (the last 100), and
-is rate limited to 30 a minute per IP address. Removing the student deletes it, and its link then
-answers 404.
+certificate's page, so no PDF library is needed. The name is never cut short: the longer it
+is, the smaller it's set (`nameSize`), wrapping to three lines at the 120 characters allowed;
+the course's title wraps the same way. Each file carries an ETag of what it says, worked out
+before anything's drawn, so a 304 draws nothing; is cached for five minutes; and is drawn once
+per content in memory (the last 100). Drawing one that isn't in memory yet is limited to 30 a
+minute per IP address; a file drawn already, and a 304, don't count, so a link shared widely
+keeps answering link previews. Removing the student deletes it, and its link then answers 404.
 
 **The completion funnel and revenue (part B2, `modules/courses/funnel.ts`).** `GET
 /api/admin/courses/{courseId}/funnel?days=7|30|90` (admins and viewers; another `days` reads as
@@ -306,7 +320,9 @@ it's the role that leaves them out. The steps:
 - **Started**: those who opened a lesson (a last lesson, or any progress);
 - one step per published lesson, in order: those who completed it, the first time counting even
   if it was unticked since;
-- **Completed**: those who finished (`first_completed_at`).
+- **Completed**: those who completed every lesson published now, by the same rule (what a
+  certificate asks for), so it's never more than the last lesson's step and a lesson added
+  later counts against everyone until they've done it.
 
 Each step has its share of those enrolled and `dropped`, how many fewer than the step before.
 `dropOff` is the lesson with the biggest drop (the earliest on a tie), with its share of those
@@ -329,8 +345,8 @@ subtracted (they're in Admin → Subscriptions). The Analytics tab says so under
 
 **Learner routes** (`modules/courses/routes.ts`), each answering only the signed-in person:
 
-- `GET /api/courses/{slug}/progress`: the offer's state, completed lessons, video places and
-  where to resume;
+- `GET /api/courses/{slug}/progress`: the offer's state, completed lessons, video places,
+  where to resume, their certificate and `everyLessonDone`;
 - `POST /api/courses/lessons/{lessonId}/open`: enrols someone who can take the course, once,
   and keeps the lesson as where they are;
 - `PUT /api/courses/lessons/{lessonId}/progress`: `{ seconds }` and/or `{ complete }`.

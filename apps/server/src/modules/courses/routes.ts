@@ -43,6 +43,7 @@ import {
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
+import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
 import {
   errorResponse,
@@ -52,7 +53,7 @@ import {
 } from "../../lib/openapi.js";
 import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
-import { rateLimit } from "../../middleware/rate-limit.js";
+import { fixedWindow, rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { Pages } from "../pages/service.js";
 import type { Viewers } from "../paywalls/access.js";
@@ -193,10 +194,10 @@ export function courseRoutes(
     rateLimit({ limit: 10, windowMs: 10 * 60 * 1000 }),
   );
   // Drawing a certificate's PDF or image takes a moment of the server's
-  // time; a second ask for the same one is answered from memory.
-  const drawing = rateLimit({ limit: 30, windowMs: 60 * 1000 });
-  app.use("/certificates/:certificateId/pdf", drawing);
-  app.use("/certificates/:certificateId/image", drawing);
+  // time, so each address may have 30 drawn a minute. A file drawn already
+  // is answered from memory, and one the browser holds with a 304, neither
+  // counting: a link shared widely keeps answering link previews.
+  const drawing = fixedWindow({ limit: 30, windowMs: 60 * 1000 });
   const files = createCertificateFiles();
   /** The certificate a public link names, or 404 for any other. */
   const certificateFor = async (id: string) => {
@@ -214,7 +215,7 @@ export function courseRoutes(
     const certificate = await certificateFor(
       c.req.param("certificateId") ?? "",
     );
-    const { file, etag } = files[kind](certificate);
+    const { file, etag, cached } = files[kind](certificate);
     const headers: Record<string, string> = {
       "Content-Type": kind === "pdf" ? "application/pdf" : "image/png",
       ETag: etag,
@@ -227,11 +228,19 @@ export function courseRoutes(
           }
         : {}),
     };
-    if (c.req.header("If-None-Match") === etag) {
-      file.catch(() => {});
+    // The ETag is known before drawing, so this draws nothing.
+    if (c.req.header("If-None-Match") === etag)
       return c.body(null, 304, headers);
+    if (!cached) {
+      const taken = drawing.take(c.req.header(CLIENT_IP_HEADER) ?? "unknown");
+      if (!taken.ok) {
+        c.header("Retry-After", String(taken.retryAfter));
+        throw new HTTPException(429, {
+          message: "Too many requests; try again shortly",
+        });
+      }
     }
-    return c.body(new Uint8Array(await file), 200, headers);
+    return c.body(new Uint8Array(await file()), 200, headers);
   };
   const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
     c.get("session").user.id;
