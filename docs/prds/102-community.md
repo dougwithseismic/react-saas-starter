@@ -219,3 +219,58 @@ can follow any part.
 ## Implementation Notes
 
 (Filled in as each part ships.)
+
+### Part A1 (talk: spaces, posts, threads, the bell and moderators)
+
+- **Shape.** Contracts in `packages/contracts/src/community.ts`, tables in
+  `packages/db/src/schema/community.ts` (migration `0087_community`), the module in
+  `apps/server/src/modules/community/`, the web in `apps/web/src/features/community/`. The
+  handbook page is `docs/handbook/45-community.md`.
+- **One page for every address.** `/community` (and whatever Site settings moves it to) is a
+  system page, `community/home`, with the Community block. The pages API's community hook
+  answers every address under the base with that page and `{ path, at }`; the block reads posts
+  in the browser with the member's session, so no member's data is in the server's HTML or
+  cache. The hook is asked even for addresses a page could have, so moving the base works;
+  Site settings refuses a base a page has or has pages under (409), and the pages service
+  refuses a page made, renamed, moved or duplicated to the base or under it (409). Members'
+  home is asked before the community. Template point 40.
+- **No public spaces.** Everything needs a sign-in, so a space's rules are PRD 94's minus
+  "Free with your email", plus `{ course }`. Course spaces need an enrolment in a course that
+  still opens for the member. Staff and the space's moderators always read. `{ level }` is
+  part C's, added to `spaceAccessSchema` and `spaceOpens`.
+- **Leaks.** A post in a space the member can't read is a 404 on every route (thread, replies,
+  reactions, history, edit, moderation); a locked space's feed is a 403 with what opens it.
+  The bell re-checks visibility when read. Mentions only notify people who can read the space.
+  A reply is judged by its thread's space everywhere (reading, reacting, search, moderation),
+  and a post deleted more than 30 days ago is a 404 for moderators too.
+- **Moderation.** Checked on the server against the post's space (both spaces for a move).
+  Successes are audited by the audit middleware (`everyone: true` rules); refusals by the
+  routes (`community.moderation_refused`, with whether they moderate anywhere), including the
+  404 a moderator of another space gets for a post in a space they can't read. An author
+  deleting their own post isn't moderation and isn't audited.
+- **Review fixes.** Bodies nest quotes and lists 10 deep and hold 1,000 formatting marks at
+  most, checked by a line scan before parsing; a parser stack overflow is a 400, and the
+  browser skips parsing a body past the limits and draws the rest in an error boundary
+  (either way, "This post can't be shown."). A reply locks
+  its thread and takes its space; a move locks the post first; an edit locks the row and saves
+  the version from it. A member's mentions notify 40 people per 10 minutes at most (429 past
+  that), the same person hears of the same member once a minute at most, and the members
+  lookup is limited to 60 a minute. A `#member-` link to someone a post didn't record renders
+  as plain text. Indexes on `community_mentions.user_id` and
+  `community_notifications (actor_id, created_at)`.
+- **Notifications for A2.** `community_notifications` has `kind`, `actors`, `group_key`,
+  `read_at` and `emailed_at`, so emails and the digest send the same rows without a new
+  migration. Reactions group per post; mentions notify once per person per post (an edit
+  never notifies twice); a reply mentioning the post's author is one mention, not two.
+- **The demo account** reads but never writes: the read-only middleware refuses its writes, and
+  the community skips its visit, read and notification writes.
+- **Tests.** `apps/server/tests/unit/community.test.ts`,
+  `apps/server/tests/integration/community.test.ts` and
+  `apps/web/tests/e2e/community.spec.ts` (desktop and mobile WebKit).
+- **Left for A2.** Instant emails and per-space notification settings, the digest, reports and
+  escalation, mute, slow mode, first post held, bans, MCP tools, analytics, live updates.
+  Members' home's welcome links to the community once the member can read a space. Members'
+  home can still be given an address under the community's base (it wins there); a check both
+  ways is for A2. Community's entry in the
+  feature catalogue (PRD 104: its index entry and copy, a public docs page, a clip recipe) is
+  for when the feature is complete; until then it has no feature page or menu entry.

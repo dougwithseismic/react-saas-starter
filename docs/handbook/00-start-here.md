@@ -73,6 +73,7 @@ Product
 - [Newsletter](newsletter): Admin → Newsletter's posts, published to `/newsletter` and emailed to confirmed subscribers from your own domain, with paid posts behind a paywall break, one-click unsubscribe and honest results.
 - [Feature pages and demos](feature-pages): the feature catalogue's page per feature, the header's Features menu, the home bands and `/demos`, and the test that names what a shipped feature lacks.
 - [Members' home](members-home): each signed-in member's own page at `/home`, designed in the editor and rendered on the server for them: where to pick up, their courses, downloads, membership with Manage billing and a two-step cancel, orders and email choices; and where a sign-in from the site lands.
+- [Community](community): members' spaces at `/community` (discussion, announcements or a course's students, opened by plan, feature or enrolment) with posts, threads, mentions, reactions, unread markers, search and the header's bell; moderators per space, checked on the server and audited; Admin → Community.
 
 Operate
 

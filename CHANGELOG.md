@@ -5,7 +5,9 @@
 ### A community for your members: spaces, posts, threads and moderators (PRD 102, part A1) · New
 - Your members get a community at `/community`, in your site's design. It opens on a feed of
   recent posts from every space they can read, with the spaces beside it (in a drawer on a
-  phone). You can move it to another address in Admin → Site settings → Community.
+  phone). You can move it to another address in Admin → Site settings → Community; pages can't
+  then be made at that address or under it. Members' home links to it once a member can read a
+  space.
 - In Admin → Community, make spaces, group them and put them in order. A space is for
   discussion, for announcements (only you and your moderators post; members reply), or for the
   students of one of your courses. Choose who can read each one: everyone signed in, any paid
@@ -22,7 +24,8 @@
   the author and moderators to read. A deleted post can be restored by a moderator for 30 days.
 - A bell in your site's header tells members about replies to them, mentions, and reactions to
   their posts, grouped as "Ana and 4 others reacted to your post". It checks every minute and
-  whenever they come back to the tab.
+  whenever they come back to the tab. To keep it calm, one member's mentions reach at most 40
+  people in 10 minutes, and nobody hears about the same person more than once a minute.
 - Name moderators in Admin → Community, for one space or for all of them (admins moderate
   every space already). They can hide, delete, restore, pin, close and move posts in their
   spaces, and nowhere else. Every action and every refusal is in the audit log.
