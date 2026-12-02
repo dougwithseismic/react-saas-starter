@@ -431,6 +431,7 @@ so it follows 68.
 
 - [x] Fixed: site addresses with a trailing slash 301 to the address without it (live 2026-11-29,
   f841e24, PR #36)
+- [ ] UX: one currency across the demo site. Store prices show £ while plans show $ (found in the 104A review, 2026-12-02). Pick the site currency in store settings, show sample products and plans in it, and say on checkout which currency is charged.
 
 ## Parking lot
 
