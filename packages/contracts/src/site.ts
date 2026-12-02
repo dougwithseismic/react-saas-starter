@@ -189,8 +189,10 @@ export const reservedPaths = [
   "products",
   "shop",
   "store",
-  // Courses (PRD 99): the list, each course, and its lessons' folder.
+  // Courses (PRD 99): the list, each course, and its lessons' folder; and
+  // each certificate of completion's page (part B2).
   "courses",
+  "certificates",
   // The newsletter (PRD 100): the archive, each post and its system pages,
   // and the branded click redirect (/l/<token>).
   "newsletter",

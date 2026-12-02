@@ -1,6 +1,6 @@
 ---
 title: Courses
-summary: Admin → Courses holds courses of modules and lessons, where each lesson is a page made in the editor at /courses/<course>/<lesson>; lessons the visitor can't open, or that haven't opened on their timer, are sealed on the server like a paywalled page, the player keeps each learner's enrolment, progress and place in a video, quizzes complete lessons, cohorts start together, and the course emails its students.
+summary: Admin → Courses holds courses of modules and lessons, where each lesson is a page made in the editor at /courses/<course>/<lesson>; lessons the visitor can't open, or that haven't opened on their timer, are sealed on the server like a paywalled page, the player keeps each learner's enrolment, progress and place in a video, quizzes complete lessons, cohorts start together, the course emails its students, finishers get a certificate with a public link, and the Analytics tab shows the completion funnel and what the course brought in.
 area: Product
 order: 40
 ---
@@ -11,8 +11,10 @@ A course is modules of lessons, and each lesson is a page written in the page ed
 every block. Part A of PRD 99 is a course people can take: the admin, the course pages, the
 player, free previews, access by account, email list or plan, and the sample course. Part B1
 makes it run itself: lessons that open on a timer, cohorts with their own start dates, a lesson
-completed by passing a quiz form, the Students tab and the course's emails. Certificates and
-the completion funnel come in part B2, and selling a course on its own in part C.
+completed by passing a quiz form, the Students tab and the course's emails. Part B2 proves it
+works: certificates of completion, the Analytics tab's completion funnel and revenue, the course
+page as an A/B test target, and lesson clips for the sample course. Selling a course on its own
+comes in part C.
 
 Admins can, in Admin → Courses (`/admin/courses`):
 
@@ -36,6 +38,8 @@ Admins can, in Admin → Courses (`/admin/courses`):
   it's fixed, students tick that lesson as usual;
 - on **Details**, set the summary, introduction (Markdown), cover, teachers (author profiles
   from `/authors/<slug>`), outcomes, FAQ, the follow-up the completion screen offers, and SEO;
+  and turn on **Give a certificate of completion** (part B2). Turning it off stops new
+  certificates; ones already given keep working;
 - on **Access**, choose who can open it: anyone with an account, people on the email list,
   members of the plans picked, or plans with a feature. The tab says it back in a sentence
   ("Included with Pro.");
@@ -44,11 +48,18 @@ Admins can, in Admin → Courses (`/admin/courses`):
   how they came in, when they enrolled, lessons done of all, when they were last active and
   their best score on each quiz lesson. Search by name or email, show one cohort or people in
   none, enrol someone by their account's email (into a cohort, or the one taking enrolments)
-  and remove someone. It lists the newest 200 that match;
+  and remove someone (removing someone with a certificate says it withdraws it: its page and
+  PDF stop working at that link). It lists the newest 200 that match;
+- on **Analytics** (part B2), read the completion funnel for everyone who enrolled, or those
+  who enrolled in the last 7, 30 or 90 days: enrolled, started, each published lesson and
+  finished, each with how many got there, their share and how many fewer than the step before.
+  The lesson with the biggest drop is highlighted with "Most people stop at …". Beside it:
+  certificates given, and the revenue the course is credited with (below). The team (admins and
+  viewers) isn't counted;
 - publish, unpublish, preview or delete the course. Deleting it deletes its lesson pages.
 
 The tab is in the address (`?tab=details`), and so are the Students tab's search and cohort
-(`?tab=students&q=ada&cohort=none`). A course page or Course list page missing from the site
+(`?tab=students&q=ada&cohort=none`), and the Analytics tab's window (`?tab=analytics&days=30`). A course page or Course list page missing from the site
 shows a warning on the list with a button that adds it.
 
 In the editor, a lesson's page settings have a **Lesson** section: the course and module it's in
@@ -72,7 +83,19 @@ Visitors get:
   A try the server refuses (too many at once, every try used) says why in the quiz;
 - each reminder email (a lesson opening, the nudge) has a link that turns that course's
   reminders off in one click, at `/email/course-reminders`, with a button to turn them back
-  on.
+  on;
+- on a course that gives certificates (part B2), the completion screen, and the course's offer
+  once they've completed every lesson published now (each the first time, so unticking one
+  doesn't hide it, and a lesson added since does until it's done), ask for the name to put on
+  it (their account's to start with) and
+  issue it: "View your certificate" and "Download the PDF". The course page's What's included
+  says a certificate comes with it;
+- `/certificates/<id>`, a certificate's own page, for anyone with the link: the certificate
+  drawn as on the PDF (the name, the course, its length and teachers, when they finished and
+  the site that issued it), "Verified certificate", how to check it, Download the PDF, Copy the
+  link and Add it to LinkedIn (LinkedIn's add-a-certification form, filled in). It's rendered
+  on the server with the certificate as its share image, and never indexed. An unknown link
+  says "There's no certificate at this link".
 
 The offer follows the visitor: "Start the course" or "Continue" (with the lesson and the minute
 in the video) for a student, "Enrol free" (sign up and come back to the same lesson) when
@@ -117,6 +140,12 @@ Part B1 (migration `0077_courses-run-themselves.sql`) adds:
   `last_active_at` (unfinished ones), and on emails due again, let each email read only its
   window.
 
+Part B2 (migration `0080_course-certificates.sql`) adds `certificates` (on or off) to
+`courses`, and `course_certificates`: one per enrolment (unique), its id its public link, with
+the name on it, the course's title, teachers' names, lessons and minutes as they were when it was
+issued, when they first finished and when it was issued. Deleting the enrolment (removing the
+student, or the account), or the course, deletes it.
+
 The shapes are in `packages/contracts/src/courses.ts`: `courseInputSchema` (a save changes only
 the fields it sends, so the Access tab never touches the details), `courseOutlineSchema`,
 `lessonCreateSchema`, `courseAccessSchema`, `courseAccessSentence`, `opensCourse`, the
@@ -124,7 +153,11 @@ public `PublicCourse` and `CourseProgress`, and part B1's `courseStudentsSchema`
 `studentEnrolInputSchema` and `studentUpdateInputSchema`. Timed release is in
 `packages/contracts/src/course-release.ts`: `releaseRuleSchema`, `releaseAt`, `isReleased`,
 `lessonReleasedFor`, `opensOn`, `dayStartAfter`, `lessonRelease`, `releaseWords`,
-`releaseDateWords`, `readReleaseRule` and the cohort schemas.
+`releaseDateWords`, `readReleaseRule` and the cohort schemas. Part B2's are in
+`packages/contracts/src/course-results.ts`: the certificate's paths, `certificateIdSchema`,
+`certificateIssueInputSchema`, `ownCertificateSchema` (in `CourseProgress.certificate`),
+`publicCertificateSchema`, `certificateSentence`, and the funnel's `courseFunnelQuerySchema`,
+`courseFunnelSchema` and `funnelDropOff`.
 
 **Lessons are pages.** A lesson's page lives at `courses/<course>/<lesson>`, and
 `lessonAddress(slug)` says whether a slug is one. "courses" is a reserved first segment for
@@ -244,10 +277,76 @@ run. Without `LOOPS_API_KEY` and `LOOPS_COURSE_TEMPLATE_ID`, nothing is claimed 
 nothing breaks (see [Email](email)); with the key but not the template, the server warns at
 start-up while a course is published.
 
+**Certificates (part B2, `modules/courses/certificates.ts`).** A student who has completed
+every lesson published now asks for theirs with `POST /api/courses/{slug}/certificate`
+(`{ name? }`). Each lesson counts by its `course_progress.first_completed_at`, so unticking one
+later doesn't take the certificate back, but a lesson published after they finished holds it
+back until they've done that one too (`finishedEvery`; the enrolment's own `first_completed_at`
+isn't enough, since it's never cleared). `CourseProgress.everyLessonDone` is the same rule, and
+the offer shows by it. The first ask issues it, once per enrolment, with their account's name or
+the one they give (400 when neither has one), the course's title, teachers, lessons and minutes
+as they are then, and the day they finished: the latest of those first completions. Asking again
+with another name changes the name on the same certificate and link. It's refused while the
+course gives none (403) or they haven't finished (409, "Finish every lesson to get the
+certificate"). Two first asks at once make one certificate (unique on the enrolment): a name
+given in the second renames it, as asking again does, so no ask answers with a name it didn't
+ask for. A refund or a cancelled plan doesn't touch it: they finished the course. The name can
+be changed at any time (see the PRD's open notes).
+
+The id is 16 random bytes in base64url (22 characters), so a link can't be guessed, and nothing
+in one leads to another. `GET /api/certificates/{id}` (public, `X-Robots-Tag: noindex`) answers
+with what the certificate says, as it was issued, the course's page while it's published, and
+the site (its name, and `APP_ORIGIN` as its address); never an email, an account or an
+enrolment id. An unknown id and one of the wrong shape both get the same 404. The PDF
+(`…/pdf`, A4 landscape) and the image (`…/image`, 1200 pixels wide, the page's share image)
+are drawn the way share cards are (`seo/og.ts`): satori lays it out and resvg draws it, and the
+PDF is a hand-written one-page document around a JPEG of it, with a link over its foot to the
+certificate's page, so no PDF library is needed. The name is never cut short: the longer it
+is, the smaller it's set (`nameSize`), wrapping to three lines at the 120 characters allowed;
+the course's title wraps the same way. Each file carries an ETag of what it says, worked out
+before anything's drawn, so a 304 draws nothing; is cached for five minutes; and is drawn once
+per content in memory (the last 100). Drawing one that isn't in memory yet is limited to 30 a
+minute per IP address; a file drawn already, and a 304, don't count, so a link shared widely
+keeps answering link previews. Removing the student deletes it, and its link then answers 404.
+
+**The completion funnel and revenue (part B2, `modules/courses/funnel.ts`).** `GET
+/api/admin/courses/{courseId}/funnel?days=7|30|90` (admins and viewers; another `days` reads as
+30, all time when left out) follows the people who enrolled in the window, from the start of
+its first UTC day (`windowDays`, as Admin → Analytics counts). Staff enrolments and anyone whose
+role is admin or viewer are left out: an admin who opens a free course is enrolled as free, so
+it's the role that leaves them out. The steps:
+
+- **Enrolled**: everyone followed;
+- **Started**: those who opened a lesson (a last lesson, or any progress);
+- one step per published lesson, in order: those who completed it, the first time counting even
+  if it was unticked since;
+- **Completed**: those who completed every lesson published now, by the same rule (what a
+  certificate asks for), so it's never more than the last lesson's step and a lesson added
+  later counts against everyone until they've done it.
+
+Each step has its share of those enrolled and `dropped`, how many fewer than the step before.
+`dropOff` is the lesson with the biggest drop (the earliest on a tie), with its share of those
+who reached the step before; null while no lesson loses anyone. `certificates` counts those
+issued to the people followed.
+
+Revenue is only what the product records about the course:
+
+- `subscriptions`, `trials` and `mrr`: the `paywall_converted` events whose page is the course's
+  page or one of its lessons, in the window. That's a subscription the course's own offer
+  started through the paywall's checkout, written by Stripe's webhook with its plan and new
+  monthly revenue (a trial with none until it's paid), so nothing here calls Stripe. `mrr` is by
+  currency, in the smallest unit;
+- `students`: how the people followed got in (plan, free, email, admin, and purchase, which
+  counts bundle, for part C).
+
+A plan's revenue isn't split across the courses it includes, store orders aren't tied to a
+course until one can be sold on its own (part C), and refunds and cancellations aren't
+subtracted (they're in Admin → Subscriptions). The Analytics tab says so under the numbers.
+
 **Learner routes** (`modules/courses/routes.ts`), each answering only the signed-in person:
 
-- `GET /api/courses/{slug}/progress`: the offer's state, completed lessons, video places and
-  where to resume;
+- `GET /api/courses/{slug}/progress`: the offer's state, completed lessons, video places,
+  where to resume, their certificate and `everyLessonDone`;
 - `POST /api/courses/lessons/{lessonId}/open`: enrols someone who can take the course, once,
   and keeps the lesson as where they are;
 - `PUT /api/courses/lessons/{lessonId}/progress`: `{ seconds }` and/or `{ complete }`.
@@ -274,7 +373,8 @@ Lesson section) and `POST /api/admin/course-pages`. Part B1 adds `GET …/studen
 …/cohorts/{cohortId}` and `POST …/cohorts/{cohortId}/cohortless` (everyone in no cohort into
 this one), audited as `course.student_enrolled`, `course.student_updated`,
 `course.student_removed`, `course.cohort_created`, `course.cohort_updated`,
-`course.cohort_deleted` and `course.students_moved`. The outline save carries each module's `release`, and a lesson save
+`course.cohort_deleted` and `course.students_moved`. Part B2 adds `GET …/funnel` (above);
+turning certificates on or off is a course save, audited as `course.updated`. The outline save carries each module's `release`, and a lesson save
 its `release`, `completeWhen` and `quizFormId`. Saves send `baseUpdatedAt` and get 409 when someone else saved first. The Outline tab sends its own writes one after another, each with the
 copy the last one left, so quick moves in a row aren't taken for someone else's change.
 
@@ -284,7 +384,9 @@ copy the last one left, so quick moves in a row aren't taken for someone else's 
 Teacher, FAQ, Offer and Course list. The renderer passes the course as `SiteContext.course`.
 Courses are in the sitemap, llms files and site search (`sources.ts`); a locked lesson is
 noindex, and a draft course's lessons are kept out of site search and the public
-`list_site_pages` agent tool too.
+`list_site_pages` agent tool too. The Course page can be A/B tested (part B2): a test on it runs
+on every course's page; see [Experiments](experiments). "certificates" is a reserved first
+segment, for `/certificates/<id>`.
 
 **The player** (`apps/web/src/features/courses/player.tsx`) wraps a lesson's page:
 
@@ -296,7 +398,8 @@ noindex, and a draft course's lessons are kept out of site search and the public
 - a video's place is saved every ten seconds and on leaving, and 90% watched completes the
   lesson. Writes show at once and are retried. The next lesson is prefetched when idle and on
   hover;
-- finishing the last lesson shows the completion screen with the course's follow-up;
+- finishing the last lesson shows the completion screen with the course's follow-up, and the
+  certificate's name field and button on a course that gives them (`certificate-offer.tsx`);
 - a lesson that hasn't opened shows a clock and "Opens on …" in the syllabus, and in its place
   (`sealed.tsx`), in the browser's time zone; while progress loads it says it's checking. A
   quiz lesson shows its quiz form under the lesson (`lesson-quiz.tsx`, the form from
@@ -307,7 +410,19 @@ noindex, and a draft course's lessons are kept out of site search and the public
 the rest included with Pro. Its ids start with `sample_`. `installSampleCourse` adds it with
 the template, and the site patch and `site-reset` add it to a site with no courses; a second
 run adds nothing, and nor does a run after an admin deleted it. `removeSampleCourse` deletes it
-and its lesson pages.
+and its lesson pages. It gives certificates.
+
+Each sample lesson opens with a Video block for its own clip (part B2), `course-<lesson>`
+(`sampleLessonClip`), with the lesson's poster, and every lesson has `narration`, three to five
+short lines in `course-copy.ts`. Until the clip is recorded and published, the site shows the
+poster in the clip's place (the editor shows where the clip goes and how to record it). The
+recipes are `lessonRecipes` in `apps/web/tests/demos/recipes.ts`, apart from the feature
+catalogue's: each opens the lesson as an admin, scrolls through it and shows its narration as
+the captions. The recorder's staging (`scripts/demos-stage.ts`) installs the sample course, so `pnpm demos:record course-<lesson>`
+records one and `pnpm demos:publish` publishes it. There's no voice yet: the recorder makes no
+sound, so the narration is the captions until a voice is added. Sites installed before part B2
+keep their lessons as they were (the template only adds the course where there's none), so
+they get neither the clip blocks nor certificates turned on.
 
 **Agent tools** (`modules/agent-tools/course-tools.ts`): `get_course` (outline and settings,
 with each module's and lesson's timer in words, how each lesson is completed and the course's
@@ -315,7 +430,9 @@ cohorts), `create_course` (a draft course with its modules, each a title or `{ t
 }`) and `add_lesson`, which creates the lesson's page as a draft for the page tools to write,
 with an optional `release`, `completeWhen` and `quizFormId` (a form with Quiz on). Agents get
 a date rule as its ISO time and each lesson's `quizProblem`. Agents draft; publishing a lesson
-is the admin's choice in the editor, and cohorts and students stay in Admin → Courses.
+is the admin's choice in the editor, and cohorts and students stay in Admin → Courses. Part B2
+adds `course_funnel` (read only): the Analytics tab's funnel, revenue and certificates for a
+course by id or slug, with `days`, and a link to the tab.
 
 **Tests**: `apps/server/tests/integration/courses.test.ts` (access, sealing, enrolment,
 progress, the outline, partial saves, the sample course),
@@ -331,8 +448,17 @@ refused and a broken quiz falling back to the tick, module and date rules, a com
 staying open, moving everyone in no cohort, suppressed, unsubscribed and opted-out addresses,
 the reminders link, openings skipping started lessons, retries and pruning),
 `apps/server/tests/unit/courses-run-themselves.test.ts` (release rules, calendar days in a
-zone, quiz scoring, retryable failures, the reminders token and the course email's template)
+zone, quiz scoring, retryable failures, the reminders token and the course email's template),
+`apps/server/tests/integration/course-certificates-funnel.test.ts` (part B2: certificates on
+and off, issued once and renamed on the same link, refused unfinished, the public view leaking
+nothing private, the PDF, image and ETag, unknown and malformed links, the funnel's steps,
+drop-off, window and team left out, revenue by currency and window, `course_funnel` matching
+the route and writing nothing, a removed student's certificate gone, and a test on the Course
+page converting on enrolment), `apps/web/tests/demos/lesson-clips.test.ts` (each sample lesson's
+clip, narration and recipe)
 and `apps/web/tests/e2e/courses.spec.ts` (a sealed lesson's offer, marking a lesson complete,
 the admin's outline and an access-only save, a timed lesson's "Opens on", a quiz lesson's
 refused try, fail and pass, and timing a lesson, moving everyone in no cohort and the Students
-tab on a phone).
+tab on a phone; part B2: getting a certificate from the completion screen and its page, a
+certificate's link on its own and an unknown one, and turning certificates on and reading the
+funnel by window).

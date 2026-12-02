@@ -199,7 +199,29 @@ export const VideoEmbed: UserComponent<VideoEmbedProps> = ({
   const frame = useFocusOnLoad({ clicked: playing });
   const { allowed } = useConsent();
   if (libraryId) {
-    if (!library.entry?.video && !enabled) return null;
+    if (!library.entry?.video && !enabled) {
+      // Until its clip is published, a demo's own poster stands in for it
+      // (PRD 99, part B2: the sample course's lesson clips); without one
+      // there's nothing to show.
+      const still =
+        demo && typeof poster?.src === "string" && isSafeUrl(poster.src)
+          ? poster.src
+          : "";
+      if (!still) return null;
+      return (
+        <div
+          ref={mergeRefs(connect, move.ref)}
+          className={cx("lp-embed", className, move.className)}
+          data-clip-poster={demo}
+          style={
+            { ...move.style, "--embed-ratio": ratioOf(ratio) } as CSSProperties
+          }
+          {...move.attributes}
+        >
+          <ClipStill src={still} alt={poster?.alt ?? ""} />
+        </div>
+      );
+    }
     // A clip that isn't published yet: where it goes, and how to record it.
     if (demo && !library.entry?.video)
       return (
@@ -285,6 +307,14 @@ VideoEmbed.craft = {
   displayName: "Video",
   props: { url: "", ratio: "16 / 9", title: "" },
 };
+
+/** A clip's poster while the clip isn't published: an image, not a player. */
+function ClipStill({ src, alt }: { src: string; alt: string }) {
+  const image = useMediaImage(src, alt, {
+    sizes: "(max-width: 810px) 100vw, 60vw",
+  });
+  return <img {...image} alt={alt} className="lp-video-image" />;
+}
 
 /**
  * The frame before play: the site's own poster, else (once the visitor

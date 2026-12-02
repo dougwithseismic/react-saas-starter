@@ -59,6 +59,7 @@ export * from "./consent.js";
 export * from "./countdown.js";
 export * from "./countries.js";
 export * from "./course-release.js";
+export * from "./course-results.js";
 export * from "./courses.js";
 export * from "./demo-clip.js";
 export * from "./demos.js";

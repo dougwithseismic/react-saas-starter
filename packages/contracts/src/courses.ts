@@ -23,6 +23,7 @@ import {
   plans,
 } from "./billing.js";
 import { cohortSchema, releaseRuleSchema } from "./course-release.js";
+import { ownCertificateSchema } from "./course-results.js";
 import {
   type AccessRule,
   type AccessViewer,
@@ -311,6 +312,8 @@ export const courseDetailsSchema = z.object({
     .max(courseLimits.outcomes),
   faq: z.array(courseFaqSchema).max(courseLimits.faq),
   followUp: courseFollowUpSchema.nullable(),
+  // Whoever finishes it can get a certificate of completion (part B2).
+  certificates: z.boolean(),
   seoTitle: z.string().trim().max(courseLimits.seoTitle),
   seoDescription: z.string().trim().max(courseLimits.seoDescription),
 });
@@ -574,6 +577,9 @@ export const publicCourseSchema = z.object({
   outcomes: z.array(z.string()),
   faq: z.array(courseFaqSchema),
   followUp: courseFollowUpSchema.nullable(),
+  // Whether finishing it earns a certificate (part B2). Optional so older
+  // answers still read.
+  certificates: z.boolean().optional(),
   access: courseAccessSchema,
   seoTitle: z.string(),
   seoDescription: z.string(),
@@ -678,6 +684,12 @@ export const courseProgressSchema = z.object({
   // The quiz form of each lesson open to them that completes by its quiz,
   // by lesson id. A lesson not open to them names none.
   quizzes: z.record(z.string(), z.string()).optional(),
+  // Their certificate of completion (part B2), once they've asked for it.
+  certificate: ownCertificateSchema.nullable().optional(),
+  // Whether they've completed every lesson published now, each counted
+  // the first time (unticking one since doesn't undo it): what a
+  // certificate asks for, so a lesson added later must be done too.
+  everyLessonDone: z.boolean().optional(),
 });
 export type CourseProgress = z.infer<typeof courseProgressSchema>;
 
@@ -739,6 +751,9 @@ export const courseStudentSchema = z.object({
   completedAt: z.string().nullable(),
   // Published lessons they've done.
   done: z.number().int().nonnegative(),
+  // Whether they've a certificate of completion (PRD 99, part B2), which
+  // taking them off the course withdraws.
+  certificate: z.boolean().optional(),
   // Each quiz lesson they've tried: their best score and whether they
   // passed.
   quizzes: z.array(

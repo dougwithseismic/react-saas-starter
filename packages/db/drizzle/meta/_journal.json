@@ -561,6 +561,13 @@
       "when": 1796188045041,
       "tag": "0079_store-orders",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796190124301,
+      "tag": "0080_course-certificates",
+      "breakpoints": true
     }
   ]
 }

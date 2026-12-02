@@ -1,8 +1,4 @@
-import {
-  type Experiment,
-  type ExperimentVariant,
-  pagePath,
-} from "@repo/contracts";
+import type { Experiment, ExperimentVariant } from "@repo/contracts";
 import {
   Badge,
   Button,
@@ -25,6 +21,7 @@ import { Loading, QueryError } from "../../components/query-state";
 import { pageOptions } from "../admin/queries";
 import { ChangeSummary, changeCountCopy } from "./changes";
 import { experimentOptions, keyIndex } from "./queries";
+import { useTestPath } from "./test-path";
 
 const route = "/admin/experiments/$experimentId/compare" as const;
 
@@ -35,8 +32,9 @@ type Device = keyof typeof frameWidth;
 const selectClass =
   "h-7 min-w-0 max-w-48 rounded-md border border-transparent bg-input px-[5px] font-[550] text-foreground outline-none focus:border-(--fr-input-border-active)";
 
-const previewSrc = (experiment: Experiment, key: string) =>
-  `${pagePath(experiment.pageSlug)}?experiment=${encodeURIComponent(experiment.id)}&variant=${key}`;
+/** A variant on its page; `path` is where the page shows (useTestPath). */
+const previewSrc = (path: string, experiment: Experiment, key: string) =>
+  `${path}?experiment=${encodeURIComponent(experiment.id)}&variant=${key}`;
 
 /** A live preview laid out at a device width and scaled to fit its box. */
 function PreviewFrame({
@@ -108,6 +106,7 @@ function Pane({
   onFrame: (frame: HTMLIFrameElement | null) => void;
 }) {
   const control = variant.key === experiment.variants[0]?.key;
+  const shown = useTestPath([experiment.pageSlug]);
   return (
     <section
       aria-label={`${variant.name} preview`}
@@ -139,7 +138,11 @@ function Pane({
         <span className="flex-1" />
         <Button asChild variant="ghost" size="icon" title="Open in a new tab">
           <a
-            href={previewSrc(experiment, variant.key)}
+            href={previewSrc(
+              shown.path(experiment.pageSlug),
+              experiment,
+              variant.key,
+            )}
             target="_blank"
             rel="noreferrer"
             aria-label={`Open ${variant.name} in a new tab`}
@@ -154,7 +157,11 @@ function Pane({
         </div>
       )}
       <PreviewFrame
-        src={previewSrc(experiment, variant.key)}
+        src={previewSrc(
+          shown.path(experiment.pageSlug),
+          experiment,
+          variant.key,
+        )}
         device={device}
         title={`${variant.name} preview`}
         onFrame={onFrame}

@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { isCoursePageSlug, siteCourseSchema } from "./courses.js";
+import {
+  coursePageSlugs,
+  isCoursePageSlug,
+  siteCourseSchema,
+} from "./courses.js";
 import { embedIssue, embedLimits } from "./embeds.js";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { linkTermSchema } from "./link-term.js";
@@ -610,6 +614,15 @@ export function pageHasAddress(slug: string) {
     !isCoursePageSlug(slug) &&
     !isNewsletterPageSlug(slug)
   );
+}
+
+/**
+ * Whether an A/B test can run on a page: any page with an address of its
+ * own, and the Course page (PRD 99, part B2), which is every course's page,
+ * so a test of it runs at every course's address.
+ */
+export function pageIsTestable(slug: string) {
+  return pageHasAddress(slug) || slug === coursePageSlugs.course;
 }
 
 /** The last part of an address, a page's or a folder's: "launch" for "blog/launch". */

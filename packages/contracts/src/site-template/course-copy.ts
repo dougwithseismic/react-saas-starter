@@ -9,6 +9,11 @@ export type SampleLessonCopy = {
   minutes: number;
   /** One or two sentences under the title: what the learner gets from it. */
   lead: string;
+  /**
+   * The lesson clip's voice-over (part B2), one caption each: 3 to 5 short
+   * lines saying what the lesson says, nothing it doesn't.
+   */
+  narration: string[];
   /** The body as Markdown. */
   markdown: string;
 };
@@ -77,6 +82,12 @@ Every lesson ends with an exercise you can finish in under an hour. The worked e
             "Why a challenger should start with one narrow group of customers, and a simple way to score segments and choose the one you can win.",
           minutes: 8,
           lead: "The leader serves everyone adequately. You can serve one group better than anyone. This lesson helps you choose which group, on evidence rather than hope.",
+          narration: [
+            "The market leader serves everyone adequately. You can serve one group better than anyone.",
+            "It's built for the middle of the market, so the customers at its edges are under-served. That's your opening.",
+            "Score each segment you could sell to on pain, fit, reach, value and word of mouth.",
+            "Then look at the customers you have: your best segment is often already there, waiting for a name.",
+          ],
           markdown: `## Why narrow wins
 
 A market leader is built to serve the middle of the market. Its product, pricing and sales team are tuned for the biggest group of buyers, and that's exactly why it can't serve everyone well. At the edges are customers it under-serves: their needs are too specific, too small or too awkward for a large company to prioritise.
@@ -128,6 +139,12 @@ If you already have customers, sort them by segment and look for the group that 
             "Use switch interviews, built on jobs to be done, to learn what made real customers leave their old option and choose yours.",
           minutes: 9,
           lead: "People rarely switch just because your product is better. They switch when something happens. Find that moment and you'll know where to show up and what to say.",
+          narration: [
+            "People rarely switch just because your product is better. They switch when something happens.",
+            "Push and pull move them towards you. Anxiety and habit hold them where they are.",
+            "Talk to five to eight people who switched to you recently. Ask for the story, not their opinions.",
+            "Write down their exact words: they tell you when to show up and what to say.",
+          ],
           markdown: `## The job, not the product
 
 Jobs to be done is a simple idea: people "hire" a product to make progress in a particular situation. A café owner doesn't want oat milk. They want to serve a flat white that looks and tastes right to the customer who asked for oat, without slowing the queue.
@@ -172,6 +189,12 @@ Write down the customer's exact words. "I was embarrassed in front of a regular"
             "Map what the market leader does well, where it can't follow you, and the trade-off you can make that it won't.",
           minutes: 7,
           lead: "You won't beat the leader at its strengths. Find the trade-off it can't make, and build your case there.",
+          narration: [
+            "You won't beat the leader at its strengths, so start by being fair about what it does well.",
+            "Trust, availability, convenience and price at scale keep its customers. Don't attack those head-on.",
+            "Look for the trade-off it can't undo without hurting its main business.",
+            "Write it as a pair: they're built for X, so they can't do Y. We're built for Z, so we can.",
+          ],
           markdown: `## Respect what the leader does well
 
 It's tempting to list everything wrong with the leader. Start with what it does well instead, because those are the reasons its customers stay. Usually it's some mix of trust (nobody gets blamed for choosing it), availability (it's everywhere), convenience (it's already set up) and price at scale.
@@ -212,6 +235,12 @@ If you can't fill that line in yet, go back to your switch interviews. The push 
             "Turn your chosen customer, their switching moment and the leader's blind spot into one positioning line, then test it cheaply.",
           minutes: 8,
           lead: "Positioning is the choice of who you're for and why you're the better pick for them. Write it as one line, then find out whether it lands.",
+          narration: [
+            "Positioning is who you're for and why you're the better pick for them, in one line.",
+            "It has four parts: who it's for, the moment they switch, the alternative and your difference.",
+            "Test it before you rebuild anything: ten sales conversations, a split email or a landing page.",
+            "Change it when the evidence says so, not when you're bored of it.",
+          ],
           markdown: `## What positioning has to say
 
 Positioning isn't a tagline. It's the context you set so the right customer understands, quickly, why you're worth considering. It has four parts, and the previous three lessons gave you each of them:
@@ -260,6 +289,12 @@ Change the line when the evidence says so, not when you're bored of it. You'll t
             "Set your price from the value you create for the customer and the cost of their alternative, not from the leader's price list.",
           minutes: 9,
           lead: "Pricing below the leader feels like the safe challenger move. It's usually the expensive one. Learn to price on value and choose what you charge for.",
+          narration: [
+            "Pricing below the leader feels like the safe move. It's usually the expensive one.",
+            "The leader has more room to cut, and a low price tells customers you're the lesser option.",
+            "Work out what the customer's alternative costs them, and how much of that cost you remove.",
+            "Then charge by a value metric: a unit that grows as the customer gets more out of you.",
+          ],
           markdown: `## Why undercutting is a trap
 
 When you're the smaller company, the reflex is to come in cheaper. It rarely works for long. The leader has more room to cut than you do, a low price tells customers you're the lesser option, and it leaves you too little margin to fund the growth loops in module three.
@@ -298,6 +333,12 @@ Ask: when this customer gets more value from us, what number goes up? Charge by 
             "Package your product into an offer that gives the right customer a clear reason to switch now, without leaning on discounts.",
           minutes: 8,
           lead: "A price is a number. An offer is everything the customer gets for it. Build one that makes switching an easy decision.",
+          narration: [
+            "A price is a number. An offer is everything the customer gets for it.",
+            "Build it from your switch interviews: name the push, include the pull, answer the worry and make the first step small.",
+            "Use discounts carefully. They teach customers your list price isn't real.",
+            "Swap a discount for a bonus that makes switching less work.",
+          ],
           markdown: `## A price isn't an offer
 
 Two businesses can charge the same and make very different offers. The offer is the whole package: what's included, how it's delivered, what happens if something goes wrong and why now is a good time to act.
@@ -337,6 +378,12 @@ Often a better choice is a bonus that costs you little and matters a lot to them
             "Lower the worry that stops customers leaving the leader, with trials, specific guarantees, help moving across and proof from people like them.",
           minutes: 7,
           lead: "Many lost deals aren't lost to the leader. They're lost to the customer's worry about changing. Here's how to make the switch feel safe.",
+          narration: [
+            "Many lost deals aren't lost to the leader. They're lost to the customer's worry about changing.",
+            "Lower the risk: a small first step, a guarantee you can keep, the switching done for them, and proof from people like them.",
+            "Aim each promise at a real fear from your interviews, not a vague satisfaction pledge.",
+            "Only promise what you can deliver at the size you are now.",
+          ],
           markdown: `## Anxiety is the quiet competitor
 
 In your switch interviews, "what nearly stopped you?" probably drew the most interesting answers. That's anxiety, and it's specific: "what if it doesn't arrive on Saturday?", "what if my staff hate it?", "what if I lose my data?".
@@ -379,6 +426,12 @@ Then put the answers where the worry appears: on the pricing page, in the first 
             "See why growth loops suit small teams better than funnels, and map the one where each new customer brings in the next.",
           minutes: 8,
           lead: "A funnel needs fresh money at the top every month. A loop feeds itself. Learn to spot the loop already hiding in your business.",
+          narration: [
+            "A funnel needs fresh money every month. A loop feeds itself.",
+            "A new customer arrives and takes an action. Others see it, and some of them become customers.",
+            "A loop only turns as fast as its slowest step. Count the people at each step to see where it leaks.",
+            "Ask your last ten customers how they first heard of you: the loop is often already there.",
+          ],
           markdown: `## Funnels need feeding, loops compound
 
 A funnel is a straight line: you pay to reach people, some of them become customers, and next month you start again. Stop paying and growth stops. That suits a leader with a big budget. It's hard going for a team of three.
@@ -427,6 +480,12 @@ Rough numbers are fine. You're looking for the step where most people drop out, 
             "Design a referral loop that asks at the right moment, rewards both sides fairly and is simple enough to run by hand.",
           minutes: 8,
           lead: "Your happiest customers already recommend you now and then. A referral loop makes that happen on purpose, at the right moment, with a reason to bother.",
+          narration: [
+            "Your happiest customers already recommend you now and then. A referral loop makes it happen on purpose.",
+            "Ask just after they get value, not in a footer nobody reads.",
+            "Make it worth it for both sides. For most small brands, product works better than cash.",
+            "Run it by hand first, with a spreadsheet and email, and send rewards within a week.",
+          ],
           markdown: `## Ask at the right moment
 
 Most referral programmes ask at the wrong time, usually in a footer nobody reads. The moment to ask is just after the customer gets value: the first week a café sends no drinks back, the day a software customer sends their first invoice, the second reorder.
@@ -467,6 +526,12 @@ Running it by hand for a month teaches you what customers actually do: who refer
             "Turn the questions your customers ask into content that brings in new customers, whose own questions feed the next piece.",
           minutes: 8,
           lead: "Your customers ask the same questions your future customers are searching for. A content loop turns your answers into a way to be found.",
+          narration: [
+            "Your customers ask the same questions your future customers are searching for.",
+            "Answer them in public. People searching find you, some become customers, and they ask new questions.",
+            "The questions are already in your sales calls, support emails and switch interviews.",
+            "Keep it small and regular: one useful answer a week, written from a real question.",
+          ],
           markdown: `## Questions in, customers out
 
 A content loop works like this. Customers and prospects ask questions. You answer them in public. People searching for those answers find you. Some of them become customers, and they ask new questions. Each turn gives you more to write about and more ways to be found.
@@ -506,6 +571,12 @@ Judge it over months, not weeks. Content loops start slowly, and old pieces keep
             "Work out what each new customer costs you, what they earn you each month and how long the cost takes to pay back, so you know which loop to feed.",
           minutes: 9,
           lead: "A loop that brings in customers at a loss isn't growth. Three numbers tell you which loops to feed and which to fix.",
+          narration: [
+            "A loop that brings in customers at a loss isn't growth.",
+            "Work out three numbers for each loop: what a customer costs to win, their monthly margin, and the months it takes to pay back.",
+            "Payback is the one to watch. Every month it takes is a month your cash is tied up.",
+            "Short payback and cash to spare: feed the loop. Long payback: fix its weakest step first.",
+          ],
           markdown: `## Three numbers that matter
 
 You don't need a finance team to know whether a loop works. You need three numbers, worked out for each loop:

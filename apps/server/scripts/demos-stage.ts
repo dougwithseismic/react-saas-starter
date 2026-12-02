@@ -1,9 +1,10 @@
 /*
  * Stages a database on this machine for recording the feature clips (PRD
- * 89): drops and recreates it, migrates it, installs the site template,
- * signs up an admin and the demo account (Jordan Ellis, a viewer who owns
- * Northwind Studio), and adds the demo organisation's sample data (PRD 56
- * and 85). Then it writes both accounts' session cookies to --out, for the
+ * 89): drops and recreates it, migrates it, installs the site template
+ * and its sample course, signs up an admin and the demo account (Jordan
+ * Ellis, a viewer who owns Northwind Studio), and adds the demo
+ * organisation's sample data (PRD 56 and 85). Then it writes both
+ * accounts' session cookies to --out, for the
  * recorder (apps/web/tests/demos/record.ts), which runs this with the same
  * variables as the server it starts.
  *
@@ -33,6 +34,7 @@ import { migrateDatabase } from "@repo/db/migrate";
 import { readEnvironment } from "../src/config/env.js";
 import { createAnswers } from "../src/modules/answers/service.js";
 import { createAuth } from "../src/modules/auth/auth.js";
+import { installSampleCourse } from "../src/modules/courses/service.js";
 import {
   applySampleData,
   planSampleData,
@@ -119,6 +121,8 @@ try {
     }),
   );
   await createAnswers(db).installTemplate(null);
+  // The sample course, for its lesson clips (PRD 99, part B2).
+  await installSampleCourse(db, { actorId: null, at });
 
   const auth = createAuth(db, env);
   const sessions: Record<string, { name: string; value: string }[]> = {};

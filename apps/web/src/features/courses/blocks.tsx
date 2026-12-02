@@ -19,6 +19,7 @@ import {
 } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import {
+  Award,
   Check,
   ChevronDown,
   CircleCheck,
@@ -411,6 +412,12 @@ function CourseIncludedView(_: HeadingProps) {
         }
       : null,
     { icon: Lock, text: courseAccessSentence(course.access) },
+    course.certificates
+      ? {
+          icon: Award,
+          text: "A certificate of completion when you finish, with a link anyone can check",
+        }
+      : null,
     {
       icon: MonitorSmartphone,
       text: "Your place is saved, so you pick up where you left off on any device",
@@ -583,6 +590,7 @@ function CourseOfferView(_: OfferProps) {
             course={course}
             sample={sample || editing}
             align="center"
+            certificate={false}
           />
         </div>
       </div>

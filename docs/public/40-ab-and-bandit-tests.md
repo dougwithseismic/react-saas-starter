@@ -2,7 +2,7 @@
 title: A/B and bandit tests
 summary: How to run split and multi-armed bandit tests on site pages, choose a goal, read the results, apply the winner and keep showing it to the audiences it won, with no deploy or third-party script.
 section: Growth
-updated: 2026-11-30
+updated: 2026-12-02
 ---
 
 You can test what converts on the marketing site without a deploy or a third-party script. Pick a published page and a goal, build each variant in the page editor, and start the test. Each visitor sees one variant, always the same one. When the evidence is strong, the results page suggests a winner, and applying it writes the winner into the page's draft, ready to publish.
@@ -29,6 +29,10 @@ The New experiment page estimates how many visitors the test needs, and how many
 A test starts as a draft with Control and Variant B at 50/50. You can add up to eight variants, and the weights must add up to 100. Each variant says in words what it changes from the page. If the page is edited after a variant was copied from it, the variant says so and can catch up while keeping its own edits. **Compare** shows two variants side by side at desktop or phone width.
 
 Only one page test can run on a page at a time. Variants, goal and traffic can change only while the test is a draft.
+
+### Test your course page
+
+Every course's page at `/courses/<course>` is drawn from one design, the **Course** page, so a test on it runs on all your courses at once. Choose **Course**, marked "every course", in the page list. View page, the previews and Compare open it at one of your published courses, and the visitor estimate is measured there. **Enrolled in a course** makes a good goal: it counts the visitors who go on to start one.
 
 ## Goals
 

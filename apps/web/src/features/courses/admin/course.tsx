@@ -1,15 +1,17 @@
 /*
- * A course in Admin → Courses (PRD 99, part A), in three tabs, each at its
+ * A course in Admin → Courses (PRD 99, part A), in tabs, each at its
  * own address (?tab=):
  *
  * - Outline: modules and their lessons as a tree. Drag a lesson (or use
  *   its menu) to reorder, rename and set free previews inline, and add a
  *   lesson, which makes its page and opens it in the editor.
  * - Details: title, address, summary, cover, teacher, outcomes, FAQ, the
- *   completion screen's next step, and search.
+ *   completion screen's certificate and next step, and search.
  * - Access: free, free with email, plans or a feature.
  * - Students (part B1): who's enrolled, their cohort and progress, and
  *   the course's cohorts.
+ * - Analytics (part B2): the completion funnel, the lesson most people
+ *   stop at, certificates given and what the course brought in.
  *
  * Part B1 adds, in the outline's menus, when a module or lesson opens and
  * how a lesson is completed (its tick, or passing a quiz).
@@ -107,6 +109,7 @@ import {
   adminCoursesOptions,
 } from "../queries";
 import type { CourseTab } from "../search";
+import { CourseAnalyticsTab } from "./analytics";
 import { CourseStatusBadge, refreshCourses } from "./list";
 import { StudentsTab } from "./students";
 import {
@@ -267,11 +270,12 @@ function CourseScreen({ course }: { course: AdminCourse }) {
               })
             }
           >
-            <TabsList aria-label="Course">
+            <TabsList aria-label="Course" className="overflow-x-auto">
               <TabsTrigger value="outline">Outline</TabsTrigger>
               <TabsTrigger value="details">Details</TabsTrigger>
               <TabsTrigger value="access">Access</TabsTrigger>
               <TabsTrigger value="students">Students</TabsTrigger>
+              <TabsTrigger value="analytics">Analytics</TabsTrigger>
             </TabsList>
           </Tabs>
           {tab === "outline" ? (
@@ -284,6 +288,8 @@ function CourseScreen({ course }: { course: AdminCourse }) {
             />
           ) : tab === "students" ? (
             <StudentsTab course={course} readOnly={readOnly} />
+          ) : tab === "analytics" ? (
+            <CourseAnalyticsTab course={course} />
           ) : (
             <AccessTab
               key={course.updatedAt}
@@ -1141,6 +1147,7 @@ type DetailsDraft = {
   followText: string;
   followLabel: string;
   followHref: string;
+  certificates: boolean;
   seoTitle: string;
   seoDescription: string;
 };
@@ -1160,6 +1167,7 @@ const draftOf = (course: AdminCourse): DetailsDraft => ({
   followText: course.followUp?.text ?? "",
   followLabel: course.followUp?.label ?? "",
   followHref: course.followUp?.href ?? "",
+  certificates: course.certificates,
   seoTitle: course.seoTitle,
   seoDescription: course.seoDescription,
 });
@@ -1186,6 +1194,7 @@ const inputOf = (draft: DetailsDraft): CourseInput => ({
         href: draft.followHref,
       }
     : null,
+  certificates: draft.certificates,
   seoTitle: draft.seoTitle,
   seoDescription: draft.seoDescription,
 });
@@ -1211,6 +1220,7 @@ function Details({
     text: useId(),
     label: useId(),
     href: useId(),
+    certificates: useId(),
     seoTitle: useId(),
     seoDescription: useId(),
   };
@@ -1491,8 +1501,26 @@ function Details({
 
         <SettingsCard
           title="After the last lesson"
-          description="The completion screen offers one honest next step: another course, a product or any page."
+          description="What a student gets when they finish: a certificate if you give them, and one honest next step (another course, a product or any page)."
         >
+          <div className="grid gap-1">
+            <span className="flex items-center gap-2.5">
+              <Switch
+                id={ids.certificates}
+                checked={draft.certificates}
+                disabled={readOnly}
+                onCheckedChange={(on) => set("certificates", on)}
+              />
+              <label htmlFor={ids.certificates} className="text-foreground">
+                Give a certificate of completion
+              </label>
+            </span>
+            <p className="pl-9.5 text-[12px] text-muted-foreground">
+              Students who finish every lesson get a certificate with their
+              name, a PDF and a public link anyone can check. Turning this off
+              stops new ones; certificates already given keep working.
+            </p>
+          </div>
           <span className="flex items-center gap-2.5">
             <Switch
               id={ids.follow}

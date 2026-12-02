@@ -729,6 +729,8 @@ function StudentList({
             Their enrolment goes, and with it anything an admin's enrolment
             opened. Their progress is kept if they come back; if a plan or the
             course's access lets them in, they can enrol again.
+            {removing?.certificate &&
+              " Their certificate of completion is withdrawn too: its page and PDF stop working at that link. If they enrol again, they can ask for a new one, at a new link."}
           </AlertDialogDescription>
           <div className="flex justify-end gap-2.5">
             <AlertDialogCancel>Cancel</AlertDialogCancel>

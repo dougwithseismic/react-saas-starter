@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_course`, `create_course`, `add_lesson`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -193,6 +193,16 @@ module's and lesson's timer (`release`, and `opens` in words, a date as its ISO 
 lesson is completed with `quizProblem` when its quiz can't be taken (students tick it until
 it's fixed), and the course's cohorts. Cohorts and students are read only: they're made in
 Admin → Courses.
+Part B2 adds `course_funnel` (`readOnly`, so it's on by default): a course by id or slug, with
+an optional `days` (7, 30 or 90; all time when left out), answered with the course's Analytics
+tab's numbers from the same `courses.funnel`. The steps (enrolled, started, each published
+lesson completed, finished: every lesson published now completed) follow the people who enrolled in the window, the team left out,
+with each step's share and how many fewer got there; `dropOff` is the lesson most people stop
+at; `revenue` is the subscriptions the course's own offer started (`subscriptions`, `trials`,
+`mrr` by currency in the smallest unit) and how the people enrolled got in (`students`); and
+`certificates` is how many were issued. It also returns the course's `analytics` link
+(`/admin/courses/<id>?tab=analytics`). Other `days` are refused (400), and an unknown course
+is 404.
 
 The hook tools (PRD 105, `modules/agent-tools/hook-tools.ts`) are read-only, for a coding agent
 debugging the buyer's hooks. `list_app_events` returns every event with its "sent when", whether

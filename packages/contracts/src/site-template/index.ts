@@ -12,6 +12,7 @@ export {
   type SampleCourseLesson,
   type SampleCourseModule,
   sampleCourse,
+  sampleLessonClip,
 } from "./course.js";
 export {
   featureBand,
