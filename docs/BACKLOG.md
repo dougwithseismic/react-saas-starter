@@ -262,7 +262,7 @@ a cut."
     `/demos` for every live feature (PRD 89B and 91B), and the site patch.
   - Part B (after 93B): the checkout preview when Stripe isn't connected (a disabled card form,
     labelled, creating nothing), and the store clip through the basket and inline checkout.
-- [ ] PRD 106 — The site shows itself off: every feature running live on the marketing site:
+- [~] PRD 106 (part A building since 2026-12-02, autopilot builder: branch `autopilot/106a-site-showcase`, ports 8550/8551, test DBs starter_gate_106a/starter_dev_106a, migration and template point numbered at merge) — The site shows itself off: every feature running live on the marketing site:
   - Part A (after 104A merges, as both share the template pages):
     - Shop and Courses in the navigation;
     - an announcement bar, a content upgrade, a "Was this helpful?" survey and a return-visit
