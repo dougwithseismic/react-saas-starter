@@ -114,6 +114,37 @@ const featureCopy: Record<string, FeatureCopy> = {
     },
     related: ["overlays", "audience", "webhooks"],
   },
+  components: {
+    pitch:
+      "Make any layer a component with variants and props, use it on any page, and edit it once to change every copy.",
+    pages: [],
+    points: [
+      "Make any layer or group a component from the canvas, with one shortcut.",
+      "Give it variants, like Highlighted, and props each copy sets: its text, images, links and colours.",
+      "Edit it once, publish it once, and every live page that uses it changes.",
+      "Detach a copy to turn it back into plain layers, whenever one needs to differ.",
+    ],
+    steps: [
+      {
+        title: "Make it a component",
+        text: "Select a layer in the editor, press ⌥⌘K or right-click → Create component, and name it.",
+      },
+      {
+        title: "Add variants and props",
+        text: "Edit it on its own canvas: add variants, and expose the settings each copy can change.",
+      },
+      {
+        title: "Use it everywhere",
+        text: "Add it to any page from the Insert panel, then publish it once to update every page.",
+      },
+    ],
+    tryIt: {
+      label: "Open Admin → Pages",
+      href: "/admin/pages",
+      demo: true,
+    },
+    related: ["page-editor", "page-history", "effects"],
+  },
   overlays: {
     pitch:
       "Show sign-ups, surveys, offers and notices as a modal, slide-in, banner, full screen or corner.",

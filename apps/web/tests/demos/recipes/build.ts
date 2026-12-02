@@ -187,6 +187,58 @@ export const buildRecipes: Recipe[] = [
     },
   },
   {
+    feature: "components",
+    title: "Reusable components",
+    alt: "A stat card on the about page made a component with a shortcut, given a Highlighted variant and a prop on its own canvas, then waiting in the Insert panel for any page.",
+    docs: "reusable-components",
+    as: "admin",
+    async run(d) {
+      const { page } = d;
+      const canvas = page.locator(".page-editor-frame");
+      const card = canvas.getByText(
+        "Days of free trial on a first paid subscription, set in billing.ts.",
+      );
+      await openEditor(d, "about", card);
+      await d.recorder.offCamera(() => card.scrollIntoViewIfNeeded());
+      d.caption("Make any layer a component: select it and press ⌥⌘K.");
+      await d.click(card);
+      await d.press("Escape");
+      await d.hold(400);
+      await d.press("ControlOrMeta+Alt+KeyK");
+      const name = page.getByRole("textbox", { name: "Component name" });
+      await d.type(name, "Stat card", { clear: true });
+      await d.click(page.getByRole("button", { name: "Create component" }));
+      const edit = page.getByRole("button", { name: "Edit component" });
+      await d.waitFor(edit);
+      await d.hold(900);
+      d.caption(
+        "On its own canvas, add variants and the props each copy can set.",
+      );
+      await d.click(edit);
+      const variants = page.getByRole("toolbar", { name: "Variants" });
+      await d.waitFor(variants);
+      await d.click(variants.getByRole("button", { name: "Add variant" }));
+      await keys(d, "Highlighted");
+      await d.press("Enter");
+      d.poster();
+      await d.hold(600);
+      await d.click(card);
+      await d.click(
+        page.getByRole("button", { name: "Expose Text as a prop" }),
+      );
+      await d.hold(1400);
+      d.caption(
+        "Add it to any page from Insert. Edit it once, and every copy follows.",
+      );
+      await d.click(page.getByRole("button", { name: "Done", exact: true }));
+      await d.click(page.getByRole("tab", { name: "Insert" }));
+      const tile = page.getByRole("button", { name: "Add Stat card" });
+      await d.waitFor(tile);
+      await d.point(tile);
+      await d.hold(2400);
+    },
+  },
+  {
     feature: "overlays",
     title: "Overlays",
     alt: "The overlay gallery narrowed to Announce, where the top bar plays its entrance, then searched for surveys: the NPS survey and the pricing page's exit survey. The exit survey opens in the editor over the pricing page, already set to open as visitors head to leave, at most once every 30 days.",

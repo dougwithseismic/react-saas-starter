@@ -100,6 +100,7 @@ export const allFeatureSections = () =>
 export const featureDocTitles: Record<string, string> = {
   "edit-pages-in-place": "Edit pages in place",
   forms: "Forms",
+  "reusable-components": "Reusable components",
   overlays: "Overlays",
   "the-media-library": "The media library",
   "embeds-tabs-and-slideshows": "Videos, maps, tabs and slideshows",
