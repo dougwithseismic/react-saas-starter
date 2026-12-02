@@ -237,9 +237,16 @@ test("an edited home page gains a band per group, after the hero", () => {
   assert.equal(action.kind, "draft");
   assert.deepEqual(action.added, groupNames);
   // In the template's order (build, grow, sell, teach, run), between the
-  // hero and what followed it.
+  // hero and what followed it, around the shop and the course the home
+  // page shows under Sell and Teach (PRD 106).
   assert.deepEqual(sections(action.content), sections(home.content));
-  assert.deepEqual(sections(action.content).slice(0, liveGroups.length + 2), [
+  const bands = sections(action.content).filter(
+    (name) =>
+      name === "HomeHero" ||
+      name === "ProcessSteps" ||
+      name?.startsWith("FeatureBand:"),
+  );
+  assert.deepEqual(bands.slice(0, liveGroups.length + 2), [
     "HomeHero",
     ...liveGroups.map((group) => `FeatureBand:${group}`),
     "ProcessSteps",

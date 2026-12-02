@@ -6,6 +6,7 @@ import {
   findHeadline,
   findPricing,
   findPrimaryCta,
+  freeLessonPath,
   type PageContent,
   pageContentSchema,
   sampleSizePerVariant,
@@ -28,11 +29,11 @@ test("templates find their target on the template's pages", () => {
   assert.match(home[headline.id]?.type.resolvedName ?? "", /Hero$/);
   assert.equal(headline.key, "title");
   // The home hero is a search box with no button, so the page's first button
-  // is the "Let's talk" under the stack's logos.
+  // is the sample course's call-out in the Teach band (PRD 106).
   const cta = findPrimaryCta(home);
   assert.ok(cta);
-  assert.equal(cta.href, "/contact");
-  assert.equal(home[cta.id]?.type.resolvedName, "LogoWall");
+  assert.equal(cta.href, freeLessonPath);
+  assert.equal(home[cta.id]?.type.resolvedName, "Button");
 
   const pricing = page("pricing");
   // The pricing page leads with a plain h1, so that's its headline.
@@ -63,11 +64,11 @@ test("applying a template changes only Variant B's target", () => {
 
   const cta = applyExperimentTemplate(home, { id: "cta", text: "Try it free" });
   assert.ok(cta);
-  const link = props(cta.content, cta.target.id)[cta.target.key] as {
-    label: string;
-    href: string;
-  };
-  assert.deepEqual(link, { label: "Try it free", href: "/contact" });
+  // A Button holds its label and address itself.
+  const button = props(cta.content, cta.target.id);
+  assert.equal(cta.target.key, "");
+  assert.equal(button.label, "Try it free");
+  assert.equal(button.href, freeLessonPath);
 
   const pricing = page("pricing");
   const plans = applyExperimentTemplate(pricing, {

@@ -3,8 +3,11 @@ import test from "node:test";
 import type { PageContent } from "@repo/contracts";
 import {
   pagePath,
+  showcaseForms,
+  showcaseOverlayIds,
   storePageSlugs,
   templateAnswers,
+  templateDownload,
   templateGlossary,
   termKey,
 } from "@repo/contracts";
@@ -18,6 +21,7 @@ import {
 } from "@repo/db";
 import { createAnswers } from "../../src/modules/answers/service.js";
 import { publishedBetween } from "../../src/modules/automations/publishes.js";
+import { installShowcaseForms } from "../../src/modules/forms/showcases.js";
 import { createGlossary } from "../../src/modules/glossary/service.js";
 import { createAppEvents } from "../../src/modules/hooks/service.js";
 import {
@@ -1080,6 +1084,167 @@ test("the site patch adds the store's Product and Category pages to a site from 
       await next.pool.end();
     }
   } finally {
+    await made.drop();
+  }
+});
+
+// The showcases (PRD 106) through the patch, on a brand-new site: their
+// pages come with the forms they use and the launch checklist's download,
+// in the audit log as the site patch, and the second run finds nothing.
+// Then a person deletes a form, moves one overlay and deletes another: the
+// next run puts none of them back, and leaves the moved one where it is.
+test("the showcases come with their forms, once, and stay as a person left them", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const made = await emptyDatabases([`site_patch_showcases_${suffix}`]);
+  if (!made) return t.skip("the test database's user can't create databases");
+  const forms: Parameters<typeof runSitePatch>[1]["forms"] = (
+    tx,
+    { apply, at, adding },
+  ) => installShowcaseForms(tx, { actorId: null, apply, at, adding });
+  const site = createDatabase(made.urls[0] as string);
+  try {
+    const { db } = site;
+    const dry = await runSitePatch(db, { apply: false, forms });
+    assert.deepEqual(
+      [...(dry.forms ?? [])].sort(),
+      showcaseForms.map((form) => form.name).sort(),
+    );
+    const report = describeSitePatch(dry.actions, {
+      apply: false,
+      installed: dry.installed,
+      forms: dry.forms,
+    });
+    assert.match(
+      report,
+      new RegExp(`Forms: ${showcaseForms.length} the showcases use to add`),
+    );
+
+    const applied = await runSitePatch(db, { apply: true, forms });
+    assert.equal(applied.forms?.length, showcaseForms.length);
+    const stored = await db
+      .select({
+        id: schema.forms.id,
+        status: schema.forms.status,
+        published: schema.forms.published,
+      })
+      .from(schema.forms);
+    assert.deepEqual(
+      stored.map((form) => form.id).sort(),
+      showcaseForms.map((form) => form.id).sort(),
+    );
+    for (const form of stored) {
+      assert.equal(form.status, "live", form.id);
+      assert.ok(form.published, form.id);
+    }
+    // The content upgrade's download step, and the download it hands out.
+    const steps = await db
+      .select({ formId: schema.formDestinations.formId })
+      .from(schema.formDestinations);
+    assert.deepEqual(
+      [...new Set(steps.map((step) => step.formId))].sort(),
+      showcaseForms
+        .filter((form) => form.destinations.length)
+        .map((form) => form.id)
+        .sort(),
+    );
+    const [download] = await db
+      .select({ slug: schema.downloads.slug })
+      .from(schema.downloads);
+    assert.equal(download?.slug, templateDownload.slug);
+    // The overlays have the template's own ids, which links name.
+    const overlays = await db
+      .select({ id: schema.pages.id })
+      .from(schema.pages)
+      .where(inArray(schema.pages.id, Object.values(showcaseOverlayIds)));
+    assert.equal(overlays.length, Object.values(showcaseOverlayIds).length);
+    const created = await db
+      .select({ targetId: schema.auditLog.targetId })
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.action, "form.created"),
+          eq(schema.auditLog.actorId, sitePatchActor.actorId),
+        ),
+      );
+    assert.equal(created.length, showcaseForms.length);
+
+    // Again: nothing to add.
+    const again = await runSitePatch(db, { apply: false, forms });
+    assert.ok(!again.actions.some((action) => action.kind === "add"));
+    assert.deepEqual(again.forms, []);
+
+    // A person deletes a form, moves one overlay and deletes another, as
+    // the admin does: each in the audit log.
+    const [form] = showcaseForms;
+    assert.ok(form);
+    const at = new Date();
+    const person = { actorId: "owner", actorEmail: "owner@example.com" };
+    await db.delete(schema.forms).where(eq(schema.forms.id, form.id));
+    const movedId = showcaseOverlayIds.tryOverlay;
+    const removedId = showcaseOverlayIds.welcomeBack;
+    const [moved] = await db
+      .update(schema.pages)
+      .set({ slug: `overlays/our-own-${suffix}` })
+      .where(eq(schema.pages.id, movedId))
+      .returning({ slug: schema.pages.slug });
+    const [removed] = await db
+      .delete(schema.pages)
+      .where(eq(schema.pages.id, removedId))
+      .returning({ slug: schema.pages.slug });
+    assert.ok(moved && removed);
+    await db.insert(schema.auditLog).values([
+      {
+        id: crypto.randomUUID(),
+        createdAt: at,
+        ...person,
+        action: "form.deleted",
+        targetType: "form",
+        targetId: form.id,
+        targetLabel: form.name,
+      },
+      {
+        id: crypto.randomUUID(),
+        createdAt: at,
+        ...person,
+        action: "page.deleted",
+        targetType: "page",
+        targetId: removedId,
+        targetLabel: pagePath(removed.slug),
+      },
+    ]);
+    const after = await runSitePatch(db, { apply: true, forms });
+    assert.deepEqual(after.forms, []);
+    assert.ok(!after.actions.some((action) => action.kind === "add"));
+    const left = new Map(
+      after.actions.flatMap((action) =>
+        action.kind === "leave" ? [[action.slug, action.reason]] : [],
+      ),
+    );
+    const templateSlug = (id: string) =>
+      templateRows().find((row) => row.id === id)?.slug ?? "";
+    assert.match(left.get(templateSlug(movedId)) ?? "", /our-own/);
+    assert.match(
+      left.get(templateSlug(removedId)) ?? "",
+      /a person deleted the template's page/,
+    );
+    assert.equal(
+      (
+        await db
+          .select({ id: schema.forms.id })
+          .from(schema.forms)
+          .where(eq(schema.forms.id, form.id))
+      ).length,
+      0,
+    );
+    const [still] = await db
+      .select({ slug: schema.pages.slug })
+      .from(schema.pages)
+      .where(eq(schema.pages.id, movedId));
+    assert.equal(still?.slug, moved.slug);
+  } finally {
+    await site.pool.end();
     await made.drop();
   }
 });
