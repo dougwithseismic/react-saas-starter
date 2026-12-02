@@ -501,3 +501,17 @@ Lifecycle moments app code may want to hook (for PRD 105's catalogue, in its sna
 not added here): `paywall.free_read_used`, `paywall.free_reads_used_up`, `paywall.email_given`,
 `paywall.email_confirmed`, `paywall.browser_link_sent`, `paywall.browser_opened`,
 `paywall.early_access_ended`, `paywall.free_reads_changed` and `answer.access_changed`.
+
+#### In production (2026-12-02)
+
+Merged as 9b37ee67 (#133) and deployed at 10:04Z. Checked read-only:
+- Production has 84 migrations, ending at `0083_paywall-meter`.
+- `paywall_readers`, `paywall_reads` and `paywall_link_sends` exist, along with `answers.access` and `site_settings.paywall_meter` (`{"reads": 3}`).
+- No reader rows yet, because no production page is locked. PRD 106A adds the members-only guide that will use the meter.
+- `GET /api/admin/paywalls/meter` answers 401 to a visitor.
+- `/`, `/features`, `/answers`, `/guides`, `/pricing`, `/shop`, `/courses`, `/glossary`, `/docs`, the sitemap and `llms.txt` answer 200.
+- The server logged no errors in the 15 minutes after the deploy.
+
+Open:
+- The browser-link email waits on `LOOPS_PAYWALL_LINK_TEMPLATE_ID`, which the user sets. Until then Admin → Audience warns, and no browser-link email is sent.
+- The lifecycle hooks above join PRD 105's catalogue when that lane takes them.
