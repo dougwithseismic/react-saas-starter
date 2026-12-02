@@ -5,9 +5,10 @@
 // (a new, empty database) it adds every page and the answers library, as
 // Admin → Pages → Install site template does. A site without courses gets
 // the sample course (PRD 99), a community with no spaces the sample spaces
-// and posts (PRD 102, part A1 follow-up), and the site the sample
-// components the about page's cards are made of (PRD 78, part A2), unless
-// an admin deleted them. A dry run unless told
+// and posts (PRD 102, part A1 follow-up), the site the sample components
+// the about page's cards are made of (PRD 78, part A2), unless an admin
+// deleted them, and the showcases' pages come with the forms they use
+// (PRD 106). A dry run unless told
 // `--apply`. Run inside the server's container, where its database is:
 //
 //   node apps/server/dist/site-patch.mjs                  # what it would do
@@ -37,6 +38,7 @@ import {
   skippedSampleComponents,
 } from "./modules/components/samples.js";
 import { installSampleCourse } from "./modules/courses/service.js";
+import { installShowcaseForms } from "./modules/forms/showcases.js";
 import { createGlossary } from "./modules/glossary/service.js";
 import { createAppEvents } from "./modules/hooks/service.js";
 import {
@@ -169,6 +171,9 @@ try {
     // The sample components (PRD 78, part A2), before the pages that hold
     // their instances; left out, the pages draw their cards as plain layers.
     components: skipComponents ? skippedSampleComponents : sitePatchComponents,
+    // The forms the showcases use (PRD 106), beside their pages.
+    forms: (tx, { apply, at, adding }) =>
+      installShowcaseForms(tx, { actorId: null, at, apply, adding }),
   });
   console.log(
     describeSitePatch(patch.actions, {
@@ -186,6 +191,7 @@ try {
         ? "Community: sample spaces left out, as --skip community-samples asks."
         : patch.community,
       components: patch.components,
+      forms: patch.forms,
     }),
   );
 } catch (error) {

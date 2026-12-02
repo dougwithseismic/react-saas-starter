@@ -5,7 +5,8 @@
  * as the site patch adds them, then each template address's page replaced,
  * draft and published, holding instances only of the samples that are the
  * template's (installSampleComponents' `ready`).
- * Pages at other addresses are left alone.
+ * Pages at other addresses are left alone, except a showcase moved to one
+ * (PRD 106), which goes back to its own: it has a fixed id.
  */
 import {
   pageContentSchema,
@@ -13,7 +14,7 @@ import {
   templateContent,
   withSampleComponents,
 } from "@repo/contracts";
-import { inArray, schema, type Transaction } from "@repo/db";
+import { inArray, or, schema, type Transaction } from "@repo/db";
 import {
   installSampleComponents,
   type SampleComponents,
@@ -30,7 +31,8 @@ export function templatePageRows(ready: ReadonlySet<string>, at: Date) {
         `Template page "${page.slug}" is invalid: ${check.error.issues.map((issue) => issue.message).join("; ")}`,
       );
     return {
-      id: crypto.randomUUID(),
+      // A showcase's fixed id (PRD 106), which its forms and links name.
+      id: page.id ?? crypto.randomUUID(),
       slug: page.slug,
       title: page.title,
       description: page.description,
@@ -39,6 +41,7 @@ export function templatePageRows(ready: ReadonlySet<string>, at: Date) {
       publishedAt: at,
       createdAt: at,
       updatedAt: at,
+      access: page.access ?? null,
     };
   });
 }
@@ -54,12 +57,20 @@ export async function resetTemplatePages(
   { at, details }: { at: Date; details: Record<string, unknown> },
 ): Promise<{ slugs: string[]; components: SampleComponents }> {
   const slugs = siteTemplate.map((page) => page.slug);
+  const replacing = or(
+    inArray(schema.pages.slug, slugs),
+    // A showcase moved to another address (PRD 106).
+    inArray(
+      schema.pages.id,
+      siteTemplate.flatMap((page) => page.id ?? []),
+    ),
+  );
   // The pages it replaces first, then the components, as every write that
   // meets both takes them.
   const replaced = await tx
     .select({ id: schema.pages.id })
     .from(schema.pages)
-    .where(inArray(schema.pages.slug, slugs))
+    .where(replacing)
     .orderBy(schema.pages.id)
     .for("update");
   const components = await installSampleComponents(tx, {
@@ -69,7 +80,7 @@ export async function resetTemplatePages(
     owned: new Set(replaced.map((row) => row.id)),
     audit: { ...sitePatchActor, details: { ...details, templatePoint } },
   });
-  await tx.delete(schema.pages).where(inArray(schema.pages.slug, slugs));
+  await tx.delete(schema.pages).where(replacing);
   await tx.insert(schema.pages).values(templatePageRows(components.ready, at));
   return { slugs, components };
 }

@@ -2232,7 +2232,8 @@ export function createPages(
         chosen.map((page) => {
           const content = withSampleComponents(templateContent(page), ready);
           return {
-            id: crypto.randomUUID(),
+            // A showcase's fixed id (PRD 106), which its forms and links name.
+            id: page.id ?? crypto.randomUUID(),
             slug: page.slug,
             title: page.title,
             description: page.description,
@@ -2246,6 +2247,7 @@ export function createPages(
             updatedBy: actorId,
             createdAt: at,
             updatedAt: at,
+            access: page.access ?? null,
           };
         });
       const { created, components, updated, used } = await db.transaction(
@@ -2270,10 +2272,11 @@ export function createPages(
                   details: { templateInstall: true, templatePoint },
                 },
               });
+          // An address, or a showcase's id, that's taken stays as it is.
           const inserted = await tx
             .insert(pages)
             .values(rowsFor(samples.ready))
-            .onConflictDoNothing({ target: pages.slug })
+            .onConflictDoNothing()
             .returning({
               id: pages.id,
               slug: pages.slug,
