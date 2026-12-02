@@ -410,12 +410,23 @@ test("Add to cart opens the drawer on the item, the header counts it, and quanti
 
   // The header's button opens it too; Remove empties it. The header tucks
   // away once the page scrolls down (as reaching Add to cart can), and
-  // comes back at the top.
-  await page.evaluate(() => window.scrollTo(0, 0));
+  // comes back as it scrolls up. Scroll events land a frame late, and later
+  // under load, so scroll down a little and back up until it's there.
   const cartButton = page
     .getByRole("button", { name: "Cart, 3 items" })
     .first();
-  await expect(cartButton).toBeInViewport();
+  await expect(async () => {
+    await page.evaluate(async () => {
+      const frame = () => new Promise(requestAnimationFrame);
+      window.scrollTo(0, 240);
+      await frame();
+      await frame();
+      window.scrollTo(0, 0);
+      await frame();
+      await frame();
+    });
+    await expect(cartButton).toBeInViewport({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
   await cartButton.click();
   await drawer.getByRole("button", { name: "Remove Linen tee, S" }).click();
   await expect(drawer.getByText("Your cart is empty")).toBeVisible();
