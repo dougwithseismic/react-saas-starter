@@ -166,6 +166,10 @@
     .fp-list[data-count="4"] {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+    /* Three points, or five: the last card takes the row, not half of it. */
+    .fp-list > .fp-item:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
     .dl-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
