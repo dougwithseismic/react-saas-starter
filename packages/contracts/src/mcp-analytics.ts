@@ -17,7 +17,8 @@ export const mcpAnalyticsLimits = {
   captureBytes: 2048,
   argKeysMax: 32,
   argKeyMax: 64,
-  clientNameMax: 100,
+  // A tool name as logged, and as the Sessions filter takes it.
+  toolNameMax: 100,
   sessionsPageSize: 50,
   sessionCallsMax: 200,
   slowestCalls: 10,
@@ -374,12 +375,7 @@ export type McpToolDetail = z.infer<typeof mcpToolDetailSchema>;
 
 export const mcpSessionQuerySchema = mcpUsageQuerySchema.extend({
   // Sessions that called this name, which may not be a tool.
-  tool: z
-    .string()
-    .trim()
-    .min(1)
-    .max(mcpAnalyticsLimits.clientNameMax)
-    .optional(),
+  tool: z.string().trim().min(1).max(mcpAnalyticsLimits.toolNameMax).optional(),
 });
 export type McpSessionQuery = z.infer<typeof mcpSessionQuerySchema>;
 

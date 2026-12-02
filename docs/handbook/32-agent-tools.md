@@ -623,7 +623,8 @@ description override and a "Run as you" runner seeded from the input schema. The
 REST route, so its calls log as `api`, and it only runs enabled tools. It sends
 `X-Agent-Client: admin` and the WebMCP provider `X-Agent-Client: webmcp`, so their calls show as
 the "Admin panel" and "Browser (WebMCP)" harnesses; an approved proposal's run is logged as
-"Admin panel" too, under whoever it ran as. The header only names a harness: it grants nothing.
+"Admin panel" too, under whoever it ran as. Only the REST call route reads the header (as the
+caller's `client`); `/api/mcp` ignores it. It only names a harness: it grants nothing.
 
 ### MCP analytics
 
@@ -640,7 +641,8 @@ where it used to insert the row, and `analytics.prune` where it used to delete o
   matched first, then the user agent.
   - Anything the table doesn't know is `Other (<name>)`. A call with no name and no user agent is
     `Unknown`. Nothing is guessed.
-  - `X-Agent-Client` gives `Browser (WebMCP)` or `Admin panel`.
+  - `X-Agent-Client` on the REST call route gives `Browser (WebMCP)` or `Admin panel`. MCP
+    requests never take it.
 - `protocol_version`.
 - `error_type`: one of `mcpErrorTypes`, from `errorTypeOf`. A 504 `OUTCOME_UNKNOWN` is `timeout`,
   with its full duration.

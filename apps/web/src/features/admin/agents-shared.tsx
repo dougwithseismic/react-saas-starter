@@ -1,7 +1,7 @@
 /*
- * What Admin → Agents' two tabs share (PRD 113): the tabs themselves, and
- * the card that says how to connect an agent, which the Analytics tab
- * shows too while no agent has called.
+ * What Admin → Agents' two tabs share (PRD 113): the tabs themselves, the
+ * card that says how to connect an agent, which the Analytics tab shows
+ * too while no agent has called, and how a call's time reads.
  */
 import { Badge, Button, tabTriggerClass } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
@@ -14,20 +14,26 @@ const tabs = [
   { to: "/admin/agents/analytics", label: "Analytics" },
 ] as const;
 
-export function AgentsTabs({
-  current,
-}: {
-  current: (typeof tabs)[number]["to"];
-}) {
+const timeFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+/** "2 Dec, 14:05"; a dash for nothing. */
+export const when = (value: string | null) =>
+  value ? timeFormat.format(new Date(value)) : "—";
+
+export function AgentsTabs() {
   return (
     <nav aria-label="Agents" className="flex items-center gap-0.5">
       {tabs.map((tab) => (
         <Link
           key={tab.to}
           to={tab.to}
-          // Tools stays unmarked on Analytics, which is under its path.
+          // The active tab is the current page; Tools stays unmarked on
+          // Analytics, which is under its path.
           activeOptions={{ exact: true, includeSearch: false }}
-          aria-current={tab.to === current ? "page" : undefined}
           className={tabTriggerClass}
         >
           {tab.label}

@@ -6,7 +6,6 @@
  * use. Framing lives here, apart from the routes, so it can be unit-tested.
  */
 import type { AgentToolDescriptor } from "@repo/contracts";
-import type { McpRequestInfo } from "../mcp-analytics/client.js";
 import type { CallOutcome } from "./service.js";
 
 export const modernVersion = "2026-07-28";
@@ -37,12 +36,21 @@ export const rpcErrors = {
 } as const;
 
 type Id = string | number | null;
+/** What one MCP request says about its client, for MCP analytics (PRD 113). */
+export type McpRequestInfo = {
+  method: string;
+  // The revision it spoke: the header, or what initialize asked for.
+  protocolVersion: string | null;
+  // `{ name, version }` from `_meta` (2026-07-28) or initialize's params.
+  clientInfo: unknown;
+  meta: Record<string, unknown> | null;
+};
 export type McpReply = {
   status: 200 | 202 | 400 | 404;
   body: Record<string, unknown> | null;
 };
 export type McpHandlers = {
-  list(request: McpRequestInfo): Promise<AgentToolDescriptor[]>;
+  list(): Promise<AgentToolDescriptor[]>;
   call(
     name: string,
     input: unknown,
@@ -258,7 +266,7 @@ export async function handleMcp(
         _meta: { [metaKey.serverInfo]: serverInfo },
       });
     case "tools/list": {
-      const tools = (await handlers.list(request)).map(tool);
+      const tools = (await handlers.list()).map(tool);
       await handlers.listed?.(
         request,
         tools.map((entry) => entry.name),

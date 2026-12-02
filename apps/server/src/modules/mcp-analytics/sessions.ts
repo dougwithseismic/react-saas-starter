@@ -10,7 +10,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mcpAnalyticsLimits } from "@repo/contracts";
 
 /** The latest derived session of this caller and harness since `since`. */
-export type LatestSession = (
+type LatestSession = (
   callerKey: string,
   harness: string,
   since: Date,
@@ -18,11 +18,9 @@ export type LatestSession = (
 
 const remembered = 5000;
 
-export function createSessions(
-  latest: LatestSession,
-  now: () => Date,
-  gapMs: number = mcpAnalyticsLimits.sessionGapMs,
-) {
+const gapMs = mcpAnalyticsLimits.sessionGapMs;
+
+export function createSessions(latest: LatestSession, now: () => Date) {
   const recent = new Map<string, { key: Promise<string>; at: number }>();
   return function sessionFor(
     callerKey: string,

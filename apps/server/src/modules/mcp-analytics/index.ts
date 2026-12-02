@@ -15,6 +15,7 @@ import {
   errorTypeOf,
   type McpAnalyticsSettings,
   type McpAnalyticsSettingsUpdate,
+  mcpAnalyticsLimits,
 } from "@repo/contracts";
 import {
   and,
@@ -29,14 +30,11 @@ import {
 } from "@repo/db";
 import type { Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
-import { audienceOf } from "../agent-tools/registry.js";
+import { type McpRequestInfo, serverInfo } from "../agent-tools/mcp.js";
+import { type AgentCaller, audienceOf } from "../agent-tools/registry.js";
+import type { AgentToolSource, CallOutcome } from "../agent-tools/service.js";
 import type { AppAnalytics, PostHogEvent } from "../hooks/define.js";
-import {
-  type CallClient,
-  callerKeyOf,
-  clientOf,
-  type McpRequestInfo,
-} from "./client.js";
+import { type CallClient, callerKeyOf, clientOf } from "./client.js";
 import {
   createPostHogSender,
   mcpEvents,
@@ -48,32 +46,13 @@ import { createReport } from "./report.js";
 import { dayOf, pruneRollups, rollUp } from "./rollups.js";
 import { createSessions } from "./sessions.js";
 
-export type { McpRequestInfo } from "./client.js";
-
-/** Who called, as the agent tools' service knows them. */
-export type AnalyticsCaller = {
-  session: Session | null;
-  headers: Headers;
-  ip: string;
-  // The MCP request the call came in, when it came over MCP.
-  request?: McpRequestInfo;
-};
-
 /** One finished call, as the agent tools' service reports it. */
 export type CallRecord = {
   tool: string;
-  caller: AnalyticsCaller;
-  source: "api" | "mcp";
+  caller: AgentCaller;
+  source: AgentToolSource;
   durationMs: number;
-  outcome:
-    | { ok: true; result: unknown }
-    | {
-        ok: false;
-        code: string;
-        message: string;
-        status: number;
-        missing?: true;
-      };
+  outcome: CallOutcome;
   // What the agent sent, for its key names (and full capture).
   input?: unknown;
   // The tool's own audience; null when no tool has the name.
@@ -104,8 +83,6 @@ const defaults: Stored = {
   sendToPostHog: true,
   updatedAt: null,
 };
-const serverName = "react-saas-starter";
-const serverVersion = "1.0.0";
 
 export type McpAnalytics = ReturnType<typeof createMcpAnalytics>;
 
@@ -159,26 +136,37 @@ export function createMcpAnalytics(
   }, now);
 
   const ttl = options.settingsTtlMs ?? 10_000;
-  let cached: { at: number; value: Stored } | null = null;
-  async function stored(): Promise<Stored> {
+  // Calls made at once share one read.
+  let cached: { at: number; value: Promise<Stored> } | null = null;
+  function stored(): Promise<Stored> {
     const at = Date.now();
     if (cached && at - cached.at < ttl) return cached.value;
-    const [row] = await db
+    const value = db
       .select()
       .from(mcpAnalyticsSettings)
       .where(eq(mcpAnalyticsSettings.id, settingsId))
-      .limit(1);
-    const value = row ?? defaults;
-    cached = { at, value };
+      .limit(1)
+      .then(([row]) => row ?? defaults);
+    const entry = { at, value };
+    cached = entry;
+    value.catch(() => {
+      if (cached === entry) cached = null;
+    });
     return value;
   }
+  const settingsOf = (value: Stored): McpAnalyticsSettings => ({
+    captureArguments: value.captureArguments,
+    sendToPostHog: value.sendToPostHog,
+    posthogConfigured: posthog.enabled,
+    updatedAt: value.updatedAt?.toISOString() ?? null,
+  });
 
   /** The properties every $mcp_* event carries. */
   function common(client: CallClient, headers: Headers, sessionKey: string) {
     return {
       $mcp_interface: "mcp",
-      $mcp_server_name: serverName,
-      $mcp_server_version: serverVersion,
+      $mcp_server_name: serverInfo.name,
+      $mcp_server_version: serverInfo.version,
       $mcp_client_name: client.clientName ?? undefined,
       $mcp_client_version: client.clientVersion ?? undefined,
       $mcp_client_user_agent:
@@ -219,15 +207,13 @@ export function createMcpAnalytics(
     /** Writes one call to the log, then (maybe) to PostHog. Never throws. */
     async record(entry: CallRecord) {
       try {
-        const settings = await stored();
         const { caller, outcome } = entry;
-        const client = clientOf(caller.headers, caller.request);
+        const client = clientOf(caller.headers, caller.request, caller.client);
         const callerKey = callerKeyOf(caller.session, caller.ip, secret);
-        const sessionKey = await sessionFor(
-          callerKey,
-          client.harness,
-          client.conversationId,
-        );
+        const [settings, sessionKey] = await Promise.all([
+          stored(),
+          sessionFor(callerKey, client.harness, client.conversationId),
+        ]);
         const failed = outcome.ok ? null : outcome;
         const errorType = failed ? errorTypeOf(failed) : null;
         const errorMessage = failed ? redactMessage(failed.message) : null;
@@ -240,7 +226,9 @@ export function createMcpAnalytics(
         const parameters = capture ? captureJson(entry.input ?? {}) : null;
         const response =
           capture && outcome.ok ? captureJson(outcome.result) : null;
-        const tool = cleanClientText(entry.tool, 100) ?? "(no name)";
+        const tool =
+          cleanClientText(entry.tool, mcpAnalyticsLimits.toolNameMax) ??
+          "(no name)";
         await db.insert(calls).values({
           id: randomUUID(),
           tool,
@@ -301,10 +289,10 @@ export function createMcpAnalytics(
 
     /** Counts a tools/list, server/discover or initialize. Never throws. */
     async listed(
-      caller: AnalyticsCaller,
-      request: McpRequestInfo,
+      caller: AgentCaller & { request: McpRequestInfo },
       tools?: string[],
     ) {
+      const { request } = caller;
       try {
         const client = clientOf(caller.headers, request);
         const values = {
@@ -369,31 +357,29 @@ export function createMcpAnalytics(
 
     async settings(): Promise<McpAnalyticsSettings> {
       cached = null;
-      const value = await stored();
-      return {
-        captureArguments: value.captureArguments,
-        sendToPostHog: value.sendToPostHog,
-        posthogConfigured: posthog.enabled,
-        updatedAt: value.updatedAt?.toISOString() ?? null,
-      };
+      return settingsOf(await stored());
     },
 
     async updateSettings(
       change: McpAnalyticsSettingsUpdate,
       adminId: string,
     ): Promise<McpAnalyticsSettings> {
-      const current = await this.settings();
+      cached = null;
+      const current = await stored();
       const values = {
         captureArguments: change.captureArguments ?? current.captureArguments,
         sendToPostHog: change.sendToPostHog ?? current.sendToPostHog,
         updatedBy: adminId,
         updatedAt: now(),
       };
-      await db
+      const [row] = await db
         .insert(mcpAnalyticsSettings)
         .values({ id: settingsId, ...values })
-        .onConflictDoUpdate({ target: mcpAnalyticsSettings.id, set: values });
-      return this.settings();
+        .onConflictDoUpdate({ target: mcpAnalyticsSettings.id, set: values })
+        .returning();
+      const saved = row ?? { ...values };
+      cached = { at: Date.now(), value: Promise.resolve(saved) };
+      return settingsOf(saved);
     },
   };
 }

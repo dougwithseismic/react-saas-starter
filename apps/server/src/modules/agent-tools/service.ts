@@ -819,12 +819,10 @@ export function createAgentTools(
           });
       }
       // Logged as run from Admin → Agents (PRD 113).
-      const panel = new Headers(runner.headers);
-      panel.set("x-agent-client", "admin");
       if (tool)
         await record({
           tool: tool.name,
-          caller: { ...runner, headers: panel },
+          caller: { ...runner, client: "admin" },
           source: "api",
           durationMs: Math.round(performance.now() - started),
           outcome,

@@ -9,7 +9,7 @@ import { mcpAnalyticsLimits, unknownHarness } from "@repo/contracts";
 import { type Database, lt, min, schema, sql } from "@repo/db";
 import { bucketSql, emptyHistogram } from "./histogram.js";
 
-const dayMs = 86_400_000;
+export const dayMs = 86_400_000;
 const {
   agentToolCalls: calls,
   mcpUsageDaily,
@@ -23,29 +23,15 @@ export const dayOf = (at: Date | number) =>
 export const startOfDay = (at: Date | number) =>
   new Date(Math.floor(new Date(at).getTime() / dayMs) * dayMs);
 
-export type UsageRow = {
-  day: string;
-  tool: string;
-  harness: string;
-  clientVersion: string;
-  calls: number;
-  errors: number;
-  p50Ms: number;
-  p95Ms: number;
-  latency: number[];
-};
-export type CallersRow = {
-  day: string;
-  harness: string;
-  callers: string[];
-  sessions: string[];
-};
+export type UsageRow = typeof mcpUsageDaily.$inferSelect;
+type CallersRow = typeof mcpCallersDaily.$inferSelect;
 
 // Old rows (before PRD 113) have no harness or version.
-const harnessOf = sql<string>`coalesce(${calls.harness}, ${unknownHarness})`;
-const versionOf = sql<string>`coalesce(${calls.clientVersion}, '')`;
+export const harnessOf = sql<string>`coalesce(${calls.harness}, ${unknownHarness})`;
+export const versionOf = sql<string>`coalesce(${calls.clientVersion}, '')`;
 const dayColumn = sql<string>`to_char(${calls.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`;
-const inRange = (from: Date, to: Date, harness?: string) =>
+/** Calls from `from` up to `to`, from one harness if given. */
+export const inRange = (from: Date, to: Date, harness?: string) =>
   sql`${calls.createdAt} >= ${from} and ${calls.createdAt} < ${to}${
     harness ? sql` and ${harnessOf} = ${harness}` : sql``
   }`;
@@ -117,7 +103,7 @@ export async function usageRows(
 }
 
 /** Who called each day between two times, per harness. */
-export async function callersRows(
+async function callersRows(
   db: Database,
   from: Date,
   to: Date,

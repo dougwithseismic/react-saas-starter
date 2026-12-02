@@ -52,7 +52,7 @@ import {
   callAgentTool,
 } from "../agent-tools/queries";
 import { count, shortDay } from "../experiments/queries";
-import { AgentsTabs, Connection } from "./agents-shared";
+import { AgentsTabs, Connection, when } from "./agents-shared";
 import { EmptyRow, Fact, Inspector, ListToolbar, SelectableRow } from "./list";
 import { overviewOptions, pageEditsKey, pageEditsOptions } from "./queries";
 
@@ -61,14 +61,6 @@ const audienceCopy: Record<AgentToolAudience, string> = {
   user: "Signed in",
   admin: "Admins",
 };
-const timeFormat = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-const when = (value: string | null) =>
-  value ? timeFormat.format(new Date(value)) : "—";
 
 function AudienceBadge({ audience }: { audience: AgentToolAudience }) {
   return (
@@ -855,7 +847,7 @@ export default function AdminAgentsPage() {
           }
           titleOnPhones={false}
         >
-          <AgentsTabs current="/admin/agents" />
+          <AgentsTabs />
         </ListToolbar>
         <div className="min-h-0 flex-1 overflow-auto">
           {list.isError ? (

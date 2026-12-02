@@ -12,7 +12,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AuditAlso, Session } from "../../lib/context.js";
-import type { McpRequestInfo } from "../mcp-analytics/client.js";
+import type { McpRequestInfo } from "./mcp.js";
 
 /** Who is calling: the Better Auth session (or none) and the request's headers. */
 export type AgentCaller = {
@@ -21,6 +21,9 @@ export type AgentCaller = {
   ip: string;
   // The MCP request a call came in, for its client and harness (PRD 113).
   request?: McpRequestInfo;
+  // Which of the site's own clients made a REST call (X-Agent-Client: admin
+  // or webmcp), for its harness. MCP calls never have one.
+  client?: string | null;
 };
 
 export type AgentToolContext<A extends AgentToolAudience> = {

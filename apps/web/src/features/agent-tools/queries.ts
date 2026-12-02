@@ -6,7 +6,8 @@ import {
   agentToolCallResultSchema,
   agentToolListSchema,
   agentToolStatsSchema,
-  type McpRange,
+  type McpSessionQuery,
+  type McpUsageQuery,
   mcpAnalyticsSettingsSchema,
   mcpSessionDetailSchema,
   mcpSessionListSchema,
@@ -60,15 +61,14 @@ export const agentToolStatsOptions = queryOptions({
 
 // Agents → Analytics (PRD 113). A new range or filter keeps the last
 // numbers on screen until the new ones arrive, so nothing jumps.
-export const mcpAnalyticsKey = [...agentToolsKey, "analytics"] as const;
-type McpQuery = { range: McpRange; harness?: string };
+const mcpAnalyticsKey = [...agentToolsKey, "analytics"] as const;
 const queryString = (query: Record<string, string | undefined>) =>
   new URLSearchParams(
     Object.entries(query).filter(
       (entry): entry is [string, string] => entry[1] !== undefined,
     ),
   ).toString();
-export const mcpUsageOptions = (query: McpQuery) =>
+export const mcpUsageOptions = (query: McpUsageQuery) =>
   queryOptions({
     queryKey: [...mcpAnalyticsKey, "usage", query.range, query.harness ?? null],
     queryFn: ({ signal }) =>
@@ -79,7 +79,7 @@ export const mcpUsageOptions = (query: McpQuery) =>
       ),
     placeholderData: keepPreviousData,
   });
-export const mcpToolOptions = (name: string, query: McpQuery) =>
+export const mcpToolOptions = (name: string, query: McpUsageQuery) =>
   queryOptions({
     queryKey: [
       ...mcpAnalyticsKey,
@@ -95,7 +95,7 @@ export const mcpToolOptions = (name: string, query: McpQuery) =>
         signal,
       ),
   });
-export const mcpSessionsOptions = (query: McpQuery & { tool?: string }) =>
+export const mcpSessionsOptions = (query: McpSessionQuery) =>
   queryOptions({
     queryKey: [
       ...mcpAnalyticsKey,

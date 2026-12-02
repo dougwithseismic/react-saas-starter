@@ -30,8 +30,6 @@ export const mcpEvents = {
   unknownTool: "$mcp_unknown_tool",
 } as const;
 
-export type PostHogSender = ReturnType<typeof createPostHogSender>;
-
 const queueLimit = 1000;
 const beforeSendMs = 50;
 

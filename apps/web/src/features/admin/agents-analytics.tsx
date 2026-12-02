@@ -17,6 +17,7 @@ import {
   type McpToolUsage,
   type McpTotals,
   type McpUsage,
+  type McpUsageQuery,
   mcpAnalyticsLimits,
   mcpAnalyticsSettingsSchema,
   mcpErrorTypeLabels,
@@ -61,7 +62,7 @@ import {
   shortDay,
   signedPercent,
 } from "../experiments/queries";
-import { AgentsTabs, Connection } from "./agents-shared";
+import { AgentsTabs, Connection, when } from "./agents-shared";
 import {
   EmptyRow,
   Fact,
@@ -70,29 +71,33 @@ import {
   SelectableRow,
   Tile,
 } from "./list";
-import type { AgentAnalyticsSearch, McpToolSort } from "./search";
+import {
+  type AgentAnalyticsSearch,
+  agentAnalyticsViews,
+  type McpToolSort,
+} from "./search";
 
-type Query = { range: McpRange; harness?: string };
+const viewLabels: Record<
+  "overview" | (typeof agentAnalyticsViews)[number],
+  string
+> = {
+  overview: "Overview",
+  tools: "Tools",
+  clients: "Clients",
+  sessions: "Sessions",
+};
 type Navigate = (
   change: (prev: AgentAnalyticsSearch) => AgentAnalyticsSearch,
 ) => void;
 
 /** 840 ms, 1.24 s, 12.5 s; a dash for nothing. */
-export function duration(value: number | null) {
+function duration(value: number | null) {
   if (value === null) return "—";
   if (value < 1000) return `${count(value)} ms`;
   return `${(value / 1000).toFixed(value < 10_000 ? 2 : 1)} s`;
 }
-const rate = (errors: number, calls: number) =>
-  calls ? percent(errors / calls) : "—";
-const timeFormat = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-const when = (value: string | null) =>
-  value ? timeFormat.format(new Date(value)) : "—";
+const rate = (entry: { calls: number; errorRate: number }) =>
+  entry.calls ? percent(entry.errorRate) : "—";
 const hourFormat = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
@@ -155,7 +160,7 @@ function Totals({ usage }: { usage: McpUsage }) {
       </Tile>
       <Tile
         label="Error rate"
-        value={rate(totals.errors, totals.calls)}
+        value={rate(totals)}
         hint={change(errorRate(totals), errorRate(previous), range, true)}
       >
         <Sparkline
@@ -292,20 +297,17 @@ function Overview({
 
 // -------------------------------------------------------------------- Tools
 
-const sorters: Record<
+const sorts: Record<
   McpToolSort | "calls",
-  (a: McpToolUsage, b: McpToolUsage) => number
+  { label: string; order: (a: McpToolUsage, b: McpToolUsage) => number }
 > = {
-  calls: (a, b) => b.calls - a.calls,
-  errors: (a, b) => b.errorRate - a.errorRate || b.errors - a.errors,
-  p95: (a, b) => (b.p95Ms ?? -1) - (a.p95Ms ?? -1),
-  name: (a, b) => a.tool.localeCompare(b.tool),
-};
-const sortCopy: Record<McpToolSort | "calls", string> = {
-  calls: "Calls",
-  errors: "Error rate",
-  p95: "p95",
-  name: "Name",
+  calls: { label: "Calls", order: (a, b) => b.calls - a.calls },
+  errors: {
+    label: "Error rate",
+    order: (a, b) => b.errorRate - a.errorRate || b.errors - a.errors,
+  },
+  p95: { label: "p95", order: (a, b) => (b.p95Ms ?? -1) - (a.p95Ms ?? -1) },
+  name: { label: "Name", order: (a, b) => a.tool.localeCompare(b.tool) },
 };
 
 function ToolsTable({
@@ -358,7 +360,7 @@ function ToolsTable({
               {count(tool.calls)}
             </TableCell>
             <TableCell className="text-right tabular-nums">
-              {tool.errors ? rate(tool.errors, tool.calls) : "—"}
+              {tool.errors ? rate(tool) : "—"}
             </TableCell>
             <TableCell
               className={`text-right tabular-nums max-md:hidden ${wide}`}
@@ -410,7 +412,7 @@ function Tools({
 }) {
   const sort = search.sort ?? "calls";
   const tools = [...usage.tools].sort(
-    (a, b) => sorters[sort](a, b) || a.tool.localeCompare(b.tool),
+    (a, b) => sorts[sort].order(a, b) || a.tool.localeCompare(b.tool),
   );
   return (
     <section aria-label="Tools">
@@ -429,13 +431,13 @@ function Tools({
             }))
           }
         >
-          {(Object.keys(sortCopy) as (keyof typeof sortCopy)[]).map((key) => (
+          {(Object.keys(sorts) as (keyof typeof sorts)[]).map((key) => (
             <SegmentedItem
               key={key}
               value={key}
               className="whitespace-nowrap px-2.5"
             >
-              {sortCopy[key]}
+              {sorts[key].label}
             </SegmentedItem>
           ))}
         </Segmented>
@@ -508,7 +510,7 @@ function ToolDrawer({
   navigate,
 }: {
   name: string;
-  query: Query;
+  query: McpUsageQuery;
   navigate: Navigate;
 }) {
   const detail = useQuery(mcpToolOptions(name, query));
@@ -679,7 +681,7 @@ function ClientsTable({
               {count(client.calls)}
             </TableCell>
             <TableCell className="text-right tabular-nums">
-              {client.errors ? rate(client.errors, client.calls) : "—"}
+              {client.errors ? rate(client) : "—"}
             </TableCell>
             <TableCell
               className={`text-right tabular-nums max-md:hidden ${wide}`}
@@ -735,7 +737,7 @@ function Sessions({
   search,
   navigate,
 }: {
-  query: Query;
+  query: McpUsageQuery;
   search: AgentAnalyticsSearch;
   navigate: Navigate;
 }) {
@@ -765,11 +767,7 @@ function Sessions({
           The latest {mcpAnalyticsLimits.sessionsPageSize}: the client's own
           conversation, or one caller's calls from one harness less than 30
           minutes apart
-          {sessions.data.days < mcpRangeInfo[query.range].buckets &&
-          query.range === "90d"
-            ? ` (last ${sessions.data.days} days)`
-            : ""}
-          .
+          {query.range === "90d" ? ` (last ${sessions.data.days} days)` : ""}.
         </span>
         {search.tool && (
           <Badge variant="neutral" className="gap-1">
@@ -1040,8 +1038,16 @@ export default function AdminAgentAnalyticsPage() {
   const navigate: Navigate = (change) =>
     void navigateTo({ search: (prev) => change(prev) });
   const view = search.view ?? "overview";
-  const query: Query = { range: search.range ?? "7d", harness: search.harness };
+  const query: McpUsageQuery = {
+    range: search.range ?? "7d",
+    harness: search.harness,
+  };
   const usage = useQuery(mcpUsageOptions(query));
+  // Sessions load beside the totals, not after them.
+  useQuery({
+    ...mcpSessionsOptions({ ...query, tool: search.tool }),
+    enabled: view === "sessions",
+  });
   const data = usage.data;
   // Nothing at all in the range, unfiltered: say how to connect an agent.
   const empty =
@@ -1056,7 +1062,7 @@ export default function AdminAgentAnalyticsPage() {
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <ListToolbar title="Agents" titleOnPhones={false}>
-          <AgentsTabs current="/admin/agents/analytics" />
+          <AgentsTabs />
         </ListToolbar>
         <div className="min-h-0 flex-1 overflow-auto">
           <div className="flex flex-wrap items-center gap-2 px-5 pt-5">
@@ -1069,38 +1075,23 @@ export default function AdminAgentAnalyticsPage() {
                 value &&
                 navigate((prev) => ({
                   ...prev,
-                  view:
-                    value === "tools" ||
-                    value === "clients" ||
-                    value === "sessions"
-                      ? value
-                      : undefined,
+                  view: agentAnalyticsViews.find((each) => each === value),
                   tool: undefined,
                   session: undefined,
                 }))
               }
             >
-              <SegmentedItem
-                value="overview"
-                className="whitespace-nowrap px-2.5"
-              >
-                Overview
-              </SegmentedItem>
-              <SegmentedItem value="tools" className="whitespace-nowrap px-2.5">
-                Tools
-              </SegmentedItem>
-              <SegmentedItem
-                value="clients"
-                className="whitespace-nowrap px-2.5"
-              >
-                Clients
-              </SegmentedItem>
-              <SegmentedItem
-                value="sessions"
-                className="whitespace-nowrap px-2.5"
-              >
-                Sessions
-              </SegmentedItem>
+              {(Object.keys(viewLabels) as (keyof typeof viewLabels)[]).map(
+                (each) => (
+                  <SegmentedItem
+                    key={each}
+                    value={each}
+                    className="whitespace-nowrap px-2.5"
+                  >
+                    {viewLabels[each]}
+                  </SegmentedItem>
+                ),
+              )}
             </Segmented>
             <Segmented
               type="single"

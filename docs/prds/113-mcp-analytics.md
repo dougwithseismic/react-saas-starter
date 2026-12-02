@@ -248,7 +248,7 @@ the Overview.
   writes the row.
 - The prune calls `analytics.prune`, which rolls days up first.
 - A missing tool goes through the same `finish` as every other call, so it is logged.
-- An approved proposal's run is logged with `X-Agent-Client: admin`.
+- An approved proposal's run is logged with the caller's `client` set to `admin`.
 - Everything else (client detection, sessions, redaction, rollups, reports, routes, the tool and
   PostHog) is in new files under `modules/mcp-analytics/`.
 - `mcp.ts` passes each request's client info to the handlers and reports listings through an
@@ -261,8 +261,9 @@ the Overview.
 - **Approved proposals:** logged under the "Admin panel" harness, as the person the tool ran as.
   For a starter tool that's the approving admin; for the buyer's tool it's the person who asked.
   Both match the audit log.
-- **The admin runner and WebMCP:** both send `X-Agent-Client` (`admin`, `webmcp`). It only
-  names the harness.
+- **The admin runner and WebMCP:** both send `X-Agent-Client` (`admin`, `webmcp`). Only the
+  REST call route reads it, into the caller's `client`; `/api/mcp` never does. It only names the
+  harness.
 - **Legacy clients:** a legacy client's later calls name it from the user agent's first product
   (for example `Cursor/2.3.1`). The server is stateless, so it keeps nothing from `initialize`.
 - **Client conversation ids:** stored as `c:` plus a hash of the id. Derived sessions are `d:`

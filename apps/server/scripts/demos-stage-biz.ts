@@ -29,12 +29,12 @@
  * clips.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { sampleTour, stripeActorId } from "@repo/contracts";
+import { detectHarness, sampleTour, stripeActorId } from "@repo/contracts";
 import { type Database, eq, schema, sql } from "@repo/db";
 import type Stripe from "stripe";
 import { applyStripeEvent } from "../src/modules/billing/webhook.js";
 import { createGlossary } from "../src/modules/glossary/service.js";
-import { rollUp } from "../src/modules/mcp-analytics/rollups.js";
+import { dayOf, rollUp } from "../src/modules/mcp-analytics/rollups.js";
 
 const day = 24 * 60 * 60 * 1000;
 const orgId = sampleTour.organizationId;
@@ -1073,12 +1073,12 @@ async function agentProposal(db: Database, adminId: string, now: Date) {
  */
 async function mcpUsage(db: Database, adminId: string, now: Date) {
   const random = generator(113);
-  type Client = [harness: string, name: string, version: string];
+  type Client = [name: string, version: string];
   const clients: (readonly [Client, number])[] = [
-    [["Claude Code", "claude-code", "2.1.4"], 5],
-    [["Cursor", "cursor-vscode", "2.3.1"], 3],
-    [["VS Code", "Visual Studio Code", "1.107.0"], 1.5],
-    [["Other (acme-agent)", "acme-agent", "0.4.0"], 0.5],
+    [["claude-code", "2.1.4"], 5],
+    [["cursor-vscode", "2.3.1"], 3],
+    [["Visual Studio Code", "1.107.0"], 1.5],
+    [["acme-agent", "0.4.0"], 0.5],
   ];
   // name, weight, typical duration (ms), chance it fails and how.
   type Tool = [name: string, ms: number, fails: number, as: string];
@@ -1112,7 +1112,8 @@ async function mcpUsage(db: Database, adminId: string, now: Date) {
     );
     const sessions = 6 + Math.floor(random() * 6) + (20 - ago) / 4;
     for (let n = 0; n < sessions; n++) {
-      const [harness, clientName, clientVersion] = pick(random, clients);
+      const [clientName, clientVersion] = pick(random, clients);
+      const harness = detectHarness({ clientName });
       const visitor = random() < 0.25;
       const callerKey = visitor
         ? (visitors[n % visitors.length] as string)
@@ -1166,7 +1167,7 @@ async function mcpUsage(db: Database, adminId: string, now: Date) {
         at += (20 + random() * 220) * 1000;
       }
       // Each session lists the tools first; legacy clients say hello too.
-      const day = new Date(dayStart).toISOString().slice(0, 10);
+      const day = dayOf(dayStart);
       const methods =
         harness === "Claude Code"
           ? ["tools/list"]

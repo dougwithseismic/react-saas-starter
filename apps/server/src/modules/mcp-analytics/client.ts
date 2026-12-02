@@ -13,16 +13,7 @@ import {
   productOf,
 } from "@repo/contracts";
 import type { Session } from "../../lib/context.js";
-
-/** What one MCP request says about its client, read by mcp.ts. */
-export type McpRequestInfo = {
-  method: string;
-  // The revision it spoke: the header, or what initialize asked for.
-  protocolVersion: string | null;
-  // `{ name, version }` from `_meta` (2026-07-28) or initialize's params.
-  clientInfo: unknown;
-  meta: Record<string, unknown> | null;
-};
+import type { McpRequestInfo } from "../agent-tools/mcp.js";
 
 export type CallClient = {
   clientName: string | null;
@@ -43,9 +34,14 @@ const conversationText = (value: unknown) =>
     ? value
     : null;
 
+/**
+ * `own` is which of the site's own clients made a REST call (admin or
+ * webmcp, from X-Agent-Client); MCP calls never have one.
+ */
 export function clientOf(
   headers: Headers,
   request?: McpRequestInfo | null,
+  own?: string | null,
 ): CallClient {
   const info = isObject(request?.clientInfo) ? request.clientInfo : null;
   const named = cleanClientText(info?.name);
@@ -54,7 +50,7 @@ export function clientOf(
   const signals = {
     clientName: named,
     userAgent,
-    agentClient: headers.get("x-agent-client"),
+    agentClient: own,
   };
   const transport = conversationText(headers.get("mcp-session-id"));
   const metaKey = request?.meta ? conversationKeyFor(signals) : null;

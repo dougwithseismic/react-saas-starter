@@ -141,6 +141,12 @@ test("a call's client comes from _meta, initialize or the user agent", () => {
   assert.equal(client.conversationId, null);
   assert.equal(client.harness, unknownHarness);
   assert.equal(client.clientName, null);
+  // The site's own clients are named by the REST route, never by a header.
+  assert.equal(
+    clientOf(new Headers({ "x-agent-client": "admin" })).harness,
+    unknownHarness,
+  );
+  assert.equal(clientOf(new Headers(), null, "webmcp").harness, webMcpHarness);
 
   // A visitor's key is a keyed hash, never the address.
   const key = callerKeyOf(null, "203.0.113.9", "secret-one");

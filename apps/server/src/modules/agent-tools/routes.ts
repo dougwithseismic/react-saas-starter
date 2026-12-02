@@ -165,7 +165,7 @@ export function agentToolRoutes(
       call: (name, input, request) =>
         agentTools.call({ ...who, request }, name, input, "mcp"),
       listed: (request, tools) =>
-        agentTools.analytics.listed({ ...who, request }, request, tools),
+        agentTools.analytics.listed({ ...who, request }, tools),
     });
     if (!reply.body) return c.body(null, 202);
     return c.json(reply.body, reply.status);
@@ -242,8 +242,9 @@ export function agentToolRoutes(
           );
         const { name } = c.req.valid("param");
         const body = c.req.valid("json") as { input?: unknown } | undefined;
+        // The site's own clients name themselves (PRD 113).
         const outcome = await agentTools.call(
-          await caller(c),
+          { ...(await caller(c)), client: c.req.header("x-agent-client") },
           name,
           body?.input ?? {},
           "api",
