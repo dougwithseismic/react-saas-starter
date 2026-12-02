@@ -325,6 +325,9 @@ export function DesignCanvas({
         data-pan={pan ?? undefined}
         className="relative min-h-0 flex-1 touch-none select-none overflow-hidden data-[pan=drag]:cursor-grabbing data-[pan=ready]:cursor-grab"
         onPointerDown={(event) => {
+          // A fresh press, on a card too: the click a pan ended with has
+          // come and gone.
+          if (!pointers.current.size) panned.current = false;
           const point = local(event);
           if (event.pointerType === "mouse") {
             const onCard =
@@ -337,7 +340,6 @@ export function DesignCanvas({
             if (event.button === 1) event.preventDefault();
           }
           pointers.current.set(event.pointerId, point);
-          if (pointers.current.size === 1) panned.current = false;
           if (pointers.current.size === 2) startPinch();
           else if (pointers.current.size === 1)
             gesture.current = {
@@ -388,9 +390,10 @@ export function DesignCanvas({
         onAuxClick={(event) => {
           if (event.button === 1) event.preventDefault();
         }}
-        // A pan or pinch that ends on a card doesn't open it.
+        // A pan or pinch that ends on a card doesn't open it. A click from
+        // the keyboard (Enter on a card) never ends one.
         onClickCapture={(event) => {
-          if (!panned.current) return;
+          if (!panned.current || event.detail === 0) return;
           panned.current = false;
           event.preventDefault();
           event.stopPropagation();
@@ -462,14 +465,11 @@ export function DesignCanvas({
           view: current.current,
         }
       : null;
-    if (!left) {
-      setPan(space.current ? "ready" : null);
-      // The click a pan ends with comes before this runs; a later one (a
-      // middle-button or touch pan ends without one) is the user's.
-      setTimeout(() => {
-        panned.current = false;
-      });
-    }
+    // The click a pan ends with follows at once and clears `panned`; a
+    // middle-button or touch pan ends without one, and the next press
+    // clears it. No timer: input runs ahead of timers, so a quick Enter
+    // on a card would land before one.
+    if (!left) setPan(space.current ? "ready" : null);
   }
 }
 

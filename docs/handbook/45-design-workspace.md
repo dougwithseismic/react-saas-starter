@@ -415,7 +415,8 @@ loading at once, each load released when its first height arrives or, after 20 s
 the frame. Below 30% the cards keep their space, so zooming doesn't move them. A live render
 is `inert`, so nothing in it takes a pointer or focus: the card's own link opens the view. A drag
 that pans the canvas doesn't count as a click, and the click after a pan that ended without one (a
-middle-button or touch pan) does.
+middle-button or touch pan) does: the next press clears the pan, and Enter on a card always opens
+it, however soon after a pan. No timer decides this, since input can run ahead of one.
 
 ### Live props, tokens and the code dock
 

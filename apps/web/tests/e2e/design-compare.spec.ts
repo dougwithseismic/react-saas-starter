@@ -246,19 +246,27 @@ async function scrollOf(page: BrowserPage, which: "before" | "after") {
   const frame = await sideFrame(page, which);
   return frame?.evaluate(() => Math.round(window.scrollY));
 }
-// Each side boots a whole copy of the app in its frame.
-async function ready(page: BrowserPage) {
+/**
+ * Each side boots a whole copy of the app in its frame. A side just picked
+ * gets a new box a moment after the URL changes, while the old one still
+ * reads ready: name it (its frame's title after "Before: " or "After: ")
+ * and it's that side's box that's waited for.
+ */
+async function ready(
+  page: BrowserPage,
+  sides: { before?: string; after?: string } = {},
+) {
   const booted = { timeout: 15_000 };
-  await expect(box(page, "before")).toHaveAttribute(
-    "data-status",
-    "ready",
-    booted,
-  );
-  await expect(box(page, "after")).toHaveAttribute(
-    "data-status",
-    "ready",
-    booted,
-  );
+  for (const which of ["before", "after"] as const) {
+    const label = sides[which];
+    const title = `${which === "before" ? "Before" : "After"}: ${label}`;
+    const side = label
+      ? box(page, which).filter({
+          has: page.locator(`iframe[title="${title}"]`),
+        })
+      : box(page, which);
+    await expect(side).toHaveAttribute("data-status", "ready", booted);
+  }
 }
 
 /** What the pair draws, inside the edges of the frames' box. */
@@ -414,7 +422,7 @@ test("the editor's Compare button opens the draft against what's live, side by s
   await page.getByRole("combobox", { name: "Before" }).click();
   await page.getByRole("option", { name: "Draft" }).click();
   await expect(page).toHaveURL(/before=draft/);
-  await ready(page);
+  await ready(page, { before: "Draft" });
   const same = await pixels(page, await framed(page));
   expect(same.lit).toBe(0);
 });
@@ -499,7 +507,7 @@ test("a version from the history compares with the draft", async ({ page }) => {
   await page.getByRole("button", { name: "Swap before and after" }).click();
   await expect(page).toHaveURL(/before=draft/);
   await expect(page).toHaveURL(/after=v\.version_1/);
-  await ready(page);
+  await ready(page, { before: "Draft", after: "Version 1" });
   await expect(
     page
       .frameLocator('iframe[title="After: Version 1"]')
