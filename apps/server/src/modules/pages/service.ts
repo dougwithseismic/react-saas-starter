@@ -82,6 +82,7 @@ import {
 } from "@repo/db";
 import { hashPassword } from "better-auth/crypto";
 import { HTTPException } from "hono/http-exception";
+import { refuseUnsafeInstanceLinks } from "../components/links.js";
 import { settleDeleted } from "../components/settle.js";
 import {
   createLessonLocks,
@@ -698,6 +699,7 @@ export function createPages(
     // However it arrives (an agent's draft, an import, a copy), a page's
     // links are checked as a save checks them.
     refuseUnsafeLinks(draft.content);
+    await refuseUnsafeInstanceLinks(db, draft.content);
     const at = now();
     const [row] = await withSlugCheck(() =>
       db.transaction(async (tx) => {
@@ -982,6 +984,7 @@ export function createPages(
       // Every write of a page's tree, the editor's and an agent tool's
       // alike, refuses a link the site doesn't allow.
       refuseUnsafeLinks(input.content);
+      await refuseUnsafeInstanceLinks(db, input.content);
       let moved = false;
       const [row] = await withSlugCheck(() =>
         db.transaction(async (tx) => {

@@ -712,6 +712,100 @@ test("components survive deletes, restores, schedules and undos", {
     const shownEn = await live(global.slug);
     assert.equal(shownEn["inst--title"]?.props.text, "Team");
     assert.equal(shownEn["inst--cta"]?.props.label, "Buy");
+
+    // A component's tree is a page's: its saves refuse a link the site
+    // doesn't allow (PRD 97 part B), in the main or a variant, and so does
+    // a page whose instance puts one in, each read as its layer reads it.
+    const unsafe = "[Go](javascript:alert(1))";
+    const linkRefused = /^A link can't go to a javascript: address/;
+    const titled = (text: string, format?: string) => ({
+      ...cardTree(),
+      title: node(
+        "Text",
+        { text, tag: "h3", ...(format ? { format } : {}) },
+        "card",
+      ),
+    });
+    assert.match(
+      await refused(
+        await call("POST", "/api/admin/components", cookie, {
+          name: `Unsafe ${suffix}`,
+          tree: titled(unsafe, "markdown"),
+        }),
+        400,
+      ),
+      linkRefused,
+    );
+    const formatted = await make("Formatted", {
+      tree: titled("**Starter**", "markdown"),
+    });
+    const variantWith = (override: Record<string, unknown>) => ({
+      variants: [
+        {
+          id: "loud",
+          name: "Loud",
+          draft: true,
+          overrides: [{ layer: "title", ...override }],
+        },
+      ],
+    });
+    assert.match(
+      await refused(
+        await patch(formatted.id, variantWith({ prop: "text", value: unsafe })),
+        400,
+      ),
+      /^In the Loud variant, a link can't go to a javascript: address/,
+    );
+    // The same words in a plain text are words; a variant making them
+    // Markdown makes them a link.
+    const worded = await make("Worded", { tree: titled(unsafe) });
+    assert.match(
+      await refused(
+        await patch(
+          worded.id,
+          variantWith({ prop: "format", value: "markdown" }),
+        ),
+        400,
+      ),
+      /^In the Loud variant, a link can't go/,
+    );
+    const placed = (
+      component: string,
+      props: Record<string, unknown>,
+    ): PageContent =>
+      ({
+        ROOT: node("Page", {}, null, ["inst"]),
+        inst: node(
+          "ComponentInstance",
+          { component, variant: null, values: {}, overrides: [], ...props },
+          "ROOT",
+        ),
+      }) as unknown as PageContent;
+    const holder = await makePage("Holder");
+    const save = (content: PageContent) =>
+      call("PATCH", `/api/admin/pages/${holder.id}`, cookie, { content });
+    assert.match(
+      await refused(
+        await save(placed(formatted.id, { values: { title: unsafe } })),
+        400,
+      ),
+      linkRefused,
+    );
+    assert.match(
+      await refused(
+        await save(
+          placed(formatted.id, {
+            overrides: [{ layer: "title", prop: "text", value: unsafe }],
+          }),
+        ),
+        400,
+      ),
+      linkRefused,
+    );
+    await ok(await save(placed(formatted.id, { values: { title: "*Team*" } })));
+    await ok(await save(placed(quote.id, { values: { title: unsafe } })));
+    const placedKept = (await stored(holder.id)).content as PageContent;
+    assert.deepEqual(placedKept.inst?.props.values, { title: unsafe });
   } finally {
     await db
       .delete(schema.agentToolSettings)

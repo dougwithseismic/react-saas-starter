@@ -232,6 +232,9 @@ calls on them:
   differs from what "Publish page and …" would make live. That's the cost of keeping previews
   honest about the page alone.
 - Renaming or locking a layer on a variant's canvas is refused with a toast.
+- A component's tree is a page tree, so its saves refuse a link the site doesn't allow (PRD 97
+  part B) in the main or any variant, and a page's write refuses one an instance's values or
+  overrides would put in, each read as its layer reads it.
 - Restoring a page version shows each component as it is now; the History dialog says so.
 - Undoing Create component offers Delete component in a toast once the last instance is gone.
 - The zoom flash after detach-all is cosmetic and stays. Usage is still worked out per request
@@ -251,7 +254,8 @@ its audit, visitors 401 and members 403),
 `apps/server/tests/integration/component-safety.test.ts` (a stale editor after a delete, an old
 version restored and a scheduled publish after a delete, undo keeping props and overrides,
 restore clashes and limits, draft previews, split tests, audiences and templates on delete,
-scheduled components, translated instances, the name race and presence after delete), `apps/web/tests/editor-speed.test.ts` (copying
+scheduled components, translated instances, the name race, presence after delete, and links
+the site refuses), `apps/web/tests/editor-speed.test.ts` (copying
 instances with their plain copy) and `apps/web/tests/e2e/components.spec.ts` (make a component
 from a selection, add a variant, set an instance's prop, publish, and see the live page change
 only after the publish).

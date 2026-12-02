@@ -36,6 +36,7 @@ import {
   type SiteComponent,
   sameTree,
   tidyComponent,
+  unsafeComponentLink,
   variantNameIssue,
 } from "@repo/contracts";
 import {
@@ -99,12 +100,20 @@ const nameTaken = (name: string) =>
     message: `There's a component called ${name} already. Pick another name.`,
   });
 
-/** Component data checked as a save's is; a 400 naming the first problem. */
+/**
+ * Component data checked as a save's is; a 400 naming the first problem.
+ * A link the site refuses (PRD 97 part B), in the main or a variant, is
+ * refused as a page's save refuses it.
+ */
 function checked(data: unknown, refused: string): ComponentData {
   const parsed = componentDataSchema.safeParse(data);
-  if (parsed.success) return parsed.data as ComponentData;
-  const issue = parsed.error.issues[0]?.message ?? "It doesn't fit";
-  throw new HTTPException(400, { message: `${refused}: ${issue}.` });
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]?.message ?? "It doesn't fit";
+    throw new HTTPException(400, { message: `${refused}: ${issue}.` });
+  }
+  const unsafe = unsafeComponentLink(parsed.data as ComponentData);
+  if (unsafe) throw new HTTPException(400, { message: unsafe });
+  return parsed.data as ComponentData;
 }
 
 function changed(row: Row) {

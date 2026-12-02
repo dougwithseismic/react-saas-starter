@@ -2544,14 +2544,16 @@ Copying layers that hold instances also writes a `plain` copy, expanded with the
   `expandInstances`, `componentIdsIn`, `countInstances`, `instancesByVariant`,
   `structureChanged`, `diffOverrides`, `tidyComponent`, `activeProps`, `valueFits`,
   `readyVariants`, `publishedCopy`, `layerSettings`, `componentTreeFrom`, `newInstanceProps`,
-  `componentRefusedBlocks`, `pageTextFields`, `setInstanceText`) and
+  `componentRefusedBlocks`, `pageTextFields`, `setInstanceText`, `unsafeComponentLink`,
+  `unsafeInstanceLink`) and
   `component-instance.ts` (`componentInstanceBlock`, `componentLimits`, the instance's props and
   overrides);
   `packages/db/src/schema/components.ts` (`site_components`, `site_component_versions`,
   `site_component_presence`, `page_schedules.components`, migration `0091_components`);
   `apps/server/src/modules/components/` (`service.ts`: `createComponents`; `live.ts`:
   `withLiveComponents`, `expandTrees`, `expandLive`, `expandDrafts`, `componentIdsInTrees`;
-  `settle.ts`: `settleDeleted`; `presence.ts`; `routes.ts`); the scheduled components in
+  `settle.ts`: `settleDeleted`; `links.ts`: `refuseUnsafeInstanceLinks`; `presence.ts`;
+  `routes.ts`); the scheduled components in
   `modules/pages/schedules.ts`; instance text in `modules/pages/translations.ts`; the `components` publish in
   `modules/pages/routes.ts`; `apps/web/src/features/editor/components/` (`queries.ts`,
   `known.ts`, `page-components.tsx`, `panel.tsx`, `insert-group.tsx`, `component-editor.tsx`,
@@ -2846,7 +2848,14 @@ a case to `tests/unit/components.test.ts`.
   `checkContentLinks`; writes that don't go through one call `refuseUnsafeLinks` or, for
   rewritten fields, `unsafeFieldLink` (`apps/server/src/modules/pages/links.ts`). The rewrite
   guard (`sameLinks`/`linkTargets`) sees addresses split over a quote's lines, reference
-  definitions and autolinks too.
+  definitions and autolinks too. A component's tree is a page tree (PRD 78): every save of its
+  draft (create, change, restore, publish) refuses a link in the main, with its props'
+  defaults, or in any variant (`unsafeComponentLink`). An instance's words are its values and
+  overrides, so each of those writes also calls `refuseUnsafeInstanceLinks`
+  (`apps/server/src/modules/components/links.ts`): it reads the layers an instance sets words
+  or a format on, as the component's layer reads them (`unsafeInstanceLink`), with the
+  component's draft (a deleted one's last published copy). A translation's agent save checks
+  only the instances its fields touch.
 - An HTML embed's code goes only into a sandboxed iframe's `srcdoc`: never `allow-same-origin`
   in `htmlEmbedSandbox`, never `dangerouslySetInnerHTML`, never run on the canvas. Embed
   providers are added to the allowlist in `embeds.ts` with their exact hosts and id shapes, and
@@ -3280,7 +3289,10 @@ pnpm --filter @repo/server site:reset
   403, create, an instance by reference, nothing live before a publish, the draft not leaking,
   a draft variant showing Default live, publishing with the page and its audit rows, usage,
   the agent tools, versions and restore, presence, a preview showing the draft, and Detach all
-  and delete with its audit). `apps/web/tests/editor-speed.test.ts` covers copying instances
+  and delete with its audit). `tests/integration/component-safety.test.ts` covers a stale
+  editor after a delete, old versions, schedules, split tests, audiences and templates, undo,
+  translated instances, and links the site refuses in a component's main, its variants and an
+  instance's values and overrides. `apps/web/tests/editor-speed.test.ts` covers copying instances
   with their plain copy. `apps/web/tests/e2e/components.spec.ts`: a selection made a component,
   a variant added, an instance's prop set, and the live page changing only after the publish;
   an instance saved without a variant showing Default.

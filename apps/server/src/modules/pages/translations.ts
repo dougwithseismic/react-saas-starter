@@ -8,6 +8,7 @@
  * values, the main's other words as its overrides, so the main stays shared.
  */
 import {
+  componentInstanceBlock,
   hasLockedBlocks,
   isOverlaySlug,
   type NamedComponent,
@@ -30,6 +31,7 @@ import {
 } from "@repo/contracts";
 import { and, type Database, eq, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { refuseUnsafeInstanceLinks } from "../components/links.js";
 import { componentIdsInTrees } from "../components/live.js";
 import type { Components } from "../components/service.js";
 import { settleDeleted } from "../components/settle.js";
@@ -86,6 +88,30 @@ export function translationFields(
       }),
     ),
   ];
+}
+
+/**
+ * The instances (PRD 78) fields write into: a prop's field is keyed by the
+ * instance, the main's other words by `<instance>--<layer>`.
+ */
+function instancesTouched(
+  content: PageContent,
+  fields: readonly { key: string }[],
+) {
+  const instances = Object.keys(content).filter(
+    (id) => content[id]?.type.resolvedName === componentInstanceBlock,
+  );
+  const touched = new Set<string>();
+  for (const { key } of fields) {
+    const nodeId = parseFieldKey(key)?.nodeId;
+    const id =
+      nodeId &&
+      instances.find(
+        (each) => nodeId === each || nodeId.startsWith(`${each}--`),
+      );
+    if (id) touched.add(id);
+  }
+  return touched;
 }
 
 /**
@@ -194,6 +220,7 @@ export function createPageTranslations(
       const source = await page(pageId);
       // A copy is a save: a link the site refuses is fixed on the page first.
       refuseUnsafeLinks(source.content as PageContent);
+      await refuseUnsafeInstanceLinks(db, source.content);
       const at = now();
       const [row] = await db
         .insert(pageTranslations)
@@ -231,6 +258,7 @@ export function createPageTranslations(
           throw new HTTPException(400, { message: overlayLockedMessage });
       }
       refuseUnsafeLinks(input.content);
+      await refuseUnsafeInstanceLinks(db, input.content);
       // An editor open from before a component's delete can't put its
       // instances back (PRD 78).
       if (input.content) input.content = await settleDeleted(db, input.content);
@@ -368,6 +396,12 @@ export function createPageTranslations(
           setPageText(content, field.key, field.text);
           setFormatAt(content as TextTree, field.key, formatOf(field.key));
         }
+        // An instance's words are read as its component's layers read them.
+        await refuseUnsafeInstanceLinks(
+          tx,
+          content,
+          instancesTouched(content, blocks),
+        );
         const at = now();
         const values = {
           title,

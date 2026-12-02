@@ -32,7 +32,7 @@ function isTree(value: Record<string, unknown>): value is PageContent {
   );
 }
 /** `value` with each page tree in it, at any depth, passed through `each`. */
-function mapTrees<T>(
+export function mapTrees<T>(
   value: T,
   each: (tree: PageContent) => PageContent,
   depth = 0,

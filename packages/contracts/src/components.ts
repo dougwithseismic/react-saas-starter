@@ -23,6 +23,7 @@ import {
   experimentBlockNames,
   type PageContent,
   pageContentSchema,
+  unsafeContentLink,
   unsafeProps,
 } from "./pages.js";
 import { lockBlockNames } from "./paywalls.js";
@@ -1062,6 +1063,68 @@ export function componentTreeFrom(content: Tree, layerId: string): Tree | null {
     stack.push(...node.nodes, ...Object.values(node.linkedNodes ?? {}));
   }
   return tree;
+}
+
+/* Links the site refuses (PRD 97 part B) ---------------------------------- */
+
+/** The settings `unsafeContentLink` reads links in. */
+const linkSettings: ReadonlySet<string> = new Set([
+  "markdown",
+  "text",
+  "format",
+]);
+
+/**
+ * The first link the site refuses in what a component can show, or null:
+ * its main with its props' defaults, then each variant, every layer read
+ * as it reads its words. A component's tree is a page's, so its saves
+ * refuse one as a page's do.
+ */
+export function unsafeComponentLink(data: ComponentData): string | null {
+  for (const variant of [null, ...data.variants]) {
+    const issue = unsafeContentLink(variantTree(data, variant));
+    if (issue)
+      return variant
+        ? `In the ${variant.name} variant, ${issue.charAt(0).toLowerCase()}${issue.slice(1)}`
+        : issue;
+  }
+  return null;
+}
+
+/**
+ * The first link the site refuses that a page's instances show through
+ * their own values and overrides, or null. Only the layers an instance
+ * sets words or a format on are read, each as the component's layer reads
+ * it, so a link of the component's own is its save's to refuse. `only`
+ * limits it to those instances.
+ */
+export function unsafeInstanceLink(
+  tree: Tree,
+  components: ReadonlyMap<string, ComponentData>,
+  only?: ReadonlySet<string>,
+): string | null {
+  for (const [id, node] of Object.entries(tree)) {
+    if (node.type.resolvedName !== componentInstanceBlock) continue;
+    if (only && !only.has(id)) continue;
+    const parsed = componentInstanceSchema.safeParse(node.props);
+    const data = parsed.success && components.get(parsed.data.component);
+    if (!parsed.success || !data) continue;
+    const layers = new Set(
+      [
+        ...valueOverrides(activeProps(data), parsed.data.values),
+        ...parsed.data.overrides,
+      ]
+        .filter((each) => linkSettings.has(each.prop.split(".")[0] ?? ""))
+        .map((each) => each.layer),
+    );
+    if (layers.size === 0) continue;
+    const shown = resolveInstance(data, parsed.data, { drafts: true }).tree;
+    const issue = unsafeContentLink(
+      Object.fromEntries([...layers].map((layer) => [layer, shown[layer]])),
+    );
+    if (issue) return issue;
+  }
+  return null;
 }
 
 /* Translating instances (PRD 54) ------------------------------------------ */

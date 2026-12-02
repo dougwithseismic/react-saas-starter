@@ -69,6 +69,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { organizationSubscriptions } from "../billing/queries.js";
+import { refuseUnsafeInstanceLinks } from "../components/links.js";
 import { copyName, type Experiments } from "../experiments/service.js";
 import { withoutSplitTests } from "../experiments/tree.js";
 import type { Destinations } from "../forms/destinations.js";
@@ -772,6 +773,7 @@ export function createOverlays(
         // A link the site refuses is the overlay's to fix: a 400 that says
         // which, as a save would.
         refuseUnsafeLinks(wrapped);
+        await refuseUnsafeInstanceLinks(db, wrapped);
         const checked = pageContentInputSchema.safeParse(wrapped);
         if (!checked.success)
           throw new HTTPException(409, {
