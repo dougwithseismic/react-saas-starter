@@ -6,8 +6,10 @@
  * opened before the delete) has it turned into plain layers here, from the
  * component's last published copy (its draft, if it never was published),
  * so it never renders blank and can't be put back. Once nothing holds one,
- * its row is purged (the service's `purge`); an instance met after that
- * has no layers left to become, and goes.
+ * its row is purged (the service's `purge`). A save that brings back an
+ * instance of one purged since is refused (an editor tab open since before
+ * the purge): its layers are gone, and dropping the instance would drop
+ * them from the page too.
  */
 import { type ComponentData, componentDataSchema } from "@repo/contracts";
 import {
@@ -17,9 +19,10 @@ import {
   schema,
   type Transaction,
 } from "@repo/db";
+import { HTTPException } from "hono/http-exception";
 import { componentIdsInTrees, expandTrees } from "./live.js";
 
-const { siteComponents: components } = schema;
+const { siteComponents: components, siteComponentPresence: presence } = schema;
 
 /** A stored copy, read leniently: null for a row that no longer parses. */
 export function dataOf(value: unknown): ComponentData | null {
@@ -27,38 +30,118 @@ export function dataOf(value: unknown): ComponentData | null {
   return parsed.success ? (parsed.data as ComponentData) : null;
 }
 
+/** The presence tab a save that met a deleted component's instance notes. */
+export const savedTab = "save";
+
+export const componentGoneMessage =
+  "A component on it has been deleted for good since you opened it. Reload to get what's saved, then make your change again.";
+
+export type SettleOptions = {
+  /**
+   * Components this transaction goes on to write (a page's publish, or a
+   * scheduled one's, publishing them with it): locked FOR UPDATE here, in
+   * id order with the rest, so it never holds one FOR SHARE and then asks
+   * for more (two of those would wait on each other).
+   */
+  update?: Iterable<string>;
+  /**
+   * The user saving content sent from outside (an editor tab, an agent):
+   * an instance of a component that's gone for good is refused with
+   * CONFLICT rather than dropped, and one of a deleted component counts as
+   * their presence on it, which holds off its purge for a week.
+   */
+  savedBy?: string;
+};
+
+/**
+ * Locks the components in id order, FOR UPDATE the ones in `update` and
+ * FOR SHARE the rest: one statement for each run of the same mode, each
+ * ordered by id. Every transaction that locks components does it in id
+ * order and never strengthens a lock it holds, so none waits in a circle.
+ */
+async function lockInOrder(
+  executor: Database | Transaction,
+  ids: Iterable<string>,
+  update: ReadonlySet<string>,
+) {
+  const sorted = [...new Set(ids)].sort();
+  const rows: {
+    id: string;
+    draft: unknown;
+    published: unknown;
+    deletedAt: Date | null;
+  }[] = [];
+  for (let start = 0; start < sorted.length; ) {
+    const exclusive = update.has(sorted[start] as string);
+    let end = start + 1;
+    while (
+      end < sorted.length &&
+      update.has(sorted[end] as string) === exclusive
+    )
+      end += 1;
+    const query = executor
+      .select({
+        id: components.id,
+        draft: components.draft,
+        published: components.published,
+        deletedAt: components.deletedAt,
+      })
+      .from(components)
+      .where(inArray(components.id, sorted.slice(start, end)))
+      .orderBy(asc(components.id));
+    rows.push(...(await query.for(exclusive ? "update" : "share")));
+    start = end;
+  }
+  return rows;
+}
+
 /**
  * `value` (a page tree, or anything holding page trees) with the instances
  * of deleted components in it turned into plain layers. Returns `value`
  * itself when there are none.
  *
- * The components are read FOR SHARE (by id, all of them, deleted or not),
- * so in a transaction a delete can't commit under the save: a delete that
- * holds one already makes the save wait and then read it deleted, and one
- * that comes after waits for the save, then finds its instances (see the
+ * The components are locked (by id, all of them, deleted or not), so in a
+ * transaction a delete can't commit under the save: a delete that holds
+ * one already makes the save wait and then read it deleted, and one that
+ * comes after waits for the save, then finds its instances (see the
  * components service's `remove`).
  */
 export async function settleDeleted<T>(
   executor: Database | Transaction,
   value: T,
+  { update = [], savedBy }: SettleOptions = {},
 ): Promise<T> {
   const ids = componentIdsInTrees(value);
-  if (ids.size === 0) return value;
-  const found = await executor
-    .select({
-      id: components.id,
-      draft: components.draft,
-      published: components.published,
-      deletedAt: components.deletedAt,
-    })
-    .from(components)
-    .where(inArray(components.id, [...ids]))
-    .orderBy(asc(components.id))
-    .for("share");
-  const rows = found.filter((row) => row.deletedAt !== null);
+  const writing = new Set(update);
+  if (ids.size === 0 && writing.size === 0) return value;
+  const found = await lockInOrder(executor, [...ids, ...writing], writing);
+  const rows = found.filter((row) => ids.has(row.id) && row.deletedAt !== null);
   // A component purged since (or never on this site) has nothing to show.
   const purged = [...ids].filter((id) => !found.some((row) => row.id === id));
+  if (savedBy && purged.length > 0)
+    throw new HTTPException(409, {
+      message: componentGoneMessage,
+      cause: { code: "CONFLICT" },
+    });
   if (rows.length === 0 && purged.length === 0) return value;
+  if (savedBy && rows.length > 0) {
+    // Someone still holds an instance: the purge leaves it for a week more.
+    const at = new Date();
+    await executor
+      .insert(presence)
+      .values(
+        rows.map((row) => ({
+          componentId: row.id,
+          userId: savedBy,
+          tab: savedTab,
+          seenAt: at,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [presence.componentId, presence.userId, presence.tab],
+        set: { seenAt: at },
+      });
+  }
   const published = new Map<string, ComponentData>();
   const drafts = new Map<string, ComponentData>();
   for (const row of rows) {

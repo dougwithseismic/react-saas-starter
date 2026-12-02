@@ -29,7 +29,8 @@ CREATE TABLE "site_components" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"deleted_at" timestamp with time zone,
-	"deleted_by" text
+	"deleted_by" text,
+	"purge_checked_at" timestamp with time zone
 );
 --> statement-breakpoint
 ALTER TABLE "page_schedules" ADD COLUMN "components" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint

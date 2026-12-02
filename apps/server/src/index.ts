@@ -499,8 +499,9 @@ webhookPruning.unref();
 // one replica. Preview links that stopped opening a month ago (part B) go
 // too; deleting them is the same on every replica. So do components
 // deleted a week ago that nothing holds any more (PRD 78), once pruning
-// has let go of the last page version holding one; each is locked as it
-// goes, so two replicas purge each once.
+// has let go of the last page version holding one: ten at most a run, one
+// run at a time across replicas (an advisory lock), and one found still
+// held is looked at again a day later.
 async function prunePageHistory() {
   try {
     const pruned = await prunePageVersions(db);
@@ -522,7 +523,7 @@ async function prunePageHistory() {
   }
   try {
     const purged = await scheduledComponents.purge();
-    if (purged.length)
+    if (purged?.length)
       logger.info({ purged: purged.length }, "Purged deleted components");
   } catch (error) {
     logger.warn(

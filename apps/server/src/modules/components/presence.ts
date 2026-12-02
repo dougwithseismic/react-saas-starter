@@ -2,10 +2,23 @@
  * Who has a component's main open in the editor (PRD 78), as a page's
  * presence works (PRD 83): each tab beats every 20 seconds, a tab gone for
  * a minute is gone, a goodbye is kept so a late beat can't bring it back,
- * and others see a soft lock with the editor's name.
+ * and others see a soft lock with the editor's name. Once it's deleted, a
+ * save that still holds one of its instances notes its user here too
+ * (settle.ts), and those rows stay until the purge, which waits a week
+ * after the last.
  */
 import type { PagePresence, PresencePerson } from "@repo/contracts";
-import { and, type Database, eq, gt, isNull, ne, schema, sql } from "@repo/db";
+import {
+  and,
+  type Database,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  ne,
+  schema,
+  sql,
+} from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import {
   addTab,
@@ -94,10 +107,21 @@ export function createComponentPresence(
           setWhere: gt(presence.seenAt, gone),
         });
       const { old } = presenceWindows(at);
+      // A deleted component's rows stay until it's purged: the purge waits
+      // a week after the last (a save that met one of its instances).
       await db
         .delete(presence)
         .where(
-          sql`greatest(${presence.seenAt}, ${presence.editingAt}) < ${old.toISOString()}`,
+          and(
+            sql`greatest(${presence.seenAt}, ${presence.editingAt}) < ${old.toISOString()}`,
+            inArray(
+              presence.componentId,
+              db
+                .select({ id: siteComponents.id })
+                .from(siteComponents)
+                .where(isNull(siteComponents.deletedAt)),
+            ),
+          ),
         );
       return answer(component, componentId, userId, at);
     },

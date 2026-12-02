@@ -540,6 +540,9 @@ export function createExperiments(
     id: string,
     variantId: string,
     change: { content: PageContent; base?: PageContent },
+    // Who sent the tree (the variant editor's autosave), when it came
+    // from outside rather than from the stored variant.
+    savedBy?: string,
   ) {
     refuseUnsafeLinks(change.content);
     await refuseUnsafeInstanceLinks(db, change.content);
@@ -555,7 +558,10 @@ export function createExperiments(
       // An instance of a deleted component is kept as plain layers (PRD 78).
       await tx
         .update(variants)
-        .set({ ...(await settleDeleted(tx, change)), updatedAt: at })
+        .set({
+          ...(await settleDeleted(tx, change, { savedBy })),
+          updatedAt: at,
+        })
         .where(eq(variants.id, variantId));
     });
   }
@@ -1770,7 +1776,7 @@ export function createExperiments(
       return get(id);
     },
 
-    async update(id: string, input: ExperimentUpdate) {
+    async update(id: string, input: ExperimentUpdate, actorId?: string) {
       const { experiment, page } = await findRow(id);
       const draft = experiment.status === "draft";
       if (input.variants && !draft)
@@ -1864,41 +1870,48 @@ export function createExperiments(
           .from(variants)
           .where(eq(variants.experimentId, id));
         const byId = new Map(existing.map((row) => [row.id, row]));
+        const chosen = input.variants.map((variant, position) => {
+          const previous = variant.id ? byId.get(variant.id) : undefined;
+          const pageVariant =
+            experiment.kind === "page" && variant.key !== controlKey;
+          const content = pageVariant
+            ? (variant.content ??
+              (previous?.content as PageContent | null | undefined) ??
+              baseContent(page))
+            : null;
+          // A variant keeps the page it was first copied from.
+          const base = pageVariant
+            ? ((previous?.content
+                ? (previous.base as PageContent | null)
+                : null) ?? baseContent(page))
+            : null;
+          return {
+            id: previous?.id ?? randomUUID(),
+            experimentId: id,
+            key: variant.key,
+            name: variant.name,
+            weight: variant.weight,
+            content,
+            base,
+            position,
+            createdAt: previous?.createdAt ?? at,
+            updatedAt: at,
+          };
+        });
+        // An instance of a deleted component is kept as plain layers (PRD
+        // 78). Its components are locked here, before any variant row: the
+        // order a component's delete and an overlay's rename take them in.
+        const trees = await settleDeleted(
+          tx,
+          chosen.map((row) => ({ content: row.content, base: row.base })),
+          { savedBy: actorId },
+        );
         // Replaced as a set, so keys can move between variants. A draft has
         // no assignments to lose.
         await tx.delete(variants).where(eq(variants.experimentId, id));
-        // An instance of a deleted component is kept as plain layers (PRD 78).
-        const chosen = await settleDeleted(tx, input.variants);
-        await tx.insert(variants).values(
-          chosen.map((variant, position) => {
-            const previous = variant.id ? byId.get(variant.id) : undefined;
-            const pageVariant =
-              experiment.kind === "page" && variant.key !== controlKey;
-            const content = pageVariant
-              ? (variant.content ??
-                (previous?.content as PageContent | null | undefined) ??
-                baseContent(page))
-              : null;
-            // A variant keeps the page it was first copied from.
-            const base = pageVariant
-              ? ((previous?.content
-                  ? (previous.base as PageContent | null)
-                  : null) ?? baseContent(page))
-              : null;
-            return {
-              id: previous?.id ?? randomUUID(),
-              experimentId: id,
-              key: variant.key,
-              name: variant.name,
-              weight: variant.weight,
-              content,
-              base,
-              position,
-              createdAt: previous?.createdAt ?? at,
-              updatedAt: at,
-            };
-          }),
-        );
+        await tx
+          .insert(variants)
+          .values(chosen.map((row, index) => ({ ...row, ...trees[index] })));
       });
       return get(id);
     },
@@ -2344,9 +2357,10 @@ export function createExperiments(
       id: string,
       variantId: string,
       content: PageContent,
+      actorId?: string,
     ) {
       await draftPageVariant(id, variantId);
-      await writeVariant(id, variantId, { content });
+      await writeVariant(id, variantId, { content }, actorId);
       return get(id);
     },
 

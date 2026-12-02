@@ -730,7 +730,7 @@ export function createPages(
             // A template or copy holding an instance of a deleted
             // component starts with its layers (PRD 78).
             content: draft.content
-              ? await settleDeleted(tx, draft.content)
+              ? await settleDeleted(tx, draft.content, { savedBy: actorId })
               : starterPageContent(input.title),
             agentDraftedAt: draft.byAgent ? at : null,
             importedFrom: draft.importedFrom ?? null,
@@ -798,13 +798,15 @@ export function createPages(
   // Each publish is kept as a version (PRD 81, part A). A scheduled publish
   // (part B) runs inside the transaction that holds its schedule.
   // `alongside` publishes more with it, in the same transaction: the draft
-  // forms on it (PRD 88, part A).
+  // forms on it (PRD 88, part A), and `parts`, the components it publishes
+  // (PRD 78), locked for that before anything else here reads them.
   async function publish(
     actorId: string,
     id: string,
     within?: Transaction,
     cleared?: ScheduleCleared,
     alongside?: PublishAlongside,
+    parts: readonly string[] = [],
   ) {
     const work = async (tx: Transaction) => {
       const [found] = await tx
@@ -814,10 +816,13 @@ export function createPages(
         .for("update");
       if (!found) throw notFound();
       // An instance of a deleted component goes live as plain layers, its
-      // last published look (PRD 78), and the draft has them too.
+      // last published look (PRD 78), and the draft has them too. The
+      // components it publishes are locked for writing here, in id order
+      // with the ones it only shows: never read-locked first and then
+      // asked for more, which two publishes of one would wait on forever.
       const current = {
         ...found,
-        content: await settleDeleted(tx, found.content),
+        content: await settleDeleted(tx, found.content, { update: parts }),
       };
       assertStoriesApproved(current.content);
       // An overlay has its settings (PRD 79, part C).
@@ -1004,7 +1009,9 @@ export function createPages(
           // an editor open from before the delete) is saved as plain
           // layers, never put back (PRD 78).
           if (input.content)
-            input.content = await settleDeleted(tx, input.content);
+            input.content = await settleDeleted(tx, input.content, {
+              savedBy: actorId,
+            });
           // Pause and Resume (PRD 88, part C) own an overlay's paused
           // state: a save from an editor opened before either keeps it.
           if (input.content)
@@ -1199,13 +1206,18 @@ export function createPages(
         within,
         cleared,
         alongside,
+        components = [],
       }: {
         within?: Transaction;
         cleared?: ScheduleCleared;
         alongside?: PublishAlongside;
+        /** The components `alongside` publishes with it (PRD 78). */
+        components?: readonly string[];
       } = {},
     ) {
-      return pageDetail(await publish(actorId, id, within, cleared, alongside));
+      return pageDetail(
+        await publish(actorId, id, within, cleared, alongside, components),
+      );
     },
     async unpublish(
       actorId: string,

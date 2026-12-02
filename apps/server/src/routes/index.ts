@@ -876,7 +876,12 @@ export function apiRoutes(
           {
             logger: createLogger(env),
             mcpUrl: env.MCP_URL,
-            onWrite: auditAgentToolWrites(audit),
+            onWrite: (call) => {
+              // An agent's page or test write changes where components
+              // show (PRD 78): the list counts again.
+              components.forgetUsage();
+              return auditAgentToolWrites(audit)(call);
+            },
             onProposal: (proposal) => alertProposal(alerts, proposal),
           },
         ),

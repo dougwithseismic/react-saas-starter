@@ -697,7 +697,7 @@ export function pageRoutes(
             400: errorResponse("The change is not valid"),
             404: errorResponse("No such page"),
             409: errorResponse(
-              "Another page uses that address, or the draft changed since baseUpdatedAt (CONFLICT)",
+              "Another page uses that address, or the draft changed since baseUpdatedAt, or it holds an instance of a component deleted for good since (both CONFLICT)",
             ),
             ...adminErrors,
           },
@@ -752,6 +752,8 @@ export function pageRoutes(
           const shared: { id: string; name: string }[] = [];
           const page = await pages.publish(actor(c), pageId, {
             cleared: (schedule) => noteCleared(c, [schedule]),
+            // Locked for writing before anything reads them (PRD 78).
+            components: parts,
             alongside:
               wanted.length || parts.length
                 ? async (tx, content) => {

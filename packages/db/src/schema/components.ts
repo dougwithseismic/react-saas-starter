@@ -50,6 +50,9 @@ export const siteComponents = pgTable(
     deletedBy: text("deleted_by").references(() => user.id, {
       onDelete: "set null",
     }),
+    // When the purge last found a deleted one still held: it looks again a
+    // day later, rather than every hour.
+    purgeCheckedAt: at("purge_checked_at"),
   },
   (t) => [
     // One component of a name at a time; a deleted one's name is free.
@@ -86,7 +89,9 @@ export const siteComponentVersions = pgTable(
 );
 
 // Who has a component's main open in the editor, as page_presence keeps a
-// page's (PRD 83): the soft lock others see while someone edits it.
+// page's (PRD 83): the soft lock others see while someone edits it. Once
+// it's deleted, a save that still held one of its instances notes its user
+// here (tab "save"), and the purge waits a week after the last.
 export const siteComponentPresence = pgTable(
   "site_component_presence",
   {

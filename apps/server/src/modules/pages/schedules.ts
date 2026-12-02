@@ -273,6 +273,9 @@ export function createPageSchedules(
           if (schedule.action === "publish")
             await pagesService.publish(actor.id, page.id, {
               within: tx,
+              // Locked for writing before anything reads them, as a
+              // publish someone clicks locks them (PRD 78).
+              components: components ? schedule.components : [],
               alongside: async (tx, content) => {
                 // The chosen components still on the page and not deleted,
                 // each with the draft variants its instances there show.

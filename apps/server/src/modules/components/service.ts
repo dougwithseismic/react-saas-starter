@@ -50,6 +50,7 @@ import {
   isNull,
   lt,
   ne,
+  or,
   schema,
   sql,
   type Transaction,
@@ -89,6 +90,15 @@ const ttl = 10_000;
  * editor tab left open over a weekend still meets it (settle.ts).
  */
 const purgeAfter = 7 * 24 * 60 * 60 * 1000;
+
+/** How long the purge leaves one it found still held before looking again. */
+const purgeRecheck = 24 * 60 * 60 * 1000;
+
+/**
+ * How many deleted components a purge run looks at: each costs up to seven
+ * scans (its presence and the six kinds of row that can hold an instance).
+ */
+const purgeBatch = 10;
 
 /** The audit log's actor for the purge of deleted components. */
 export const componentCleanupActor = {
@@ -198,6 +208,10 @@ export function createComponents(
    */
   const forget = () => {
     liveCache = null;
+    usageCache = null;
+  };
+  /** The list reads where each is used again (an agent's write, PRD 78). */
+  const forgetUsage = () => {
     usageCache = null;
   };
 
@@ -806,8 +820,10 @@ export function createComponents(
       alongside?: (tx: Transaction, draft: ComponentData) => Promise<void>,
     ) {
       await db.transaction(async (tx) => {
-        if (alongside)
-          await alongside(tx, (await find(id, tx)).draft as ComponentData);
+        // The component before its forms, the order a page's publish takes
+        // them in, so the two never wait on each other.
+        const row = await find(id, tx, true);
+        if (alongside) await alongside(tx, row.draft as ComponentData);
         await publishWithin(tx, actorId, [{ id, variants }]);
       });
       forget();
@@ -816,6 +832,7 @@ export function createComponents(
 
     publishWithin,
     forget,
+    forgetUsage,
 
     /**
      * Detach all and delete: every instance, in every page's draft and
@@ -960,100 +977,153 @@ export function createComponents(
 
     /**
      * Deletes for good, with its versions, each component deleted over a
-     * week ago that no row holds an instance of any more: no page or
-     * translation (draft or published), page version, template, split
-     * test variant or audience. Each is locked, checked and deleted in its
-     * own transaction and audited as the cleanup; at most `limit` a run.
+     * week ago that no row holds an instance of any more (no page or
+     * translation, draft or published, page version, template, split test
+     * variant or audience) and no one has met in a save for a week (its
+     * presence rows). Each is locked, checked and deleted in its own
+     * transaction and audited as the cleanup.
+     *
+     * A run looks at `limit` at most, those never looked at first, oldest
+     * deleted first; one still held is marked and left a day before it's
+     * looked at again, so the same ones aren't scanned every hour and the
+     * rest get their turn. One run at a time across the servers: null when
+     * another holds the lock.
      */
-    async purge(limit = 50): Promise<{ id: string; name: string }[]> {
-      const before = new Date(now().getTime() - purgeAfter);
-      const candidates = await db
-        .select({ id: components.id, name: components.name })
-        .from(components)
-        .where(
-          and(
-            isNotNull(components.deletedAt),
-            lt(components.deletedAt, before),
-          ),
-        )
-        .orderBy(components.id)
-        .limit(limit);
-      const purged: { id: string; name: string }[] = [];
-      for (const candidate of candidates) {
-        const gone = await db.transaction(async (tx) => {
-          // The row first: a save that meets one of its instances reads it
-          // FOR SHARE (settle.ts), so it waits for this, then finds no row
-          // and drops the instance as a deleted component's.
-          const [row] = await tx
-            .select({ id: components.id })
-            .from(components)
-            .where(
-              and(
-                eq(components.id, candidate.id),
-                isNotNull(components.deletedAt),
+    async purge({
+      limit = purgeBatch,
+    }: {
+      limit?: number;
+    } = {}): Promise<{ id: string; name: string }[] | null> {
+      const purged = await db.transaction(async (gate) => {
+        // Held until this transaction ends, on its connection; the work
+        // below runs on others.
+        const { rows } = await gate.execute<{ claimed: boolean }>(
+          sql`select pg_try_advisory_xact_lock(78, hashtext('component-purge')) as claimed`,
+        );
+        if (!rows[0]?.claimed) return null;
+        const at = now();
+        const before = new Date(at.getTime() - purgeAfter);
+        const candidates = await db
+          .select({ id: components.id, name: components.name })
+          .from(components)
+          .where(
+            and(
+              isNotNull(components.deletedAt),
+              lt(components.deletedAt, before),
+              or(
+                isNull(components.purgeCheckedAt),
+                lt(
+                  components.purgeCheckedAt,
+                  new Date(at.getTime() - purgeRecheck),
+                ),
               ),
-            )
-            .for("update");
-          if (!row) return false;
-          const id = candidate.id;
-          const holders = [
-            () =>
-              tx
-                .select({ id: pages.id })
-                .from(pages)
-                .where(holdsComponent(id, pages.content, pages.published))
-                .limit(1),
-            () =>
-              tx
-                .select({ id: pageTranslations.pageId })
-                .from(pageTranslations)
-                .where(
-                  holdsComponent(
-                    id,
-                    pageTranslations.content,
-                    pageTranslations.published,
-                  ),
-                )
-                .limit(1),
-            () =>
-              tx
-                .select({ id: pageVersions.id })
-                .from(pageVersions)
-                .where(holdsComponent(id, pageVersions.snapshot))
-                .limit(1),
-            () =>
-              tx
-                .select({ id: pageTemplates.id })
-                .from(pageTemplates)
-                .where(holdsComponent(id, pageTemplates.content))
-                .limit(1),
-            () =>
-              tx
-                .select({ id: experimentVariants.id })
-                .from(experimentVariants)
-                .where(
-                  holdsComponent(
-                    id,
-                    experimentVariants.content,
-                    experimentVariants.base,
-                  ),
-                )
-                .limit(1),
-            () =>
-              tx
-                .select({ id: pageRules.id })
-                .from(pageRules)
-                .where(holdsComponent(id, pageRules.content))
-                .limit(1),
-          ];
-          for (const holder of holders)
-            if ((await holder()).length > 0) return false;
-          // Its versions and presence go with it (ON DELETE CASCADE).
-          await tx.delete(components).where(eq(components.id, id));
-          return true;
-        });
-        if (!gone) continue;
-        purged.push(candidate);
+            ),
+          )
+          .orderBy(
+            sql`${components.purgeCheckedAt} asc nulls first`,
+            components.deletedAt,
+            components.id,
+          )
+          .limit(limit);
+        const done: { id: string; name: string }[] = [];
+        for (const candidate of candidates) {
+          const gone = await db.transaction(async (tx) => {
+            // The row first: a save that meets one of its instances locks
+            // it too (settle.ts), so it waits for this, then finds no row
+            // and is refused.
+            const [row] = await tx
+              .select({ id: components.id })
+              .from(components)
+              .where(
+                and(
+                  eq(components.id, candidate.id),
+                  isNotNull(components.deletedAt),
+                ),
+              )
+              .for("update");
+            if (!row) return false;
+            const id = candidate.id;
+            const holders = [
+              // A save met one of its instances this week: an editor tab
+              // may still hold it.
+              () =>
+                tx
+                  .select({ id: presence.componentId })
+                  .from(presence)
+                  .where(
+                    and(
+                      eq(presence.componentId, id),
+                      sql`greatest(${presence.seenAt}, ${presence.editingAt}) > ${before.toISOString()}`,
+                    ),
+                  )
+                  .limit(1),
+              () =>
+                tx
+                  .select({ id: pages.id })
+                  .from(pages)
+                  .where(holdsComponent(id, pages.content, pages.published))
+                  .limit(1),
+              () =>
+                tx
+                  .select({ id: pageTranslations.pageId })
+                  .from(pageTranslations)
+                  .where(
+                    holdsComponent(
+                      id,
+                      pageTranslations.content,
+                      pageTranslations.published,
+                    ),
+                  )
+                  .limit(1),
+              () =>
+                tx
+                  .select({ id: pageVersions.id })
+                  .from(pageVersions)
+                  .where(holdsComponent(id, pageVersions.snapshot))
+                  .limit(1),
+              () =>
+                tx
+                  .select({ id: pageTemplates.id })
+                  .from(pageTemplates)
+                  .where(holdsComponent(id, pageTemplates.content))
+                  .limit(1),
+              () =>
+                tx
+                  .select({ id: experimentVariants.id })
+                  .from(experimentVariants)
+                  .where(
+                    holdsComponent(
+                      id,
+                      experimentVariants.content,
+                      experimentVariants.base,
+                    ),
+                  )
+                  .limit(1),
+              () =>
+                tx
+                  .select({ id: pageRules.id })
+                  .from(pageRules)
+                  .where(holdsComponent(id, pageRules.content))
+                  .limit(1),
+            ];
+            for (const holder of holders)
+              if ((await holder()).length > 0) {
+                await tx
+                  .update(components)
+                  .set({ purgeCheckedAt: at })
+                  .where(eq(components.id, id));
+                return false;
+              }
+            // Its versions and presence go with it (ON DELETE CASCADE).
+            await tx.delete(components).where(eq(components.id, id));
+            return true;
+          });
+          if (gone) done.push(candidate);
+        }
+        return done;
+      });
+      if (!purged) return null;
+      for (const candidate of purged)
         await audit?.record({
           ...componentCleanupActor,
           action: "component.purged",
@@ -1061,7 +1131,6 @@ export function createComponents(
           targetId: candidate.id,
           targetLabel: candidate.name,
         });
-      }
       if (purged.length) forget();
       return purged;
     },
