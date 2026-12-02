@@ -269,8 +269,9 @@ same load. Medians:
   the patch replaces an unedited page and leaves an edited one (none of these changes are new
   sections it could draft).
 - The feature index has no `community` entry yet, so the header's Community link stays hidden.
-- The home page's first button is now "Start the free lesson", so the experiments' button
-  template (`findPrimaryCta`) tests that one.
+- The home page's first button is now "Start the free lesson", but the experiments' button
+  template (`findPrimaryCta`) skips a section a "Built with" band sits under, so it still tests
+  "Let's talk".
 - Installing the showcase forms adds the launch checklist download to Audience → Downloads.
 - What's new is on every page but the changelog, so the overlays runtime loads on all of them
   while it can still show; once it's closed (and nothing else can open by itself), a page loads

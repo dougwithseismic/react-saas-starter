@@ -2234,8 +2234,9 @@ Install site template, `site:reset` and the site patch bring them, and a person'
 - **The home page**: under the Sell band a `ProductGrid` of the shop's products led by Fit for
   Business, and under Teach the sample course with its free lesson one click away
   (`homeShowcases`, which `home.ts` puts after each group's band; `freeLessonPath`). The course's
-  "Start the free lesson" is now the home page's first button, so the experiments' button
-  template (`findPrimaryCta`) tests that one.
+  "Start the free lesson" comes before the home page's "Let's talk", but the experiments' button
+  template (`findPrimaryCta`) skips a section a "Built with" band sits under, so it still tests
+  "Let's talk".
 - **The header**: Shop, Courses, then Community once it's live (`whenLive`), with Get started
   going to `/get-started`. The changelog's top-level link gives way to them; it's still in the
   Resources menu, the footer and the What's new bar.

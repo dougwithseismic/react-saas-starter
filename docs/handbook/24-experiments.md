@@ -524,7 +524,9 @@ The dashboard refetches every 60 seconds.
 (`experimentTemplates`), their finders and `applyExperimentTemplate`. A finder walks the tree in
 reading order from ROOT (children, then linked canvases), skipping hidden nodes: `findHeadline`
 takes the first `*Hero` block's `title` or the first `Text` with tag `h1`; `findPrimaryCta` the
-first block with a `primary` or `cta` link, or the first `Button` with a label and address;
+first block with a `primary` or `cta` link, or the first `Button` with a label and address,
+outside a section a "Built with" band sits under (PRD 106: that section shows a feature off, like
+the home page's course call-out, so its button isn't the page's main one);
 `findPricing` the first `PricingPlans`. `create` accepts an optional `template: {id, text}`: it
 forces a page test, applies the template to the published page for Variant B, and answers 422
 with a sentence when the page has nothing to change. The call-to-action template sets the goal
