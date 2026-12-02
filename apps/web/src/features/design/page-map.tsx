@@ -59,6 +59,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { sessionOptions } from "../auth/queries";
+import { componentsOptions } from "../editor/components/queries";
 import { iconFor } from "../editor/icons";
 import {
   type CanvasApi,
@@ -74,6 +75,7 @@ import {
   ancestorsOf,
   type Box,
   connector,
+  holdsInstance,
   insideCount,
   layoutMap,
   type MapNode,
@@ -132,12 +134,17 @@ export function PageMap({
   search: DesignSearch;
 }): ReactNode {
   const pageKey = pageKeyOf(drawn);
+  // Names the page's component instances (PRD 78); fetched only for one.
+  const components = useQuery({
+    ...componentsOptions,
+    enabled: drawn.kind === "site" && holdsInstance(drawn.page),
+  }).data?.components;
   const tree = useMemo(
     () =>
       drawn.kind === "site"
-        ? siteTree(drawn.page, byId)
+        ? siteTree(drawn.page, byId, components)
         : routeTree(drawn.route, byId),
-    [drawn, byId],
+    [drawn, byId, components],
   );
   // A new page starts with its own open nodes.
   return (
@@ -583,7 +590,8 @@ function Explorer({
         />
         {rows.map((node) => {
           const Icon =
-            node.record && isDesignComponent(node.record.kind)
+            node.instance ||
+            (node.record && isDesignComponent(node.record.kind))
               ? ComponentIcon
               : iconFor(node.code);
           const name = nodeName(node);
@@ -880,6 +888,8 @@ const NodeCard = memo(function NodeCard({
   const name = nodeName(node);
   const record = node.record;
   const entry = useMemo(() => (record ? entryFor(record.id) : null), [record]);
+  // An instance's double-click opens its component's editor over the page.
+  const edit = pageId ? node.instance?.edit : null;
   const pointer = useCardPointer({
     id: node.id,
     box,
@@ -893,7 +903,14 @@ const NodeCard = memo(function NodeCard({
               to: "/admin/design/c/$id",
               params: { id: record.id },
             })
-        : undefined,
+        : pageId && edit
+          ? () =>
+              void navigate({
+                to: "/admin/pages/$pageId/edit",
+                params: { pageId },
+                search: { ...edit, node: node.id },
+              })
+          : undefined,
   });
   useZoomRef(pointer);
   const kind = record?.kind ?? (pageId ? "block" : "ui");
@@ -921,9 +938,15 @@ const NodeCard = memo(function NodeCard({
               +{inside} inside
             </button>
           )}
-          <Badge variant={kindBadge[kind]} className="shrink-0">
-            {kindWord[kind]}
-          </Badge>
+          {node.instance ? (
+            <Badge variant="component" className="shrink-0">
+              Component
+            </Badge>
+          ) : (
+            <Badge variant={kindBadge[kind]} className="shrink-0">
+              {kindWord[kind]}
+            </Badge>
+          )}
         </div>
       }
     >
@@ -1142,6 +1165,22 @@ function actionsFor(
         >
           <PenLine />
           Edit in page editor
+        </Link>
+      ),
+    });
+  const edit = node.instance?.edit;
+  if (page && edit)
+    out.push({
+      label: "Edit component",
+      element: (
+        <Link
+          to="/admin/pages/$pageId/edit"
+          params={{ pageId: page.id }}
+          search={{ ...edit, node: node.id }}
+          className={itemClass}
+        >
+          <ComponentIcon />
+          Edit component
         </Link>
       ),
     });

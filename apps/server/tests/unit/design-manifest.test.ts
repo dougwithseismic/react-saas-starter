@@ -224,6 +224,32 @@ test("the manifest holds paths and lines, never source code", () => {
     assert.ok(!text.includes(line), line);
 });
 
+test("a component instance on a page says which component and variant it shows", () => {
+  const nodes = pageNodes({
+    ROOT: { type: { resolvedName: "Page" }, nodes: ["a", "b", "c"] },
+    a: {
+      type: { resolvedName: componentInstanceBlock },
+      props: { component: "component_stat", variant: "v1" },
+      nodes: [],
+    },
+    b: {
+      type: { resolvedName: componentInstanceBlock },
+      props: { component: "component_stat", variant: null },
+      nodes: [],
+    },
+    // Stored without its component: the view says it's gone.
+    c: { type: { resolvedName: componentInstanceBlock }, props: {}, nodes: [] },
+  });
+  assert.deepEqual(
+    nodes.slice(1).map((node) => [node.block, node.component]),
+    [
+      [componentInstanceBlock, { id: "component_stat", variant: "v1" }],
+      [componentInstanceBlock, { id: "component_stat", variant: null }],
+      [componentInstanceBlock, undefined],
+    ],
+  );
+});
+
 test("a page's blocks are listed depth-first, a block used twice twice", () => {
   const nodes = pageNodes({
     ROOT: { type: { resolvedName: "Page" }, nodes: ["a", "b", "c"] },
@@ -251,6 +277,7 @@ test("a page's blocks are listed depth-first, a block used twice twice", () => {
     ],
   );
   assert.equal(nodes[2]?.label, "Plans");
+  assert.equal(nodes[2]?.component, undefined);
   assert.deepEqual(pageNodes(null), []);
   assert.deepEqual(pageNodes({ ROOT: { nodes: [] } }), []);
 });

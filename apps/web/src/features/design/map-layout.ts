@@ -6,7 +6,13 @@
  * the top. A card someone moved stays where they put it. Tested on its own
  * in tests/design.test.ts.
  */
-import type { DesignPage, DesignRecord } from "@repo/contracts";
+import {
+  type ComponentList,
+  componentInstanceBlock,
+  type DesignPage,
+  type DesignRecord,
+} from "@repo/contracts";
+import { type InstanceCard, instanceCard } from "./layout";
 
 export type MapNode = {
   id: string;
@@ -18,6 +24,11 @@ export type MapNode = {
   record: DesignRecord | null;
   /** The name the editor's layers give it, when it was renamed. */
   label: string | null;
+  /**
+   * A component instance (PRD 78), which the manifest leaves out: named for
+   * its component and variant, never drawn as a missing block.
+   */
+  instance?: InstanceCard;
   depth: number;
   children: string[];
 };
@@ -28,22 +39,39 @@ export type MapTree = {
   roots: string[];
 };
 
-/** A site page's blocks, from its draft, in the editor's Layers order. */
+/**
+ * A site page's blocks, from its draft, in the editor's Layers order. Its
+ * component instances are named from `components`, the components list,
+ * once it's loaded.
+ */
 export function siteTree(
   page: DesignPage,
   byId: ReadonlyMap<string, DesignRecord>,
+  components?: ComponentList["components"],
 ): MapTree {
   const nodes = new Map<string, MapNode>();
   const roots: string[] = [];
   for (const node of page.nodes) {
     if (node.id === "ROOT" || node.depth === 0) continue;
     const parent = node.parent === "ROOT" ? null : node.parent;
+    const instance = node.block === componentInstanceBlock;
     nodes.set(node.id, {
       id: node.id,
       parent,
       code: node.block,
-      record: byId.get(`block:${node.block}`) ?? null,
+      record: instance ? null : (byId.get(`block:${node.block}`) ?? null),
       label: node.label,
+      ...(instance
+        ? {
+            instance: instanceCard(
+              {
+                component: node.component?.id ?? null,
+                variant: node.component?.variant ?? null,
+              },
+              components,
+            ),
+          }
+        : {}),
       depth: node.depth - 1,
       children: [],
     });
@@ -77,10 +105,22 @@ export function routeTree(
   return { nodes, roots };
 }
 
-/** What a card is called: its layer's name, else its record's, else its code. */
+/**
+ * What a card is called: its layer's name, else its record's (or for an
+ * instance, its component's and variant's), else its code.
+ */
 export function nodeName(node: MapNode) {
-  return node.label || node.record?.name || node.code;
+  if (node.label) return node.label;
+  if (node.instance)
+    return node.instance.variant
+      ? `${node.instance.title} · ${node.instance.variant}`
+      : node.instance.title;
+  return node.record?.name || node.code;
 }
+
+/** Whether a page's map has a component instance to name. */
+export const holdsInstance = (page: DesignPage) =>
+  page.nodes.some((node) => node.block === componentInstanceBlock);
 
 /** A node's ancestors, outermost first. */
 export function ancestorsOf(tree: MapTree, id: string): string[] {

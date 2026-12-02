@@ -1,10 +1,12 @@
 /*
  * Admin → Design's canvases as plain data (PRD 107): the Components
  * canvas's columns and groups, the use counts its cards show, the page a
- * map draws, the app screens a preview can draw, and where a component is
- * used. Tested on their own in tests/design.test.ts.
+ * map draws, the app screens a preview can draw, where a component is used
+ * and what a component instance's card says. Tested on their own in
+ * tests/design.test.ts.
  */
 import {
+  type ComponentList,
   type DesignKind,
   type DesignPage,
   type DesignRecord,
@@ -198,4 +200,47 @@ export function usesOf(
     if (record.kind === "route" && record.renders.includes(id))
       onScreens.add(record.id);
   return { pages: onPages, screens: onScreens };
+}
+
+/** A component instance on a page (PRD 78): the component and variant it shows. */
+export type ShownInstance = {
+  component: string | null;
+  variant: string | null;
+};
+
+export type InstanceCard = {
+  /** "Component · Pricing card", or "Component (deleted)". */
+  title: string;
+  /** The variant it shows, when one is set and still there. */
+  variant: string | null;
+  /** The component's editor to open, when the component is there. */
+  edit: { component: string; variant?: string } | null;
+};
+
+/**
+ * What a component instance's card says, from the components list. Before
+ * the list loads (or when it can't), it's "Component" alone; a component
+ * the list doesn't have, or none, was deleted.
+ */
+export function instanceCard(
+  instance: ShownInstance,
+  components: ComponentList["components"] | undefined,
+): InstanceCard {
+  if (!components) return { title: "Component", variant: null, edit: null };
+  const found = instance.component
+    ? components.find((each) => each.id === instance.component)
+    : undefined;
+  if (!found)
+    return { title: "Component (deleted)", variant: null, edit: null };
+  const variant = instance.variant
+    ? found.variants.find((each) => each.id === instance.variant)
+    : undefined;
+  return {
+    title: `Component · ${found.name}`,
+    variant: variant?.name ?? null,
+    edit: {
+      component: found.id,
+      ...(variant ? { variant: variant.id } : {}),
+    },
+  };
 }

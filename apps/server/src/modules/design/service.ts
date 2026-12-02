@@ -5,6 +5,7 @@
  * header's and footer's, for the live previews and the page map.
  */
 import {
+  componentInstanceBlock,
   type DesignDraft,
   type DesignPage,
   type DesignPageNode,
@@ -25,6 +26,7 @@ import type { DesignManifestSource } from "./manifest.js";
 type StoredNode = {
   type?: { resolvedName?: unknown };
   custom?: { displayName?: unknown };
+  props?: { component?: unknown; variant?: unknown };
   nodes?: unknown;
   linkedNodes?: unknown;
 };
@@ -32,6 +34,8 @@ type StoredNode = {
 /**
  * A page's blocks, depth-first from ROOT, in the editor's Layers order: a
  * block's linked canvases (a Split test's arms) first, then its children.
+ * A component instance (PRD 78) also says which component and variant it
+ * shows, for the page map to name it.
  */
 export function pageNodes(content: unknown): DesignPageNode[] {
   if (!content || typeof content !== "object") return [];
@@ -49,12 +53,24 @@ export function pageNodes(content: unknown): DesignPageNode[] {
     const block = node?.type?.resolvedName;
     if (!node || typeof block !== "string") continue;
     const label = node.custom?.displayName;
+    const shown = block === componentInstanceBlock ? node.props : undefined;
     out.push({
       id: next.id,
       block,
       label: typeof label === "string" && label ? label : null,
       parent: next.parent,
       depth: next.depth,
+      ...(typeof shown?.component === "string" && shown.component
+        ? {
+            component: {
+              id: shown.component,
+              variant:
+                typeof shown.variant === "string" && shown.variant
+                  ? shown.variant
+                  : null,
+            },
+          }
+        : {}),
     });
     const children = [
       ...(node.linkedNodes && typeof node.linkedNodes === "object"

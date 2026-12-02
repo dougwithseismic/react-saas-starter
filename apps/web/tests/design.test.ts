@@ -1,15 +1,23 @@
 /*
  * Admin → Design's canvases as data (PRD 107): the Components columns and
  * their search, the use counts cards show (part A), and the Pages view's
- * screens, usage marks, page map and instances (part B).
+ * screens, usage marks, page map and instances (part B), and how the map
+ * names a component instance (PRD 78).
  */
-import type { DesignPage, DesignRecord, PageContent } from "@repo/contracts";
+import {
+  type ComponentList,
+  componentInstanceBlock,
+  type DesignPage,
+  type DesignRecord,
+  type PageContent,
+} from "@repo/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { instanceContent } from "../src/features/design/instance";
 import {
   blockUses,
   componentColumns,
   findPage,
+  instanceCard,
   matchRecords,
   screenRoutes,
   shownOf,
@@ -288,6 +296,86 @@ describe("the page map", () => {
     expect(ancestorsOf(tree, "b")).toEqual(["a"]);
     expect(insideCount(tree, "a")).toBe(1);
     expect([...openAtFirst(tree)]).toEqual(["a"]);
+  });
+
+  it("names a component instance for its component, never as a missing block", () => {
+    const withInstances = page("about", {
+      nodes: [
+        node("ROOT", "Page", 0),
+        {
+          ...node("stat", componentInstanceBlock, 1),
+          component: { id: "component_stat", variant: "big" },
+        },
+        {
+          ...node("plain", componentInstanceBlock, 1),
+          component: { id: "component_stat", variant: null },
+        },
+        {
+          ...node("gone", componentInstanceBlock, 1),
+          component: { id: "component_gone", variant: null },
+        },
+        node("bare", componentInstanceBlock, 1),
+        {
+          ...node("named", componentInstanceBlock, 1),
+          label: "Our numbers",
+          component: { id: "component_stat", variant: null },
+        },
+      ],
+    });
+    const components = [
+      {
+        id: "component_stat",
+        name: "Stat card",
+        variants: [{ id: "big", name: "Big", overrides: [], draft: false }],
+      },
+    ] as unknown as ComponentList["components"];
+    // Even were the manifest to list the block, an instance isn't drawn
+    // from its record.
+    const listed = new Map(byId).set(
+      `block:${componentInstanceBlock}`,
+      record(`block:${componentInstanceBlock}`),
+    );
+    const tree = siteTree(withInstances, listed, components);
+    const drawn = treeOrder(tree);
+    expect(drawn.map((each) => [each.record, nodeName(each)])).toEqual([
+      [null, "Component · Stat card · Big"],
+      [null, "Component · Stat card"],
+      [null, "Component (deleted)"],
+      [null, "Component (deleted)"],
+      // A renamed layer keeps its name.
+      [null, "Our numbers"],
+    ]);
+    expect(drawn.map((each) => each.instance?.edit ?? null)).toEqual([
+      { component: "component_stat", variant: "big" },
+      { component: "component_stat" },
+      null,
+      null,
+      { component: "component_stat" },
+    ]);
+    // Before the list loads, it says no more than it knows.
+    expect(
+      treeOrder(siteTree(withInstances, byId)).map((each) => nodeName(each)),
+    ).toEqual([
+      "Component",
+      "Component",
+      "Component",
+      "Component",
+      "Our numbers",
+    ]);
+    // Other blocks aren't instances.
+    expect(
+      treeOrder(siteTree(nested, byId, components)).some(
+        (each) => each.instance,
+      ),
+    ).toBe(false);
+    // A variant since deleted shows as Default: no variant named.
+    expect(
+      instanceCard({ component: "component_stat", variant: "old" }, components),
+    ).toEqual({
+      title: "Component · Stat card",
+      variant: null,
+      edit: { component: "component_stat" },
+    });
   });
 
   it("draws an app screen's UI kit components, once each", () => {

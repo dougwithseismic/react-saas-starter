@@ -97,6 +97,10 @@ export const designPageNodeSchema = z.object({
   label: z.string().nullable(),
   parent: z.string().nullable(),
   depth: z.number().int(),
+  /** A component instance's (PRD 78): the component and variant it shows. */
+  component: z
+    .object({ id: z.string(), variant: z.string().nullable() })
+    .optional(),
 });
 export type DesignPageNode = z.infer<typeof designPageNodeSchema>;
 

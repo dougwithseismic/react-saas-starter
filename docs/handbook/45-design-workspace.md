@@ -35,6 +35,10 @@ exists before you change it.
     The first two levels start open; a block deeper down that holds more starts closed, with a
     **+N inside** button. A block used twice is drawn twice, each with the props this page gives
     it;
+  - a component instance (PRD 78) is drawn as its component, "Component · Stat card", with its
+    variant when one is set, named from the components list; one whose component was deleted
+    reads "Component (deleted)". Its card's **Edit component**, or a double-click, opens the
+    component's editor over the page;
   - the **Explorer** on the left lists the same tree. Picking a row opens what its card is inside,
     selects it and pans until it's all in view, and selecting a card highlights its row. A link
     with `?node=` opens the map the same way. What a selected card is inside can be closed again.
