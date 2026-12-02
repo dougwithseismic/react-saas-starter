@@ -369,6 +369,8 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
         )?.message ?? null)
       : null;
   const bundle = draft.kind === "bundle";
+  // A bundle or a course sells as one variant, with no options or stock.
+  const fixed = bundle || draft.kind === "course";
   const missing = activationIssues({
     ...draft,
     bundleItems: bundle ? draft.bundleItems : undefined,
@@ -709,22 +711,44 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                   onChange={(markdown) => set("description", markdown)}
                 />
               </Field>
-              <GroupField label="Kind">
-                <Segmented
-                  type="single"
-                  aria-label="Kind"
-                  className="max-w-96"
-                  value={draft.kind}
-                  disabled={readOnly}
-                  onValueChange={(value) =>
-                    value && set("kind", value as Draft["kind"])
-                  }
-                >
-                  <SegmentedItem value="physical">Physical</SegmentedItem>
-                  <SegmentedItem value="digital">Digital</SegmentedItem>
-                  <SegmentedItem value="bundle">Bundle</SegmentedItem>
-                </Segmented>
-              </GroupField>
+              {saved.course ? (
+                // A course's product (PRD 99, part C1) stays one: it's put
+                // on and off sale from the course's page too.
+                <GroupField label="Kind">
+                  <p className="text-muted-foreground">
+                    Sells the course{" "}
+                    <Link
+                      to="/admin/courses/$courseId"
+                      params={{ courseId: saved.course.id }}
+                      search={{ tab: "access" }}
+                      className="text-tint hover:underline"
+                    >
+                      {saved.course.title}
+                    </Link>
+                    : paying opens it on the buyer's account, and a full refund
+                    closes it again.
+                    {!saved.course.published &&
+                      " The course isn't published, so it can't be on sale."}
+                  </p>
+                </GroupField>
+              ) : (
+                <GroupField label="Kind">
+                  <Segmented
+                    type="single"
+                    aria-label="Kind"
+                    className="max-w-96"
+                    value={draft.kind}
+                    disabled={readOnly}
+                    onValueChange={(value) =>
+                      value && set("kind", value as Draft["kind"])
+                    }
+                  >
+                    <SegmentedItem value="physical">Physical</SegmentedItem>
+                    <SegmentedItem value="digital">Digital</SegmentedItem>
+                    <SegmentedItem value="bundle">Bundle</SegmentedItem>
+                  </Segmented>
+                </GroupField>
+              )}
               {bundle && (
                 <p className="text-muted-foreground">
                   Sold at its own price, with the products, downloads and
@@ -852,7 +876,7 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
               </div>
             </SettingsCard>
 
-            {!bundle && (
+            {!fixed && (
               <SettingsCard title="Options">
                 <OptionsEditor
                   options={draft.options}
@@ -884,10 +908,12 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
               description={
                 bundle
                   ? "Stock is counted on the products in it: paying takes from each."
-                  : undefined
+                  : fixed
+                    ? "A course has no stock: each buyer buys it once."
+                    : undefined
               }
             >
-              {!bundle && (
+              {!fixed && (
                 <div className="flex items-start justify-between gap-3">
                   <label htmlFor={ids.track} className="grid gap-0.5">
                     <span className="text-foreground">Track stock</span>
@@ -903,7 +929,7 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                   />
                 </div>
               )}
-              {draft.trackStock && !bundle && (
+              {draft.trackStock && !fixed && (
                 <div className="flex items-start justify-between gap-3">
                   <label htmlFor={ids.sellOut} className="grid gap-0.5">
                     <span className="text-foreground">
@@ -932,7 +958,7 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                       onChange={(event) => setOnly({ sku: event.target.value })}
                     />
                   </Field>
-                  {draft.trackStock && !bundle && (
+                  {draft.trackStock && !fixed && (
                     <Field label="In stock" htmlFor={ids.stock}>
                       <StockInput
                         id={ids.stock}
@@ -943,7 +969,7 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                   )}
                 </div>
               )}
-              {!only && draft.trackStock && !bundle && (
+              {!only && draft.trackStock && !fixed && (
                 <p className="text-muted-foreground">
                   Set each variant's stock in the table under Options.
                 </p>

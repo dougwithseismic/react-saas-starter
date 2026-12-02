@@ -542,6 +542,14 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/store/samples",
     action: "store.samples_removed",
   },
+  // Putting a course on sale alone, or taking it off (PRD 99, part C1);
+  // details hold the price, whether it's on sale and its product.
+  {
+    method: "PUT",
+    path: "/api/admin/store/courses/{courseId}/sale",
+    action: "store.course_sale_updated",
+    target: { type: "course", param: "courseId" },
+  },
   // Courses (PRD 99, part A): a course, its outline and lessons (a lesson's
   // page is recorded as the page's own changes are), and adding the course
   // pages.

@@ -15,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 import { organization } from "./organizations.js";
+import { storeOrders } from "./store.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 // Money in the currency's smallest unit. bigint, so a large invoice in a
@@ -233,7 +234,12 @@ export const affiliateCommissions = pgTable(
     organizationId: text("organization_id").references(() => organization.id, {
       onDelete: "set null",
     }),
+    // A course sale's (PRD 99, part C1) is its store order's payment intent,
+    // and the order is kept; its organisation is null.
     invoiceId: text("invoice_id").notNull().unique(),
+    storeOrderId: text("store_order_id").references(() => storeOrders.id, {
+      onDelete: "set null",
+    }),
     stripeEventId: text("stripe_event_id").notNull(),
     // The referral's campaign tag when the commission was earned.
     tag: text("tag"),

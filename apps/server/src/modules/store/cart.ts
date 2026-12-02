@@ -58,6 +58,7 @@ const {
   storeProducts: products,
   storeVariants: variants,
   storeDiscounts: discounts,
+  courses,
 } = schema;
 export type Executor = Database | BillingTransaction;
 type CartRow = typeof carts.$inferSelect;
@@ -115,6 +116,56 @@ export function priceLine(
         : issue === "short"
           ? (available ?? 0)
           : quantity,
+  };
+}
+
+/**
+ * The courses on the site among these course products' (PRD 99, part C1):
+ * a course's product sells only while its course is published.
+ */
+export async function liveCourses(
+  executor: Executor,
+  list: (Pick<ProductRow, "kind" | "courseId"> | null)[],
+) {
+  const ids = [
+    ...new Set(
+      list.flatMap((product) =>
+        product?.kind === "course" && product.courseId
+          ? [product.courseId]
+          : [],
+      ),
+    ),
+  ];
+  if (!ids.length) return new Set<string>();
+  const rows = await executor
+    .select({ id: courses.id })
+    .from(courses)
+    .where(and(inArray(courses.id, ids), eq(courses.status, "published")));
+  return new Set(rows.map((row) => row.id));
+}
+
+/**
+ * A course's line (PRD 99, part C1): bought once, so one is all there is,
+ * and only while the course is on the site.
+ */
+export function priceCourse(
+  priced: ReturnType<typeof priceLine>,
+  quantity: number,
+  live: boolean,
+): ReturnType<typeof priceLine> {
+  if (!live || priced.issue === "unavailable")
+    return {
+      ...priced,
+      available: null,
+      issue: "unavailable",
+      wasPrice: null,
+      buyable: 0,
+    };
+  return {
+    ...priced,
+    available: 1,
+    issue: quantity > 1 ? "short" : null,
+    buyable: 1,
   };
 }
 
@@ -199,7 +250,13 @@ export async function priceRows(
   for (const list of bundles.values())
     for (const loaded of list)
       for (const variant of loaded.variants) variantIds.add(variant.id);
-  const held = await heldStock(executor, [...variantIds], cartId);
+  const [held, live] = await Promise.all([
+    heldStock(executor, [...variantIds], cartId),
+    liveCourses(
+      executor,
+      rows.map((row) => row.product),
+    ),
+  ]);
   const used = new Map<string, number>();
   const taken = (id: string) => (held.get(id) ?? 0) + (used.get(id) ?? 0);
   const take = (id: string, quantity: number) =>
@@ -207,13 +264,17 @@ export async function priceRows(
   const lines = rows.map((row): PricedRow => {
     const { item, variant, product } = row;
     if (product?.kind !== "bundle") {
-      const priced = priceLine(
+      const line = priceLine(
         product,
         variant,
         item.quantity,
         taken(item.variantId),
         item.seenPrice,
       );
+      const priced =
+        product?.kind === "course"
+          ? priceCourse(line, item.quantity, live.has(product.courseId ?? ""))
+          : line;
       take(item.variantId, priced.buyable);
       return { row, priced, bundle: null };
     }
@@ -638,13 +699,17 @@ export function createCart(db: Database, deps: CartDeps) {
       };
     }
     const held = await heldStock(db, [variantId], cartId);
-    const priced = priceLine(
+    const line = priceLine(
       row.product,
       row.variant,
       0,
       held.get(variantId) ?? 0,
       null,
     );
+    const priced =
+      row.product.kind === "course"
+        ? priceCourse(line, 0, (await liveCourses(db, [row.product])).size > 0)
+        : line;
     if (priced.issue === "unavailable") throw notForSale();
     return {
       ...row,
@@ -756,7 +821,10 @@ export function createCart(db: Database, deps: CartDeps) {
       let wanted = Math.min(had + quantity, cartLimits.quantity);
       let notice: string | null = null;
       if (available !== null && wanted > available) {
-        notice = shortNotice(available, had);
+        notice =
+          product.kind === "course"
+            ? "The course is in your cart already"
+            : shortNotice(available, had);
         wanted = available;
       } else if (had + quantity > cartLimits.quantity)
         notice = `You can buy ${cartLimits.quantity} at most`;
@@ -812,17 +880,25 @@ export function createCart(db: Database, deps: CartDeps) {
         const {
           price,
           available,
+          product,
           choices: kept,
         } = await sellable(variantId, cartId, choices ?? line.choices).catch(
-          () => ({ price: null, available: null, choices: undefined }),
+          () => ({
+            price: null,
+            available: null,
+            product: null,
+            choices: undefined,
+          }),
         );
         let wanted = quantity;
         if (available !== null && wanted > available) {
           wanted = Math.max(available, 0);
           notice =
-            available > 0
-              ? `Only ${available} left`
-              : "That's sold out: take it out of your cart";
+            product?.kind === "course"
+              ? "A course is bought once"
+              : available > 0
+                ? `Only ${available} left`
+                : "That's sold out: take it out of your cart";
         }
         if (wanted > 0)
           await db

@@ -21,6 +21,7 @@ import {
   type MediaManifest,
   mediaIdsIn,
   mergeVariants,
+  type ProductCourse,
   type ProductData,
   type ProductList,
   type ProductSummary,
@@ -82,6 +83,12 @@ import {
   resolveItem,
   saveBundleItems,
 } from "./bundles.js";
+import {
+  coursePublished,
+  createCourseSales,
+  productCourse,
+  unpublishedCourse,
+} from "./course-sales.js";
 import { createStoreSamples } from "./samples.js";
 
 const {
@@ -230,6 +237,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
     rows: VariantRow[],
     categoryIds: string[],
     items?: LoadedItem[],
+    course?: ProductCourse,
   ): AdminProduct {
     return {
       id: row.id,
@@ -269,6 +277,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
             }
           : null,
       ...(items ? { bundle: adminBundle(items) } : {}),
+      ...(course ? { course } : {}),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       publishedAt: iso(row.publishedAt),
@@ -278,19 +287,21 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
   async function findProduct(id: string) {
     const [row] = await db.select().from(products).where(eq(products.id, id));
     if (!row) throw notFound("product");
-    const [rows, linked, bundles] = await Promise.all([
+    const [rows, linked, bundles, course] = await Promise.all([
       variantsOf([id]).then((map) => map.get(id) ?? []),
       db
         .select({ categoryId: links.categoryId })
         .from(links)
         .where(eq(links.productId, id)),
       row.kind === "bundle" ? loadBundles(db, [id]) : null,
+      productCourse(db, row.courseId),
     ]);
     return adminProduct(
       row,
       rows,
       linked.map((link) => link.categoryId),
       bundles ? (bundles.get(id) ?? []) : undefined,
+      course,
     );
   }
 
@@ -374,14 +385,21 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
 
   async function publicProduct(row: ProductRow): Promise<PublicProduct> {
     const bundle = row.kind === "bundle";
-    const [rows, inCategories, items, holding] = await Promise.all([
+    const [rows, inCategories, items, holding, course] = await Promise.all([
       variantsOf([row.id]).then((map) => map.get(row.id) ?? []),
       categoriesOf(row.id),
       bundle
         ? loadBundles(db, [row.id]).then((map) => map.get(row.id) ?? [])
         : undefined,
-      bundle ? [] : bundlesHolding(db, row.id),
+      bundle ? [] : bundlesHolding(db, row),
+      productCourse(db, row.courseId),
     ]);
+    // A course's product sells only while the course is on the site.
+    const shown = shownVariants(row, rows, items).map((variant) =>
+      row.kind === "course" && !course?.published
+        ? { ...variant, available: false }
+        : variant,
+    );
     return {
       id: row.id,
       slug: row.slug,
@@ -393,7 +411,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       price: row.price,
       compareAtPrice: row.compareAtPrice,
       options: row.options,
-      variants: shownVariants(row, rows, items),
+      variants: shown,
       tags: row.tags,
       seoTitle: row.seoTitle,
       seoDescription: row.seoDescription,
@@ -401,6 +419,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       sellWhenOut: row.sellWhenOut,
       categories: inCategories,
       ...(items ? { bundle: publicBundle(items) } : {}),
+      ...(course ? { course } : {}),
       ...(holding.length ? { inBundles: holding } : {}),
       updatedAt: row.updatedAt.toISOString(),
     };
@@ -595,8 +614,17 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
     return { rows, sort: "newest" };
   }
 
+  // A course sold alone (PRD 99, part C1), from its page in Admin → Courses.
+  const courseSales = createCourseSales(db, {
+    currency: async () => (await settings()).currency,
+    buying: async () => buying(await settings()),
+  });
+
   return {
     settings,
+    courseSale: courseSales.adminSale,
+    sellCourse: courseSales.sell,
+    publicCourseSale: courseSales.publicSale,
 
     async saveSettings(input: StoreSettingsUpdate) {
       const at = new Date();
@@ -975,14 +1003,25 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
               message:
                 "It's an item in a bundle, so it can't be a bundle itself: take it out of that bundle first",
             });
-          if (bundle) {
+          // A course product (PRD 99, part C1) is made from its course's
+          // page and stays one; it sells as one variant at the product's
+          // price, like a bundle, and is on sale only while its course is
+          // published.
+          if (existing.courseId) input.kind = "course";
+          else if (input.kind === "course")
+            throw new HTTPException(400, {
+              message:
+                "A course goes on sale from its own page: open it in Admin → Courses and turn on Sell in the store",
+            });
+          const course = input.kind === "course";
+          if (bundle || course) {
             input.options = [];
-            // Its "was" is what its items cost separately, never typed.
-            input.compareAtPrice = null;
             input.trackStock = false;
             input.sellWhenOut = false;
             input.download = "";
           }
+          // A bundle's "was" is what its items cost separately, never typed.
+          if (bundle) input.compareAtPrice = null;
           // Ids that aren't this product's start afresh.
           const sent = input.variants
             .map((variant) =>
@@ -991,7 +1030,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
                 : variant,
             )
             .map((variant) =>
-              bundle
+              bundle || course
                 ? {
                     ...variant,
                     options: [],
@@ -1001,7 +1040,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
                   }
                 : variant,
             )
-            .slice(0, bundle ? 1 : undefined);
+            .slice(0, bundle || course ? 1 : undefined);
           const next = mergeVariants(input.options, sent, {
             options: existing.options,
             variants: current.map(storedVariant),
@@ -1030,6 +1069,12 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
               throw new HTTPException(400, {
                 message: activationMessage(issues),
               });
+            if (
+              existing.courseId &&
+              existing.status !== "active" &&
+              !(await coursePublished(tx, existing.courseId))
+            )
+              throw unpublishedCourse();
           }
           await tx
             .update(products)

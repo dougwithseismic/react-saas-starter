@@ -117,7 +117,8 @@ try {
             )
           ).created,
     // The template's sample products, on a store with nothing in it yet;
-    // on one that had them before, the sample bundle (PRD 93, part D1).
+    // on one that had them before, the sample bundle (PRD 93, part D1) and
+    // the sample course sold alone (PRD 99, part C1).
     store: skipSamples
       ? undefined
       : async (tx, write) => {
@@ -125,12 +126,12 @@ try {
           const result = await samples.install(sitePatchActor, {
             apply: write,
           });
-          const bundles = result.added
+          const missing = result.added
             ? []
-            : await samples.addMissingBundles(sitePatchActor, {
+            : await samples.addMissing(sitePatchActor, {
                 apply: write,
               });
-          return samples.describe(result, write, bundles);
+          return samples.describe(result, write, missing);
         },
     // The sample course (PRD 99), on a site that has no courses.
     courses: (tx, { apply, at }) =>

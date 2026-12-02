@@ -7,7 +7,8 @@
  *   lesson, which makes its page and opens it in the editor.
  * - Details: title, address, summary, cover, teacher, outcomes, FAQ, the
  *   completion screen's certificate and next step, and search.
- * - Access: free, free with email, plans or a feature.
+ * - Access: free, free with email, plans or a feature; and selling it
+ *   alone in the store at a price (PRD 99, part C1).
  * - Students (part B1): who's enrolled, their cohort and progress, and
  *   the course's cohorts.
  * - Analytics (part B2): the completion funnel, the lesson most people
@@ -111,6 +112,7 @@ import {
 import type { CourseTab } from "../search";
 import { CourseAnalyticsTab } from "./analytics";
 import { CourseStatusBadge, refreshCourses } from "./list";
+import { CourseSaleCard } from "./sale";
 import { StudentsTab } from "./students";
 import {
   CompletionDialog,
@@ -291,11 +293,19 @@ function CourseScreen({ course }: { course: AdminCourse }) {
           ) : tab === "analytics" ? (
             <CourseAnalyticsTab course={course} />
           ) : (
-            <AccessTab
-              key={course.updatedAt}
-              course={course}
-              readOnly={readOnly}
-            />
+            <div className="grid gap-7.5">
+              <AccessTab
+                key={course.updatedAt}
+                course={course}
+                readOnly={readOnly}
+              />
+              {/* Sold alone in the store (PRD 99, part C1). */}
+              <CourseSaleCard
+                courseId={course.id}
+                published={course.status === "published"}
+                readOnly={readOnly}
+              />
+            </div>
           )}
         </div>
       </div>

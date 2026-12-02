@@ -2,6 +2,7 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   adminCategoryListSchema,
   adminCategorySchema,
+  adminCourseSaleSchema,
   adminProductListQuerySchema,
   adminProductListSchema,
   adminProductSchema,
@@ -12,12 +13,14 @@ import {
   categoryListQuerySchema,
   categoryListSchema,
   categoryOrderSchema,
+  courseSaleInputSchema,
   opensAdmin,
   productCreateSchema,
   productInputSchema,
   productListQuerySchema,
   productListSchema,
   productResponseSchema,
+  publicCourseSaleResponseSchema,
   type SiteStore,
   storeAddress,
   storeOverviewSchema,
@@ -50,6 +53,7 @@ const adminErrors = {
 };
 const productParams = z.object({ productId: z.string().min(1).max(200) });
 const categoryParams = z.object({ categoryId: z.string().min(1).max(200) });
+const courseParams = z.object({ courseId: z.string().min(1).max(200) });
 
 /** Whether the request comes from someone who may see drafts: an admin or viewer. */
 async function seesDrafts(c: Context<AppEnv>, auth: Auth) {
@@ -188,6 +192,30 @@ export function storeRoutes(
           c.header("Cache-Control", "private, no-store");
           return c.json(
             await store.owned(c.req.valid("param").ref, session.user.id),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/store/courses/{courseId}/sale",
+          tags,
+          request: { params: courseParams },
+          responses: {
+            200: {
+              description:
+                "What a course's page needs to sell it (PRD 99, part C1): its store product's one variant, price and how buying works, or null when the course isn't sold alone (no product, a product that isn't active or priced, or a course that isn't published). Public.",
+              content: json(publicCourseSaleResponseSchema),
+            },
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "public, max-age=60");
+          return c.json(
+            {
+              sale: await store.publicCourseSale(c.req.valid("param").courseId),
+            },
             200,
           );
         },
@@ -359,6 +387,62 @@ export function storeRoutes(
         }),
         async (c) =>
           c.json(await store.product(c.req.valid("param").productId), 200),
+      )
+      // --- Admin: a course sold alone (PRD 99, part C1) -----------------
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/store/courses/{courseId}/sale",
+          tags,
+          security: signedIn,
+          request: { params: courseParams },
+          responses: {
+            200: {
+              description:
+                "Whether the course is sold alone in the store: its product's price and status (null before it's first put on sale), the store currency, and whether the course is published",
+              content: json(adminCourseSaleSchema),
+            },
+            404: errorResponse("No such course"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(await store.courseSale(c.req.valid("param").courseId), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/store/courses/{courseId}/sale",
+          tags,
+          security: signedIn,
+          request: {
+            params: courseParams,
+            body: { required: true, content: json(courseSaleInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Puts the course on sale at the price (its store product, of kind course, is made the first time and made active), or takes it off (the product goes back to a draft). The price is the product's alone: Admin → Store edits the same one. On sale needs the course published and a cover image. Admins only.",
+              content: json(adminCourseSaleSchema),
+            },
+            400: errorResponse(
+              "The course isn't published, or neither it nor its product has a cover image",
+            ),
+            404: errorResponse("No such course"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { courseId } = c.req.valid("param");
+          const input = c.req.valid("json");
+          const result = await store.sellCourse(actor(c), courseId, input);
+          c.set("auditDetails", {
+            onSale: input.onSale,
+            price: input.price,
+            productId: result.sale?.productId ?? null,
+          });
+          return c.json(result, 200);
+        },
       )
       .openapi(
         createRoute({

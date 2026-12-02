@@ -200,6 +200,11 @@ function Line({
           busy={busy}
           onPick={(choices) => change(line.quantity, choices)}
         />
+        {line.kind === "course" && (
+          <p className="ct-fine">
+            The course goes on your account, so you sign in at checkout.
+          </p>
+        )}
         <div className="ct-actions">
           {line.issue === "unavailable" || line.issue === "sold_out" ? (
             <span />

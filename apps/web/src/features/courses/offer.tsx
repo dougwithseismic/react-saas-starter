@@ -27,6 +27,7 @@ import { sessionOptions } from "../auth/queries";
 import { SiteLink } from "../site/kit/editable";
 import { signInHref, signUpHref } from "../site/paywall/actions";
 import { LockOffer } from "../site/paywall/view";
+import { CourseBuy, useCourseSale } from "./buy";
 import { CertificateOffer, certificateShown } from "./certificate-offer";
 import {
   courseProgressKey,
@@ -175,6 +176,26 @@ function OfferActions({
   progress: CourseProgress;
   back: string;
 }) {
+  const sale = useCourseSale(course.id, course.access.free);
+  // Sold in the store (PRD 99, part C1): Buy first, then any other way in.
+  if (sale && progress.state !== "open") {
+    const other =
+      progress.state === "plan" ||
+      (progress.state === "sign-in" && progress.plans.length > 0) ? (
+        <PlanActions course={course} plans={progress.plans} back={back} />
+      ) : progress.state === "email" || progress.state === "email-sent" ? (
+        <EmailJoin course={course} progress={progress} />
+      ) : progress.state === "verify" ? (
+        <VerifyFirst back={back} />
+      ) : null;
+    return (
+      <>
+        <CourseBuy sale={sale} signedIn={progress.signedIn} back={back} />
+        {other && <p className="co-offer-or">Or</p>}
+        {other}
+      </>
+    );
+  }
   switch (progress.state) {
     case "open": {
       const link = startLink(course, progress);

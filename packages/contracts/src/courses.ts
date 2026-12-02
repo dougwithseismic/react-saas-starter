@@ -642,15 +642,12 @@ export const enrolmentSources = [
   "staff",
 ] as const;
 /**
- * Enrolments that open a course whatever its rules say. A bundle's isn't
- * one: its order's line opens the course while the order stands (PRD 93,
- * part D1), so a refund closes it without touching any other grant.
+ * Enrolments that open a course whatever its rules say. A store order's
+ * aren't (`bundle`, PRD 93 part D1, and `purchase`, a course sold alone,
+ * PRD 99 part C1): its line opens the course while the order stands, so a
+ * refund closes it without touching any other grant.
  */
-export const grantingSources: readonly EnrolmentSource[] = [
-  "email",
-  "admin",
-  "purchase",
-];
+export const grantingSources: readonly EnrolmentSource[] = ["email", "admin"];
 export type EnrolmentSource = (typeof enrolmentSources)[number];
 
 /** A signed-in learner, as the course service sees them. */

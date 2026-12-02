@@ -11,7 +11,11 @@ export async function sampleStoreCleanup(db: Database) {
   // The sample bundle (PRD 93, part D1) goes with what it holds, first:
   // its items keep the products they name from being deleted.
   const bundleIds = templateStore.bundles.map((product) => product.id);
-  const productIds = templateStore.products.map((product) => product.id);
+  // The sample course's product (PRD 99, part C1) is one of the products.
+  const productIds = [
+    ...templateStore.products,
+    ...templateStore.courseProducts,
+  ].map((product) => product.id);
   const categoryIds = templateStore.categories.map((category) => category.id);
   const [had] = await db
     .select({ id: schema.storeProducts.id })

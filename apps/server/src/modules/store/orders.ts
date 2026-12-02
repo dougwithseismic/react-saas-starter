@@ -123,7 +123,7 @@ export const chargedLines = <T extends Pick<OrderItemRow, "bundleLineId">>(
   items: T[],
 ) => items.filter((item) => !item.bundleLineId);
 
-/** The published courses an order's bundles granted, and their pages. */
+/** The published courses an order granted (bundled or sold alone), and their pages. */
 export async function courseLinks(
   runner: Pick<BillingTransaction, "select">,
   items: Pick<OrderItemRow, "courseId">[],
@@ -141,8 +141,8 @@ export async function courseLinks(
 
 /**
  * An order as its buyer sees it: the lines charged, a bundle's with what
- * it granted (`links`: course pages to open). Unknown codes and coupons
- * are left out.
+ * it granted and a course's with its page (`links`: course pages to open).
+ * Unknown codes and coupons are left out.
  */
 export function publicOrder(
   order: OrderRow,
@@ -180,6 +180,16 @@ export function publicOrder(
                     ? (links.get(part.courseId) ?? null)
                     : null,
               })),
+            }
+          : {}),
+        // A course sold alone (PRD 99, part C1): its page while it stands.
+        ...(item.kind === "course"
+          ? {
+              revoked: !!item.revokedAt,
+              href:
+                item.courseId && !item.revokedAt
+                  ? (links.get(item.courseId) ?? null)
+                  : null,
             }
           : {}),
       };
@@ -315,13 +325,17 @@ export type OrderWriterDeps = {
   /** Signs digital items' download links (part C); unset, none are sent. */
   downloadSecret?: string;
   /**
-   * Opens the courses a paid bundle granted for its buyer (part D1): their
+   * Opens the courses a paid order granted for its buyer: a bundle's (part
+   * D1) and one sold alone (PRD 99, part C1), each with how it came. Their
    * enrolment, inside this transaction. Access itself comes from the
    * order's line, so the enrolment is a record (progress, emails).
    */
   enrolCourses?: (
     tx: BillingTransaction,
-    input: { userId: string; courseIds: string[] },
+    input: {
+      userId: string;
+      courses: { courseId: string; source: "bundle" | "purchase" }[];
+    },
     context: BillingHookContext,
   ) => Promise<void>;
   /**
@@ -754,18 +768,25 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       now = (await applyRefunds(tx, now, ledger)).order;
       await refundTests(tx, now, ledger);
     }
-    // A bundle's courses open for the buyer (part D1), unless it's already
-    // all come back. A buyer signed out at checkout can't have one: a
-    // course needs an account.
-    const courseIds = [
-      ...new Set(
-        items.flatMap((item) =>
-          item.bundleLineId && item.courseId ? [item.courseId] : [],
-        ),
-      ),
-    ];
-    if (now.userId && courseIds.length && now.status !== "refunded")
-      await deps.enrolCourses?.(tx, { userId: now.userId, courseIds }, context);
+    // Its courses open for the buyer, a bundle's (part D1) and one sold
+    // alone (PRD 99, part C1), unless it's already all come back. A buyer
+    // signed out at checkout can't have one: a course needs an account.
+    const granted = new Map<string, "bundle" | "purchase">();
+    for (const item of items)
+      if (item.courseId && !granted.has(item.courseId))
+        granted.set(item.courseId, item.bundleLineId ? "bundle" : "purchase");
+    if (now.userId && granted.size && now.status !== "refunded")
+      await deps.enrolCourses?.(
+        tx,
+        {
+          userId: now.userId,
+          courses: [...granted].map(([courseId, source]) => ({
+            courseId,
+            source,
+          })),
+        },
+        context,
+      );
     await revokeIfRefunded(tx, now, event.at);
     await recordOrderEvent(tx, {
       orderId: now.id,
@@ -849,9 +870,10 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
   }
 
   /**
-   * An order refunded in full takes back what its bundles granted (part
-   * D1): courses close and downloads stop. Stock stays, as for its other
-   * lines.
+   * An order refunded in full takes back what it granted: its bundles'
+   * items (part D1) and a course sold alone (PRD 99, part C1). Courses
+   * close and downloads stop; any other grant of the same course (a plan,
+   * another order) still opens it. Stock stays, as for its other lines.
    */
   async function revokeIfRefunded(
     tx: BillingTransaction,

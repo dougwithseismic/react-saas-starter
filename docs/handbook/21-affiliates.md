@@ -1,6 +1,6 @@
 ---
 title: Affiliates
-summary: The affiliate program, from application and referral link through groups with their own rates, invites, short links, coupon codes, campaign tags, attribution, commissions on paid invoices, custom rates, fraud flags, emails, dashboards, refunds, monthly statements and recorded payouts.
+summary: The affiliate program, from application and referral link through groups with their own rates, invites, short links, coupon codes, campaign tags, attribution, commissions on paid invoices and courses sold in the store, custom rates, fraud flags, emails, dashboards, refunds, monthly statements and recorded payouts.
 area: Product
 order: 21
 ---
@@ -11,7 +11,8 @@ People apply to promote the product. An admin approves them, which gives them a 
 (`/?ref=<code>`). Affiliates can point the link at any published site page and add a campaign
 tag (`&via=<tag>`) to see which place they shared it works. When a visitor comes through the
 link, signs up and their organisation pays, the affiliate earns a share of each payment for a
-set number of months. Commissions wait out a refund window, then become payable. Each month an
+set number of months. A course bought alone in the store earns the same way (PRD 99, part C1).
+Commissions wait out a refund window, then become payable. Each month an
 admin opens the statement, pays affiliates outside the app (bank, PayPal or Wise) and records
 each payout.
 
@@ -209,6 +210,27 @@ listeners take `pg_advisory_xact_lock` per invoice. A refund after payout leaves
 `paid` and records the refund; nothing is clawed back. After each refund or chargeback the
 listener checks the affiliate's refund rate (below).
 
+**Courses sold alone** (PRD 99, part C1; see [the store](39-store.md)). `courseSaleHooks` in
+`commissions.ts`, passed to billing as `affiliates.orderHooks`, listens to the store's payment
+events (`storeSession`, and `storeRefunded` for refunds and lost chargebacks). Billing runs them right after
+the store's order writer in the same webhook transaction, so the order they read is already
+paid or refunded, and each runs in a savepoint like the invoice listeners. The order's payment
+intent (`pi_…`) stands in for the invoice: one commission per order, with `organization_id`
+null and `store_order_id` set.
+
+- The affiliate is the one the buyer signed up through (`affiliate_signups`, months counted from
+  the sign-up), or else the one whose link the checkout came through: checkout keeps the
+  `affiliate_ref` cookie's code and tag on the order (`store_orders.referral`), and an approved
+  affiliate's code earns from that payment's time. Never the buyer themselves, and never the
+  demo's sample affiliate.
+- Only the order's course lines sold alone earn (`courseSaleOf` in
+  `modules/store/course-sales.ts`): their share of the subtotal, applied to what was paid less
+  shipping, and to the tax. A bundle earns nothing, even one holding courses, and neither do
+  physical or digital products.
+- The rest is the invoice path: referred revenue is recorded whether or not it earns, the rate
+  and months come from `rateAt`, refunds and chargebacks take back the same share (scaled from
+  the order's totals), and the "you earned" email goes out after commit.
+
 **Flags** (`flags.ts`, table `affiliate_flags`) are for an admin to judge; nothing is rejected
 automatically. Each is raised once per affiliate, kind and subject, and a resolved flag is not
 raised again.
@@ -279,8 +301,9 @@ or several, comma-separated), `affiliateId`, `groupId`, `tag`, `from` and `to` (
 included), `q` (affiliate name, email or code, customer, invoice id or the commission's id),
 `sort` (`earned`, `amount`, `affiliate`, `status`, `approves`, `paid`; unpaid ones sort last on
 `paid`), `dir`, `page` and `pageSize` (25, 50 or 100; 50 by default). It returns a page of rows
-with their affiliate, group, customer, payout and a Stripe dashboard link for the invoice (test
-or live by the key), the total, and `totals` per currency and status over everything the filter
+with their affiliate, group, customer, payout, a Stripe dashboard link for the invoice (test
+or live by the key; a course sale's payment links to `payments/pi_…`), the store `order`
+(`{ id, number }`, or null for an invoice), the total, and `totals` per currency and status over everything the filter
 matches apart from its status, so each status keeps its figure while one is picked.
 `/commissions/export` takes the same filter and returns every match as CSV (up to 50,000 rows).
 Both are reads: viewers can use them, and they record nothing. Paging is by offset, not a cursor:
@@ -348,7 +371,8 @@ from Admin → Pages → Install site template.
 - `packages/contracts/src/money.ts`: currency decimals as Stripe counts them.
 - `apps/server/src/modules/affiliates/service.ts`: `createAffiliates`; visits, applications, decisions, statements, CSV, payouts, rates, dashboards, notification settings.
 - `apps/server/src/modules/affiliates/commission-table.ts`: the admin commissions table (PRD 86): filters, sorting, pages, totals and the CSV; `commissionDto`, `stripeInvoiceUrl`.
-- `apps/server/src/modules/affiliates/commissions.ts`: `commissionHooks`, `rateAt`, `approveDueCommissions`, refund maths, referred payments.
+- `apps/server/src/modules/affiliates/commissions.ts`: `commissionHooks`, `courseSaleHooks` (courses sold alone, PRD 99 part C1), `rateAt`, `approveDueCommissions`, refund maths, referred payments.
+- `apps/server/src/modules/store/course-sales.ts`: `courseSaleOf`, the course lines' share of an order.
 - `apps/server/src/modules/affiliates/groups.ts`: groups, the default group, effective terms, moves, rate history.
 - `apps/server/src/modules/affiliates/links.ts`: short links, `isBot`, resolving `/r/<key>`.
 - `apps/server/src/modules/affiliates/coupons.ts`: coupon codes in Stripe, the sweep, and crediting an organisation from a paid invoice's code.
@@ -374,6 +398,8 @@ from Admin → Pages → Install site template.
   short links and invites, plus the seeded default group.
 - `packages/db/drizzle/0010_affiliate-group-required.sql`: puts affiliates without a group in
   the default group and makes `affiliates.group_id` required.
+- `packages/db/drizzle/0086_store-course-products.sql`: `affiliate_commissions.store_order_id`
+  and `store_orders.referral`, for courses sold alone.
 - `apps/web/src/features/affiliates/`: `page.tsx`, `dashboard.tsx`, `links.tsx` (short links panel, copy button, `useLinkMutations` shared by the affiliate and admin pages), `referral.ts`, `search.ts`, `queries.ts`, `copy.ts` (terms and rates in words).
 - `apps/web/src/features/admin/affiliates.tsx`, `affiliate-groups.tsx`, `affiliate-growth.tsx` and `group-select.tsx`: the admin tabs, groups, invites, overview, affiliate page, group move (one group picker for all of them), rate editor and flags.
 - `apps/web/src/features/site/blocks/pages/program.tsx` and
@@ -449,7 +475,8 @@ from Admin → Pages → Install site template.
 
 ## Rules
 
-- Only billing's invoice listeners create commissions. Never insert into
+- Only billing's listeners create commissions: the invoice listeners, and the store order
+  listeners for courses sold alone. Never insert into
   `affiliate_commissions` from a route or a script. The one other writer is reversing a flag,
   which only zeroes unpaid commissions in a locked transaction.
 - Admin routes check the user's `role` on the server through `adminAccess`. The web app hiding
@@ -493,7 +520,10 @@ from Admin → Pages → Install site template.
   default switch. `tests/integration/affiliate-coupons.test.ts` covers coupon codes with Stripe
   faked: one coupon per discount, taken codes, a code beating a cookie, a paid organisation not
   switching, expanded and bare discounts, an affiliate's own organisation, the switch, and
-  suspension turning codes off. Server tests run one file at a time (`--test-concurrency=1`) because reads approve due
+  suspension turning codes off. `tests/integration/store-course-sales.test.ts` covers
+  courses sold alone: a sign-up's affiliate and a checkout link's, redelivered events, partial
+  and full refunds, a mixed order's share, bundles and plan holders earning nothing, and
+  self-referral. Server tests run one file at a time (`--test-concurrency=1`) because reads approve due
   commissions across the shared database.
 - `pnpm --filter @repo/web exec vitest run tests/affiliates.test.tsx tests/affiliates-growth.test.tsx tests/affiliates-groups.test.tsx`
   and `pnpm --filter @repo/web exec playwright test tests/e2e/affiliates.spec.ts` (tagged

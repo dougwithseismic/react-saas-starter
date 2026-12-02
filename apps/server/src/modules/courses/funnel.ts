@@ -16,9 +16,10 @@
  * page or a lesson's sends paywall_converted, with the new monthly revenue,
  * from Stripe's webhook), and how the people enrolled got in (a plan that
  * includes it, free, the email list, an admin). A plan pays for everything
- * it includes, so none of it is put on one course; store orders aren't tied
- * to a course until one can be sold on its own (part C). Windows start at
- * the window's first UTC day, as Admin → Analytics counts them.
+ * it includes, so none of it is put on one course; the course's own store
+ * sales (part C1) aren't counted here yet: they're in the store's orders.
+ * Windows start at the window's first UTC day, as Admin → Analytics counts
+ * them.
  */
 import {
   type CourseFunnel,

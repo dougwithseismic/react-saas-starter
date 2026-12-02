@@ -278,6 +278,9 @@ export const adminCommissionSchema = commissionSchema.extend({
   }),
   // Null once the organisation is deleted; the commission stays.
   organization: z.object({ id: z.string(), name: z.string() }).nullable(),
+  // The store order a course sale's commission came from (PRD 99, part
+  // C1); null for a subscription's invoice.
+  order: z.object({ id: z.string(), number: z.number().int() }).nullable(),
   payout: z
     .object({
       id: z.string(),
@@ -286,8 +289,8 @@ export const adminCommissionSchema = commissionSchema.extend({
       reference: z.string().nullable(),
     })
     .nullable(),
-  // The invoice in Stripe's dashboard, when billing runs on Stripe and the
-  // invoice id is one of Stripe's.
+  // The invoice (or a course sale's payment) in Stripe's dashboard, when
+  // billing runs on Stripe and the id is one of Stripe's.
   invoiceUrl: z.string().nullable(),
 });
 export type AdminCommission = z.infer<typeof adminCommissionSchema>;

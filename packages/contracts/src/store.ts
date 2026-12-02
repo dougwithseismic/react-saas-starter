@@ -56,16 +56,35 @@ export const productStatusLabels: Record<ProductStatus, string> = {
   archived: "Archived",
 };
 /**
- * physical (shipped), digital (a file to download, part C) or bundle
- * (part D1: several products and courses sold as one, at its own price).
+ * physical (shipped), digital (a file to download, part C), bundle (part
+ * D1: several products and courses sold as one, at its own price) or course
+ * (PRD 99, part C1: one course, sold alone; made from the course's page).
  */
-export const productKinds = ["physical", "digital", "bundle"] as const;
+export const productKinds = [
+  "physical",
+  "digital",
+  "bundle",
+  "course",
+] as const;
 export type ProductKind = (typeof productKinds)[number];
 export const productKindLabels: Record<ProductKind, string> = {
   physical: "Physical",
   digital: "Digital",
   bundle: "Bundle",
+  course: "Course",
 };
+
+/**
+ * The course a course product sells (PRD 99, part C1), as the store shows
+ * it: its page, and whether it's published (a draft course isn't sold).
+ */
+export const productCourseSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  slug: z.string(),
+  published: z.boolean(),
+});
+export type ProductCourse = z.infer<typeof productCourseSchema>;
 
 export const categoryStatuses = ["draft", "active"] as const;
 export type CategoryStatus = (typeof categoryStatuses)[number];
@@ -572,6 +591,8 @@ export const adminProductSchema = z.object({
   suggestion: z.object({ description: z.string(), at: z.string() }).nullable(),
   /** A bundle's items and what they cost on their own (part D1). */
   bundle: z.lazy(() => adminBundleSchema).optional(),
+  /** A course product's course (PRD 99, part C1). */
+  course: productCourseSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   publishedAt: z.string().nullable(),
@@ -620,6 +641,55 @@ export const adminProductListSchema = z.object({
   }),
 });
 export type AdminProductList = z.infer<typeof adminProductListSchema>;
+
+// --- A course sold alone (PRD 99, part C1) ----------------------------------
+
+/**
+ * A course's product, as its page in Admin → Courses shows it. The price is
+ * the product's alone: Admin → Store edits the same row.
+ */
+export const courseSaleSchema = z.object({
+  productId: z.string(),
+  slug: z.string(),
+  status: z.enum(productStatuses),
+  price: z.number().int().nullable(),
+  compareAtPrice: z.number().int().nullable(),
+  /** Buyable now: the product is active and the course published. */
+  onSale: z.boolean(),
+});
+export type CourseSale = z.infer<typeof courseSaleSchema>;
+export const adminCourseSaleSchema = z.object({
+  /** Null until the course is first put on sale. */
+  sale: courseSaleSchema.nullable(),
+  currency: z.string(),
+  coursePublished: z.boolean(),
+});
+export type AdminCourseSale = z.infer<typeof adminCourseSaleSchema>;
+/**
+ * Puts a course on sale at a price, or takes it off (its product goes back
+ * to a draft; orders and the price stay). The first time makes its product.
+ */
+export const courseSaleInputSchema = z.object({
+  price: moneySchema,
+  onSale: z.boolean(),
+});
+export type CourseSaleInput = z.infer<typeof courseSaleInputSchema>;
+/** What a course's page needs to sell it: the product's one variant and its price. */
+export const publicCourseSaleSchema = z.object({
+  productId: z.string(),
+  slug: z.string(),
+  variantId: z.string(),
+  price: z.number().int(),
+  compareAtPrice: z.number().int().nullable(),
+  currency: z.string(),
+  /** How buying works, as a product's page has it (PRD 104). */
+  checkout: z.boolean(),
+  checkoutPreview: z.boolean(),
+});
+export type PublicCourseSale = z.infer<typeof publicCourseSaleSchema>;
+export const publicCourseSaleResponseSchema = z.object({
+  sale: publicCourseSaleSchema.nullable(),
+});
 
 // --- Variants --------------------------------------------------------------
 
@@ -1102,6 +1172,11 @@ export const publicProductSchema = z.object({
   ),
   /** A bundle's items (part D1), for its "What's included". */
   bundle: z.lazy(() => publicBundleSchema).optional(),
+  /**
+   * A course product's course (PRD 99, part C1): it goes on the buyer's
+   * account, so checkout needs them signed in.
+   */
+  course: productCourseSchema.optional(),
   /** The bundles on sale that hold it, for "Get it in a bundle". */
   inBundles: z
     .array(
@@ -1407,7 +1482,10 @@ export const publicBundleItemSchema = z.object({
   options: z.array(productOptionSchema),
   /** The variants it can be: the one fixed, or every one on sale. */
   variants: z.array(publicVariantSchema),
-  /** The product's own price, for variants without one. */
+  /**
+   * The product's own price, for variants without one; a course's price
+   * sold alone (PRD 99, part C1), or null when it isn't.
+   */
   price: z.number().int().nullable(),
 });
 export type PublicBundleItem = z.infer<typeof publicBundleItemSchema>;
@@ -1441,8 +1519,9 @@ export function bundleVariantFor(
 /**
  * What a bundle's items cost bought separately: each product's variant
  * (picked, fixed or, before a pick, its cheapest on sale) at today's price,
- * times how many the bundle gives. A course isn't sold on its own, so it
- * adds nothing. Always worked out, never typed.
+ * times how many the bundle gives. A course adds its own price while it's
+ * on sale alone (PRD 99, part C1), and nothing when it isn't. Always worked
+ * out, never typed.
  */
 export function bundleSeparately(
   items: (BundleItemLike & { id: string })[],
@@ -1450,7 +1529,10 @@ export function bundleSeparately(
 ) {
   let total = 0;
   for (const item of items) {
-    if (item.kind !== "product") continue;
+    if (item.kind !== "product") {
+      total += item.price ?? 0;
+      continue;
+    }
     const chosen = bundleVariantFor(item, choices[item.id]);
     const prices = (chosen ? [chosen] : item.variants)
       .map((variant) => variant.price ?? item.price)

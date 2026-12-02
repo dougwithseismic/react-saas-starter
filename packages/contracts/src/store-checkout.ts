@@ -331,6 +331,13 @@ export const orderItemSchema = z.object({
   total: z.number().int(),
   /** A bundle's line: what it granted (part D1). */
   includes: z.array(orderIncludedSchema).optional(),
+  /**
+   * A course's line (PRD 99, part C1): its page while the order opens it,
+   * else null.
+   */
+  href: z.string().nullable().optional(),
+  /** A course's line taken back by a refund or cancel. */
+  revoked: z.boolean().optional(),
 });
 export type OrderItem = z.infer<typeof orderItemSchema>;
 

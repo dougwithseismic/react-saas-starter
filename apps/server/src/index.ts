@@ -179,7 +179,7 @@ const billing = createBilling(db, env, {
       onRefunded: appEvents.orderRefunded,
       onFulfilled: appEvents.orderFulfilled,
       downloadSecret: env.BETTER_AUTH_SECRET,
-      // A bundle's courses (PRD 93, part D1).
+      // Courses in a bundle (PRD 93, part D1) or sold alone (PRD 99, part C1).
       enrolCourses: courseOrderGrants({
         events,
         onMoment: (moment, userId, properties) =>
@@ -187,6 +187,9 @@ const billing = createBilling(db, env, {
       }),
       db,
     }),
+    // Commissions on courses sold alone (PRD 99, part C1), from the order
+    // the writer above has just marked paid or refunded.
+    affiliates.orderHooks,
     // Meta's Purchase (PRD 103), once the order writer has marked it paid.
     meta.hooks,
   ),
