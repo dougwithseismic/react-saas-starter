@@ -153,6 +153,9 @@ async function visit(page: BrowserPage) {
               kind: "product",
               currency: "GBP",
               pricesIncludeTax: true,
+              // No Stripe and no checkout preview, as the server says.
+              checkout: false,
+              checkoutPreview: false,
               product: tee,
             } satisfies SiteStore,
           },

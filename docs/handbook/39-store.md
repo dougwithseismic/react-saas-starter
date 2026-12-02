@@ -964,8 +964,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-orders.spec.ts
   store pages, published, and nothing else; a site that skipped them gets them as later pages.
 - `apps/web/tests/ssr-store.test.tsx`: the real render bundle on a product page (heading,
   prices, tax note, breadcrumbs, radio groups with sold-out and missing combinations, no buy
-  buttons or quantity while checkout and its preview are off, Add to cart and Buy now with the
-  preview's label in the preview, Add to cart and Buy now while it's on, title, Product and
+  buttons or quantity while checkout and its preview are off, the quantity without the buttons
+  when the server didn't say how buying works, Add to cart and Buy now with the preview's label
+  in the preview, Add to cart and Buy now while it's on, title, Product and
   BreadcrumbList data, canonical), a 404, a draft preview with `noindex`, and a category page.
 - `apps/web/tests/e2e/store-admin.spec.ts`: the products list's search and status in the URL,
   creating a product with a taken address, the editor (activation, images by keyboard, options

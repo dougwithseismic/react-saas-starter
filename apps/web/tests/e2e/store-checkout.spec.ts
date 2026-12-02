@@ -404,12 +404,19 @@ test("Add to cart opens the drawer on the item, the header counts it, and quanti
     "Only 3 left: your cart has all of them.",
   );
   await page.keyboard.press("Escape");
+  // Closing gives focus back to Add to cart, which can scroll the page down.
+  await expect(drawer).toHaveCount(0);
+  await expect(add).toBeFocused();
 
   // The header's button opens it too; Remove empties it. The header tucks
   // away once the page scrolls down (as reaching Add to cart can), and
   // comes back at the top.
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.getByRole("button", { name: "Cart, 3 items" }).first().click();
+  const cartButton = page
+    .getByRole("button", { name: "Cart, 3 items" })
+    .first();
+  await expect(cartButton).toBeInViewport();
+  await cartButton.click();
   await drawer.getByRole("button", { name: "Remove Linen tee, S" }).click();
   await expect(drawer.getByText("Your cart is empty")).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Shop now" })).toBeVisible();

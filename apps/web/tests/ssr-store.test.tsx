@@ -86,6 +86,9 @@ const store: SiteStore = {
   kind: "product",
   currency: "GBP",
   pricesIncludeTax: true,
+  // No Stripe keys and no checkout preview, as the server says.
+  checkout: false,
+  checkoutPreview: false,
   product,
 };
 
@@ -185,6 +188,16 @@ describe("store pages in the server render", () => {
     expect(
       head.meta.some((entry) => "name" in entry && entry.name === "robots"),
     ).toBe(false);
+  });
+
+  it("keeps the quantity and holds the buttons back when how buying works isn't known", async () => {
+    // An answer from before the server sent it: the browser asks checkout.
+    const { checkout: _on, checkoutPreview: _shown, ...unknown } = store;
+    const { html } = await renderAt("/products/linen-tee", {
+      "/products/linen-tee": { ...productPage, store: unknown },
+    });
+    expect(html).toContain(">Quantity<");
+    expect(html).not.toMatch(/Add to cart|Buy now/i);
   });
 
   it("draws Add to cart and Buy now on the server while checkout is on", async () => {
