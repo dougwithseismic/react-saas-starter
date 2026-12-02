@@ -582,7 +582,7 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
     mime, size, storage key. Migration `0048_form-files.sql`.
   - Quizzes (PRD 99, part B1): `forms.quiz` and `forms.published_quiz`, and
     `form_quiz_attempts` (form, person, submission, score, passed, the mark). Migration
-    `0074_courses-run-themselves.sql`.
+    `0076_courses-run-themselves.sql`.
 - Quizzes: `packages/contracts/src/form-quiz.ts` (`formQuizSchema`, `publicQuizSchema`,
   `quizResultSchema`, `quizStandingSchema`, `quizQuestions`, `scoreQuiz`, `withheldAnswers`),
   `forms.quizStanding` and `forms.onQuizScored` in the service, `features/forms/admin/quiz.tsx`

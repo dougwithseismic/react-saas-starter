@@ -308,7 +308,7 @@ Where things live:
   shapes); `form-quiz.ts` (the quiz, its public half, scoring, the mark and the standing);
   the Students and lesson completion shapes in `courses.ts`; `quiz` on the form shapes in
   `forms.ts`; the viewer's `courseClocks` in `paywalls.ts`; six `course.*` audit actions.
-- **Database**: migration `0074_courses-run-themselves.sql`: `release` on modules and lessons,
+- **Database**: migration `0076_courses-run-themselves.sql`: `release` on modules and lessons,
   `complete_when` and `quiz_form_id` on lessons, `course_cohorts`, `cohort_id` on enrolments,
   `course_emails`, `quiz` and `published_quiz` on forms, and `form_quiz_attempts`.
 - **Server**: the timer in `modules/courses/locks.ts` (`releasedFor`); cohorts, students,
