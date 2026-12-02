@@ -629,3 +629,46 @@ Open (C2 and later):
 - A fair upgrade price for a buyer who already has the course through a bundle or plan, and
   hiding Buy for a course that a plan the visitor could upgrade to includes.
 - Guest checkout for courses (an account made from the checkout's email) if a site wants it.
+
+### Part C1 in production (2026-12-02)
+
+Merged as 165965e1 (#146) and deployed, with migration 0088_store-course-products. The site patch
+added the sample course "Zero to One Growth for Challenger Brands" to the store at £29.
+
+A money review before merge found no blockers, and confirmed these were correct:
+- enrolment is granted only inside the Stripe webhook transaction;
+- idempotent retries;
+- a refund that arrives before its payment;
+- revoking only when the buyer has no other way in;
+- guest refusal;
+- admin role checks.
+
+It found two should-fix items, both fixed with tests before merge:
+- Refund clawback was spread across the whole order. Refunds now come off the non-course part
+  first, and the whole commission is reversed once every course line is revoked.
+- Course commissions skipped the fraud checks. `flags.checkSale` now runs on every earning sale,
+  a voided referral is skipped, and Reverse covers course commissions (new
+  `affiliate_flags.store_order_id`).
+
+Also fixed before merge:
+- the cookie affiliate as fallback;
+- checkout refuses an owned course or the same course twice;
+- a £0 course price is refused;
+- an index on `affiliate_commissions.store_order_id`;
+- shipping tax taken out of the commission base;
+- a per-payment-intent advisory lock on the store's paid and refund writers. That race came from
+  PRD 93: a refund arriving with the payment could be lost.
+
+The commission writer (`courseSaleHooks`) runs inside billing's webhook dispatch, registered after
+`storeOrderHooks` in the same transaction, so "only billing's listeners write commissions" holds.
+
+Read-only checks as the demo viewer:
+- `/api/courses` lists the sample course.
+- `/api/store/products` lists `zero-to-one-growth` at 2900 first.
+- `/products/zero-to-one-growth` shows £29.00, Add to cart and Buy now, and says it opens on your
+  account after sign-in and is included with Pro.
+- Production still shows "Preview: payments aren't connected yet", because the store's Stripe
+  keys are a Needs you item, so a real purchase can't be tested in production yet.
+
+Open: part C2.
+
