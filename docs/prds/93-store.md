@@ -442,24 +442,31 @@ in Needs you are set; the shipped, refunded and download-link emails go out once
 - **Order lines.** At checkout a bundle is one line on Stripe's form at its price (its items in
   the line's description). On the order it is its own line plus one line per item under it
   (`bundle_line_id`, priced at 0), so holds, stock, downloads and courses reuse the per-line
-  code. Revenue, the funnel's products and refunds read charged lines only.
+  code. Revenue, the funnel's products and refunds read charged lines only. Meta's
+  InitiateCheckout and Purchase leave the bundle's line out and name its items (as the feed
+  does), with no price of their own. A signed-out buyer with a course in a bundle is refused
+  on the cart and again in the transaction that prices the order.
 - **Granting** happens only in the paid webhook's transaction: stock comes off each tracked item
   and `stock_taken` records it; downloads link as any digital line; a course opens because
   `courseGrants` reads the buyer's paid, standing order line for it, and `courseOrderGrants` adds
   a `bundle` enrolment (progress, cohort, emails) unless one exists. The `bundle` source no longer
   opens a course by itself. An order of downloads and courses only is fulfilled when paid.
-- **Revoking** (`revokeGrants`) marks `revoked_at` once per line and zeroes `stock_taken` as
-  it restocks, so it's idempotent and a later cancel can't restock twice. A cancel revokes
-  everything (its own loop restocks when chosen); a full refund revokes on `charge.refunded`,
-  restocking when the order hadn't shipped; a partial refund revokes the grants the admin
-  picked (`revoke` on the refund request), only after Stripe accepts it. A course closes because
+- **Revoking** (`revokeGrants`) marks `revoked_at` once per line, so it's idempotent. It never
+  restocks: a bundle's items follow plain lines, whose stock goes back only on a cancel (its
+  loop puts back each line's `stock_taken` when chosen, grants taken back earlier included). A
+  cancel revokes everything; a full refund revokes on `charge.refunded`; a partial refund
+  revokes the grants the admin picked (`revoke` on the refund request), only after Stripe
+  accepts it. A course closes because
   its line stops counting, so access from a plan, an admin or free stays. Each revoke is on the
   timeline and in the audit entry's `revoked` (a repeated refund request is audited when it
   revoked something).
 - **Page and cart.** The bundle's page lists "What's included" with pickers; `GET
   /api/store/products/{ref}/owned` gives "You already have" (a note only). Other products show
-  "Get it in a bundle". The cart line carries the picks (`choices` on add and change), the
-  `choose` issue holds checkout back, and a bundle with a course needs an account (401).
+  "Get it in a bundle". An item that isn't live (a draft product, an unpublished course) shows a
+  placeholder title, with no image, price or link. The cart line carries the picks
+  (`choices` on add and change), the `choose` issue holds checkout back, and a bundle with a
+  course needs an account (401). A failed bank payment puts the bundle back with its picks,
+  fixed items matched first.
 - **Analytics.** The store funnel adds `bundles` (orders with one, attach rate, bundle lines'
   sales by currency, without cancelled or fully refunded orders); products sold count a
   bundle's units for the bundle.
@@ -470,7 +477,8 @@ in Needs you are set; the shipped, refunded and download-link emails go out once
   and the sample course, at £39.00, active. The template patch installs the
   course before the store; where the course isn't there the bundle leaves it out. The site
   patch adds the bundle (`addMissingBundles`) to a store that had the samples and never removed
-  them.
+  them: active when each item is an untouched sample (the course published as the template has
+  it), and a draft otherwise.
 - **Decisions where the PRD was silent.**
   - Store orders, bundles included, earn no affiliate commission: commissions are written only
     by billing's invoice listener, and store checkout is a one-off payment with no invoice.

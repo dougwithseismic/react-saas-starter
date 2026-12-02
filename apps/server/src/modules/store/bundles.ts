@@ -325,21 +325,27 @@ export function publicBundle(items: LoadedItem[]): PublicBundle {
   return {
     items: items.map((loaded): PublicBundleItem => {
       const { item, product, course } = loaded;
-      if (item.courseId)
+      // Only what's live shows its title, image and price: a draft
+      // product or an unpublished course is a placeholder.
+      if (item.courseId) {
+        const live = course?.status === "published" ? course : null;
         return {
           id: item.id,
           kind: "course",
-          title: course?.title ?? "A course no longer offered",
+          title: live?.title ?? "A course no longer offered",
           quantity: 1,
-          image: course?.cover?.src ?? null,
-          path: course?.status === "published" ? coursePath(course.slug) : null,
+          image: live?.cover?.src ?? null,
+          path: live ? coursePath(live.slug) : null,
           productKind: null,
           options: [],
           variants: [],
           price: null,
         };
+      }
       const sold =
-        !!product && product.status === "active" && product.kind !== "bundle";
+        product && product.status === "active" && product.kind !== "bundle"
+          ? product
+          : null;
       const offered = sold ? offeredOf(loaded) : [];
       const choosable = !item.variantId && offered.length > 1;
       const fixed = item.variantId
@@ -348,17 +354,20 @@ export function publicBundle(items: LoadedItem[]): PublicBundle {
       return {
         id: item.id,
         kind: "product",
-        title: product?.title ?? "A product no longer sold",
+        title: sold?.title ?? "A product no longer sold",
         quantity: item.quantity,
-        image: fixed?.image ?? product?.media[0]?.src ?? null,
-        path: sold && product ? productPath(product.slug) : null,
-        productKind:
-          product?.kind === "digital" ? "digital" : product ? "physical" : null,
-        options: choosable && product ? product.options : [],
-        variants: product
-          ? offered.map((variant) => publicVariantOf(product, variant))
+        image: sold ? (fixed?.image ?? sold.media[0]?.src ?? null) : null,
+        path: sold ? productPath(sold.slug) : null,
+        productKind: sold
+          ? sold.kind === "digital"
+            ? "digital"
+            : "physical"
+          : null,
+        options: choosable && sold ? sold.options : [],
+        variants: sold
+          ? offered.map((variant) => publicVariantOf(sold, variant))
           : [],
-        price: product?.price ?? null,
+        price: sold?.price ?? null,
       };
     }),
     needsAccount: items.some((loaded) => !!loaded.item.courseId),
@@ -819,22 +828,22 @@ export const grantText = (
 
 /**
  * Takes back what a paid bundle granted (`ids`, or every grant): a course
- * closes (unless another grant opens it: the enrolment stays), a download
- * stops, and with `restock` the stock paying took goes back. Each grant is
- * taken back once: doing it again changes nothing. Noted on the timeline.
+ * closes (unless another grant opens it: the enrolment stays) and a
+ * download stops. Stock goes back as for any line, only on a cancel, which
+ * puts back each line's `stock_taken`. Each grant is taken back once: doing
+ * it again changes nothing. Noted on the timeline.
  */
 export async function revokeGrants(
   tx: BillingTransaction,
   input: {
     orderId: string;
     ids: string[] | null;
-    restock: boolean;
     why: string;
     actorId?: string | null;
     at?: Date;
   },
 ) {
-  if (input.ids && !input.ids.length) return { revoked: [], restocked: 0 };
+  if (input.ids && !input.ids.length) return { revoked: [] };
   const at = input.at ?? new Date();
   const revoked = await tx
     .update(orderItems)
@@ -848,50 +857,13 @@ export async function revokeGrants(
       ),
     )
     .returning();
-  if (!revoked.length) return { revoked, restocked: 0 };
-  let restocked = 0;
-  if (input.restock) {
-    const back = new Map<string, number>();
-    for (const line of revoked)
-      if (line.tracked && line.variantId && (line.stockTaken ?? 0) > 0)
-        back.set(
-          line.variantId,
-          (back.get(line.variantId) ?? 0) + (line.stockTaken ?? 0),
-        );
-    for (const variantId of [...back.keys()].sort()) {
-      const quantity = back.get(variantId) ?? 0;
-      const changed = await tx
-        .update(variants)
-        .set({
-          stock: sql`least(${variants.stock} + ${quantity}, ${storeLimits.stock})`,
-        })
-        .where(eq(variants.id, variantId))
-        .returning({ id: variants.id });
-      if (changed.length) restocked += quantity;
-    }
-    // Back on the shelf: nothing more to put back later.
-    const lines = revoked
-      .filter((line) => line.tracked && (line.stockTaken ?? 0) > 0)
-      .map((line) => line.id);
-    if (lines.length)
-      await tx
-        .update(orderItems)
-        .set({ stockTaken: 0 })
-        .where(inArray(orderItems.id, lines));
-  }
+  if (!revoked.length) return { revoked };
   await recordOrderEvent(tx, {
     orderId: input.orderId,
     kind: "revoked",
-    message: [
-      `${input.why}: took back ${revoked.map(grantText).join(", ")}`,
-      restocked
-        ? `${restocked} ${restocked === 1 ? "item" : "items"} put back in stock`
-        : null,
-    ]
-      .filter(Boolean)
-      .join(". "),
+    message: `${input.why}: took back ${revoked.map(grantText).join(", ")}`,
     actorId: input.actorId ?? null,
     at,
   });
-  return { revoked, restocked };
+  return { revoked };
 }

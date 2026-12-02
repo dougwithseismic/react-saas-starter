@@ -756,7 +756,6 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         const { revoked } = await revokeGrants(tx, {
           orderId: id,
           ids: null,
-          restock: false,
           why: "Cancelled",
           actorId,
           at,
@@ -887,26 +886,16 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
       const key = `store-refund-${order.id}-${input.key ?? Number(asked?.value ?? 0)}-${input.amount}-${input.reason}`;
       const made = await stripeRefund(order, input.amount, input.reason, key);
       // Taken back once Stripe has the refund: never for one it refused.
-      // The order is read again, locked, so a fulfil or cancel made while
-      // Stripe answered decides whether stock goes back.
+      // Stock stays, as for a plain line (a cancel puts it back).
       const { revoked } = revoke.length
-        ? await db.transaction(async (tx) => {
-            const [now] = await tx
-              .select({
-                fulfilledAt: orders.fulfilledAt,
-                cancelledAt: orders.cancelledAt,
-              })
-              .from(orders)
-              .where(eq(orders.id, id))
-              .for("update");
-            return revokeGrants(tx, {
+        ? await db.transaction((tx) =>
+            revokeGrants(tx, {
               orderId: id,
               ids: revoke,
-              restock: !!now && !now.fulfilledAt && !now.cancelledAt,
               why: "Taken back with a refund",
               actorId,
-            });
-          })
+            }),
+          )
         : { revoked: [] };
       const added = await recordRefundRequest(db, {
         orderId: id,

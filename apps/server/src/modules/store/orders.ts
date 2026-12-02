@@ -531,13 +531,28 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
     );
     const picksOf = (line: OrderItemRow) => {
       const parts = all.filter((part) => part.bundleLineId === line.id);
+      const items = (bundles.get(line.productId ?? "") ?? []).map(
+        (loaded) => loaded.item,
+      );
+      const take = (match: (part: OrderItemRow) => boolean) => {
+        const index = parts.findIndex(match);
+        return index >= 0 ? parts.splice(index, 1)[0] : undefined;
+      };
+      // The fixed items' lines first, so a pick of the same product is
+      // matched to what's left.
+      for (const item of items)
+        if (item.productId && item.variantId)
+          take(
+            (part) =>
+              part.productId === item.productId &&
+              part.variantId === item.variantId,
+          );
       const choices: Record<string, string> = {};
-      for (const { item } of bundles.get(line.productId ?? "") ?? []) {
+      for (const item of items) {
         if (!item.productId || item.variantId) continue;
-        const index = parts.findIndex(
-          (part) => part.productId === item.productId && part.variantId,
+        const part = take(
+          (part) => part.productId === item.productId && !!part.variantId,
         );
-        const [part] = index >= 0 ? parts.splice(index, 1) : [];
         if (part?.variantId) choices[item.id] = part.variantId;
       }
       return choices;
@@ -835,8 +850,8 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
 
   /**
    * An order refunded in full takes back what its bundles granted (part
-   * D1): courses close, downloads stop, and stock goes back when the order
-   * hadn't shipped (a cancel puts its own back).
+   * D1): courses close and downloads stop. Stock stays, as for its other
+   * lines.
    */
   async function revokeIfRefunded(
     tx: BillingTransaction,
@@ -847,7 +862,6 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
     await revokeGrants(tx, {
       orderId: order.id,
       ids: null,
-      restock: !order.fulfilledAt && !order.cancelledAt,
       why: "Refunded in full",
       at,
     });

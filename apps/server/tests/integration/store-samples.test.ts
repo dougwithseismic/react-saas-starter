@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { templateStore } from "@repo/contracts";
+import { sampleCourse, templateStore } from "@repo/contracts";
 import { count, createDatabase, eq, inArray, schema } from "@repo/db";
 import { migrateDatabase } from "@repo/db/migrate";
 import { createApp } from "../../src/app.js";
@@ -320,6 +320,67 @@ test("the sample store: added with the template to an empty store, once, and rem
     assert.equal((await bundleItems()).length, 3);
     assert.equal((await audited("store.product_created")).length, 1);
     assert.deepEqual(await samples.addMissingBundles(sitePatchActor), []);
+    const bundleRow = async () => {
+      const [row] = await db
+        .select({
+          status: schema.storeProducts.status,
+          publishedAt: schema.storeProducts.publishedAt,
+        })
+        .from(schema.storeProducts)
+        .where(eq(schema.storeProducts.id, bundleId));
+      return row;
+    };
+    // Everything it holds was an untouched sample: it went on sale.
+    assert.equal((await bundleRow())?.status, "active");
+    // A guide an admin made their own: the bundle comes as a draft, so it
+    // isn't sold in it without them saying so.
+    const guideId = "sample_product_pricing_playbook";
+    const [guide] = await db
+      .select({ title: schema.storeProducts.title })
+      .from(schema.storeProducts)
+      .where(eq(schema.storeProducts.id, guideId));
+    const renameGuide = (title: string) =>
+      db
+        .update(schema.storeProducts)
+        .set({ title })
+        .where(eq(schema.storeProducts.id, guideId));
+    await db
+      .delete(schema.storeProducts)
+      .where(eq(schema.storeProducts.id, bundleId));
+    await renameGuide("Our pricing handbook");
+    const asDraft = [
+      "The Fit for Business bundle (as a draft, as some of what it holds was edited)",
+    ];
+    assert.deepEqual(
+      await samples.addMissingBundles(sitePatchActor, { apply: false }),
+      asDraft,
+    );
+    assert.deepEqual(await samples.addMissingBundles(sitePatchActor), asDraft);
+    assert.deepEqual(await bundleRow(), { status: "draft", publishedAt: null });
+    assert.equal((await bundleItems()).length, 3);
+    // So is an edited sample course.
+    await db
+      .delete(schema.storeProducts)
+      .where(eq(schema.storeProducts.id, bundleId));
+    await renameGuide(guide?.title ?? "");
+    await db
+      .update(schema.courses)
+      .set({ summary: "Our own course now." })
+      .where(eq(schema.courses.id, "sample_course_zero_to_one"));
+    assert.deepEqual(await samples.addMissingBundles(sitePatchActor), asDraft);
+    assert.equal((await bundleRow())?.status, "draft");
+    // Back as the template has it, it goes on sale again.
+    await db
+      .delete(schema.storeProducts)
+      .where(eq(schema.storeProducts.id, bundleId));
+    await db
+      .update(schema.courses)
+      .set({ summary: sampleCourse.summary })
+      .where(eq(schema.courses.id, "sample_course_zero_to_one"));
+    assert.deepEqual(await samples.addMissingBundles(sitePatchActor), [
+      "The Fit for Business bundle",
+    ]);
+    assert.equal((await bundleRow())?.status, "active");
 
     // Admin → Store shows them as samples.
     const overview = await ok(

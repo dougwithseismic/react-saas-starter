@@ -743,7 +743,9 @@ it's being added; an item kept keeps its id, so carts' picks for it still stand.
 **The page.** A bundle's page (`blocks/bundle.tsx`, inside `ProductDetails`) lists "What's
 included": each item with its image, quantity and variant, a picker for each one the buyer
 chooses, Download for a digital item, and "Course, on your account for good" with a link for a
-course. "If bought separately" shows above the price when it's more. Add to cart waits until
+course. An item that isn't live (a draft, archived or deleted product, or a course that isn't
+published) shows only "A product no longer sold" or "A course no longer offered", with no image,
+price or link. "If bought separately" shows above the price when it's more. Add to cart waits until
 every pick is made ("Choose for Linen tee to buy the bundle."). A bundle with a course says
 the buyer must sign in to check out. A signed-in buyer who already has some of it (a course
 they can open in any way, a download from an order that stands) sees "You already have: …"
@@ -756,9 +758,14 @@ it (`inBundles`). Feeds leave bundles out for now.
 `/cart`). The line lists its items, a picker for each one still to choose, and its stock
 counts against each item's variant, shared with other lines. A line still missing a pick has
 the issue `choose` and holds checkout back. A bundle with a course needs an account: checkout
-answers 401 for a signed-out buyer. At checkout the bundle is one line on Stripe's form at its
+answers 401 for a signed-out buyer, checked on the cart and again in the transaction that
+prices the order. At checkout the bundle is one line on Stripe's form at its
 own price, its items named in the description; the order gets the bundle's line and a line of
-its own under it for each item, priced at 0, so holds and stock work per item.
+its own under it for each item, priced at 0, so holds and stock work per item. Meta's
+InitiateCheckout and Purchase name the items' variants (as the feed lists them), without a
+price of their own, and leave the bundle's line out; the order's value is what was paid. A
+failed bank payment puts the bundle back in the cart with its picks (a fixed item's line is
+matched first, so a pick of the same product comes back as picked).
 
 **Granting.** Only Stripe's paid webhook grants, through the order writer in its transaction:
 each physical item's stock is taken and recorded in its line's `stock_taken`; a download links
@@ -773,16 +780,17 @@ link to each course.
 **Taking back.**
 
 - A cancel takes back every grant, then puts back each item's `stock_taken` when restock is
-  chosen.
+  chosen, with the order's other lines.
 - A full refund (`charge.refunded` for the whole payment) takes back every grant on the
-  webhook, putting stock back when the order hadn't shipped.
+  webhook. Stock stays as it is, as for the order's plain lines.
 - On a partial refund the admin picks grants to take back in the refund dialog, each saying
-  what it does (the course closes unless they have it another way; the links stop; stock goes
-  back unless the order has shipped). They're sent as `revoke` (the grants' line ids, 400 for
-  an id that isn't one of this order's) and taken back only after Stripe accepts the refund.
+  what it does (the course closes unless they have it another way; the links stop; stock
+  stays). They're sent as `revoke` (the grants' line ids, 400 for an id that isn't one of this
+  order's) and taken back only after Stripe accepts the refund.
 
-`revokeGrants` sets `revoked_at` once per line, so doing it again changes nothing, and sets
-`stock_taken` to 0 as it puts stock back, so a later cancel never counts it twice. A course
+Stock goes back only on a cancel, for a bundle's items as for plain lines. `revokeGrants` sets
+`revoked_at` once per line, so doing it again changes nothing, and leaves `stock_taken`, so a
+cancel after a partial refund puts back what was taken back too. A course
 closes because its line no longer counts; the enrolment stays, so access from another source (a
 plan, an admin's, free) is untouched. Each is on the order's timeline ("Taken back with a
 refund: took back 2 × Mug, the course …") and in the audit entry's `revoked`. The order's page shows each grant under its
@@ -805,8 +813,11 @@ can't make a bundle.
 guide's first edition, The Pricing Playbook and the sample course, at £39.00. The course is
 installed before the store, and left out where it isn't there. A site that had the samples
 before the bundle gets it from the site patch (`addMissingBundles`), unless its samples were
-removed or the bundle was deleted. Removing samples removes an untouched bundle, and a sample
-that a kept bundle holds stays.
+removed or the bundle was deleted. It goes on sale only when everything it holds is still the
+template's (each guide an untouched sample, the course published with the template's title,
+address and summary); otherwise it's added as a draft, so nothing an admin made their own is
+sold in it until they publish it. Removing samples removes an untouched bundle, and a sample
+that a kept bundle holds stays (a draft bundle counts as the admin's).
 
 ## Where it lives
 
@@ -999,8 +1010,8 @@ that a kept bundle holds stays.
   changed, and is audited.
 - A bundle's "If bought separately" is worked out from its items' current prices, never typed
   or stored, and shown only when it's more than the bundle's price.
-- A bundle grants only on Stripe's paid webhook, and only `revokeGrants` takes a grant back:
-  once per line, with `stock_taken` zeroed as stock goes back. A course opens from the order's
+- A bundle grants only on Stripe's paid webhook, and only `revokeGrants` takes a grant back,
+  once per line. Its items' stock goes back only on a cancel, as for any line. A course opens from the order's
   line, so taking it back never touches access from another source; never delete an enrolment
   to close a bundle's course.
 - A bundle never holds a bundle, and a product in a bundle never becomes one; the server checks
@@ -1152,7 +1163,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-bundles.spec.ts
   the admin's with the categories holding it; removal 401 signed out and 403 for members and
   viewers, then the counts removed and kept, one `store.samples_removed` entry with them, the
   edited hardback kept in its categories without the badge; removing again removes nothing,
-  and an emptied store never gets them back.
+  and an emptied store never gets them back; the sample bundle from the site patch on sale
+  when what it holds is untouched, and a draft when a guide or the course was edited.
 - `apps/web/tests/e2e/store-samples.spec.ts`: `/shop` with the samples (cards the same width,
   no "Sample" for visitors), Fit for Business's editions with their prices, its chapters and no
   quantity, the tee's sold-out Bone XXL; an admin's badges, the notice and Remove sample
@@ -1193,6 +1205,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-bundles.spec.ts
   Orders with tracking and downloads, and Admin → Analytics → Store, on desktop and at 375px.
   `store-admin.spec.ts` adds a digital product's file from Media and an agent's suggestion used
   and dismissed.
+- `apps/server/tests/unit/feeds.test.ts` ("Meta's order contents leave a bundle's own line
+  out"): the items' ids and quantities, no price of their own, a bundle of courses naming
+  nothing but keeping its value.
 - `apps/server/tests/integration/store-bundles.test.ts` (part D1, Stripe faked, signed webhook
   payloads): a bundle saved (compare-at dropped, "If bought separately" worked out, audited),
   401, 403 for viewers and members on its save, a nested bundle and an item becoming a bundle
@@ -1202,9 +1217,12 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-bundles.spec.ts
   granted before payment; once paid, each item's stock taken and recorded, the course open with
   a `bundle` enrolment beside an admin's, Account → Orders with what it granted and a working
   download, no commission; a partial refund taking back a download and a mug (401, 403, a
-  foreign id refused before Stripe is called, the link 410, stock back, the timeline and audit,
-  again changing nothing); a full refund closing the bundle's course but not the admin's,
-  restocking without counting twice, a replay changing nothing; a cancel doing the same; the
+  foreign id refused before Stripe is called, the link 410, stock left as it is, the timeline
+  and audit, again changing nothing); a full refund closing the bundle's course but not the
+  admin's, stock left, a replay changing nothing; a cancel doing the same and putting back the
+  stock of a grant taken back with a refund before it; a draft product and an unpublished course
+  shown as placeholders; a failed bank payment putting a bundle back with its pick of a product
+  it also holds fixed; the
   agent tools (a draft with its price, a status or a nested bundle refused, the results, a
   member refused).
 - `apps/web/tests/e2e/store-bundles.spec.ts`: "Get it in a bundle" to a bundle's page, What's

@@ -91,13 +91,11 @@ const grantName = (grant: AdminOrderGrant) =>
   }`;
 
 /** What taking a grant back does, in the refund dialog. */
-function grantEffect(order: AdminOrder, grant: AdminOrderGrant) {
+function grantEffect(grant: AdminOrderGrant) {
   if (grant.kind === "course")
     return "Their access to the course ends, unless they have it another way (a plan, another purchase, or free).";
   if (grant.kind === "digital") return "Its download links stop working.";
-  return grant.stockTaken && !order.fulfilledAt
-    ? `${grant.stockTaken} go${grant.stockTaken === 1 ? "es" : ""} back into stock.`
-    : "Stock stays as it is.";
+  return "Noted as taken back. Stock stays as it is, as for any refunded item: cancelling the order puts it back.";
 }
 
 function FulfilDialog({
@@ -526,8 +524,8 @@ function RefundDialog({
                 {whole ? (
                   <p className="text-muted-foreground">
                     A full refund takes back everything the bundles granted once
-                    Stripe confirms it: courses close, downloads stop, and stock
-                    that hasn't shipped goes back.
+                    Stripe confirms it: courses close and downloads stop. Stock
+                    stays as it is, as for the order's other items.
                   </p>
                 ) : (
                   grants.map((grant) => (
@@ -542,7 +540,7 @@ function RefundDialog({
                         )
                       }
                       label={grantName(grant)}
-                      description={grantEffect(order, grant)}
+                      description={grantEffect(grant)}
                     />
                   ))
                 )}

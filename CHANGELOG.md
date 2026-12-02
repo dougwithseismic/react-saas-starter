@@ -19,16 +19,19 @@
 - Nothing is granted until Stripe confirms the payment. Then stock comes off each physical item,
   downloads appear in the order, and courses open on the buyer's account for good, so a bundle
   with a course asks them to sign in first. Account → Orders shows what each bundle granted.
-- A refund in full or a cancel takes it all back: the course closes, download links stop and the
-  stock goes back. On a partial refund, pick what to take back in the refund dialog. A course
+- A refund in full or a cancel takes it all back: the course closes and download links stop.
+  As with any order, stock goes back when you cancel. On a partial refund, pick what to take
+  back in the refund dialog. A course
   the buyer has another way, such as through their plan, stays open, and taking something back
   twice changes nothing. Each is on the order's timeline and in the audit log.
 - Analytics → Store shows how many paid orders had a bundle, their share and what bundles sold
   for. Agents can draft a bundle (off until you turn the tool on) and read how bundles sell; none
   can publish one, refund or grant anything.
 - The sample store gains a bundle of the Fit for Business guide, The Pricing Playbook and the
-  sample course. Sites that already have the samples get it from the next site patch. Product
-  feeds leave bundles out for now.
+  sample course. Sites that already have the samples get it from the next site patch, on sale
+  if those samples are untouched and as a draft if you've changed any of them. Product feeds
+  leave bundles out for now, and Meta's checkout and purchase events name the items in a
+  bundle, as the feed lists them.
 
 ### Your own agent tools, in your code beside your hooks (PRD 105, part C1) · New
 - Give the AI agents you connect tools of your own. Write one with `defineTool` in

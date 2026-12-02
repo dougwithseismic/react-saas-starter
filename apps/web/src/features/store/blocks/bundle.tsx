@@ -22,8 +22,12 @@ import { bundleOwnedOptions } from "../queries";
 
 export type BundlePicks = Record<string, string>;
 
-/** The item's own words: what it is, and the variant it comes as. */
+/**
+ * The item's own words: what it is, and the variant it comes as. One that
+ * isn't live (no page) has only its placeholder title.
+ */
 function itemNote(item: PublicBundleItem) {
+  if (!item.path) return null;
   if (item.kind === "course") return "Course, on your account for good";
   const fixed =
     item.options.length === 0 || item.variants.length === 1
@@ -87,6 +91,7 @@ export function BundleIncludes({
       <ul className="st-bundle-items">
         {bundle.items.map((item) => {
           const picker = choosable(item);
+          const note = itemNote(item);
           const optionNames = item.options.map((option) => option.name);
           const label = `${item.title}: ${optionNames.join(" and ").toLowerCase()}`;
           return (
@@ -113,7 +118,7 @@ export function BundleIncludes({
                     item.title
                   )}
                 </p>
-                <p className="t-sm st-meta">{itemNote(item)}</p>
+                {note && <p className="t-sm st-meta">{note}</p>}
                 {picker && (
                   <select
                     className="st-select st-bundle-pick"

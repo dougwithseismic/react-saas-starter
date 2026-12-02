@@ -227,7 +227,9 @@ variant and quantity, or an order). The server:
   (a draft, a variant of another product, a variant switched off for AddToCart, an order (found
   by its unguessable id) that isn't pending or is over an hour old);
 - works out `content_ids` (feed ids), contents, value and currency from its own records, never
-  the browser's numbers;
+  the browser's numbers. For an order (`orderContentsOf`), a bundle's own line is left out, as
+  the feed leaves bundles out, and its items' variants go in at their quantities with no
+  `item_price` (store PRD 93, part D1); the value is what the order cost;
 - queues the server event in `meta_events` with `user_data` (hashed `external_id` from the
   visitor id, the IP and user agent, `_fbp`, and `_fbc` or one made from `fbclid` in the page
   address), the test code and Limited Data Use (read in the caller's transaction), and answers

@@ -19,6 +19,7 @@ import {
   type MediaAsset,
   type OrderChange,
   type ProductResponse,
+  type PublicBundleItem,
 } from "@repo/contracts";
 import { and, createDatabase, eq, inArray, or, schema, sql } from "@repo/db";
 import { createApp } from "../../src/app.js";
@@ -636,6 +637,44 @@ test("store bundles: editor, stock, granting on payment and taking back", {
       ebookPage.inBundles?.map((each) => each.slug).sort(),
       [kit.slug, pricey.slug].sort(),
     );
+    // What isn't live is a placeholder: a draft product, an unpublished
+    // course. Nothing of theirs shows.
+    const shown = (item?: PublicBundleItem) => [
+      item?.title,
+      item?.image,
+      item?.path,
+      item?.price,
+    ];
+    assert.deepEqual(shown(items[2]), [
+      `ebook ${suffix}`,
+      "/media/ebook.webp",
+      `/products/${ebook}`,
+      900,
+    ]);
+    await db
+      .update(schema.storeProducts)
+      .set({ status: "draft" })
+      .where(eq(schema.storeProducts.id, ebook));
+    await db
+      .update(schema.courses)
+      .set({ status: "draft" })
+      .where(eq(schema.courses.id, c2));
+    const dimmed = (await pageOf(kit.slug)).bundle?.items ?? [];
+    assert.deepEqual(
+      [shown(dimmed[2]), shown(dimmed[4])],
+      [
+        ["A product no longer sold", null, null, null],
+        ["A course no longer offered", null, null, null],
+      ],
+    );
+    await db
+      .update(schema.storeProducts)
+      .set({ status: "active" })
+      .where(eq(schema.storeProducts.id, ebook));
+    await db
+      .update(schema.courses)
+      .set({ status: "published" })
+      .where(eq(schema.courses.id, c2));
     // What the buyer has already: a note, signed in only.
     const ownedPath = `/api/store/products/${kit.slug}/owned`;
     assert.equal((await call("GET", ownedPath)).status, 401);
@@ -835,7 +874,8 @@ test("store bundles: editor, stock, granting on payment and taking back", {
     );
     assert.match(refunded.message, /Took back/);
     assert.deepEqual(refunds, [500]);
-    assert.equal(await stockOf(mugV), 5, "the mugs went back");
+    // Stock stays, as for a plain line: a cancel puts it back.
+    assert.equal(await stockOf(mugV), 3, "the mugs stay off the shelf");
     assert.equal(await stockOf(teeM), 0, "the tee stays sold");
     const linkGone = await call("GET", link);
     assert.equal(linkGone.status, 410);
@@ -863,12 +903,12 @@ test("store bundles: editor, stock, granting on payment and taking back", {
       [ebookGrant.id, mugGrant.id].sort(),
       "what was taken back is audited",
     );
-    // Taking back again changes nothing: the same refund, no second restock.
+    // Taking back again changes nothing: the same refund.
     const again = await ok<OrderChange>(
       await call("POST", refundPath, admin.cookie, partial),
     );
     assert.doesNotMatch(again.message, /Took back/);
-    assert.equal(await stockOf(mugV), 5);
+    assert.equal(await stockOf(mugV), 3);
     assert.ok((await opens(buyer)).includes(c1), "the course stays open");
     const afterPartial = await ok<AccountOrder>(
       await call("GET", `/api/account/orders/${first.orderId}`, buyer.cookie),
@@ -890,8 +930,9 @@ test("store bundles: editor, stock, granting on payment and taking back", {
     const access = await opens(buyer);
     assert.ok(!access.includes(c1), "the bundle's course closed");
     assert.ok(access.includes(c2), "the admin's enrolment still opens it");
-    assert.equal(await stockOf(teeM), 1, "the unshipped tee went back");
-    assert.equal(await stockOf(mugV), 5, "the mugs went back once");
+    // Stock stays, as for the order's other lines.
+    assert.equal(await stockOf(teeM), 0, "the tee stays off the shelf");
+    assert.equal(await stockOf(mugV), 3);
     assert.ok(
       (await linesOf(first.orderId))
         .filter((each) => each.bundleLineId)
@@ -905,7 +946,7 @@ test("store bundles: editor, stock, granting on payment and taking back", {
         refunded: true,
       }),
     );
-    assert.equal(await stockOf(teeM), 1);
+    assert.equal(await stockOf(teeM), 0);
 
     // --- A cancel takes back everything, stock as paying took it ---------------
     await ok<CartChange>(
@@ -921,8 +962,30 @@ test("store bundles: editor, stock, granting on payment and taking back", {
     );
     await pay(second.orderId, 3450, "second");
     assert.equal(await stockOf(teeS), 2);
-    assert.equal(await stockOf(mugV), 3);
+    assert.equal(await stockOf(mugV), 1);
     assert.ok((await opens(buyer)).includes(c1));
+    // The mugs taken back with a refund first: their stock waits for the
+    // cancel.
+    const secondOrder = await ok<AdminOrder>(
+      await call(
+        "GET",
+        `/api/admin/store/orders/${second.orderId}`,
+        viewer.cookie,
+      ),
+    );
+    const secondMug = secondOrder.items[0]?.grants?.find(
+      (each) => each.variantId === mugV,
+    );
+    assert.ok(secondMug);
+    await ok<OrderChange>(
+      await call(
+        "POST",
+        `/api/admin/store/orders/${second.orderId}/refund`,
+        admin.cookie,
+        { amount: 500, key: `second-${suffix}`, revoke: [secondMug.id] },
+      ),
+    );
+    assert.equal(await stockOf(mugV), 1);
     const cancelPath = `/api/admin/store/orders/${second.orderId}/cancel`;
     assert.equal((await call("POST", cancelPath, undefined, {})).status, 401);
     assert.equal(
@@ -934,9 +997,75 @@ test("store bundles: editor, stock, granting on payment and taking back", {
     );
     assert.ok(cancelled.order.timeline.some((each) => each.kind === "revoked"));
     assert.equal(await stockOf(teeS), 3);
-    assert.equal(await stockOf(mugV), 5, "put back once, not twice");
+    assert.equal(await stockOf(mugV), 3, "the mugs taken back went back too");
     const closed = await opens(buyer);
     assert.ok(!closed.includes(c1) && closed.includes(c2));
+
+    // --- A failed payment puts the bundle back with its picks ------------------
+    // The tee twice: an S, fixed, then one the buyer picks (an M). Back in
+    // the cart, the pick is the M, not the fixed S.
+    await db
+      .update(schema.storeVariants)
+      .set({ stock: 1 })
+      .where(eq(schema.storeVariants.id, teeM));
+    const pair = await bundleOf(`Pair ${suffix}`, `pair-${suffix}`);
+    const pairSaved = await ok<AdminProduct>(
+      await call("PUT", `/api/admin/store/products/${pair.id}`, admin.cookie, {
+        title: pair.title,
+        slug: pair.slug,
+        status: "active",
+        kind: "bundle",
+        media: [{ src: "/media/pair.webp", alt: "Pair" }],
+        price: 4000,
+        variants: pair.variants.map((variant) => ({
+          id: variant.id,
+          options: [],
+        })),
+        bundleItems: [{ productId: tee, variantId: teeS }, { productId: tee }],
+      }),
+    );
+    const pickItem = pairSaved.bundle?.items[1]?.id ?? "";
+    await ok<CartChange>(
+      await call("POST", "/api/store/cart/items", buyer.cookie, {
+        variantId: pair.variants[0]?.id,
+        choices: { [pickItem]: teeM },
+      }),
+    );
+    const third = await ok<CheckoutSession>(
+      await call("POST", "/api/store/checkout", buyer.cookie, {
+        country: "GB",
+      }),
+    );
+    const [thirdRow] = await db
+      .select({ session: schema.storeOrders.stripeSessionId })
+      .from(schema.storeOrders)
+      .where(eq(schema.storeOrders.id, third.orderId));
+    const debit = {
+      id: thirdRow?.session,
+      metadata: { storeOrderId: third.orderId },
+    };
+    await deliver(
+      stripeEvent("checkout.session.completed.store", `evt_debit_${suffix}`, {
+        ...debit,
+        payment_status: "unpaid",
+      }),
+    );
+    const cartNow = async () =>
+      ok<Cart>(await call("GET", "/api/store/cart", buyer.cookie));
+    assert.equal((await cartNow()).lines.length, 0, "it left the cart");
+    const failed = JSON.parse(
+      stripeEvent(
+        "checkout.session.completed.store",
+        `evt_debit_failed_${suffix}`,
+        debit,
+      ),
+    );
+    failed.type = "checkout.session.async_payment_failed";
+    await deliver(JSON.stringify(failed));
+    assert.deepEqual(
+      (await cartNow()).lines[0]?.bundle?.items.map((item) => item.variantId),
+      [teeS, teeM],
+    );
 
     // --- The agents' tools: a draft bundle, and results that only read --------
     const tools = (await mcp("tools/list", {}, admin.cookie)).result?.tools;

@@ -19,7 +19,9 @@
  * guides and the sample course (when the site has it). Untouched, it goes
  * with the rest; a sample product a kept bundle holds stays with it. A
  * store that had the samples before the bundle existed gets it from the
- * site patch (addMissingBundles), unless its samples were removed.
+ * site patch (addMissingBundles), unless its samples were removed: on sale
+ * when everything it holds is still an untouched sample, and as a draft
+ * when an admin has made any of it their own.
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -28,6 +30,7 @@ import {
   type SampleCategory,
   type SampleProduct,
   type StoreSamplesRemoved,
+  sampleCourse,
   templateStore,
 } from "@repo/contracts";
 import {
@@ -382,12 +385,17 @@ export function createStoreSamples(
   /**
    * Adds a sample bundle with its variant and items: each product item
    * (that's there), and its course where the site has it. Returns false,
-   * adding nothing, when fewer than two of its items are there.
+   * adding nothing, when fewer than two of its items are there. `draft`
+   * adds it as a draft whatever the template says.
    */
   async function addBundle(
     tx: Database,
     sample: SampleProduct,
-    { at, createdBy }: { at: Date; createdBy: string | null },
+    {
+      at,
+      createdBy,
+      draft = false,
+    }: { at: Date; createdBy: string | null; draft?: boolean },
   ) {
     const wanted = sample.input.bundleItems ?? [];
     const productList = wanted.flatMap((item) =>
@@ -428,15 +436,17 @@ export function createStoreSamples(
     );
     if (items.length < 2) return false;
     const row = sampleProductRow(sample);
+    const status = draft ? "draft" : row.product.status;
     const added = new Date(at.getTime() - sample.daysAgo * day);
     await tx.insert(products).values({
       id: sample.id,
       ...row.product,
+      status,
       createdBy,
       updatedBy: createdBy,
       createdAt: added,
       updatedAt: added,
-      publishedAt: row.product.status === "active" ? added : null,
+      publishedAt: status === "active" ? added : null,
     });
     await tx.insert(variants).values(
       row.variants.map((variant) => ({
@@ -585,8 +595,11 @@ export function createStoreSamples(
    * The site patch's step for a store that had the samples before the
    * sample bundles existed (PRD 93, part D1): adds each one that isn't
    * there, if the samples were added and never removed, the bundle was
-   * never deleted, and what it holds is there. Returns the titles added
-   * (or that would be, with `apply` false).
+   * never deleted, and what it holds is there. It goes on sale only while
+   * each item it holds is an untouched sample (the sample course
+   * included); otherwise it's a draft, so nothing an admin made their own
+   * is sold in it without them saying so. Returns the titles added (or
+   * that would be, with `apply` false), each draft saying so.
    */
   async function addMissingBundles(
     actor: SampleActor,
@@ -637,6 +650,49 @@ export function createStoreSamples(
             ),
           ),
         );
+      // What's still the template's: the untouched sample products, and
+      // the sample course while it's published as the template has it.
+      const rows = await sampleRows(within);
+      const fresh = untouchedSamples(rows, catalogue);
+      const courseList = wanted.flatMap((sample) =>
+        (sample.input.bundleItems ?? []).flatMap((item) =>
+          item.courseId ? [item.courseId] : [],
+        ),
+      );
+      const courseRows = courseList.length
+        ? await tx
+            .select({
+              id: courses.id,
+              slug: courses.slug,
+              title: courses.title,
+              summary: courses.summary,
+              status: courses.status,
+            })
+            .from(courses)
+            .where(inArray(courses.id, courseList))
+        : [];
+      const untouchedItem = (item: {
+        productId?: string | null;
+        courseId?: string | null;
+      }) => {
+        if (item.courseId) {
+          const course = courseRows.find((row) => row.id === item.courseId);
+          return (
+            !course ||
+            (course.id === sampleCourse.id &&
+              course.status === "published" &&
+              course.slug === sampleCourse.slug &&
+              course.title === sampleCourse.title &&
+              course.summary === sampleCourse.summary)
+          );
+        }
+        // One that isn't there isn't added (see addBundle).
+        return (
+          !item.productId ||
+          !rows.products.some((row) => row.id === item.productId) ||
+          fresh.products.has(item.productId)
+        );
+      };
       const added: string[] = [];
       for (const sample of wanted) {
         if (
@@ -646,13 +702,17 @@ export function createStoreSamples(
           )
         )
           continue;
+        const draft = !(sample.input.bundleItems ?? []).every(untouchedItem);
+        const title = draft
+          ? `${sample.input.title} (as a draft, as some of what it holds was edited)`
+          : sample.input.title;
         if (!apply) {
-          added.push(sample.input.title);
+          added.push(title);
           continue;
         }
-        if (!(await addBundle(within, sample, { at, createdBy: null })))
+        if (!(await addBundle(within, sample, { at, createdBy: null, draft })))
           continue;
-        added.push(sample.input.title);
+        added.push(title);
         await tx.insert(auditLog).values({
           id: randomUUID(),
           actorId: actor.actorId,
@@ -661,7 +721,12 @@ export function createStoreSamples(
           targetType: "product",
           targetId: sample.id,
           targetLabel: sample.input.title,
-          details: { slug: sample.input.slug, sample: true, sitePatch: true },
+          details: {
+            slug: sample.input.slug,
+            status: draft ? "draft" : sample.input.status,
+            sample: true,
+            sitePatch: true,
+          },
         });
       }
       return added;

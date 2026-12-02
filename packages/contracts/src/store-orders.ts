@@ -334,8 +334,8 @@ export const orderRefundSchema = z.object({
     .optional(),
   /**
    * A bundle's grants to take back with this refund (part D1), by their
-   * ids on the order: a course closes, a download stops, stock goes back.
-   * A full refund takes back every one by itself.
+   * ids on the order: a course closes, a download stops. Stock stays, as
+   * for any refunded line. A full refund takes back every one by itself.
    */
   revoke: z.array(z.string().min(1).max(100)).max(100).default([]),
 });

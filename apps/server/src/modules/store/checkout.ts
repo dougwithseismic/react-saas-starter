@@ -438,6 +438,10 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               });
             }
           }
+          // Checked again on what's charged: a bundle may have gained a
+          // course since the cart was read.
+          if (!visitor.userId && sold.some((line) => line.courseId))
+            throw signInFirst();
           const [order] = await tx
             .insert(orders)
             .values({

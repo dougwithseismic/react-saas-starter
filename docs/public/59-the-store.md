@@ -28,9 +28,9 @@ A bundle sells several things as one, at its own price: whole products (the buye
 - A bundle's page lists what's included, with a picker for each item whose option the buyer chooses, before or in the cart. A buyer who's signed in sees which items they already have. Every other product's page offers **Get it in a bundle** with the bundles that hold it.
 - Nothing is granted until Stripe confirms the payment. Then stock comes off each physical item, downloads appear in the order, and courses open on the buyer's account for good, so a bundle with a course asks the buyer to sign in before checkout. Physical items ship together.
 - **Account → Orders** shows what each bundle granted, with links to its courses.
-- A refund in full or a cancel takes back what the bundle granted: course access ends, download links stop and the stock goes back. On a partial refund you pick what to take back in the refund dialog. Taking back never removes a course the buyer has another way, such as through their plan.
+- A refund in full or a cancel takes back what the bundle granted: course access ends and download links stop. As with any order, stock goes back only when you cancel. On a partial refund you pick what to take back in the refund dialog. Taking back never removes a course the buyer has another way, such as through their plan.
 
-A bundle can't hold another bundle, and a product or course that's in a bundle can't be deleted until you take it out. The sample store includes a bundle of two PDFs and the sample course. Product feeds leave bundles out for now.
+A bundle can't hold another bundle, and a product or course that's in a bundle can't be deleted until you take it out. An item that's a draft, or a course that isn't published, shows on the bundle's page as no longer sold, without its picture or price. The sample store includes a bundle of two PDFs and the sample course. Product feeds leave bundles out for now.
 
 ## Checkout
 
