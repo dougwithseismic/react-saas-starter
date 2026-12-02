@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   type AppEventName,
   type AppJob,
+  type AppToolSummary,
   appEventNames,
   appEvents,
   type DevelopersOverview,
@@ -23,6 +24,7 @@ const now = "2026-12-01T10:00:00.000Z";
 
 function overview(
   hooks: Partial<Record<(typeof appEventNames)[number], string[]>> = {},
+  tools: AppToolSummary[] = [],
 ): DevelopersOverview {
   return {
     events: appEventNames.map((name) => ({
@@ -74,6 +76,7 @@ function overview(
         recent: [],
       },
     ],
+    tools,
   };
 }
 
@@ -224,6 +227,7 @@ async function stub(
     deliveries = {},
     automations = {},
     refusals = {},
+    tools = [],
   }: {
     role?: "admin" | "viewer";
     hooks?: Parameters<typeof overview>[0];
@@ -240,6 +244,8 @@ async function stub(
     automations?: Record<string, OutboxAutomationRun[]>;
     /** Why an event can't be replayed now, by event id. */
     refusals?: Record<string, string>;
+    /** Agent tools in the app's code (part C1), and which are on. */
+    tools?: (AppToolSummary & { mode?: "off" | "approval" | "on" })[];
   } = {},
 ) {
   const full = role === "admin";
@@ -411,7 +417,39 @@ async function stub(
     }),
   );
   await page.route("**/api/admin/developers/hooks", (route) =>
-    route.fulfill({ json: overview(hooks) }),
+    route.fulfill({
+      json: overview(
+        hooks,
+        tools.map(({ mode: _mode, ...tool }) => tool),
+      ),
+    }),
+  );
+  // Admin → Agents' list, for whether each tool is on.
+  await page.route("**/api/admin/agent-tools", (route) =>
+    route.fulfill({
+      json: {
+        tools: tools.map((tool) => ({
+          name: tool.name,
+          title: tool.title,
+          description: tool.description,
+          audience: tool.audience,
+          inputSchema: { type: "object", properties: {} },
+          annotations: { readOnlyHint: !tool.writes, destructiveHint: false },
+          enabled: (tool.mode ?? "on") !== "off",
+          mode: tool.mode ?? "on",
+          writes: tool.writes,
+          defaultDescription: tool.description,
+          descriptionOverride: null,
+          calls: 0,
+          errors: 0,
+          lastCalledAt: null,
+          updatedAt: null,
+        })),
+        days: 30,
+        mcpPath: "/api/mcp",
+        mcpUrl: null,
+      },
+    }),
   );
   await page.route(/\/api\/admin\/developers\/runs(\?.*)?$/, (route) => {
     const url = new URL(route.request().url());
@@ -567,6 +605,73 @@ test("with no jobs, it shows how to write one", async ({ page }) => {
   await expect(page.getByText("pnpm jobs:run nightlyCleanup")).toBeVisible();
   await expect(page.getByRole("list", { name: "Job runs" })).toHaveCount(0);
   await expect(page.getByText("No events yet")).toBeVisible();
+});
+
+test("with no agent tools of its own, it shows how to write one", async ({
+  page,
+}) => {
+  await stub(page);
+  await page.goto("/admin/developers");
+  await expect(page.getByText("No tools of your own yet")).toBeVisible();
+  await expect(page.getByText('name: "app_whoami"')).toBeVisible();
+  await expect(page.getByRole("list", { name: "Agent tools" })).toHaveCount(0);
+});
+
+// PRD 105, part C1. Serving them over MCP is tested against a database in
+// apps/server (tests/integration/app-tools.test.ts).
+test("it lists the agent tools in the app's code: who may call each, whether it writes and whether it's on", async ({
+  page,
+}) => {
+  const tool = (
+    name: string,
+    audience: AppToolSummary["audience"],
+    writes: boolean,
+    mode: "off" | "on",
+  ) => ({
+    name,
+    title: name.replace("app_", "").replaceAll("_", " "),
+    description: `What ${name} does, for an agent to read before calling it.`,
+    audience,
+    writes,
+    timeoutMs: 30_000,
+    mode,
+  });
+  await stub(page, {
+    role: "viewer",
+    tools: [
+      tool("app_recent_sign_ups", "admin", false, "on"),
+      tool(
+        "app_refund_an_order_with_a_long_name_for_phones",
+        "admin",
+        true,
+        "off",
+      ),
+      tool("app_whoami", "user", false, "on"),
+    ],
+  });
+  await page.goto("/admin/developers");
+  const list = page.getByRole("list", { name: "Agent tools" });
+  const recent = list.getByRole("listitem", { name: "app_recent_sign_ups" });
+  await expect(recent).toContainText("recent sign ups");
+  await expect(recent).toContainText("for an agent to read before calling it");
+  await expect(recent).toContainText("Admins");
+  await expect(recent).toContainText("Reads");
+  await expect(recent).toContainText("times out after 30 s");
+  await expect(recent.getByRole("link", { name: /^On\./ })).toBeVisible();
+  const refund = list.getByRole("listitem", {
+    name: "app_refund_an_order_with_a_long_name_for_phones",
+  });
+  await expect(refund).toContainText("Writes");
+  await expect(
+    list.getByRole("listitem", { name: "app_whoami" }),
+  ).toContainText("Signed in");
+  expect(await overflowing(page, "Agent tools")).toEqual([]);
+
+  // Turned on or off in Admin → Agents, opened at the tool.
+  await refund.getByRole("link", { name: "Off. Change it in Agents" }).click();
+  await expect(page).toHaveURL(
+    /\/admin\/agents\?selected=app_refund_an_order_with_a_long_name_for_phones/,
+  );
 });
 
 test("an admin reads a job's schedule and failure, and runs it now", async ({

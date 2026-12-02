@@ -179,6 +179,10 @@ Each PR ships:
     blocks.
   - Agent tools registered in code, served over MCP and WebMCP with the same auth as the
     built-in tools.
+- Part C ships in two PRs (2026-12-02):
+  - **C1:** agent tools registered in code (`defineTool` under `tools`), served over MCP and
+    WebMCP with the built-ins' auth, listed in Admin → Developers, with a test helper.
+  - **C2:** page-editor blocks registered in code, later.
 
 ## Implementation Notes
 
@@ -547,3 +551,79 @@ deploy-overlap edges didn't arise. The site patch refreshed `/features` and `/fe
 events into the outbox. Read-only checks: Admin → Developers' delivery log lists them, and an
 event's detail answers 200 with no payload for a viewer. Rolling back past 0081 isn't safe (see
 handbook 35). Part C (blocks and tools in code) is next.
+
+### Part C1 (2026-12-02)
+
+What shipped:
+
+- `defineTool({ name, title, description, audience, input, annotations, run })` in
+  `modules/hooks/define.ts`, listed under `tools` in `defineApp`. It's the built-ins' shape and
+  naming with `run(input, ctx)` in place of `handler`, plus the built-ins' optional `viewers`
+  and `limit`, and `timeoutMs` (30 s by default, 1 s to 5 minutes, as hooks').
+- `createAgentTools` adds them to the one registry after the built-ins (`app-tools.ts`), so
+  listing, settings, rate limits, audience, viewers, input, approval, the call log and the audit
+  entry are the built-ins' own code. The audience and input checks moved into `admit` in
+  `registry.ts` so the test helper runs the same ones.
+- Admin → Developers → Agent tools (`developers-tools.tsx`): each tool's title, name,
+  description, audience, Reads or Writes, time limit and mode from Admin → Agents' list (a link
+  opens the tool there). `list_hooks` and the generated Reference page list them too.
+- The example file gains `recentSignUps` (`app_recent_sign_ups`, read-only, admins), switched
+  off.
+- `callAppTool(app, name, input, { user, organizationId, db, entitlements })` in
+  `modules/hooks/testing.ts`.
+
+Decisions where the PRD was silent:
+
+- **Names start with `app_`.** `appToolNameSchema` (`app_` then up to 60 lowercase letters,
+  digits or underscores) keeps a buyer's tool from ever shadowing a built-in, today or after an
+  update. A unit test fails if a starter tool takes the prefix, and `createAgentTools` still
+  throws at start-up on an exact clash, naming the tool.
+- **"Token scopes" are the token's user's role.** PRD 46 tokens carry no scopes: a token acts
+  as its user with their role. So the audience is the scope: 401 `UNAUTHORIZED` signed out (no
+  token over MCP is an anonymous caller, as for the built-ins), 403 `FORBIDDEN` for a member
+  calling an admin tool and for a viewer calling a writer. A bad token is 401 before any tool.
+- **The context is a hook's, with the caller.** `ctx.user` (with `role`; null only for a
+  public tool called signed out), `ctx.organizationId`, `ctx.db`, `ctx.logger` (tagged with the
+  tool), `ctx.entitlements`, `ctx.requireEntitlement(feature)` (the routes' check, refusing with
+  403 `FORBIDDEN` and the same messages) and `ctx.signal`. No email or analytics helpers: a
+  tool answers an agent, and side effects of a write belong in the buyer's own code or a hook.
+- **The organisation is one the caller still belongs to.** `ctx.organizationId` is the
+  session's active organisation only while the caller is still a member of it, else the one
+  they joined first (as `get_my_subscription` falls back), else null; `requireEntitlement`
+  checks that one. A member removed from an organisation keeps it active on their other
+  sessions (Better Auth clears only the remover's), and a personal access token's session has
+  no active organisation, so taking it on trust leaked the first and left every token caller
+  without one.
+- **Errors.** `ToolError` (an `AgentToolFailure`) takes `INVALID_INPUT`, `FORBIDDEN`,
+  `NOT_FOUND` or `CONFLICT` and reaches the agent as it is. Anything else, an `HTTPException`
+  too, is the built-ins' `INTERNAL_ERROR` 500 "The tool could not complete", logged once (by
+  `runTool`) with its message and stack. A result JSON can't hold (a BigInt, a circular object)
+  fails the same way inside the call, rather than after it was logged as a success. In a test,
+  `callAppTool` rejects with the real error instead, so the buyer sees it.
+- **Past the time limit, a writer's outcome is unknown.** The code can't be stopped, so a tool
+  that writes answers a new code, `OUTCOME_UNKNOWN` (504), telling the agent to check before
+  calling again; one that only reads keeps `TOOL_ERROR` 503 "try again shortly". How it really
+  ends is logged, and a write that lands late is audited then. A proposal that ran past the
+  limit is stored with a new status, `unknown` ("Outcome unknown" in Admin → Agents), not
+  `failed`.
+- **An approved call runs as the person who asked.** With buyer tools a member's writer can wait
+  for approval, and running it as the approving admin gave `ctx.user` and the organisation to
+  the wrong person. So `approve` loads the person who asked, refuses (403, the proposal
+  `failed`) if their account is gone or banned, runs `admit` again (a role they've lost fails it
+  with its reason), and runs the tool as them; the audit entry has them as actor and the admin
+  as `approvedBy`. The starter's own tools still run as the approving admin (PRD 51). The
+  rebuilt caller has no active organisation, as with a token, so a member of several runs in
+  the first they joined.
+- **A tool that writes can't be public.** A write is audited as the person who made it, and a
+  signed-out caller has none, so `defineApp` refuses one at start-up, naming the tool.
+- **Mode lives in Admin → Agents.** Admin → Developers shows whether a tool is on but doesn't
+  change it; turning one on stays where the built-ins' are.
+- No migration: settings, the call log and proposals already key on the tool's name.
+
+Open:
+
+- Part C2: page-editor blocks registered in code.
+- An approved call to a buyer's tool runs in the asker's first organisation, since proposals
+  don't store the one that was active (that needs a column on `agent_tool_proposals`).
+- A buyer's tool that's removed from code leaves its `agent_tool_settings` row (if an admin
+  changed it), as a removed built-in would; it's harmless and comes back if the tool does.

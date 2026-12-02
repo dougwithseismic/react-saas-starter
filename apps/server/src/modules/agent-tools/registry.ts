@@ -4,7 +4,12 @@ import type {
   AgentToolDescriptor,
   AgentToolErrorCode,
 } from "@repo/contracts";
-import { agentToolNameSchema, opensAdmin } from "@repo/contracts";
+import {
+  agentToolNameSchema,
+  isReadOnly,
+  opensAdmin,
+  readOnlyMessage,
+} from "@repo/contracts";
 import { z } from "zod";
 import type { AuditAlso, Session } from "../../lib/context.js";
 
@@ -76,11 +81,69 @@ export class AgentToolFailure extends Error {
   constructor(
     readonly code: AgentToolErrorCode,
     message: string,
-    readonly status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503,
+    readonly status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503 | 504,
   ) {
     super(message);
     this.name = "AgentToolFailure";
   }
+}
+
+/** Whether viewers may call it: by default, when it only reads. */
+export const viewersMay = (tool: AgentTool) =>
+  tool.viewers ?? tool.annotations.readOnlyHint;
+
+/**
+ * Whether this caller may call this tool, once it's found and enabled,
+ * with this input: its audience (401 signed out, 403 not an admin), viewers
+ * kept to the tools they may use, then the input checked by its schema.
+ * The test helper for tools in apps/server/src/app checks with this too.
+ */
+export function admit(
+  tool: AgentTool,
+  session: Session | null,
+  input: unknown,
+):
+  | { ok: true; input: unknown }
+  | {
+      ok: false;
+      code: AgentToolErrorCode;
+      message: string;
+      status: AgentToolFailure["status"];
+    } {
+  const audience = audienceOf(session);
+  if (!canUse(audience, tool.audience))
+    return audience === "public"
+      ? {
+          ok: false,
+          code: "UNAUTHORIZED",
+          message: "Sign in to use this tool",
+          status: 401,
+        }
+      : {
+          ok: false,
+          code: "FORBIDDEN",
+          message: "Only admins can use this tool",
+          status: 403,
+        };
+  if (isReadOnly(session?.user.role) && !viewersMay(tool))
+    return {
+      ok: false,
+      code: "FORBIDDEN",
+      message: readOnlyMessage,
+      status: 403,
+    };
+  const parsed = tool.input.safeParse(input ?? {});
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const where = issue?.path.length ? `${issue.path.join(".")}: ` : "";
+    return {
+      ok: false,
+      code: "INVALID_INPUT",
+      message: `${where}${issue?.message ?? "Check the input"}`,
+      status: 400,
+    };
+  }
+  return { ok: true, input: parsed.data };
 }
 
 /** The tool's input as JSON Schema (draft 2020-12), without the $schema key. */

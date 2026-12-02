@@ -28,6 +28,7 @@ import {
   type Affiliates,
   createAffiliates,
 } from "./modules/affiliates/service.js";
+import { appTools } from "./modules/agent-tools/app-tools.js";
 import { createRegistry } from "./modules/agent-tools/registry.js";
 import {
   type AgentToolServices,
@@ -514,12 +515,17 @@ export function createApp(
           "API routes, environment variables and page blocks, generated from the code.",
         area: "Reference",
         order: 90,
-        build: async () =>
-          referenceMarkdown({
+        build: async () => {
+          const starter = createRegistry(
+            startingTools({} as AgentToolServices),
+          ).all;
+          return referenceMarkdown({
             document: await openApiDocument(app, auth),
             environment: environmentSchema,
-            tools: createRegistry(startingTools({} as AgentToolServices)).all,
-          }),
+            // With the tools in apps/server/src/app/index.ts (PRD 105, C1).
+            tools: [...starter, ...appTools(appEvents.app, { db }, starter)],
+          });
+        },
       },
     ],
   });

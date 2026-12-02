@@ -1,14 +1,14 @@
 ---
-title: Hooks, guards, jobs and app routes
-summary: The buyer's own code in apps/server/src/app runs on 23 app events through an outbox (saved with the change, claimed with FOR UPDATE SKIP LOCKED, retried for about a day) that outbound webhooks and the publish notification read too, guards can refuse a sign-up or a new organisation, jobs run on a cron schedule once per due time across servers, routes add the buyer's own API under /api/app, any event can be replayed to its hooks and integrations, and Admin → Developers shows every run and one delivery log of what read each event.
+title: Hooks, guards, jobs, app routes and agent tools
+summary: The buyer's own code in apps/server/src/app runs on 23 app events through an outbox (saved with the change, claimed with FOR UPDATE SKIP LOCKED, retried for about a day) that outbound webhooks and the publish notification read too, guards can refuse a sign-up or a new organisation, jobs run on a cron schedule once per due time across servers, routes add the buyer's own API under /api/app, tools give AI agents the buyer's own tools over MCP and WebMCP beside the starter's, any event can be replayed to its hooks and integrations, and Admin → Developers shows every run and one delivery log of what read each event.
 area: Platform
 order: 41
 ---
 
 ## What it does
 
-`apps/server/src/app/index.ts` is the buyer's one place to plug code in (PRD 105, parts A and
-B1). It exports `defineApp({ hooks, guards, jobs, routes })`:
+`apps/server/src/app/index.ts` is the buyer's one place to plug code in (PRD 105, parts A, B1
+and C1). It exports `defineApp({ hooks, guards, jobs, routes, tools })`:
 
 - **Hooks** are typed functions registered under an event's name
   (`hooks: { "user.signed_up": [welcome, crm] }`). Each runs after the change is saved, in the
@@ -21,13 +21,18 @@ B1). It exports `defineApp({ hooks, guards, jobs, routes })`:
 - **Routes** are functions that add OpenAPI routes to a Hono app mounted at `/api/app`
   (`routes: [notes]`), guarded on the server with `requireUser`, `requireAdmin` or
   `requireEntitlement(feature)`.
+- **Tools** are agent tools made with `defineTool` (`tools: [recentSignUps]`), named `app_` and
+  then snake_case. They're listed and called over MCP (`POST /api/mcp`, with a personal access
+  token) and WebMCP beside the starter's tools, through the same registry and checks (see
+  [Agent tools](agent-tools)).
 
 Starter updates never change `apps/server/src/app/` beyond the example file, and the starter's
 modules import from it only through `index.ts` (in `apps/server/src/index.ts`, `hooks-fire.ts`
-and `jobs-run.ts`). The example file ships six examples, all switched off: a welcome email, a
+and `jobs-run.ts`). The example file ships seven examples, all switched off: a welcome email, a
 Slack message on the first payment, tagging a form's sender in Loops, a listed-domains sign-up
-guard, a Monday job posting last week's sign-ups to Slack (`weeklySignUps`), and a
-`GET /api/app/hello` route for plans with API access (`hello`).
+guard, a Monday job posting last week's sign-ups to Slack (`weeklySignUps`), a
+`GET /api/app/hello` route for plans with API access (`hello`), and a read-only admin tool
+listing who signed up in the last 7 days, or `days` (`recentSignUps`, `app_recent_sign_ups`).
 
 Admins and viewers open Admin → Developers (`/admin/developers`, in the Settings group):
 
@@ -51,6 +56,10 @@ Admins and viewers open Admin → Developers (`/admin/developers`, in the Settin
   (`?job=nightlyCleanup&jobStatus=failed`), each with its due time, duration and, for admins,
   its error and stack. A run past its time limit whose code hasn't ended yet shows "Still
   going" (`stillGoing`).
+- **Agent tools** (part C1, `developers-tools.tsx`): each tool's title, name, description, who
+  may call it (Anyone, Signed in, Admins), whether it reads or writes, its time limit and
+  whether it's on, from Admin → Agents' list (a link opens the tool there, `?selected=`, where
+  an admin turns it on or off). With no tools, the card shows an example to copy.
 - **Delivery log** (part B2): the outbox, the latest 50 events newest first, heard or not,
   filtered by event (`?outbox=user.signed_up`). Each row sums up what read the event: its hook
   runs and webhook deliveries by status, the automation runs that reacted to it and how many
@@ -81,8 +90,8 @@ and their hooks; the runs are claimed as they're written, so a server on the sam
 doesn't take them, and the context reads plans and records analytics as the server's does),
 `pnpm jobs:run <job>` (`--list` shows the jobs; it runs the job in the foreground against your
 database, marked manual, with the same context as the server's, and says so instead if a server
-is running it), the `fireAppEvent` test helper, and five read-only agent tools (see
-[Agent tools](agent-tools)).
+is running it), the `fireAppEvent` and `callAppTool` test helpers, and five read-only agent
+tools (see [Agent tools](agent-tools)); `list_hooks` lists the tools in code too.
 
 ## How it works
 
@@ -307,6 +316,51 @@ out here, `requireEntitlement("apiAccess")` included.
   (`middleware/rate-limit.ts`), in this server's memory; 429 with `Retry-After` past it. Each
   call counts on its own, so call it once per route.
 
+**Tools** (part C1; `defineTool` in `define.ts`, `modules/agent-tools/app-tools.ts`). A tool is
+`{ name, title, description, audience, input, annotations, run }`, the starter's shape with
+`run(input, ctx)` in place of `handler`, and optional `viewers`, `limit` and `timeoutMs` (30 s
+by default, 1 s to 5 minutes, as hooks'). `defineApp` checks each when the file loads: the name
+matches `appToolNameSchema` (`app_` then up to 60 lowercase letters, digits or underscores),
+no two share one, `run` is a function, the audience is `public`, `user` or `admin`, the
+annotations say whether it only reads, `input` is a zod object, and one that writes isn't
+`public` (its error names the tool): a write is audited as the person who made it, and a
+signed-out caller has none. No starter tool starts with
+`app_` (a unit test holds the starter to it), and `createAgentTools` throws at start-up if one
+of the buyer's still has a starter tool's name, so nothing shadows a built-in. `appTools`
+turns each into a registry tool (`asAgentTool`) whose handler runs `run` inside
+`attemptTask` with its time limit. So it's listed and called exactly as the starter's are:
+listed by audience and setting, then the shared rate limits, enabled, audience, viewers
+(`admit` in `registry.ts`, which `callAppTool` uses too), input, approval, the call log
+without input, and a successful write audited as `agent_tool.called`. A tool that writes is
+off until an admin turns it on in Admin → Agents, where Approval works for it too: an approved
+call to one of the buyer's tools runs as the person who asked, not the approving admin
+(`approve` in `service.ts` loads them, refuses with 403 `FORBIDDEN` if their account is gone or
+banned, and runs `admit` again, so a role they've lost fails the proposal cleanly), and its
+audit entry has them as the actor with `approvedBy` (the admin's id and email) in its
+details. The starter's own tools still run as the approving admin. The context: `ctx.user`
+(the token's or cookie's user, with `role`; null only when a `public` tool is called signed
+out), `ctx.organizationId` (`callerOrganization` in `app-tools.ts`: the session's active
+organisation only while the caller is still a member of it, else the one they joined first,
+as `get_my_subscription` falls back, else null; a member removed from an organisation keeps it
+active on their other sessions, and a personal access token's session has none, so it's never
+taken on trust), `ctx.db`, `ctx.logger`, `ctx.entitlements(id)`,
+`ctx.requireEntitlement(feature)` (the routes' check on that organisation: the caller belongs
+to it and its plan has the feature, else 403 `FORBIDDEN` with the same messages) and
+`ctx.signal`, which fires at the time limit. `ToolError(code, message)` refuses with
+`INVALID_INPUT` (400), `FORBIDDEN` (403), `NOT_FOUND` (404) or `CONFLICT` (409), passed to the
+agent as it is. Any other error, an `HTTPException` too, reaches the agent as
+`INTERNAL_ERROR` 500 "The tool could not complete": `runTool` logs its message and stack once
+and turns it into an `AgentToolFailure`, so the registry doesn't log it again. A result JSON
+can't hold (a BigInt, a circular object) fails the same way inside `runTool`, before the call
+is logged as a success. Past the time limit a tool that only reads answers `TOOL_ERROR` 503
+"try again shortly"; one that writes answers `OUTCOME_UNKNOWN` 504 (it may still finish, so
+the agent is told to check before calling again), and `attempt.ended` logs how it really ended:
+a late success is logged and, through `UnsettledWrite.wrote`, audited then; a late failure is
+logged. An approved proposal that ran past the limit is stored as `unknown`, not `failed`.
+`overview()` lists the tools for Admin → Developers and `list_hooks` (`appToolSummarySchema`:
+name, title, description, audience, `writes`, `timeoutMs`), and the generated Reference page
+lists them with the starter's.
+
 **Replay** (`replay` in `service.ts`). Any event in the outbox (30 days) can be replayed, not
 only one with a failed run: a new `hook_runs` row per hook registered for its name now, and a
 new delivery per integration that got it the first time and still hears it (each consumer's
@@ -364,11 +418,11 @@ step-up like every admin write.
   and B1's worker would claim the new deliveries and never send them (see
   [Webhooks](webhooks)).
 - `apps/server/src/app/index.ts`: the buyer's file, with the examples.
-- `apps/server/src/modules/hooks/`: `define.ts` (`defineApp`, the `Hook`, `Guard`, `Job` and
-  `AppRoutes` types, cron checks), `service.ts` (outbox, worker, guards, listeners, replay, the
+- `apps/server/src/modules/hooks/`: `define.ts` (`defineApp`, `defineTool`, `ToolError`, the
+  `Hook`, `Guard`, `Job`, `AppRoutes`, `Tool` and `ToolContext` types, cron and tool checks), `service.ts` (outbox, worker, guards, listeners, replay, the
   admin methods), `jobs.ts` (the jobs' claim, runs and log), `app-routes.ts` (the `/api/app`
   mount, `appRoute` and the helpers), `run.ts` (deadlines and errors), `payloads.ts` (shared
-  with webhooks), `testing.ts` (`fireAppEvent`), `routes.ts` (`/api/admin/developers`: `hooks`,
+  with webhooks), `testing.ts` (`fireAppEvent`, `callAppTool`), `routes.ts` (`/api/admin/developers`: `hooks`,
   `runs`, `runs/{runId}`, `runs/{runId}/retry`, `test`, `events`, `events/{eventId}`,
   `events/{eventId}/replay`, `jobs`, `jobs/runs`, `jobs/{job}/run`), `delivery-log.ts` (the
   other consumers' rows per event), `index.ts` (what the buyer's folder imports).
@@ -377,8 +431,11 @@ step-up like every admin write.
   (`appEvents.addConsumer(webhooks.outbox)`), the 30-second nudge, the 15-second job check, the
   `/api/app` mount and the hourly check for the daily prune.
 - `apps/server/src/modules/agent-tools/hook-tools.ts`: `list_app_events`, `list_hooks`,
-  `hook_runs`, `list_jobs`, `job_runs`.
-- `apps/web/src/features/admin/developers.tsx` and `developers-jobs.tsx`: the page.
+  `hook_runs`, `list_jobs`, `job_runs`; `app-tools.ts`: the buyer's tools as registry tools.
+- `packages/contracts/src/app-events.ts` also has `appToolNameSchema` and
+  `appToolSummarySchema`.
+- `apps/web/src/features/admin/developers.tsx`, `developers-jobs.tsx` and
+  `developers-tools.tsx`: the page.
 
 ## Change it
 
@@ -430,6 +487,9 @@ action. Never move the action out of its owner to run a guard.
   and plan on the server. `requireAdmin` reuses the admin routes' step-up and audit entry; never
   give it its own. Nothing outside `apps/server/src/app/` imports from it except through
   its `index.ts`.
+- The buyer's tools go through the agent tools registry and `service.call` like the
+  starter's. Never give them a registry, route or check of their own. Their names start with
+  `app_`, and the starter's never do.
 - Billing events come only from Stripe's webhook, and the listeners stay read-only.
 - Guards stay inside Better Auth's and the organisation plugin's own hooks. A broken guard
   refuses.
@@ -441,9 +501,9 @@ action. Never move the action out of its owner to run a guard.
 ## Check it
 
 ```sh
-TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/hooks.test.ts tests/integration/hooks-jobs.test.ts tests/integration/outbox-deliveries.test.ts
-pnpm --filter @repo/server exec tsx --test tests/unit/hooks.test.ts
-pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/hooks.test.ts tests/integration/hooks-jobs.test.ts tests/integration/outbox-deliveries.test.ts tests/integration/app-tools.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/hooks.test.ts tests/unit/app-tools.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts tests/e2e/agents.spec.ts
 ```
 
 - `tests/unit/hooks.test.ts`: every sample parses, the retry schedule equals webhooks', the
@@ -484,6 +544,31 @@ pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts
   reaching no integration, a deleted form answer refused, 409 while pending and at 20, 400 when
   nothing would get it, a test event never delivered), and deliveries queued before migration
   0081 sent once, with the previous release running alongside (see [Webhooks](webhooks)).
+- `tests/unit/app-tools.test.ts`: the example tool refusing a signed-out caller, a member and
+  bad input; `defineApp`'s tool checks (the `app_` prefix, duplicates, input, annotations,
+  audience, a public writer, time limit, `run`); no starter tool named `app_` and a clash
+  throwing; `callAppTool` as a fake user (a refusal's shape, a throw rejecting, a writer past
+  its time limit answering `OUTCOME_UNKNOWN`, a viewer kept off a writer, `requireEntitlement`
+  without an organisation); a reader past its limit saying try again and a writer's late
+  success (logged, `wrote` true) and late failure (logged, `wrote` false); and an
+  `HTTPException`, a BigInt and a circular result each answering `INTERNAL_ERROR` with no
+  message, logged once, a writer's unsendable result still counted as written, and a
+  `ToolError` passed on unlogged.
+- `tests/integration/app-tools.test.ts`, against a database: tools listed over MCP by audience
+  beside the starter's (none for nobody, the user tool for a member's token, the admin ones
+  for a viewer's and an admin's, a writer only once on), called as the token's user, 401
+  `UNAUTHORIZED` signed out and 403 `FORBIDDEN` for a member on MCP and REST, a bad token
+  refused with 401, zod refusing bad input, a throwing tool answering `INTERNAL_ERROR` without
+  its message, a writer off until turned on, kept from viewers, audited once on, and queued
+  then run on approval; a member's proposal run as the member when an admin approves it (the
+  audit's actor, with `approvedBy`), and one from someone banned since or demoted since failing
+  cleanly; a writer past its time limit answering `OUTCOME_UNKNOWN` on MCP and 504 on REST, its
+  late writes audited, and its approved proposal stored as `unknown`; an `HTTPException` and a
+  BigInt result answering `INTERNAL_ERROR` (MCP still 200, REST 500), each logged once; a
+  token's caller acting in their organisation and passing `requireEntitlement`, and a member
+  removed from their active organisation getting their other one, then none, never the old
+  one; every call in the call log without input, Admin → Developers' list, and a clash with a
+  starter tool failing at start-up.
 - `tests/integration/site-status.test.ts`: a save that changes nothing raises no
   `site.status_changed`.
 - `tests/unit/migrations.test.ts`: the migration journal's `when` values strictly increase
@@ -500,4 +585,7 @@ pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts
   event's dialog (hook runs, deliveries with attempts and links, automation runs), Replay naming
   the integrations and sending them back, Replay for an event only integrations got in the list
   and the event's dialog alike, a changed list refused and read again, a refusal in place of
-  the button, and a viewer without payloads.
+  the button, and a viewer without payloads; the agent tools card (empty, and a list with who
+  may call each, reads or writes and whether it's on, nothing past the right edge on a phone).
+- `apps/web/tests/e2e/agents.spec.ts`: an `app_` tool from the list registered with WebMCP like
+  the starter's, its result and a refusal.

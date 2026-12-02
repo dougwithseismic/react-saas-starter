@@ -1,6 +1,6 @@
 // What apps/server/src/app/ imports (PRD 105): defineApp and its types,
-// the route helpers, and the test helper. Kept stable so the buyer's
-// folder survives updates.
+// the route helpers, defineTool, and the test helpers. Kept stable so the
+// buyer's folder survives updates.
 export { json } from "../../lib/openapi.js";
 export {
   type AppRouteEnv,
@@ -15,6 +15,7 @@ export {
   type AppDefinition,
   type AppRoutes,
   defineApp,
+  defineTool,
   type Guard,
   type GuardContext,
   type GuardInput,
@@ -25,5 +26,14 @@ export {
   type Job,
   type JobContext,
   type JobFunction,
+  type Tool,
+  type ToolContext,
+  ToolError,
+  type ToolUser,
 } from "./define.js";
-export { type FiredEvent, fireAppEvent } from "./testing.js";
+export {
+  callAppTool,
+  type FiredEvent,
+  fireAppEvent,
+  type ToolCall,
+} from "./testing.js";

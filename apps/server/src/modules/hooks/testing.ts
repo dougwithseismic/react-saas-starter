@@ -6,9 +6,21 @@
  *
  *   const { emails } = await fireAppEvent(app, "user.signed_up", payload);
  *   assert.equal(emails[0]?.to, "ada@example.com");
+ *
+ * callAppTool (part C1): calls one of your agent tools as a fake user,
+ * with the checks an agent's call gets (audience, viewers, input). It
+ * resolves with `{ ok: true, result }`, or `{ ok: false, code, message,
+ * status }` for a refusal or a ToolError, and rejects with anything else
+ * the tool throws, so the test shows the real error.
+ *
+ *   const result = await callAppTool(app, "app_recent_sign_ups", {}, {
+ *     user: { role: "admin" },
+ *     db,
+ *   });
  */
 import { randomUUID } from "node:crypto";
 import {
+  type AgentToolErrorCode,
   type AppEventName,
   type AppEventPayload,
   entitlementsFor,
@@ -16,7 +28,10 @@ import {
 } from "@repo/contracts";
 import type { Database } from "@repo/db";
 import pino from "pino";
-import type { App, HookContext } from "./define.js";
+import type { Session } from "../../lib/context.js";
+import { asAgentTool } from "../agent-tools/app-tools.js";
+import { AgentToolFailure, admit } from "../agent-tools/registry.js";
+import type { App, HookContext, ToolContext, ToolUser } from "./define.js";
 import { attemptTask, type Outcome } from "./run.js";
 
 export type FiredEvent = {
@@ -92,8 +107,132 @@ const missingDb = new Proxy(
   {
     get() {
       throw new Error(
-        "Pass { db } to fireAppEvent for a hook that uses ctx.db",
+        "Pass { db } to fireAppEvent or callAppTool for code that uses ctx.db",
       );
     },
   },
 );
+
+export type ToolCall =
+  | { ok: true; result: unknown }
+  | {
+      ok: false;
+      code: AgentToolErrorCode;
+      message: string;
+      status: number;
+    };
+
+/**
+ * callAppTool (PRD 105, part C1): calls one of your agent tools in your own
+ * tests, as `user`, without a server. It makes the checks a real call
+ * makes (the audience, viewers kept to reads, the input against its
+ * schema), runs the tool within its time limit, and resolves with what an
+ * agent would get: the result, or a refusal's code and message. Anything
+ * else the tool throws rejects with the real error, so your test shows it
+ * (an agent gets INTERNAL_ERROR with no message). It doesn't check whether
+ * an admin has turned the tool on in Admin → Agents, or the rate limits.
+ *
+ *   const call = await callAppTool(app, "app_sign_ups_this_week", {}, {
+ *     user: { role: "admin" },
+ *     db,
+ *   });
+ *   assert.equal(call.ok, true);
+ *
+ * `user` is merged over a member (role "user"); null calls it signed out.
+ */
+export async function callAppTool(
+  app: App,
+  name: string,
+  input: unknown = {},
+  {
+    user = {},
+    organizationId = null,
+    db,
+    entitlements = async () => entitlementsFor("free"),
+  }: {
+    user?: Partial<ToolUser> | null;
+    /**
+     * The caller's active organisation. With `db` it counts as in
+     * production, only while the user is a member there (else their first
+     * membership, else none); without `db`, ctx.organizationId is this.
+     */
+    organizationId?: string | null;
+    /** Your test database, for tools that read or write it. */
+    db?: Database;
+    entitlements?: ToolContext["entitlements"];
+  } = {},
+): Promise<ToolCall> {
+  const registered = app.tool(name);
+  if (!registered)
+    throw new Error(
+      `No tool is called "${name}" in this app: list it under \`tools\` in defineApp`,
+    );
+  const tool = asAgentTool(registered, {
+    db: db ?? (missingDb as unknown as Database),
+    entitlements,
+    organization: db ? undefined : async () => organizationId,
+  });
+  const session = user === null ? null : testSession(user, organizationId);
+  const admitted = admit(tool, session, input);
+  if (!admitted.ok) return admitted;
+  try {
+    const result = await tool.handler(admitted.input, {
+      session: session as Session,
+      headers: new Headers(),
+      auditAlso() {},
+    });
+    return { ok: true, result: result ?? null };
+  } catch (error) {
+    // What the tool threw itself (the agent gets INTERNAL_ERROR), as it is.
+    if (
+      error instanceof AgentToolFailure &&
+      error.code === "INTERNAL_ERROR" &&
+      error.cause !== undefined
+    )
+      throw error.cause;
+    if (error instanceof AgentToolFailure)
+      return {
+        ok: false,
+        code: error.code,
+        message: error.message,
+        status: error.status,
+      };
+    throw error;
+  }
+}
+
+/** A signed-in session for `user`, filled in as a member. */
+function testSession(
+  user: Partial<ToolUser>,
+  organizationId: string | null,
+): Session {
+  const at = new Date();
+  const id = user.id ?? "user_test";
+  return {
+    user: {
+      id,
+      name: "Test user",
+      email: "test@example.com",
+      emailVerified: true,
+      image: null,
+      role: "user",
+      banned: false,
+      banReason: null,
+      banExpires: null,
+      createdAt: at,
+      updatedAt: at,
+      ...user,
+    },
+    session: {
+      id: "session_test",
+      token: "session_test",
+      userId: id,
+      activeOrganizationId: organizationId,
+      expiresAt: new Date(at.getTime() + 60 * 60_000),
+      ipAddress: null,
+      userAgent: null,
+      createdAt: at,
+      updatedAt: at,
+    },
+  } as unknown as Session;
+}

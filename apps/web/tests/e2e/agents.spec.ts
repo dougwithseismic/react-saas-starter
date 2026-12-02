@@ -339,6 +339,87 @@ test("the page registers its tools with WebMCP and executing one calls the API",
   await expect(page).toHaveURL(/\/admin\/users$/);
 });
 
+// PRD 105, part C1: a tool written in apps/server/src/app/index.ts is
+// listed by the same API, so the page registers it like the starter's.
+test("a tool in the app's own code is registered with WebMCP like the starter's", async ({
+  page,
+}) => {
+  await agentApi(page);
+  const recent = {
+    name: "app_recent_sign_ups",
+    title: "List recent sign-ups",
+    description: "The people who signed up in the last few days.",
+    audience: "admin",
+    inputSchema: {
+      type: "object",
+      properties: { days: { type: "integer", minimum: 1, maximum: 31 } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false },
+  };
+  const calls: unknown[] = [];
+  await page.route("**/api/agent/tools", (route) =>
+    route.fulfill({ json: { tools: [pricing, recent] } }),
+  );
+  await page.route("**/api/agent/tools/app_recent_sign_ups", (route) => {
+    const body = route.request().postDataJSON() as { input: { days?: number } };
+    calls.push(body);
+    if ((body.input.days ?? 7) > 31)
+      return route.fulfill({
+        status: 400,
+        json: {
+          ok: false,
+          error: {
+            code: "INVALID_INPUT",
+            message: "days: Too big: expected number to be <=31",
+          },
+        },
+      });
+    return route.fulfill({
+      json: { ok: true, result: { days: body.input.days, total: 1 } },
+    });
+  });
+  await fakeModelContext(page);
+  await page.goto("/admin/agents");
+  await expect
+    .poll(() => registered(page))
+    .toEqual([
+      "app_recent_sign_ups",
+      "get_current_page",
+      "get_pricing",
+      "navigate",
+    ]);
+  await expect(
+    page
+      .getByRole("list", { name: "Tools registered in this browser" })
+      .getByText("app_recent_sign_ups"),
+  ).toBeVisible();
+
+  const outputs = await page.evaluate(async () => {
+    const tools = (
+      window as unknown as {
+        __agentTools: Map<
+          string,
+          { execute: (input: unknown, options: unknown) => Promise<unknown> }
+        >;
+      }
+    ).__agentTools;
+    const tool = tools.get("app_recent_sign_ups");
+    return [
+      await tool?.execute({ days: 3 }, {}),
+      await tool?.execute({ days: 90 }, {}),
+    ];
+  });
+  expect(outputs).toMatchObject([
+    { isError: false, structuredContent: { days: 3, total: 1 } },
+    {
+      isError: true,
+      structuredContent: { error: { code: "INVALID_INPUT" } },
+    },
+  ]);
+  expect(calls).toEqual([{ input: { days: 3 } }, { input: { days: 90 } }]);
+});
+
 test("an admin approves or declines what an agent proposed", async ({
   page,
 }) => {

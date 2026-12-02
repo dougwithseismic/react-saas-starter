@@ -1,8 +1,8 @@
 ---
 title: Agents and the API
-summary: How AI agents use the app through MCP and WebMCP tools scoped to who's signed in or their personal access token, how writes wait for approval, and where to find the API reference.
+summary: How AI agents use the app through MCP and WebMCP tools scoped to who's signed in or their personal access token, how writes wait for approval, how to add tools of your own, and where to find the API reference.
 section: Operate
-updated: 2026-11-30
+updated: 2026-12-02
 ---
 
 Agents can use your app through tools instead of scraping pages. A remote agent, such as a coding agent or a desktop assistant, connects to the MCP endpoint at `/api/mcp`. A visitor's browser agent gets the same tools through WebMCP on every page. Both run the same code on the server, and each caller sees only the tools for who they are.
@@ -22,7 +22,7 @@ Audiences nest: a signed-in user also gets the public tools, and an admin gets a
 Tools that read are on by default. Tools that write (`decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article` and `draft_form`) are off until an admin changes them at Admin → Agents. Each has three modes:
 
 - **Off**: the tool isn't listed and can't be called.
-- **Approval**: an agent's call is checked, then waits as a proposal. An admin sees its input at Admin → Agents and approves it, which runs it as that admin, or declines it with a reason. A proposal not decided in 7 days expires. The agent can read the outcome with `get_proposal`.
+- **Approval**: an agent's call is checked, then waits as a proposal. An admin sees its input at Admin → Agents and approves it, which runs it as that admin, or declines it with a reason. One of your own tools runs as the person who asked instead, checked again first, so it fails if they've been banned or lost the role since. A proposal not decided in 7 days expires. The agent can read the outcome with `get_proposal`.
 - **On**: calls run straight away.
 
 Only admins can call tools that write, and each call that writes is recorded in the audit log.
@@ -81,4 +81,4 @@ Agent tools also have REST routes: `GET /api/agent/tools` lists the caller's too
 
 ## Adding your own tools
 
-Tools are defined in code, in one registry, each with a name, a description, who may call it, an input schema and whether it reads or writes. A new tool shows up in MCP, WebMCP and Admin → Agents at once. Tools that write start switched off. Have each tool call the same server code your routes use, so the same access checks apply.
+Write your own in `apps/server/src/app/index.ts` with `defineTool`, beside your hooks and jobs, and list it under `tools` in `defineApp`. Each has a name starting `app_`, a description, who may call it (anyone, anyone signed in, or admins), a zod input schema and whether it only reads. It shows up in MCP, WebMCP, Admin → Agents and Admin → Developers at once, next to the app's own tools, and gets exactly the same treatment: the same personal access tokens and sign-ins, the audience and input checks, the call limits, the call log and the audit log. A tool that writes starts switched off, with the same Off, Approval and On modes, and can't be open to signed-out callers. Errors come back in the same shape, and anything your code throws that isn't a `ToolError` reaches the agent as a plain "The tool could not complete", never your stack. One that writes and runs past its time limit answers `OUTCOME_UNKNOWN`, so the agent checks before trying again. A `callAppTool` helper calls one in your tests as a pretend user. See [Hooks: Tools](/docs/hooks#tools-your-own-tools-for-ai-agents) for an example.

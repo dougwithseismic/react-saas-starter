@@ -65,7 +65,7 @@ export const agentToolProposals = pgTable(
       onDelete: "set null",
     }),
     source: text("source").notNull(),
-    // pending, approved, declined or failed.
+    // pending, approved, declined, failed or unknown (ran past its limit).
     status: text("status").notNull(),
     result: jsonb("result"),
     errorCode: text("error_code"),

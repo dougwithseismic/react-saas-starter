@@ -51,7 +51,7 @@ function withDeadline<T>(
 }
 
 /** The error's message for the log, cut short. */
-function describeError(error: unknown) {
+export function describeError(error: unknown) {
   const text =
     error instanceof Error
       ? error.name && error.name !== "Error"
@@ -62,7 +62,7 @@ function describeError(error: unknown) {
 }
 
 /** The top of the error's stack, for Admin → Developers. */
-function trimStack(error: unknown) {
+export function trimStack(error: unknown) {
   if (!(error instanceof Error) || !error.stack) return null;
   return error.stack
     .split("\n")

@@ -4,13 +4,14 @@
  * an event's name and it runs after that thing happens, retried for about
  * a day if it throws. A guard runs before sign-up (or a new organisation)
  * and can say no. A job runs on a cron schedule, once across all your
- * servers. A route is your own API endpoint under /api/app. Admin →
- * Developers shows every run.
+ * servers. A route is your own API endpoint under /api/app. A tool is one
+ * your AI agents (Claude, Cursor) call over MCP, beside the starter's.
+ * Admin → Developers shows every run and every tool.
  *
  * The examples below are switched off. To switch one on, add it to
- * `hooks`, `guards`, `jobs` or `routes` at the bottom (the comments there
- * show how), set the environment variable it reads, and restart the
- * server. Try one with
+ * `hooks`, `guards`, `jobs`, `routes` or `tools` at the bottom (the
+ * comments there show how), set the environment variable it reads, and
+ * restart the server. Try one with
  *   pnpm hooks:fire user.signed_up
  *   pnpm jobs:run weeklySignUps
  *
@@ -20,12 +21,13 @@
  * A job that throws runs again at its next due time, not sooner.
  * Docs: /docs/hooks, and docs/handbook/42-hooks.md.
  */
-import { count, gte, schema } from "@repo/db";
+import { count, desc, gte, schema } from "@repo/db";
 import { z } from "zod";
 import {
   type AppRoutes,
   appRoute,
   defineApp,
+  defineTool,
   type Guard,
   type Hook,
   type Job,
@@ -137,6 +139,46 @@ export const hello: AppRoutes = (routes) =>
       ),
   );
 
+/**
+ * An agent tool for admins: who signed up lately, so an agent connected
+ * over MCP (an admin's personal access token, or the admin panel in a
+ * browser with WebMCP) can answer "who signed up this week?". It only
+ * reads, so it's on once listed; a tool that writes (`readOnlyHint:
+ * false`) stays off until an admin turns it on in Admin → Agents. Its
+ * name starts with app_, as every tool of yours must.
+ */
+export const recentSignUps = defineTool({
+  name: "app_recent_sign_ups",
+  title: "List recent sign-ups",
+  description:
+    "The people who signed up in the last few days (7 unless `days` says), newest first, up to 50: name, email and when, with the total.",
+  audience: "admin",
+  input: z
+    .object({
+      days: z.number().int().min(1).max(31).default(7).describe("Days back"),
+    })
+    .strict(),
+  annotations: { readOnlyHint: true, destructiveHint: false },
+  async run({ days }, ctx) {
+    const since = new Date(Date.now() - days * 24 * 60 * 60_000);
+    const joined = gte(schema.user.createdAt, since);
+    const [people, [total]] = await Promise.all([
+      ctx.db
+        .select({
+          name: schema.user.name,
+          email: schema.user.email,
+          at: schema.user.createdAt,
+        })
+        .from(schema.user)
+        .where(joined)
+        .orderBy(desc(schema.user.createdAt))
+        .limit(50),
+      ctx.db.select({ count: count() }).from(schema.user).where(joined),
+    ]);
+    return { days, total: total?.count ?? 0, people };
+  },
+});
+
 export default defineApp({
   hooks: {
     // "user.signed_up": [welcomeEmail],
@@ -151,5 +193,8 @@ export default defineApp({
   },
   routes: [
     // hello,
+  ],
+  tools: [
+    // recentSignUps,
   ],
 });

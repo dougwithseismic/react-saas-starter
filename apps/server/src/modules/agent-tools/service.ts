@@ -15,7 +15,6 @@ import {
   agentToolSourceSchema,
   isReadOnly,
   isSampleData,
-  readOnlyMessage,
   sampleDataCopy,
 } from "@repo/contracts";
 import {
@@ -36,23 +35,26 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AuditAlso, Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
+import { appTools, UnsettledWrite } from "./app-tools.js";
 import {
   type AgentCaller,
   type AgentTool,
   AgentToolFailure,
   type AgentToolRegistry,
+  admit,
   audienceOf,
   type CallLimits,
   canUse,
   createRegistry,
   defineTool,
   describe,
+  viewersMay,
   windowCounter,
 } from "./registry.js";
 import { type AgentToolServices, startingTools } from "./tools.js";
 
 export type AgentToolsOptions = {
-  logger?: Pick<Logger, "warn" | "error">;
+  logger?: Logger;
   now?: () => Date;
   // Per signed-in user and per address; a call counts against both.
   userLimit?: CallLimits;
@@ -71,6 +73,9 @@ export type AgentToolsOptions = {
     headers: Headers;
     // The call's other entries, from its handler's auditAlso.
     also: AuditAlso[];
+    // The admin who approved it, when it waited for approval and runs as
+    // the person who asked (the buyer's tools).
+    approvedBy?: { id: string; email: string };
   }) => Promise<void>;
   // Told about each new proposal, to alert admins. Its failure never fails
   // the call.
@@ -171,10 +176,26 @@ export function createAgentTools(
       };
     },
   });
-  const registry: AgentToolRegistry = createRegistry([
+  const builtIn = [
     ...(options.tools ?? startingTools(services)),
     getProposalTool,
-  ]);
+  ];
+  // The buyer's own tools, from apps/server/src/app (PRD 105, part C1).
+  const buyers = services.appEvents
+    ? appTools(
+        services.appEvents.app,
+        {
+          db,
+          logger: options.logger,
+          entitlements: services.billing
+            ? (organizationId) => services.billing.entitlements(organizationId)
+            : undefined,
+        },
+        builtIn,
+      )
+    : [];
+  const buyersTools = new Set(buyers.map((tool) => tool.name));
+  const registry: AgentToolRegistry = createRegistry([...builtIn, ...buyers]);
   const userCounter = windowCounter(options.userLimit ?? defaultUserLimit, () =>
     now().getTime(),
   );
@@ -189,8 +210,6 @@ export function createAgentTools(
         : [],
     ),
   );
-  const viewersMay = (tool: AgentTool) =>
-    tool.viewers ?? tool.annotations.readOnlyHint;
   const { agentToolSettings: settings, agentToolCalls: calls } = schema;
   let lastPrune = 0;
 
@@ -306,29 +325,68 @@ export function createAgentTools(
     input: unknown,
     caller: AgentCaller,
     source: AgentToolSource,
+    approvedBy?: { id: string; email: string },
   ): Promise<CallOutcome> {
+    const also: AuditAlso[] = [];
+    const session = caller.session;
+    const audit = async () => {
+      if (tool.annotations.readOnlyHint || !session) return;
+      await options
+        .onWrite?.({
+          tool: tool.name,
+          session,
+          input,
+          source,
+          headers: caller.headers,
+          also,
+          approvedBy,
+        })
+        .catch(() => {});
+    };
     try {
-      const also: AuditAlso[] = [];
       const result = await tool.handler(input, {
-        session: caller.session as never,
+        session: session as never,
         headers: caller.headers,
         auditAlso: (entry) => also.push(entry),
       });
-      if (!tool.annotations.readOnlyHint && caller.session)
-        await options
-          .onWrite?.({
-            tool: tool.name,
-            session: caller.session,
-            input,
-            source,
-            headers: caller.headers,
-            also,
-          })
-          .catch(() => {});
+      await audit();
       return { ok: true, result: result ?? null };
     } catch (error) {
+      // A buyer's tool past its time limit may still write: audited if so.
+      if (error instanceof UnsettledWrite)
+        void error.wrote.then((wrote) => (wrote ? audit() : undefined));
       return outcomeOf(error, tool.name);
     }
+  }
+
+  /**
+   * The person who asked for a proposal, as a session to run it as: null
+   * once their account is gone or banned. No organisation is active, as
+   * with a token, so a buyer's tool resolves it from their memberships.
+   */
+  async function proposer(userId: string | null): Promise<Session | null> {
+    if (!userId) return null;
+    const [user] = await db
+      .select()
+      .from(schema.user)
+      .where(eq(schema.user.id, userId))
+      .limit(1);
+    const at = now();
+    if (!user || (user.banned && (!user.banExpires || user.banExpires > at)))
+      return null;
+    return {
+      user,
+      session: {
+        id: `proposal_${userId}`,
+        userId,
+        activeOrganizationId: null,
+        expiresAt: at,
+        ipAddress: null,
+        userAgent: null,
+        createdAt: at,
+        updatedAt: at,
+      },
+    } as unknown as Session;
   }
 
   /** Queues a call to a tool in approval mode. */
@@ -523,27 +581,8 @@ export function createAgentTools(
         .where(eq(settings.name, tool.name))
         .limit(1);
       if (!isEnabled(tool, row)) return finish(missing);
-      const audience = audienceOf(caller.session);
-      if (!canUse(audience, tool.audience))
-        return finish(
-          audience === "public"
-            ? failure("UNAUTHORIZED", "Sign in to use this tool", 401)
-            : failure("FORBIDDEN", "Only admins can use this tool", 403),
-        );
-      if (isReadOnly(caller.session?.user.role) && !viewersMay(tool))
-        return finish(failure("FORBIDDEN", readOnlyMessage, 403));
-      const parsed = tool.input.safeParse(input ?? {});
-      if (!parsed.success) {
-        const issue = parsed.error.issues[0];
-        const where = issue?.path.length ? `${issue.path.join(".")}: ` : "";
-        return finish(
-          failure(
-            "INVALID_INPUT",
-            `${where}${issue?.message ?? "Check the input"}`,
-            400,
-          ),
-        );
-      }
+      const admitted = admit(tool, caller.session, input);
+      if (!admitted.ok) return finish(admitted);
       const toolWait =
         userId === undefined ? null : toolCounters.get(tool.name)?.take(userId);
       if (toolWait != null)
@@ -557,9 +596,9 @@ export function createAgentTools(
       if (modeOf(tool, row) === "approval")
         return finish({
           ok: true,
-          result: await propose(tool, parsed.data, caller.session, source),
+          result: await propose(tool, admitted.input, caller.session, source),
         });
-      return finish(await run(tool, parsed.data, caller, source));
+      return finish(await run(tool, admitted.input, caller, source));
     },
 
     /** Every tool with its setting and its calls over the last 30 days. */
@@ -673,8 +712,11 @@ export function createAgentTools(
     },
 
     /**
-     * Runs a pending proposal's tool as the approving admin, with the input
-     * the agent sent, and stores the outcome.
+     * Runs a pending proposal's tool with the input the agent sent, and
+     * stores the outcome. A starter tool runs as the approving admin. A
+     * buyer's tool runs as the person who asked, checked again now (still
+     * here, not banned, still allowed the tool), and the audit names the
+     * approving admin beside them.
      */
     async approve(id: string, caller: AgentCaller): Promise<AgentProposal> {
       const session = caller.session;
@@ -683,15 +725,43 @@ export function createAgentTools(
       const tool = registry.get(row.tool);
       const parsed = tool?.input.safeParse(row.input);
       const started = performance.now();
-      const outcome: CallOutcome = !tool
-        ? failure("NOT_FOUND", "This tool no longer exists", 404)
-        : !parsed?.success
-          ? failure("INVALID_INPUT", "The input no longer fits the tool", 400)
-          : await run(tool, parsed.data, caller, "api");
+      let runner = caller;
+      let outcome: CallOutcome;
+      if (!tool)
+        outcome = failure("NOT_FOUND", "This tool no longer exists", 404);
+      else if (!parsed?.success)
+        outcome = failure(
+          "INVALID_INPUT",
+          "The input no longer fits the tool",
+          400,
+        );
+      else if (!buyersTools.has(tool.name))
+        outcome = await run(tool, parsed.data, caller, "api");
+      else {
+        const asker = await proposer(row.userId);
+        runner = { session: asker, headers: new Headers(), ip: caller.ip };
+        const admitted = asker ? admit(tool, asker, row.input) : null;
+        outcome = !admitted
+          ? failure(
+              "FORBIDDEN",
+              "The person who asked no longer has access, so it didn't run",
+              403,
+            )
+          : !admitted.ok
+            ? failure(
+                admitted.code,
+                `The person who asked can't use this tool any more (${admitted.message}), so it didn't run`,
+                admitted.status,
+              )
+            : await run(tool, admitted.input, runner, "api", {
+                id: session.user.id,
+                email: session.user.email,
+              });
+      }
       if (tool)
         await record({
           tool: tool.name,
-          caller,
+          caller: runner,
           source: "api",
           ok: outcome.ok,
           durationMs: Math.round(performance.now() - started),
@@ -703,7 +773,9 @@ export function createAgentTools(
           outcome.ok
             ? { result: outcome.result ?? null }
             : {
-                status: "failed",
+                // Past its time limit, a write may still have landed.
+                status:
+                  outcome.code === "OUTCOME_UNKNOWN" ? "unknown" : "failed",
                 errorCode: outcome.code,
                 errorMessage: outcome.message,
               },
