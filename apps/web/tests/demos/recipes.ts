@@ -223,6 +223,66 @@ export const recipes: Recipe[] = [
       await d.hold(2000);
     },
   },
+  {
+    feature: "product-feeds",
+    title: "Product feeds for Meta",
+    alt: "A Meta feed of the store's products: its address, the first rows as Meta reads them, a product held back with the reason, a title template saved, then what's connected on the Events page.",
+    docs: "product-feeds-and-meta",
+    as: "admin",
+    async run(d) {
+      const { page } = d;
+      await d.open(
+        "/admin/store/feeds",
+        page.getByRole("navigation", { name: "Store" }),
+      );
+      d.caption(
+        "A feed puts the store in Meta's catalogue: one row per size and colour.",
+      );
+      await d.hold(1200);
+      // The first take makes the feed; a later one opens it.
+      const made = page.getByRole("link", { name: "Meta catalogue" });
+      if (await made.count()) await d.click(made.first());
+      else {
+        await d.click(page.getByRole("button", { name: "New feed" }).last());
+        await d.hold(700);
+        await d.click(page.getByRole("button", { name: "Make feed" }));
+      }
+      await d.waitFor(page.getByRole("heading", { name: "Addresses" }));
+      d.caption("A private address to paste into Commerce Manager.");
+      await d.point(page.getByLabel("XML address"));
+      await d.hold(1300);
+      const preview = page.getByRole("heading", { name: "Preview" });
+      await d.scrollTo(preview, "start");
+      d.caption(
+        "The first rows exactly as Meta reads them, with the ids the pixel sends.",
+      );
+      await d.hold(1800);
+      const products = page.getByRole("heading", { name: "Products" });
+      await d.scrollTo(products, "start");
+      d.caption(
+        "A row Meta would refuse is held back with the reason. The rest still go.",
+      );
+      await d.point(page.getByRole("radio", { name: /Held back/ }));
+      d.poster();
+      await d.hold(1800);
+      const title = page.getByLabel("Title", { exact: true });
+      await d.scrollTo(title);
+      d.caption("Templates write each row's title from its options.");
+      await d.type(title, "{product}, {colour}, {size}", { clear: true });
+      await d.hold(600);
+      // A later take finds it saved already.
+      const save = page.getByRole("button", { name: "Save and build" });
+      if (await save.isEnabled()) await d.click(save);
+      await d.hold(1400);
+      d.caption(
+        "The pixel waits for a yes, and the server sends the same events with the same ids.",
+      );
+      await d.click(page.getByRole("link", { name: "All feeds" }));
+      await d.click(page.getByRole("link", { name: "Meta's events" }));
+      await d.waitFor(page.getByRole("heading", { name: "Connection" }));
+      await d.hold(2200);
+    },
+  },
   // Stubs (PRD 91): every feature on the site has a clip slot, recorded
   // once its recipe is written. Each line says what the clip should show.
   stub(

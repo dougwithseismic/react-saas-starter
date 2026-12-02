@@ -63,6 +63,10 @@ import {
   createExperiments,
   type Experiments,
 } from "../modules/experiments/service.js";
+import type { MetaEventsService } from "../modules/feeds/events.js";
+import { feedsFor, metaEventsFromEnv } from "../modules/feeds/index.js";
+import { feedFileRoutes, feedRoutes } from "../modules/feeds/routes.js";
+import type { Feeds } from "../modules/feeds/service.js";
 import { formDestinationRoutes } from "../modules/forms/destination-routes.js";
 import {
   createDestinations,
@@ -259,6 +263,12 @@ export function apiRoutes(
     googleFonts = createGoogleFonts({ media }),
     newsletter: givenNewsletter,
     appEvents = createAppEvents(db, { events }),
+    meta = metaEventsFromEnv(db, env, createLogger(env)),
+    feeds = feedsFor(db, env, meta, {
+      siteName: () =>
+        siteSettings.current().then((saved) => saved.name || env.APP_NAME),
+      logger: createLogger(env),
+    }),
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -315,6 +325,11 @@ export function apiRoutes(
     newsletter?: Newsletter;
     // Hooks and guards from apps/server/src/app (PRD 105).
     appEvents?: AppEvents;
+    // Meta's pixel and Conversions API events (PRD 103); its Purchase
+    // listener is on billing, so the app and the server share one.
+    meta?: MetaEventsService;
+    // Product feeds (PRD 103); the server builds them on a schedule.
+    feeds?: Feeds;
   } = {},
 ) {
   const gate =
@@ -541,6 +556,8 @@ export function apiRoutes(
       }),
     )
     .route("/", newsletterTrackingRoutes(newsletter.sending))
+    .route("/api", feedRoutes(auth, feeds, meta))
+    .route("/", feedFileRoutes(feeds))
     .route("/api", paywallRoutes(auth, paywalls, pages))
     .route(
       "/api",
@@ -647,6 +664,8 @@ export function apiRoutes(
             courses,
             newsletter,
             appEvents,
+            feeds,
+            meta,
           },
           {
             logger: createLogger(env),

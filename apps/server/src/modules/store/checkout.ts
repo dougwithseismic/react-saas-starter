@@ -75,6 +75,8 @@ export type CheckoutVisitor = {
     userAgent: string | null;
     pageUrl: string | null;
     consent: string | null;
+    // The banner allowed tracking, and it isn't a bot or staff.
+    tracked?: boolean;
   };
 };
 

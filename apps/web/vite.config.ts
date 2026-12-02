@@ -21,6 +21,8 @@ export default defineConfig(({ mode }) => {
         "/r/": { target: env.API_URL || "http://localhost:4301" },
         // Files uploaded to the media library.
         "/media/": { target: env.API_URL || "http://localhost:4301" },
+        // Product feeds ad platforms fetch (PRD 103).
+        "/feeds/": { target: env.API_URL || "http://localhost:4301" },
         "/openapi.json": { target: env.API_URL || "http://localhost:4301" },
         "/health": { target: env.API_URL || "http://localhost:4301" },
         // The answers feed is served by the API at the site's address.

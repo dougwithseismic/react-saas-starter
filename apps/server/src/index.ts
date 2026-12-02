@@ -35,6 +35,8 @@ import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { visitorCountry } from "./modules/experiments/country.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
 import { createExperiments } from "./modules/experiments/service.js";
+import { feedsFor, metaEventsFromEnv } from "./modules/feeds/index.js";
+import { metaConfig, missingMetaSettings } from "./modules/feeds/meta.js";
 import { createDestinations } from "./modules/forms/destinations.js";
 import {
   createFormFiles,
@@ -147,6 +149,9 @@ const appEvents = createAppEvents(db, {
       siteStatusSettings.current().then((saved) => saved.countryHeader),
     ),
 });
+// Meta's pixel and Conversions API events (PRD 103), sent from the queue
+// below; its Purchase listener is on billing's webhook.
+const meta = metaEventsFromEnv(db, env, logger);
 const billing = createBilling(db, env, {
   analytics,
   logger,
@@ -170,6 +175,8 @@ const billing = createBilling(db, env, {
       onPaid: appEvents.orderPaid,
       onRefunded: appEvents.orderRefunded,
     }),
+    // Meta's Purchase (PRD 103), once the order writer has marked it paid.
+    meta.hooks,
   ),
 });
 const app = createApp(
@@ -197,6 +204,7 @@ const app = createApp(
   siteStatus,
   newsletter,
   appEvents,
+  meta,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -541,6 +549,49 @@ async function watchSlowPages() {
 void watchSlowPages();
 const slowPages = setInterval(watchSlowPages, 60 * 60 * 1000);
 slowPages.unref();
+// Meta (PRD 103): what's still unset, said once; without it nothing is sent.
+const missingMeta = missingMetaSettings(metaConfig(env));
+if (missingMeta.length)
+  logger.info(
+    { missing: missingMeta },
+    "Meta isn't fully set up; the pixel, Conversions API events or catalogue pushes stay off until these are set (product feeds still serve)",
+  );
+// Product feeds (PRD 103): built every two minutes when the catalogue
+// changed (an unchanged feed's time moves on hourly), pushing changed rows
+// to Meta's catalogue when it's connected. Meta's queued events go every
+// half minute, and old ones are pruned daily.
+const feedSettings = createSiteSettings(db);
+const feeds = feedsFor(db, env, meta, {
+  siteName: () =>
+    feedSettings.current().then((saved) => saved.name || env.APP_NAME),
+  logger,
+});
+async function buildFeeds() {
+  try {
+    await feeds.tick();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Building the product feeds failed; the next run retries",
+    );
+  }
+}
+void buildFeeds();
+const feedBuilds = setInterval(buildFeeds, 2 * 60 * 1000);
+feedBuilds.unref();
+const metaDelivery = setInterval(() => void meta.kick(), 30 * 1000);
+metaDelivery.unref();
+const metaPruning = setInterval(
+  () =>
+    void meta.prune().catch((error: unknown) => {
+      logger.warn(
+        { errorName: error instanceof Error ? error.name : "Error" },
+        "Pruning old Meta events failed; the next run retries",
+      );
+    }),
+  24 * 60 * 60 * 1000,
+);
+metaPruning.unref();
 let closing = false;
 async function shutdown() {
   if (closing) return;
@@ -563,6 +614,9 @@ async function shutdown() {
   clearInterval(pageScheduleRuns);
   clearInterval(readyTests);
   clearInterval(slowPages);
+  clearInterval(feedBuilds);
+  clearInterval(metaDelivery);
+  clearInterval(metaPruning);
   server.close(async () => {
     // Hooks still running get up to 7 s, alongside analytics' flush, inside
     // the 10 s below; one that doesn't finish is claimed again once its

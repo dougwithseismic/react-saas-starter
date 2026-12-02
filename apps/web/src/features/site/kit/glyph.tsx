@@ -31,6 +31,7 @@ import {
   PenTool,
   Plug,
   Rocket,
+  Rss,
   Scale,
   Search,
   Send,
@@ -121,6 +122,8 @@ export const featureIcons = {
   newsletter: Newspaper,
   // Hooks (PRD 105)
   plug: Plug,
+  // Product feeds (PRD 103)
+  rss: Rss,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

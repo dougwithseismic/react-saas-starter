@@ -214,4 +214,56 @@ Needs you: the Meta dataset id, Conversions API access token, catalogue id and (
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+### Part A (2026-12-02)
+
+Where things live:
+
+- **Contracts**: `packages/contracts/src/feeds.ts` (feed rules, templates and labels, the row
+  and health shapes, the Meta pixel and track shapes, the agent tool shapes); audit actions in
+  `audit.ts`; the catalogue entry, the `/features/product-feeds` page and its sitemap key.
+- **Database**: migration `0074_meta-feeds.sql`: `store_feeds`, `store_feed_fetches`,
+  `store_feed_products` (a product's feed details and each variant's GTIN and MPN),
+  `store_feed_categories` (Google categories), `meta_events` (the Conversions API queue) and
+  `meta_settings` (test event code, Limited Data Use). The order's attribution gains `tracked`.
+- **Server**: `apps/server/src/modules/feeds/`: `build.ts` (rows, validation, templates,
+  labels, XML and CSV), `service.ts` (feeds, builds on a two-minute tick, fetches, catalogue
+  pushes), `events.ts` (the event queue, Purchase from billing's paid hook), `meta.ts` (the Graph
+  adapter; tests use a fake), `routes.ts` (admin routes, `/api/store/meta/*` and the
+  `/feeds/<id>/<token>.<xml|csv>` files); agent tools in `modules/agent-tools/feed-tools.ts`.
+  Checkout records `tracked`, `fbp`, `fbc`, IP and browser on the order's attribution.
+- **Web**: `apps/web/src/features/feeds/` (Admin → Store → Feeds, a feed's page, Feed details,
+  Google categories, Events, and `pixel.ts`, wired into the product page, cart and checkout).
+- **Docs**: handbook page 43, with notes in 00, 13, 32 and 39; public docs page 58.
+
+Decisions made while building:
+
+- Every two minutes the schedule rebuilds each feed and stores it only when its output changed
+  (by hash), so any change to a product, price, stock, category or the feed is live within two
+  minutes; an unchanged feed's build time moves on hourly. Saving a feed builds it at once.
+  Fetches read the stored build. The schedule is claimed in `job_runs`, so one replica builds.
+- The token is 32 hex characters (128 bits), compared in constant time; a wrong token, an old
+  one or no feed all answer the same 404, with `no-store`, `noindex` and `no-referrer`.
+- Rows are held back for no image or an image that doesn't answer, no price or zero, no
+  description, no brand (the site name fills an empty one) and a repeated SKU. Titles over 200
+  characters are cut with a warning, not held back.
+- XML text is escaped and stripped of control characters; CSV cells are quoted and a leading
+  `=`, `+`, `-` or `@` is neutralised, so product text can't inject into either.
+- Each event goes to the server first (`POST /api/store/meta/events`): it works out the
+  content ids (the feed's ids), prices and quantities from its own records, queues its copy and
+  answers with the pixel's event under the same id. Purchase is never asked for from the
+  browser: billing's paid hook queues it once per order (unique event id), and the thank-you
+  page's pixel fetches the server's once the order is paid.
+- No event is queued for an `untracked` request (no consent, a bot, staff, an admin acting as
+  someone, a preview), and Purchase only for an order whose attribution says `tracked`. The pixel
+  loads only after `allowed()`, never in the app or admin; a no after a yes reloads the page.
+- The queue sends every 30 seconds with backoff (1, 5, 30, 120 and 360 minutes, six tries);
+  events older than seven days fail unsent; `user_data` is scrubbed once sent or failed, and
+  rows go after 30 days. Limited Data Use defaults to on.
+- Catalogue pushes go through `items_batch` from one feed at a time: only rows whose hash
+  changed (UPDATE) and rows that left (DELETE), 1000 a request. Without the catalogue id and
+  token, the feed page says to set the scheduled fetch hourly.
+- Digital products need both a per-product opt-in and the feed's digital rule.
+- `update_feed_rules` can't switch on pushing; that stays with an admin. `feed_health` never
+  returns a feed's private address.
+- Images are sent as stored (WebP). Meta's catalogue documents JPEG and PNG; whether it takes
+  WebP is unconfirmed until a real catalogue fetches the feed.

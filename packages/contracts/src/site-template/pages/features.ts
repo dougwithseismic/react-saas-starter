@@ -95,6 +95,15 @@ const extras: Record<string, { icons: string[]; points: [string, string][] }> =
         ["bot", "Drafts from your agent"],
       ],
     },
+    "features/product-feeds": {
+      icons: ["rss", "shield", "layers", "cookie", "zap"],
+      points: [
+        ["shield", "Bad rows held back, not sent"],
+        ["layers", "One row per variant"],
+        ["cookie", "Nothing before a yes"],
+        ["card", "Purchase only once it's paid"],
+      ],
+    },
   };
 const stepIcons = ["code", "terminal", "zap", "rocket"];
 
@@ -412,6 +421,38 @@ const details: Detail[] = [
         "Register a function for user.signed_up",
         "Fire it locally with pnpm hooks:fire",
         "Sign up and open Admin, Developers",
+      ],
+    },
+  },
+  {
+    slug: "features/product-feeds",
+    title: "Product feeds for Meta",
+    description:
+      "Your store in Meta's catalogue, with the pixel and server events matching its rows, for Facebook and Instagram ads.",
+    lead: "A feed lists every product on sale for Meta's catalogue: one row per size and colour, at a private address Commerce Manager fetches on a schedule. The pixel and the Conversions API send what shoppers do with the same ids as the feed, so catalogue ads, retargeting and return on ad spend can work.",
+    included: {
+      paragraphs: [
+        "Every row is checked against Meta's rules before it goes out. A product with no image or no price is held back with the reason, and the feed still serves every other row. Digital products stay out unless you opt them in.",
+        "Rules choose what goes in by category, tag, price and stock. Title templates such as {product}, {colour}, {size} write each row, and five custom labels group products for ad sets, from a tag, a price band or real bestsellers.",
+      ],
+      checks: [
+        "XML and CSV feeds at private addresses",
+        "Rows Meta would refuse held back, with why",
+        "Rules, title templates and custom labels",
+        "A preview of the first rows as Meta reads them",
+        "Price and stock changes sent within minutes",
+      ],
+    },
+    how: {
+      paragraphs: [
+        "The pixel loads only after a visitor agrees to tracking, and never for your own staff. Each event goes to the server first, which works out the products and prices itself and sends its own copy with the same event id, so Meta counts the pair once.",
+        "Purchase is sent only when Stripe confirms the order is paid, and only once. Meta's keys stay on the server as environment variables, never in the browser or the admin.",
+      ],
+      steps: [
+        "Make a feed in Admin, Store, Feeds",
+        "Paste its address into Commerce Manager",
+        "Set the Meta dataset, token and catalogue ids",
+        "Check events arrive with a test event code",
       ],
     },
   },

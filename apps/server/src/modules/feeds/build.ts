@@ -1,0 +1,645 @@
+/*
+ * Building a feed (PRD 103, part A): the catalogue in, Meta's rows out, one
+ * per variant, each checked against Meta's rules. A row that would fail is
+ * held back with its reasons and the rest still go; a product a rule leaves
+ * out says which. Pure: the service loads the catalogue and keeps the files.
+ */
+import { createHash } from "node:crypto";
+import {
+  currencyDecimals,
+  type FeedLabel,
+  type FeedProductDetails,
+  type FeedProductReport,
+  type FeedRow,
+  type FeedRules,
+  feedItemId,
+  feedLimits,
+  formatPrice,
+  plainText,
+  productPath,
+  variantCompareAt,
+  variantInStock,
+  variantPrice,
+} from "@repo/contracts";
+
+export type CatalogueVariant = {
+  id: string;
+  sku: string;
+  options: string[];
+  price: number | null;
+  compareAtPrice: number | null;
+  stock: number;
+  image: string | null;
+  available: boolean;
+};
+export type CatalogueProduct = {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  status: string;
+  kind: string;
+  media: { src: string; alt: string }[];
+  price: number | null;
+  compareAtPrice: number | null;
+  tags: string[];
+  options: { name: string; values: string[] }[];
+  trackStock: boolean;
+  sellWhenOut: boolean;
+  variants: CatalogueVariant[];
+  /** In the product's own order. */
+  categoryIds: string[];
+};
+export type CatalogueCategory = {
+  id: string;
+  title: string;
+  parentId: string | null;
+  googleCategory: string;
+};
+export type Catalogue = {
+  products: CatalogueProduct[];
+  categories: Map<string, CatalogueCategory>;
+  details: Map<string, FeedProductDetails>;
+  currency: string;
+  siteName: string;
+  /** The site's origin, for absolute links: https://example.com. */
+  origin: string;
+  /** Units sold in paid orders per product, by the days counted back. */
+  sales: Map<number, Map<string, number>>;
+};
+export type FeedConfig = {
+  id: string;
+  name: string;
+  rules: FeedRules;
+  titleTemplate: string;
+  descriptionTemplate: string;
+  labels: FeedLabel[];
+};
+export type FeedBuild = {
+  rows: FeedRow[];
+  report: FeedProductReport[];
+  counts: { rows: number; held: number; excluded: number };
+};
+
+/** Meta's fields, in the order the CSV's columns go. */
+export const metaFields = [
+  "id",
+  "item_group_id",
+  "title",
+  "description",
+  "availability",
+  "condition",
+  "price",
+  "sale_price",
+  "link",
+  "image_link",
+  "additional_image_link",
+  "brand",
+  "google_product_category",
+  "product_type",
+  "color",
+  "size",
+  "material",
+  "pattern",
+  "gender",
+  "age_group",
+  "gtin",
+  "mpn",
+  "identifier_exists",
+  "custom_label_0",
+  "custom_label_1",
+  "custom_label_2",
+  "custom_label_3",
+  "custom_label_4",
+  "status",
+] as const;
+// Free text, which a spreadsheet could take for a formula.
+const textFields = new Set([
+  "title",
+  "description",
+  "brand",
+  "product_type",
+  "color",
+  "size",
+  "material",
+  "pattern",
+  "custom_label_0",
+  "custom_label_1",
+  "custom_label_2",
+  "custom_label_3",
+  "custom_label_4",
+]);
+
+// Option names Meta has fields for.
+const optionFields: Record<string, "color" | "size" | "material" | "pattern"> =
+  {
+    colour: "color",
+    color: "color",
+    size: "size",
+    material: "material",
+    pattern: "pattern",
+  };
+const additionalImages = 10;
+
+export const noDetails: FeedProductDetails = {
+  brand: "",
+  condition: "new",
+  gender: "",
+  ageGroup: "",
+  googleCategory: "",
+  allowDigital: false,
+  titleTemplate: "",
+  descriptionTemplate: "",
+  identifiers: {},
+};
+
+// --- Text ---------------------------------------------------------------
+
+/** Text cut to `max` characters, at a word where one is near. */
+export function cut(text: string, max: number) {
+  if (text.length <= max) return text;
+  const head = text.slice(0, max);
+  const space = head.lastIndexOf(" ");
+  return (space > max * 0.6 ? head.slice(0, space) : head).trim();
+}
+
+const separators = "\\s,;|/·:\\-–—";
+const gone = "\u0000";
+
+/**
+ * A title or description template filled in: `{product}, {colour}, {size}`
+ * becomes "Default alive tee, Bone, M". Placeholders are matched without
+ * regard to case; an empty one drops out with the separator before it.
+ */
+export function renderTemplate(
+  template: string,
+  values: Record<string, string>,
+) {
+  const filled = template.replace(/\{([^{}]{1,40})\}/g, (_, name: string) => {
+    const value = values[name.trim().toLowerCase()]?.trim() ?? "";
+    return value ? value.replaceAll(gone, "") : gone;
+  });
+  return filled
+    .replace(new RegExp(`[${separators}]*${gone}`, "g"), "")
+    .replace(new RegExp(`^[${separators}]+|[${separators}]+$`, "g"), "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** What a template's placeholders stand for, for one variant. */
+function templateValues(
+  product: CatalogueProduct,
+  variant: CatalogueVariant,
+  extra: { brand: string; category: string; description: string },
+): Record<string, string> {
+  const values: Record<string, string> = {};
+  product.options.forEach((option, index) => {
+    const value = variant.options[index] ?? "";
+    values[option.name.trim().toLowerCase()] = value;
+    const field = optionFields[option.name.trim().toLowerCase()];
+    if (field) {
+      values[field] = value;
+      if (field === "color") values.colour = value;
+    }
+  });
+  return {
+    ...values,
+    product: product.title,
+    brand: extra.brand,
+    category: extra.category,
+    description: extra.description,
+  };
+}
+
+/** An amount as Meta reads a price: "12.50 GBP". */
+export function metaPrice(amount: number, currency: string) {
+  const decimals = currencyDecimals(currency);
+  return `${(amount / 10 ** decimals).toFixed(decimals)} ${currency.toUpperCase()}`;
+}
+
+/** An amount in major units, as Meta's events take a value. */
+export function majorUnits(amount: number, currency: string) {
+  return amount / 10 ** currencyDecimals(currency);
+}
+
+function shortPrice(amount: number, currency: string) {
+  return formatPrice(amount, currency).replace(/[.,]0+(?=\D*$)/, "");
+}
+
+/** An image's address as Meta fetches it, or null when it can't be one. */
+export function absoluteImage(src: string, origin: string) {
+  if (src.startsWith("/") && !src.startsWith("//")) {
+    const url = URL.parse(src, origin);
+    return url ? url.href : null;
+  }
+  const url = URL.parse(src);
+  return url && (url.protocol === "https:" || url.protocol === "http:")
+    ? url.href
+    : null;
+}
+
+// --- Categories ---------------------------------------------------------
+
+/** A category and those above it, nearest first; a loop stops it. */
+function trail(categories: Map<string, CatalogueCategory>, id: string) {
+  const found: CatalogueCategory[] = [];
+  const seen = new Set<string>();
+  let next: string | null = id;
+  while (next && !seen.has(next)) {
+    seen.add(next);
+    const category = categories.get(next);
+    if (!category) break;
+    found.push(category);
+    next = category.parentId;
+  }
+  return found;
+}
+
+/** The Google category a product gets from its categories, if any has one. */
+export function inheritedGoogleCategory(
+  categories: Map<string, CatalogueCategory>,
+  categoryIds: string[],
+) {
+  for (const id of categoryIds)
+    for (const category of trail(categories, id))
+      if (category.googleCategory) return category.googleCategory;
+  return "";
+}
+
+// --- Labels -------------------------------------------------------------
+
+function labelFor(
+  label: FeedLabel,
+  context: {
+    product: CatalogueProduct;
+    price: number;
+    topCategory: string;
+    catalogue: Catalogue;
+  },
+): string {
+  switch (label.source) {
+    case "none":
+      return "";
+    case "text":
+      return label.text;
+    case "category":
+      return context.topCategory;
+    case "tag": {
+      const prefix = label.prefix.toLowerCase();
+      const tag = context.product.tags.find((each) =>
+        each.toLowerCase().startsWith(prefix),
+      );
+      return tag ? tag.slice(prefix.length).trim() : "";
+    }
+    case "price_band": {
+      const { bands } = label;
+      const currency = context.catalogue.currency;
+      const first = bands[0] ?? 0;
+      const last = bands.at(-1) ?? 0;
+      if (context.price < first) return `Under ${shortPrice(first, currency)}`;
+      if (context.price >= last)
+        return `${shortPrice(last, currency)} and over`;
+      for (let i = 0; i < bands.length - 1; i++) {
+        const low = bands[i] ?? 0;
+        const high = bands[i + 1] ?? 0;
+        if (context.price >= low && context.price < high)
+          return `${shortPrice(low, currency)} to ${shortPrice(high, currency)}`;
+      }
+      return "";
+    }
+    case "bestseller": {
+      const sold = context.catalogue.sales.get(label.days) ?? new Map();
+      const ranked = [...sold.entries()]
+        .filter(([, units]) => units > 0)
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .slice(0, label.top);
+      return ranked.some(([id]) => id === context.product.id)
+        ? "bestseller"
+        : "";
+    }
+  }
+}
+
+// --- Rules --------------------------------------------------------------
+
+/** Why a rule leaves the product out, or null when the rules let it in. */
+function ruledOut(
+  product: CatalogueProduct,
+  rules: FeedRules,
+  details: FeedProductDetails,
+  categories: Map<string, CatalogueCategory>,
+) {
+  if (product.status === "draft") return "A draft: it isn't on sale yet";
+  if (product.kind === "digital") {
+    if (!details.allowDigital)
+      return "Digital: left out of feeds unless you opt it in on the product";
+    if (!rules.digital) return "Digital products are off in this feed's rules";
+  }
+  if (rules.categories.length) {
+    const wanted = new Set(rules.categories);
+    const within = product.categoryIds.some((id) =>
+      trail(categories, id).some((category) => wanted.has(category.id)),
+    );
+    if (!within) return "Not in the feed's categories";
+  }
+  if (rules.tags.length) {
+    const wanted = new Set(rules.tags.map((tag) => tag.toLowerCase()));
+    if (!product.tags.some((tag) => wanted.has(tag.toLowerCase())))
+      return "Not tagged with the feed's tags";
+  }
+  return null;
+}
+
+// --- The build ------------------------------------------------------------
+
+/** The campaign name a feed's links carry: its name, as an address would. */
+export function campaignOf(feed: { id: string; name: string }) {
+  const slug = feed.name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+  return slug || feed.id;
+}
+
+export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
+  const { rules } = feed;
+  const currency = catalogue.currency;
+  const campaign = campaignOf(feed);
+  type Draft = { productId: string; row: FeedRow; problems: string[] };
+  const drafts: Draft[] = [];
+  const reports = new Map<string, FeedProductReport>();
+
+  for (const product of catalogue.products) {
+    const details = catalogue.details.get(product.id) ?? noDetails;
+    const report: FeedProductReport = {
+      productId: product.id,
+      title: product.title,
+      status: "excluded",
+      rows: 0,
+      reasons: [],
+      warnings: [],
+    };
+    reports.set(product.id, report);
+    const out = ruledOut(product, rules, details, catalogue.categories);
+    if (out) {
+      report.reasons.push(out);
+      continue;
+    }
+    const archived = product.status !== "active";
+    // Variants the price and stock rules keep.
+    const kept = product.variants.filter((variant) => {
+      const price = variantPrice(product, variant) ?? 0;
+      if (rules.minPrice !== null && price < rules.minPrice) return false;
+      if (rules.maxPrice !== null && price > rules.maxPrice) return false;
+      if (
+        rules.inStockOnly &&
+        (archived || !variant.available || !variantInStock(product, variant))
+      )
+        return false;
+      return true;
+    });
+    if (!kept.length) {
+      report.reasons.push(
+        product.variants.length
+          ? rules.inStockOnly
+            ? "Out of stock, or outside the feed's price range"
+            : "Outside the feed's price range"
+          : "It has no variants",
+      );
+      continue;
+    }
+
+    const firstCategory = product.categoryIds[0];
+    const path = firstCategory
+      ? trail(catalogue.categories, firstCategory).reverse()
+      : [];
+    const topCategory = path[0]?.title ?? "";
+    const productType = path.map((category) => category.title).join(" > ");
+    const googleCategory =
+      details.googleCategory ||
+      inheritedGoogleCategory(catalogue.categories, product.categoryIds);
+    const brand = cut(details.brand || catalogue.siteName, feedLimits.brand);
+    const description = plainText(product.description);
+    const common: string[] = [];
+    if (!brand) common.push("Missing brand: add one, or the site's name");
+    const titleTemplate = details.titleTemplate || feed.titleTemplate;
+    const descriptionTemplate =
+      details.descriptionTemplate || feed.descriptionTemplate;
+
+    for (const variant of kept) {
+      const problems = [...common];
+      const id = feedItemId(variant);
+      const values = templateValues(product, variant, {
+        brand,
+        category: path.at(-1)?.title ?? "",
+        description,
+      });
+      const fullTitle = renderTemplate(titleTemplate, values) || product.title;
+      const title = cut(fullTitle, feedLimits.title);
+      if (title !== fullTitle)
+        report.warnings.push(
+          `Title cut to ${feedLimits.title} characters: shorten the template`,
+        );
+      const fullDescription =
+        renderTemplate(descriptionTemplate, values) || description;
+      const text = cut(fullDescription, feedLimits.description);
+      if (!text) problems.push("No description");
+
+      const selling = variantPrice(product, variant);
+      const was = variantCompareAt(product, variant);
+      if (selling === null) problems.push("No price");
+      else if (selling <= 0) problems.push("Price is zero");
+
+      const imageSrc = variant.image || product.media[0]?.src || "";
+      const image = imageSrc ? absoluteImage(imageSrc, catalogue.origin) : null;
+      if (!imageSrc) problems.push("No image");
+      else if (!image) problems.push("Broken image address");
+      const more = product.media
+        .map((item) => item.src)
+        .filter((src) => src !== imageSrc)
+        .map((src) => absoluteImage(src, catalogue.origin))
+        .filter((src): src is string => src !== null)
+        .slice(0, additionalImages)
+        .map((src) => src.replaceAll(",", "%2C"));
+
+      const link = new URL(productPath(product.slug), catalogue.origin);
+      if (product.variants.length > 1)
+        link.searchParams.set("variant", variant.id);
+      link.searchParams.set("utm_source", "meta");
+      link.searchParams.set("utm_medium", "catalog");
+      link.searchParams.set("utm_campaign", campaign);
+
+      const stopped = archived || !variant.available;
+      const inStock = !stopped && variantInStock(product, variant);
+      const identifiers = details.identifiers[variant.id];
+      const gtin = identifiers?.gtin ?? "";
+      const mpn = identifiers?.mpn ?? "";
+      const row: FeedRow = {
+        id,
+        item_group_id: product.id,
+        title,
+        description: text,
+        availability: inStock ? "in stock" : "out of stock",
+        condition: details.condition,
+        price: metaPrice(was ?? selling ?? 0, currency),
+        link: link.href,
+        image_link: image ?? "",
+        brand,
+        status: stopped ? "archived" : "active",
+      };
+      if (was !== null && selling !== null)
+        row.sale_price = metaPrice(selling, currency);
+      if (more.length) row.additional_image_link = more.join(",");
+      if (googleCategory) row.google_product_category = googleCategory;
+      if (productType) row.product_type = cut(productType, 750);
+      for (const field of ["color", "size", "material", "pattern"] as const)
+        if (values[field]) row[field] = cut(values[field], feedLimits.title);
+      if (details.gender) row.gender = details.gender;
+      if (details.ageGroup) row.age_group = details.ageGroup;
+      if (gtin) row.gtin = gtin;
+      if (mpn) row.mpn = mpn;
+      if (!gtin && !mpn) row.identifier_exists = "no";
+      feed.labels.forEach((label, index) => {
+        const value = cut(
+          labelFor(label, {
+            product,
+            price: selling ?? 0,
+            topCategory,
+            catalogue,
+          }),
+          feedLimits.label,
+        );
+        if (value) row[`custom_label_${index}`] = value;
+      });
+      drafts.push({ productId: product.id, row, problems });
+    }
+  }
+
+  // An id twice: Meta keeps one of them, so neither goes.
+  const seen = new Map<string, number>();
+  for (const draft of drafts)
+    seen.set(draft.row.id ?? "", (seen.get(draft.row.id ?? "") ?? 0) + 1);
+  const rows: FeedRow[] = [];
+  const heldRows = new Map<string, number>();
+  for (const draft of drafts) {
+    const report = reports.get(draft.productId);
+    if (!report) continue;
+    const id = draft.row.id ?? "";
+    if ((seen.get(id) ?? 0) > 1)
+      draft.problems.push(`Another variant has the same SKU (${id})`);
+    if (draft.problems.length) {
+      heldRows.set(draft.productId, (heldRows.get(draft.productId) ?? 0) + 1);
+      const variant = [
+        draft.row.color,
+        draft.row.size,
+        draft.row.material,
+        draft.row.pattern,
+      ]
+        .filter(Boolean)
+        .join(", ");
+      for (const problem of draft.problems) {
+        const reason = variant ? `${variant}: ${problem}` : problem;
+        if (!report.reasons.includes(reason)) report.reasons.push(reason);
+      }
+      continue;
+    }
+    report.rows += 1;
+    rows.push(draft.row);
+  }
+  let held = 0;
+  let excluded = 0;
+  for (const report of reports.values()) {
+    report.warnings = [...new Set(report.warnings)];
+    if (report.rows > 0) report.status = "in";
+    else if (heldRows.has(report.productId)) report.status = "held";
+    if (report.status === "excluded") excluded += 1;
+    if (report.status === "held") held += 1;
+    // Some variants in, some held: still in, the held ones noted.
+    if (report.status === "in" && report.reasons.length) {
+      report.warnings.push(
+        ...report.reasons.map((reason) => `Held back: ${reason}`),
+      );
+      report.reasons = [];
+    }
+  }
+  return {
+    rows,
+    report: [...reports.values()],
+    counts: { rows: rows.length, held, excluded },
+  };
+}
+
+// --- Files ----------------------------------------------------------------
+
+// Characters XML 1.0 can't carry, which a pasted description may hold.
+const notXml =
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: the allowed ranges are XML's own
+  /[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
+
+export function escapeXml(text: string) {
+  return text
+    .replace(notXml, "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}
+
+/** RSS 2.0 with Google's namespace, which Meta reads. */
+export function toXml(
+  rows: FeedRow[],
+  channel: { title: string; link: string; description: string },
+) {
+  const items = rows.map((row) => {
+    const fields = metaFields
+      .filter((field) => row[field])
+      .map(
+        (field) => `<g:${field}>${escapeXml(row[field] ?? "")}</g:${field}>`,
+      );
+    return `<item>\n${fields.join("\n")}\n</item>`;
+  });
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<rss xmlns:g="http://base.google.com/ns/1.0" version="2.0">',
+    "<channel>",
+    `<title>${escapeXml(channel.title)}</title>`,
+    `<link>${escapeXml(channel.link)}</link>`,
+    `<description>${escapeXml(channel.description)}</description>`,
+    ...items,
+    "</channel>",
+    "</rss>",
+    "",
+  ].join("\n");
+}
+
+/** One CSV cell: one line, quoted when it must be, never a formula. */
+export function csvCell(field: string, value: string) {
+  let text = value
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .replace(/\s+/g, " ");
+  if (textFields.has(field) && /^[=+\-@]/.test(text)) text = ` ${text}`;
+  return /[",\s]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+export function toCsv(rows: FeedRow[]) {
+  const lines = [metaFields.join(",")];
+  for (const row of rows)
+    lines.push(
+      metaFields.map((field) => csvCell(field, row[field] ?? "")).join(","),
+    );
+  return `${lines.join("\r\n")}\r\n`;
+}
+
+export const hashOf = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
+
+/** Each row's hash by its id, so a push sends only what changed. */
+export function rowHashes(rows: FeedRow[]) {
+  return Object.fromEntries(
+    rows.map((row) => [row.id ?? "", hashOf(JSON.stringify(row))]),
+  );
+}

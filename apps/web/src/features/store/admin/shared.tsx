@@ -55,12 +55,13 @@ const tabs = [
   { to: "/admin/store", label: "Products" },
   { to: "/admin/store/categories", label: "Categories" },
   { to: "/admin/store/discounts", label: "Discounts" },
+  { to: "/admin/store/feeds", label: "Feeds" },
   { to: "/admin/store/settings", label: "Settings" },
 ] as const;
 export type StoreTab = (typeof tabs)[number]["to"];
 
 /**
- * Products, Categories, Discounts and Settings, as links (each has its own
+ * Products, Categories, Discounts, Feeds and Settings, as links (each has its own
  * address). On a phone they scroll sideways inside the toolbar rather than
  * widening the page.
  */

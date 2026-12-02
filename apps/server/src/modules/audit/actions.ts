@@ -687,6 +687,48 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/newsletter/pages",
     action: "newsletter.pages_added",
   },
+  // Product feeds and Meta's events (PRD 103, part A). A feed's address
+  // holds its token, so a rotation records no details.
+  {
+    method: "POST",
+    path: "/api/admin/store/feeds",
+    action: "store.feed_created",
+    target: { type: "feed", response: "id" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/store/feeds/{feedId}",
+    action: "store.feed_updated",
+    target: { type: "feed", param: "feedId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/store/feeds/{feedId}",
+    action: "store.feed_deleted",
+    target: { type: "feed", param: "feedId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/store/feeds/{feedId}/token",
+    action: "store.feed_token_rotated",
+    target: { type: "feed", param: "feedId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/store/feed-products/{productId}",
+    action: "store.feed_product_updated",
+    target: { type: "product", param: "productId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/store/feed-categories",
+    action: "store.feed_categories_updated",
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/store/meta",
+    action: "store.meta_settings_updated",
+  },
   // Site settings and redirects (the redirect's old address is in the
   // request's query).
   {

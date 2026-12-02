@@ -11,6 +11,7 @@ export const sitemap = {
     adminPanel: "/features/admin-panel",
     pageEditor: "/features/page-editor",
     newsletter: "/features/newsletter",
+    productFeeds: "/features/product-feeds",
   },
   pricing: "/pricing",
   guides: "/guides",

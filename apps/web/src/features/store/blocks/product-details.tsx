@@ -44,6 +44,7 @@ import { useMediaImage } from "../../site/kit/media";
 import { defineBlock } from "../../site/kit/ui";
 import type { Shot } from "../../site/primitives/lightbox-dialog";
 import "../../site/primitives/interactive.css";
+import { metaEventId, trackMeta } from "../../feeds/pixel";
 import { productListOptions, productOptions } from "../queries";
 import { ProductPurchase } from "./purchase";
 import { sampleProduct } from "./sample";
@@ -481,6 +482,22 @@ function Details({
   const compareAt = variant ? variantCompareAt(product, variant) : null;
   // A real product page keeps the combination in its address, for sharing.
   const ownPage = !!store?.product && !editing;
+  // Meta's ViewContent (PRD 103), once per product page: the variant in the
+  // address when there is one, otherwise the product.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per product
+  useEffect(() => {
+    if (!ownPage) return;
+    const seen = asked
+      ? product.variants.find((each) => each.id === asked)
+      : undefined;
+    void trackMeta({
+      name: "ViewContent",
+      eventId: metaEventId(),
+      productId: product.id,
+      ...(seen ? { variantId: seen.id } : {}),
+      pageUrl: window.location.href,
+    });
+  }, [ownPage, product.id]);
   const pick = (index: number, value: string) => {
     const next = choose(product, chosen, index, value);
     setChosen(next);

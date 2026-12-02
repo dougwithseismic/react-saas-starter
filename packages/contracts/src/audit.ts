@@ -278,6 +278,14 @@ export const auditActions = {
   // writes.
   "hook.retried": "Retried a hook run",
   "hook.test_sent": "Sent a test event to hooks",
+  // Product feeds and Meta's events (PRD 103, part A).
+  "store.feed_created": "Added a product feed",
+  "store.feed_updated": "Changed a product feed",
+  "store.feed_deleted": "Deleted a product feed",
+  "store.feed_token_rotated": "Changed a product feed's private address",
+  "store.feed_product_updated": "Changed a product's feed details",
+  "store.feed_categories_updated": "Changed the categories' Google categories",
+  "store.meta_settings_updated": "Changed Meta's event settings",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -332,6 +340,8 @@ export const auditTargetTypes = [
   "newsletter_post",
   "newsletter_send",
   "suppression",
+  // Product feeds (PRD 103).
+  "feed",
   "request",
   // Hooks (PRD 105): a run, and an event by its name.
   "hook_run",

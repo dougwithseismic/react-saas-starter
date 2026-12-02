@@ -245,6 +245,35 @@ export const environmentSchema = z.object({
   ),
   STRIPE_PRICE_PRO: priceIds,
   STRIPE_PRICE_TEAM: priceIds,
+  // Meta (PRD 103, part A). The dataset id is the pixel's id: it turns the
+  // pixel on. With the access token, the Conversions API sends events; with
+  // the catalogue id and the token, changed feed rows reach the catalogue
+  // in minutes. Unset, all of it stays off and the feeds still serve.
+  META_DATASET_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^\d{5,30}$/, "Use the dataset (pixel) id: digits only")
+      .optional(),
+  ),
+  META_CAPI_ACCESS_TOKEN: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(20).optional(),
+  ),
+  META_CATALOG_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^\d{5,30}$/, "Use the catalogue id: digits only")
+      .optional(),
+  ),
+  META_GRAPH_VERSION: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^v\d+\.\d+$/, "Use a Graph API version like v27.0")
+      .default("v27.0"),
+  ),
   // Bearer token for the read-only affiliate reports (for an agent or a
   // script). The reports refuse every token while it is unset.
   AFFILIATES_READ_TOKEN: z.preprocess(

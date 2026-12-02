@@ -80,6 +80,8 @@ import { lessonLockOf } from "../courses/locks.js";
 import type { Courses } from "../courses/service.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
+import type { MetaEventsService } from "../feeds/events.js";
+import type { Feeds } from "../feeds/service.js";
 import type { Forms } from "../forms/service.js";
 import type { Glossary } from "../glossary/service.js";
 import type { Handbook } from "../handbook/service.js";
@@ -94,6 +96,7 @@ import type { Paywalls } from "../paywalls/service.js";
 import type { PageRules } from "../personalisation/service.js";
 import type { SiteStatusService } from "../site-status/service.js";
 import { courseTools } from "./course-tools.js";
+import { feedTools } from "./feed-tools.js";
 import { glossaryTools } from "./glossary-tools.js";
 import { hookTools } from "./hook-tools.js";
 import { refusedLinks } from "./links.js";
@@ -154,6 +157,10 @@ export type AgentToolServices = {
   newsletter?: Pick<Newsletter, "posts" | "sending">;
   // Hooks (PRD 105): read the events, the hooks and their runs.
   appEvents?: AppEvents;
+  // Product feeds and Meta's events (PRD 103): start and change feeds,
+  // read their health and the events' status.
+  feeds?: Feeds;
+  meta?: MetaEventsService;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1640,5 +1647,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...newsletterTools({ newsletter: services.newsletter, checkLinks }),
     // Hooks (PRD 105).
     ...hookTools({ appEvents: services.appEvents }),
+    // Product feeds and Meta's events (PRD 103).
+    ...feedTools({ feeds: services.feeds, meta: services.meta }),
   ];
 }

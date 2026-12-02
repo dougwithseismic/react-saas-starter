@@ -66,6 +66,7 @@ Product
 - [Media library](media): Admin → Media and the editor's Upload and Library: files checked by their bytes, WebP sizes, srcset, stored in a bucket or on disk.
 - [Automations](automations): Admin → Automations sends a weekly report and publish notices by email, Slack or webhook, claimed once and logged run by run.
 - [Store](store): Admin → Store's products, variants and categories, and their server-rendered pages at `/products/…` and `/shop/…`, designed in the editor.
+- [Product feeds and Meta](product-feeds): Admin → Store → Feeds builds Meta catalogue feeds with bad rows held back and a builder of rules, templates and labels; the pixel after consent and server events whose ids match the feed, Purchase only from Stripe's webhook.
 - [Courses](courses): Admin → Courses' modules and lessons, each lesson a page made in the editor, sealed on the server for visitors the course doesn't open for, with the player, progress and the sample course.
 - [Newsletter](newsletter): Admin → Newsletter's posts, published to `/newsletter` and emailed to confirmed subscribers from your own domain, with paid posts behind a paywall break, one-click unsubscribe and honest results.
 

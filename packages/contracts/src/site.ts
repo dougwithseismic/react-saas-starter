@@ -195,6 +195,8 @@ export const reservedPaths = [
   // and the branded click redirect (/l/<token>).
   "newsletter",
   "l",
+  // Product feeds (PRD 103): the files ad platforms fetch.
+  "feeds",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */

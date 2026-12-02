@@ -460,6 +460,12 @@ our row. Codes only work while Discount codes is on in Settings; a taken code is
 server (`analytics.ts`, category "Store"), each a goal, counted for the visitor's own id, and
 not sent for a visitor who isn't tracked.
 
+**Meta.** Checkout records on the order's attribution whether the buyer could be tracked
+(`tracked`: the cookie banner allowed it, and they're neither a bot nor staff), and Meta's
+Purchase (PRD 103) goes only for an order that says so. Product feeds for Meta's catalogue, the
+pixel and the Conversions API live in Admin → Store → Feeds: see
+[Product feeds and Meta](product-feeds).
+
 **The web app** (`features/store/cart/`):
 
 - `queries.ts`: the cart's query and its mutations (`useCart`, `useCartActions`), the checkout

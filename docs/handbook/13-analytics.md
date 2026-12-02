@@ -133,6 +133,11 @@ is the one rule both sides use.
 - `POST /api/site/consent {choice}` keeps the answer for 180 days in `site_consent` (readable by
   the page, `SameSite=Lax`); a no also deletes `exp_vid`.
 
+Meta's pixel and Conversions API events (PRD 103) are gated the same way: the pixel loads only
+once `allowed()`, and the server queues no event for an `untracked` request; a no after a yes
+reloads the page to drop the pixel. Purchase, raised by Stripe's webhook, goes only when the
+order's attribution recorded `tracked` at checkout. See [Product feeds and Meta](product-feeds).
+
 Not gated: the affiliate referral cookie (the program's terms), speed samples (path and timings;
 no visitor id without a yes), an overlay's frequency record (`site-overlay:<id>` and
 `site-overlays:quiet` in the visitor's own storage, never sent: functional, so it stops an

@@ -269,7 +269,8 @@ export const storeOrders = pgTable(
     reservedUntil: at("reserved_until"),
     // The browser that opened checkout, for a server-side Purchase event
     // (PRD 103): Meta's fbp and fbc cookies, IP, user agent, page and the
-    // cookie banner's answer.
+    // cookie banner's answer, and whether that answer allowed tracking
+    // (orders from before it was kept send no Purchase).
     attribution: jsonb("attribution").$type<{
       fbp: string | null;
       fbc: string | null;
@@ -277,6 +278,7 @@ export const storeOrders = pgTable(
       userAgent: string | null;
       pageUrl: string | null;
       consent: string | null;
+      tracked?: boolean;
     }>(),
     // Creation time of the last Stripe event applied.
     stripeEventAt: at("stripe_event_at"),

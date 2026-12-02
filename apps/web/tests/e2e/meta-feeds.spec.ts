@@ -1,0 +1,614 @@
+import {
+  type Page as BrowserPage,
+  expect,
+  type Route,
+  test,
+} from "@playwright/test";
+import {
+  emptyFeedLabels,
+  type Feed,
+  type FeedDetail,
+  type FeedProduct,
+  type MetaEvents,
+  type MetaStatus,
+  type SiteConsentInput,
+  starterPageContent,
+  storeSettingsDefaults,
+} from "@repo/contracts";
+import { stubShell } from "./shell";
+
+// Admin → Store → Feeds and Meta's pixel (PRD 103, part A): a first feed
+// made from the empty state, its rows previewed, a product held back with
+// its reason and fixed in Feed details, the builder's templates and labels
+// saved, the Events page naming the server's missing variables, a viewer
+// reading without changing, and the pixel loading only after a yes and
+// never for the site's staff. The API is stubbed; the feed's rows, its
+// validation, the Conversions API and who may call what are tested against
+// a database in apps/server.
+const now = "2026-12-02T10:00:00.000Z";
+const errorsOf = new WeakMap<BrowserPage, string[]>();
+// A site page the test rewrites (to add the consent tag) is treated as
+// public by Chrome, which then blocks the dev server's reload socket on
+// 127.0.0.1: the dev server's noise, not the app's.
+const viteSocket = (text: string) =>
+  /^WebSocket connection to 'ws:\/\/127\.0\.0\.1|^\[vite\]|^Failed to send error to Vite server/.test(
+    text,
+  );
+test.beforeEach(async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  const errors: string[] = [];
+  errorsOf.set(page, errors);
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      !message.text().startsWith("Failed to load resource:") &&
+      !viteSocket(message.text())
+    )
+      errors.push(message.text());
+  });
+});
+test.afterEach(async ({ page }) => {
+  expect(errorsOf.get(page) ?? []).toEqual([]);
+});
+
+const noSideScroll = (page: BrowserPage) =>
+  page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth,
+  );
+
+const session = (role: "admin" | "viewer" | "user") => ({
+  session: {
+    id: "session_e2e",
+    userId: "user_e2e",
+    activeOrganizationId: null,
+    expiresAt: "2027-01-01T00:00:00.000Z",
+    createdAt: now,
+    updatedAt: now,
+  },
+  user: {
+    id: "user_e2e",
+    name: "Grace",
+    email: "admin@example.com",
+    emailVerified: true,
+    onboardedAt: "2026-01-01T00:00:00.000Z",
+    role,
+    createdAt: now,
+    updatedAt: now,
+  },
+});
+
+async function signedIn(page: BrowserPage, role: "admin" | "viewer") {
+  await stubShell(page);
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ json: session(role) }),
+  );
+  await page.route("**/api/admin/store", (route) =>
+    route.fulfill({
+      json: {
+        settings: { ...storeSettingsDefaults, currency: "GBP" },
+        pages: [],
+        counts: { products: 3, active: 2, categories: 1 },
+        shadowingPages: [],
+      },
+    }),
+  );
+  await page.route("**/api/admin/store/categories", (route) =>
+    route.fulfill({
+      json: {
+        categories: [
+          {
+            id: "cat_tops",
+            title: "Tops",
+            slug: "tops",
+            description: "",
+            image: "",
+            parentId: null,
+            position: 0,
+            status: "active",
+            sort: "manual",
+            seoTitle: "",
+            seoDescription: "",
+            productIds: [],
+            updatedAt: now,
+          },
+        ],
+      },
+    }),
+  );
+}
+
+const status = (changes: Partial<MetaStatus> = {}): MetaStatus => ({
+  pixel: false,
+  events: false,
+  catalog: false,
+  graphVersion: "v23.0",
+  missing: ["META_CAPI_ACCESS_TOKEN", "META_CATALOG_ID", "META_DATASET_ID"],
+  testEventCode: "",
+  limitedDataUse: false,
+  ...changes,
+});
+
+const feed = (changes: Partial<Feed> = {}): Feed => ({
+  id: "feed_1",
+  name: "Meta catalogue",
+  destination: "meta",
+  rules: {
+    categories: [],
+    tags: [],
+    inStockOnly: false,
+    minPrice: null,
+    maxPrice: null,
+    digital: false,
+  },
+  titleTemplate: "{product}",
+  descriptionTemplate: "{description}",
+  labels: emptyFeedLabels,
+  push: false,
+  urls: {
+    xml: "https://shop.example/feeds/feed_1/0123456789abcdef0123456789abcdef.xml",
+    csv: "https://shop.example/feeds/feed_1/0123456789abcdef0123456789abcdef.csv",
+  },
+  builtAt: now,
+  rows: 2,
+  held: 1,
+  excluded: 1,
+  pushedAt: null,
+  pushStatus: null,
+  lastFetchedAt: null,
+  createdAt: now,
+  updatedAt: now,
+  ...changes,
+});
+
+const detailOf = (current: Feed): FeedDetail => ({
+  feed: current,
+  products: [
+    {
+      productId: "prod_tee",
+      title: "Linen tee",
+      status: "in",
+      rows: 2,
+      reasons: [],
+      warnings: [],
+    },
+    {
+      productId: "prod_bare",
+      title: "Bare tee",
+      status: "held",
+      rows: 0,
+      reasons: ["No image: add one to the product"],
+      warnings: [],
+    },
+    {
+      productId: "prod_guide",
+      title: "Styling guide",
+      status: "excluded",
+      rows: 0,
+      reasons: ["Digital: the feed leaves digital products out"],
+      warnings: [],
+    },
+  ],
+  preview: ["M", "L"].map((size) => ({
+    id: `TEE-${size}`,
+    item_group_id: "prod_tee",
+    title:
+      current.titleTemplate === "{product}"
+        ? "Linen tee"
+        : `Linen tee, ${size}`,
+    price: "25.00 GBP",
+    availability: "in stock",
+    size,
+    image_link: "/site/desk.webp",
+  })),
+  fetches: [],
+});
+
+const bare: FeedProduct = {
+  productId: "prod_bare",
+  title: "Bare tee",
+  kind: "physical",
+  variants: [{ id: "var_bare", title: "One size", feedId: "BARE-1" }],
+  inherited: "212",
+  details: {
+    brand: "",
+    condition: "new",
+    gender: "",
+    ageGroup: "",
+    googleCategory: "",
+    allowDigital: false,
+    titleTemplate: "",
+    descriptionTemplate: "",
+    identifiers: {},
+  },
+};
+
+type Sent = { method: string; path: string; body: unknown };
+
+/** The feeds' admin API as the stub keeps it. */
+async function stubFeeds(page: BrowserPage, { start = [] as Feed[] } = {}) {
+  const sent: Sent[] = [];
+  let feeds = start;
+  let meta = status();
+  const record = (route: Route) => {
+    const request = route.request();
+    if (request.method() !== "GET")
+      sent.push({
+        method: request.method(),
+        path: new URL(request.url()).pathname,
+        body: request.postDataJSON(),
+      });
+    return request;
+  };
+  await page.route("**/api/admin/store/feeds", (route) => {
+    const request = record(route);
+    if (request.method() === "POST") {
+      const made = feed({
+        name: (request.postDataJSON() as { name: string }).name,
+      });
+      feeds = [...feeds, made];
+      return route.fulfill({ status: 201, json: made });
+    }
+    return route.fulfill({ json: { feeds, meta } });
+  });
+  await page.route("**/api/admin/store/feeds/feed_1", (route) => {
+    const request = record(route);
+    const current = feeds.find((each) => each.id === "feed_1") ?? feed();
+    if (request.method() === "PUT") {
+      const next = {
+        ...current,
+        ...(request.postDataJSON() as Partial<Feed>),
+        updatedAt: new Date().toISOString(),
+      };
+      feeds = feeds.map((each) => (each.id === next.id ? next : each));
+      return route.fulfill({ json: next });
+    }
+    return route.fulfill({ json: detailOf(current) });
+  });
+  await page.route("**/api/admin/store/feed-products/prod_bare", (route) => {
+    const request = record(route);
+    if (request.method() === "PUT")
+      return route.fulfill({
+        json: { ...bare, details: request.postDataJSON() },
+      });
+    return route.fulfill({ json: bare });
+  });
+  await page.route("**/api/admin/store/feed-categories", (route) => {
+    record(route);
+    return route.fulfill({
+      json: {
+        categories: [
+          {
+            categoryId: "cat_tops",
+            title: "Tops",
+            parentId: null,
+            googleCategory: "212",
+          },
+        ],
+      },
+    });
+  });
+  await page.route("**/api/admin/store/meta", (route) => {
+    const request = record(route);
+    if (request.method() === "PUT") {
+      meta = { ...meta, ...(request.postDataJSON() as Partial<MetaStatus>) };
+      return route.fulfill({ json: meta });
+    }
+    const events: MetaEvents = {
+      status: meta,
+      counts: { queued: 0, sent: 1, failed: 0 },
+      events: [
+        {
+          id: "mev_1",
+          eventName: "AddToCart",
+          eventId: "0123456789abcdef",
+          status: "sent",
+          attempts: 1,
+          lastError: null,
+          test: false,
+          contentIds: ["TEE-M"],
+          value: 25,
+          currency: "GBP",
+          createdAt: now,
+          sentAt: now,
+        },
+      ],
+    };
+    return route.fulfill({ json: events });
+  });
+  return { sent };
+}
+
+test("a first feed: made from the empty state, a held product fixed, and the builder saved", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const { sent } = await stubFeeds(page);
+  await page.goto("/admin/store/feeds");
+  await expect(
+    page.getByRole("navigation", { name: "Store" }).getByRole("link", {
+      name: "Feeds",
+    }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByRole("heading", {
+      name: "Put your products in Meta's catalogue",
+    }),
+  ).toBeVisible();
+  // Meta isn't connected: the variables to set, by name.
+  await expect(page.getByText("Meta isn't connected yet")).toBeVisible();
+  await expect(page.getByText(/META_DATASET_ID/)).toBeVisible();
+
+  await page.getByRole("button", { name: "New feed" }).last().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Name")).toHaveValue("Meta catalogue");
+  await dialog.getByRole("button", { name: "Make feed" }).click();
+  await expect(page).toHaveURL(/\/admin\/store\/feeds\/feed_1$/);
+  expect(sent[0]).toEqual({
+    method: "POST",
+    path: "/api/admin/store/feeds",
+    body: { name: "Meta catalogue" },
+  });
+
+  // The addresses to paste, the first rows as Meta reads them, and why a
+  // product is held back.
+  await expect(page.getByLabel("XML address")).toHaveValue(/\.xml$/);
+  await expect(page.getByRole("cell", { name: "TEE-M" })).toBeVisible();
+  await expect(page.getByText("Some products are held back")).toBeVisible();
+  await expect(
+    page.getByText("No image: add one to the product"),
+  ).toBeVisible();
+  await page.getByRole("radio", { name: /Left out/ }).click();
+  await expect(page.getByText("Styling guide")).toBeVisible();
+  await page.getByRole("radio", { name: /Held back/ }).click();
+
+  // Feed details: a bad barcode is refused, a good one saved.
+  await page.getByRole("button", { name: "Feed details" }).click();
+  const details = page.getByRole("dialog");
+  await expect(details.getByLabel("Google product category")).toHaveAttribute(
+    "placeholder",
+    "212 (from its category)",
+  );
+  await details.getByLabel("GTIN for One size").fill("123");
+  await details.getByRole("button", { name: "Save" }).click();
+  await expect(
+    details.getByText("A GTIN is 8, 12, 13 or 14 digits"),
+  ).toBeVisible();
+  await details.getByLabel("GTIN for One size").fill("5012345678900");
+  await details.getByLabel("Brand").fill("Linen & Co");
+  await details.getByRole("button", { name: "Save" }).click();
+  await expect(details).toBeHidden();
+  expect(sent.at(-1)).toMatchObject({
+    method: "PUT",
+    path: "/api/admin/store/feed-products/prod_bare",
+    body: {
+      brand: "Linen & Co",
+      identifiers: { var_bare: { gtin: "5012345678900", mpn: "" } },
+    },
+  });
+
+  // The builder: a title template and a custom label, saved together.
+  await expect(
+    page.getByRole("button", { name: "Save and build" }),
+  ).toBeDisabled();
+  await page.getByLabel("Title", { exact: true }).fill("{product}, {size}");
+  await page.getByRole("combobox", { name: "custom_label_0" }).click();
+  await page
+    .getByRole("option", { name: "The same text on every row" })
+    .click();
+  // An empty text label can't be saved.
+  await expect(
+    page.getByRole("button", { name: "Save and build" }),
+  ).toBeDisabled();
+  await page.getByLabel("custom_label_0 text").fill("Summer");
+  // Sending changes needs Meta's catalogue, which isn't connected.
+  await expect(
+    page.getByRole("switch", { name: /Send changes to Meta/ }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Save and build" }).click();
+  await expect(page.getByRole("cell", { name: "Linen tee, M" })).toBeVisible();
+  const saved = sent.at(-1);
+  expect(saved?.method).toBe("PUT");
+  expect(saved?.path).toBe("/api/admin/store/feeds/feed_1");
+  expect(saved?.body).toMatchObject({
+    titleTemplate: "{product}, {size}",
+    push: false,
+  });
+  const labels = (saved?.body as Feed | undefined)?.labels ?? [];
+  expect(labels).toHaveLength(5);
+  expect(labels[0]).toEqual({ source: "text", text: "Summer" });
+  expect(await noSideScroll(page)).toBe(true);
+});
+
+test("Events: what's connected, the variables still to set, a test code and the last events", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const { sent } = await stubFeeds(page, { start: [feed()] });
+  await page.goto("/admin/store/feeds");
+  await page.getByRole("link", { name: "Meta's events" }).click();
+  await expect(page).toHaveURL(/\/admin\/store\/feeds\/events$/);
+  await expect(page.getByText("Pixel: off")).toBeVisible();
+  await expect(page.getByText("Conversions API: off")).toBeVisible();
+  await expect(page.getByText("META_CAPI_ACCESS_TOKEN").first()).toBeVisible();
+  await expect(page.getByRole("cell", { name: "AddToCart" })).toBeVisible();
+
+  await page.getByLabel("Test event code").fill("TEST 1");
+  await expect(
+    page.getByText("Paste the code from Events Manager"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Save", exact: true }),
+  ).toBeDisabled();
+  await page.getByLabel("Test event code").fill("TEST12345");
+  await page.getByRole("switch", { name: /Limited Data Use/ }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect
+    .poll(() => sent.at(-1)?.body)
+    .toEqual({
+      testEventCode: "TEST12345",
+      limitedDataUse: true,
+    });
+  expect(await noSideScroll(page)).toBe(true);
+});
+
+test("a viewer reads a feed without changing it", async ({ page }) => {
+  await signedIn(page, "viewer");
+  await stubFeeds(page, { start: [feed()] });
+  await page.goto("/admin/store/feeds");
+  await expect(
+    page.getByRole("link", { name: "Meta catalogue" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "New feed" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Meta catalogue" }).click();
+  await expect(page.getByLabel("Name")).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Save and build" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New address" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("button", { name: "Feed details" })).toHaveCount(
+    0,
+  );
+});
+
+// --- The pixel ---------------------------------------------------------------
+
+async function site(
+  page: BrowserPage,
+  { role }: { role?: "admin" | "user" } = {},
+) {
+  const consent: SiteConsentInput = {
+    mode: "opt-in",
+    regional: false,
+    text: "",
+    policyUrl: "/privacy",
+  };
+  const loads: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().startsWith("https://connect.facebook.net/"))
+      loads.push(request.url());
+  });
+  await page.route("https://connect.facebook.net/**", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: "window.fbeventsRan = (window.fbeventsRan || 0) + 1;",
+    }),
+  );
+  await page.route(
+    (url) => url.pathname === "/pricing",
+    async (route) => {
+      if (route.request().resourceType() !== "document")
+        return route.fallback();
+      const response = await route.fetch();
+      const html = (await response.text()).replace(
+        "</head>",
+        `<meta name="site-consent" content="opt-in"></head>`,
+      );
+      return route.fulfill({ response, body: html });
+    },
+  );
+  await stubShell(page);
+  await page.route("**/api/auth/get-session*", (route) =>
+    role
+      ? route.fulfill({ json: session(role) })
+      : route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+  await page.route("**/api/events", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/experiments/assign", (route) =>
+    route.fulfill({ json: { assignments: {} } }),
+  );
+  await page.route("**/api/store/meta/pixel", (route) =>
+    route.fulfill({ json: { pixelId: "1234567890123", limitedDataUse: true } }),
+  );
+  await page.route("**/api/site/consent", async (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as { choice: string };
+      await page.context().addCookies([
+        {
+          name: "site_consent",
+          value: body.choice,
+          url: new URL(page.url()).origin,
+        },
+      ]);
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({
+      json: { mode: "opt-in", regional: false, required: true },
+    });
+  });
+  await page.route(
+    (url) => url.pathname === "/api/pages",
+    (route) =>
+      route.fulfill({
+        json: {
+          page: {
+            slug: "pricing",
+            title: "Pricing",
+            description: "Pricing",
+            content: starterPageContent("Pricing"),
+            publishedAt: now,
+          },
+          header: null,
+          footer: null,
+          code: { siteHead: "", siteBodyEnd: "", pageHead: "" },
+          site: {
+            name: "Starter",
+            shareImage: "",
+            googleVerification: "",
+            consent,
+          },
+        },
+      }),
+  );
+  return { loads };
+}
+
+const fbqCalls = (page: BrowserPage) =>
+  page.evaluate(
+    () =>
+      (window as { fbq?: { queue: unknown[] } }).fbq?.queue.map((call) =>
+        JSON.stringify(call),
+      ) ?? null,
+  );
+
+test("Meta's pixel loads only after a yes, with Limited Data Use, and sends the page view", async ({
+  page,
+}) => {
+  const { loads } = await site(page);
+  await page.goto("/pricing");
+  const banner = page.getByRole("region", { name: "Cookies" });
+  await expect(banner).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Pricing" }),
+  ).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(loads).toEqual([]);
+  expect(await fbqCalls(page)).toBeNull();
+
+  await banner.getByRole("button", { name: "Accept" }).click();
+  await expect.poll(() => loads.length).toBe(1);
+  await expect
+    .poll(() => fbqCalls(page))
+    .toEqual([
+      JSON.stringify(["set", "autoConfig", false, "1234567890123"]),
+      JSON.stringify(["dataProcessingOptions", ["LDU"], 0, 0]),
+      JSON.stringify(["init", "1234567890123"]),
+      JSON.stringify(["track", "PageView"]),
+    ]);
+});
+
+test("the site's own staff never load the pixel, even after a yes", async ({
+  page,
+}) => {
+  const { loads } = await site(page, { role: "admin" });
+  await page.goto("/pricing");
+  const banner = page.getByRole("region", { name: "Cookies" });
+  await banner.getByRole("button", { name: "Accept" }).click();
+  await expect(banner).toBeHidden();
+  await page.waitForTimeout(500);
+  expect(loads).toEqual([]);
+  expect(await fbqCalls(page)).toBeNull();
+});

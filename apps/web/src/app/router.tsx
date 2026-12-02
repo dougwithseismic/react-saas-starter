@@ -93,6 +93,11 @@ const AdminNewsletterPostPage = lazy(
 const AdminNewsletterSendingPage = lazy(
   () => import("../features/newsletter/admin/sending"),
 );
+const AdminFeedsPage = lazy(() => import("../features/feeds/admin/list"));
+const AdminFeedPage = lazy(() => import("../features/feeds/admin/feed"));
+const AdminMetaEventsPage = lazy(
+  () => import("../features/feeds/admin/events"),
+);
 const VariantEditor = lazy(
   () => import("../features/experiments/variant-editor"),
 );
@@ -248,6 +253,7 @@ import { billingSearch } from "../features/billing/search";
 import { adminCourseSearch } from "../features/courses/search";
 import { docHead, docsHead, loadDoc, loadDocs } from "../features/docs/routes";
 import { docsSearch as publicDocsSearch } from "../features/docs/search";
+import { useMetaPixel } from "../features/feeds/pixel";
 import { formSearch, newFormSearch } from "../features/forms/search";
 import {
   glossaryIndexHead,
@@ -369,6 +375,13 @@ function Root() {
     const path = analyticsPath(pathname);
     analytics.track("page_viewed", { path });
   }, [pathname, session.isSuccess, tracked]);
+  // Meta's pixel (PRD 103): on site, cart and checkout pages, after a yes.
+  useMetaPixel({
+    pathname,
+    tracked,
+    untracked,
+    sessionReady: session.isSuccess,
+  });
   // Engagement counts only for a page view that was recorded.
   useEffect(
     () =>
@@ -1158,6 +1171,23 @@ const adminStoreProduct = createRoute({
   path: "store/products/$productId",
   component: AdminStoreProductPage,
 });
+// Feeds (PRD 103, part A): the product feeds Meta fetches, one feed's
+// rules and health, and Meta's pixel and server events.
+const adminStoreFeeds = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "store/feeds",
+  component: AdminFeedsPage,
+});
+const adminStoreFeedEvents = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "store/feeds/events",
+  component: AdminMetaEventsPage,
+});
+const adminStoreFeed = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "store/feeds/$feedId",
+  component: AdminFeedPage,
+});
 // Courses (PRD 99, part A): the list, and a course's outline, details
 // and access, each tab at its own address.
 const adminCourses = createRoute({
@@ -1476,6 +1506,9 @@ const routeTree = root.addChildren([
     adminStoreSettings,
     adminStoreDiscounts,
     adminStoreProduct,
+    adminStoreFeeds,
+    adminStoreFeedEvents,
+    adminStoreFeed,
     adminCourses,
     adminCourse,
     adminNewsletter,
