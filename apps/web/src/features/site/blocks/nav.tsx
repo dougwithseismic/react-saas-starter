@@ -27,6 +27,7 @@ import {
   featureGroupInfo,
   featureHref,
   liveGroups,
+  liveSummary,
   sitemap,
   summariesIn,
 } from "@repo/contracts";
@@ -73,6 +74,11 @@ type NavLink = LinkValue & {
   features?: boolean;
   /** The Features menu's link to every clip, beside "All features". */
   demos?: LinkValue;
+  /**
+   * A feature's key in the catalogue (PRD 106): the link waits, hidden,
+   * until that feature is live, and shows then with no edit.
+   */
+  whenLive?: string;
   feature?: {
     tag?: string;
     title?: string;
@@ -91,6 +97,10 @@ type NavProps = {
 
 const hasMenu = (link: NavLink) =>
   Boolean(link.features) || (link.items?.length ?? 0) > 0;
+
+/** A link waiting for a feature that isn't live yet: the editor still shows it. */
+const waiting = (link: NavLink) =>
+  Boolean(link.whenLive) && !liveSummary(link.whenLive);
 
 type MenuGroup = { key: string; name: string; features: FeatureSummary[] };
 
@@ -723,6 +733,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                   style={{ left: pill?.left ?? 0, width: pill?.width ?? 0 }}
                 />
                 {links.map((link, index) => {
+                  if (waiting(link) && !editing) return null;
                   const current = isMenuActive(pathname, link);
                   const dot = news && !hasMenu(link) && isChangelog(link.href);
                   const label = (
@@ -821,7 +832,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
               }}
             >
               {links.map((link, index) =>
-                hasMenu(link) ? (
+                hasMenu(link) && !(waiting(link) && !editing) ? (
                   <div
                     // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
                     key={index}
@@ -877,6 +888,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                 <div className="flex flex-col px-5 pt-1 pb-6">
                   <ul>
                     {links.map((link, index) => {
+                      if (waiting(link) && !editing) return null;
                       const expanded = unfolded === index;
                       const row = "nav-drawer-row border-[#ffffff1a] border-b";
                       const style = { "--i": index } as never;

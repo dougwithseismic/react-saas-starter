@@ -535,6 +535,14 @@ export const isLive = (feature: Pick<FeatureSummary, "status">) =>
 /** Every shipped feature, in order. */
 export const liveSummaries = featureIndex.filter(isLive);
 
+/**
+ * A shipped feature by its key, or undefined: one still being built, or
+ * not in the catalogue yet. What waits for a feature (a Built with mark, a
+ * header link, PRD 106) shows once this finds it.
+ */
+export const liveSummary = (key: string | undefined) =>
+  liveSummaries.find((feature) => feature.key === key);
+
 /** A group's shipped features, in order. */
 export const summariesIn = (group: FeatureGroup) =>
   liveSummaries.filter((feature) => feature.group === group);

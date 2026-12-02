@@ -92,6 +92,11 @@ export const navProps = {
         href: sitemap.integrations,
       },
     },
+    // The site's own store and course (PRD 106), and its community, which
+    // shows once the catalogue lists it as live.
+    { label: "Shop", href: sitemap.shop },
+    { label: "Courses", href: sitemap.courses },
+    { label: "Community", href: sitemap.community, whenLive: "community" },
     {
       label: "Resources",
       href: sitemap.guides,
@@ -204,9 +209,10 @@ export const navProps = {
       },
     },
     { label: "Pricing", href: sitemap.pricing },
-    { label: "Changelog", href: sitemap.changelog },
   ],
-  cta: { label: "Get started", href: sitemap.signUp },
+  // Get started asks what they're building and sends them to the right
+  // pages (PRD 106), with Create your account beside it.
+  cta: { label: "Get started", href: sitemap.getStarted },
 };
 
 export const footerProps = {

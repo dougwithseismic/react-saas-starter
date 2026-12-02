@@ -10,7 +10,7 @@
  */
 
 import { useNode } from "@craftjs/core";
-import { featureHref, featureIndex, isLive } from "@repo/contracts";
+import { featureHref, liveSummaries, liveSummary } from "@repo/contracts";
 import { SiteLink, useEditing, useSite } from "../kit/editable";
 import { defineBlock } from "../kit/ui";
 import { cx, Section, WRAP } from "./pages/shared";
@@ -22,15 +22,9 @@ export type BuiltWithProps = {
   align?: "start" | "center" | "end";
 };
 
-/** The feature a key names, while it's live. */
-export const liveFeature = (key: string | undefined) => {
-  const feature = featureIndex.find((item) => item.key === key);
-  return feature && isLive(feature) ? feature : undefined;
-};
-
 function Mark({ feature, align }: BuiltWithProps) {
   const editing = useEditing();
-  const shown = liveFeature(feature);
+  const shown = liveSummary(feature);
   if (!shown)
     return editing ? (
       <p className="site-built-with" data-align={align}>
@@ -68,9 +62,10 @@ export const BuiltWith = defineBlock(BuiltWithView, {
       type: "choice",
       key: "feature",
       label: "Feature",
-      options: featureIndex
-        .filter(isLive)
-        .map((feature): [string, string] => [feature.key, feature.name]),
+      options: liveSummaries.map((feature): [string, string] => [
+        feature.key,
+        feature.name,
+      ]),
     },
     {
       type: "choice",
