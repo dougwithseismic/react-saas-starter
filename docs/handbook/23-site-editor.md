@@ -784,18 +784,24 @@ card 8px under the bar. With `items` it has three columns: the intro (`kicker`, 
 link to the entry's own `href`), the items (`label`, `text`, `icon` from `featureIcons`, `href`)
 and an optional featured card (`feature.tag`, `title`, `text`, `image`, `href`). With `features:
 true` (the template's Features entry, "Every feature" in the Style panel's Menu switch) it lists
-the feature catalogue's live features as the page renders (PRD 104): each group a column of
+the live features from the feature index as the page renders (PRD 104): each group a column of
 names and `short` lines, a group of more than eleven over two columns and the small groups
 sharing one (`featureColumns`), then a row with the `intro`, the entry's own link (`more`) and
 `demos` (the link to every clip, "Watch the demos"). It scrolls inside the panel on a short
 screen. PRD 106's "What's built in?" switch goes in that last row. So a feature that ships joins
-the menu with no edit to the stored header. For visitors a
+the menu with no edit to the stored header. Its 43 links are drawn when the menu first opens
+(the drawer's, while it's open), not with every page: `/features` and the footer are the lists
+crawlers and visitors without scripts follow. The entry on the current feature's page has
+`aria-current="page"`. The Style panel shows the fields the entry's menu uses: `kicker`,
+`items` and the card for an entry of its own, `demos` for an Every feature one (`when` on each
+field). For visitors a
 menu opens on hover after 70ms, moves instantly to the next menu, slides between menus in the
 direction of travel, and closes 200ms after the pointer leaves the header, on Escape, on a
 click on the dimmed page and on navigation. Click and ArrowDown open it from the keyboard. In
 the full editor a click toggles a menu and it opens in the canvas, so its text edits in place;
 every field is also in the Style panel. Below 1280px the links fold into a dark card under the
-bar, opened by the orange menu button, where each menu folds open with its items and card; the
+bar, opened by the orange menu button, where each menu folds open with its items, card and a
+44px See all link; the
 Features entry folds open into one fold per group (48px rows with the count, 44px links, two
 columns from 810px) and the links to every feature and every clip. Escape closes the drawer and
 puts focus back on the menu button, as it does on a menu's trigger. Below 992px the button moves
@@ -1522,8 +1528,9 @@ in `apps/web/src/components/code-count.tsx` like the custom code boxes, saved on
 `list` (add, reorder and remove items, with `make()` and `max`). A `text` field may have a `parse`
 that turns what's typed into the stored value or an error shown under it (the video and map
 fields use it). When a
-section is inserted, `templateProps(name)` in `features/site/registry.ts` gives it the props of
-its first use in the site template.
+section is inserted, `templateProps(name)` in `features/site/template-props.ts` gives it the
+props of its first use in the site template. It's apart from `registry.ts` so the template (and
+the catalogue's page copy in it) loads with the editors, not with every public page.
 
 **The full editor** (`features/editor/editor.tsx`, route `/admin/pages/$pageId/edit`):
 
@@ -1736,7 +1743,10 @@ browser. Visitors never download Style panel code: blocks don't import their pan
 
 **On-page editing** (`features/site/live-editor.tsx`, a lazy chunk loaded only when the
 session's role is `admin`). It asks `GET /api/admin/pages`. Only if the server answers does a
-toolbar appear with "Edit page" and a link to the full editor. Editing turns header, page and
+toolbar appear with "Edit page" and a link to the full editor. The tools wait for the page to
+hydrate (`useHydrated`), like the preview bar and the status pill: the server renders without the
+session, which can arrive before the page's Suspense boundary hydrates, and tools drawn then are
+markup the server never sent (React's #418). Editing turns header, page and
 footer into three Craft editors over their drafts, each autosaving. A floating card styles the
 selected block, with the same `Breadcrumb` and `BreakpointContext` as the full editor, and
 Publish publishes every part with unpublished changes.
@@ -1939,15 +1949,20 @@ canvas, structured data and the llms text. Change a plan's price, seats or trial
   template's "Search the answers...", so a reworded or translated hero keeps its words (and draws
   no search box now).
 
-**Features and their clips (PRD 91, PRD 104).** `packages/contracts/src/feature-catalogue.ts`
-lists every feature a visitor or owner can see, in five groups, Build, Grow, Sell, Teach and
+**Features and their clips (PRD 91, PRD 104).** `packages/contracts/src/feature-index.ts` and
+`feature-catalogue.ts` list every feature a visitor or owner can see, in five groups, Build, Grow, Sell, Teach and
 community, and Run (`featureGroupInfo` holds each band's heading and line): its `key` (its
 anchor, `/features#<key>`), name, a line (`pitch`), a few words for the menu (`short`), three or
 four points, three steps for its page, where to try it (`tryIt`: a page on the site, or with
 `demo` a screen in the read-only demo account, reached through sign-in), three `related`
 features, its public docs page, its clip's key, its page's address when that isn't its key
 (`slug`), the template pages that sell it (`pages`), its `icon` (its own: no two features share
-one; the names are `featureIcons` in `kit/glyph.tsx`) and `lead` for the few shown big. Add a
+one; the names are `featureIcons` in `kit/glyph.tsx`) and `lead` for the few shown big. The
+index holds the names, `short` lines, groups, slugs, icons, docs and clips, which the menu, the
+footer and every page read; the catalogue adds the page copy (`pitch`, points, steps, `tryIt`,
+`related`, `pages`), which only the template reads; the site's own code reaches it only through
+`template-props.ts` (a test in `feature-catalogue.test.ts` holds it to that; contracts is
+`sideEffects: false`, so an unused import drops out of the bundle). Add a
 feature there when it ships, with a docs page that plays its clip and a recipe (see
 [Testing](testing)). A feature still being built gets `status: "building"`: `liveFeatures`,
 `liveGroups` and `featuresIn` leave it out, so it has no page, menu entry, band card or
@@ -1970,8 +1985,11 @@ pages about the product as a whole. The template builds from the list (`site-tem
   card stays.
 - **A page per feature** (`featurePage`, PRD 104), at `/features/<slug>` (`featurePageSlug`):
   `FeatureHero` (`blocks/feature-page.tsx`: the breadcrumb to `/features` and the group's cards
-  there, the name, the pitch, Try it or How it works down to the steps, Read the docs, and the
-  clip under them once it's published), `FeaturePoints` (the points as numbered cards),
+  there, ending in the page's name for a screen reader (`aria-current="page"`), the name, the
+  pitch, Try it to the same place as the steps' button or, for a feature with nothing to open,
+  See how it works down to the steps, Read the docs, and the clip under them once it's
+  published), `FeaturePoints` (the points as numbered cards; at tablet width an odd last card
+  takes the row),
   `DemoSteps` (how it works, with Try it, the demo account's note when it's the demo, and the
   docs), `SolutionCards` (the related features) and `LetsTalk`. They're ordinary template pages:
   editing one changes that page only, and the site patch adds a new feature's page. `DemoSteps`
@@ -1979,7 +1997,9 @@ pages about the product as a whole. The template builds from the list (`site-tem
   here" goes there.
 - **`DemoLibrary`** (`/demos`): every live feature's clip, by group, each card linking to its
   feature's page and opening its clip full screen. A filter of group chips keeps its choice in
-  the address (`?group=sell`, replaced, not pushed); in the editor it's the block's own state.
+  the address by the group's key (`?group=sell`, from each item's `groupKey`, replaced, not
+  pushed; an older link by the label's slug, `?group=teach-and-community`, opens the same group);
+  in the editor it's the block's own state.
   Only published clips are listed, read from the page's media manifest so the list hydrates as
   the server drew it, and a group with none has no chip; with none published the page says the
   clips are being recorded.
@@ -2256,7 +2276,8 @@ the block's own display comes back. `Block` in `kit/ui.tsx` applies both to ever
 - `apps/web/src/features/site/primitives/`: `index.tsx` (`Page` and the ten primitives, `upgradeContent`), `layer.tsx` (`useMotion`, `EmptyHint`), `embeds.tsx` (`VideoEmbed`, `MapEmbed`, `HtmlEmbed`), `interactive.tsx` (`Tabs`, `Accordion`, `Slideshow`, `Item`), `lightbox.tsx` (`LightboxTrigger`, `InsideLink`) and `lightbox-dialog.tsx`, `style.ts` (`useStyleClass`, `createStylePreview`, `StylePreviewContext`), `primitives.css`, `interactive.css`.
 - `packages/contracts/src/embeds.ts`: `parseVideoUrl`, `videoEmbedSrc`, `videoPoster`, `videoInput`, `parseMapPlace`, `mapEmbedSrc`, `mapOpenHref`, `mapInput`, `htmlEmbedSandbox`, `embedLimits`, `embedRatios`, `embedErrors`, `itemContainerNames`, `isItemContainer`, `embedIssue` (its numbers use `numberIn` from layout.ts).
 - `apps/web/src/features/editor/items.tsx`: `ItemsSection` and `itemSpec`, the tabs, questions and slides in a container's Style panel.
-- `apps/web/src/features/site/registry.ts`: `siteResolver`, `templateProps`, fonts and CSS.
+- `apps/web/src/features/site/registry.ts`: `siteResolver`, fonts and CSS.
+- `apps/web/src/features/site/template-props.ts`: `templateProps`, a block's content from its first use in the template, for Insert.
 - `apps/web/src/features/site/blocks/nav.tsx` and `nav.css`: the header and its mega menu (`SiteNav`).
 - `apps/web/src/features/site/blocks/global.tsx` and `footer.css`: the footer (`SiteFooter`).
 - `apps/web/src/features/site/blocks/global.tsx`, `blocks/home/*`, `blocks/pages/*`: the section blocks; `home/index.ts` and `pages/index.ts` register them.

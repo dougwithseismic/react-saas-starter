@@ -50,8 +50,10 @@ comparison blocks, and use the site's own tokens and helpers (`Frame`, `Chip`, `
   and a deep card with one or two icons, a title and label/value facts.
 - `SolutionPoints`: kicker, heading, text and a grid of icon cards (three across, two when there
   are two or four).
-- `DemoSteps`: a deep section with `id="demo"`: heading, text, the demo button, a note, and the
-  docs list on the left (sticky on desktop); numbered steps on the right.
+- `DemoSteps`: a deep section with `id="demo"`: heading, text, the demo button (and an optional
+  second, `cta2`), a note, and the docs list on the left (sticky on desktop); numbered steps on
+  the right. With no button and no note it leaves no empty row for them, except in the editor,
+  where the button's place stays to be filled.
 - `SolutionCards`: a grid of linked cards (label chip, icon, title, text and link label). The
   index pages use two of them, one per kind.
 

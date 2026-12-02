@@ -261,6 +261,46 @@ re-rendered at the end.
 the shop-only recipe part A had there. Left: publishing the other 42 clips and the montage after
 deploy (`pnpm demos:publish`, dry run first).
 
+**After the review** (4 medium and 11 low findings fixed; two low ones and two that were already
+on main left by the coordinator):
+
+- **Moved features.** When the site patch drafts the Sell and Teach sections into an edited
+  `/features` or home page, the store, product feeds, members-only content and the newsletter
+  leave their Grow or Run section in the same draft (unless a person edited that card), so no
+  feature or anchor appears twice. The report lists each move.
+- **#418 for admins.** `page.tsx` draws the admin's page tools only once hydrated. Checked on a
+  production build with server rendering (the demo stack, its staged admin session, a 4x slower
+  CPU): 6 of 6 loads of `/` as admin showed #418 without the gate and none with it.
+- **Footer.** Every lead feature, group by group, so billing, agents and the newsletter are linked.
+- **The catalogue split.** `feature-index.ts` holds what the site's scripts read (names, short
+  lines, groups, slugs, icons, docs, clips); `feature-catalogue.ts` adds the page copy and is
+  read only by the template, which the web app loads with the editors (`template-props.ts`).
+  Contracts is `sideEffects: false`. The menu's 43 links are drawn when it first opens;
+  `/features` and the footer are the crawlable lists. Gzipped JS (gzip -9) on a production
+  build:
+
+  | | Before | After |
+  | --- | ---: | ---: |
+  | Scripts every page loads first (entry and preloads) | 566,428 B | 490,733 B |
+  | All JS for `/`, `/features`, `/features/forms` and `/pricing` | 761,198 B | 713,155 B |
+  | `/sign-in` | 574,533 B | 498,760 B |
+  | The site renderer chunk | 46,344 B (whole catalogue) | 36,013 B (index only) |
+
+  The 241 KB contracts chunk every page loaded is gone; the copy and template are a 43 KB chunk
+  that only the editors and tool pages load.
+- **Feature pages.** The hero's Try it goes where the steps' button does (the demo's sign-in
+  `redirect` is encoded), or reads See how it works for a feature with nothing to open, whose
+  steps have no empty button row. The breadcrumb ends in the page's name (`aria-current`), and
+  the menu marks the page's entry. At tablet width an odd last point takes the row.
+- **/demos.** `?group=` is the group's key (`sell`); a link by the old label slug still opens it.
+  Card keys are unique.
+- **/features.** A card link doesn't land again after Back, Forward or a reload
+  (`lib/arrival.ts`), so the router's restored scroll stands.
+- **Menu fields.** The Style panel shows an Every feature entry's demos link only, and an own
+  menu's kicker, items and card only. The drawer's See all links are 44px tall.
+- **Store clip text.** The recipe calls Fit for Business a book; `demos/published.json` on main
+  still says "guide" until it's republished.
+
 ### Part B: the checkout preview and the store clip
 
 - **One flag, three ways.** `store_settings.checkout_preview` (migration
