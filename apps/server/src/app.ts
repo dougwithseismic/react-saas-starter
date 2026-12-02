@@ -574,6 +574,7 @@ export function createApp(
   const buyerRoutes = appRoutes(appEvents.app, {
     auth,
     db,
+    env,
     logger,
     entitlements: (organizationId) => billing.entitlements(organizationId),
   });

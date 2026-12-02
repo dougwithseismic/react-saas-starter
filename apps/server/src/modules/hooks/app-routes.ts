@@ -4,8 +4,11 @@
  * and listed in the OpenAPI document under "App". Their input is checked by
  * its zod schema before the handler runs. The helpers guard a route on the
  * server: `requireUser`, `requireAdmin` (the role, as the admin panel
- * checks it) and `requireEntitlement(feature)` (the active organisation's
- * plan, as billing reads it). With no routes nothing is mounted.
+ * checks it, with the admin routes' passkey step-up and audit entry for a
+ * change) and `requireEntitlement(feature)` (the active organisation's
+ * plan, as billing reads it); `rateLimit` is the starter's limit per
+ * address. Routes take the session cookie only: personal access tokens are
+ * for MCP. With no routes nothing is mounted.
  */
 import { createRoute, OpenAPIHono, type RouteConfig } from "@hono/zod-openapi";
 import {
@@ -21,10 +24,13 @@ import { and, type Database, eq, schema } from "@repo/db";
 import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
+import type { Environment } from "../../config/env.js";
 import type { AppEnv, Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
 import { errorResponse, invalidRequest, signedIn } from "../../lib/openapi.js";
 import { requestSession } from "../../lib/request-session.js";
+import { stepUpRefusal } from "../../middleware/admin-security.js";
+import { rateLimit as limitPerAddress } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { App, HookLogger } from "./define.js";
 
@@ -38,6 +44,7 @@ type SignedIn = { Variables: { user: AppUser; session: Session } };
 type Kit = {
   auth: Auth;
   db: Database;
+  env: Pick<Environment, "ADMIN_PASSKEY_STEP_UP">;
   entitlements: (organizationId: string) => Promise<Entitlements>;
 };
 type KitEnv = { Variables: { appKit: Kit } };
@@ -45,12 +52,13 @@ const readMethods = new Set(["GET", "HEAD"]);
 const tags = ["App"];
 
 // The helpers, so appRoute can say in the document that a route needs a
-// session.
+// session, or may answer 429.
 const guards = new WeakSet<MiddlewareHandler>();
 function guard<M extends MiddlewareHandler>(middleware: M) {
   guards.add(middleware);
   return middleware;
 }
+const limited = new WeakSet<MiddlewareHandler>();
 
 function kitOf(c: Context) {
   const kit = (c as unknown as Context<KitEnv>).get("appKit");
@@ -82,20 +90,45 @@ export const requireUser = guard(
 /**
  * Someone who opens the admin panel, by the role on their account, checked
  * on the server: admins, and viewers for GET and HEAD only, as in the admin
- * panel. 401 signed out, 403 for anyone else.
+ * panel. 401 signed out, 403 for anyone else. A change (anything but GET
+ * and HEAD) is held to the admin routes' rules: it needs a passkey sign-in
+ * in the last 15 minutes unless ADMIN_PASSKEY_STEP_UP is off (403
+ * PASSKEY_REQUIRED or PASSKEY_SETUP_REQUIRED otherwise), and once it
+ * succeeds it's in the audit log as an admin request.
  */
 export const requireAdmin = guard(
   createMiddleware<SignedIn>(async (c, next) => {
     const session = await sessionOf(c);
     if (!opensAdmin(session.user.role))
       throw new HTTPException(403, { message: "Only admins can do this" });
-    if (session.user.role !== "admin" && !readMethods.has(c.req.method))
+    const change = !readMethods.has(c.req.method);
+    if (session.user.role !== "admin" && change)
       throw new HTTPException(403, { message: readOnlyMessage });
+    const app = c as unknown as Context<AppEnv>;
+    if (change) {
+      const kit = kitOf(c);
+      const refusal = await stepUpRefusal(app, kit.db, kit.env, session);
+      if (refusal) return refusal;
+    }
+    // The audit middleware records the change after the route answers.
+    app.set("adminRoute", true);
     c.set("user", session.user);
     c.set("session", session);
     await next();
   }),
 );
+
+/**
+ * At most `limit` requests per client address in each `windowMs`, for a
+ * route anyone can call: the starter's own limiter, kept in this server's
+ * memory, so each server counts its own. 429 with Retry-After past it.
+ * Call it once per route: each call counts on its own.
+ */
+export function rateLimit(options: { limit: number; windowMs: number }) {
+  const middleware = limitPerAddress(options);
+  limited.add(middleware);
+  return middleware;
+}
 
 /**
  * A member of their active organisation, on a plan with `feature` (from
@@ -159,21 +192,25 @@ export function requireEntitlement(feature: Feature) {
 export function appRoute<R extends RouteConfig>(config: R): R {
   const middleware = [config.middleware ?? []].flat() as MiddlewareHandler[];
   const guarded = middleware.some((each) => guards.has(each));
+  const throttled = middleware.some((each) => limited.has(each));
   return createRoute({
     ...config,
     tags,
-    ...(guarded
-      ? {
-          security: config.security ?? signedIn,
-          responses: {
+    ...(guarded ? { security: config.security ?? signedIn } : {}),
+    responses: {
+      ...(guarded
+        ? {
             401: errorResponse("Sign in to continue"),
             403: errorResponse(
               "Not allowed: the route needs a role, an organisation or a plan feature",
             ),
-            ...config.responses,
-          },
-        }
-      : {}),
+          }
+        : {}),
+      ...(throttled
+        ? { 429: errorResponse("Too many requests; try again shortly") }
+        : {}),
+      ...config.responses,
+    },
   }) as R;
 }
 

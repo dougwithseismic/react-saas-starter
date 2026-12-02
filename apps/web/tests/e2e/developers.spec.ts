@@ -94,6 +94,7 @@ const nightly: AppJob = {
   schedule: "At 03:00 (UTC)",
   timeoutMs: 30_000,
   nextRunAt: "2026-12-02T03:00:00.000Z",
+  scheduleMismatch: null,
   running: false,
   lastRun: { id: "jbr_failed", status: "failed", manual: false, at: now },
   failures: 1,
@@ -113,6 +114,7 @@ function failedJobRun(full: boolean): JobRun {
     stack: full
       ? "Error: The archive bucket answered 403\n    at nightlyCleanup"
       : null,
+    stillGoing: false,
   };
 }
 
@@ -124,6 +126,7 @@ const outbox: OutboxEvent[] = [
     test: false,
     runs: { pending: 0, succeeded: 0, failed: 1 },
     replays: 0,
+    once: false,
   },
   {
     id: "aev_2",
@@ -132,6 +135,7 @@ const outbox: OutboxEvent[] = [
     test: false,
     runs: { pending: 0, succeeded: 0, failed: 0 },
     replays: 0,
+    once: true,
   },
 ];
 
@@ -164,6 +168,7 @@ function detail(run: HookRun, full: boolean, fixed = false): HookRunDetail {
     occurredAt: now,
     attempts,
     canRetry: !fixed,
+    once: false,
   };
 }
 
@@ -174,16 +179,19 @@ async function stub(
     hooks = {},
     jobs = [],
     events = [],
+    jobRuns: initialJobRuns,
   }: {
     role?: "admin" | "viewer";
     hooks?: Parameters<typeof overview>[0];
     jobs?: AppJob[];
     events?: OutboxEvent[];
+    jobRuns?: JobRun[];
   } = {},
 ) {
   const full = role === "admin";
   let runs: HookRun[] = hooks["user.signed_up"]?.length ? [failedRun] : [];
-  let jobRuns: JobRun[] = jobs.length ? [failedJobRun(full)] : [];
+  let jobRuns: JobRun[] =
+    initialJobRuns ?? (jobs.length ? [failedJobRun(full)] : []);
   let fixed = false;
   const sent: unknown[] = [];
   const ranNow: string[] = [];
@@ -220,6 +228,7 @@ async function stub(
       durationMs: 95,
       error: null,
       stack: null,
+      stillGoing: false,
     };
     jobRuns = [run, ...jobRuns];
     return route.fulfill({ status: 201, json: { ...run, status: "running" } });
@@ -462,6 +471,49 @@ test("an admin reads a job's schedule and failure, and runs it now", async ({
   await expect(log).toContainText("The archive bucket answered 403");
 });
 
+test("a job on another server's schedule, and a run past its limit still going", async ({
+  page,
+}) => {
+  const late: JobRun = {
+    ...failedJobRun(true),
+    id: "jbr_late",
+    status: "timed_out",
+    finishedAt: null,
+    durationMs: 30_000,
+    error: "The job didn't finish within 30 s",
+    stack: null,
+    stillGoing: true,
+  };
+  await stub(page, {
+    jobs: [
+      {
+        ...nightly,
+        nextRunAt: null,
+        scheduleMismatch: { cron: "0 4 * * *", timeZone: "UTC" },
+        running: true,
+      },
+    ],
+    jobRuns: [late],
+  });
+  await page.goto("/admin/developers");
+  const job = page
+    .getByRole("list", { name: "Jobs", exact: true })
+    .getByRole("listitem", { name: "nightlyCleanup" });
+  // The schedule in the database isn't this server's, so no next run is
+  // promised from the code.
+  await expect(job.getByRole("status")).toContainText(
+    "The database has another server's schedule for this job, 0 4 * * * (UTC)",
+  );
+  await expect(job).not.toContainText("Next");
+  await expect(job.getByRole("button", { name: "Run now" })).toBeDisabled();
+  const log = page.getByRole("list", { name: "Job runs" });
+  await expect(log.getByText("Still going", { exact: true })).toBeVisible();
+  await expect(log.getByText("Timed out", { exact: true })).toBeVisible();
+  await expect(log).toContainText("nothing starts a second copy");
+  expect(await overflowing(page, "Jobs")).toEqual([]);
+  expect(await overflowing(page, "Job runs")).toEqual([]);
+});
+
 test("an admin replays an event from the outbox", async ({ page }) => {
   const { replayed } = await stub(page, {
     hooks: { "user.signed_up": ["welcomeEmail"] },
@@ -478,7 +530,17 @@ test("an admin replays an event from the outbox", async ({ page }) => {
   await expect(paid).toContainText("No hook ran on it");
   await expect(paid.getByRole("button", { name: "Replay" })).toHaveCount(0);
 
+  // A confirmation first, naming the hooks and what happens again.
   await signedUp.getByRole("button", { name: "Replay" }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("welcomeEmail");
+  await expect(confirm).toContainText("emails are sent again");
+  await expect(confirm).not.toContainText("only once");
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(replayed).toEqual([]);
+  await signedUp.getByRole("button", { name: "Replay" }).click();
+  await confirm.getByRole("button", { name: "Replay to 1 hook" }).click();
   await expect.poll(() => replayed).toEqual(["aev_1"]);
   await expect(
     page.getByText("Replayed to 1 hook: it shows as a replay"),
@@ -499,7 +561,37 @@ test("an admin replays an event from the outbox", async ({ page }) => {
     .getByRole("dialog")
     .getByRole("button", { name: "Replay event" })
     .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Replay to 1 hook" })
+    .click();
   await expect.poll(() => replayed).toEqual(["aev_1", "aev_1"]);
+});
+
+test("replaying an event raised once says plainly its hooks run again", async ({
+  page,
+}) => {
+  const { replayed } = await stub(page, {
+    hooks: { "payment.first": ["thankYouEmail", "crmDeal"] },
+    events: outbox,
+  });
+  await page.goto("/admin/developers");
+  const paid = page
+    .getByRole("list", { name: "Outbox" })
+    .getByRole("listitem", { name: "payment.first aev_2" });
+  await paid.getByRole("button", { name: "Replay" }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("thankYouEmail and crmDeal");
+  await expect(confirm).toContainText("emails are sent again");
+  await expect(confirm).toContainText(
+    "Your app raises payment.first only once",
+  );
+  await expect(confirm).toContainText("A replay runs them again anyway.");
+  await expect(
+    confirm.getByRole("button", { name: "Replay to 2 hooks" }),
+  ).toBeVisible();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  expect(replayed).toEqual([]);
 });
 
 test("a viewer reads jobs and the outbox, but no errors, and runs nothing", async ({

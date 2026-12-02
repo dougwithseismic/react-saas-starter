@@ -685,7 +685,8 @@ async function shutdown() {
   server.close(async () => {
     // Hooks and jobs still running get up to 7 s, alongside analytics'
     // flush, inside the 10 s below; a hook that doesn't finish is claimed
-    // again once its lease runs out, and a job is marked failed then.
+    // again once its lease runs out, and a job has its signal aborted and
+    // a second more to record that it was cut off.
     await Promise.all([appEvents.drain(7_000), analytics.shutdown()]);
     await pool.end();
     process.exit(0);

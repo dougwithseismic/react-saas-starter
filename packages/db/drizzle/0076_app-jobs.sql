@@ -27,4 +27,6 @@ ALTER TABLE "hook_runs" ADD COLUMN "replay" boolean DEFAULT false NOT NULL;--> s
 CREATE UNIQUE INDEX "app_job_runs_due_once" ON "app_job_runs" USING btree ("job","due_at") WHERE not "app_job_runs"."manual";--> statement-breakpoint
 CREATE INDEX "app_job_runs_job_idx" ON "app_job_runs" USING btree ("job","started_at");--> statement-breakpoint
 CREATE INDEX "app_job_runs_started_idx" ON "app_job_runs" USING btree ("started_at");--> statement-breakpoint
-CREATE UNIQUE INDEX "hook_runs_event_hook_once" ON "hook_runs" USING btree ("event_id","hook") WHERE not "hook_runs"."replay";
+CREATE INDEX "app_job_runs_running_idx" ON "app_job_runs" USING btree ("job","lease_until") WHERE "app_job_runs"."status" = 'running';--> statement-breakpoint
+CREATE UNIQUE INDEX "hook_runs_event_hook_once" ON "hook_runs" USING btree ("event_id","hook") WHERE not "hook_runs"."replay";--> statement-breakpoint
+CREATE INDEX "hook_runs_event_idx" ON "hook_runs" USING btree ("event_id");

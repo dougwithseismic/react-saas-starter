@@ -111,7 +111,11 @@ export const weeklySignUps: Job = {
   },
 };
 
-/** GET /api/app/hello?name=Ada, for organisations whose plan has API access. */
+/**
+ * GET /api/app/hello?name=Ada, for organisations whose plan has API access.
+ * It's called with the member's session cookie, from your web app: routes
+ * under /api/app don't take personal access tokens, which are for MCP.
+ */
 export const hello: AppRoutes = (routes) =>
   routes.openapi(
     appRoute({

@@ -6,6 +6,7 @@ export {
   type AppRouteEnv,
   type AppUser,
   appRoute,
+  rateLimit,
   requireAdmin,
   requireEntitlement,
   requireUser,

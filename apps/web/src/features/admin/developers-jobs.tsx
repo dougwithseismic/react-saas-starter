@@ -26,7 +26,7 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { CalendarClock, Play, ScrollText } from "lucide-react";
+import { CalendarClock, Play, ScrollText, TriangleAlert } from "lucide-react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { relativeTime } from "../account/shared";
@@ -137,7 +137,7 @@ function JobsCard({ jobs, readOnly }: { jobs: AppJob[]; readOnly: boolean }) {
   return (
     <SettingsCard
       title="Jobs"
-      description="Your code, run on a schedule, once per due time across all your servers. A job that throws runs again at its next due time, never sooner. One that fell due while every server was down runs once when one starts."
+      description="Your code, run on a schedule, once per due time across all your servers. A job that throws runs again at its next due time, never sooner. One that fell due while every server was down runs once when one starts, and one still going at its next due time runs once, late, when it ends."
     >
       {jobs.length === 0 ? (
         <FirstJob />
@@ -163,13 +163,34 @@ function JobsCard({ jobs, readOnly }: { jobs: AppJob[]; readOnly: boolean }) {
                       {job.running && <Badge variant="tint">Running</Badge>}
                     </span>
                     <span className="text-foreground">{job.schedule}</span>
-                    <span className="text-(--fr-text-muted)">
-                      Next{" "}
-                      {job.nextRunAt
-                        ? `${relativeTime(job.nextRunAt)} (${when(job.nextRunAt)})`
-                        : "once a server has started"}{" "}
-                      · times out after {seconds(job.timeoutMs)}
-                    </span>
+                    {job.scheduleMismatch ? (
+                      <span
+                        role="status"
+                        className="flex items-start gap-1.5 text-(--fr-warning)"
+                      >
+                        <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                        <span>
+                          The database has another server's schedule for this
+                          job,{" "}
+                          <code className="font-mono text-[12px]">
+                            {job.scheduleMismatch.cron}
+                          </code>{" "}
+                          ({job.scheduleMismatch.timeZone}), from an older or
+                          newer deploy. This server doesn't run it until it
+                          writes its own back, within{" "}
+                          {jobLimits.scheduleHealMs / 60_000} minutes if no
+                          server writes the other again.
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-(--fr-text-muted)">
+                        Next{" "}
+                        {job.nextRunAt
+                          ? `${relativeTime(job.nextRunAt)} (${when(job.nextRunAt)})`
+                          : "once a server has started"}{" "}
+                        · times out after {seconds(job.timeoutMs)}
+                      </span>
+                    )}
                   </div>
                   {!readOnly && <RunNow job={job.name} running={job.running} />}
                 </div>
@@ -233,6 +254,7 @@ function JobRunLine({ run, readOnly }: { run: JobRun; readOnly: boolean }) {
               {run.job}
             </code>
             {run.manual && <Badge variant="outline">Manual</Badge>}
+            {run.stillGoing && <Badge variant="tint">Still going</Badge>}
           </span>
           <span className="text-(--fr-text-muted)">
             {relativeTime(run.startedAt)}
@@ -254,6 +276,12 @@ function JobRunLine({ run, readOnly }: { run: JobRun; readOnly: boolean }) {
             {frames}
           </pre>
         </details>
+      )}
+      {run.stillGoing && (
+        <span className="text-(--fr-text-muted)">
+          Its code is still going past the time limit, so the job stays held and
+          nothing starts a second copy until it ends.
+        </span>
       )}
       {failed && readOnly && (
         <span className="text-(--fr-text-muted)">

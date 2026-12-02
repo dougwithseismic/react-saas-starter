@@ -65,6 +65,9 @@ export const hookRuns = pgTable(
     uniqueIndex("hook_runs_event_hook_once")
       .on(t.eventId, t.hook)
       .where(sql`not ${t.replay}`),
+    // Every run of an event, replays too: the cascade from app_events, the
+    // outbox's tallies and the prune's check for events nothing points at.
+    index("hook_runs_event_idx").on(t.eventId),
     index("hook_runs_due_idx").on(t.status, t.nextAttemptAt),
     // The overview's last run and failures per hook, and the runs by event.
     index("hook_runs_event_hook_idx").on(t.eventName, t.hook, t.createdAt),
@@ -118,9 +121,12 @@ export const guardRuns = pgTable(
 // that makes a due time run once across servers. A claim moves the next
 // due time on (from now, so the ones missed while every server was down
 // make one run) and takes the lease in one conditional update; Run now
-// takes the lease alone. A server whose schedule for the job differs from
-// the row's (in a rolling deploy) doesn't claim it. The starter's own
-// once-a-day work keeps its claims in `job_runs`.
+// takes the lease alone. The lease is held until the job's code really
+// ends, past its time limit if need be, with the lease's expiry as the
+// backstop. A server whose schedule for the job differs from the row's (in
+// a rolling deploy) doesn't claim it, and takes the schedule back if it was
+// written before the server started or more than 5 minutes ago. The
+// starter's own once-a-day work keeps its claims in `job_runs`.
 export const appJobs = pgTable("app_jobs", {
   name: text("name").primaryKey(),
   cron: text("cron").notNull(),
@@ -130,13 +136,16 @@ export const appJobs = pgTable("app_jobs", {
   // clock. One run at a time.
   claimToken: text("claim_token"),
   leaseUntil: at("lease_until"),
+  // When the schedule (cron and time zone) was last written; claims don't
+  // touch it.
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 
 // Each run of a job, for the log: scheduled (once per due time) or manual,
 // how it ended, how long it took, and the error with the top of its stack.
 // A run is written back only while it's still running; one whose lease ran
-// out (its server stopped) is marked failed. Kept 30 days.
+// out (its server stopped) is marked failed. A run past its time limit is
+// marked timed out but keeps its lease until its code ends. Kept 30 days.
 export const appJobRuns = pgTable(
   "app_job_runs",
   {
@@ -162,5 +171,9 @@ export const appJobRuns = pgTable(
     index("app_job_runs_job_idx").on(t.job, t.startedAt),
     // The log, newest first, and the prune.
     index("app_job_runs_started_idx").on(t.startedAt),
+    // The sweep every 15 seconds, for runs whose server stopped.
+    index("app_job_runs_running_idx")
+      .on(t.job, t.leaseUntil)
+      .where(sql`${t.status} = 'running'`),
   ],
 );

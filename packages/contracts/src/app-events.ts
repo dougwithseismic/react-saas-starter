@@ -602,6 +602,8 @@ export const hookLimits = {
   retentionDays: 30,
   /** Retry now's limit per run. */
   manualRetries: 20,
+  /** Replays an event can have, like Retry now's limit (part B). */
+  replaysPerEvent: 20,
   /** Runs the log lists at once. */
   recentRuns: 50,
   /** How far back a hook's failures are counted. */
@@ -691,6 +693,11 @@ export const hookRunDetailSchema = hookRunSchema.extend({
   attempts: z.array(hookAttemptSchema),
   /** Whether Retry now is open: not succeeded, not held, under the limit. */
   canRetry: z.boolean(),
+  /**
+   * The event is raised once for what it's about (a first payment, once
+   * per organisation), so its hooks may expect never to run twice.
+   */
+  once: z.boolean(),
 });
 export type HookRunDetail = z.infer<typeof hookRunDetailSchema>;
 
@@ -782,6 +789,11 @@ export const outboxEventSchema = z.object({
   }),
   /** Runs made by replaying it. */
   replays: z.number().int(),
+  /**
+   * Raised once for what it's about (a first payment, once per
+   * organisation), so its hooks may expect never to run twice.
+   */
+  once: z.boolean(),
 });
 export type OutboxEvent = z.infer<typeof outboxEventSchema>;
 export const outboxEventListSchema = z.object({
@@ -810,6 +822,11 @@ export const jobLimits = {
   failureWindowDays: hookLimits.failureWindowDays,
   /** Days a run stays in the log. */
   retentionDays: hookLimits.retentionDays,
+  /**
+   * A server finding another schedule for a job takes it back after this
+   * long (at once if it was written before the server started).
+   */
+  scheduleHealMs: 5 * 60_000,
 } as const;
 
 export const jobRunStatuses = [
@@ -834,6 +851,11 @@ export const jobRunSchema = z.object({
   /** Admins only; null for viewers. */
   error: z.string().nullable(),
   stack: z.string().nullable(),
+  /**
+   * Its code is still going after its time limit: the job stays held, so
+   * nothing starts a second copy, until it ends or its lease runs out.
+   */
+  stillGoing: z.boolean(),
 });
 export type JobRun = z.infer<typeof jobRunSchema>;
 export const jobRunListSchema = z.object({ runs: z.array(jobRunSchema) });
@@ -846,8 +868,19 @@ export const appJobSchema = z.object({
   /** The schedule in plain words: "At 03:00 (UTC)". */
   schedule: z.string(),
   timeoutMs: z.number().int(),
-  /** When it next falls due; null before the server has seen it. */
+  /**
+   * When it next falls due; null while the database has another server's
+   * schedule for it.
+   */
   nextRunAt: z.string().nullable(),
+  /**
+   * The schedule the database has when it isn't this server's: another
+   * server (an older or newer deploy) wrote it. This server doesn't run
+   * the job until it takes the schedule back.
+   */
+  scheduleMismatch: z
+    .object({ cron: z.string(), timeZone: z.string() })
+    .nullable(),
   /** A server is running it right now. */
   running: z.boolean(),
   lastRun: z

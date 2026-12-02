@@ -14,6 +14,9 @@ import type { Audit, Snapshot } from "./service.js";
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 const adminPath = /^\/api\/(auth\/)?admin\//;
+// The buyer's routes (PRD 105): an admin's change there is recorded when
+// the route used `requireAdmin`, which says so on the context.
+const buyerPath = /^\/api\/app\//;
 const stopImpersonating = "/api/auth/admin/stop-impersonating";
 const maxUserAgent = 500;
 
@@ -52,6 +55,8 @@ type Plan = {
   impersonatedUserId: string | null;
   targetType: AuditTargetType | null;
   targetId: string | null;
+  /** Recorded only if the route turns out to be an admin route. */
+  ifAdminRoute?: boolean;
 };
 
 /**
@@ -101,7 +106,10 @@ export function auditChanges(auth: Auth, audit: Audit) {
         targetType: matched.rule.target?.type ?? null,
         targetId: null,
       };
-    } else if (session.user.role === "admin" && adminPath.test(path)) {
+    } else if (
+      session.user.role === "admin" &&
+      (adminPath.test(path) || buyerPath.test(path))
+    ) {
       plan = {
         action: "admin.request",
         rule: null,
@@ -110,6 +118,7 @@ export function auditChanges(auth: Auth, audit: Audit) {
         impersonatedUserId: null,
         targetType: "request",
         targetId: null,
+        ifAdminRoute: !adminPath.test(path),
       };
     } else return next();
 
@@ -131,6 +140,7 @@ export function auditChanges(auth: Auth, audit: Audit) {
 
     await next();
     if (c.res.status >= 400) return;
+    if (plan.ifAdminRoute && !c.get("adminRoute")) return;
 
     let response: Promise<unknown> | undefined;
     const readResponse = () =>

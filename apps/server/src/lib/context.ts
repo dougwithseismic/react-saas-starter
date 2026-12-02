@@ -19,6 +19,9 @@ export type AppEnv = {
     // More entries the same change makes, each with its own target, by the
     // same person: the forms an overlay's publish put live (PRD 88).
     auditAlso: AuditAlso[] | undefined;
+    // Set by the buyer's `requireAdmin` (PRD 105), so an admin's change
+    // under /api/app is in the audit log like one under /api/admin.
+    adminRoute: boolean | undefined;
   };
 };
 

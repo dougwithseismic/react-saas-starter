@@ -21,6 +21,12 @@ import {
   type OutboxEvent,
 } from "@repo/contracts";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
   Badge,
   Button,
   Dialog,
@@ -48,6 +54,7 @@ import {
   Send,
   ShieldCheck,
 } from "lucide-react";
+import { useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { relativeTime } from "../account/shared";
@@ -153,18 +160,82 @@ function useReplay(eventId: string) {
   });
 }
 
-function ReplayButton({ eventId, label }: { eventId: string; label: string }) {
+const listNames = (names: string[]) =>
+  names.length < 2
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+/**
+ * Replay, after a confirmation naming the hooks that will run and saying
+ * that what they do happens again; plainly so for an event raised once.
+ */
+function ReplayButton({
+  eventId,
+  event,
+  once,
+  hooks,
+  label,
+}: {
+  eventId: string;
+  event: AppEventName;
+  once: boolean;
+  hooks: string[];
+  label: string;
+}) {
   const replay = useReplay(eventId);
+  const [open, setOpen] = useState(false);
+  const many = hooks.length === 1 ? "hook" : "hooks";
   return (
-    <Button
-      size="sm"
-      variant="secondary"
-      className="justify-self-start"
-      loading={replay.isPending}
-      onClick={() => replay.mutate()}
-    >
-      <History /> {label}
-    </Button>
+    <>
+      <Button
+        size="sm"
+        variant="secondary"
+        className="justify-self-start"
+        loading={replay.isPending}
+        onClick={() => setOpen(true)}
+      >
+        <History /> {label}
+      </Button>
+      <AlertDialog open={open} onOpenChange={setOpen}>
+        <AlertDialogContent>
+          <AlertDialogTitle>Replay “{eventLabel(event)}”?</AlertDialogTitle>
+          <AlertDialogDescription asChild>
+            <div className="grid gap-2">
+              <p>
+                It runs again in {hooks.length === 1 ? "the" : "these"} {many}{" "}
+                registered for it now:{" "}
+                <code className="font-mono text-[12px]">
+                  {listNames(hooks)}
+                </code>
+                , each as a new run marked as a replay.
+              </p>
+              <p>
+                Whatever they do happens again: emails are sent again and other
+                services are called again. Webhooks aren't sent again.
+              </p>
+              {once && (
+                <p className="font-[550] text-foreground">
+                  Your app raises {event} only once for the same thing (an
+                  organisation's first payment, an order's payment), so its
+                  hooks may count on running once for it. A replay runs them
+                  again anyway.
+                </p>
+              )}
+              <p>
+                An event can be replayed {hookLimits.replaysPerEvent} times, one
+                replay at a time.
+              </p>
+            </div>
+          </AlertDialogDescription>
+          <div className="flex justify-end gap-2">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => replay.mutate()}>
+              Replay to {hooks.length} {many}
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 
@@ -188,15 +259,15 @@ function OutboxCard({
   const search = useSearch({ from: "/admin/developers" });
   const navigate = useNavigate({ from: "/admin/developers" });
   const events = useQuery(outboxOptions({ event: search.outbox }));
-  const hooked = new Set(
+  const hooked = new Map(
     overview.events
       .filter((event) => event.hooks.length)
-      .map((event) => event.name),
+      .map((event) => [event.name, event.hooks.map((hook) => hook.name)]),
   );
   return (
     <SettingsCard
       title="Events"
-      description={`The latest ${hookLimits.recentRuns} events your app raised, hooked or not, kept for ${hookLimits.retentionDays} days. Replay one to run the hooks registered for it now again: each makes a new run marked as a replay, the first runs stay as they were, and no webhook is sent again.`}
+      description={`The latest ${hookLimits.recentRuns} events your app raised, hooked or not, kept for ${hookLimits.retentionDays} days. Replay one to run the hooks registered for it now again: each makes a new run marked as a replay, the first runs stay as they were, and no webhook is sent again. What the hooks do (an email, a call to another service) happens again.`}
     >
       <div className="flex flex-wrap gap-2">
         <Select
@@ -263,7 +334,13 @@ function OutboxCard({
                 </span>
               </span>
               {!readOnly && hooked.has(event.name) && (
-                <ReplayButton eventId={event.id} label="Replay" />
+                <ReplayButton
+                  eventId={event.id}
+                  event={event.name}
+                  once={event.once}
+                  hooks={hooked.get(event.name) ?? []}
+                  label="Replay"
+                />
               )}
             </li>
           ))}
@@ -759,9 +836,11 @@ function RunDetail({ runId, readOnly }: { runId: string; readOnly: boolean }) {
     );
   const detail = run.data;
   const badge = runBadge(detail);
-  const hooked = overview.data?.events.some(
-    (event) => event.name === detail.event && event.hooks.length > 0,
-  );
+  const hooks =
+    overview.data?.events
+      .find((event) => event.name === detail.event)
+      ?.hooks.map((hook) => hook.name) ?? [];
+  const hooked = hooks.length > 0;
   return (
     <div className="grid min-w-0 gap-3">
       <div className="grid gap-1">
@@ -789,7 +868,13 @@ function RunDetail({ runId, readOnly }: { runId: string; readOnly: boolean }) {
             </Button>
           )}
           {hooked && (
-            <ReplayButton eventId={detail.eventId} label="Replay event" />
+            <ReplayButton
+              eventId={detail.eventId}
+              event={detail.event}
+              once={detail.once}
+              hooks={hooks}
+              label="Replay event"
+            />
           )}
         </div>
       )}
