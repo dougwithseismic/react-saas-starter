@@ -12,6 +12,7 @@ import { Link } from "@tanstack/react-router";
 import { useContext, useMemo } from "react";
 import { docVideoMarkdown } from "../docs/doc-video";
 import { useMarkdownTermLinks } from "../glossary/links";
+import { ShortText } from "../markdown/short-text";
 import { MediaContext } from "../site/kit/media";
 import { formatDay, updatedLater } from "./format";
 import { AnswerLock } from "./locked";
@@ -187,7 +188,11 @@ export function AnswerView({
                     <p className="t-sm text-(--grey)">{author.role}</p>
                   )}
                   {author.bio && (
-                    <p className="t-body text-(--dark-text)">{author.bio}</p>
+                    <ShortText
+                      text={author.bio}
+                      format={author.bioFormat}
+                      className="t-body text-(--dark-text)"
+                    />
                   )}
                   <Link
                     to="/authors/$slug"

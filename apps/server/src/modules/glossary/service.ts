@@ -27,6 +27,7 @@ import {
   glossaryPublishIssues,
   glossaryTermPath,
   glossaryText,
+  isMarkdownFormat,
   type LinkTerm,
   markdownLinkedTerms,
   markdownTermLinks,
@@ -759,6 +760,9 @@ export function createGlossary(
                 role: author.role,
                 photoUrl: author.photoUrl,
                 bio: author.bio,
+                ...(isMarkdownFormat(author.bioFormat)
+                  ? { bioFormat: author.bioFormat }
+                  : {}),
                 links: author.links,
               }
             : null,

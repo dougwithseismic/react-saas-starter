@@ -4,6 +4,7 @@ import {
   formatFormValue,
   formFieldKeySchema,
 } from "./forms.js";
+import { checkShortText, textFormatSchema } from "./short-text.js";
 import {
   webhookEndpointSchema,
   webhookLimits,
@@ -94,6 +95,9 @@ export const replyDestinationSchema = z.object({
     .trim()
     .min(1, "Write the reply")
     .max(formDestinationLimits.body),
+  // "markdown" once the reply is formatted (PRD 97 part B): it's sent as
+  // HTML too. Absent, plain text as typed.
+  format: textFormatSchema.optional(),
 });
 export const newsletterDestinationSchema = z.object({
   kind: z.literal("newsletter"),
@@ -122,6 +126,8 @@ export const formDestinationConfigSchema = z
         message: "Send it to the admins or add an address",
         path: ["to"],
       });
+    if (config.kind === "reply")
+      checkShortText(config.body, config.format, ctx, ["body"]);
   });
 export type FormDestinationConfig = z.infer<typeof formDestinationConfigSchema>;
 export type FormDestinationConfigInput = z.input<

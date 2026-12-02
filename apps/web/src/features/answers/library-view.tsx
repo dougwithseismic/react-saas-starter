@@ -148,6 +148,7 @@ export function LibraryView({
   kicker,
   title,
   lead,
+  leadFormat,
   crumbs,
   q,
   onSearch,
@@ -161,6 +162,8 @@ export function LibraryView({
   kicker: string;
   title: string;
   lead: string;
+  /** The topic description's format: "markdown" once formatted. */
+  leadFormat?: string | null;
   crumbs?: ReactNode;
   q?: string;
   onSearch: (q: string | undefined) => void;
@@ -181,6 +184,7 @@ export function LibraryView({
         crumbs={crumbs ?? <p className="mk-crumbs">{kicker}</p>}
         title={title}
         lead={lead}
+        leadFormat={leadFormat}
       >
         {count > 0 && (
           <div className="answers-hero-search">

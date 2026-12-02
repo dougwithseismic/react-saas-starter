@@ -180,6 +180,7 @@ export default function RichTextEditorChunk({
   checks = false,
   focusAt,
   onDone,
+  insertRef,
 }: RichTextProps) {
   const compact = variant === "compact";
   const canvas = variant === "canvas";
@@ -636,6 +637,30 @@ export default function RichTextEditorChunk({
   };
 
   const textarea = useRef<HTMLTextAreaElement>(null);
+
+  // Words put in where the cursor is, from outside: a form's merge tags.
+  useEffect(() => {
+    if (!insertRef) return;
+    insertRef.current = (text: string) => {
+      const box = textarea.current;
+      if (modeRef.current === "markdown" && box) {
+        const at = box.selectionStart ?? sourceRef.current.length;
+        const end = box.selectionEnd ?? at;
+        const next =
+          sourceRef.current.slice(0, at) + text + sourceRef.current.slice(end);
+        setSource(next);
+        schedule();
+        requestAnimationFrame(() => {
+          box.focus();
+          box.setSelectionRange(at + text.length, at + text.length);
+        });
+      } else if (editor && !editor.isDestroyed)
+        editor.chain().focus().insertContent(text).run();
+    };
+    return () => {
+      insertRef.current = null;
+    };
+  });
   const onSourceKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s")
       flushSync(() => flush());

@@ -69,6 +69,7 @@ import {
   X,
 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { ShortTextField } from "../../markdown/short-text-field";
 import { fieldsAbove, type Problem } from "./draft";
 import { fieldIcons } from "./icons";
 
@@ -829,7 +830,17 @@ export function FieldInspector({
           htmlFor={`${id}-label`}
           error={problemAt("label")}
         >
-          {field.type === "paragraph" || field.type === "checkbox" ? (
+          {field.type === "paragraph" ? (
+            <ShortTextField
+              id={`${id}-label`}
+              kind="form-paragraph"
+              label="Text"
+              value={field.label}
+              format={field.format}
+              limit={formLimits.label}
+              onChange={(label, format) => set({ label, format })}
+            />
+          ) : field.type === "checkbox" ? (
             <Textarea
               id={`${id}-label`}
               data-autofocus
@@ -1421,16 +1432,19 @@ export function StepInspector({
           />
         </Stack>
         <Stack label="Intro" htmlFor={`${id}-description`}>
-          <Textarea
+          <ShortTextField
             id={`${id}-description`}
-            rows={3}
+            kind="form-step-intro"
+            label="Intro"
             value={step.description ?? ""}
-            maxLength={formLimits.help}
+            format={step.descriptionFormat}
+            limit={formLimits.help}
             placeholder="A line above this step's questions"
-            onChange={(event) =>
+            onChange={(description, descriptionFormat) =>
               onChange({
                 ...step,
-                description: event.target.value || undefined,
+                description: description || undefined,
+                descriptionFormat: description ? descriptionFormat : undefined,
               })
             }
           />

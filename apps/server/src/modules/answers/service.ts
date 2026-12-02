@@ -29,6 +29,7 @@ import {
   everyoneViewer,
   docVideosIn,
   hreflangLinks,
+  isMarkdownFormat,
   localisedAnswerPath,
   type MediaManifest,
   markdownText,
@@ -40,6 +41,7 @@ import {
   readingMinutes,
   type SiteLanguagesInput,
   type SitePaywall,
+  shortTextPlain,
   slugFrom,
   snippetOf,
   type TopicCount,
@@ -332,6 +334,7 @@ export function createAnswers(
         slug: topics.slug,
         name: topics.name,
         description: topics.description,
+        descriptionFormat: topics.descriptionFormat,
         count: sql<number>`count(*)::int`,
       })
       .from(topics)
@@ -340,7 +343,7 @@ export function createAnswers(
       .where(published)
       .groupBy(topics.id)
       .orderBy(desc(sql`count(*)`), asc(topics.name));
-    return rows;
+    return rows.map(withFormat);
   }
 
   const inTopic = (slug: string) =>
@@ -360,9 +363,19 @@ export function createAnswers(
       role: row.role,
       photoUrl: row.photoUrl,
       bio: row.bio,
+      ...(isMarkdownFormat(row.bioFormat) ? { bioFormat: row.bioFormat } : {}),
       links: row.links,
     };
   }
+
+  /** A topic's description format, only when it's formatted. */
+  const withFormat = <T extends { descriptionFormat: string | null }>({
+    descriptionFormat,
+    ...topic
+  }: T) => ({
+    ...topic,
+    ...(isMarkdownFormat(descriptionFormat) ? { descriptionFormat } : {}),
+  });
 
   async function findAnswer(id: string) {
     const [row] = await db.select().from(answers).where(eq(answers.id, id));
@@ -490,12 +503,13 @@ export function createAnswers(
   }
 
   async function listTopics(id?: string) {
-    return db
+    const rows = await db
       .select({
         id: topics.id,
         slug: topics.slug,
         name: topics.name,
         description: topics.description,
+        descriptionFormat: topics.descriptionFormat,
         answers: sql<number>`count(${answers.id})::int`,
         published: sql<number>`(count(${answers.id}) filter (where ${answers.status} = 'published'))::int`,
       })
@@ -505,6 +519,7 @@ export function createAnswers(
       .where(id ? eq(topics.id, id) : undefined)
       .groupBy(topics.id)
       .orderBy(asc(topics.name));
+    return rows.map(withFormat);
   }
 
   async function oneAuthor(id: string) {
@@ -898,7 +913,8 @@ export function createAnswers(
           path: topicPath(topic.slug),
           title: topic.name,
           description:
-            topic.description || `Answers about ${topic.name.toLowerCase()}.`,
+            shortTextPlain(topic.description, topic.descriptionFormat) ||
+            `Answers about ${topic.name.toLowerCase()}.`,
           lastmod: newest(inIt),
           text: inIt.map((row) => row.question).join("\n"),
           hub: true,
@@ -912,14 +928,13 @@ export function createAnswers(
         : [];
       for (const person of people) {
         const theirs = rows.filter((row) => row.authorId === person.id);
+        const bio = shortTextPlain(person.bio, person.bioFormat);
         entries.push({
           path: authorPath(person.slug),
           title: person.name,
-          description: person.bio
-            ? snippetOf(person.bio)
-            : `Answers by ${person.name}.`,
+          description: bio ? snippetOf(bio) : `Answers by ${person.name}.`,
           lastmod: newest(theirs),
-          text: [person.role, person.bio, ...theirs.map((row) => row.question)]
+          text: [person.role, bio, ...theirs.map((row) => row.question)]
             .filter(Boolean)
             .join("\n"),
           hub: true,

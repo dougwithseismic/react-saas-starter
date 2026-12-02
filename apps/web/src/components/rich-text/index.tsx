@@ -117,6 +117,11 @@ export type RichTextProps = {
   focusAt?: { x: number; y: number };
   /** On the canvas: Escape or Done, after the text is passed on. */
   onDone?: () => void;
+  /**
+   * Set to a function that puts words in where the cursor is (a form's
+   * merge tags), while the editor is open.
+   */
+  insertRef?: { current: ((text: string) => void) | null };
 };
 
 type EditorModule = typeof import("./editor");

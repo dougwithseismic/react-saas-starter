@@ -11,6 +11,11 @@ import {
   sealedAnswerSchema,
 } from "./paywalls.js";
 import { absoluteUrl, breadcrumbs, lockedPartClass } from "./seo.js";
+import {
+  checkShortText,
+  shortTextPlain,
+  textFormatSchema,
+} from "./short-text.js";
 
 // The answers library (PRD 34): one real buyer question per page, answered in
 // the first lines, written by a named person, grouped by topic. Public
@@ -202,6 +207,8 @@ export type AnswerCard = z.infer<typeof answerCardSchema>;
 
 export const topicCountSchema = topicRefSchema.extend({
   description: z.string(),
+  // "markdown" once it's formatted (PRD 97 part B); absent, plain text.
+  descriptionFormat: textFormatSchema.optional(),
   count: z.number().int(),
 });
 export type TopicCount = z.infer<typeof topicCountSchema>;
@@ -224,6 +231,8 @@ export type AnswerLibrary = z.infer<typeof answerLibrarySchema>;
 
 export const authorSchema = authorRefSchema.extend({
   bio: z.string(),
+  // "markdown" once it's formatted (PRD 97 part B); absent, plain text.
+  bioFormat: textFormatSchema.optional(),
   links: z.array(authorLinkSchema),
 });
 export type Author = z.infer<typeof authorSchema>;
@@ -296,23 +305,32 @@ export const adminAuthorListSchema = z.object({
   authors: z.array(adminAuthorSchema),
 });
 
-export const authorInputSchema = z.object({
+const authorFields = z.object({
   name: z.string().trim().min(1, "Enter a name").max(answerLimits.name),
   slug: answerSlugSchema,
   role: z.string().trim().max(answerLimits.name).default(""),
   bio: z.string().trim().max(answerLimits.bio).default(""),
+  // Null: plain text again.
+  bioFormat: textFormatSchema.nullable().optional(),
   photoUrl: safeHref.default(""),
   links: z.array(authorLinkSchema).max(answerLimits.links).default([]),
 });
+const checkBio = (
+  value: { bio?: string; bioFormat?: string | null },
+  ctx: z.RefinementCtx,
+) => checkShortText(value.bio, value.bioFormat, ctx, ["bio"]);
+export const authorInputSchema = authorFields.superRefine(checkBio);
 export type AuthorInput = z.input<typeof authorInputSchema>;
-export const authorUpdateSchema = authorInputSchema
+export const authorUpdateSchema = authorFields
   .partial()
-  .refine((value) => Object.keys(value).length > 0, "Nothing to change");
+  .refine((value) => Object.keys(value).length > 0, "Nothing to change")
+  .superRefine(checkBio);
 export type AuthorUpdate = z.input<typeof authorUpdateSchema>;
 
 export const adminTopicSchema = topicRefSchema.extend({
   id: z.string(),
   description: z.string(),
+  descriptionFormat: textFormatSchema.optional(),
   answers: z.number().int(),
   published: z.number().int(),
 });
@@ -321,15 +339,26 @@ export const adminTopicListSchema = z.object({
   topics: z.array(adminTopicSchema),
 });
 
-export const topicInputSchema = z.object({
+const topicFields = z.object({
   name: z.string().trim().min(1, "Enter a name").max(60),
   slug: answerSlugSchema,
   description: z.string().trim().max(answerLimits.description).default(""),
+  // Null: plain text again.
+  descriptionFormat: textFormatSchema.nullable().optional(),
 });
+const checkDescription = (
+  value: { description?: string; descriptionFormat?: string | null },
+  ctx: z.RefinementCtx,
+) =>
+  checkShortText(value.description, value.descriptionFormat, ctx, [
+    "description",
+  ]);
+export const topicInputSchema = topicFields.superRefine(checkDescription);
 export type TopicInput = z.input<typeof topicInputSchema>;
-export const topicUpdateSchema = topicInputSchema
+export const topicUpdateSchema = topicFields
   .partial()
-  .refine((value) => Object.keys(value).length > 0, "Nothing to change");
+  .refine((value) => Object.keys(value).length > 0, "Nothing to change")
+  .superRefine(checkDescription);
 export type TopicUpdate = z.input<typeof topicUpdateSchema>;
 
 export const adminAnswerSummarySchema = z.object({
@@ -587,7 +616,8 @@ export function topicStructuredData(origin: string, page: TopicPage) {
       "@context": "https://schema.org",
       "@type": "CollectionPage",
       name: topic.name,
-      description: topic.description || undefined,
+      description:
+        shortTextPlain(topic.description, topic.descriptionFormat) || undefined,
       url: absoluteUrl(origin, topicPath(topic.slug)),
       mainEntity: {
         "@type": "ItemList",
@@ -616,7 +646,9 @@ export function authorStructuredData(origin: string, page: AuthorPage) {
       url: absoluteUrl(origin, authorPath(author.slug)),
       mainEntity: {
         ...personData(origin, author),
-        ...(author.bio ? { description: author.bio } : {}),
+        ...(author.bio
+          ? { description: shortTextPlain(author.bio, author.bioFormat) }
+          : {}),
       },
     },
     breadcrumbs(origin, [

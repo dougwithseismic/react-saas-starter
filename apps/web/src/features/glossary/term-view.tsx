@@ -19,6 +19,7 @@ import {
   HeroCrumbs,
   NextStepCard,
 } from "../answers/ui";
+import { ShortText } from "../markdown/short-text";
 import { useMarkdownTermLinks } from "./links";
 import { TermRow } from "./ui";
 
@@ -184,7 +185,11 @@ export function TermView({
                     <p className="t-sm text-(--grey)">{author.role}</p>
                   )}
                   {author.bio && (
-                    <p className="t-body text-(--dark-text)">{author.bio}</p>
+                    <ShortText
+                      text={author.bio}
+                      format={author.bioFormat}
+                      className="t-body text-(--dark-text)"
+                    />
                   )}
                 </div>
               </section>

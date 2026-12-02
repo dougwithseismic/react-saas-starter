@@ -9,6 +9,7 @@ import {
 } from "./form-quiz.js";
 import { formScreenKinds, formScreensSchema } from "./form-screens.js";
 import { isSafeUrl } from "./pages.js";
+import { checkShortText, textFormatSchema } from "./short-text.js";
 
 // Forms (PRD 73): any fields, steps and show/hide rules, built in Admin →
 // Forms, placed on pages with the Form block and checked on the server with
@@ -337,6 +338,9 @@ export const formFieldSchema = z.object({
   key: formFieldKeySchema,
   type: z.enum(formFieldTypes),
   label: line(formLimits.label),
+  // A Paragraph's text once it's formatted (PRD 97 part B): "markdown".
+  // Absent, it's plain text shown as typed.
+  format: textFormatSchema.optional(),
   placeholder: line(200).optional(),
   help: line(formLimits.help).optional(),
   required: z.boolean().optional(),
@@ -382,6 +386,8 @@ export const formStepSchema = z.object({
   id,
   title: line(formLimits.label).optional(),
   description: line(formLimits.help).optional(),
+  // The intro's format once it's formatted (PRD 97 part B).
+  descriptionFormat: textFormatSchema.optional(),
   fields: z.array(formFieldSchema).max(formLimits.fields),
   showIf: formRuleSchema.optional(),
 });
@@ -468,6 +474,11 @@ export const formDefinitionSchema = z
         });
       stepIds.add(step.id);
       checkRule(step.showIf, ["steps", stepIndex, "showIf"]);
+      checkShortText(step.description, step.descriptionFormat, ctx, [
+        "steps",
+        stepIndex,
+        "description",
+      ]);
       step.fields.forEach((field, fieldIndex) => {
         const path = ["steps", stepIndex, "fields", fieldIndex];
         if (ids.has(field.id))
@@ -485,6 +496,7 @@ export const formDefinitionSchema = z
           });
         keys.add(field.key);
         checkRule(field.showIf, [...path, "showIf"]);
+        checkShortText(field.label, field.format, ctx, [...path, "label"]);
         if (formFieldTypeInfo[field.type].choices) {
           const values = (field.options ?? []).map((option) => option.value);
           if (!values.length)

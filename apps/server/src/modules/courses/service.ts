@@ -62,6 +62,7 @@ import {
   type StudentEnrolInput,
   type StudentUpdateInput,
   sampleCourse,
+  shortTextPlain,
   slugify,
 } from "@repo/contracts";
 import {
@@ -780,7 +781,8 @@ export function createCourses(
           slug: person.slug,
           name: person.name,
           role: person.role,
-          bio: person.bio,
+          // A course's teacher card shows the bio's words (PRD 97 part B).
+          bio: shortTextPlain(person.bio, person.bioFormat),
           photoUrl: person.photoUrl,
           courses: taught
             .filter((course) => course.teachers.includes(person.id))

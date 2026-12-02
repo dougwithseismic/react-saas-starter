@@ -29,9 +29,12 @@ import {
   formFields,
   formWebhookCreateSchema,
   isContentField,
+  isMarkdownFormat,
+  markdownEmailHtml,
   type SubmissionContext,
   type SubscribeInput,
   type SubscribeResult,
+  shortMarkdownText,
 } from "@repo/contracts";
 import {
   and,
@@ -530,12 +533,22 @@ export function createDestinations(
           if (recent)
             return skipped("Already replied to this address in the last hour");
         }
+        // Formatted (PRD 97 part B): the words as text, and as HTML for a
+        // template that shows it. The answers go in as words only.
+        const formatted = isMarkdownFormat(config.format);
         return email({
           kind: "formReply",
           email: to,
           name: nameOf(fields, submission.answers),
           subject: merge(config.subject),
-          body: merge(config.body),
+          body: merge(
+            formatted
+              ? shortMarkdownText(config.body, { links: true })
+              : config.body,
+          ),
+          ...(formatted
+            ? { html: markdownEmailHtml(config.body, { origin, fill: merge }) }
+            : {}),
           url: origin,
         });
       }

@@ -60,7 +60,6 @@ import {
   SettingsCard,
   SettingsPage,
   Switch,
-  Textarea,
   toast,
 } from "@repo/ui";
 import {
@@ -90,6 +89,7 @@ import { relativeTime } from "../../account/shared";
 import { SecretReveal } from "../../admin/webhook-secret";
 import { downloadsOptions } from "../../audience/queries";
 import { sessionOptions } from "../../auth/queries";
+import { ShortTextField } from "../../markdown/short-text-field";
 import {
   addDestination,
   addFormWebhook,
@@ -339,6 +339,11 @@ function DestinationForm({
   const [body, setBody] = useState(
     saved?.kind === "reply" ? saved.body : reply.body,
   );
+  // "markdown" once the reply is formatted (PRD 97 part B).
+  const [bodyFormat, setBodyFormat] = useState(
+    saved?.kind === "reply" ? saved.format : undefined,
+  );
+  const bodyInsert = useRef<((text: string) => void) | null>(null);
   const [channel, setChannel] = useState<"alerts" | "own">(
     saved?.kind === "slack"
       ? saved.channel
@@ -360,7 +365,6 @@ function DestinationForm({
   const emails = fields.some((item) => item.type === "email");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const subjectRef = useRef<HTMLInputElement>(null);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
   const keepsUrl =
     saved?.kind === "slack" &&
     saved.channel === "own" &&
@@ -396,7 +400,12 @@ function DestinationForm({
           ? { kind, channel, url: url.trim() }
           : { kind, channel };
       case "reply":
-        return { kind, subject, body };
+        return {
+          kind,
+          subject,
+          body,
+          ...(bodyFormat ? { format: bodyFormat } : {}),
+        };
       case "newsletter":
         return { kind, field };
       case "download":
@@ -484,14 +493,19 @@ function DestinationForm({
           error={errors.body}
           hint="Goes once spam is ruled out, at most once an hour to the same address."
         >
-          <Textarea
+          <ShortTextField
             id={ids.body}
-            ref={bodyRef}
-            rows={7}
+            kind="form-reply"
+            label="Message"
             value={body}
-            maxLength={formDestinationLimits.body}
-            onChange={(event) => {
-              setBody(event.target.value);
+            format={bodyFormat}
+            limit={formDestinationLimits.body}
+            minHeight={168}
+            placeholder="Write the reply, and select words to format them"
+            insertRef={bodyInsert}
+            onChange={(next, format) => {
+              setBody(next);
+              setBodyFormat(format);
               clear("body");
             }}
           />
@@ -504,7 +518,7 @@ function DestinationForm({
           onPick={(tag) => {
             const inBody =
               kind === "reply" && document.activeElement !== subjectRef.current;
-            if (inBody) insertTag(bodyRef.current, body, tag, setBody);
+            if (inBody && bodyInsert.current) bodyInsert.current(tag);
             else insertTag(subjectRef.current, subject, tag, setSubject);
           }}
         />
