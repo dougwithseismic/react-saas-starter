@@ -3,8 +3,9 @@
  * apps/server/src/app/index.ts, turned into the registry's own tools. The
  * registry then treats them as it treats the starter's: listed by
  * audience and setting, called after the same checks (rate limits, enabled,
- * audience, viewers, input, approval), logged without input, and a write
- * that succeeds audited. Only what `run` is given differs: the caller as a
+ * audience, viewers, input, approval), logged with their input's key names
+ * only (unless an admin turns full capture on: PRD 113), and a write that
+ * succeeds audited. Only what `run` is given differs: the caller as a
  * user, their organisation, the db, plans, a logger and a deadline,
  * instead of the session.
  */

@@ -5,7 +5,7 @@
 ### See what agents do with your MCP server (PRD 113, part A) · New
 - **Admin → Agents → Analytics** shows which agents call your MCP server and how each tool holds
   up: calls, error rate, how slow the slowest calls are, sessions and callers, over the last 24
-  hours, 7, 30 or 90 days, each against the period before.
+  hours, 7, 30 or 90 days, each against the same length of time before.
 - **Tools** ranks every tool by calls, error rate or speed. Open one for its errors by type, its
   slowest calls, the agents that call it and the inputs they send. **Clients** lists each agent
   and version, and **Sessions** shows each agent's run of calls in order.
@@ -14,8 +14,11 @@
 - Calls to tools that don't exist, or that the caller may not use, are now logged, so you can
   see what agents went looking for.
 - Only the names of a call's inputs are kept. An admin can turn on keeping inputs and responses
-  in full, up to 2 KB each, with passwords, tokens, emails and phone numbers taken out, and
-  never for admin tools.
+  in full, up to 2 KB each and never for admin tools, with secrets (passwords, tokens, keys,
+  one-time codes), emails, phone numbers, card numbers and IP addresses taken out. The setting
+  lists exactly what's removed.
+- Calls are kept 30 days; after that only daily counts remain, never who called. Deleting an
+  account takes the person out of their calls.
 - An admin's agent can ask for the same numbers with the new `get_mcp_usage` tool.
 - With PostHog set up, the calls also go to PostHog's MCP analytics, in its own format. Your app
   file can change or drop each event first with `analytics.beforeSend`. Without a PostHog key,

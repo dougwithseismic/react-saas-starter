@@ -185,7 +185,8 @@ export const recentSignUps = defineTool({
  * What MCP analytics sends to PostHog, when POSTHOG_PROJECT_KEY is set:
  * keeps the recent sign-ups tool's calls to yourself, and never sends a
  * call's arguments. Return the event or null to drop it; one that throws
- * or takes longer than 50 ms drops the event, never the agent's call.
+ * or takes longer than 50 ms drops the event, never the agent's call. Keep
+ * it quick: synchronous work here holds up the whole server while it runs.
  */
 export function keepAnalyticsPrivate(event: PostHogEvent) {
   if (event.properties.$mcp_tool_name === "app_recent_sign_ups") return null;

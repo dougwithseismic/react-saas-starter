@@ -385,18 +385,21 @@ The event is `{ event, distinctId, properties }`:
 
 - `event` is `$mcp_tool_call`, `$mcp_unknown_tool`, `$mcp_tools_list` or `$mcp_initialize`.
 - `distinctId` is the user id, or the hashed caller key. It is never an email.
-- `properties` are PostHog's `$mcp_*` ones.
+- `properties` are PostHog's `$mcp_*` ones, and `$session_id` (a UUID).
 
 `beforeSend` gets a copy, may be async, and returns the event (changed or not) or `null`. The
 sender runs it off the call's path, in the bounded queue, after the call log is written.
 
 - **It throws:** the event is dropped and a warning is logged once.
-- **It takes longer than 50 ms:** the event is dropped and a warning is logged once.
+- **It takes longer than 50 ms:** the event is dropped and a warning is logged once. A
+  synchronous one is timed as well, and dropped the same way, but while it runs nothing else on
+  the server can: a slow loop or regex holds up every request for as long as it takes, and an
+  endless one hangs the server. Keep synchronous work small and `await` anything slow.
 - **It returns something other than an event or `null`:** the event is dropped and a warning is
   logged once.
 - The original is never sent instead, so a broken scrubber can't leak what it was meant to
   remove.
-- Nothing it does can fail or delay the agent's call.
+- Nothing it does can fail the agent's call, and an async one can't delay it.
 
 `beforeSend` only runs when PostHog would get the event, that is with `POSTHOG_PROJECT_KEY` set
 and sending on in Agents → Analytics. See [Agent tools](agent-tools) and [Analytics](analytics).
@@ -532,7 +535,8 @@ action. Never move the action out of its owner to run a guard.
   starter's. Never give them a registry, route or check of their own. Their names start with
   `app_`, and the starter's never do.
 - `analytics.beforeSend` runs off the call's path with a 50 ms limit. If it fails, the event is
-  dropped; the original is never sent instead, and the call is never failed or delayed.
+  dropped; the original is never sent instead, and the call is never failed. Synchronous work in
+  it blocks the server and can't be cut off, so the example keeps it to a property or two.
 - Billing events come only from Stripe's webhook, and the listeners stay read-only.
 - Guards stay inside Better Auth's and the organisation plugin's own hooks. A broken guard
   refuses.

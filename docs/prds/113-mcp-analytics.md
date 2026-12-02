@@ -230,8 +230,12 @@ didn't use the wrapper, for four reasons:
   misses aren't counted as tool calls.
 - `$mcp_tools_list`.
 - `$mcp_initialize`, for `initialize` and `server/discover`.
-- The `$mcp_*` properties and `$session_id`.
-- GeoIP is off. The distinct id is `u:<userId>` or the hashed `n:` key.
+- The `$mcp_*` properties and `$session_id`, a version 5 UUID of our session key: PostHog keys
+  sessions by UUID, and the raw `c:`/`d:` key isn't one.
+- GeoIP is off. The distinct id is the user id, or the hashed caller key (`n:<hmac>`). The user
+  agent and `x-anthropic-client` are redacted first.
+- Sent 50 at a time. A synchronous `beforeSend` is timed with `performance.now()` and dropped past
+  50 ms too, though it has blocked the server while it ran; the hooks docs say so.
 
 **The settings live in the Analytics tab, not Settings → Analytics.** There is no Settings →
 Analytics page, so "Keep arguments and responses" and "Send MCP events to PostHog" sit under
@@ -246,7 +250,9 @@ the Overview.
 
 - `record()` now hands each call to `analytics.record` (`modules/mcp-analytics/index.ts`), which
   writes the row.
-- The prune calls `analytics.prune`, which rolls days up first.
+- The prune moved out of `service.ts` into the server's hourly upkeep
+  (`agent-tools/prune.ts`, claimed in `job_runs`), which calls `analytics.prune`: it rolls days up
+  first, then deletes in batches. No request rolls up or prunes.
 - A missing tool goes through the same `finish` as every other call, so it is logged.
 - An approved proposal's run is logged with the caller's `client` set to `admin`.
 - Everything else (client detection, sessions, redaction, rollups, reports, routes, the tool and
@@ -272,4 +278,27 @@ the Overview.
   about a tenth. A tool's drawer and the sessions reach back 30 days. The tab says so.
 - **Demo data:** the demo seed (`scripts/demos-stage-biz.ts`) adds three weeks of calls from
   four clients, with rollups, for the clip.
-- **Migration:** `0087_mcp-analytics.sql`.
+- **Migration:** `<number>_mcp-analytics.sql`, renumbered at merge. It starts with
+  `SET LOCAL lock_timeout = '5s'` (the migrator runs pending migrations in one transaction), so
+  the `ALTER`s and index builds on `agent_tool_calls` fail rather than queue every tool call
+  behind a long query; run it again when that's done. No earlier migration sets one: do the same
+  when a migration locks a busy table.
+
+**After review.**
+
+- **Redaction is bounded:** each string is cut before any pattern runs, and every pattern is
+  bounded (a megabyte takes about a millisecond). It now also takes out cards (Luhn), IP
+  addresses, `pass`/`pw`/`pwd` keys, one-time codes, AWS keys, Basic auth and short URL secrets.
+  The settings copy lists exactly what's removed, and what isn't.
+- **Callers' text is untrusted:** a name no tool has is kept only if it looks like one, else
+  `(invalid name)`; client names stop at 64 characters without control characters; echoed key
+  names follow the same rule; past a day's busiest 100 names, the rest are `(other)`.
+  `get_mcp_usage` marks caller text as `{ callerSupplied }`.
+- **Rollups hold counts, not identities:** `mcp_callers_daily` has how many callers and sessions,
+  so no id outlives the 30-day log. Over 90 days callers are the average a day. Deleting an
+  account nulls its caller key and captured text in the log (`forget.ts`).
+- **Comparisons:** the period before is the same length, ending where the range starts, counted
+  the same way; 30d and 90d compare whole days, today left out, both from daily totals.
+- **Rollups re-roll the last two finished days** every run, so late calls are counted.
+- **Listings** are per UTC day, so the 24h Clients table says "since <day>".
+- **`listed()`** isn't waited for, and `X-Agent-Client: admin` is believed only from an admin.

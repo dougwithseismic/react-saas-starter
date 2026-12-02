@@ -286,8 +286,11 @@ export type AppAnalytics = {
    * Sees each MCP event before it goes to PostHog. Return it, changed or
    * not, or null to drop it; it may be async. One that throws or takes
    * longer than 50 ms drops the event (logged once), so a failing scrubber
-   * never sends what it was meant to remove. It never fails or slows the
-   * agent's call, and the call log has already been written.
+   * never sends what it was meant to remove. It runs after the agent's call
+   * has been answered and logged. Keep synchronous work small: while it
+   * runs nothing else on the server can, so a slow loop or regex holds up
+   * every request for as long as it takes (the event is still dropped).
+   * Wait for slow work (a lookup) with `await` instead.
    */
   beforeSend?(
     event: PostHogEvent,

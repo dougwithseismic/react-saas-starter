@@ -187,17 +187,19 @@ What is sent:
 
 - `$mcp_tool_call`, `$mcp_unknown_tool`, `$mcp_tools_list` and `$mcp_initialize`, with
   `$mcp_tool_name`, `$mcp_duration_ms`, `$mcp_is_error`, `$mcp_error_type`, `$mcp_client_name`,
-  `$mcp_client_version`, `$mcp_protocol_version`, `$session_id` and the input's key names.
-- Arguments and responses only with full capture on, and they are redacted.
+  `$mcp_client_version`, `$mcp_protocol_version`, `$session_id` (a version 5 UUID of the agent
+  session's key) and the input's key names. The user agent is redacted first.
+- Arguments and responses only with full capture on, and they are redacted. PostHog keeps them
+  for as long as the PostHog project keeps events.
 - The distinct id is the user id, or the hashed caller key. It is never an email.
 
 How it is sent:
 
 - The call log is written first, then the event goes through a bounded queue that drops events
-  when it's full.
+  when it's full, and is sent 50 at a time. Turning sending off drops what's queued.
 - `defineApp({ analytics: { beforeSend } })` may change or drop each event ([Hooks](hooks)).
 - If `beforeSend` throws or takes longer than 50 ms, the event is dropped and a warning is logged
-  once.
+  once. A synchronous one that runs long blocks the server while it runs.
 - Neither the queue nor PostHog can fail or slow an agent's call.
 
 ### Sessions, engagement and bounces
