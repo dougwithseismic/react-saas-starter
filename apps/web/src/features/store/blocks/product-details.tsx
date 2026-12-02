@@ -8,9 +8,12 @@
  * (part B): Add to cart and Buy now, while checkout is on. A product with
  * one option whose values cost different amounts (a guide's editions) lists
  * each with its price; a digital product has no quantity and no "In stock"
- * (PRD 98).
+ * (PRD 98). A bundle (part D1) lists what's included, with a picker for
+ * each item whose variant the buyer chooses; any other product links to
+ * the bundles that hold it.
  */
 import {
+  bundleReady,
   formatPrice,
   type PublicProduct,
   type PublicVariant,
@@ -47,6 +50,12 @@ import "../../site/primitives/interactive.css";
 import { analytics } from "../../../lib/analytics";
 import { metaEventId, trackMeta } from "../../feeds/pixel";
 import { productListOptions, productOptions } from "../queries";
+import {
+  BundleIncludes,
+  type BundlePicks,
+  InBundles,
+  unpicked,
+} from "./bundle";
 import {
   ProductPurchase,
   type PurchaseMode,
@@ -473,13 +482,17 @@ function Details({
   const uid = useId();
   const [chosen, setChosen] = useState(() => firstChoice(product, asked));
   const [quantity, setQuantity] = useState(1);
+  // A bundle's picks: its item's id → the variant chosen.
+  const [picks, setPicks] = useState<BundlePicks>({});
   // Another product (a navigation between product pages) starts afresh.
   const [productId, setProductId] = useState(product.id);
   if (productId !== product.id) {
     setProductId(product.id);
     setChosen(firstChoice(product, asked));
     setQuantity(1);
+    setPicks({});
   }
+  const bundle = product.kind === "bundle" ? product.bundle : undefined;
   const variant = variantFor(product, chosen);
   // The variant's own image shows first when it isn't one of the product's.
   const images = useMemo(() => {
@@ -495,7 +508,8 @@ function Details({
     const index = images.findIndex((item) => item.src === image);
     if (index >= 0) setShownImage(index);
   }, [variant?.image, images]);
-  const available = !!variant?.available && variant.inStock;
+  const ready = !bundle || bundleReady(bundle.items, picks);
+  const available = !!variant?.available && variant.inStock && ready;
   const offered = product.variants.filter((each) => each.available);
   const range = priceRange(product, offered);
   const price = variant ? variantPrice(product, variant) : (range?.min ?? null);
@@ -555,7 +569,11 @@ function Details({
   const Title = store?.product ? "h1" : "h2";
   const choices = product.options.filter((option) => option.values.length);
   const priced = pricedValues(product);
-  const digital = product.kind === "digital";
+  // A bundle with nothing to ship is bought once, like a download.
+  const digital = bundle
+    ? !bundle.items.some((item) => item.productKind === "physical")
+    : product.kind === "digital";
+  const toPick = bundle ? unpicked(bundle, picks) : [];
   return (
     <>
       {shown.note && editing && (
@@ -668,7 +686,25 @@ function Details({
               </fieldset>
             );
           })}
+          {bundle && (
+            <BundleIncludes
+              product={product}
+              bundle={bundle}
+              currency={currency}
+              price={price}
+              picks={picks}
+              onPick={(itemId, variantId) =>
+                setPicks((now) => ({ ...now, [itemId]: variantId }))
+              }
+              ownPage={ownPage}
+            />
+          )}
           <StockNote variant={variant} digital={digital} />
+          {toPick.length > 0 && mode !== "off" && (
+            <p className="t-sm st-meta">
+              Choose for {toPick.join(" and ")} to buy the bundle.
+            </p>
+          )}
           {showQuantity && !digital && mode !== "off" && (
             <Quantity
               value={quantity}
@@ -685,7 +721,11 @@ function Details({
             available={available}
             editing={editing}
             mode={mode}
+            choices={bundle ? picks : undefined}
           />
+          {!bundle && product.inBundles?.length ? (
+            <InBundles bundles={product.inBundles} currency={currency} />
+          ) : null}
           {showDescription && product.description.trim() && (
             <div className="t-body st-meta">
               <AnswerMarkdown body={product.description} />

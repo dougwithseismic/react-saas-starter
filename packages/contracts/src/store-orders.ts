@@ -11,6 +11,7 @@ import { z } from "zod";
 import {
   type OrderStatus,
   orderAddressSchema,
+  orderGrantKinds,
   orderItemSchema,
   orderStatuses,
   publicOrderSchema,
@@ -168,6 +169,8 @@ export const orderEventKinds = [
   "cancelled",
   "note",
   "email",
+  // A bundle's grants taken back by a refund or cancel (part D1).
+  "revoked",
 ] as const;
 export type OrderEventKind = (typeof orderEventKinds)[number];
 
@@ -181,6 +184,25 @@ export const orderEventSchema = z.object({
 });
 export type OrderEvent = z.infer<typeof orderEventSchema>;
 
+/** One thing a bundle on the order granted, as its admin sees it (part D1). */
+export const adminOrderGrantSchema = z.object({
+  id: z.string(),
+  kind: z.enum(orderGrantKinds),
+  title: z.string(),
+  variantTitle: z.string(),
+  sku: z.string(),
+  quantity: z.number().int(),
+  productId: z.string().nullable(),
+  variantId: z.string().nullable(),
+  courseId: z.string().nullable(),
+  /** A digital item whose product has a file to download. */
+  download: z.boolean(),
+  /** The stock paying took for it, which revoking puts back. */
+  stockTaken: z.number().int().nullable(),
+  revokedAt: z.string().nullable(),
+});
+export type AdminOrderGrant = z.infer<typeof adminOrderGrantSchema>;
+
 export const adminOrderItemSchema = orderItemSchema.extend({
   id: z.string(),
   sku: z.string(),
@@ -188,6 +210,8 @@ export const adminOrderItemSchema = orderItemSchema.extend({
   variantId: z.string().nullable(),
   /** A digital item whose product has a file to download. */
   download: z.boolean(),
+  /** A bundle's line: what it granted, each revocable (part D1). */
+  grants: z.array(adminOrderGrantSchema).optional(),
 });
 export type AdminOrderItem = z.infer<typeof adminOrderItemSchema>;
 
@@ -308,6 +332,12 @@ export const orderRefundSchema = z.object({
     .string()
     .regex(/^[\w-]{8,64}$/, "Use letters, digits and dashes")
     .optional(),
+  /**
+   * A bundle's grants to take back with this refund (part D1), by their
+   * ids on the order: a course closes, a download stops, stock goes back.
+   * A full refund takes back every one by itself.
+   */
+  revoke: z.array(z.string().min(1).max(100)).max(100).default([]),
 });
 export type OrderRefund = z.input<typeof orderRefundSchema>;
 
@@ -365,6 +395,13 @@ export const accountOrderSchema = publicOrderSchema.extend({
 });
 export type AccountOrder = z.infer<typeof accountOrderSchema>;
 
+/** What a signed-in buyer already has of a bundle's items (part D1). */
+export const bundleOwnedSchema = z.object({
+  /** The items they have: a course they can open, or a download they bought. */
+  owned: z.array(z.object({ id: z.string(), title: z.string() })),
+});
+export type BundleOwned = z.infer<typeof bundleOwnedSchema>;
+
 /** A digital item's download, by a signed link's token. */
 export const storeDownloadPath = (token: string) =>
   `/api/store/downloads/${encodeURIComponent(token)}`;
@@ -386,7 +423,22 @@ export const storeFunnelSchema = z.object({
   revenue: z.array(
     z.object({ currency: z.string(), amount: z.number().int() }),
   ),
-  /** The most viewed products, with how often they were added and sold. */
+  /**
+   * Bundles (part D1): paid orders with one, their share of all paid
+   * orders (0 to 1), and what the bundles sold for (their lines, before
+   * discounts), in orders not cancelled or refunded in full.
+   */
+  bundles: z.object({
+    orders: z.number().int(),
+    attachRate: z.number(),
+    revenue: z.array(
+      z.object({ currency: z.string(), amount: z.number().int() }),
+    ),
+  }),
+  /**
+   * The most viewed products, with how often they were added and sold
+   * (on their own: units a bundle gave count for the bundle).
+   */
   products: z.array(
     z.object({
       id: z.string(),

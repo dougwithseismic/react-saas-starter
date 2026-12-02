@@ -116,15 +116,21 @@ try {
               },
             )
           ).created,
-    // The template's sample products, on a store with nothing in it yet.
+    // The template's sample products, on a store with nothing in it yet;
+    // on one that had them before, the sample bundle (PRD 93, part D1).
     store: skipSamples
       ? undefined
       : async (tx, write) => {
           const samples = createStoreSamples(tx as unknown as Database);
-          return samples.describe(
-            await samples.install(sitePatchActor, { apply: write }),
-            write,
-          );
+          const result = await samples.install(sitePatchActor, {
+            apply: write,
+          });
+          const bundles = result.added
+            ? []
+            : await samples.addMissingBundles(sitePatchActor, {
+                apply: write,
+              });
+          return samples.describe(result, write, bundles);
         },
     // The sample course (PRD 99), on a site that has no courses.
     courses: (tx, { apply, at }) =>

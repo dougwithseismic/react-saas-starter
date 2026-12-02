@@ -695,6 +695,11 @@ test("Admin → Analytics → Store shows the funnel, takings and products", asy
     steps: { viewed: 200, added: 50, started: 20, purchased: 10 },
     orders: 12,
     revenue: [{ currency: "GBP", amount: 60000 }],
+    bundles: {
+      orders: 3,
+      attachRate: 0.4,
+      revenue: [{ currency: "GBP", amount: 11700 }],
+    },
     products: [
       { id: "prod_tee", title: "Linen tee", views: 150, added: 30, sold: 8 },
     ],
@@ -714,6 +719,10 @@ test("Admin → Analytics → Store shows the funnel, takings and products", asy
   await expect(page.getByText("£600.00")).toBeVisible();
   await expect(page.getByText("£50.00")).toBeVisible();
   await expect(page.getByText("5.0%")).toBeVisible();
+  // Bundles (part D1): the orders with one, their share and their sales.
+  const bundles = page.getByRole("region", { name: "Bundles" });
+  await expect(bundles.getByText("40.0%")).toBeVisible();
+  await expect(bundles.getByText("£117.00")).toBeVisible();
   await expect(page.getByRole("cell", { name: "Linen tee" })).toBeVisible();
   await page.getByRole("radio", { name: "7 days" }).click();
   await expect(page).toHaveURL(/days=7/);

@@ -43,6 +43,9 @@ export const storeLimits = {
   picked: 48,
   /** At or under this many left, the stock note says how many. */
   lowStock: 5,
+  /** Items a bundle holds (part D1), and how many of one. */
+  bundleItems: 20,
+  bundleQuantity: 99,
 } as const;
 
 export const productStatuses = ["draft", "active", "archived"] as const;
@@ -52,8 +55,17 @@ export const productStatusLabels: Record<ProductStatus, string> = {
   active: "Active",
   archived: "Archived",
 };
-export const productKinds = ["physical", "digital"] as const;
+/**
+ * physical (shipped), digital (a file to download, part C) or bundle
+ * (part D1: several products and courses sold as one, at its own price).
+ */
+export const productKinds = ["physical", "digital", "bundle"] as const;
 export type ProductKind = (typeof productKinds)[number];
+export const productKindLabels: Record<ProductKind, string> = {
+  physical: "Physical",
+  digital: "Digital",
+  bundle: "Bundle",
+};
 
 export const categoryStatuses = ["draft", "active"] as const;
 export type CategoryStatus = (typeof categoryStatuses)[number];
@@ -425,6 +437,31 @@ export const productDownloadSchema = z
     "Choose the file from the media library",
   );
 
+/**
+ * One item of a bundle (part D1), as the editor sends it: a product (the
+ * buyer picks its variant when it has several), one variant of it, or a
+ * course, with how many of it the bundle gives.
+ */
+export const bundleItemInputSchema = z
+  .object({
+    productId: z.string().min(1).max(100).nullable().default(null),
+    variantId: z.string().min(1).max(100).nullable().default(null),
+    courseId: z.string().min(1).max(100).nullable().default(null),
+    quantity: z
+      .number()
+      .int()
+      .min(1, "A bundle gives at least one of each item")
+      .max(storeLimits.bundleQuantity)
+      .default(1),
+  })
+  .refine((item) => !!item.productId !== !!item.courseId, {
+    message: "Each item is a product or a course",
+  })
+  .refine((item) => !item.variantId || !!item.productId, {
+    message: "A variant needs its product",
+  });
+export type BundleItemInput = z.input<typeof bundleItemInputSchema>;
+
 export const productInputSchema = z
   .object({
     title: z.string().trim().min(1, "Enter a title").max(storeLimits.title),
@@ -462,6 +499,17 @@ export const productInputSchema = z
      * "" for none. Left out, the file it has is kept.
      */
     download: productDownloadSchema.optional(),
+    /**
+     * A bundle's items (part D1), in order. Left out, the items it has are
+     * kept; a product that isn't a bundle has none.
+     */
+    bundleItems: z
+      .array(bundleItemInputSchema)
+      .max(
+        storeLimits.bundleItems,
+        `A bundle holds ${storeLimits.bundleItems} items at most`,
+      )
+      .optional(),
     baseUpdatedAt,
   })
   .refine(
@@ -522,6 +570,8 @@ export const adminProductSchema = z.object({
   download: z.string(),
   /** A description an agent drafted, waiting for a person (part C). */
   suggestion: z.object({ description: z.string(), at: z.string() }).nullable(),
+  /** A bundle's items and what they cost on their own (part D1). */
+  bundle: z.lazy(() => adminBundleSchema).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   publishedAt: z.string().nullable(),
@@ -768,6 +818,8 @@ export function activationIssues(product: {
   media: unknown[];
   price: number | null;
   variants: { price: number | null; available: boolean }[];
+  /** A bundle's items (part D1); undefined for any other product. */
+  bundleItems?: unknown[];
 }): string[] {
   const issues: string[] = [];
   const offered = product.variants.filter((variant) => variant.available);
@@ -785,6 +837,8 @@ export function activationIssues(product: {
   if (product.media.length === 0) issues.push("a cover image");
   if (product.variants.length > 0 && offered.length === 0)
     issues.push("at least one combination on sale");
+  if (product.bundleItems && product.bundleItems.length === 0)
+    issues.push("at least one item");
   return issues;
 }
 /** One sentence naming everything activationIssues found. */
@@ -1046,6 +1100,18 @@ export const publicProductSchema = z.object({
       parent: categoryRefSchema.nullable(),
     }),
   ),
+  /** A bundle's items (part D1), for its "What's included". */
+  bundle: z.lazy(() => publicBundleSchema).optional(),
+  /** The bundles on sale that hold it, for "Get it in a bundle". */
+  inBundles: z
+    .array(
+      z.object({
+        slug: z.string(),
+        title: z.string(),
+        price: z.number().int().nullable(),
+      }),
+    )
+    .optional(),
   updatedAt: z.string(),
 });
 export type PublicProduct = z.infer<typeof publicProductSchema>;
@@ -1244,6 +1310,175 @@ export const siteStoreSchema = z.object({
   preview: z.boolean().optional(),
 });
 export type SiteStore = z.infer<typeof siteStoreSchema>;
+
+// --- Bundles (part D1) ------------------------------------------------------
+
+export const bundleItemKinds = ["product", "course"] as const;
+export type BundleItemKind = (typeof bundleItemKinds)[number];
+
+/** A bundle's item in its editor, with what the editor shows of it. */
+export const adminBundleItemSchema = z.object({
+  id: z.string(),
+  kind: z.enum(bundleItemKinds),
+  productId: z.string().nullable(),
+  variantId: z.string().nullable(),
+  courseId: z.string().nullable(),
+  quantity: z.number().int(),
+  title: z.string(),
+  /** The fixed variant's options, "M / Blue"; empty for none. */
+  variantTitle: z.string(),
+  /** physical or digital for a product; null for a course. */
+  productKind: z.enum(["physical", "digital"]).nullable(),
+  /** The product's or course's status: one that isn't live stops the bundle selling. */
+  status: z.string(),
+  image: z.string().nullable(),
+  /** What one costs on its own now: the variant's price, else the cheapest; null for a course. */
+  price: z.number().int().nullable(),
+  /** The buyer picks its variant: a whole product with several. */
+  choice: z.boolean(),
+  /** A product's variants, to fix one in the editor; none for a course. */
+  variants: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      price: z.number().int().nullable(),
+      available: z.boolean(),
+    }),
+  ),
+});
+export type AdminBundleItem = z.infer<typeof adminBundleItemSchema>;
+
+export const adminBundleSchema = z.object({
+  items: z.array(adminBundleItemSchema),
+  /** What the items cost bought separately now (see bundleSeparately). */
+  separately: z.number().int(),
+});
+export type AdminBundle = z.infer<typeof adminBundleSchema>;
+
+/** What the bundle editor's search finds to add: products and courses. */
+export const bundleCandidatesSchema = z.object({
+  products: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      slug: z.string(),
+      kind: z.enum(["physical", "digital"]),
+      status: z.enum(productStatuses),
+      image: z.string().nullable(),
+      price: z.number().int().nullable(),
+      variants: z.array(
+        z.object({
+          id: z.string(),
+          title: z.string(),
+          price: z.number().int().nullable(),
+          available: z.boolean(),
+        }),
+      ),
+    }),
+  ),
+  courses: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      slug: z.string(),
+      status: z.string(),
+      image: z.string().nullable(),
+    }),
+  ),
+});
+export type BundleCandidates = z.infer<typeof bundleCandidatesSchema>;
+export const bundleCandidatesQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  /** The bundle being edited: never one of its own items. */
+  exclude: z.string().max(200).optional(),
+});
+
+/** One of a bundle's items on its page: what it is, and the variants to pick from. */
+export const publicBundleItemSchema = z.object({
+  id: z.string(),
+  kind: z.enum(bundleItemKinds),
+  title: z.string(),
+  quantity: z.number().int(),
+  image: z.string().nullable(),
+  /** Its own page (a product or course on the site), or null. */
+  path: z.string().nullable(),
+  productKind: z.enum(["physical", "digital"]).nullable(),
+  /** The product's options, when the buyer picks a variant; else none. */
+  options: z.array(productOptionSchema),
+  /** The variants it can be: the one fixed, or every one on sale. */
+  variants: z.array(publicVariantSchema),
+  /** The product's own price, for variants without one. */
+  price: z.number().int().nullable(),
+});
+export type PublicBundleItem = z.infer<typeof publicBundleItemSchema>;
+
+export const publicBundleSchema = z.object({
+  items: z.array(publicBundleItemSchema),
+  /** It grants a course, so buying it needs an account. */
+  needsAccount: z.boolean(),
+});
+export type PublicBundle = z.infer<typeof publicBundleSchema>;
+
+type BundleItemLike = Pick<
+  PublicBundleItem,
+  "kind" | "variants" | "options" | "price" | "quantity"
+>;
+
+/**
+ * The variant a bundle's item comes as: the one fixed or the only one, else
+ * the buyer's pick when it's one of the item's (null until they pick).
+ */
+export function bundleVariantFor(
+  item: Pick<PublicBundleItem, "kind" | "variants" | "options">,
+  chosen: string | undefined,
+) {
+  if (item.kind !== "product") return null;
+  if (item.options.length === 0 || item.variants.length === 1)
+    return item.variants[0] ?? null;
+  return item.variants.find((variant) => variant.id === chosen) ?? null;
+}
+
+/**
+ * What a bundle's items cost bought separately: each product's variant
+ * (picked, fixed or, before a pick, its cheapest on sale) at today's price,
+ * times how many the bundle gives. A course isn't sold on its own, so it
+ * adds nothing. Always worked out, never typed.
+ */
+export function bundleSeparately(
+  items: (BundleItemLike & { id: string })[],
+  choices: Record<string, string> = {},
+) {
+  let total = 0;
+  for (const item of items) {
+    if (item.kind !== "product") continue;
+    const chosen = bundleVariantFor(item, choices[item.id]);
+    const prices = (chosen ? [chosen] : item.variants)
+      .map((variant) => variant.price ?? item.price)
+      .filter((price): price is number => price !== null);
+    if (prices.length) total += Math.min(...prices) * item.quantity;
+  }
+  return total;
+}
+
+/** "If bought separately" shows only when it's more than the bundle's price. */
+export const bundleSaving = (price: number | null, separately: number) =>
+  price !== null && separately > price ? separately : null;
+
+/**
+ * Whether a bundle can be bought with these picks: every product item has
+ * its variant, on sale and in stock for as many as the bundle gives.
+ */
+export function bundleReady(
+  items: (BundleItemLike & { id: string })[],
+  choices: Record<string, string>,
+) {
+  return items.every((item) => {
+    if (item.kind !== "product") return true;
+    const variant = bundleVariantFor(item, choices[item.id]);
+    if (!variant?.available || !variant.inStock) return false;
+    return variant.left === null || variant.left >= item.quantity;
+  });
+}
 
 // --- Structured data and heads ---------------------------------------------
 

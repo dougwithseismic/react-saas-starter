@@ -161,8 +161,8 @@ export function checkoutRoutes(
         }),
         async (c) => {
           const owner = await ownerOf(c);
-          const { variantId, quantity } = c.req.valid("json");
-          const added = await cart.add(owner, variantId, quantity);
+          const { variantId, quantity, choices } = c.req.valid("json");
+          const added = await cart.add(owner, variantId, quantity, choices);
           await remember(c, added);
           if (added.added.quantity > 0)
             track(c, owner, "store.added_to_cart", {
@@ -187,17 +187,19 @@ export function checkoutRoutes(
           responses: {
             200: {
               description:
-                "The line's new quantity, up to what's left (0 takes it out)",
+                "The line's new quantity, up to what's left (0 takes it out), and a bundle line's picks when sent",
               content: json(cartChangeSchema),
             },
             404: errorResponse("It isn't in the cart"),
           },
         }),
         async (c) => {
+          const body = c.req.valid("json");
           const changed = await cart.set(
             await ownerOf(c),
             c.req.valid("param").variantId,
-            c.req.valid("json").quantity,
+            body.quantity,
+            body.choices,
           );
           await remember(c, changed);
           return c.json(changed.change, 200);
@@ -346,6 +348,9 @@ export function checkoutRoutes(
               content: json(checkoutSessionSchema),
             },
             400: errorResponse("No country, or one the store doesn't ship to"),
+            401: errorResponse(
+              "A bundle in the cart grants a course: sign in to check out",
+            ),
             409: errorResponse(
               "The cart is empty, or it changed (code CART_CHANGED): reload it",
             ),

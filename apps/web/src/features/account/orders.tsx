@@ -234,6 +234,33 @@ function OrderDetails({ order }: { order: AccountOrder }) {
                   .filter(Boolean)
                   .join(" · ")}
               </span>
+              {item.includes?.length ? (
+                <ul
+                  className="mt-1 grid gap-0.5 text-(--fr-text-muted)"
+                  aria-label={`What ${item.title} includes`}
+                >
+                  {item.includes.map((part, at) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: fixed order
+                    <li key={at} className="min-w-0">
+                      {part.quantity > 1 ? `${part.quantity} × ` : ""}
+                      {part.href && !part.revoked ? (
+                        <a
+                          href={part.href}
+                          className="text-foreground underline underline-offset-2"
+                        >
+                          {part.title}
+                        </a>
+                      ) : (
+                        part.title
+                      )}
+                      {part.variantTitle ? `, ${part.variantTitle}` : ""}
+                      {part.kind === "course" ? " · Course" : ""}
+                      {part.kind === "digital" ? " · Download" : ""}
+                      {part.revoked ? " · Taken back" : ""}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </span>
             <span className="tabular-nums text-foreground">
               {money(item.total)}

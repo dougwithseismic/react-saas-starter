@@ -732,6 +732,42 @@
     text-align: center;
   }
 
+  /* --- A bundle's items in its line (part D1) ---------------------------- */
+  .ct-bundle {
+    display: grid;
+    gap: 6px;
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .ct-bundle li {
+    display: grid;
+    gap: 4px;
+  }
+  .ct-pick {
+    justify-self: start;
+    max-width: 100%;
+    min-height: 32px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 0 10px;
+    background: #fff;
+    color: var(--ink);
+    font-size: 13px;
+  }
+  .ct-pick:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+  .ct-includes {
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
   /* --- Phones: 44px to touch ---------------------------------------------- */
   @media (max-width: 480px), (pointer: coarse) {
     .ct-close {

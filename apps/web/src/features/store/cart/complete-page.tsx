@@ -132,6 +132,20 @@ export default function CompletePage() {
                 {item.title}
                 {item.variantTitle ? `, ${item.variantTitle}` : ""} ×{" "}
                 {item.quantity}
+                {item.includes?.length ? (
+                  <span className="ct-includes">
+                    With{" "}
+                    {item.includes
+                      .map((part) =>
+                        part.kind === "course"
+                          ? `${part.title} (on your account)`
+                          : part.variantTitle
+                            ? `${part.title}, ${part.variantTitle}`
+                            : part.title,
+                      )
+                      .join("; ")}
+                  </span>
+                ) : null}
               </span>
               <span>{formatPrice(item.total, data.currency)}</span>
             </li>

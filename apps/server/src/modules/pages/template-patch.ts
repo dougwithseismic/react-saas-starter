@@ -1023,8 +1023,9 @@ export async function runSitePatch(
     // the header, footer and pricing page link to.
     const added = !installed && answers && adds.length ? await answers(tx) : [];
     const terms = withGlossary ? await withGlossary(tx, true) : undefined;
-    const shop = withStore ? await withStore(tx, true) : undefined;
+    // The sample course before the store, whose sample bundle holds it.
     const course = (await courses?.(tx, { apply, at })) ?? [];
+    const shop = withStore ? await withStore(tx, true) : undefined;
     if (course.length)
       await tx.insert(schema.auditLog).values(
         course.map((path) => ({

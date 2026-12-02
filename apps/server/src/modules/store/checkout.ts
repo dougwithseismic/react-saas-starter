@@ -43,15 +43,15 @@ import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Logger } from "../../lib/logger.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
+import { loadBundles } from "./bundles.js";
 import {
   type CartOwner,
   type CartService,
-  heldStock,
-  priceLine,
   priceNotices,
+  priceRows,
   variantTitle,
 } from "./cart.js";
-import { publicOrder } from "./orders.js";
+import { courseLinks, publicOrder } from "./orders.js";
 
 const {
   storeCarts: carts,
@@ -108,6 +108,11 @@ const superseded = () =>
   new HTTPException(409, {
     message:
       "Checkout was opened again, in another tab or window. Carry on there, or reload this page.",
+  });
+const signInFirst = () =>
+  new HTTPException(401, {
+    message:
+      "A bundle in your cart includes a course, which goes on your account: sign in to check out.",
   });
 const codeLeftOut = (code: string, issue: string) =>
   `${issue}, so the code ${code} isn't applied`;
@@ -250,6 +255,12 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
       if (!row || !cart.lines.length)
         throw new HTTPException(409, { message: "Your cart is empty" });
       if (!cartReady(cart)) throw cartChanged();
+      // A course goes on an account (part D1): no account, no course.
+      if (
+        !visitor.userId &&
+        cart.lines.some((line) => line.bundle?.needsAccount)
+      )
+        throw signInFirst();
       const settings = await deps.settings();
       // Where it ships, and the rates offered there.
       let country: string | null = null;
@@ -330,7 +341,36 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             .select({ variantId: cartItems.variantId })
             .from(cartItems)
             .where(eq(cartItems.cartId, row.id));
-          const ids = inCart.map((item) => item.variantId).sort();
+          // A bundle's items' variants are locked with it (part D1).
+          const bundleIds = inCart.length
+            ? await tx
+                .select({ id: products.id })
+                .from(variants)
+                .innerJoin(products, eq(products.id, variants.productId))
+                .where(
+                  and(
+                    inArray(
+                      variants.id,
+                      inCart.map((item) => item.variantId),
+                    ),
+                    eq(products.kind, "bundle"),
+                  ),
+                )
+            : [];
+          const bundled = await loadBundles(
+            tx,
+            bundleIds.map((each) => each.id),
+          );
+          const ids = [
+            ...new Set([
+              ...inCart.map((item) => item.variantId),
+              ...[...bundled.values()].flatMap((list) =>
+                list.flatMap((loaded) =>
+                  loaded.variants.map((variant) => variant.id),
+                ),
+              ),
+            ]),
+          ].sort();
           if (ids.length)
             await tx
               .select({ id: variants.id })
@@ -342,26 +382,19 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
           // Something added since: not locked, so start again.
           if (lines.some((line) => !ids.includes(line.item.variantId)))
             throw new CartChanged();
-          const held = await heldStock(tx, ids, row.id);
+          const { lines: priced } = await priceRows(tx, lines, row.id);
           let subtotal = 0;
-          const sold = [];
-          for (const [
-            position,
-            { item, variant, product },
-          ] of lines.entries()) {
-            const priced = priceLine(
-              product,
-              variant,
-              item.quantity,
-              held.get(item.variantId) ?? 0,
-              item.seenPrice,
-            );
-            if (priced.issue || !product || !variant) throw new CartChanged();
-            subtotal += priced.price * item.quantity;
+          let position = 0;
+          const sold: (typeof orderItems.$inferInsert)[] = [];
+          for (const { row: line, priced: price, bundle } of priced) {
+            const { item, variant, product } = line;
+            if (price.issue || !product || !variant) throw new CartChanged();
+            subtotal += price.price * item.quantity;
+            const lineId = crypto.randomUUID();
             sold.push({
-              id: crypto.randomUUID(),
+              id: lineId,
               orderId,
-              position,
+              position: position++,
               productId: product.id,
               variantId: variant.id,
               title: product.title,
@@ -369,11 +402,41 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               sku: variant.sku,
               image: variant.image ?? product.media[0]?.src ?? null,
               kind: product.kind,
-              unitPrice: priced.price,
+              unitPrice: price.price,
               quantity: item.quantity,
               tracked: product.trackStock,
               holds: product.trackStock && !product.sellWhenOut,
             });
+            // A bundle's items: lines of their own under it, at 0, each
+            // what paying grants (a product to ship or download, or a
+            // course), so paying takes each one's stock.
+            for (const { loaded, variant: picked } of bundle?.components ??
+              []) {
+              const part = loaded.product;
+              const course = loaded.course;
+              // Every item's variant was locked above, or it changed since.
+              if (picked && !ids.includes(picked.id)) throw new CartChanged();
+              sold.push({
+                id: crypto.randomUUID(),
+                orderId,
+                position: position++,
+                productId: part?.id ?? null,
+                variantId: picked?.id ?? null,
+                title: course?.title ?? part?.title ?? "",
+                variantTitle: picked ? variantTitle(picked) : "",
+                sku: picked?.sku ?? "",
+                image: course
+                  ? (course.cover?.src ?? null)
+                  : (picked?.image ?? part?.media[0]?.src ?? null),
+                kind: course ? "course" : (part?.kind ?? "physical"),
+                unitPrice: 0,
+                quantity: loaded.item.quantity * item.quantity,
+                tracked: !!part?.trackStock,
+                holds: !!part?.trackStock && !part.sellWhenOut,
+                bundleLineId: lineId,
+                courseId: course?.id ?? null,
+              });
+            }
           }
           const [order] = await tx
             .insert(orders)
@@ -426,13 +489,17 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             orderId,
             orderNumber: placed.number,
             currency: settings.currency,
-            lines: placed.sold.map((line) => ({
-              name: line.title,
-              description: line.variantTitle || null,
-              image: stripeImage(deps.appOrigin, line.image),
-              unitAmount: line.unitPrice,
-              quantity: line.quantity,
-            })),
+            // What's charged: a bundle is one line, its items named in its
+            // description.
+            lines: placed.sold
+              .filter((line) => !line.bundleLineId)
+              .map((line) => ({
+                name: line.title,
+                description: bundleDescription(line, placed.sold),
+                image: stripeImage(deps.appOrigin, line.image ?? null),
+                unitAmount: line.unitPrice,
+                quantity: line.quantity,
+              })),
             email: visitor.email,
             returnUrl: `${deps.appOrigin}${checkoutCompletePath}?session={CHECKOUT_SESSION_ID}`,
             expiresAt: reservedUntil,
@@ -506,9 +573,16 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
         .where(eq(orderItems.orderId, order.id))
         .orderBy(asc(orderItems.position));
       const settings = await deps.settings();
-      const shown = publicOrder(order, items, settings.pricesIncludeTax);
-      // Links to products still on sale.
-      const ids = items.flatMap((item) =>
+      const shown = publicOrder(
+        order,
+        items,
+        settings.pricesIncludeTax,
+        await courseLinks(db, items),
+      );
+      // Links to products still on sale. The lines shown are the ones
+      // charged: a bundle's items are inside its line.
+      const top = items.filter((item) => !item.bundleLineId);
+      const ids = top.flatMap((item) =>
         item.productId ? [item.productId] : [],
       );
       const live = ids.length
@@ -524,7 +598,7 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
         items: shown.items.map((item, index) => ({
           ...item,
           slug:
-            live.find((each) => each.id === items[index]?.productId)?.slug ??
+            live.find((each) => each.id === top[index]?.productId)?.slug ??
             null,
         })),
       };
@@ -622,6 +696,26 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
   };
 }
 export type Checkout = ReturnType<typeof createCheckout>;
+
+/**
+ * A charged line's description on Stripe's form: its options, or for a
+ * bundle, what's in it ("Includes 1 × Guide, Zero to one").
+ */
+function bundleDescription(
+  line: typeof orderItems.$inferInsert,
+  sold: (typeof orderItems.$inferInsert)[],
+) {
+  const parts = sold.filter((each) => each.bundleLineId === line.id);
+  if (!parts.length) return line.variantTitle || null;
+  const text = `Includes ${parts
+    .map((each) =>
+      each.kind === "course"
+        ? each.title
+        : `${each.quantity / line.quantity} × ${each.title}${each.variantTitle ? ` (${each.variantTitle})` : ""}`,
+    )
+    .join(", ")}`;
+  return text.length > 450 ? `${text.slice(0, 449)}…` : text;
+}
 
 function discountDto(
   row: typeof discounts.$inferSelect,

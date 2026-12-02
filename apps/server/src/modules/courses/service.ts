@@ -84,6 +84,10 @@ import {
 import { HTTPException } from "hono/http-exception";
 import { isUniqueViolation } from "../affiliates/links.js";
 import type { EventStore } from "../analytics/store.js";
+import type {
+  BillingHookContext,
+  BillingTransaction,
+} from "../billing/hooks.js";
 import { liveQuizOf } from "../forms/service.js";
 import type { Pages } from "../pages/service.js";
 import { draftState } from "../pages/service.js";
@@ -113,6 +117,8 @@ const {
   subscribers,
   auditLog,
   pageRedirects,
+  storeOrders,
+  storeOrderItems,
 } = schema;
 
 type CourseRow = typeof courses.$inferSelect;
@@ -241,8 +247,10 @@ function quizProblem(
 
 /**
  * The courses a person's own grants open: an enrolment that grants
- * (email, an admin's, a purchase), or a confirmed email for a course that
- * opens with one. Shared with the course emails.
+ * (email, an admin's, a purchase), a store order of theirs that includes
+ * the course (a bundle's, PRD 93 part D1) while it's paid and not taken
+ * back, or a confirmed email for a course that opens with one. Shared with
+ * the course emails.
  */
 export async function courseGrants(
   db: Pick<Database, "select">,
@@ -253,7 +261,8 @@ export async function courseGrants(
   const sources = user.emailVerified
     ? grantingSources
     : grantingSources.filter((source) => source !== "email");
-  const enrolled = sql`exists (select 1 from ${courseEnrolments} where ${courseEnrolments.courseId} = ${courses.id} and ${courseEnrolments.userId} = ${user.id} and ${inArray(courseEnrolments.source, [...sources])})`;
+  const enrolled = sql`(exists (select 1 from ${courseEnrolments} where ${courseEnrolments.courseId} = ${courses.id} and ${courseEnrolments.userId} = ${user.id} and ${inArray(courseEnrolments.source, [...sources])})
+    or exists (select 1 from ${storeOrderItems} join ${storeOrders} on ${storeOrders.id} = ${storeOrderItems.orderId} where ${storeOrderItems.courseId} = ${courses.id} and ${storeOrderItems.revokedAt} is null and ${storeOrders.userId} = ${user.id} and ${storeOrders.status} in ('paid', 'partially_refunded') and ${storeOrders.cancelledAt} is null))`;
   const rows = await db
     .select({ id: courses.id })
     .from(courses)
@@ -364,6 +373,79 @@ export async function viewerOf(
       ...(granted.length ? { courses: granted } : {}),
       courseClocks: clocks,
     },
+  };
+}
+
+/**
+ * Enrols a store order's buyer in the courses its bundles granted (PRD 93,
+ * part D1), inside the paid webhook's transaction. The enrolment is their
+ * place in the course (progress, cohort, emails); the order's line is what
+ * opens it. One already there stays as it is, with its own source.
+ */
+export function courseOrderGrants({
+  events,
+  onMoment,
+  now = () => new Date(),
+}: {
+  events?: Pick<EventStore, "enqueue">;
+  onMoment?: (
+    moment: "course.enrolled",
+    userId: string,
+    properties: Record<string, string>,
+  ) => unknown;
+  now?: () => Date;
+}) {
+  return async (
+    tx: BillingTransaction,
+    input: { userId: string; courseIds: string[] },
+    context: BillingHookContext,
+  ) => {
+    if (!input.courseIds.length) return;
+    const at = now();
+    const created = await tx
+      .insert(courseEnrolments)
+      .values(
+        input.courseIds.map((courseId) => ({
+          id: crypto.randomUUID(),
+          courseId,
+          userId: input.userId,
+          source: "bundle" as const,
+          createdAt: at,
+          lastActiveAt: at,
+          cohortId: sql`(select ${courseCohorts.id} from ${courseCohorts} where ${courseCohorts.courseId} = ${courseId} and ${courseCohorts.enrolling} limit 1)`,
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ courseId: courseEnrolments.courseId });
+    if (!created.length) return;
+    const slugs = await tx
+      .select({ id: courses.id, slug: courses.slug })
+      .from(courses)
+      .where(
+        inArray(
+          courses.id,
+          created.map((row) => row.courseId),
+        ),
+      );
+    context.afterCommit(() => {
+      for (const { id, slug } of slugs) {
+        const properties = { course: id, how: "bundle" };
+        void events?.enqueue([
+          {
+            name: "course.enrolled",
+            source: "server",
+            visitorId: null,
+            userId: input.userId,
+            sessionId: null,
+            path: coursePath(slug),
+            referrer: null,
+            properties,
+            occurredAt: at,
+          },
+        ]);
+        void onMoment?.("course.enrolled", input.userId, properties);
+      }
+    });
   };
 }
 
@@ -782,7 +864,10 @@ export function createCourses(
     const asVisitor = { ...viewer, staff: false };
     if (course.access.free && viewer.signedIn) return "free";
     if (rulesOpen(course.access, asVisitor)) return "plan";
-    if (viewer.courses?.includes(course.id)) return "email";
+    // Granted with no enrolment yet: a confirmed email, or a bundle's
+    // order (whose enrolment grants nothing once the order is refunded).
+    if (viewer.courses?.includes(course.id))
+      return course.access.email ? "email" : "bundle";
     return "staff";
   }
 
@@ -1578,30 +1663,40 @@ export function createCourses(
 
     async remove(id: string) {
       const row = await rowById(id);
-      const removed = await db.transaction(async (tx) => {
-        // The course's row is held first, so a lesson being added waits and
-        // then fails (taking its page with it) rather than staying behind
-        // as a loose page; then its lesson pages go, then the course.
-        await tx
-          .select({ id: courses.id })
-          .from(courses)
-          .where(eq(courses.id, row.id))
-          .for("update");
-        const gone = await tx
-          .delete(pages)
-          .where(
-            inArray(
-              pages.id,
-              tx
-                .select({ id: courseLessons.pageId })
-                .from(courseLessons)
-                .where(eq(courseLessons.courseId, row.id)),
-            ),
-          )
-          .returning({ id: pages.id });
-        await tx.delete(courses).where(eq(courses.id, row.id));
-        return gone.length;
-      });
+      const removed = await db
+        .transaction(async (tx) => {
+          // The course's row is held first, so a lesson being added waits and
+          // then fails (taking its page with it) rather than staying behind
+          // as a loose page; then its lesson pages go, then the course.
+          await tx
+            .select({ id: courses.id })
+            .from(courses)
+            .where(eq(courses.id, row.id))
+            .for("update");
+          const gone = await tx
+            .delete(pages)
+            .where(
+              inArray(
+                pages.id,
+                tx
+                  .select({ id: courseLessons.pageId })
+                  .from(courseLessons)
+                  .where(eq(courseLessons.courseId, row.id)),
+              ),
+            )
+            .returning({ id: pages.id });
+          await tx.delete(courses).where(eq(courses.id, row.id));
+          return gone.length;
+        })
+        .catch((error) => {
+          // A store bundle holds it (PRD 93, part D1).
+          if (missingReference(error))
+            throw new HTTPException(409, {
+              message:
+                "It's an item in a store bundle: take it out of the bundle first, or unpublish it",
+            });
+          throw error;
+        });
       lessons.forget();
       return { title: row.title, lessons: removed };
     },
@@ -2671,6 +2766,12 @@ export function createCourses(
       return courseGrants(db, user);
     },
   };
+}
+
+/** Postgres's missing reference: here, a store bundle holding the course. */
+function missingReference(error: unknown) {
+  const cause = (error as { cause?: { code?: string } })?.cause;
+  return (cause?.code ?? (error as { code?: string })?.code) === "23503";
 }
 
 /** Two admins making a cohort the enrolling one at once: the second waits. */

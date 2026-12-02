@@ -145,15 +145,16 @@ export function orderRoutes(auth: Auth, orders: OrderAdmin) {
             503: errorResponse("Stripe isn't connected, so it can't refund"),
           },
         }),
-        async (c) =>
-          c.json(
-            await orders.cancel(
-              c.get("session").user.id,
-              c.req.valid("param").orderId,
-              c.req.valid("json"),
-            ),
-            200,
-          ),
+        async (c) => {
+          const { revoked, ...change } = await orders.cancel(
+            c.get("session").user.id,
+            c.req.valid("param").orderId,
+            c.req.valid("json"),
+          );
+          // What its bundles granted, taken back (part D1).
+          if (revoked) c.set("auditDetails", { revoked });
+          return c.json(change, 200);
+        },
       )
       .openapi(
         createRoute({
@@ -182,13 +183,15 @@ export function orderRoutes(auth: Auth, orders: OrderAdmin) {
           },
         }),
         async (c) => {
-          const { repeated, ...change } = await orders.refund(
+          const { repeated, revoked, ...change } = await orders.refund(
             c.get("session").user.id,
             c.req.valid("param").orderId,
             c.req.valid("json"),
           );
           // The same refund again changed nothing: no second audit entry.
-          if (repeated) c.set("auditSkip", true);
+          // Grants it took back (part D1) are always recorded.
+          if (revoked.length) c.set("auditDetails", { revoked });
+          else if (repeated) c.set("auditSkip", true);
           return c.json(change, 200);
         },
       )

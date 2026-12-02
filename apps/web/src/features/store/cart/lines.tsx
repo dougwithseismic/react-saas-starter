@@ -3,6 +3,8 @@
  * each item with its picture, options, price (and what it was, when it has
  * changed), a quantity stepper and Remove; what's wrong with any of it
  * (sold out, fewer left, no longer sold) with the one button that fixes it.
+ * A bundle's line (part D1) lists its items, with a picker for each one
+ * whose variant the buyer chooses.
  */
 import {
   type Cart,
@@ -22,7 +24,85 @@ function issueText(line: CartLine) {
   if (line.issue === "unavailable") return "No longer available";
   if (line.issue === "sold_out") return "Sold out";
   if (line.issue === "short") return `Only ${line.available} left`;
+  if (line.issue === "choose") return "Choose the options below to check out";
   return null;
+}
+
+/** A bundle line's items, and a picker for each the buyer chooses. */
+function BundleItems({
+  line,
+  busy,
+  onPick,
+}: {
+  line: CartLine;
+  busy: boolean;
+  onPick: (choices: Record<string, string>) => void;
+}) {
+  const bundle = line.bundle;
+  if (!bundle) return null;
+  // The picks the line has now, which a new one adds to.
+  const picks = Object.fromEntries(
+    bundle.items.flatMap((item) =>
+      item.choose && item.variantId ? [[item.id, item.variantId]] : [],
+    ),
+  );
+  return (
+    <>
+      <ul className="ct-bundle" aria-label={`In ${line.title}`}>
+        {bundle.items.map((item) => {
+          const names = item.choose?.options.map((option) => option.name);
+          return (
+            <li key={item.id} data-issue={item.issue ?? undefined}>
+              <span>
+                {item.quantity > 1 ? `${item.quantity} × ` : ""}
+                {item.title}
+                {item.variantTitle && !item.choose
+                  ? `, ${item.variantTitle}`
+                  : ""}
+                {item.kind === "course" ? " (course)" : ""}
+              </span>
+              {item.choose && (
+                <select
+                  className="ct-pick"
+                  aria-label={`${item.title}: ${names?.join(" and ").toLowerCase()}`}
+                  value={item.variantId ?? ""}
+                  disabled={busy}
+                  onChange={(event) =>
+                    onPick({ ...picks, [item.id]: event.target.value })
+                  }
+                >
+                  <option value="" disabled>
+                    Choose {names?.join(" and ").toLowerCase()}
+                  </option>
+                  {item.choose.variants.map((variant) => (
+                    <option
+                      key={variant.id}
+                      value={variant.id}
+                      disabled={!variant.available}
+                    >
+                      {variant.options.join(" / ")}
+                      {variant.available ? "" : " (sold out)"}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {item.issue === "sold_out" && (
+                <span className="ct-issue"> Sold out</span>
+              )}
+              {item.issue === "unavailable" && (
+                <span className="ct-issue"> No longer available</span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {bundle.needsAccount && (
+        <p className="ct-fine">
+          The course goes on your account, so you sign in at checkout.
+        </p>
+      )}
+    </>
+  );
 }
 
 function Line({
@@ -45,10 +125,10 @@ function Line({
   );
   // What the server said back: fewer left than asked for, or a failure.
   const [said, setSaid] = useState<string | null>(null);
-  const change = (quantity: number) => {
+  const change = (quantity: number, choices?: Record<string, string>) => {
     setSaid(null);
     setQuantity.mutate(
-      { variantId: line.variantId, quantity },
+      { variantId: line.variantId, quantity, choices },
       {
         onSuccess: (result) => setSaid(result.notice),
         onError: () => setSaid("That didn't update. Try again."),
@@ -115,6 +195,11 @@ function Line({
             {line.issue === "short" ? `: you have ${line.quantity}` : ""}
           </p>
         )}
+        <BundleItems
+          line={line}
+          busy={busy}
+          onPick={(choices) => change(line.quantity, choices)}
+        />
         <div className="ct-actions">
           {line.issue === "unavailable" || line.issue === "sold_out" ? (
             <span />
@@ -186,9 +271,10 @@ export function CartProblems({ cart }: { cart: Cart }) {
   const { fix } = useCartActions();
   if (cartReady(cart) || !cart.lines.length) return null;
   const gone = cart.lines.filter(
-    (line) => line.issue && line.issue !== "short",
+    (line) => line.issue && line.issue !== "short" && line.issue !== "choose",
   ).length;
   const short = cart.lines.filter((line) => line.issue === "short").length;
+  const choose = cart.lines.filter((line) => line.issue === "choose").length;
   const parts = [
     gone
       ? `${gone === 1 ? "An item is" : `${gone} items are`} sold out or no longer sold`
@@ -198,6 +284,16 @@ export function CartProblems({ cart }: { cart: Cart }) {
       : "",
   ].filter(Boolean);
   const sentence = parts.join(", and ");
+  // A bundle waiting for its picks is sorted in its line, not by Update.
+  if (!sentence)
+    return (
+      <div className="ct-problem" role="alert">
+        <p>
+          {choose === 1 ? "A bundle needs its" : `${choose} bundles need their`}{" "}
+          options chosen before you check out.
+        </p>
+      </div>
+    );
   return (
     <div className="ct-problem" role="alert">
       <p>
