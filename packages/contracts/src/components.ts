@@ -209,6 +209,8 @@ export const componentUsageSchema = z.object({
   path: z.string().nullable(),
   /** Instances in the page's draft. */
   instances: z.number().int(),
+  /** Of those, how many show each variant, by its id (Default isn't listed). */
+  variants: z.record(z.string(), z.number().int()),
   /** Its published copy holds an instance, so a publish changes it. */
   live: z.boolean(),
 });
@@ -619,6 +621,22 @@ export function countInstances(
     )
       count++;
   return count;
+}
+
+/** How many of a page's instances of the component show each variant. */
+export function instancesByVariant(
+  content: Record<string, { type: { resolvedName: string }; props: unknown }>,
+  componentId: string,
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const node of Object.values(content)) {
+    if (node.type.resolvedName !== componentInstanceBlock) continue;
+    const props = node.props as { component?: unknown; variant?: unknown };
+    if (props.component !== componentId || typeof props.variant !== "string")
+      continue;
+    counts[props.variant] = (counts[props.variant] ?? 0) + 1;
+  }
+  return counts;
 }
 
 /**

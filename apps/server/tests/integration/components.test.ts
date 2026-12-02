@@ -399,6 +399,7 @@ test("admins make, edit, publish, restore and delete components, and live pages 
         title: "Components",
         path: `/${slug}`,
         instances: 1,
+        variants: { secondary: 1 },
         live: true,
       },
     ]);
