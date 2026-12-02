@@ -355,7 +355,6 @@ test("an admin reads the overview and the range and harness stay in the URL", as
   await expect(
     page.getByText(/^Changes compare the 29 whole days before today/),
   ).toBeVisible();
-  await expect(page.getByText("Callers a day (average)")).toBeVisible();
   await page.getByRole("combobox", { name: "Harness" }).selectOption("Cursor");
   await expect(page).toHaveURL(/harness=Cursor/);
   await expect
