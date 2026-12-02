@@ -108,7 +108,6 @@ const versions: PageVersionSummary[] = [
 const side = (
   kind: ComparePageSideData["kind"],
   heading: string,
-  extra: Partial<ComparePageSideData> = {},
 ): ComparePageSideData => ({
   kind,
   page: {
@@ -122,17 +121,12 @@ const side = (
   header: null,
   footer: null,
   styles: defaultSiteStyles,
-  ...extra,
 });
 const sides: Record<string, ComparePageSideData> = {
   draft: side("draft", "Simple pricing"),
   live: side("live", "Plans for teams"),
-  "v.version_2": side("version", "Plans for teams", {
-    version: { id: "version_2", number: 2 },
-  }),
-  "v.version_1": side("version", "Plans for everyone", {
-    version: { id: "version_1", number: 1 },
-  }),
+  "v.version_2": side("version", "Plans for teams"),
+  "v.version_1": side("version", "Plans for everyone"),
 };
 
 test.beforeEach(async ({ page }) => {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { linkTermSchema } from "./link-term.js";
 import { mediaManifestSchema } from "./media.js";
 import { publicPageSchema } from "./pages.js";
 import { siteStylesSchema } from "./site-styles.js";
@@ -28,8 +29,9 @@ export function versionIdOf(side: ComparePageSide): string | null {
 
 /**
  * One side of a page as the compare view draws it: the page between the
- * header and footer it shows with, in the site styles it shows with, and
- * the library images they use.
+ * header and footer it shows with, in the site styles it shows with, with
+ * the library images they use and the glossary terms the page mentions
+ * (PRD 96).
  *
  * - The draft draws between the header's and footer's drafts, in the draft
  *   styles, as a preview link opens it.
@@ -44,7 +46,6 @@ export const comparePageSideDataSchema = z.object({
   footer: publicPageSchema.nullable(),
   styles: siteStylesSchema,
   media: mediaManifestSchema.optional(),
-  /** The version drawn, for a version's side. */
-  version: z.object({ id: z.string(), number: z.number().int() }).optional(),
+  terms: z.array(linkTermSchema).optional(),
 });
 export type ComparePageSideData = z.infer<typeof comparePageSideDataSchema>;

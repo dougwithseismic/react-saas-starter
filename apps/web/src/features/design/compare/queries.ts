@@ -17,7 +17,8 @@ export const compareSideOptions = (pageId: string, side: ComparePageSide) =>
         signal,
       ),
     // A saved version never changes; the draft and the live page are read
-    // fresh each time a frame opens.
+    // fresh each time a frame opens, and not again while it's open.
     staleTime: versionIdOf(side) ? Number.POSITIVE_INFINITY : 0,
+    refetchOnWindowFocus: false,
     retry: false,
   });

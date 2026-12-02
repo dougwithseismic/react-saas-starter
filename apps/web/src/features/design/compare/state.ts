@@ -70,7 +70,7 @@ export function clampWidth(width: number): number {
 /* Shortcuts ------------------------------------------------------------- */
 
 /** What a key asks of the view, or null when it isn't a compare shortcut. */
-export type CompareShortcut =
+type CompareShortcut =
   | { mode: CompareMode }
   | { step: 1 | -1 }
   | { difference: true };
@@ -117,7 +117,7 @@ export function typingIn(target: EventTarget | null): boolean {
   if (element.isContentEditable) return true;
   return Boolean(
     element.closest(
-      'input:not([type="range"]), textarea, select, [contenteditable="true"], [role="combobox"], [role="listbox"]',
+      'input:not([type="range"]), textarea, select, [role="combobox"], [role="listbox"]',
     ),
   );
 }
@@ -141,6 +141,9 @@ export function applyShortcut(
 
 export type Box = { left: number; top: number; width: number; height: number };
 
+/** The room between two frames side by side. */
+const gap = 16;
+
 /**
  * Where the two frames sit on a stage of the given size, drawing a page
  * `width` wide. Side by side, each takes half the stage less the gap
@@ -152,7 +155,6 @@ export function stageLayout(
   mode: CompareMode,
   stage: { width: number; height: number },
   width: number,
-  gap = 16,
 ): { scale: number; frameHeight: number; before: Box; after: Box } {
   const columns = mode === "side" ? 2 : 1;
   const room = Math.max(1, (stage.width - (columns - 1) * gap) / columns);
@@ -238,11 +240,8 @@ export function scrollLink() {
      */
     moved(from: 0 | 1, y: number): number | null {
       const expected = placed[from];
-      if (expected !== null && Math.abs(expected - y) < 1) {
-        placed[from] = null;
-        return null;
-      }
       placed[from] = null;
+      if (expected !== null && Math.abs(expected - y) < 1) return null;
       top = y;
       return y;
     },

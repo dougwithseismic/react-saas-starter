@@ -8,6 +8,7 @@
 import {
   type ComparePageSide,
   type ComparePageSideData,
+  type LinkTerm,
   type MediaManifest,
   type PageContent,
   type PublicPage,
@@ -18,34 +19,30 @@ import {
 } from "@repo/contracts";
 import { type Database, eq, inArray, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { draftOf } from "../pages/preview-links.js";
 import type { PageVersions } from "../pages/versions.js";
 import type { SiteStylesStore } from "../site-styles/service.js";
 
 type PageRow = typeof schema.pages.$inferSelect;
+type Copy = { title: string; description: string; content: unknown };
 
-/** A draft as a preview draws it: its last save as its time, never indexed. */
-function draftOf(row: PageRow): PublicPage {
+/** A published copy of a page: what's live, or a saved version. */
+function copyOf(slug: string, copy: Copy, at: Date | string): PublicPage {
   return {
-    slug: row.slug,
-    title: row.title,
-    description: row.description,
-    content: row.content as PageContent,
-    publishedAt: row.updatedAt.toISOString(),
+    slug,
+    title: copy.title,
+    description: copy.description,
+    content: copy.content as PageContent,
+    publishedAt: typeof at === "string" ? at : at.toISOString(),
     noindex: true,
   };
 }
 
 /** What visitors see of a page, or null while it isn't published. */
 function liveOf(row: PageRow): PublicPage | null {
-  if (!row.published || !row.publishedAt) return null;
-  return {
-    slug: row.slug,
-    title: row.published.title,
-    description: row.published.description,
-    content: row.published.content as PageContent,
-    publishedAt: row.publishedAt.toISOString(),
-    noindex: true,
-  };
+  return row.published && row.publishedAt
+    ? copyOf(row.slug, row.published, row.publishedAt)
+    : null;
 }
 
 export function createCompare(
@@ -54,11 +51,14 @@ export function createCompare(
     versions,
     styles,
     media,
+    terms,
   }: {
     versions: Pick<PageVersions, "get">;
     styles: Pick<SiteStylesStore, "state">;
     // The library images a side shows (PRD 75), for srcset and alt text.
     media?: (site: SitePage) => Promise<MediaManifest>;
+    // The glossary terms its page mentions or links (PRD 96).
+    terms?: (content: PageContent) => Promise<LinkTerm[]>;
   },
 ) {
   return {
@@ -70,56 +70,45 @@ export function createCompare(
       pageId: string,
       side: ComparePageSide,
     ): Promise<ComparePageSideData> {
-      const [row] = await db
-        .select()
-        .from(schema.pages)
-        .where(eq(schema.pages.id, pageId));
-      if (!row)
-        throw new HTTPException(404, { message: "That page doesn't exist" });
       const versionId = versionIdOf(side);
       const kind = versionId ? "version" : side === "draft" ? "draft" : "live";
-      const [version, state, parts] = await Promise.all([
+      const [[row], version, state, parts] = await Promise.all([
+        db.select().from(schema.pages).where(eq(schema.pages.id, pageId)),
         versionId ? versions.get(pageId, versionId) : null,
         styles.state(),
-        // The header and footer draw alone.
-        sitePartSlugs.includes(row.slug)
-          ? []
-          : db
-              .select()
-              .from(schema.pages)
-              .where(
-                inArray(schema.pages.slug, [
-                  siteParts.header,
-                  siteParts.footer,
-                ]),
-              ),
+        db
+          .select()
+          .from(schema.pages)
+          .where(
+            inArray(schema.pages.slug, [siteParts.header, siteParts.footer]),
+          ),
       ]);
-      const live = liveOf(row);
-      const page: PublicPage | null =
+      if (!row)
+        throw new HTTPException(404, { message: "That page doesn't exist" });
+      const page =
         kind === "draft"
           ? draftOf(row)
           : version
-            ? {
-                slug: version.slug,
-                title: version.title,
-                description: version.description,
-                content: version.content as PageContent,
-                publishedAt: version.createdAt,
-                noindex: true,
-              }
-            : live;
+            ? copyOf(version.slug, version, version.createdAt)
+            : liveOf(row);
       if (!page)
         throw new HTTPException(404, {
           message: "This page isn't published, so nothing of it is live yet",
         });
+      // The header and footer draw alone.
       const part = (slug: string) => {
-        const found = parts.find((item) => item.slug === slug);
+        const found = sitePartSlugs.includes(row.slug)
+          ? undefined
+          : parts.find((item) => item.slug === slug);
         if (!found) return null;
         return kind === "draft" ? draftOf(found) : liveOf(found);
       };
       const header = part(siteParts.header);
       const footer = part(siteParts.footer);
-      const assets = media ? await media({ page, header, footer }) : {};
+      const [assets, mentioned] = await Promise.all([
+        media ? media({ page, header, footer }) : {},
+        terms ? terms(page.content) : undefined,
+      ]);
       return {
         kind,
         page,
@@ -127,9 +116,7 @@ export function createCompare(
         footer,
         styles: kind === "draft" ? state.draft : state.published,
         ...(Object.keys(assets).length ? { media: assets } : {}),
-        ...(version
-          ? { version: { id: version.id, number: version.number } }
-          : {}),
+        ...(mentioned?.length ? { terms: mentioned } : {}),
       };
     },
   };

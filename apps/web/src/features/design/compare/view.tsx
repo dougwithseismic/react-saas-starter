@@ -57,10 +57,12 @@ import {
 } from "lucide-react";
 import {
   type CSSProperties,
+  memo,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -125,29 +127,22 @@ function sideLabel(
  * it stops changing: dragging the slider or the opacity writes one entry,
  * not one per pixel (Safari refuses more than 100 a 30 seconds).
  */
-function useSettled(
-  value: number,
-  commit: (value: number) => Promise<void>,
-  delay = 250,
-) {
+function useSettled(value: number, commit: (value: number) => Promise<void>) {
   const [draft, setDraft] = useState<number | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const commitRef = useRef(commit);
   commitRef.current = commit;
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const change = useCallback(
-    (next: number, now = false) => {
-      setDraft(next);
-      window.clearTimeout(timer.current);
-      const flush = () =>
-        void commitRef
-          .current(next)
-          .then(() => setDraft((shown) => (shown === next ? null : shown)));
-      if (now) flush();
-      else timer.current = window.setTimeout(flush, delay);
-    },
-    [delay],
-  );
+  const change = useCallback((next: number, now = false) => {
+    setDraft(next);
+    window.clearTimeout(timer.current);
+    const flush = () =>
+      void commitRef
+        .current(next)
+        .then(() => setDraft((shown) => (shown === next ? null : shown)));
+    if (now) flush();
+    else timer.current = window.setTimeout(flush, 250);
+  }, []);
   return [draft ?? value, change] as const;
 }
 
@@ -261,7 +256,7 @@ function SidePicker({
  * frame that changes side is a new frame (keyed by its side), and the
  * state goes to it as a message so switching keeps its place.
  */
-function SideFrame({
+const SideFrame = memo(function SideFrame({
   index,
   page,
   side,
@@ -296,8 +291,13 @@ function SideFrame({
   const [src] = useState(() => compareFrameSrc({ page, side, state }));
   const frame = useRef<HTMLIFrameElement | null>(null);
   const [status, setStatus] = useState<FrameStatus>("loading");
-  const ready = useRef(onReady);
-  ready.current = onReady;
+  const ref = useCallback(
+    (element: HTMLIFrameElement | null) => {
+      frame.current = element;
+      onFrame(index, element);
+    },
+    [index, onFrame],
+  );
 
   // Only this frame's window, on this origin, is heard.
   useEffect(() => {
@@ -308,12 +308,12 @@ function SideFrame({
       if (!isCompareMessage<CompareFrameMessage>(event.data)) return;
       if (event.data.type === "ready") {
         setStatus("ready");
-        ready.current(index);
+        onReady(index);
       } else if (event.data.type === "error") setStatus("error");
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [index]);
+  }, [index, onReady]);
 
   // The state, once the frame can hear it.
   useEffect(() => {
@@ -338,10 +338,7 @@ function SideFrame({
       }}
     >
       <iframe
-        ref={(element) => {
-          frame.current = element;
-          onFrame(index, element);
-        }}
+        ref={ref}
         src={src}
         title={title}
         onLoad={(event) => onLoad(index, event.currentTarget)}
@@ -365,7 +362,7 @@ function SideFrame({
       )}
     </div>
   );
-}
+});
 
 /** The slider's handle: drag it, or use the arrow keys, Home and End. */
 function SliderHandle({
@@ -394,7 +391,6 @@ function SliderHandle({
 }) {
   return (
     <div
-      data-compare-handle
       className="absolute top-0 z-10 w-6 -translate-x-1/2 cursor-ew-resize touch-none"
       style={{ left: box.left + (box.width * split) / 100, height: box.height }}
       onPointerDown={onStart}
@@ -588,7 +584,10 @@ export default function CompareView(): ReactNode {
   // A key that leaves the slider mid-drag takes the handle, and its
   // pointerup, with it.
   if (dragging && view.mode !== "slider") setDragging(false);
-  const layout = stageLayout(view.mode, size, view.width);
+  const layout = useMemo(
+    () => stageLayout(view.mode, size, view.width),
+    [view.mode, size, view.width],
+  );
   const splitAt = (event: ReactPointerEvent) => {
     const left = stage.current?.getBoundingClientRect().left ?? 0;
     return splitFromPointer(
@@ -822,7 +821,6 @@ export default function CompareView(): ReactNode {
           id="main-content"
           ref={measure}
           aria-label={`${beforeLabel} and ${afterLabel}`}
-          data-compare-mode={view.mode}
           // Isolated, so Difference blends the two frames and nothing else.
           className="relative isolate min-h-0 flex-1 overflow-hidden bg-canvas"
         >

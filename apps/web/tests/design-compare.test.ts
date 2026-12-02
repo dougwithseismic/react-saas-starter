@@ -84,7 +84,7 @@ describe("compare's address", () => {
     ).toEqual({ page: "p1", side: "live", state: "dark" });
     expect(
       compareFrameSearch.parse({ page: "../x", side: "javascript:" }),
-    ).toEqual({ page: "", side: "draft", state: undefined });
+    ).toEqual({ page: "", side: "draft", state: "light" });
   });
 
   it("recognises its own messages only", () => {

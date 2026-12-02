@@ -443,6 +443,8 @@ export function apiRoutes(
   });
   // Pages saved to start new pages from (PRD 80, part H).
   const pageTemplates = createPageTemplates(db);
+  // Every publish, kept (PRD 81), and compared (PRD 110).
+  const pageVersions = createPageVersions(db, pages);
   // Copy edits agents propose, reviewed in the editor (PRD 58).
   const pageEdits = createPageEdits(db, pages, {
     onPropose: (edit) => alertPageEdit(alerts, edit),
@@ -679,15 +681,16 @@ export function apiRoutes(
     )
     .route("/api", siteStylesRoutes(auth, siteStyles, googleFonts))
     .route("/api", pageTemplateRoutes(auth, pageTemplates))
-    .route("/api", pageVersionRoutes(auth, createPageVersions(db, pages)))
+    .route("/api", pageVersionRoutes(auth, pageVersions))
     .route(
       "/api",
       compareRoutes(
         auth,
         createCompare(db, {
-          versions: createPageVersions(db, pages),
+          versions: pageVersions,
           styles: siteStyles,
           media: (site) => media.siteManifest(site),
+          terms: (content) => glossary.termsFor({ pages: [content] }),
         }),
       ),
     )

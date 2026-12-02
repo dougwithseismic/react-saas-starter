@@ -25,6 +25,7 @@ import {
 } from "react";
 import { Loading } from "../../../components/query-state";
 import { ExperimentContext } from "../../experiments/split-test";
+import { GlossaryTerms } from "../../glossary/links";
 import { SiteContext } from "../../site/kit/editable";
 import { MediaContext } from "../../site/kit/media";
 import { Content } from "../../site/page";
@@ -67,7 +68,7 @@ export default function CompareFramePage(): ReactNode {
     enabled: search.page !== "",
   });
   const data = side.data;
-  const [state, setState] = useState<CompareState>(search.state ?? "light");
+  const [state, setState] = useState<CompareState>(search.state);
   const media = useMemo(() => ({ entries: data?.media ?? {} }), [data?.media]);
 
   // The view sends the state as it changes, so switching it keeps the
@@ -147,37 +148,44 @@ export default function CompareFramePage(): ReactNode {
       <SiteStylesSheet styles={data.styles} />
       <MediaContext.Provider value={media}>
         <ExperimentContext.Provider value={noTests}>
-          {/* Light, or the site's dark mode where it has one (PRD 77). */}
-          <div
-            data-scheme={state}
-            data-compare-side={data.kind}
-            onSubmitCapture={holdSubmit}
-          >
-            {data.header && (
-              <SiteContext.Provider value={{ nav, part: true, preview: true }}>
-                <Content
-                  key={`header-${data.header.publishedAt}`}
-                  content={data.header.content}
-                />
+          {/* The terms the page mentions (PRD 96). */}
+          <GlossaryTerms terms={data.terms}>
+            {/* Light, or the site's dark mode where it has one (PRD 77). */}
+            <div
+              data-scheme={state}
+              data-compare-side={data.kind}
+              onSubmitCapture={holdSubmit}
+            >
+              {data.header && (
+                <SiteContext.Provider
+                  value={{ nav, part: true, preview: true }}
+                >
+                  <Content
+                    key={`header-${data.header.publishedAt}`}
+                    content={data.header.content}
+                  />
+                </SiteContext.Provider>
+              )}
+              <SiteContext.Provider value={{ nav, part: false, preview: true }}>
+                <main id="main-content">
+                  <Content
+                    key={`${data.page.slug}-${data.page.publishedAt}`}
+                    content={withoutSitePartBlocks(data.page.content)}
+                  />
+                </main>
               </SiteContext.Provider>
-            )}
-            <SiteContext.Provider value={{ nav, part: false, preview: true }}>
-              <main id="main-content">
-                <Content
-                  key={`${data.page.slug}-${data.page.publishedAt}`}
-                  content={withoutSitePartBlocks(data.page.content)}
-                />
-              </main>
-            </SiteContext.Provider>
-            {data.footer && (
-              <SiteContext.Provider value={{ nav, part: true, preview: true }}>
-                <Content
-                  key={`footer-${data.footer.publishedAt}`}
-                  content={data.footer.content}
-                />
-              </SiteContext.Provider>
-            )}
-          </div>
+              {data.footer && (
+                <SiteContext.Provider
+                  value={{ nav, part: true, preview: true }}
+                >
+                  <Content
+                    key={`footer-${data.footer.publishedAt}`}
+                    content={data.footer.content}
+                  />
+                </SiteContext.Provider>
+              )}
+            </div>
+          </GlossaryTerms>
         </ExperimentContext.Provider>
       </MediaContext.Provider>
     </SiteStylesContext.Provider>

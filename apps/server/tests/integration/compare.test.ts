@@ -234,7 +234,7 @@ test("compare: a page's draft, live copy and versions, for those who can edit pa
     assert.deepEqual(live.styles, styles.published);
     assert.equal(live.header?.title, "Header");
 
-    // A saved version, with its number.
+    // A saved version, between the published header and footer.
     const version = comparePageSideDataSchema.parse(
       await (
         await request(
@@ -244,7 +244,6 @@ test("compare: a page's draft, live copy and versions, for those who can edit pa
       ).json(),
     );
     assert.equal(version.kind, "version");
-    assert.deepEqual(version.version, { id: versionIds[0], number: 1 });
     assert.equal(heading(version), "Plans for everyone");
     assert.deepEqual(version.styles, styles.published);
     assert.equal(version.header?.title, "Header");

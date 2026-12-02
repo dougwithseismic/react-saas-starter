@@ -15,7 +15,7 @@ export const comparePath = "/admin/design/compare";
 export const compareFramePath = "/admin/design/compare/frame";
 
 /** Side by side, a slider that wipes between them, or one over the other. */
-export const compareModes = ["side", "slider", "overlay"] as const;
+const compareModes = ["side", "slider", "overlay"] as const;
 export type CompareMode = (typeof compareModes)[number];
 
 /** A phone's, a tablet's and a desktop's width; any other is custom. */
@@ -27,7 +27,7 @@ export const compareWidthRange = { min: 240, max: 2560 } as const;
  * shows the site's dark mode (PRD 77) where it has one. A component pair
  * (PRD 109) will name its workshop states here.
  */
-export const compareStates = ["light", "dark"] as const;
+const compareStates = ["light", "dark"] as const;
 export type CompareState = (typeof compareStates)[number];
 
 /** A page's id, as the pages API makes them. */
@@ -68,9 +68,9 @@ export type CompareSearch = z.infer<typeof designCompareSearch>;
 export const compareFrameSearch = z.object({
   page: pageId.catch(""),
   side: comparePageSideSchema.catch("draft"),
-  state: z.enum(compareStates).optional().catch(undefined),
+  state: z.enum(compareStates).catch("light"),
 });
-export type CompareFrameSearch = z.infer<typeof compareFrameSearch>;
+type CompareFrameSearch = z.infer<typeof compareFrameSearch>;
 
 /** A frame's src, written the way the router writes its URLs. */
 export function compareFrameSrc(search: CompareFrameSearch) {
