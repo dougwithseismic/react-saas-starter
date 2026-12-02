@@ -156,13 +156,12 @@ import {
 } from "./comments/presence";
 import { useComments } from "./comments/state";
 import { ComponentsGroup } from "./components/insert-group";
-import { knowComponents } from "./components/known";
 import {
   PageComponents,
   useComponentsFor,
   usePublishWithComponents,
 } from "./components/page-components";
-import { componentsKey, componentsOptions } from "./components/queries";
+import { componentsOptions } from "./components/queries";
 import { givenName, iconFor } from "./icons";
 import { useImageDrop } from "./image-drop";
 import { ImportedImages } from "./imported-images";
@@ -1525,9 +1524,8 @@ function EditorChrome({
       queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
       if (forms.length)
         void queryClient.invalidateQueries({ queryKey: formsQueryKey });
-      if (components.length)
-        void queryClient.invalidateQueries({ queryKey: componentsKey });
     },
+    // The components list too: it's under the admin key.
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKey });
     },
@@ -2337,6 +2335,9 @@ export default function PageEditor() {
     select: (search) => search.variant,
   });
   const page = useQuery(pageOptions(pageId));
+  // The components its instances draw from, asked for with the page rather
+  // than after it.
+  useQuery(componentsOptions);
   if (page.isPending) return <Loading />;
   if (page.isError)
     return <EditorError error={page.error} retry={() => page.refetch()} />;
@@ -2377,7 +2378,6 @@ export function EditorShell({
   // so none is drawn as missing for a moment. One that failed to load
   // draws as missing; the list retries.
   const components = useQuery(componentsOptions);
-  if (components.data) knowComponents(components.data.components);
   if (components.isPending) return <Loading page />;
   return (
     <TooltipProvider delayDuration={400}>

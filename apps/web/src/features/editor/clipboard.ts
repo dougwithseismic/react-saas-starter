@@ -316,6 +316,16 @@ export function freshId(taken: (id: string) => boolean = () => false) {
   }
 }
 
+/** Makes new layer ids, none `taken` and none it made before. */
+export function freshIds(taken: (id: string) => boolean) {
+  const used = new Set<string>();
+  return () => {
+    const id = freshId((each) => taken(each) || used.has(each));
+    used.add(id);
+    return id;
+  };
+}
+
 const wordKeys = new Set([
   "text",
   "label",

@@ -614,13 +614,8 @@ export function apiRoutes(
         undefined,
         countryHeader,
         access,
-        async (c, slug, content) => {
-          const sealed = await paywalls.seal(c, { slug }, content);
-          return {
-            ...sealed,
-            content: await expandLive(sealed.content, components),
-          };
-        },
+        async (c, slug, content) =>
+          expandLive(await paywalls.seal(c, { slug }, content), components),
       ),
     )
     .route(
@@ -812,13 +807,11 @@ export function apiRoutes(
         undefined,
         countryHeader,
         opportunities,
-        async (c, experimentId, content) => {
-          const sealed = await paywalls.sealVariant(c, experimentId, content);
-          return {
-            ...sealed,
-            content: await expandLive(sealed.content, components),
-          };
-        },
+        async (c, experimentId, content) =>
+          expandLive(
+            await paywalls.sealVariant(c, experimentId, content),
+            components,
+          ),
       ),
     )
     .route(

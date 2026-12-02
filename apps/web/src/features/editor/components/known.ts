@@ -1,52 +1,43 @@
 /*
- * The site's components as the page editor last loaded them (PRD 78), for
- * what reads a layer outside React: Layers' names for instances, the
- * instances on the canvas, and copying and pasting one. The editor loads
- * the list before its canvas and keeps this up to date as the list changes.
+ * The site's components as the editor has them (PRD 78), for what reads a
+ * layer outside React: Layers' names for instances, the instances on the
+ * canvas, and copying and pasting one. Read from the components list in the
+ * query cache, which every write updates (`keepComponent`), so an instance
+ * made a moment ago draws at once.
  */
 import {
   type ComponentData,
   type ComponentList,
   mainLayerOf,
 } from "@repo/contracts";
-import type { DrawnComponent } from "../../site/component-instance";
+import { queryClient } from "../../../lib/query-client";
+import { componentsKey } from "./queries";
 
 export type KnownComponent = ComponentList["components"][number];
 
+let from: readonly KnownComponent[] | undefined;
 let known: ReadonlyMap<string, KnownComponent> = new Map();
-let drawn: ReadonlyMap<string, DrawnComponent> = new Map();
-let drafts: ReadonlyMap<string, ComponentData> = new Map();
-let from: readonly KnownComponent[] | null = null;
 
-export function knowComponents(list: readonly KnownComponent[]) {
-  if (list === from) return;
-  from = list;
-  known = new Map(list.map((component) => [component.id, component]));
-  drafts = new Map(
-    list.map(({ id, tree, props, variants }) => [
-      id,
-      { tree, props, variants },
-    ]),
-  );
-  drawn = new Map(
-    list.map((component) => [
-      component.id,
-      {
-        name: component.name,
-        data: drafts.get(component.id) as ComponentData,
-      },
-    ]),
-  );
+/** The list as the cache has it, by id (built once per list). */
+function byId() {
+  const list =
+    queryClient.getQueryData<ComponentList>(componentsKey)?.components;
+  if (list !== from) {
+    from = list;
+    known = new Map((list ?? []).map((component) => [component.id, component]));
+  }
+  return known;
 }
 
+/**
+ * A component by id, its draft. The same object until it changes (a write
+ * swaps only the component it saved), so its instances draw again only then.
+ */
 export const knownComponent = (id: unknown) =>
-  typeof id === "string" ? known.get(id) : undefined;
-
-/** A component as the canvas draws it, the same object until it changes. */
-export const drawnComponent = (id: string) => drawn.get(id);
+  typeof id === "string" ? byId().get(id) : undefined;
 
 /** Every known component's draft, by id. */
-export const knownDrafts = (): ReadonlyMap<string, ComponentData> => drafts;
+export const knownDrafts = (): ReadonlyMap<string, ComponentData> => byId();
 
 /** The block a component's main is ("Section", "Stack"), or null. */
 export function mainBlockOf(data: Pick<ComponentData, "tree">): string | null {

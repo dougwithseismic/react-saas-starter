@@ -21,7 +21,7 @@ import { inOverlay, isTyping, workspaceOpen } from "./autosave";
 import {
   absoluteMedia,
   type Clip,
-  freshId,
+  freshIds,
   heldLayers,
   holdLayers,
   type Layers,
@@ -58,6 +58,31 @@ import {
 import { resolver } from "./panels";
 import { shortcutText } from "./shortcuts";
 import { specElement } from "./spec-element";
+
+type CraftQuery = ReturnType<typeof useEditor>["store"]["query"];
+
+/** Craft nodes for saved layers from `root` down, each keeping its id. */
+export function nodeTree(
+  query: CraftQuery,
+  nodes: Record<string, unknown>,
+  root: string,
+): NodeTree {
+  return {
+    rootNodeId: root,
+    nodes: Object.fromEntries(
+      treeOrder(nodes as Tree, root).map((id) => [
+        id,
+        query
+          .parseSerializedNode(
+            nodes[id] as Parameters<typeof query.parseSerializedNode>[0],
+          )
+          .toNode((node) => {
+            node.id = id;
+          }),
+      ]),
+    ),
+  };
+}
 
 /** Where an action came from: Layers may change a locked layer. */
 export type From = { inLayers?: boolean };
@@ -300,31 +325,13 @@ export function useLayerToolsFor({
     };
     // Fresh Craft nodes for saved layers, one tree per outermost layer.
     const treesFor = (fresh: ReturnType<typeof remapLayers>): NodeTree[] =>
-      fresh.roots.map((root) => ({
-        rootNodeId: root,
-        nodes: Object.fromEntries(
-          treeOrder(fresh.nodes, root).map((id) => [
-            id,
-            query
-              .parseSerializedNode(
-                fresh.nodes[id] as Parameters<
-                  typeof query.parseSerializedNode
-                >[0],
-              )
-              .toNode((node) => {
-                node.id = id;
-              }),
-          ]),
-        ),
-      }));
+      fresh.roots.map((root) => nodeTree(query, fresh.nodes, root));
     const remap = (layers: Pick<Layers, "roots" | "nodes">) => {
       const taken = nodes();
-      const used = new Set<string>();
-      return remapLayers(layers, () => {
-        const id = freshId((each) => !!taken[each] || used.has(each));
-        used.add(id);
-        return id;
-      });
+      return remapLayers(
+        layers,
+        freshIds((each) => !!taken[each]),
+      );
     };
     const droppable = (parent: string, incoming: Node[]) => {
       try {

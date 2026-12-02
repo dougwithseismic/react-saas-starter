@@ -17,7 +17,6 @@ import {
   layerSettings,
   mainLayerOf,
   readPath,
-  resolveInstance,
   valueOverrides,
   variantFor,
   variantTree,
@@ -58,8 +57,8 @@ import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { ComponentInstance } from "../../site/component-instance";
 import { Fields } from "../../site/kit/fields";
 import { givenName, iconFor, type LayerNamer } from "../icons";
-import { treeOrder } from "../layer-ops";
-import { useSitePalette } from "../layout-panel";
+import { depthOf, treeOrder } from "../layer-ops";
+import { ColorSwatch, parseValue, useSitePalette } from "../layout-panel";
 import { shortcutText } from "../shortcuts";
 import { knownComponent } from "./known";
 import { componentsOptions } from "./queries";
@@ -76,6 +75,9 @@ type Tree = ComponentData["tree"];
 type Layer = Tree[string];
 
 const DEFAULT = "__default";
+// An instance that sets no values or overrides, the same each render.
+const noValues: Record<string, unknown> = {};
+const noOverrides: ComponentOverride[] = [];
 
 /** Styles any layer may override beyond what it offers as props. */
 const styles: Setting[] = (
@@ -145,8 +147,8 @@ export function InstancePanel() {
     (each) => each.id === props.component,
   );
   const variant = props.variant ?? null;
-  const values = props.values ?? {};
-  const overrides = props.overrides ?? [];
+  const values = props.values ?? noValues;
+  const overrides = props.overrides ?? noOverrides;
   const known = component && variantFor(component, variant, { drafts: true });
   const missingVariant = variant !== null && !known;
   // What each setting shows before this instance's own: the main, its
@@ -162,16 +164,10 @@ export function InstancePanel() {
         : null,
     [component, base, values],
   );
+  // The instance's own overrides on top, and the ones it can't use.
   const resolved = useMemo(
-    () =>
-      component
-        ? resolveInstance(
-            component,
-            { variant, values, overrides },
-            { drafts: true },
-          )
-        : null,
-    [component, variant, values, overrides],
+    () => (withValues ? applyOverrides(withValues, overrides) : null),
+    [withValues, overrides],
   );
 
   if (!component || !base || !withValues || !resolved)
@@ -647,11 +643,7 @@ export function ValueRow({
         // Empty gives the component's value back.
         onCommit={(text) =>
           onChange(
-            text === ""
-              ? undefined
-              : setting.kind === "style" && /^-?\d+(\.\d+)?$/.test(text)
-                ? Number(text)
-                : text,
+            setting.kind === "style" ? parseValue(text) : text || undefined,
           )
         }
       />
@@ -691,7 +683,7 @@ function TextValue({
   return (
     <div className="grid w-full min-w-0 gap-1">
       <div className="relative flex min-w-0 gap-1">
-        {colour && <Swatch value={draft || placeholder} />}
+        {colour && <ColorSwatch inside value={draft || placeholder} />}
         <Control
           id={id}
           value={draft}
@@ -734,33 +726,6 @@ function TextValue({
   );
 }
 
-const checker =
-  "repeating-conic-gradient(#999 0 25%, transparent 0 50%) 0 0 / 8px 8px";
-
-/** A colour's swatch; a site colour (a token) as the canvas shows it. */
-function Swatch({ value }: { value: string }) {
-  const { dom } = useNode((node) => ({ dom: node.dom }));
-  const token = /^var\((--[\w-]+)\)$/.exec(value.trim())?.[1];
-  const colour = token
-    ? dom
-      ? getComputedStyle(dom.firstElementChild ?? dom)
-          .getPropertyValue(token)
-          .trim()
-      : ""
-    : value.trim();
-  const empty = !colour || colour === "transparent" || colour === "inherit";
-  return (
-    <span
-      aria-hidden="true"
-      className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-1.25 size-5 rounded-sm"
-      style={{
-        background: empty ? checker : colour,
-        boxShadow: "inset 0 0 0 1px #8888884d",
-      }}
-    />
-  );
-}
-
 /** "+" on Overrides: a layer of the main, then one of its settings. */
 function AddOverride({
   tree,
@@ -774,12 +739,8 @@ function AddOverride({
   onAdd: (setting: Setting, layer: string) => void;
 }) {
   const layers = main ? treeOrder(tree, main).slice(0, 80) : [];
-  const depth = (id: string) => {
-    let n = 0;
-    for (let at = tree[id]?.parent; at && at !== "ROOT"; at = tree[at]?.parent)
-      n++;
-    return n;
-  };
+  // Below the main's own root.
+  const depth = (id: string) => depthOf(tree, id) - 1;
   return (
     <DropdownMenu>
       <Tooltip content="Override a setting of a layer inside">

@@ -38,6 +38,7 @@ import {
   type SiteComponent,
   structureChanged,
   variantFor,
+  variantNameIssue,
   variantTree,
 } from "@repo/contracts";
 import {
@@ -103,10 +104,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { Loading } from "../../../components/query-state";
+import { Loading, QueryError } from "../../../components/query-state";
 import { ApiError } from "../../../lib/auth-client";
 import { relativeTime } from "../../account/shared";
 import { pageOptions } from "../../admin/queries";
+import { plural } from "../../experiments/queries";
 import { upgradeContent } from "../../site/primitives";
 import { noteDraft, type Persist } from "../autosave";
 import { EditorShell, useVariantChrome, type VariantMode } from "../editor";
@@ -114,7 +116,7 @@ import { givenName, layerLabel } from "../icons";
 import { pageLevel } from "../insert";
 import { resolver } from "../panels";
 import { Thumbnail } from "./insert-group";
-import { type KnownComponent, knowComponents, mainBlockOf } from "./known";
+import { type KnownComponent, mainBlockOf } from "./known";
 import { freeName } from "./page-components";
 import { InlineButton, mainLayerName, Note } from "./panel";
 import {
@@ -409,7 +411,6 @@ function ComponentCanvas({
       ...componentsOptions,
       staleTime: 0,
     });
-    knowComponents(list.components);
     const fresh = list.components.find((each) => each.id === component.id);
     if (!fresh) throw new Error("This component was deleted.");
     writes.adopt(fresh);
@@ -580,28 +581,6 @@ function VariantInsertNote() {
 const variantIdFor = () =>
   `v${crypto.randomUUID().replaceAll("-", "").slice(0, 10)}`;
 
-/** Why a variant can't have this name, or null. */
-function nameIssue(
-  name: string,
-  variants: readonly ComponentVariant[],
-  own?: string,
-): string | null {
-  const trimmed = name.trim();
-  if (!trimmed) return "Name the variant";
-  if (trimmed.length > componentLimits.name)
-    return `Use up to ${componentLimits.name} characters`;
-  if (trimmed.toLowerCase() === "default")
-    return "Default is the main itself. Pick another name.";
-  if (
-    variants.some(
-      (each) =>
-        each.id !== own && each.name.toLowerCase() === trimmed.toLowerCase(),
-    )
-  )
-    return `There's a variant called ${trimmed} already`;
-  return null;
-}
-
 /** How many instances show each variant, on how many pages. */
 function variantUse(component: KnownComponent, variantId: string) {
   let instances = 0;
@@ -613,9 +592,6 @@ function variantUse(component: KnownComponent, variantId: string) {
   }
   return { instances, pages };
 }
-
-const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count} ${count === 1 ? one : many}`;
 
 function VariantsBar() {
   const {
@@ -705,7 +681,7 @@ function VariantsBar() {
             <RenameChip
               key={each.id}
               name={each.name}
-              issue={(name) => nameIssue(name, variants, each.id)}
+              issue={(name) => variantNameIssue(name, variants, each.id)}
               onDone={(name) => {
                 setRenaming(null);
                 if (name !== null && name.trim() !== each.name)
@@ -1195,11 +1171,11 @@ function HistoryDialog({ onClose }: { onClose: () => void }) {
             Loading versions…
           </div>
         ) : versions.isError ? (
-          <div className="grid h-72 place-content-center gap-2 p-6 text-center">
-            <Feedback error={versions.error.message} />
-            <Button variant="secondary" onClick={() => versions.refetch()}>
-              Try again
-            </Button>
+          <div className="grid h-72 place-content-center p-6 text-center">
+            <QueryError
+              error={versions.error}
+              retry={() => versions.refetch()}
+            />
           </div>
         ) : list.length === 0 ? (
           <div className="grid h-72 place-content-center justify-items-center gap-1.5 p-6 text-center">

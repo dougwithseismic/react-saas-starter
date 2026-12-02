@@ -9,7 +9,6 @@
 import {
   type ComponentData,
   componentIdsIn,
-  componentInstanceBlock,
   expandInstances,
   type PageContent,
 } from "@repo/contracts";
@@ -31,38 +30,27 @@ function isTree(value: Record<string, unknown>): value is PageContent {
     Array.isArray(root.nodes)
   );
 }
-const holdsInstances = (tree: PageContent) =>
-  Object.values(tree).some(
-    (node) => node.type.resolvedName === componentInstanceBlock,
-  );
-
-/** Every page tree in `value`, at any depth, with its instances expanded. */
-export function expandTrees<T>(
+/** `value` with each page tree in it, at any depth, passed through `each`. */
+function mapTrees<T>(
   value: T,
-  components: ReadonlyMap<string, ComponentData>,
-  options: Options,
+  each: (tree: PageContent) => PageContent,
   depth = 0,
 ): T {
   if (depth > 6 || typeof value !== "object" || value === null) return value;
   if (Array.isArray(value)) {
     let changed = false;
     const out = value.map((item) => {
-      const next = expandTrees(item, components, options, depth + 1);
+      const next = mapTrees(item, each, depth + 1);
       if (next !== item) changed = true;
       return next;
     });
     return (changed ? out : value) as T;
   }
   const record = value as Record<string, unknown>;
-  if (isTree(record))
-    return (
-      holdsInstances(record)
-        ? expandInstances(record, components, options)
-        : value
-    ) as T;
+  if (isTree(record)) return each(record) as T;
   let out: Record<string, unknown> | null = null;
   for (const [key, item] of Object.entries(record)) {
-    const next = expandTrees(item, components, options, depth + 1);
+    const next = mapTrees(item, each, depth + 1);
     if (next !== item) {
       out ??= { ...record };
       out[key] = next;
@@ -70,6 +58,13 @@ export function expandTrees<T>(
   }
   return (out ?? value) as T;
 }
+
+/** Every page tree in `value`, at any depth, with its instances expanded. */
+export const expandTrees = <T>(
+  value: T,
+  components: ReadonlyMap<string, ComponentData>,
+  options: Options,
+): T => mapTrees(value, (tree) => expandInstances(tree, components, options));
 
 /** The later of a page's own date and its components' publishes. */
 function datedBy(
@@ -149,10 +144,16 @@ export async function expandLive<T>(
   return expandTrees(value, await components.live(), { drafts: false });
 }
 
-/** Expands a preview's trees with the components' drafts. */
+/** Expands a preview's trees with the drafts of the components in them. */
 export async function expandDrafts<T>(
   value: T,
   components: Pick<Components, "drafts">,
 ): Promise<T> {
-  return expandTrees(value, await components.drafts(), { drafts: true });
+  const ids = new Set<string>();
+  mapTrees(value, (tree) => {
+    for (const id of componentIdsIn(tree)) ids.add(id);
+    return tree;
+  });
+  if (ids.size === 0) return value;
+  return expandTrees(value, await components.drafts(ids), { drafts: true });
 }

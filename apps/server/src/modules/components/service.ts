@@ -27,6 +27,7 @@ import {
   pageHasAddress,
   pagePath,
   publishedCopy,
+  readyVariants,
   type SiteComponent,
   sameTree,
   tidyComponent,
@@ -222,18 +223,13 @@ export function createComponents(
     const done: { id: string; name: string }[] = [];
     for (const id of ids) {
       const row = await find(id, tx, true);
-      const draft = row.draft as ComponentData;
-      const ready = draft.variants.map((variant) =>
-        variant.draft && variants.includes(variant.id)
-          ? { ...variant, draft: false }
-          : variant,
-      );
-      const copy = publishedCopy({ ...draft, variants: ready });
+      const draft = readyVariants(row.draft as ComponentData, variants);
+      const copy = publishedCopy(draft);
       const at = now();
       await tx
         .update(components)
         .set({
-          draft: { ...draft, variants: ready },
+          draft,
           published: copy,
           publishedAt: at,
           publishedBy: actorId,
@@ -271,8 +267,6 @@ export function createComponents(
   }
 
   return {
-    forget,
-
     /** Every component's draft, with the pages it's used on. */
     async list(): Promise<ComponentList> {
       const [rows, used] = await Promise.all([

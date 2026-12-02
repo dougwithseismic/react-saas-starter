@@ -17,6 +17,7 @@ import {
   pageContentSchema,
   publishedCopy,
   readPath,
+  readyVariants,
   resolveInstance,
   structureChanged,
   tidyComponent,
@@ -324,7 +325,7 @@ test("the published copy leaves draft variants out unless they're published with
     publishedCopy(card()).variants.map((variant) => variant.id),
     ["secondary"],
   );
-  const both = publishedCopy(card(), ["compact"]).variants;
+  const both = publishedCopy(readyVariants(card(), ["compact"])).variants;
   assert.deepEqual(
     both.map((variant) => [variant.id, variant.draft]),
     [

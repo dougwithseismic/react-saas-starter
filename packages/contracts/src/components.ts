@@ -149,6 +149,31 @@ export const componentTreeSchema = pageContentSchema.superRefine(
   },
 );
 
+/**
+ * Why a variant can't have this name among the others, or null: the editor's
+ * message as you type, and the server's when one gets through.
+ */
+export function variantNameIssue(
+  name: string,
+  variants: readonly Pick<ComponentVariant, "id" | "name">[],
+  ownId?: string,
+): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) return "Name the variant";
+  if (trimmed.length > componentLimits.name)
+    return `Use up to ${componentLimits.name} characters`;
+  const lower = trimmed.toLowerCase();
+  if (lower === "default")
+    return "Default is the main itself. Pick another name.";
+  if (
+    variants.some(
+      (each) => each.id !== ownId && each.name.trim().toLowerCase() === lower,
+    )
+  )
+    return `There's a variant called ${trimmed} already`;
+  return null;
+}
+
 /** What a component's draft, or its published copy, holds. */
 export type ComponentData = {
   tree: Tree;
@@ -177,18 +202,13 @@ export const componentDataSchema = z
           message: `Give the ${prop.label} prop its choices`,
         });
     }
-    const ids = new Set<string>();
-    const names = new Set<string>();
-    for (const variant of data.variants) {
-      const name = variant.name.toLowerCase();
-      if (ids.has(variant.id) || names.has(name) || name === "default")
-        ctx.addIssue({
-          code: "custom",
-          message: `There's a variant called ${variant.name} already`,
-        });
-      ids.add(variant.id);
-      names.add(name);
-    }
+    data.variants.forEach((variant, at) => {
+      const before = data.variants.slice(0, at);
+      const issue = before.some((each) => each.id === variant.id)
+        ? `Two variants share the id ${variant.id}`
+        : variantNameIssue(variant.name, before);
+      if (issue) ctx.addIssue({ code: "custom", message: issue });
+    });
   });
 
 /** A component as the editor and agents see it: its draft. */
@@ -779,20 +799,30 @@ export function tidyComponent(data: ComponentData): {
   return { data: { ...data, props, variants }, dropped };
 }
 
-/** The published copy of a draft: its draft variants left out. */
-export function publishedCopy(
+/** A draft with the draft variants in `ids` made ready to go live. */
+export function readyVariants(
   data: ComponentData,
-  publish: readonly string[] = [],
+  ids: readonly string[],
 ): ComponentData {
+  if (
+    !data.variants.some((variant) => variant.draft && ids.includes(variant.id))
+  )
+    return data;
   return {
     ...data,
-    variants: data.variants
-      .map((variant) =>
-        variant.draft && publish.includes(variant.id)
-          ? { ...variant, draft: false }
-          : variant,
-      )
-      .filter((variant) => !variant.draft),
+    variants: data.variants.map((variant) =>
+      variant.draft && ids.includes(variant.id)
+        ? { ...variant, draft: false }
+        : variant,
+    ),
+  };
+}
+
+/** The published copy of a draft: its draft variants left out. */
+export function publishedCopy(data: ComponentData): ComponentData {
+  return {
+    ...data,
+    variants: data.variants.filter((variant) => !variant.draft),
   };
 }
 

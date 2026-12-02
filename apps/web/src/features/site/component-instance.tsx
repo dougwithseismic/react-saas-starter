@@ -30,16 +30,13 @@ import {
 import { useEditing } from "./kit/motion";
 import { upgradeContent } from "./primitives";
 
-/** A component as the editor draws it: its draft, by id. */
-export type DrawnComponent = { name: string; data: ComponentData };
-
 export type EditorComponentsValue = {
   /**
    * A component by id. It reads what the editor knows now, so an instance
    * made a moment ago draws at once; `version` changes as the list does,
    * so the instances draw again.
    */
-  get: (componentId: string) => DrawnComponent | undefined;
+  get: (componentId: string) => ComponentData | undefined;
   version: unknown;
   /** Opens the component's main (a double-click on an instance). */
   edit?: (componentId: string, variant: string | null) => void;
@@ -127,7 +124,7 @@ export const ComponentInstance: UserComponent<
   const tree = useMemo(
     () =>
       drawn
-        ? instanceTree(drawn.data, {
+        ? instanceTree(drawn, {
             variant,
             values: values ?? {},
             overrides: overrides ?? [],

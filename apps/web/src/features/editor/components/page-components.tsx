@@ -38,25 +38,19 @@ import {
   EditorComponents,
   type EditorComponentsValue,
 } from "../../site/component-instance";
-import { freshId } from "../clipboard";
+import { freshIds } from "../clipboard";
 import { layerLabel } from "../icons";
 import { pageLevel, useInsertBlock } from "../insert";
-import type { LayerTools } from "../layer-actions";
+import { type LayerTools, nodeTree } from "../layer-actions";
 import {
   isLinked,
   lockedAt,
   type Tree,
   tidySelection,
   treeOf,
-  treeOrder,
 } from "../layer-ops";
 import { shortcutText } from "../shortcuts";
-import {
-  drawnComponent,
-  knowComponents,
-  knownComponent,
-  mainBlockOf,
-} from "./known";
+import { knownComponent, mainBlockOf } from "./known";
 import { componentsKey, componentsOptions, createComponent } from "./queries";
 import {
   type ComponentAbilities,
@@ -126,7 +120,6 @@ export function useComponentsFor({
   const insert = useInsertBlock();
   const list = useQuery(componentsOptions);
   const components = list.data?.components;
-  if (components) knowComponents(components);
   const [naming, setNaming] = useState<Naming | null>(null);
   const latest = useRef({ pageId, enabled, save, layers, insert, navigate });
   latest.current = { pageId, enabled, save, layers, insert, navigate };
@@ -178,17 +171,9 @@ export function useComponentsFor({
       actions.selectNode(trees.map((each) => each.id));
     };
 
-    const nodeFor = (serialized: unknown, id: string) =>
-      query
-        .parseSerializedNode(
-          serialized as Parameters<typeof query.parseSerializedNode>[0],
-        )
-        .toNode((node) => {
-          node.id = id;
-        });
-
     const can = (): ComponentAbilities => {
-      const ids = selection();
+      const tree = treeOf(query);
+      const ids = selection(tree);
       const all = nodes();
       const instances = ids.filter((id) => isInstance(all[id]));
       const one = ids.length === 1 ? all[ids[0] as string] : undefined;
@@ -200,7 +185,7 @@ export function useComponentsFor({
           latest.current.enabled &&
           ids.length > 0 &&
           instances.length === 0 &&
-          ids.every((id) => !isLinked(treeOf(query), id)),
+          ids.every((id) => !isLinked(tree, id)),
         detach:
           latest.current.enabled &&
           ids.length > 0 &&
@@ -265,12 +250,7 @@ export function useComponentsFor({
         );
         return;
       }
-      const used = new Set<string>();
-      const fresh = () => {
-        const id = freshId((each) => !!all[each] || used.has(each));
-        used.add(id);
-        return id;
-      };
+      const fresh = freshIds((each) => !!all[each]);
       const trees: { id: string; tree: NodeTree }[] = [];
       for (const id of ids) {
         const node = all[id] as Node;
@@ -293,18 +273,7 @@ export function useComponentsFor({
           );
           return;
         }
-        trees.push({
-          id,
-          tree: {
-            rootNodeId: id,
-            nodes: Object.fromEntries(
-              treeOrder(layers.nodes, id).map((each) => [
-                each,
-                nodeFor(layers.nodes[each], each),
-              ]),
-            ),
-          },
-        });
+        trees.push({ id, tree: nodeTree(query, layers.nodes, id) });
       }
       swap(trees);
     };
@@ -392,36 +361,20 @@ export function useComponentsFor({
           if (id !== ids[0]) setNaming({ ids: [id], suggested: name });
           throw error;
         }
-        knowComponents(
-          queryClient.getQueryData<ComponentList>(componentsKey)?.components ??
-            [],
-        );
         const node = nodes()[id];
         if (!node) return saved;
-        swap([
-          {
-            id,
-            tree: {
-              rootNodeId: id,
-              nodes: {
-                [id]: nodeFor(
-                  {
-                    type: { resolvedName: componentInstanceBlock },
-                    isCanvas: false,
-                    props: newInstanceProps(saved.id),
-                    displayName: "Component",
-                    custom: {},
-                    hidden: node.data.hidden,
-                    nodes: [],
-                    linkedNodes: {},
-                    parent: null,
-                  },
-                  id,
-                ),
-              },
-            },
-          },
-        ]);
+        const instance = {
+          type: { resolvedName: componentInstanceBlock },
+          isCanvas: false,
+          props: newInstanceProps(saved.id),
+          displayName: "Component",
+          custom: {},
+          hidden: node.data.hidden,
+          nodes: [],
+          linkedNodes: {},
+          parent: null,
+        };
+        swap([{ id, tree: nodeTree(query, { [id]: instance }, id) }]);
         return saved;
       },
     };
@@ -429,7 +382,7 @@ export function useComponentsFor({
 
   const value = useMemo<EditorComponentsValue>(
     () => ({
-      get: drawnComponent,
+      get: knownComponent,
       version: components,
       edit: (componentId, variant) => {
         const one = tools.can().instance;

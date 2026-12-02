@@ -4,17 +4,17 @@
  * a minute is gone, a goodbye is kept so a late beat can't bring it back,
  * and others see a soft lock with the editor's name.
  */
-import {
-  type PagePresence,
-  type PresencePerson,
-  presenceLimits,
-} from "@repo/contracts";
+import type { PagePresence, PresencePerson } from "@repo/contracts";
 import { and, type Database, eq, gt, ne, schema, sql } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import {
+  addTab,
+  presenceGone as gone,
+  orderPeople,
+  presenceWindows,
+} from "../pages/presence.js";
 
 const { siteComponents, siteComponentPresence: presence, user } = schema;
-const second = 1000;
-const gone = new Date(0);
 
 export function createComponentPresence(
   db: Database,
@@ -32,13 +32,12 @@ export function createComponentPresence(
 
   /** Who else has it open, one row a person: editing if any tab is. */
   async function answer(
+    component: { updatedAt: Date },
     componentId: string,
     viewerId: string,
     at: Date,
   ): Promise<PagePresence> {
-    const found = await componentOf(componentId);
-    const fresh = new Date(at.getTime() - presenceLimits.staleSeconds * second);
-    const editing = at.getTime() - presenceLimits.editingSeconds * second;
+    const { fresh, editing } = presenceWindows(at);
     const rows = await db
       .select({
         userId: presence.userId,
@@ -57,36 +56,17 @@ export function createComponentPresence(
         ),
       );
     const people = new Map<string, PresencePerson>();
-    for (const row of rows) {
-      const known = people.get(row.userId);
-      const seenAt = row.seenAt.toISOString();
-      const status =
-        known?.status === "editing" ||
-        (row.editingAt && row.editingAt.getTime() > editing)
-          ? "editing"
-          : "viewing";
-      people.set(row.userId, {
-        id: row.userId,
-        name: row.name,
-        image: row.image ?? null,
-        status,
-        seenAt: known && known.seenAt > seenAt ? known.seenAt : seenAt,
-      });
-    }
+    for (const row of rows) addTab(people, row, editing);
     return {
-      people: [...people.values()].sort(
-        (a, b) =>
-          Number(b.status === "editing") - Number(a.status === "editing") ||
-          a.name.localeCompare(b.name),
-      ),
-      updatedAt: found.updatedAt.toISOString(),
+      people: orderPeople(people.values()),
+      updatedAt: component.updatedAt.toISOString(),
     };
   }
 
   const key = [presence.componentId, presence.userId, presence.tab];
   return {
-    get: (componentId: string, viewerId: string) =>
-      answer(componentId, viewerId, now()),
+    get: async (componentId: string, viewerId: string) =>
+      answer(await componentOf(componentId), componentId, viewerId, now()),
 
     async beat(
       userId: string,
@@ -94,7 +74,7 @@ export function createComponentPresence(
       tab: string,
       editing: boolean,
     ): Promise<PagePresence> {
-      await componentOf(componentId);
+      const component = await componentOf(componentId);
       const at = now();
       await db
         .insert(presence)
@@ -110,17 +90,14 @@ export function createComponentPresence(
           set: editing ? { seenAt: at, editingAt: at } : { seenAt: at },
           setWhere: gt(presence.seenAt, gone),
         });
-      const old = new Date(
-        at.getTime() - 10 * presenceLimits.staleSeconds * second,
-      );
+      const { old } = presenceWindows(at);
       await db
         .delete(presence)
         .where(
           sql`greatest(${presence.seenAt}, ${presence.editingAt}) < ${old.toISOString()}`,
         );
-      return answer(componentId, userId, at);
+      return answer(component, componentId, userId, at);
     },
-
     async leave(userId: string, componentId: string, tab: string) {
       const [found] = await db
         .select({ id: siteComponents.id })
