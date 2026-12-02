@@ -2375,7 +2375,10 @@ missing variant, and for a draft variant outside the editor), then its prop valu
 override is `{ layer, prop, value }` keyed by the main's layer id, so it survives edits to the
 main; `null` unsets a setting, a path never reaches a prototype (`readPath`), an override whose
 layer is gone is dropped and reported (`dropped`), and one that would break the page's checks
-is refused. Limits are `componentLimits` (200 components, 20 variants, 30 props, 300
+is refused. Where the main's setting is unset or null, an override may set any value (a list, a
+set of settings), as a page's own layer can hold it, and the layer is then checked as a saved
+page's is; a style set on a variant's canvas where the main's is null saves key by key
+(`diffOverrides`), as it does where the main has none. Limits are `componentLimits` (200 components, 20 variants, 30 props, 300
 overrides). Variant names follow one rule, `variantNameIssue`, in the editor and the schema.
 
 Visitors never get an instance. `expandInstances` swaps each for the main's layers (the main

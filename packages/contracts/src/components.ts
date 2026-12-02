@@ -467,15 +467,14 @@ function writeList(
 /**
  * Whether a value may replace what's there (or null, to unset it): a
  * string, number or switch only by its own kind, a list by a list, a set of
- * settings by a set. Where the main has nothing, only a string, number or
- * switch goes: an override can't put a list or an object where a block
- * draws words. (An instance's prop values are checked by the prop's kind,
- * `valueFits`, before they get here.)
+ * settings by a set. Where the main has nothing (or null), any value goes,
+ * as a page's own layer can hold it: the layer is then checked as a saved
+ * page's is (`layerOk`). (An instance's prop values are checked by the
+ * prop's kind, `valueFits`, before they get here.)
  */
 function fits(current: unknown, value: unknown) {
   if (value === null) return true;
-  if (current === undefined || current === null)
-    return ["string", "number", "boolean"].includes(typeof value);
+  if (current === undefined || current === null) return true;
   if (Array.isArray(current)) return Array.isArray(value);
   if (isRecord(current)) return isRecord(value);
   return typeof value === typeof current;
@@ -840,9 +839,9 @@ function propChanges(
   out: { prop: string; value: unknown }[],
 ) {
   if (sameTree(before, after)) return;
-  // A style set where there was none saves key by key too, so the main's
-  // later changes to its other keys still show.
-  const from = before === undefined ? {} : before;
+  // A style set where there was none (or null) saves key by key too, so
+  // the main's later changes to its other keys still show.
+  const from = before === undefined || before === null ? {} : before;
   if (isRecord(from) && isRecord(after) && path.length < 7) {
     for (const key of new Set([...Object.keys(from), ...Object.keys(after)]))
       propChanges(from[key], after[key], [...path, key], out);

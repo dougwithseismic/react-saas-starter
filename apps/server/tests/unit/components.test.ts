@@ -427,20 +427,51 @@ test("an imported page can place an instance, which builds as a leaf", () => {
   );
 });
 
-test("where the main has nothing, an override sets words, a number or a switch, never a list or a set", () => {
-  const { tree, refused } = applyOverrides(card().tree, [
+test("where the main has nothing or null, an override sets any value, and the layer is still checked", () => {
+  const main = card().tree;
+  main.title = {
+    ...main.title,
+    props: { ...main.title?.props, style: null },
+  } as never;
+  const { tree, refused } = applyOverrides(main, [
     { layer: "title", prop: "eyebrow", value: ["a", "list"] },
     { layer: "cta", prop: "extra", value: { nested: true } },
-    { layer: "title", prop: "style.desktop.color", value: "#ff0000" },
+    { layer: "title", prop: "style", value: { desktop: { color: "#ff0000" } } },
     { layer: "cta", prop: "label", value: null },
+    // A tag a Button can't have fails the page's checks: the layer keeps its
+    // settings and this override comes back refused.
+    { layer: "cta", prop: "tag", value: "marquee" },
   ]);
   assert.deepEqual(
     refused.map((each) => each.prop),
-    ["eyebrow", "extra"],
+    ["extra", "label", "tag"],
   );
-  assert.equal(tree.title?.props.eyebrow, undefined);
+  assert.deepEqual(tree.title?.props.eyebrow, ["a", "list"]);
   assert.equal(readPath(tree.title?.props, "style.desktop.color"), "#ff0000");
-  assert.equal(tree.cta?.props.label, undefined, "null unsets it");
+  assert.equal(
+    tree.cta?.props.label,
+    "Buy",
+    "refused with the rest of its layer",
+  );
+});
+
+test("a style set on the canvas where the main's is null saves key by key and shows", () => {
+  const main = card().tree;
+  main.title = {
+    ...main.title,
+    props: { ...main.title?.props, style: null },
+  } as never;
+  const edited = structuredClone(main);
+  (edited.title as { props: Record<string, unknown> }).props.style = {
+    desktop: { color: "#111111" },
+  };
+  const overrides = diffOverrides(main, edited);
+  assert.deepEqual(overrides, [
+    { layer: "title", prop: "style.desktop.color", value: "#111111" },
+  ]);
+  const { tree, refused } = applyOverrides(main, overrides);
+  assert.deepEqual(refused, []);
+  assert.equal(readPath(tree.title?.props, "style.desktop.color"), "#111111");
 });
 
 test("an instance in a linked slot goes from the slot too when its component is gone", () => {
