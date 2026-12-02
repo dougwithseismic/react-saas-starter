@@ -11,6 +11,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -74,7 +75,8 @@ export function adminRoutes(auth: Auth, admin: Admin) {
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await admin.users(c.req.valid("query")), 200),
+      async (c) =>
+        c.json(await admin.users(c.req.valid("query"), privacyOf(c)), 200),
     )
     .openapi(
       createRoute({
@@ -96,6 +98,7 @@ export function adminRoutes(auth: Auth, admin: Admin) {
         c.json(
           await admin.user(c.req.valid("param").userId, {
             reveal: c.get("session").user.role === "admin",
+            privacy: privacyOf(c),
           }),
           200,
         ),
@@ -180,7 +183,11 @@ export function adminRoutes(auth: Auth, admin: Admin) {
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await admin.organisations(c.req.valid("query")), 200),
+      async (c) =>
+        c.json(
+          await admin.organisations(c.req.valid("query"), privacyOf(c)),
+          200,
+        ),
     )
     .openapi(
       createRoute({
@@ -199,6 +206,10 @@ export function adminRoutes(auth: Auth, admin: Admin) {
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await admin.subscriptions(c.req.valid("query")), 200),
+      async (c) =>
+        c.json(
+          await admin.subscriptions(c.req.valid("query"), privacyOf(c)),
+          200,
+        ),
     );
 }

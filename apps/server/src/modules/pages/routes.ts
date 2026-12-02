@@ -34,6 +34,7 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { maskedJson } from "../../lib/demo-privacy.js";
 import {
   emptyBodyAsJson,
   errorResponse,
@@ -203,6 +204,13 @@ export function pageRoutes(
   app.use("/admin/pages", requireAdmin(auth));
   app.use("/admin/pages/*", requireAdmin(auth));
   app.use("/admin/page-folders/*", requireAdmin(auth));
+  // Who last edited a page, masked for a read-only account; the page's
+  // content reads in full (PRD 114).
+  for (const path of ["/admin/pages", "/admin/pages/:pageId"])
+    app.use(
+      path,
+      maskedJson((body, privacy) => privacy.who(body)),
+    );
   const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
     c.get("session").user.id;
   return (

@@ -73,6 +73,7 @@ import {
   type Transaction,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { fullView, type Privacy, sampleRow } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import type { EventStore } from "../analytics/store.js";
@@ -80,6 +81,7 @@ import { cleanPath, referrerHost } from "../analytics/store.js";
 import { overlayPages } from "../overlays/site.js";
 import { assertStoriesApproved } from "../pages/service.js";
 import type { FormFiles } from "./files.js";
+import { submissionShown } from "./privacy.js";
 
 const { forms, formSubmissions, formQuizAttempts } = schema;
 
@@ -1462,10 +1464,17 @@ export function createForms(
     async submissions(
       formId: string,
       query: SubmissionListQuery,
+      privacy: Privacy = fullView,
     ): Promise<SubmissionList> {
       const form = await row(formId);
       const parsed = submissionListQuerySchema.parse(query);
-      const where = inboxWhere(form.id, parsed);
+      // A read-only account's search matches only the demo's own answers.
+      const where = and(
+        inboxWhere(form.id, parsed),
+        privacy.limitsSearch(parsed.q)
+          ? or(sampleRow(formSubmissions.id), sampleRow(formSubmissions.formId))
+          : undefined,
+      ) as SQL;
       const [rows, [total], tally] = await Promise.all([
         db
           .select()
@@ -1501,9 +1510,12 @@ export function createForms(
           .filter((entry) => entry.status !== "spam")
           .reduce((sum, entry) => sum + Number(entry.starred), 0),
       };
+      const fields = columns(form);
       return {
-        submissions: rows.map(toSubmission),
-        fields: columns(form),
+        submissions: rows.map((found) =>
+          submissionShown(toSubmission(found), fields, privacy),
+        ),
+        fields,
         counts,
         total: Number(total?.total ?? 0),
         page: parsed.page,
@@ -1511,10 +1523,19 @@ export function createForms(
       };
     },
 
-    /** One submission; opening a new one marks it read. */
-    async submission(formId: string, submissionId: string) {
+    /**
+     * One submission; opening a new one marks it read, unless a read-only
+     * account opens it: reading changes nothing.
+     */
+    async submission(
+      formId: string,
+      submissionId: string,
+      privacy: Privacy = fullView,
+    ) {
       const form = await row(formId);
       const found = await submissionRow(form.id, submissionId);
+      if (privacy.masks)
+        return submissionShown(toSubmission(found), columns(form), privacy);
       if (found.status !== "new") return toSubmission(found);
       const [read] = await db
         .update(formSubmissions)

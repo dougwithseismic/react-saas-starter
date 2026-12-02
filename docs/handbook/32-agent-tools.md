@@ -518,7 +518,13 @@ a fake user through the same audience, viewer and input checks (`admit`).
 (looked up only when a `Cookie` header is sent), the headers and the client address.
 `audienceOf` turns the session into an audience: no session is `public`, `admin` and `viewer`
 roles are `admin`, anyone else signed in is `user`. Viewers are read-only: listing leaves out
-tools that write, and calling one answers 403 `FORBIDDEN`.
+tools that write, and calling one answers 403 `FORBIDDEN`. What a viewer gets back has real
+people masked (PRD 114), in `run()`, so REST and MCP answer alike: emails, people's names,
+addresses and browsers by default, or only who did what for a tool with `demo: "content"`,
+which reads the site's own words (pages, answers, forms' questions, the handbook). A tool whose
+result holds what people wrote, such as `list_form_submissions`, masks it in its handler with
+`privacyFor(session.user)`. The rule and the sweep that checks every tool are under "Demo
+privacy" in [the admin panel's page](22-admin-panel.md).
 
 **Personal access tokens (PRD 46).** `POST /api/mcp` also takes `Authorization: Bearer sst_…`, a
 token the user makes in Account → Tokens. Better Auth's API key plugin (`@better-auth/api-key`,

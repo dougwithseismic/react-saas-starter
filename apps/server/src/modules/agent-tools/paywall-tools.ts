@@ -86,6 +86,7 @@ export function paywallTools({
       audience: "admin",
       input: z.object({}).strict(),
       annotations: readOnly,
+      demo: "content",
       async handler() {
         const list = await service().paywalls();
         return {
@@ -106,6 +107,7 @@ export function paywallTools({
       audience: "admin",
       input: z.object({}).strict(),
       annotations: readOnly,
+      demo: "content",
       async handler() {
         return service().locked();
       },

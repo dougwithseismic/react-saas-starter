@@ -7,6 +7,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { maskedJson } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -30,6 +31,10 @@ export function scheduleRoutes(auth: Auth, schedules: PageSchedulesService) {
     defaultHook: invalidRequest<AppEnv>(),
   });
   app.use("/admin/pages/*", requireAdmin(auth));
+  app.use(
+    "/admin/pages/:pageId/schedule",
+    maskedJson((body, privacy) => privacy.who(body)),
+  );
   const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
     c.get("session").user.id;
   return app

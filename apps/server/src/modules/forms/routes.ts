@@ -24,6 +24,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -37,6 +38,7 @@ import { publicFormLimit } from "../audience/routes.js";
 import type { Auth } from "../auth/auth.js";
 import { type CountryHeader, visitorCountry } from "../experiments/country.js";
 import { visitorId } from "../experiments/visitor.js";
+import { scoresShown } from "./privacy.js";
 import type { Forms } from "./service.js";
 
 const tags = ["Forms"];
@@ -502,6 +504,7 @@ export function formRoutes(
             await forms.submissions(
               c.req.valid("param").formId,
               c.req.valid("query"),
+              privacyOf(c),
             ),
             200,
           ),
@@ -616,7 +619,10 @@ export function formRoutes(
         }),
         async (c) => {
           const { formId, submissionId } = c.req.valid("param");
-          return c.json(await forms.submission(formId, submissionId), 200);
+          return c.json(
+            await forms.submission(formId, submissionId, privacyOf(c)),
+            200,
+          );
         },
       )
       .openapi(
@@ -694,11 +700,16 @@ export function formRoutes(
         }),
         async (c) => {
           const query = c.req.valid("query");
+          const { formId } = c.req.valid("param");
           return c.json(
-            await forms.scores(
-              c.req.valid("param").formId,
-              analyticsWindowSchema.parse(query.days),
-              query.overlay,
+            scoresShown(
+              await forms.scores(
+                formId,
+                analyticsWindowSchema.parse(query.days),
+                query.overlay,
+              ),
+              formId,
+              privacyOf(c),
             ),
             200,
           );

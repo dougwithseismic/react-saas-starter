@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   commentPeopleSchema,
+  type PageCommentList,
   pageCommentInputSchema,
   pageCommentListSchema,
   pageCommentReadSchema,
@@ -13,6 +14,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { maskedJson, type Privacy } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -25,6 +27,31 @@ import type { PageComments } from "./comments.js";
 import type { PagePresenceStore } from "./presence.js";
 
 const id = z.string().min(1).max(200);
+
+/**
+ * The page's threads as a read-only account reads them: the team by their
+ * initials, and what they wrote hidden, unless the demo's own people
+ * (sample ids, or the viewer) wrote it.
+ */
+function commentsShown(
+  list: PageCommentList,
+  privacy: Privacy,
+): PageCommentList {
+  const person = <P extends { id: string; name: string } | null>(who: P): P =>
+    who && { ...who, name: privacy.name(who.name, who.id) };
+  return {
+    threads: list.threads.map((thread) => ({
+      ...thread,
+      resolvedBy: person(thread.resolvedBy),
+      comments: thread.comments.map((comment) => ({
+        ...comment,
+        author: person(comment.author),
+        body: privacy.text(comment.body, comment.id, comment.author?.id),
+        mentions: comment.mentions.map(person),
+      })),
+    })),
+  };
+}
 const pageParams = z.object({ pageId: id });
 const threadParams = pageParams.extend({ threadId: id });
 const commentParams = threadParams.extend({ commentId: id });
@@ -58,6 +85,23 @@ export function pageCommentRoutes(
   app.use("/admin/pages/*", requireAdmin(auth));
   app.use("/admin/page-presence", requireAdmin(auth));
   app.use("/admin/page-comment-people", requireAdmin(auth));
+  // A read-only account sees the team by their initials and their comments
+  // hidden (PRD 114).
+  app.use(
+    "/admin/pages/:pageId/comments",
+    maskedJson((list: PageCommentList, privacy) =>
+      commentsShown(list, privacy),
+    ),
+  );
+  for (const path of [
+    "/admin/page-comment-people",
+    "/admin/page-presence",
+    "/admin/pages/:pageId/presence",
+  ])
+    app.use(
+      path,
+      maskedJson((body, privacy) => privacy.who(body)),
+    );
   const actor = (c: {
     get(key: "session"): AppEnv["Variables"]["session"];
   }) => {

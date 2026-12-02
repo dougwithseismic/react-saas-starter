@@ -8,6 +8,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { maskedJson } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -34,6 +35,11 @@ export function pageEditRoutes(auth: Auth, edits: PageEdits) {
     defaultHook: invalidRequest<AppEnv>(),
   });
   app.use("/admin/page-edits", requireAdmin(auth));
+  // Who asked and who decided, masked for a read-only account (PRD 114).
+  app.use(
+    "/admin/page-edits",
+    maskedJson((body, privacy) => privacy.who(body)),
+  );
   app.use("/admin/pages/*", requireAdmin(auth));
   const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
     c.get("session").user.id;

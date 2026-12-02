@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import { auditListQuerySchema, auditListSchema } from "@repo/contracts";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -38,6 +39,7 @@ export function auditRoutes(auth: Auth, audit: Audit) {
       c.json(
         await audit.list(c.req.valid("query"), {
           reveal: c.get("session").user.role === "admin",
+          privacy: privacyOf(c),
         }),
         200,
       ),

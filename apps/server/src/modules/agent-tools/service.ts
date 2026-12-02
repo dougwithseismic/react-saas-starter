@@ -34,6 +34,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { addressBlock, CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AuditAlso, Session } from "../../lib/context.js";
+import { privacyFor } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 import {
   type CallRecord,
@@ -41,6 +42,7 @@ import {
   type McpAnalytics,
 } from "../mcp-analytics/index.js";
 import { appTools, callerOrganization, UnsettledWrite } from "./app-tools.js";
+import { proposalShown } from "./privacy.js";
 import {
   type AgentCaller,
   type AgentTool,
@@ -152,7 +154,8 @@ export function createAgentTools(
       .strict(),
     annotations: { readOnlyHint: true, destructiveHint: false },
     async handler(input, { session }) {
-      const proposal = await readProposal(input.proposalId);
+      const found = await readProposal(input.proposalId);
+      const proposal = found && proposalShown(found, privacyFor(session.user));
       // Admins see every proposal; anyone else only their own.
       if (
         !proposal ||
@@ -351,7 +354,14 @@ export function createAgentTools(
         organizationId,
       });
       await audit();
-      return { ok: true, result: result ?? null };
+      // The shared demo login sees sample people, never real ones.
+      const privacy = privacyFor(session?.user);
+      const shown = !privacy.masks
+        ? result
+        : tool.demo === "content"
+          ? privacy.who(result)
+          : privacy.people(result);
+      return { ok: true, result: shown ?? null };
     } catch (error) {
       // A buyer's tool past its time limit may still write: audited if so.
       if (error instanceof UnsettledWrite)

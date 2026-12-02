@@ -23,7 +23,7 @@ import {
 } from "./middleware/admin-security.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { fixedWindow } from "./middleware/rate-limit.js";
-import { readOnlyAccounts } from "./middleware/read-only.js";
+import { readOnlyAccounts, readOnlySessions } from "./middleware/read-only.js";
 import { requestLog } from "./middleware/request-log.js";
 import {
   type Affiliates,
@@ -381,6 +381,7 @@ export function createApp(
   );
   app.onError(errorHandler(logger));
   app.use("/api/*", readOnlyAccounts(auth));
+  app.use("/api/auth/list-sessions", readOnlySessions(auth));
   // Admin changes: an impersonation can't touch sign-in, billing or
   // deletion; admin writes need a recent passkey; every change that goes
   // through is recorded in the audit log.

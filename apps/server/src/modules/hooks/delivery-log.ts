@@ -21,6 +21,7 @@ import {
   schema,
   sql,
 } from "@repo/db";
+import { maskEmailsIn } from "../../lib/demo-privacy.js";
 import { endpointName } from "../webhooks/service.js";
 
 const {
@@ -160,7 +161,10 @@ export function createDeliveryLog(db: Database, now: () => Date) {
     },
 
     /** The automation runs that reacted to one event, oldest first. */
-    async automations(eventId: string): Promise<OutboxAutomationRun[]> {
+    async automations(
+      eventId: string,
+      full = true,
+    ): Promise<OutboxAutomationRun[]> {
       const rows = await db
         .select({
           id: automationRuns.id,
@@ -181,7 +185,8 @@ export function createDeliveryLog(db: Database, now: () => Date) {
         id: row.id,
         recipe: row.recipe as AutomationRecipe,
         status: row.status as AutomationRunStatus,
-        summary: row.summary,
+        // Viewers (PRD 114): a summary can name who it emailed.
+        summary: full ? row.summary : maskEmailsIn(row.summary),
         createdAt: row.createdAt.toISOString(),
       }));
     },

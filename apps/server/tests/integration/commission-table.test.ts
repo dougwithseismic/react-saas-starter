@@ -392,8 +392,9 @@ test("the admin commissions table filters, sorts, pages, totals and exports", {
     assert.ok(lines[2]?.startsWith(`${c2.id},`));
     assert.ok(lines[2]?.includes(",20.00,"));
 
-    // Over HTTP: admins and viewers read and export; the read token and
-    // everyone else can't; a bad filter is a 400.
+    // Over HTTP: admins and viewers read, and admins export (a viewer's
+    // export is refused, PRD 114); the read token and everyone else can't;
+    // a bad filter is a 400.
     const viewer = await account("Vee", "viewer");
     const outsider = await account("Otto");
     const path = `/api/admin/affiliates/commissions?groupId=${main}&status=approved,paid&sort=amount`;
@@ -403,10 +404,11 @@ test("the admin commissions table filters, sorts, pages, totals and exports", {
       const body = (await response.json()) as AdminCommissionList;
       assert.deepEqual(ids(body), [c3.id, c2.id, c5.id]);
     }
-    const exported = await call(
-      `/api/admin/affiliates/commissions/export?groupId=${main}&status=paid`,
-      { cookie: viewer.cookie },
-    );
+    const exportPath = `/api/admin/affiliates/commissions/export?groupId=${main}&status=paid`;
+    const refused = await call(exportPath, { cookie: viewer.cookie });
+    assert.equal(refused.status, 403);
+    assert.match(await refused.text(), /read-only/);
+    const exported = await call(exportPath, { cookie: grace.cookie });
     assert.equal(exported.status, 200);
     assert.match(exported.headers.get("content-type") ?? "", /^text\/csv/);
     assert.match(

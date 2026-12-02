@@ -135,6 +135,7 @@ export function glossaryTools({
       audience: "admin",
       input: listInputSchema,
       annotations: readOnly,
+      demo: "content",
       async handler(input) {
         const [list, missing] = await Promise.all([
           service().list(input),
@@ -171,6 +172,7 @@ export function glossaryTools({
       audience: "admin",
       input: getInputSchema,
       annotations: readOnly,
+      demo: "content",
       async handler(input) {
         let termId = input.termId;
         if (!termId && input.path) {
@@ -343,6 +345,7 @@ export function glossaryTools({
       audience: "admin",
       input: missingInputSchema,
       annotations: readOnly,
+      demo: "content",
       async handler(input) {
         const [corpus, names, searched] = await Promise.all([
           service().corpus(),

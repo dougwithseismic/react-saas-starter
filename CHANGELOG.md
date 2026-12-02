@@ -2,6 +2,22 @@
 
 ## 2026-12-03
 
+### The demo login no longer shows real people's details (PRD 114, part A) · Improved
+- Anyone can use the demo login on the sign-in page, so it now shows your real people masked
+  everywhere: an email reads `j•••@e•••.com`, a name its initials, and what someone wrote
+  "Hidden in the demo". Addresses, phone numbers, IP addresses and browsers aren't shown.
+- That covers users, organisations, subscribers, enquiries, form answers, orders, students,
+  affiliates and payouts, the community, page comments, the audit log, alerts, webhook
+  deliveries, automation and hook runs, the agent log and proposals, and the agent tools and MCP
+  server the demo account can use.
+- Counts, dates, statuses and amounts stay, so every screen still reads as real, and the demo's
+  own sample people read in full.
+- A search from the demo account only finds sample people, so typing someone's address confirms
+  nothing. Exports, form files and payout details answer "This account is read-only".
+- Opening a new form answer from the demo account no longer marks it read, and its list of
+  signed-in devices shows only its own.
+- You and your other admins see everything as before.
+
 ### Pin notes on any component and send them to your agent (PRD 111, part A) · New
 - Press **Annotate** (or A) in a component's view in Admin → Design, click any part of it and
   type a note. The pin snaps to the button, card or heading you clicked and names it, and

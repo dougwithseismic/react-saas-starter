@@ -65,6 +65,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
+import { sampleRow } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 import type { TransactionalEmail } from "../auth/email.js";
 import type {
@@ -600,11 +601,15 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
 
   return {
     async list(
-      query: z.output<typeof adminOrderListQuerySchema>,
+      // `sampleOnly`: a read-only account's search matches the demo's orders.
+      query: z.output<typeof adminOrderListQuerySchema> & {
+        sampleOnly?: boolean;
+      },
     ): Promise<AdminOrderList> {
       const matching = and(
         notInArray(orders.status, abandoned),
         searchCondition(query.q),
+        query.sampleOnly ? sampleRow(orders.id) : undefined,
       );
       const where = and(matching, filterCondition(query.status));
       const [rows, [totals]] = await Promise.all([

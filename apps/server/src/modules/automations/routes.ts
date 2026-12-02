@@ -13,6 +13,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -52,7 +53,7 @@ export function automationRoutes(auth: Auth, automations: Automations) {
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await automations.list(), 200),
+      async (c) => c.json(privacyOf(c).people(await automations.list()), 200),
     )
     .openapi(
       createRoute({
@@ -69,7 +70,8 @@ export function automationRoutes(auth: Auth, automations: Automations) {
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await automations.preview(), 200),
+      async (c) =>
+        c.json(privacyOf(c).people(await automations.preview()), 200),
     )
     .openapi(
       createRoute({
@@ -86,7 +88,8 @@ export function automationRoutes(auth: Auth, automations: Automations) {
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await automations.latestAudit(), 200),
+      async (c) =>
+        c.json(privacyOf(c).people(await automations.latestAudit()), 200),
     )
     .openapi(
       createRoute({
@@ -182,9 +185,11 @@ export function automationRoutes(auth: Auth, automations: Automations) {
       }),
       async (c) =>
         c.json(
-          await automations.runs(
-            c.req.valid("param").recipe,
-            c.req.valid("query").limit,
+          privacyOf(c).people(
+            await automations.runs(
+              c.req.valid("param").recipe,
+              c.req.valid("query").limit,
+            ),
           ),
           200,
         ),

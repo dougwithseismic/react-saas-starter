@@ -16,6 +16,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { maskedJson } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -49,6 +50,12 @@ export function siteStatusRoutes(
   app.use("/admin/site/status", requireAdmin(auth));
   app.use("/admin/site/preview-links", requireAdmin(auth));
   app.use("/admin/site/preview-links/*", requireAdmin(auth));
+  // Who changed it and who made each link, masked for a read-only account.
+  for (const path of ["/admin/site/status", "/admin/site/preview-links"])
+    app.use(
+      path,
+      maskedJson((body, privacy) => privacy.who(body)),
+    );
   app.use("/admin/pages/:pageId/keep-open", requireAdmin(auth));
   // Guessing tokens gets nowhere fast.
   app.use("/site/preview/*", rateLimit({ limit: 30, windowMs: 10 * 60_000 }));

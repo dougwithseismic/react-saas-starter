@@ -13,6 +13,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -64,9 +65,12 @@ export function formDestinationRoutes(auth: Auth, destinations: Destinations) {
       }),
       async (c) =>
         c.json(
-          await destinations.connect(c.req.valid("param").formId, {
-            full: c.get("session").user.role === "admin",
-          }),
+          // Who it emails and what failed can name people (PRD 114).
+          privacyOf(c).people(
+            await destinations.connect(c.req.valid("param").formId, {
+              full: c.get("session").user.role === "admin",
+            }),
+          ),
           200,
         ),
     )
@@ -239,7 +243,11 @@ export function formDestinationRoutes(auth: Auth, destinations: Destinations) {
       async (c) => {
         const { formId, submissionId } = c.req.valid("param");
         return c.json(
-          await destinations.forSubmission(formId, submissionId),
+          privacyOf(c).people(
+            await destinations.forSubmission(formId, submissionId),
+            submissionId,
+            formId,
+          ),
           200,
         );
       },

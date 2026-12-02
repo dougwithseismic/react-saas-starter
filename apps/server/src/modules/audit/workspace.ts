@@ -9,6 +9,7 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -89,7 +90,11 @@ export function workspaceAuditRoutes(
         const { organizationId } = c.req.valid("param");
         await allow(c, organizationId);
         return c.json(
-          await audit.workspace(organizationId, c.req.valid("query")),
+          await audit.workspace(
+            organizationId,
+            c.req.valid("query"),
+            privacyOf(c),
+          ),
           200,
         );
       },

@@ -31,6 +31,7 @@ import {
   type SQL,
   schema,
 } from "@repo/db";
+import { fullView, type Privacy, sampleRow } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 
 export type AuditRecord = {
@@ -478,6 +479,64 @@ export function createAudit(
     if (query.action) filters.push(eq(auditLog.action, query.action));
     return and(...filters);
   }
+  // Targets labelled by a person's (or their workspace's) name or email.
+  const personTargets = new Set<string>([
+    "user",
+    "organization",
+    "member",
+    "invitation",
+    "session",
+    "affiliate",
+    "affiliate_flag",
+    "affiliate_invite",
+    "subscriber",
+    "enquiry",
+    "suppression",
+  ]);
+  /**
+   * An entry as a read-only account sees it (PRD 114): the actor's email
+   * and the target's label, address and browser masked, unless they're the
+   * demo seed's (or the viewer's own).
+   */
+  function shown<
+    E extends {
+      actorId: string | null;
+      actorEmail: string;
+      targetType: string | null;
+      targetId: string | null;
+      targetLabel: string | null;
+      details: unknown;
+      ipAddress: string | null;
+      userAgent: string | null;
+      organizationId?: string | null;
+    },
+  >(entry: E, privacy: Privacy): E {
+    if (!privacy.masks) return entry;
+    const target = [entry.targetId, entry.organizationId];
+    const label = entry.targetLabel;
+    return {
+      ...entry,
+      // "Stripe" and the like stay; an address is masked.
+      actorEmail: privacy.emailsIn(entry.actorEmail, entry.actorId),
+      targetLabel:
+        entry.targetType === "community_post"
+          ? privacy.text(label, ...target)
+          : personTargets.has(entry.targetType ?? "")
+            ? privacy.name(label, ...target)
+            : privacy.emailsIn(label, ...target),
+      details: privacy.scrub(entry.details, ...target),
+      ipAddress: privacy.drop(entry.ipAddress, entry.actorId),
+      userAgent: privacy.drop(entry.userAgent, entry.actorId),
+    };
+  }
+  // A viewer's search matches the demo seed's entries only.
+  const sampleEntry = () =>
+    or(
+      sampleRow(auditLog.actorId),
+      sampleRow(auditLog.targetId),
+      sampleRow(auditLog.organizationId),
+    );
+
   const workspaceColumns = {
     id: auditLog.id,
     createdAt: auditLog.createdAt,
@@ -510,7 +569,11 @@ export function createAudit(
     },
 
     /** An organisation's own log, newest first, a page at a time. */
-    async workspace(organizationId: string, query: WorkspaceAuditQuery) {
+    async workspace(
+      organizationId: string,
+      query: WorkspaceAuditQuery,
+      privacy: Privacy = fullView,
+    ) {
       const where = workspaceWhere(organizationId, query);
       const [rows, [total], actors] = await Promise.all([
         db
@@ -532,16 +595,22 @@ export function createAudit(
           .orderBy(auditLog.actorId, desc(auditLog.createdAt)),
       ]);
       return {
-        entries: rows.map(
-          (row): WorkspaceAuditEntry => ({
-            ...row,
-            createdAt: row.createdAt.toISOString(),
-          }),
-        ),
+        entries: rows.map((row): WorkspaceAuditEntry => {
+          const { organizationId: _, ...entry } = shown(
+            { ...row, organizationId, createdAt: row.createdAt.toISOString() },
+            privacy,
+          );
+          return entry;
+        }),
         total: total?.n ?? 0,
         page: query.page,
         pageSize: workspaceAuditPageSize,
-        actors: actors.sort((a, b) => a.email.localeCompare(b.email)),
+        actors: actors
+          .sort((a, b) => a.email.localeCompare(b.email))
+          .map((actor) => ({
+            ...actor,
+            email: privacy.emailsIn(actor.email, actor.id),
+          })),
       };
     },
 
@@ -603,10 +672,16 @@ export function createAudit(
       }
     },
 
-    /** Newest first. `reveal` is false for read-only accounts. */
+    /**
+     * Newest first. `reveal` is false for read-only accounts, which see
+     * real people masked (`privacy`).
+     */
     async list(
       query: AuditListQuery,
-      { reveal = true }: { reveal?: boolean } = {},
+      {
+        reveal = true,
+        privacy = fullView,
+      }: { reveal?: boolean; privacy?: Privacy } = {},
     ) {
       const filters: SQL[] = [];
       if (query.q) {
@@ -618,6 +693,8 @@ export function createAudit(
           ilike(auditLog.action, term),
         );
         if (match) filters.push(match);
+        const sample = privacy.limitsSearch(query.q) && sampleEntry();
+        if (sample) filters.push(sample);
       }
       if (query.action) filters.push(eq(auditLog.action, query.action));
       if (query.targetType)
@@ -637,12 +714,16 @@ export function createAudit(
       ]);
       return {
         entries: rows.map(
-          (row): AuditEntry => ({
-            ...row,
-            createdAt: row.createdAt.toISOString(),
-            ipAddress: reveal ? row.ipAddress : null,
-            userAgent: reveal ? row.userAgent : null,
-          }),
+          (row): AuditEntry =>
+            shown(
+              {
+                ...row,
+                createdAt: row.createdAt.toISOString(),
+                ipAddress: reveal ? row.ipAddress : null,
+                userAgent: reveal ? row.userAgent : null,
+              },
+              privacy,
+            ),
         ),
         total: total?.n ?? 0,
         page: query.page,

@@ -6,6 +6,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -44,7 +45,7 @@ export function alertRoutes(auth: Auth, alerts: Alerts) {
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await alerts.settings(), 200),
+      async (c) => c.json(await alerts.settings(privacyOf(c)), 200),
     )
     .openapi(
       createRoute({

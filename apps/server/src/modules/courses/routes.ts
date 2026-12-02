@@ -48,6 +48,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -904,6 +905,7 @@ export function courseRoutes(
             await courses.students(
               c.req.valid("param").courseId,
               c.req.valid("query"),
+              privacyOf(c),
             ),
             200,
           ),

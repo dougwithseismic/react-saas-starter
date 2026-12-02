@@ -18,6 +18,7 @@ import {
 import { and, createDatabase, eq, inArray, schema, sql } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
+import { maskEmail } from "../../src/lib/demo-privacy.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import type { TransactionalEmail } from "../../src/modules/auth/email.js";
 import type { LinkCheck } from "../../src/modules/automations/links.js";
@@ -1901,8 +1902,9 @@ test("the site audit lists each broken link and missing alt text with its page, 
     );
 
     // The run is logged with its counts; the problems stay on the server.
+    // The viewer reads who ran it masked (PRD 114).
     assert.equal(state.run?.trigger, "manual");
-    assert.equal(state.run?.actorEmail, admin.email);
+    assert.equal(state.run?.actorEmail, maskEmail(admin.email));
     assert.equal(state.run?.status, "sent");
     assert.deepEqual(state.run?.output.audit?.counts, audit.counts);
     assert.equal("pages" in (state.run?.output.audit ?? {}), false);

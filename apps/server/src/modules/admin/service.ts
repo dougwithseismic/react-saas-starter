@@ -26,6 +26,7 @@ import {
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { fullView, type Privacy, sampleRow } from "../../lib/demo-privacy.js";
 import { overlayPages } from "../overlays/site.js";
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
@@ -56,8 +57,15 @@ export function createAdmin(db: Database) {
   }
 
   // `reveal` is false for read-only accounts, which don't see the address
-  // and browser each session signed in from.
-  async function userDetail(id: string, { reveal = true } = {}) {
+  // and browser each session signed in from, and see a real person masked
+  // (PRD 114).
+  async function userDetail(
+    id: string,
+    {
+      reveal = true,
+      privacy = fullView,
+    }: { reveal?: boolean; privacy?: Privacy } = {},
+  ) {
     const [row] = await db.select().from(user).where(eq(user.id, id));
     if (!row)
       throw new HTTPException(404, { message: "That user doesn't exist" });
@@ -108,18 +116,23 @@ export function createAdmin(db: Database) {
     const lastSeen = sessions?.lastSeenAt;
     return {
       id: row.id,
-      name: row.name,
-      email: row.email,
+      name: privacy.name(row.name, row.id),
+      email: privacy.email(row.email, row.id),
       emailVerified: row.emailVerified,
       role: userRoleSchema.catch("user").parse(row.role),
       banned: row.banned,
-      banReason: row.banned ? row.banReason : null,
+      banReason: row.banned ? privacy.text(row.banReason, row.id) : null,
       banExpires: row.banned ? iso(row.banExpires) : null,
       twoFactorEnabled: row.twoFactorEnabled,
       passkeys: passkeys?.n ?? 0,
       createdAt: row.createdAt.toISOString(),
       organisations: memberships.length,
-      memberships,
+      memberships: memberships.map((membership) => ({
+        ...membership,
+        name: privacy.name(membership.name, membership.organisationId),
+        // A slug is made from the name ("jordans-team").
+        slug: privacy.email(membership.slug, membership.organisationId),
+      })),
       activeSessions: sessions?.active ?? 0,
       lastSeenAt: lastSeen ? new Date(lastSeen).toISOString() : null,
       sessions: sessionRows.map((session) => ({
@@ -192,11 +205,14 @@ export function createAdmin(db: Database) {
       };
     },
 
-    async users(query: AdminListQuery) {
+    async users(query: AdminListQuery, privacy: Privacy = fullView) {
       const where = query.q
-        ? or(
-            ilike(user.email, contains(query.q)),
-            ilike(user.name, contains(query.q)),
+        ? and(
+            or(
+              ilike(user.email, contains(query.q)),
+              ilike(user.name, contains(query.q)),
+            ),
+            privacy.limitsSearch(query.q) ? sampleRow(user.id) : undefined,
           )
         : undefined;
       const organisations = sql<number>`(select count(*)::int from "member" where "member"."user_id" = "user"."id")`;
@@ -223,6 +239,8 @@ export function createAdmin(db: Database) {
         users: rows.map(
           (row): AdminUser => ({
             ...row,
+            name: privacy.name(row.name, row.id),
+            email: privacy.email(row.email, row.id),
             role: userRoleSchema.catch("user").parse(row.role),
             createdAt: row.createdAt.toISOString(),
           }),
@@ -270,11 +288,16 @@ export function createAdmin(db: Database) {
       return row?.token ?? null;
     },
 
-    async organisations(query: AdminListQuery) {
+    async organisations(query: AdminListQuery, privacy: Privacy = fullView) {
       const where = query.q
-        ? or(
-            ilike(organization.name, contains(query.q)),
-            ilike(organization.slug, contains(query.q)),
+        ? and(
+            or(
+              ilike(organization.name, contains(query.q)),
+              ilike(organization.slug, contains(query.q)),
+            ),
+            privacy.limitsSearch(query.q)
+              ? sampleRow(organization.id)
+              : undefined,
           )
         : undefined;
       // The subscription that grants a plan, else the most recent one.
@@ -308,6 +331,8 @@ export function createAdmin(db: Database) {
         organisations: rows.map(
           (row): AdminOrganisation => ({
             ...row,
+            name: privacy.name(row.name, row.id),
+            slug: privacy.email(row.slug, row.id),
             plan: row.plan as PlanId | null,
             createdAt: row.createdAt.toISOString(),
           }),
@@ -318,12 +343,17 @@ export function createAdmin(db: Database) {
       };
     },
 
-    async subscriptions(query: AdminListQuery) {
+    async subscriptions(query: AdminListQuery, privacy: Privacy = fullView) {
       const where = query.q
-        ? or(
-            ilike(organization.name, contains(query.q)),
-            ilike(subscriptions.status, contains(query.q)),
-            ilike(subscriptions.plan, contains(query.q)),
+        ? and(
+            or(
+              ilike(organization.name, contains(query.q)),
+              ilike(subscriptions.status, contains(query.q)),
+              ilike(subscriptions.plan, contains(query.q)),
+            ),
+            privacy.limitsSearch(query.q)
+              ? sampleRow(organization.id)
+              : undefined,
           )
         : undefined;
       const [rows, [totalRow]] = await Promise.all([
@@ -361,6 +391,10 @@ export function createAdmin(db: Database) {
         subscriptions: rows.map(
           (row): AdminSubscription => ({
             ...row,
+            organisationName: privacy.name(
+              row.organisationName,
+              row.organisationId,
+            ),
             plan: row.plan as PlanId | null,
             currentPeriodEnd: iso(row.currentPeriodEnd),
             paymentFailedAt: iso(row.paymentFailedAt),

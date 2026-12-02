@@ -10,6 +10,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -194,7 +195,13 @@ export function webhookRoutes(auth: Auth, webhooks: Webhooks) {
         },
       }),
       async (c) =>
-        c.json(await webhooks.deliveries(c.req.valid("param").endpointId), 200),
+        c.json(
+          await webhooks.deliveries(
+            c.req.valid("param").endpointId,
+            privacyOf(c),
+          ),
+          200,
+        ),
     )
     .openapi(
       createRoute({
