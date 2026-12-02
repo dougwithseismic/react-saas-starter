@@ -108,8 +108,8 @@ helpers are in `packages/contracts/src/admin.ts`.
 
 **Read-only accounts.** `readOnlyAccounts(auth)` in `apps/server/src/middleware/read-only.ts`
 runs on every `/api/*` write (anything but GET, HEAD and OPTIONS) that carries a cookie. If the
-session's role is `viewer` it answers 403 with `readOnlyMessage` ("This account is read-only, so
-it can look around but not change anything"), for the app's own routes and Better Auth's alike,
+session's role is `viewer` it answers 403 with `readOnlyMessage` ("This is a read-only demo, so
+you can look around but not change anything"), for the app's own routes and Better Auth's alike,
 so a viewer can't rename themselves, change the password, delete the account or create an
 organisation. Better Auth paths get `{ code: "READ_ONLY", message }` so its client shows the
 message. A few writes that store nothing are let through: sign-in, sign-out, choosing the active
@@ -208,6 +208,16 @@ REST and `/api/mcp` alike: `privacy.people` by default, or `privacy.who` for a t
 wrote masks it itself (`list_form_submissions`, `list_affiliate_applications`,
 `list_commissions`, `get_proposal`). `scripts/demos-stage.ts` signs the demo's admin up under
 `sample_user_avery`, so their name reads in full in the staged demo.
+
+**One click into the demo (PRD 106).** A feature page's Try it for an admin screen links to
+`/sign-in?demo=1&redirect=<screen>` (`featureTryHref` in `packages/contracts/src/feature-catalogue.ts`).
+With `demo=1` the sign-in page signs into the demo account by itself, once, and opens the screen,
+so nobody types a password. It does that only when nobody is signed in in that browser: someone
+already signed in goes straight to the screen with their own account, so a link can never swap a
+person's session for the demo's. If the sign-in fails (the demo isn't set up, or Better Auth's
+sign-in rate limit, 3 tries in 10 seconds from one IP address, says wait) it stops and shows the form with
+the error, and the "Open the demo" button still works. The demo stays read-only: every write gets
+the 403 above.
 
 **The demo tour (PRD 56).** "Open the demo" signs in and lands on `/admin?tour=welcome` (or the
 `redirect` if there is one), which offers a five-step tour on the real screens: the home page in

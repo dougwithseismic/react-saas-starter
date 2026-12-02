@@ -1423,13 +1423,14 @@ export const featuresIn = (group: FeatureGroup) =>
 
 /**
  * Where a feature's Try it link goes: the page itself, or for a screen in
- * the demo account, the sign-in page, which opens it after "Open the demo".
+ * the demo account, the sign-in page, which signs a visitor into the
+ * read-only demo by itself (`demo=1`, PRD 106) and opens that screen.
  */
 export const featureTryHref = (feature: CatalogueFeature) => {
   const tryIt = feature.tryIt;
   if (!tryIt) return undefined;
   return tryIt.demo
-    ? `/sign-in?redirect=${encodeURIComponent(tryIt.href)}`
+    ? `/sign-in?demo=1&redirect=${encodeURIComponent(tryIt.href)}`
     : tryIt.href;
 };
 

@@ -32,7 +32,7 @@ export function readsWhole(
 }
 
 export const readOnlyMessage =
-  "This account is read-only, so it can look around but not change anything";
+  "This is a read-only demo, so you can look around but not change anything";
 
 /**
  * Every CSV export, by whether it carries people (PRD 114). A file is read

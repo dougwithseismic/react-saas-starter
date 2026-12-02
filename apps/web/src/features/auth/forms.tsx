@@ -38,7 +38,12 @@ import { parseTourParam } from "../tour/steps";
 import { friendlyAuthError } from "./errors";
 import { useResetAuthState } from "./hooks";
 import { AuthLayout } from "./layout";
-import { authMethodsOptions, newUserCallback, safeRedirect } from "./queries";
+import {
+  authMethodsOptions,
+  newUserCallback,
+  safeRedirect,
+  sessionOptions,
+} from "./queries";
 
 type Mode = "sign-in" | "sign-up" | "forgot-password" | "reset-password";
 type Provider = "google" | "github";
@@ -53,6 +58,8 @@ const minPassword = 12;
 function readSearch() {
   const search = new URLSearchParams(window.location.search);
   return {
+    // A feature page's Try it (PRD 106) opens the demo without a click.
+    demo: search.get("demo") === "1",
     redirect: search.get("redirect") ?? undefined,
     token: search.get("token") ?? "",
     error: search.get("error"),
@@ -268,9 +275,12 @@ function CheckInbox({
 function DemoAccount({
   onUse,
   busy,
+  failed,
 }: {
   onUse: (account: { email: string; password: string }) => void;
   busy: boolean;
+  /** The last sign-in didn't work, so it isn't tried again by itself. */
+  failed: boolean;
 }) {
   const demo = useQuery({
     queryKey: ["demo-account"],
@@ -280,16 +290,41 @@ function DemoAccount({
     retry: false,
   });
   const account = demo.data?.account;
+  // A feature page's Try it (PRD 106) signs into the demo by itself, once,
+  // and only when nobody is signed in here: it never swaps someone's own
+  // session for the demo's. Someone signed in goes straight to the screen.
+  const auto = readSearch().demo;
+  const session = useQuery({ ...sessionOptions, enabled: auto });
+  const navigate = useNavigate();
+  const started = useRef(false);
+  const onUseRef = useRef(onUse);
+  onUseRef.current = onUse;
+  useEffect(() => {
+    if (!auto || started.current || failed || !session.isSuccess) return;
+    if (session.data) {
+      started.current = true;
+      void navigate({ href: safeRedirect(readSearch().redirect) });
+    } else if (account) {
+      started.current = true;
+      onUseRef.current(account);
+    }
+  }, [auto, failed, session.isSuccess, session.data, account, navigate]);
   if (!account) return null;
   // A link from "Take the tour" on the site asks for the tour by name.
   const touring = !!readSearch().tour;
+  const opening = auto && busy;
   return (
     <Alert
       tone="promo"
       title={
-        touring ? "Take the two-minute tour." : "Just looking? Try the demo."
+        opening
+          ? "Opening the demo…"
+          : touring
+            ? "Take the two-minute tour."
+            : "Just looking? Try the demo."
       }
       aria-label="Demo account"
+      aria-busy={opening || undefined}
       action={
         <Button
           size="sm"
@@ -498,7 +533,8 @@ function SignIn() {
         ))}
       {!useSso && (
         <DemoAccount
-          busy={signIn.isPending}
+          busy={signIn.isPending || signIn.isSuccess}
+          failed={signIn.isError}
           onUse={(account) => {
             setEmail(account.email);
             setPassword(account.password);
