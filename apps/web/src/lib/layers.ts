@@ -53,3 +53,26 @@ export function covered(own?: string) {
   const top = layers.at(-1);
   return top !== undefined && (own === undefined || top.name !== own);
 }
+
+// Open layers that take the keyboard while they're up: a confirm or other
+// modal dialog, a menu, a select's list. A dialog marked non-modal (the
+// tour's card) leaves the page its keys.
+const keyLayers =
+  "[role=alertdialog], [role=dialog]:not([aria-modal=false]), dialog[open], [role=listbox], [role=menu]";
+// What owns the keys while focus is in it: those, any dialog, and a
+// combobox.
+const keyOwners =
+  "[role=alertdialog], [role=dialog], dialog, [role=listbox], [role=menu], [role=combobox]";
+
+/**
+ * Whether a page's single-key shortcuts leave this key alone: a layer of
+ * ours other than `own` is on top (`covered`), focus is in a dialog, alert
+ * dialog, menu, listbox or combobox, or one of those is open anywhere on
+ * the page (a confirm keeps j from moving the list under it).
+ */
+export function shortcutsWait(event: KeyboardEvent, own?: string) {
+  if (covered(own)) return true;
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest(keyOwners)) return true;
+  return document.querySelector(keyLayers) !== null;
+}

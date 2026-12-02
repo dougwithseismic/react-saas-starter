@@ -503,7 +503,11 @@ work. Viewers see every screen with the controls disabled; the server refuses th
   after it) and, if focus was still in the drawer, focuses the same control, without
   scrolling. Focus that has left the drawer (a click on a blank part of the page) isn't
   brought back. A list's own shortcuts (Submissions' j and k) wait while a layer other than its
-  drawer is on top (`covered("details")`);
+  drawer is on top, while a Radix confirm, dialog, menu or select is open (`role=alertdialog`,
+  `dialog`, `menu`, `listbox`; a dialog marked `aria-modal=false`, like the tour's card, isn't
+  one), and while focus is in one of those or a combobox (`shortcutsWait(event, "details")`), so
+  j can't move the drawer under "Delete this submission?". Escape in an alert dialog is its own
+  (`ownEscape`);
 - `Fact` and `EmptyRow`.
 
 Search, page and selected row live in the URL, validated by `adminListSearch` in

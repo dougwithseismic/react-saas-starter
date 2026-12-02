@@ -220,3 +220,33 @@ test("once focus leaves the inbox drawer for the page, j leaves it there", async
     ),
   ).toBe(false);
 });
+
+test("j and e wait while the drawer's delete confirm is open", async ({
+  page,
+}) => {
+  await stubInbox(page);
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && request.url().includes("/submissions"))
+      writes.push(`${request.method()} ${request.url()}`);
+  });
+  await page.goto(`/admin/forms/${form.id}?tab=submissions&open=sub_1`);
+  const drawer = page.getByRole("complementary", { name: "Details" });
+  await expect(drawer.getByRole("heading", { name: "Grace" })).toBeVisible();
+  await drawer.getByRole("button", { name: "Delete" }).click();
+  const confirm = page.getByRole("alertdialog", {
+    name: "Delete this submission?",
+  });
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press("j");
+  await page.keyboard.press("e");
+  await expect(confirm).toBeVisible();
+  await expect(page).toHaveURL(/open=sub_1/);
+  // The confirm hides the page from assistive tech while it's open, so the
+  // drawer is checked once it's closed: still Grace, nothing archived.
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(drawer.getByRole("heading", { name: "Grace" })).toBeVisible();
+  await expect(page).toHaveURL(/open=sub_1/);
+  expect(writes).toEqual([]);
+});

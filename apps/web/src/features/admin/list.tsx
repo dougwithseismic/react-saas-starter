@@ -184,7 +184,7 @@ export function withIds<T>(set: ReadonlySet<T>, ids: Iterable<T>, on: boolean) {
 
 // Escape in these is theirs.
 const ownEscape =
-  "input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox], dialog";
+  "input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog], [role=menu], [role=listbox], dialog";
 // The shown item's row in the list beside the drawer.
 const shownRow = 'tr[aria-selected="true"], [role=row][aria-selected="true"]';
 const focusable = "a[href], button, input, select, textarea, [tabindex]";
