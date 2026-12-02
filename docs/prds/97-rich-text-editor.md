@@ -364,7 +364,7 @@ beside it. Open: the server-side `javascript:` refusal above.
 
 **Part B (built 2026-12-02)**
 
-- **Data.** One migration, `0086_short-text-formats.sql`: `authors.bio_format` and
+- **Data.** One migration, `0088_short-text-formats.sql`: `authors.bio_format` and
   `topics.description_format`, both nullable text. Everything else is a prop or a JSON field
   beside the text it describes: a Text block's `format`, a form Paragraph's `format`, a step's
   `descriptionFormat` and an auto-reply's `format`. The only value is `"markdown"`; absent means
