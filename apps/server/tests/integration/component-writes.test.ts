@@ -5,7 +5,7 @@ import type {
   PageContent,
   SiteComponent,
 } from "@repo/contracts";
-import { and, createDatabase, eq, inArray, schema } from "@repo/db";
+import { and, createDatabase, eq, inArray, schema, sql } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -15,13 +15,15 @@ import {
   componentCleanupActor,
   createComponents,
 } from "../../src/modules/components/service.js";
+import { createPageSchedules } from "../../src/modules/pages/schedules.js";
+import { createPages } from "../../src/modules/pages/service.js";
 import { createPageTranslations } from "../../src/modules/pages/translations.js";
 
 // Reusable components (PRD 78) written from more than one place at once: a
 // page's publish readying a variant while the component's canvas is open,
-// one variant's edit beside another's, a delete racing a save, the list's
-// counts, translations of an instance that's full, and deleted components
-// purged once nothing holds them.
+// one variant's edit beside another's, a delete racing a save, publishes of
+// one component at once, the list's counts, translations of an instance
+// that's full, and deleted components purged once nothing holds them.
 test("component writes from several places stay consistent", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async () => {
@@ -41,6 +43,8 @@ test("component writes from several places stay consistent", {
   const users: string[] = [];
   const pageIds: string[] = [];
   const componentIds: string[] = [];
+  const experimentIds: string[] = [];
+  const settingsBefore = await db.select().from(schema.siteSettings);
 
   async function call(
     method: string,
@@ -106,8 +110,27 @@ test("component writes from several places stay consistent", {
         "ROOT",
       ),
     }) as unknown as PageContent;
+  const pair = (first: string, second: string): PageContent =>
+    ({
+      ROOT: node("Page", {}, null, ["one", "two"]),
+      one: node(
+        "ComponentInstance",
+        { component: first, variant: null, values: {}, overrides: [] },
+        "ROOT",
+      ),
+      two: node(
+        "ComponentInstance",
+        { component: second, variant: null, values: {}, overrides: [] },
+        "ROOT",
+      ),
+    }) as unknown as PageContent;
   const isInstance = (layer: { type: { resolvedName: string } } | undefined) =>
     layer?.type.resolvedName === "ComponentInstance";
+  const isConflict = (error: unknown) =>
+    error instanceof HTTPException &&
+    error.status === 409 &&
+    (error.cause as { code?: string } | undefined)?.code === "CONFLICT";
+  const minutes = (n: number) => new Date(Date.now() + n * 60_000);
 
   try {
     const signup = await auth.api.signUpEmail({
@@ -288,6 +311,51 @@ test("component writes from several places stay consistent", {
       }),
     );
     assert.deepEqual((await list())?.usage, []);
+    // And an agent's write clears them too.
+    await ok(
+      await call("PUT", "/api/admin/site/languages", cookie, {
+        defaultLanguage: "en",
+        languages: ["fr"],
+      }),
+    );
+    await ok(
+      await call(
+        "PATCH",
+        "/api/admin/agent-tools/save_page_translation",
+        cookie,
+        { mode: "on" },
+      ),
+    );
+    const tagged = await makePage("Tagged", instance(chip.id));
+    assert.deepEqual(
+      (await list())?.usage.map((each) => each.id),
+      [tagged.id],
+    );
+    // Behind the kept counts' back, as another server's write would be.
+    await db
+      .update(schema.pages)
+      .set({ content: { ROOT: node("Page", {}, null, []) } as PageContent })
+      .where(eq(schema.pages.id, tagged.id));
+    assert.deepEqual(
+      (await list())?.usage.map((each) => each.id),
+      [tagged.id],
+      "kept",
+    );
+    const translated = await call(
+      "POST",
+      "/api/agent/tools/save_page_translation",
+      cookie,
+      {
+        input: {
+          pageId: tagged.id,
+          language: "fr",
+          fields: [{ key: "@title", text: "Étiqueté" }],
+          baseUpdatedAt: null,
+        },
+      },
+    );
+    assert.equal(translated.status, 200, await translated.clone().text());
+    assert.deepEqual((await list())?.usage, []);
 
     // N3: a delete and a save from an editor open from before it, at once,
     // finish (no deadlock) with no instance left either way round.
@@ -312,6 +380,140 @@ test("component writes from several places stay consistent", {
       const content = (await storedPage(racing.id)).content as PageContent;
       assert.equal(Object.values(content).some(isInstance), false, `${round}`);
       assert.equal(content["inst--cta"]?.props.label, "Buy");
+    }
+
+    // R1: publishes that publish one component, at once, all go through:
+    // two pages' publishes of it, crossed ones (each publishing what the
+    // other only shows), and a page's publish beside a scheduled one.
+    const shared = await make("Shared", {
+      variants: [{ id: "a", name: "A", draft: true, overrides: [] }],
+    });
+    const other = await make("Other");
+    const firstPage = await makePage("First", instance(shared.id, "a"));
+    const secondPage = await makePage("Second", instance(shared.id));
+    const crossA = await makePage("Cross A", pair(shared.id, other.id));
+    const crossB = await makePage("Cross B", pair(shared.id, other.id));
+    const publishPage = (id: string, parts: string[]) =>
+      call("POST", `/api/admin/pages/${id}/publish`, cookie, {
+        components: parts,
+      });
+    const scheduledPage = await makePage("Scheduled", instance(shared.id));
+    const runner = createPageSchedules(db, {
+      pages: createPages(db),
+      components: createComponents(db),
+      audit: createAudit(db),
+      now: () => minutes(10),
+    });
+    for (const round of [1, 2, 3]) {
+      const both = await Promise.all([
+        publishPage(firstPage.id, [shared.id]),
+        publishPage(secondPage.id, [shared.id]),
+      ]);
+      const crossed = await Promise.all([
+        publishPage(crossA.id, [shared.id]),
+        publishPage(crossB.id, [other.id]),
+      ]);
+      for (const response of [...both, ...crossed])
+        assert.equal(
+          response.status,
+          200,
+          `${round}: ${await response.clone().text()}`,
+        );
+      await ok(
+        await call(
+          "PUT",
+          `/api/admin/pages/${scheduledPage.id}/schedule`,
+          cookie,
+          {
+            action: "publish",
+            at: minutes(5).toISOString(),
+            components: [shared.id],
+          },
+        ),
+      );
+      const [clicked, ran] = await Promise.all([
+        publishPage(firstPage.id, [shared.id]),
+        runner.run(),
+      ]);
+      assert.equal(clicked.status, 200, await clicked.clone().text());
+      assert.deepEqual(
+        { failed: ran.failed, errors: ran.errors },
+        { failed: 0, errors: 0 },
+        `${round}`,
+      );
+      assert.ok(ran.published >= 1, `${round}`);
+      const [left] = await db
+        .select({ id: schema.pageSchedules.id })
+        .from(schema.pageSchedules)
+        .where(eq(schema.pageSchedules.pageId, scheduledPage.id));
+      assert.equal(left, undefined, `${round}: the schedule ran`);
+    }
+    assert.equal((await get(shared.id)).variants[0]?.draft, false);
+
+    // R3: a draft test's variants saved while a component they hold is
+    // deleted, at once, both go through, and the variant keeps its layers.
+    for (const round of [1, 2, 3]) {
+      const offer = await make(`Offer ${round}`);
+      await ok(
+        await call("POST", `/api/admin/components/${offer.id}/publish`, cookie),
+      );
+      const tested = await makePage(`Tested ${round}`, instance(offer.id));
+      const experimentId = crypto.randomUUID();
+      experimentIds.push(experimentId);
+      await db.insert(schema.experiments).values({
+        id: experimentId,
+        name: `Offer test ${round} ${suffix}`,
+        kind: "page",
+        status: "draft",
+        allocation: "split",
+        goal: { type: "event", event: "signup" },
+        pageId: tested.id,
+      });
+      const [control, arm] = [crypto.randomUUID(), crypto.randomUUID()];
+      await db.insert(schema.experimentVariants).values([
+        {
+          id: control,
+          experimentId,
+          key: "a",
+          name: "Original",
+          weight: 50,
+          position: 0,
+        },
+        {
+          id: arm,
+          experimentId,
+          key: "b",
+          name: "With the offer",
+          weight: 50,
+          content: instance(offer.id),
+          base: instance(offer.id),
+          position: 1,
+        },
+      ]);
+      const responses: Response[] = await Promise.all([
+        call("DELETE", `/api/admin/components/${offer.id}`, cookie),
+        call("PATCH", `/api/admin/experiments/${experimentId}`, cookie, {
+          variants: [
+            { id: control, key: "a", name: "Original", weight: 50 },
+            {
+              id: arm,
+              key: "b",
+              name: "With the offer",
+              weight: 50,
+              content: instance(offer.id),
+            },
+          ],
+        }),
+      ]);
+      for (const response of responses)
+        assert.equal(response.status, 200, await response.clone().text());
+      const [saved] = await db
+        .select({ content: schema.experimentVariants.content })
+        .from(schema.experimentVariants)
+        .where(eq(schema.experimentVariants.id, arm));
+      const tree = saved?.content as PageContent;
+      assert.equal(Object.values(tree).some(isInstance), false, `${round}`);
+      assert.equal(tree["inst--cta"]?.props.label, "Buy");
     }
 
     // N10 and H1: an agent's translation into an instance with as many
@@ -387,6 +589,90 @@ test("component writes from several places stay consistent", {
     // Without a base (an older client), the save goes through.
     await translations.update(adminId, roomy.id, "fr", { title: "Devis" });
 
+    // R2: a canvas opened before an agent's save can't publish the draft
+    // unseen, save its title over it, or save its old tree; with the
+    // agent's draft loaded, it publishes, and the draft doesn't move.
+    const canvas = await translations.get(roomy.id, "fr");
+    await translations.saveText(
+      adminId,
+      roomy.id,
+      "fr",
+      [{ key: "inst--cta:label", text: "Commander" }],
+      canvas.updatedAt,
+    );
+    await assert.rejects(
+      translations.publish(adminId, roomy.id, "fr", {
+        baseUpdatedAt: canvas.updatedAt,
+      }),
+      isConflict,
+    );
+    assert.equal((await translations.get(roomy.id, "fr")).publishedAt, null);
+    await assert.rejects(
+      translations.update(adminId, roomy.id, "fr", {
+        title: "Vieux",
+        baseUpdatedAt: canvas.updatedAt,
+      }),
+      isConflict,
+    );
+    await assert.rejects(
+      translations.update(adminId, roomy.id, "fr", {
+        content: canvas.content,
+        baseUpdatedAt: canvas.updatedAt,
+      }),
+      isConflict,
+    );
+    const reloaded = await translations.get(roomy.id, "fr");
+    const live = await translations.publish(adminId, roomy.id, "fr", {
+      baseUpdatedAt: reloaded.updatedAt,
+    });
+    assert.equal(live.updatedAt, reloaded.updatedAt);
+    assert.ok(live.publishedAt);
+
+    // R5: a publish waits for a save holding the translation, then
+    // publishes what it saved, and the draft keeps it.
+    const pageTranslation = and(
+      eq(schema.pageTranslations.pageId, roomy.id),
+      eq(schema.pageTranslations.language, "fr"),
+    );
+    const meanwhile = instance(quote.id, null, [
+      { layer: "cta", prop: "label", value: "Pendant" },
+    ]);
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let taken = () => {};
+    const holding = new Promise<void>((resolve) => {
+      taken = resolve;
+    });
+    const saving = db.transaction(async (tx) => {
+      await tx
+        .select({ pageId: schema.pageTranslations.pageId })
+        .from(schema.pageTranslations)
+        .where(pageTranslation)
+        .for("update");
+      taken();
+      await released;
+      await tx
+        .update(schema.pageTranslations)
+        .set({ title: "Pendant", content: meanwhile, updatedAt: new Date() })
+        .where(pageTranslation);
+    });
+    await holding;
+    const publishing = translations.publish(adminId, roomy.id, "fr");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    release();
+    await saving;
+    const after = await publishing;
+    assert.equal(after.title, "Pendant");
+    assert.deepEqual(after.content, meanwhile);
+    const [stored] = await db
+      .select({ published: schema.pageTranslations.published })
+      .from(schema.pageTranslations)
+      .where(pageTranslation);
+    assert.equal(stored?.published?.title, "Pendant");
+    assert.deepEqual(stored?.published?.content, meanwhile);
+
     // N6: a component deleted over a week ago that nothing holds goes for
     // good, with its versions, audited as the cleanup; one a row still
     // holds, or deleted just now, stays.
@@ -414,9 +700,9 @@ test("component writes from several places stay consistent", {
       .update(schema.pages)
       .set({ content: instance(held.id) })
       .where(eq(schema.pages.id, keeper.id));
-    const purged = await createComponents(db, {
-      audit: createAudit(db),
-    }).purge();
+    const purger = createComponents(db, { audit: createAudit(db) });
+    const purged = await purger.purge();
+    assert.ok(purged);
     assert.deepEqual(
       purged.filter((each) => componentIds.includes(each.id)),
       [{ id: old.id, name: old.name }],
@@ -445,15 +731,153 @@ test("component writes from several places stay consistent", {
       );
     assert.equal(audited?.actorId, componentCleanupActor.actorId);
     assert.equal(audited?.targetLabel, old.name);
-    // An instance of it met after that has nothing to become, and goes.
-    const late = await makePage("Late", instance(old.id));
+    // R6: a save holding an instance of it after that (an editor tab
+    // open from before) is refused, asking for a reload, and changes
+    // nothing: the instance has no layers left to become.
+    const late = await makePage("Late", cardTree() as unknown as PageContent);
+    const before = await storedPage(late.id);
+    const refusedSave = await call(
+      "PATCH",
+      `/api/admin/pages/${late.id}`,
+      cookie,
+      {
+        content: instance(old.id),
+      },
+    );
+    assert.equal(refusedSave.status, 409, await refusedSave.clone().text());
+    const lateError = (
+      (await refusedSave.json()) as { error: { code: string; message: string } }
+    ).error;
+    assert.equal(lateError.code, "CONFLICT");
+    assert.match(lateError.message, /deleted for good.*Reload/);
+    assert.deepEqual((await storedPage(late.id)).content, before.content);
+    await assert.rejects(
+      translations.update(adminId, roomy.id, "fr", {
+        content: instance(old.id),
+      }),
+      isConflict,
+    );
+
+    // R6: a save that still holds a deleted component's instance (a tab
+    // open from before the delete) is kept as layers, and holds off the
+    // purge for a week from then.
+    const lingering = await make("Lingering");
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/components/${lingering.id}/publish`,
+        cookie,
+      ),
+    );
+    const open = await makePage("Open", instance(lingering.id));
+    await ok(
+      await call("DELETE", `/api/admin/components/${lingering.id}`, cookie),
+    );
+    await ok(
+      await call("PATCH", `/api/admin/pages/${open.id}`, cookie, {
+        content: instance(lingering.id),
+      }),
+    );
     assert.equal(
-      Object.values((await storedPage(late.id)).content as PageContent).some(
+      Object.values((await storedPage(open.id)).content as PageContent).some(
         isInstance,
       ),
       false,
     );
+    const seen = await db
+      .select()
+      .from(schema.siteComponentPresence)
+      .where(eq(schema.siteComponentPresence.componentId, lingering.id));
+    assert.deepEqual(
+      seen.map((row) => [row.userId, row.tab]),
+      [[adminId, "save"]],
+    );
+    await db
+      .update(schema.siteComponents)
+      .set({ deletedAt: weekAgo })
+      .where(eq(schema.siteComponents.id, lingering.id));
+    const lingered = await purger.purge();
+    assert.equal(
+      lingered?.some((each) => each.id === lingering.id),
+      false,
+      "seen this week",
+    );
+    const [marked] = await db
+      .select({ checked: schema.siteComponents.purgeCheckedAt })
+      .from(schema.siteComponents)
+      .where(eq(schema.siteComponents.id, lingering.id));
+    assert.ok(marked?.checked, "marked as looked at");
+    // Last seen over a week ago, and looked at over a day ago: it goes.
+    await db
+      .update(schema.siteComponentPresence)
+      .set({ seenAt: weekAgo })
+      .where(eq(schema.siteComponentPresence.componentId, lingering.id));
+    await db
+      .update(schema.siteComponents)
+      .set({ purgeCheckedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) })
+      .where(eq(schema.siteComponents.id, lingering.id));
+    assert.deepEqual(
+      (await purger.purge())?.filter((each) => each.id === lingering.id),
+      [{ id: lingering.id, name: lingering.name }],
+    );
+
+    // R4: a run looks at the oldest deleted first, `limit` at most; one
+    // still held is marked and left for a day, so the next run gets to the
+    // rest; and while another run holds the lock, a run does nothing.
+    const days = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
+    const kept = await make("Kept");
+    const goneFirst = await make("Gone first");
+    const goneNext = await make("Gone next");
+    for (const each of [kept, goneFirst, goneNext])
+      await ok(
+        await call("DELETE", `/api/admin/components/${each.id}`, cookie),
+      );
+    for (const [each, age] of [
+      [kept, 400],
+      [goneFirst, 399],
+      [goneNext, 398],
+    ] as const)
+      await db
+        .update(schema.siteComponents)
+        .set({ deletedAt: days(age) })
+        .where(eq(schema.siteComponents.id, each.id));
+    const shelf = await makePage("Shelf");
+    await db
+      .update(schema.pages)
+      .set({ content: instance(kept.id) })
+      .where(eq(schema.pages.id, shelf.id));
+    // One at a time: the held one first, then, it being marked, the
+    // others in turn.
+    assert.deepEqual(await purger.purge({ limit: 1 }), []);
+    assert.deepEqual(await purger.purge({ limit: 1 }), [
+      { id: goneFirst.id, name: goneFirst.name },
+    ]);
+    assert.deepEqual(await purger.purge({ limit: 1 }), [
+      { id: goneNext.id, name: goneNext.name },
+    ]);
+    assert.deepEqual(await purger.purge({ limit: 1 }), []);
+    const [keptRow] = await db
+      .select({ checked: schema.siteComponents.purgeCheckedAt })
+      .from(schema.siteComponents)
+      .where(eq(schema.siteComponents.id, kept.id));
+    assert.ok(keptRow?.checked);
+    await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(78, hashtext('component-purge'))`,
+      );
+      assert.equal(await purger.purge(), null);
+    });
   } finally {
+    await db
+      .delete(schema.agentToolSettings)
+      .where(eq(schema.agentToolSettings.name, "save_page_translation"));
+    await db.delete(schema.siteSettings);
+    if (settingsBefore.length)
+      await db.insert(schema.siteSettings).values(settingsBefore);
+    if (experimentIds.length)
+      await db
+        .delete(schema.experiments)
+        .where(inArray(schema.experiments.id, experimentIds));
     if (componentIds.length)
       await db
         .delete(schema.siteComponents)
