@@ -382,3 +382,16 @@ Decisions made while building:
   `apiAccess`), both switched off.
 - While building, a part A bug: an unregistered guard's card rendered a stray "0" from
   `refusals && …`. Fixed with explicit comparisons.
+
+### Part B1 in production (2026-12-02)
+
+- Merged as db6be44 (#126) at 04:53Z after CI passed (915 e2e passed, 3 flaky on retry);
+  Railway deployed server and web by 04:54Z. Production has `app_jobs` and `app_job_runs`, and
+  `hook_runs` has the plain `hook_runs_event_idx` plus the partial `hook_runs_event_hook_once`.
+- The site patch refreshed /, /features and /features/hooks (the jobs, routes and replay copy);
+  all three answer 200.
+- Signed-in reads: Admin → Developers' jobs and job runs are empty (the template ships its example
+  jobs switched off, so no rows), the events list answers, and `/api/app/*` is 404 with no routes
+  registered, as designed.
+- Open: part B2 (webhooks and automations on the outbox) and part C (blocks and tools in code).
+
