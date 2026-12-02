@@ -216,9 +216,10 @@
       "7f371eabcf06287f",
       "a9a153f4aa8935f7"
     ],
-    "demos": ["7bf6e296512d0dea"],
+    "demos": ["7bf6e296512d0dea", "aa504af3b3cb797d"],
     "features": [
       "18f71cbcfbb6dc5e",
+      "2139c75cdcfc7981",
       "26fc738c3c5b4db8",
       "4c30cf2e7bebf6ea",
       "56a6349ee0e06c2b",
@@ -324,6 +325,7 @@
     "features/personalisation": ["a7d150dcb4d53057"],
     "features/preview-and-schedule": ["92f77fce9b9c9e11"],
     "features/product-feeds": [
+      "595e9f7b16233a2d",
       "857f308832b352a4",
       "8a1592d1a44d58f2",
       "c36220efa8f037cd",
@@ -335,7 +337,7 @@
     "features/site-search": ["79846b9f3b909445"],
     "features/site-status": ["320c33741f890122"],
     "features/sso": ["2af3ae79c91ed8ca"],
-    "features/store": ["b586b838ee4eb43a"],
+    "features/store": ["43fcf4c14cf8b5b3", "b586b838ee4eb43a"],
     "features/webhooks": ["7de9c7b4bed858ab"],
     "guides": [
       "0407caa229dd7e1d",
@@ -378,6 +380,7 @@
       "efa079863bc3a1b7"
     ],
     "home": [
+      "02a9b5b5439700d6",
       "02d626290cc09bf1",
       "0c9daab5aa098a9f",
       "0ff86ca6fe1e4c1a",
@@ -610,10 +613,12 @@
       "a9a153f4aa8935f7": 26
     },
     "demos": {
-      "7bf6e296512d0dea": 37
+      "7bf6e296512d0dea": 37,
+      "aa504af3b3cb797d": 37
     },
     "features": {
       "18f71cbcfbb6dc5e": 28,
+      "2139c75cdcfc7981": 37,
       "26fc738c3c5b4db8": 24,
       "4c30cf2e7bebf6ea": 19,
       "56a6349ee0e06c2b": 35,
@@ -771,6 +776,7 @@
       "92f77fce9b9c9e11": 37
     },
     "features/product-feeds": {
+      "595e9f7b16233a2d": 37,
       "857f308832b352a4": 37,
       "8a1592d1a44d58f2": 37,
       "c36220efa8f037cd": 37,
@@ -795,6 +801,7 @@
       "2af3ae79c91ed8ca": 37
     },
     "features/store": {
+      "43fcf4c14cf8b5b3": 37,
       "b586b838ee4eb43a": 37
     },
     "features/webhooks": {
@@ -841,6 +848,7 @@
       "efa079863bc3a1b7": 11
     },
     "home": {
+      "02a9b5b5439700d6": 37,
       "02d626290cc09bf1": 28,
       "0c9daab5aa098a9f": 26,
       "0ff86ca6fe1e4c1a": 31,

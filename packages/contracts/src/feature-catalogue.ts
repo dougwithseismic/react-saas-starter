@@ -36,7 +36,7 @@ export const featureGroupInfo: Record<
   sell: {
     name: "Sell",
     title: "Sell from\nyour own site",
-    text: "A shop with a page for every product, and pages for members behind a paywall you design.",
+    text: "A shop with a page for every product, its catalogue on Meta, and pages for members behind a paywall you design.",
   },
   teach: {
     name: "Teach and community",
@@ -1015,44 +1015,6 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["billing", "webhooks", "admin-panel"],
   },
-  {
-    key: "product-feeds",
-    name: "Product feeds for ad platforms",
-    pitch:
-      "Put the store in Meta, Google, Pinterest and TikTok catalogues, with Meta events that match its rows.",
-    group: "grow",
-    docs: "product-feeds-and-meta",
-    clip: "product-feeds",
-    pages: [],
-    points: [
-      "One row per size and colour at a private address, in each platform's own format, with its setup steps.",
-      "Rules, title templates and custom labels, and rows a platform would refuse held back with the reason.",
-      "The pixel only after a yes, and server events with the same ids, so Meta counts each once.",
-      "Purchase sent only when Stripe says the order is paid, and price or stock changes sent within minutes.",
-    ],
-    icon: "rss",
-    short: "Your store in Meta's catalogue",
-    steps: [
-      {
-        title: "Make a feed",
-        text: "Choose what goes in by category, tag, price and stock in Admin → Store → Feeds, and preview the first rows as Meta reads them.",
-      },
-      {
-        title: "Give Meta its address",
-        text: "Paste the feed's private address into Commerce Manager, which fetches it on a schedule.",
-      },
-      {
-        title: "Connect the events",
-        text: "Set Meta's dataset, token and catalogue ids on the server, and check events arrive with a test event code.",
-      },
-    ],
-    tryIt: {
-      label: "Open Admin → Store → Feeds",
-      href: "/admin/store/feeds",
-      demo: true,
-    },
-    related: ["store", "cookie-banner", "analytics"],
-  },
   // ----------------------------------------------------------------- Sell
   {
     key: "store",
@@ -1087,7 +1049,45 @@ export const featureCatalogue: CatalogueFeature[] = [
       },
     ],
     tryIt: { label: "Browse the shop", href: "/shop" },
-    related: ["paywalls", "billing", "rich-text"],
+    related: ["product-feeds", "paywalls", "billing"],
+  },
+  {
+    key: "product-feeds",
+    name: "Product feeds for ad platforms",
+    pitch:
+      "Put the store in Meta, Google, Pinterest and TikTok catalogues, with Meta events that match its rows.",
+    group: "sell",
+    docs: "product-feeds-and-meta",
+    clip: "product-feeds",
+    pages: [],
+    points: [
+      "One row per size and colour at a private address, in each platform's own format, with its setup steps.",
+      "Rules, title templates and custom labels, and rows a platform would refuse held back with the reason.",
+      "The pixel only after a yes, and server events with the same ids, so Meta counts each once.",
+      "Purchase sent only when Stripe says the order is paid, and price or stock changes sent within minutes.",
+    ],
+    icon: "rss",
+    short: "Your store in Meta's catalogue",
+    steps: [
+      {
+        title: "Make a feed",
+        text: "Choose what goes in by category, tag, price and stock in Admin → Store → Feeds, and preview the first rows as Meta reads them.",
+      },
+      {
+        title: "Give Meta its address",
+        text: "Paste the feed's private address into Commerce Manager, which fetches it on a schedule.",
+      },
+      {
+        title: "Connect the events",
+        text: "Set Meta's dataset, token and catalogue ids on the server, and check events arrive with a test event code.",
+      },
+    ],
+    tryIt: {
+      label: "Open Admin → Store → Feeds",
+      href: "/admin/store/feeds",
+      demo: true,
+    },
+    related: ["store", "cookie-banner", "analytics"],
   },
   {
     key: "paywalls",
