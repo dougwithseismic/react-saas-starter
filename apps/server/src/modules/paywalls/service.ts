@@ -48,7 +48,7 @@ import { and, asc, type Database, eq, isNotNull, schema, sql } from "@repo/db";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { AppEnv, Session } from "../../lib/context.js";
-import { organizationSubscriptions } from "../billing/queries.js";
+import { payingWorkspace } from "../billing/queries.js";
 import type { Billing } from "../billing/service.js";
 import { overlayPages } from "../overlays/site.js";
 import type { Pages } from "../pages/service.js";
@@ -82,10 +82,6 @@ export function withoutPaywallParams(path: string) {
     ? clean
     : null;
 }
-
-/** Whether a member's role manages the organisation (and so pays for it). */
-const managerRoles = (role: string) =>
-  role.split(",").some((each) => each === "owner" || each === "admin");
 
 type EarnedRow = {
   id: string;
@@ -313,53 +309,9 @@ export function createPaywalls(
    * that workspace's billing page, to change plans in).
    */
   async function payer(session: Session): Promise<PaywallPayer> {
-    const rows = await db
-      .select({
-        organizationId: schema.member.organizationId,
-        role: schema.member.role,
-        name: schema.organization.name,
-      })
-      .from(schema.member)
-      .innerJoin(
-        schema.organization,
-        eq(schema.organization.id, schema.member.organizationId),
-      )
-      .where(eq(schema.member.userId, session.user.id))
-      .orderBy(asc(schema.member.createdAt));
     const active = (session.session as { activeOrganizationId?: string | null })
       .activeOrganizationId;
-    const manages = rows
-      .filter((row) => managerRoles(row.role))
-      .sort(
-        (a, b) =>
-          Number(b.organizationId === active) -
-          Number(a.organizationId === active),
-      );
-    const workspaces = rows.length;
-    const first = manages[0];
-    if (!first)
-      return {
-        workspace: null,
-        workspaces,
-        reason: "no-workspace",
-        billing: null,
-      };
-    for (const row of manages) {
-      const { open } = await organizationSubscriptions(db, row.organizationId);
-      if (!open)
-        return {
-          workspace: { id: row.organizationId, name: row.name },
-          workspaces,
-          reason: null,
-          billing: null,
-        };
-    }
-    return {
-      workspace: { id: first.organizationId, name: first.name },
-      workspaces,
-      reason: "already-subscribed",
-      billing: `/organisation/billing?organisationId=${encodeURIComponent(first.organizationId)}`,
-    };
+    return payingWorkspace(db, session.user.id, active);
   }
 
   return {

@@ -24,6 +24,11 @@ export type InvoicePaid = {
   paidAt: Date;
   // Stripe promotion code ids on the invoice's discounts (PRD 45).
   promotionCodes?: string[];
+  // A store bundle that started this subscription (PRD 93, part D2): the
+  // part of the first invoice's payment, net of tax, that was the bundle's
+  // one-time price rather than the plan. The store's own rules decide what
+  // that part earns, so affiliates leave it out of the plan's commission.
+  storeOneTime?: number;
 };
 
 // Money taken back from an invoice's payment: a refund, or a chargeback the
@@ -66,9 +71,10 @@ export type PlanChanged = {
   to: { plan: PlanId; seats: number | null };
 };
 
-// A store checkout session (PRD 93): a payment-mode session whose metadata
-// names a store order. The store's order writer is the only listener that
-// marks an order paid.
+// A store checkout session (PRD 93): a session whose metadata names a store
+// order, in payment mode, or in subscription mode for a bundle that starts
+// its plan's subscription (part D2). The store's order writer is the only
+// listener that marks an order paid.
 export type StoreSessionEvent = {
   eventId: string;
   kind:
@@ -78,14 +84,21 @@ export type StoreSessionEvent = {
     | "expired";
   session: Stripe.Checkout.Session;
   at: Date;
+  // The payment that paid it: the session's, or for subscription mode the
+  // first invoice's, looked up before the transaction.
+  paymentIntentId: string | null;
 };
 
 // Money taken back from a store order's payment: a refund or a lost
 // chargeback on a charge that paid no invoice, matched to its order by the
-// payment intent. amountRefunded is Stripe's running total, as above.
+// payment intent. amountRefunded is Stripe's running total, as above. One
+// on an invoice's payment comes too, with the invoice (PRD 93, part D2: a
+// bundle that started a subscription was paid by its first invoice); the
+// store skips it when no order of its own was paid by it.
 export type StoreChargeRefunded = {
   eventId: string;
   paymentIntentId: string;
+  invoiceId: string | null;
   reason: "refund" | "chargeback";
   amount: number;
   amountRefunded: number;

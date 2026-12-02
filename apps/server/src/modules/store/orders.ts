@@ -10,7 +10,10 @@
  *
  * A bundle's items (part D1) are lines under its line: paying grants each
  * (stock taken, a course opened for the buyer, a download linked), and a
- * refund in full takes them back.
+ * refund in full takes them back. A plan in a bundle (part D2): paying
+ * grants its months to the workspace, or the subscription checkout started
+ * is the plan; taking it back ends the months now, or asks Stripe to end
+ * the subscription once the transaction commits.
  */
 import {
   addressLines,
@@ -18,6 +21,7 @@ import {
   checkoutCompletePath,
   coursePath,
   escapeHtml,
+  firstPeriodTitle,
   formatPrice,
   type OrderGrantKind,
   type OrderStatus,
@@ -51,8 +55,15 @@ import type {
   StoreChargeRefunded,
   StoreSessionEvent,
 } from "../billing/hooks.js";
+import { grantPlan, lineGrants } from "../billing/plan-grants.js";
 import type { Experiments } from "../experiments/service.js";
-import { loadBundles, revokeGrants } from "./bundles.js";
+import {
+  type CancelSubscription,
+  endSubscription,
+  loadBundles,
+  planOf,
+  revokeGrants,
+} from "./bundles.js";
 import { lineText } from "./cart.js";
 import { downloadUrl } from "./downloads.js";
 import {
@@ -155,18 +166,50 @@ export async function courseLinks(
   return new Map(rows.map((row) => [row.id, coursePath(row.slug)]));
 }
 
+/** When each prepaid plan line's term ends (part D2), or null once revoked. */
+export const planEnds = (
+  runner: Pick<BillingTransaction, "select">,
+  items: Pick<OrderItemRow, "id" | "kind" | "months">[],
+) =>
+  lineGrants(
+    runner,
+    items.flatMap((item) =>
+      item.kind === "plan" && item.months !== null ? [item.id] : [],
+    ),
+  );
+
+/**
+ * A bundle that started a subscription (part D2): the plan's first period,
+ * which Stripe charged with the bundle, so the order's subtotal is more
+ * than its lines.
+ */
+function firstPeriodOf(order: OrderRow, items: OrderItemRow[]) {
+  const plan = items.find((item) => item.kind === "plan" && !item.months);
+  if (!order.stripeSubscriptionId || !plan?.plan) return undefined;
+  const lines = chargedLines(items).reduce(
+    (sum, item) => sum + item.unitPrice * item.quantity,
+    0,
+  );
+  return order.subtotal > lines
+    ? { amount: order.subtotal - lines, plan: plan.plan }
+    : undefined;
+}
+
 /**
  * An order as its buyer sees it: the lines charged, a bundle's with what
- * it granted and a course's with its page (`links`: course pages to open).
- * Unknown codes and coupons are left out.
+ * it granted and a course's with its page (`links`: course pages to open;
+ * `ends`: when its prepaid plan terms end, part D2). Unknown codes and
+ * coupons are left out.
  */
 export function publicOrder(
   order: OrderRow,
   items: OrderItemRow[],
   pricesIncludeTax: boolean,
   links = new Map<string, string>(),
+  ends = new Map<string, Date | null>(),
 ): PublicOrder {
   const address = order.shippingAddress;
+  const firstPeriod = firstPeriodOf(order, items);
   return {
     id: order.id,
     number: order.number,
@@ -195,6 +238,9 @@ export function publicOrder(
                   part.courseId && !part.revokedAt
                     ? (links.get(part.courseId) ?? null)
                     : null,
+                ...(ends.has(part.id)
+                  ? { endsAt: iso(ends.get(part.id) ?? null) }
+                  : {}),
               })),
             }
           : {}),
@@ -215,6 +261,7 @@ export function publicOrder(
     discount: order.discount,
     tax: order.tax,
     total: order.total,
+    ...(firstPeriod ? { firstPeriod } : {}),
     pricesIncludeTax,
     email: order.email,
     shippingAddress: address
@@ -247,11 +294,19 @@ export function confirmationEmail(
       (item) =>
         [
           item.includes?.length
-            ? `${lineText(item)}, with ${item.includes.map((part) => (part.kind === "course" ? part.title : lineText(part))).join(", ")}`
+            ? `${lineText(item)}, with ${item.includes.map((part) => (part.kind === "course" || part.kind === "plan" ? part.title : lineText(part))).join(", ")}`
             : lineText(item),
           money(item.total),
         ] as [string, string],
     ),
+    ...(order.firstPeriod
+      ? [
+          [
+            firstPeriodTitle(order.firstPeriod.plan),
+            money(order.firstPeriod.amount),
+          ] as [string, string],
+        ]
+      : []),
     ["Subtotal", money(order.subtotal)],
     ...(order.discount
       ? [["Discount", `−${money(order.discount)}`] as [string, string]]
@@ -359,6 +414,12 @@ export type OrderWriterDeps = {
    * (after the webhook's transaction): unset, nothing is noted.
    */
   db?: Database;
+  /**
+   * Ends the subscription a bundle started (part D2) when Stripe's refund
+   * or lost chargeback takes the whole order back: Stripe's call, after
+   * the webhook's transaction. Unset, it's noted for someone to end.
+   */
+  cancelSubscription?: CancelSubscription | null;
 };
 
 /**
@@ -685,7 +746,11 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       .set({
         status: "paid",
         stripeSessionId: session.id,
-        stripePaymentIntentId: idOf(session.payment_intent),
+        // A bundle that started a subscription (part D2) is paid by its
+        // first invoice's payment, looked up before the transaction.
+        stripePaymentIntentId: event.paymentIntentId,
+        stripeSubscriptionId: idOf(session.subscription),
+        stripeInvoiceId: idOf(session.invoice),
         subtotal: session.amount_subtotal ?? order.subtotal,
         shipping,
         discount: session.total_details?.amount_discount ?? 0,
@@ -803,7 +868,22 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         },
         context,
       );
-    await revokeIfRefunded(tx, now, event.at);
+    // Its plan's months go to the workspace checkout named (part D2), one
+    // term per line, after any it has running of the same plan.
+    if (now.organizationId && now.status !== "refunded")
+      for (const item of items) {
+        const plan = item.kind === "plan" ? planOf(item) : null;
+        if (!plan?.months) continue;
+        await grantPlan(tx, {
+          organizationId: now.organizationId,
+          plan: plan.plan,
+          months: plan.months,
+          orderId: now.id,
+          orderItemId: item.id,
+          at: event.at,
+        });
+      }
+    await revokeIfRefunded(tx, now, event.at, context);
     await recordOrderEvent(tx, {
       orderId: now.id,
       kind: "paid",
@@ -818,7 +898,12 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
     const goods = items.filter((item) => item.kind !== "bundle");
     if (
       goods.length &&
-      goods.every((item) => item.kind === "course" || delivered.has(item.id)) &&
+      goods.every(
+        (item) =>
+          item.kind === "course" ||
+          item.kind === "plan" ||
+          delivered.has(item.id),
+      ) &&
       !now.fulfilledAt
     ) {
       const [fulfilled] = await tx
@@ -830,9 +915,11 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       await recordOrderEvent(tx, {
         orderId: now.id,
         kind: "fulfilled",
-        message: goods.some((item) => item.kind === "course")
-          ? "Fulfilled when paid: every item is a download or a course"
-          : "Fulfilled when paid: every item is a download",
+        message: goods.some((item) => item.kind === "plan")
+          ? "Fulfilled when paid: every item is a plan, a download or a course"
+          : goods.some((item) => item.kind === "course")
+            ? "Fulfilled when paid: every item is a download or a course"
+            : "Fulfilled when paid: every item is a download",
         at: event.at,
       });
     }
@@ -841,6 +928,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       items,
       settings.pricesIncludeTax,
       await courseLinks(tx, items),
+      await planEnds(tx, items),
     );
     await deps.onPaid?.(
       tx,
@@ -890,19 +978,31 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
    * items (part D1) and a course sold alone (PRD 99, part C1). Courses
    * close and downloads stop; any other grant of the same course (a plan,
    * another order) still opens it. Stock stays, as for its other lines.
+   * A plan's months end now, and the subscription it started is ended at
+   * Stripe now, not at the period's end: the period was refunded (part D2).
    */
   async function revokeIfRefunded(
     tx: BillingTransaction,
     order: OrderRow,
     at: Date,
+    context: BillingHookContext,
   ) {
     if (order.status !== "refunded") return;
-    await revokeGrants(tx, {
+    const { cancel } = await revokeGrants(tx, {
       orderId: order.id,
       ids: null,
       why: "Refunded in full",
       at,
     });
+    if (cancel)
+      context.afterCommit(
+        () =>
+          void endSubscription(
+            { cancel: deps.cancelSubscription, db: deps.db, logger },
+            order.id,
+            cancel,
+          ),
+      );
   }
 
   /** A payment's refunds taken out of the tests' revenue, as Stripe's events would. */
@@ -1054,7 +1154,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
   return {
     storeSession: [
       async (event, tx, context) => {
-        await lockPayment(tx, idOf(event.session.payment_intent));
+        await lockPayment(tx, event.paymentIntentId);
         const order = await lockedOrder(tx, event.session);
         if (!order) {
           logger?.warn(
@@ -1096,7 +1196,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
               .set({
                 status: "processing",
                 stripeSessionId: session.id,
-                stripePaymentIntentId: idOf(session.payment_intent),
+                stripePaymentIntentId: event.paymentIntentId,
                 email: session.customer_details?.email ?? order.email,
                 stripeEventAt: event.at,
                 updatedAt: new Date(),
@@ -1131,6 +1231,23 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         // amount disputed. The largest seen of each, so a replay or a late
         // event changes nothing.
         await lockPayment(tx, event.paymentIntentId);
+        const paidBy = or(
+          eq(orders.stripePaymentIntentId, event.paymentIntentId),
+          event.invoiceId
+            ? eq(orders.stripeInvoiceId, event.invoiceId)
+            : undefined,
+        );
+        // An invoice's payment is a store order's only when a bundle
+        // started its subscription (part D2), and that order is paid
+        // before anyone can refund it: any other is billing's alone.
+        if (event.invoiceId) {
+          const [mine] = await tx
+            .select({ id: orders.id })
+            .from(orders)
+            .where(paidBy)
+            .limit(1);
+          if (!mine) return;
+        }
         const refund = event.reason === "refund";
         const [ledger] = await tx
           .insert(refunds)
@@ -1158,7 +1275,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         const [order] = await tx
           .select()
           .from(orders)
-          .where(eq(orders.stripePaymentIntentId, event.paymentIntentId))
+          .where(paidBy)
           .for("update")
           .limit(1);
         // Not paid yet: paying applies it.
@@ -1166,7 +1283,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
           return;
         const { order: now, changed } = await applyRefunds(tx, order, ledger);
         if (!changed) return;
-        await revokeIfRefunded(tx, now, event.refundedAt);
+        await revokeIfRefunded(tx, now, event.refundedAt, context);
         const money = (amount: number) => formatPrice(amount, now.currency);
         const back = now.amountRefunded - order.amountRefunded;
         await recordOrderEvent(tx, {

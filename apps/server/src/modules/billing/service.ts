@@ -11,7 +11,6 @@ import {
   paidPlanIds,
   paywallReturnParam,
   plans,
-  resolvePlan,
   seatCheckoutMessage,
   stripeLocale,
 } from "@repo/contracts";
@@ -217,6 +216,33 @@ export function createBilling(
     if (!id) return [];
     return stripeCall(() => stripeGateway.invoicePromotionCodes(id));
   }
+  // A store order that started a subscription (PRD 93, part D2) is paid by
+  // the subscription's first invoice: the payment that paid it, so the
+  // order's refunds can be matched to it.
+  async function storeInvoicePayment(
+    stripeGateway: BillingGateway,
+    event: Stripe.Event,
+  ) {
+    if (
+      event.type !== "checkout.session.completed" &&
+      event.type !== "checkout.session.async_payment_succeeded"
+    )
+      return null;
+    const session = event.data.object;
+    if (
+      session.mode !== "subscription" ||
+      !session.metadata?.storeOrderId ||
+      session.payment_intent
+    )
+      return null;
+    const invoice =
+      typeof session.invoice === "string"
+        ? session.invoice
+        : (session.invoice?.id ?? null);
+    const find = stripeGateway.findPaymentForInvoice?.bind(stripeGateway);
+    if (!invoice || !find) return null;
+    return stripeCall(() => find(invoice));
+  }
   // The demo seed's organisation (PRD 85) has a sample customer that Stripe
   // has never heard of, so nothing sends it there.
   function refuseSample(customer: string | null) {
@@ -234,6 +260,37 @@ export function createBilling(
       .limit(1);
     return row?.id ?? null;
   }
+  // The organisation's Stripe customer, made the first time it's needed.
+  async function ensureCustomer(
+    stripeGateway: BillingGateway,
+    organizationId: string,
+    name: string,
+    email: string,
+  ) {
+    const customer = await customerId(organizationId);
+    refuseSample(customer);
+    if (customer) return customer;
+    const created = await stripeCall(() =>
+      stripeGateway.createCustomer({ organizationId, name, email }),
+    );
+    await db
+      .insert(schema.billingCustomers)
+      .values({ organizationId, stripeCustomerId: created })
+      .onConflictDoNothing();
+    return (await customerId(organizationId)) ?? created;
+  }
+  // A per-seat plan starts with a seat for each member, up to its cap.
+  async function startingSeats(organizationId: string, plan: PaidPlanId) {
+    const quantity = isPerSeat(plan)
+      ? await seats.checkoutQuantity(organizationId)
+      : 1;
+    const cap = entitlementsFor(plan).seats;
+    if (isPerSeat(plan) && cap !== null && quantity > cap)
+      throw new HTTPException(409, {
+        message: seatCheckoutMessage(plan, quantity),
+      });
+    return quantity;
+  }
 
   return {
     enabled,
@@ -247,11 +304,10 @@ export function createBilling(
       userId: string,
     ): Promise<BillingSummary> {
       const member = await membership(organizationId, userId);
-      const { rows, current } = await organizationSubscriptions(
+      const { rows, current, plan, grant } = await organizationSubscriptions(
         db,
         organizationId,
       );
-      const plan = resolvePlan(current);
       return {
         enabled,
         organization: { id: organizationId, name: member.name },
@@ -266,11 +322,16 @@ export function createBilling(
             })
           : false,
         hasBillingAccount: (await customerId(organizationId)) !== null,
-        trialAvailable: rows.length === 0,
+        // A subscription a store bundle started (PRD 93, part D2) had no
+        // trial, so it leaves the trial for later.
+        trialAvailable: rows.every((row) => row.storeOrderId !== null),
         purchasable: enabled
           ? paidPlanIds.filter((id) => prices[id].length > 0)
           : [],
         seats: await seats.summary(organizationId, plan, current),
+        prepaid: grant
+          ? { plan: grant.plan, endsAt: grant.endsAt.toISOString() }
+          : null,
       };
     },
     async startCheckout(
@@ -297,36 +358,18 @@ export function createBilling(
           message:
             "This organisation already has a subscription. Change plans in the billing portal.",
         });
-      // A per-seat plan starts with a seat for each member, up to its cap.
-      const quantity = isPerSeat(plan)
-        ? await seats.checkoutQuantity(organizationId)
-        : 1;
-      const cap = entitlementsFor(plan).seats;
-      if (isPerSeat(plan) && cap !== null && quantity > cap)
-        throw new HTTPException(409, {
-          message: seatCheckoutMessage(plan, quantity),
-        });
+      const quantity = await startingSeats(organizationId, plan);
       // A trial once: not for an organisation that has had a subscription,
       // nor for a buyer whose other workspace has.
       const trialDays = (await hadSubscription(db, organizationId, user.id))
         ? 0
         : plans[plan].trialDays;
-      let customer = await customerId(organizationId);
-      refuseSample(customer);
-      if (!customer) {
-        const created = await stripeCall(() =>
-          stripeGateway.createCustomer({
-            organizationId,
-            name: member.name,
-            email: user.email,
-          }),
-        );
-        await db
-          .insert(schema.billingCustomers)
-          .values({ organizationId, stripeCustomerId: created })
-          .onConflictDoNothing();
-        customer = (await customerId(organizationId)) ?? created;
-      }
+      const customer = await ensureCustomer(
+        stripeGateway,
+        organizationId,
+        member.name,
+        user.email,
+      );
       const url = await stripeCall(() =>
         stripeGateway.createCheckout({
           customerId: customer,
@@ -351,6 +394,41 @@ export function createBilling(
         plan,
       });
       return url;
+    },
+    /**
+     * What a store bundle that starts a plan's subscription (PRD 93, part
+     * D2) checks out with: the plan's price, the workspace's Stripe
+     * customer (made now if it has none) and its seats. The buyer must
+     * manage the workspace, and it must have no open subscription. The
+     * store's checkout session starts it, with no trial; Stripe's webhook
+     * records it, as for any subscription.
+     */
+    async storeSubscription(
+      organizationId: string,
+      user: { id: string; email: string },
+      plan: PaidPlanId,
+    ) {
+      const stripeGateway = live();
+      const member = await manager(organizationId, user.id);
+      const priceId = prices[plan][0];
+      if (!priceId)
+        throw new HTTPException(409, {
+          message: `${plans[plan].name} can't be bought right now: its price isn't set up.`,
+        });
+      const { open } = await organizationSubscriptions(db, organizationId);
+      if (open)
+        throw new HTTPException(409, {
+          message: `${member.name} already has a subscription.`,
+          cause: { code: "ALREADY_SUBSCRIBED" },
+        });
+      const quantity = await startingSeats(organizationId, plan);
+      const customer = await ensureCustomer(
+        stripeGateway,
+        organizationId,
+        member.name,
+        user.email,
+      );
+      return { customerId: customer, priceId, quantity };
     },
     async openPortal(
       organizationId: string,
@@ -413,12 +491,14 @@ export function createBilling(
       try {
         const refundedInvoiceId = await refundedInvoice(gateway, event);
         const promotionCodes = await paidPromotionCodes(gateway, event);
+        const storePaymentIntentId = await storeInvoicePayment(gateway, event);
         const result = await applyStripeEvent(db, event, {
           prices,
           hooks,
           logger,
           refundedInvoiceId,
           promotionCodes,
+          storePaymentIntentId,
         });
         for (const capture of result.captures)
           analytics.capture(capture.event, capture.userId, capture.properties);

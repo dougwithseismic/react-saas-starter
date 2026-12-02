@@ -122,6 +122,39 @@ export function resolvePlan(
   const parsed = paidPlanIdSchema.safeParse(subscription.plan);
   return parsed.success ? parsed.data : "free";
 }
+// The larger of two plans, by their place in planIds (Free, Pro, Team).
+export function higherPlan(a: PlanId, b: PlanId): PlanId {
+  return planIds.indexOf(b) > planIds.indexOf(a) ? b : a;
+}
+
+// A plan in a store bundle (PRD 93, part D2): "3 months of Pro", prepaid
+// and ending on its date, or "Pro membership", which starts the
+// subscription at checkout.
+export function planItemTitle(plan: PaidPlanId, months: number | null) {
+  const name = plans[plan].name;
+  if (months === null) return `${name} membership`;
+  return `${months} ${months === 1 ? "month" : "months"} of ${name}`;
+}
+// The row an order shows for the plan's first period, which a bundle's
+// subscription charged with it (PRD 93, part D2): "Pro, first period".
+export function firstPeriodTitle(plan: string) {
+  const id = paidPlanIdSchema.safeParse(plan).data;
+  return `${id ? plans[id].name : plan}, first period`;
+}
+// When a prepaid term of this many months, starting then, ends: the same
+// day that many months on, or the month's last day when it's shorter.
+export function planTermEnd(start: Date, months: number) {
+  const end = new Date(start.getTime());
+  const day = end.getUTCDate();
+  end.setUTCDate(1);
+  end.setUTCMonth(end.getUTCMonth() + months);
+  const last = new Date(
+    Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  end.setUTCDate(Math.min(day, last));
+  return end;
+}
+
 export function entitlementsFor(plan: PlanId): Entitlements {
   const { seats, projects, features } = plans[plan].entitlements;
   return { seats, projects, features: [...features] };
@@ -224,6 +257,12 @@ export const seatSummarySchema = z.object({
 });
 export type SeatSummary = z.infer<typeof seatSummarySchema>;
 
+// A running prepaid plan term (PRD 93, part D2): its plan and when it ends.
+export const prepaidTermSchema = z.object({
+  plan: paidPlanIdSchema,
+  endsAt: z.string(),
+});
+
 export const billingSubscriptionSchema = z.object({
   plan: planIdSchema.nullable(),
   status: z.string(),
@@ -251,6 +290,9 @@ export const billingSummarySchema = z.object({
   // Paid plans with a configured Stripe price.
   purchasable: z.array(paidPlanIdSchema),
   seats: seatSummarySchema,
+  // A prepaid term a store bundle granted (PRD 93, part D2) running now,
+  // the furthest-reaching of the best plan's: the plan and when it ends.
+  prepaid: prepaidTermSchema.nullable().optional(),
 });
 export const checkoutInputSchema = z.object({
   plan: paidPlanIdSchema,

@@ -519,6 +519,8 @@ export function apiRoutes(
     cart,
     settings: () => store.settings(),
     gateway: billing.storeGateway,
+    // A bundle that starts a plan's subscription (part D2).
+    storeSubscription: billing.storeSubscription,
     publishableKey: env.STRIPE_PUBLISHABLE_KEY,
     missing: missingStoreCheckoutSettings(env),
     appOrigin: env.APP_ORIGIN,

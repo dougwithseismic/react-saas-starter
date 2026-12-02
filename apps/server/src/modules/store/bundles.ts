@@ -10,6 +10,10 @@
  * checkout its items become lines of their own under the bundle's line
  * (priced at 0), so paying takes each one's stock, recording what it took,
  * and a course line opens the course for as long as the line stands.
+ *
+ * A plan (part D2) is an item too: "N months of Pro", a prepaid term in
+ * plan_grants, or the plan's subscription, which checkout starts with the
+ * bundle on its first invoice. A bundle holds one plan at most.
  */
 import {
   type AdminBundle,
@@ -22,6 +26,8 @@ import {
   type PublicBundle,
   type PublicBundleItem,
   type PublicVariant,
+  paidPlanIdSchema,
+  planItemTitle,
   priceRange,
   productPath,
   readCourseAccess,
@@ -46,7 +52,9 @@ import {
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import type { Logger } from "../../lib/logger.js";
 import type { BillingTransaction } from "../billing/hooks.js";
+import { revokePlanGrants } from "../billing/plan-grants.js";
 import { viewerOf } from "../courses/service.js";
 import { recordOrderEvent } from "./timeline.js";
 
@@ -77,7 +85,7 @@ export type BundleCourse = {
 /** One of a bundle's items, with what it is now. */
 export type LoadedItem = {
   item: ItemRow;
-  /** The item's product (null for a course, or a product since deleted). */
+  /** The item's product (null for a course or a plan, or a product since deleted). */
   product: ProductRow | null;
   /** The product's variants, in order. */
   variants: VariantRow[];
@@ -209,6 +217,9 @@ export function resolveItem(
     return loaded.course?.status === "published"
       ? { loaded, variant: null, choosable: false, issue: null }
       : off("unavailable");
+  // A plan is always there to give; checkout checks it can be bought.
+  if (loaded.item.plan)
+    return { loaded, variant: null, choosable: false, issue: null };
   const product = loaded.product;
   if (product?.status !== "active" || !holdable(product))
     return off("unavailable");
@@ -338,11 +349,36 @@ export function bundleVariant(
   };
 }
 
+/** A bundle item's plan and months, for a plan item (part D2). */
+export function planOf(item: Pick<ItemRow, "plan" | "months">) {
+  const plan = paidPlanIdSchema.safeParse(item.plan).data;
+  return plan ? { plan, months: item.months ?? null } : null;
+}
+
+/** Whether a bundle starts its plan's subscription at checkout (part D2). */
+export const startsSubscription = (items: LoadedItem[]) =>
+  items.some((loaded) => !!loaded.item.plan && loaded.item.months === null);
+
 /** A bundle's "What's included", for its page. */
 export function publicBundle(items: LoadedItem[]): PublicBundle {
   return {
     items: items.map((loaded): PublicBundleItem => {
       const { item, product, course } = loaded;
+      const plan = planOf(item);
+      if (plan)
+        return {
+          id: item.id,
+          kind: "plan",
+          title: planItemTitle(plan.plan, plan.months),
+          quantity: 1,
+          image: null,
+          path: null,
+          productKind: null,
+          options: [],
+          variants: [],
+          price: null,
+          ...plan,
+        };
       // Only what's live shows its title, image and price: a draft
       // product or an unpublished course is a placeholder.
       if (item.courseId) {
@@ -388,7 +424,10 @@ export function publicBundle(items: LoadedItem[]): PublicBundle {
         price: sold?.price ?? null,
       };
     }),
-    needsAccount: items.some((loaded) => !!loaded.item.courseId),
+    needsAccount: items.some(
+      (loaded) => !!loaded.item.courseId || !!loaded.item.plan,
+    ),
+    startsSubscription: startsSubscription(items),
   };
 }
 
@@ -397,6 +436,25 @@ export function adminBundle(items: LoadedItem[]): AdminBundle {
   return {
     items: items.map((loaded): AdminBundleItem => {
       const { item, product, course } = loaded;
+      const plan = planOf(item);
+      if (plan)
+        return {
+          id: item.id,
+          kind: "plan",
+          productId: null,
+          variantId: null,
+          courseId: null,
+          quantity: 1,
+          title: planItemTitle(plan.plan, plan.months),
+          variantTitle: "",
+          productKind: null,
+          status: "active",
+          image: null,
+          price: null,
+          choice: false,
+          variants: [],
+          ...plan,
+        };
       if (item.courseId)
         return {
           id: item.id,
@@ -451,17 +509,19 @@ export function adminBundle(items: LoadedItem[]): AdminBundle {
 }
 
 const sameItem = (
-  a: Pick<ItemRow, "productId" | "variantId" | "courseId">,
-  b: Pick<ItemRow, "productId" | "variantId" | "courseId">,
+  a: Pick<ItemRow, "productId" | "variantId" | "courseId" | "plan">,
+  b: Pick<ItemRow, "productId" | "variantId" | "courseId" | "plan">,
 ) =>
   (a.productId ?? null) === (b.productId ?? null) &&
   (a.variantId ?? null) === (b.variantId ?? null) &&
-  (a.courseId ?? null) === (b.courseId ?? null);
+  (a.courseId ?? null) === (b.courseId ?? null) &&
+  (a.plan ?? null) === (b.plan ?? null);
 
 /**
  * Saves a bundle's items, in the bundle's save (its row locked). Each must
- * be a product that isn't a bundle (and its variant one of its own), or a
- * course; none twice. An item kept keeps its id, so carts' picks for it
+ * be a product that isn't a bundle (and its variant one of its own), a
+ * course, or a plan (part D2: one at most, and a plan that starts its
+ * subscription goes with nothing to post); none twice. An item kept keeps its id, so carts' picks for it
  * still stand. The products are share-locked, so one can't become a
  * bundle while it's added.
  */
@@ -476,8 +536,13 @@ export async function saveBundleItems(
     productId: input.productId ?? null,
     variantId: input.variantId ?? null,
     courseId: input.courseId ?? null,
-    quantity: input.quantity ?? 1,
+    plan: input.plan ?? null,
+    months: input.plan ? (input.months ?? null) : null,
+    quantity: input.plan ? 1 : (input.quantity ?? 1),
   }));
+  const plans = wanted.filter((item) => item.plan);
+  if (plans.length > 1) throw notAllowed("A bundle gives one plan at most");
+  const subscribes = plans.some((item) => item.months === null);
   const productIds = [
     ...new Set(
       wanted.flatMap((item) => (item.productId ? [item.productId] : [])),
@@ -523,7 +588,7 @@ export async function saveBundleItems(
       ? productOf.get(item.productId)?.title
       : item.courseId
         ? courseOf.get(item.courseId)?.title
-        : undefined;
+        : (item.plan ?? undefined);
     if (item.productId) {
       const product = productOf.get(item.productId);
       if (!product)
@@ -537,6 +602,10 @@ export async function saveBundleItems(
       if (product.kind === "course")
         throw notAllowed(
           `${product.title} sells a course: add the course itself instead`,
+        );
+      if (subscribes && product.kind === "physical")
+        throw notAllowed(
+          `${product.title} is posted: a bundle that starts a subscription can't hold anything to post. Give months of the plan instead, or take it out.`,
         );
       if (
         item.variantId &&
@@ -575,7 +644,11 @@ export async function saveBundleItems(
       .values(row)
       .onConflictDoUpdate({
         target: bundleItems.id,
-        set: { position: row.position, quantity: row.quantity },
+        set: {
+          position: row.position,
+          quantity: row.quantity,
+          months: row.months,
+        },
       });
 }
 
@@ -785,6 +858,21 @@ export async function bundleResults(
         price: row.price,
         separately: adminBundle(items).separately,
         items: items.length,
+        // Its plan (part D2): months of it, or the subscription it starts.
+        plan:
+          items.flatMap((loaded) => {
+            const given = planOf(loaded.item);
+            return given
+              ? [
+                  {
+                    ...given,
+                    title: planItemTitle(given.plan, given.months),
+                    startsSubscription: given.months === null,
+                  },
+                ]
+              : [];
+          })[0] ?? null,
+        upgradeFloor: row.upgradeFloor,
         orders: mine.reduce((sum, each) => sum + Number(each.orders), 0),
         units: mine.reduce((sum, each) => sum + Number(each.units), 0),
         takenBack: mine.reduce((sum, each) => sum + Number(each.taken_back), 0),
@@ -851,6 +939,123 @@ export async function ownedOf(
   return owned.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
 }
 
+/** Stripe's call that ends a subscription now (part D2). */
+export type CancelSubscription = (input: {
+  subscriptionId: string;
+  idempotencyKey: string;
+}) => Promise<void>;
+
+/**
+ * Asks Stripe to end the subscription a revoked bundle started (part D2),
+ * once the transaction that revoked it has committed. Stripe's webhook
+ * records the end. A failure is logged and noted on the order's timeline,
+ * so someone ends it in Stripe's dashboard.
+ */
+export async function endSubscription(
+  deps: {
+    cancel?: CancelSubscription | null;
+    db?: Database;
+    logger?: Pick<Logger, "warn">;
+  },
+  orderId: string,
+  subscriptionId: string,
+) {
+  try {
+    if (!deps.cancel) throw new Error("Stripe isn't set up");
+    await deps.cancel({
+      subscriptionId,
+      idempotencyKey: `store-subscription-cancel-${subscriptionId}`,
+    });
+  } catch (error) {
+    deps.logger?.warn(
+      {
+        orderId,
+        subscriptionId,
+        errorName: error instanceof Error ? error.name : "Error",
+      },
+      "The subscription a taken-back bundle started wasn't ended: end it in Stripe",
+    );
+    if (deps.db)
+      await recordOrderEvent(deps.db, {
+        orderId,
+        kind: "note",
+        message: `Stripe didn't end the subscription this order started (${subscriptionId}). Cancel it in Stripe's dashboard.`,
+      }).catch(() => {});
+  }
+}
+
+/**
+ * What a buyer paid for the bundle's items they already have (part D2's
+ * fair upgrade price): for each course or download they bought on its own,
+ * in an order of theirs that stands, in this currency, the most they paid
+ * for it. One they got free, in a plan or in another bundle, paid nothing.
+ * Returns the sum, and the titles of the items it counted.
+ */
+export async function paidForOwned(
+  executor: Executor,
+  userId: string,
+  items: LoadedItem[],
+  currency: string,
+) {
+  const owned = items.filter(
+    (loaded) => loaded.item.courseId || loaded.product?.kind === "digital",
+  );
+  const courseIds = owned.flatMap((loaded) =>
+    loaded.item.courseId ? [loaded.item.courseId] : [],
+  );
+  const productIds = owned.flatMap((loaded) =>
+    loaded.product?.kind === "digital" ? [loaded.product.id] : [],
+  );
+  if (!courseIds.length && !productIds.length) return { paid: 0, owned: [] };
+  const rows = await executor
+    .select({
+      courseId: orderItems.courseId,
+      productId: orderItems.productId,
+      kind: orderItems.kind,
+      paid: sql<number>`max(${orderItems.unitPrice})`.mapWith(Number),
+    })
+    .from(orderItems)
+    .innerJoin(orders, eq(orders.id, orderItems.orderId))
+    .where(
+      and(
+        eq(orders.userId, userId),
+        inArray(orders.status, ["paid", "partially_refunded"]),
+        isNull(orders.cancelledAt),
+        sql`lower(${orders.currency}) = ${currency.toLowerCase()}`,
+        isNull(orderItems.bundleLineId),
+        isNull(orderItems.revokedAt),
+        or(
+          courseIds.length
+            ? and(
+                eq(orderItems.kind, "course"),
+                inArray(orderItems.courseId, courseIds),
+              )
+            : undefined,
+          productIds.length
+            ? and(
+                eq(orderItems.kind, "digital"),
+                inArray(orderItems.productId, productIds),
+              )
+            : undefined,
+        ),
+      ),
+    )
+    .groupBy(orderItems.courseId, orderItems.productId, orderItems.kind);
+  let paid = 0;
+  const titles: string[] = [];
+  for (const loaded of owned) {
+    const row = rows.find((each) =>
+      loaded.item.courseId
+        ? each.kind === "course" && each.courseId === loaded.item.courseId
+        : each.kind === "digital" && each.productId === loaded.product?.id,
+    );
+    if (!row || row.paid <= 0) continue;
+    paid += row.paid;
+    titles.push(loaded.course?.title ?? loaded.product?.title ?? "");
+  }
+  return { paid, owned: titles };
+}
+
 /**
  * The order lines that are grants, which a refund or cancel takes back: a
  * bundle's items, and a course's own line (PRD 99, part C1).
@@ -866,7 +1071,9 @@ export const grantText = (
 ) =>
   line.kind === "course"
     ? `the course ${line.title}`
-    : `${line.quantity} × ${line.title}${line.variantTitle ? ` (${line.variantTitle})` : ""}`;
+    : line.kind === "plan"
+      ? line.title
+      : `${line.quantity} × ${line.title}${line.variantTitle ? ` (${line.variantTitle})` : ""}`;
 
 /**
  * Takes back what a paid order granted (`ids`, or every grant): a bundle's
@@ -875,6 +1082,10 @@ export const grantText = (
  * stops. Stock goes back as for any line, only on a cancel, which puts back
  * each line's `stock_taken`. Each grant is taken back once: doing it again
  * changes nothing. Noted on the timeline.
+ *
+ * A plan (part D2): its months end now; the subscription it started comes
+ * back as `cancel`, for the caller to ask Stripe to end once its
+ * transaction commits (Stripe's webhook then records the end).
  */
 export async function revokeGrants(
   tx: BillingTransaction,
@@ -886,7 +1097,8 @@ export async function revokeGrants(
     at?: Date;
   },
 ) {
-  if (input.ids && !input.ids.length) return { revoked: [] };
+  if (input.ids && !input.ids.length)
+    return { revoked: [], cancel: null as string | null };
   const at = input.at ?? new Date();
   const revoked = await tx
     .update(orderItems)
@@ -900,7 +1112,21 @@ export async function revokeGrants(
       ),
     )
     .returning();
-  if (!revoked.length) return { revoked };
+  if (!revoked.length) return { revoked, cancel: null as string | null };
+  const plans = revoked.filter((line) => line.kind === "plan");
+  await revokePlanGrants(
+    tx,
+    plans.filter((line) => line.months !== null).map((line) => line.id),
+    at,
+  );
+  let cancel: string | null = null;
+  if (plans.some((line) => line.months === null)) {
+    const [order] = await tx
+      .select({ subscription: orders.stripeSubscriptionId })
+      .from(orders)
+      .where(eq(orders.id, input.orderId));
+    cancel = order?.subscription ?? null;
+  }
   await recordOrderEvent(tx, {
     orderId: input.orderId,
     kind: "revoked",
@@ -908,5 +1134,5 @@ export async function revokeGrants(
     actorId: input.actorId ?? null,
     at,
   });
-  return { revoked };
+  return { revoked, cancel };
 }

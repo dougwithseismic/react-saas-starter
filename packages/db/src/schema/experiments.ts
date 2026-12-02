@@ -40,6 +40,9 @@ export const experiments = pgTable(
     pageId: text("page_id")
       .notNull()
       .references(() => pages.id, { onDelete: "cascade" }),
+    // A test of one product's page (PRD 93, part D2): the store's product
+    // page as it shows that product only. Null: every visit to the page.
+    productId: text("product_id"),
     winnerVariantId: text("winner_variant_id"),
     startedAt: at("started_at"),
     endedAt: at("ended_at"),
@@ -58,7 +61,7 @@ export const experiments = pgTable(
     index("experiments_status_idx").on(t.status),
     // One started page test per page: two would fight over the whole tree.
     uniqueIndex("experiments_live_page_unique")
-      .on(t.pageId)
+      .on(t.pageId, sql`coalesce(${t.productId}, '')`)
       .where(sql`${t.kind} = 'page' and ${t.status} in ('running', 'paused')`),
   ],
 );

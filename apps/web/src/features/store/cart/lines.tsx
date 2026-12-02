@@ -4,7 +4,8 @@
  * changed), a quantity stepper and Remove; what's wrong with any of it
  * (sold out, fewer left, no longer sold) with the one button that fixes it.
  * A bundle's line (part D1) lists its items, with a picker for each one
- * whose variant the buyer chooses.
+ * whose variant the buyer chooses; part D2 adds its plan, and its fair
+ * upgrade price when the buyer owns some of it.
  */
 import {
   type Cart,
@@ -59,7 +60,11 @@ function BundleItems({
                 {item.variantTitle && !item.choose
                   ? `, ${item.variantTitle}`
                   : ""}
-                {item.kind === "course" ? " (course)" : ""}
+                {item.kind === "course"
+                  ? " (course)"
+                  : item.kind === "plan"
+                    ? " (plan)"
+                    : ""}
               </span>
               {item.choose && (
                 <select
@@ -96,9 +101,17 @@ function BundleItems({
           );
         })}
       </ul>
+      {bundle.startsSubscription && (
+        <p className="ct-fine">
+          Checkout starts the plan's subscription: you pay the bundle with the
+          plan's first month, then the plan renews until you cancel.
+        </p>
+      )}
       {bundle.needsAccount && (
         <p className="ct-fine">
-          The course goes on your account, so you sign in at checkout.
+          {bundle.items.some((item) => item.kind === "plan")
+            ? "The plan goes on your workspace, so you sign in at checkout."
+            : "The course goes on your account, so you sign in at checkout."}
         </p>
       )}
     </>
@@ -184,6 +197,12 @@ function Line({
             </span>
           )}
         </p>
+        {line.upgrade && (
+          <p className="ct-fine">
+            Your upgrade price: it's {formatPrice(line.upgrade.price, currency)}
+            , less what you paid for {line.upgrade.owned.join(", ")}.
+          </p>
+        )}
         {said && !issue && (
           <p className="ct-issue" role="status">
             {said}

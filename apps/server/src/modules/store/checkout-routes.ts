@@ -350,10 +350,10 @@ export function checkoutRoutes(
             },
             400: errorResponse("No country, or one the store doesn't ship to"),
             401: errorResponse(
-              "A bundle in the cart grants a course: sign in to check out",
+              "A bundle in the cart grants a course or a plan: sign in to check out",
             ),
             409: errorResponse(
-              "The cart is empty, or it changed (code CART_CHANGED): reload it",
+              "The cart is empty, or it changed (code CART_CHANGED): reload it. Or its plan can't be bought (part D2): no workspace to bill (NO_WORKSPACE), one with a subscription already (ALREADY_SUBSCRIBED), more than one plan, things to post with a subscription, or a plan priced in another currency",
             ),
             502: errorResponse("Stripe didn't answer"),
             503: errorResponse("Checkout is off: Stripe's keys aren't set"),
@@ -390,6 +390,13 @@ export function checkoutRoutes(
             // first-party cookie the affiliate program set, kept whatever
             // the banner said, as sign-ups keep it.
             referral: readReferral(cookie),
+            // Where a bundle's plan goes first (part D2).
+            activeOrganizationId:
+              (
+                session?.session as
+                  | { activeOrganizationId?: string | null }
+                  | undefined
+              )?.activeOrganizationId ?? null,
           });
           track(c, owner, "store.checkout_started", {
             order: started.orderId,

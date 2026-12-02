@@ -2,7 +2,9 @@
  * New experiment (PRD 32): a full page rather than a dialog. Start from a
  * template or a blank test, say what changes, build the goal from the event
  * registry, choose how traffic is shared, and see how long it would take
- * from the page's measured conversion rate.
+ * from the page's measured conversion rate. Opened from a bundle's editor
+ * (`productId`, PRD 93 part D2), it tests the store's product page as that
+ * one product shows it: the whole page, no template.
  */
 import {
   analyticsLimits,
@@ -17,6 +19,8 @@ import {
   experimentTemplates,
   homeSlug,
   pageIsTestable,
+  productPath,
+  storePageSlugs,
 } from "@repo/contracts";
 import {
   Button,
@@ -145,15 +149,21 @@ export default function NewExperimentPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const pages = useQuery(pagesOptions);
+  // One product's page: the store's product page, as it shows that product.
+  const forProduct = search.productId ?? null;
   const testable =
-    pages.data?.pages.filter((page) => pageIsTestable(page.slug)) ?? [];
+    pages.data?.pages.filter((page) =>
+      forProduct
+        ? page.slug === storePageSlugs.product
+        : pageIsTestable(page.slug),
+    ) ?? [];
   const templatePage = (id: ExperimentTemplateId | "") => {
     const slug = id === "pricing" ? "pricing" : id ? homeSlug : null;
     return testable.find((item) => item.slug === slug)?.id ?? "";
   };
 
   const [templateId, setTemplateId] = useState<ExperimentTemplateId | "">(
-    search.template ?? "",
+    forProduct ? "" : (search.template ?? ""),
   );
   const [templateText, setTemplateText] = useState(
     search.template === "pricing" ? "Most popular" : "",
@@ -199,7 +209,10 @@ export default function NewExperimentPage() {
     conversionOptions(
       measurable
         ? {
-            path: shown.path(page.slug),
+            path:
+              forProduct && search.product
+                ? productPath(search.product)
+                : shown.path(page.slug),
             goal: { match: measuredGoal.match, events: measuredGoal.events },
             days: analyticsLimits.baselineDays,
           }
@@ -262,8 +275,9 @@ export default function NewExperimentPage() {
               const parsed = experimentCreateSchema.safeParse({
                 name: name.trim() || (template ? `${template.label} test` : ""),
                 hypothesis,
-                kind: template ? "page" : kind,
+                kind: template || forProduct ? "page" : kind,
                 pageId,
+                ...(forProduct ? { productId: forProduct } : {}),
                 goal,
                 allocation,
                 // Bandit settings; a fixed split keeps the defaults.
@@ -290,43 +304,47 @@ export default function NewExperimentPage() {
               It starts as a draft with a control and one variant. Nothing
               changes for visitors until you start it, or until the start time
               you schedule.
+              {forProduct &&
+                ` It tests the store's product page for this one product only${search.product ? ` (${productPath(search.product)})` : ""}: each variant is a whole copy of the page, and every other product keeps the page as it is.`}
             </p>
 
-            <Section
-              title="Start from"
-              hint="A template builds Variant B for you from the published page."
-            >
-              <select
-                aria-label="Start from"
-                data-tour="experiment-template"
-                className={selectClass}
-                value={templateId}
-                onChange={(event) => {
-                  const id = event.target.value as ExperimentTemplateId | "";
-                  setTemplateId(id);
-                  setTemplateText(id === "pricing" ? "Most popular" : "");
-                  const suggested = templatePage(id);
-                  if (suggested) setPageId(suggested);
-                }}
+            {!forProduct && (
+              <Section
+                title="Start from"
+                hint="A template builds Variant B for you from the published page."
               >
-                <option value="">A blank test</option>
-                {Object.entries(experimentTemplates).map(([id, item]) => (
-                  <option key={id} value={id}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-              {template && (
-                <Field label={template.textLabel} hint={template.description}>
-                  <Input
-                    placeholder={template.placeholder}
-                    value={templateText}
-                    maxLength={200}
-                    onChange={(event) => setTemplateText(event.target.value)}
-                  />
-                </Field>
-              )}
-            </Section>
+                <select
+                  aria-label="Start from"
+                  data-tour="experiment-template"
+                  className={selectClass}
+                  value={templateId}
+                  onChange={(event) => {
+                    const id = event.target.value as ExperimentTemplateId | "";
+                    setTemplateId(id);
+                    setTemplateText(id === "pricing" ? "Most popular" : "");
+                    const suggested = templatePage(id);
+                    if (suggested) setPageId(suggested);
+                  }}
+                >
+                  <option value="">A blank test</option>
+                  {Object.entries(experimentTemplates).map(([id, item]) => (
+                    <option key={id} value={id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+                {template && (
+                  <Field label={template.textLabel} hint={template.description}>
+                    <Input
+                      placeholder={template.placeholder}
+                      value={templateText}
+                      maxLength={200}
+                      onChange={(event) => setTemplateText(event.target.value)}
+                    />
+                  </Field>
+                )}
+              </Section>
+            )}
 
             <Section title="The test">
               <Field label="Name">
@@ -367,7 +385,7 @@ export default function NewExperimentPage() {
               </Field>
             </Section>
 
-            {!template && (
+            {!template && !forProduct && (
               <Section
                 title="What changes"
                 help={

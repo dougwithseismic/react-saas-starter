@@ -84,7 +84,7 @@ export type CartIssue = (typeof cartIssues)[number];
 /** One of a bundle line's items (part D1), as the cart shows it. */
 export const cartBundleItemSchema = z.object({
   id: z.string(),
-  kind: z.enum(["product", "course"]),
+  kind: z.enum(["product", "course", "plan"]),
   title: z.string(),
   /** How many each bundle gives. */
   quantity: z.number().int(),
@@ -131,9 +131,18 @@ export const cartLineSchema = z.object({
   bundle: z
     .object({
       items: z.array(cartBundleItemSchema),
-      /** It grants a course, so checkout needs the buyer signed in. */
+      /** It grants a course or a plan, so checkout needs the buyer signed in. */
       needsAccount: z.boolean(),
+      /** Its plan starts a subscription at checkout (part D2). */
+      startsSubscription: z.boolean().optional(),
     })
+    .optional(),
+  /**
+   * A bundle at its fair upgrade price (part D2): its own price, and the
+   * items the buyer has that took it down.
+   */
+  upgrade: z
+    .object({ price: z.number().int(), owned: z.array(z.string()) })
     .optional(),
 });
 export type CartLine = z.infer<typeof cartLineSchema>;
@@ -304,7 +313,12 @@ export const orderAddressSchema = z.object({
 export type OrderAddress = z.infer<typeof orderAddressSchema>;
 
 /** What a bundle's line grants (part D1): a product to ship or download, or a course. */
-export const orderGrantKinds = ["physical", "digital", "course"] as const;
+export const orderGrantKinds = [
+  "physical",
+  "digital",
+  "course",
+  "plan",
+] as const;
 export type OrderGrantKind = (typeof orderGrantKinds)[number];
 
 /** One thing a bundle on an order granted, as its buyer sees it. */
@@ -317,6 +331,8 @@ export const orderIncludedSchema = z.object({
   revoked: z.boolean(),
   /** Where to open it: a course's page, for its buyer; else null. */
   href: z.string().nullable(),
+  /** A prepaid plan term's end (part D2), once it's granted. */
+  endsAt: z.string().nullable().optional(),
 });
 export type OrderIncluded = z.infer<typeof orderIncludedSchema>;
 
@@ -353,6 +369,13 @@ export const publicOrderSchema = z.object({
   discount: z.number().int(),
   tax: z.number().int(),
   total: z.number().int(),
+  /**
+   * A bundle that started a subscription (part D2): the plan's first
+   * period, charged with the order (in its subtotal), and the plan.
+   */
+  firstPeriod: z
+    .object({ amount: z.number().int(), plan: z.string() })
+    .optional(),
   pricesIncludeTax: z.boolean(),
   email: z.string().nullable(),
   shippingAddress: orderAddressSchema.nullable(),

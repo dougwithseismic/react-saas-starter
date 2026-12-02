@@ -12,6 +12,7 @@
 import {
   type AdminOrder,
   type AdminOrderGrant,
+  firstPeriodTitle,
   formatPrice,
   type OrderEventKind,
   orderChangeSchema,
@@ -55,6 +56,7 @@ import { Loading, QueryError } from "../../../components/query-state";
 import { post } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
+import { formatDay } from "../../answers/format";
 import { adminOrderOptions, refreshOrders } from "../order-queries";
 import { orderTime, PaymentBadge, StageBadge } from "./orders";
 import { Cover } from "./products";
@@ -95,6 +97,8 @@ function grantEffect(grant: AdminOrderGrant) {
   if (grant.kind === "course")
     return "Their access to the course ends, unless they have it another way (a plan, another purchase, or free).";
   if (grant.kind === "digital") return "Its download links stop working.";
+  if (grant.kind === "plan")
+    return "The plan ends now: prepaid months stop, or the subscription it started is cancelled at Stripe at once.";
   return "Noted as taken back. Stock stays as it is, as for any refunded item: cancelling the order puts it back.";
 }
 
@@ -638,7 +642,11 @@ function Items({ order }: { order: AdminOrder }) {
                           ? "Course"
                           : grant.kind === "digital"
                             ? "Download"
-                            : "Ships"}
+                            : grant.kind === "plan"
+                              ? grant.endsAt && !grant.revokedAt
+                                ? `Plan, until ${formatDay(grant.endsAt)}`
+                                : "Plan"
+                              : "Ships"}
                       </span>
                       {grant.revokedAt && (
                         <Badge variant="outline">Taken back</Badge>
@@ -660,6 +668,11 @@ function Items({ order }: { order: AdminOrder }) {
         ))}
       </ul>
       <div className="grid gap-1.5 border-(--fr-card-border) border-t pt-3">
+        {order.firstPeriod && (
+          <Row label={firstPeriodTitle(order.firstPeriod.plan)}>
+            {money(order, order.firstPeriod.amount)}
+          </Row>
+        )}
         <Row label="Subtotal">{money(order, order.subtotal)}</Row>
         {order.shipping > 0 && (
           <Row label={order.shippingRate ?? "Shipping"}>

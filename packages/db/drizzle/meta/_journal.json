@@ -638,6 +638,13 @@
       "when": 1796245324102,
       "tag": "0090_course-import",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796252364842,
+      "tag": "0091_store-bundle-plans",
+      "breakpoints": true
     }
   ]
 }

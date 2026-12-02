@@ -7,9 +7,15 @@
  * Discounts are bare Stripe coupons made from Admin → Store → Discounts, with
  * no promotion code, so no Stripe form takes them. A shopper types the code
  * into the cart; checkout hands Stripe the coupon of the one it checked.
+ *
+ * A bundle with a plan (part D2) is checked out by a signed-in buyer for
+ * the workspace a plan's checkout would bill. One that starts the plan's
+ * subscription opens a subscription-mode session: the plan's first period
+ * and the bundle's price on its first invoice, with no trial and no code.
  */
 import {
   absoluteUrl,
+  type Cart,
   type CheckoutInfo,
   type CheckoutSession,
   type CheckoutStart,
@@ -20,6 +26,9 @@ import {
   type Discount,
   type DiscountList,
   type discountInputSchema,
+  paywallPayerCodes,
+  planItemTitle,
+  plans,
   type StoreSettings,
   shipCountries,
   shippableCountries,
@@ -42,9 +51,11 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Logger } from "../../lib/logger.js";
+import { payingWorkspace } from "../billing/queries.js";
+import type { Billing } from "../billing/service.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import { courseGrants } from "../courses/service.js";
-import { loadBundles } from "./bundles.js";
+import { loadBundles, planOf } from "./bundles.js";
 import {
   type CartOwner,
   type CartService,
@@ -84,6 +95,11 @@ export type CheckoutVisitor = {
    * commission on the courses the order sells (PRD 99, part C1).
    */
   referral?: { code: string; tag: string | null } | null;
+  /**
+   * The buyer's active workspace, which a bundle's plan goes to first when
+   * they manage it (part D2).
+   */
+  activeOrganizationId?: string | null;
 };
 
 export type CheckoutDeps = {
@@ -98,6 +114,12 @@ export type CheckoutDeps = {
   /** The site's name, shown at the top of Stripe's form. */
   siteName: () => Promise<string>;
   logger?: Pick<Logger, "warn" | "error">;
+  /**
+   * Billing's side of a bundle that starts a plan's subscription (part
+   * D2): the plan's price, and the workspace's Stripe customer and seats.
+   * Unset, such a bundle can't be checked out.
+   */
+  storeSubscription?: Billing["storeSubscription"] | null;
 };
 
 /** How long checkout holds stock: Stripe's shortest session, and a minute. */
@@ -115,10 +137,9 @@ const superseded = () =>
     message:
       "Checkout was opened again, in another tab or window. Carry on there, or reload this page.",
   });
-const signInFirst = () =>
+const signInFirst = (what: "a course" | "a plan" = "a course") =>
   new HTTPException(401, {
-    message:
-      "Your cart has a course in it, which goes on your account: sign in to check out.",
+    message: `Your cart has ${what} in it, which goes on your account: sign in to check out.`,
   });
 const codeLeftOut = (code: string, issue: string) =>
   `${issue}, so the code ${code} isn't applied`;
@@ -197,6 +218,81 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
     }
   }
 
+  /**
+   * The cart's plan (part D2), checked before any stock is held: one
+   * bundle with a plan, once, bought by a signed-in buyer for the workspace
+   * a plan's checkout would bill (one they manage with no subscription
+   * open). One that starts the subscription posts nothing, and its plan's
+   * price is in the store's currency. Null when the cart has no plan.
+   */
+  async function cartPlan(
+    cart: Cart,
+    visitor: CheckoutVisitor,
+    currency: string,
+  ) {
+    const lines = cart.lines.filter((line) =>
+      line.bundle?.items.some((item) => item.kind === "plan"),
+    );
+    const [line] = lines;
+    if (!line?.productId) return null;
+    if (lines.length > 1 || line.quantity > 1)
+      throw new HTTPException(409, {
+        message:
+          "One plan per checkout: keep one bundle with a plan in your cart, once.",
+      });
+    if (!visitor.userId) throw signInFirst("a plan");
+    const loaded = (await loadBundles(db, [line.productId])).get(
+      line.productId,
+    );
+    const plan = loaded?.map((each) => planOf(each.item)).find(Boolean);
+    if (!plan) throw cartChanged();
+    const paying = await payingWorkspace(
+      db,
+      visitor.userId,
+      visitor.activeOrganizationId,
+    );
+    if (paying.reason || !paying.workspace)
+      throw new HTTPException(409, {
+        message:
+          paying.reason === "already-subscribed" && paying.workspace
+            ? `${paying.workspace.name} already has a subscription, so a bundle with a plan can't be bought for it. Change its plan in billing.`
+            : "A plan goes to a workspace you manage: name one, then check out.",
+        cause: { code: paywallPayerCodes[paying.reason ?? "no-workspace"] },
+      });
+    const workspace = paying.workspace;
+    if (plan.months !== null)
+      return {
+        ...plan,
+        bundleId: line.productId,
+        workspace,
+        subscription: null,
+      };
+    if (cart.shipping)
+      throw new HTTPException(409, {
+        message: `${line.title} starts a subscription, which can't be bought with things to post: check those out on their own.`,
+      });
+    if (!deps.storeSubscription)
+      throw new HTTPException(503, {
+        message: "Plans can't be bought in the shop right now.",
+      });
+    const subscription = await deps.storeSubscription(
+      workspace.id,
+      { id: visitor.userId, email: visitor.email ?? "" },
+      plan.plan,
+    );
+    const priceCurrency = deps.gateway?.priceCurrency?.bind(deps.gateway);
+    const charged = priceCurrency
+      ? (
+          await stripeCall(() => priceCurrency(subscription.priceId))
+        ).toLowerCase()
+      : currency.toLowerCase();
+    if (charged !== currency.toLowerCase())
+      throw new HTTPException(409, {
+        message: `${plans[plan.plan].name} is priced in ${charged.toUpperCase()} and the shop sells in ${currency.toUpperCase()}, so this bundle can't be bought until they match.`,
+      });
+    return { ...plan, bundleId: line.productId, workspace, subscription };
+  }
+
   async function listDiscounts(): Promise<DiscountList> {
     const settings = await deps.settings();
     const rows = await db
@@ -269,8 +365,15 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
           (line) => line.kind === "course" || line.bundle?.needsAccount,
         )
       )
-        throw signInFirst();
+        throw signInFirst(
+          cart.lines.some((line) =>
+            line.bundle?.items.some((item) => item.kind === "plan"),
+          )
+            ? "a plan"
+            : "a course",
+        );
       const settings = await deps.settings();
+      const plan = await cartPlan(cart, visitor, settings.currency);
       // Where it ships, and the rates offered there.
       let country: string | null = null;
       let shipping: {
@@ -322,7 +425,16 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
       const code = await deps.cart.discountOf(row, cart.subtotal, settings);
       if (code?.shown.issue)
         notices.push(codeLeftOut(code.row.code, code.shown.issue));
-      const coupon = code && !code.shown.issue ? code.row.stripeCouponId : null;
+      // A subscription's checkout takes no code (part D2): a coupon would
+      // go on the plan too.
+      else if (code && plan?.subscription)
+        notices.push(
+          codeLeftOut(code.row.code, "Your plan's subscription starts here"),
+        );
+      const coupon =
+        code && !code.shown.issue && !plan?.subscription
+          ? code.row.stripeCouponId
+          : null;
       // Hold the stock: the cart and its variants locked, so two checkouts
       // can't both take the last one.
       const placed = await db
@@ -391,7 +503,10 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
           // Something added since: not locked, so start again.
           if (lines.some((line) => !ids.includes(line.item.variantId)))
             throw new CartChanged();
-          const { lines: priced } = await priceRows(tx, lines, row.id);
+          const { lines: priced } = await priceRows(tx, lines, row.id, {
+            userId: visitor.userId,
+            currency: settings.currency,
+          });
           let subtotal = 0;
           let position = 0;
           const sold: (typeof orderItems.$inferInsert)[] = [];
@@ -423,6 +538,31 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             // course), so paying takes each one's stock.
             for (const { loaded, variant: picked } of bundle?.components ??
               []) {
+              // A plan (part D2): the one checked above, or it changed.
+              const given = planOf(loaded.item);
+              if (given) {
+                if (
+                  given.plan !== plan?.plan ||
+                  given.months !== plan.months ||
+                  product.id !== plan.bundleId
+                )
+                  throw new CartChanged();
+                sold.push({
+                  id: crypto.randomUUID(),
+                  orderId,
+                  position: position++,
+                  title: planItemTitle(given.plan, given.months),
+                  kind: "plan",
+                  unitPrice: 0,
+                  quantity: 1,
+                  tracked: false,
+                  holds: false,
+                  bundleLineId: lineId,
+                  plan: given.plan,
+                  months: given.months,
+                });
+                continue;
+              }
               const part = loaded.product;
               const course = loaded.course;
               // Every item's variant was locked above, or it changed since.
@@ -450,9 +590,11 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             }
           }
           // Checked again on what's charged: a bundle may have gained a
-          // course since the cart was read.
+          // course since the cart was read, or lost its plan.
           if (!visitor.userId && sold.some((line) => line.courseId))
             throw signInFirst();
+          if (plan && !sold.some((line) => line.kind === "plan"))
+            throw new CartChanged();
           // A course sold alone (part C1) is never charged for what the
           // buyer gets anyway: one their bundle in the cart opens too, or
           // one they have already. A plan's course doesn't count: a plan can
@@ -498,6 +640,8 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               subtotal,
               total: subtotal,
               email: visitor.email,
+              // The workspace its plan goes to (part D2).
+              organizationId: plan?.workspace.id ?? null,
               country,
               // The buyer's note, for whoever packs it (part C).
               note: cart.note,
@@ -532,6 +676,8 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
       // Worked out now, after any wait for locks: Stripe wants a session to
       // last 30 minutes at least.
       const reservedUntil = new Date(Date.now() + holdFor);
+      const charged = placed.sold.filter((line) => !line.bundleLineId);
+      const subscription = plan?.subscription;
       let session: { id: string; clientSecret: string };
       try {
         session = await stripeCall(async () =>
@@ -541,15 +687,13 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             currency: settings.currency,
             // What's charged: a bundle is one line, its items named in its
             // description.
-            lines: placed.sold
-              .filter((line) => !line.bundleLineId)
-              .map((line) => ({
-                name: line.title,
-                description: bundleDescription(line, placed.sold),
-                image: stripeImage(deps.appOrigin, line.image ?? null),
-                unitAmount: line.unitPrice,
-                quantity: line.quantity,
-              })),
+            lines: charged.map((line) => ({
+              name: line.title,
+              description: bundleDescription(line, placed.sold),
+              image: stripeImage(deps.appOrigin, line.image ?? null),
+              unitAmount: line.unitPrice,
+              quantity: line.quantity,
+            })),
             email: visitor.email,
             returnUrl: `${deps.appOrigin}${checkoutCompletePath}?session={CHECKOUT_SESSION_ID}`,
             expiresAt: reservedUntil,
@@ -558,6 +702,29 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             pricesIncludeTax: settings.pricesIncludeTax,
             coupon,
             phone: settings.collectPhone,
+            // A bundle that starts its plan's subscription (part D2): the
+            // workspace, buyer and plan, and the one-time part of the first
+            // invoice, which the plan's commission leaves out.
+            ...(subscription && plan
+              ? {
+                  subscription: {
+                    customerId: subscription.customerId,
+                    priceId: subscription.priceId,
+                    quantity: subscription.quantity,
+                    metadata: {
+                      organizationId: plan.workspace.id,
+                      userId: visitor.userId ?? "",
+                      plan: plan.plan,
+                      storeOneTime: String(
+                        charged.reduce(
+                          (sum, line) => sum + line.unitPrice * line.quantity,
+                          0,
+                        ),
+                      ),
+                    },
+                  },
+                }
+              : {}),
             branding: {
               ...storeCheckoutBranding,
               displayName: (await deps.siteName()) || "Checkout",

@@ -27,13 +27,33 @@ import { MembersSection, useMembersHome } from "./shared";
 const failed = (error: unknown) =>
   error instanceof Error ? error.message : "That didn't work. Try again.";
 
-function When({ membership }: { membership: MemberMembership }) {
+function Renewal({ membership }: { membership: MemberMembership }) {
   if (membership.endsAt)
     return <>Ends {formatDay(membership.endsAt)}. It won't renew.</>;
   if (membership.status === "trialing" && membership.trialEndsAt)
     return <>Free trial until {formatDay(membership.trialEndsAt)}.</>;
   if (membership.renewsAt) return <>Renews {formatDay(membership.renewsAt)}.</>;
   return null;
+}
+
+/**
+ * When it renews or ends, and a prepaid term a store bundle gave (PRD 93,
+ * part D2), which just ends.
+ */
+function When({ membership }: { membership: MemberMembership }) {
+  const prepaid = membership.prepaid;
+  if (!prepaid) return <Renewal membership={membership} />;
+  return (
+    <>
+      {membership.status && (
+        <>
+          <Renewal membership={membership} />{" "}
+        </>
+      )}
+      {plans[prepaid.plan].name} prepaid until {formatDay(prepaid.endsAt)}, from
+      a bundle. It won't renew.
+    </>
+  );
 }
 
 function Membership({

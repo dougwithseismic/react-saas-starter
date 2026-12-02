@@ -5,6 +5,7 @@
  * currency's smallest unit (pence for GBP), shown with Intl.NumberFormat.
  */
 import { z } from "zod";
+import { paidPlanIdSchema } from "./billing.js";
 import { countryCodes, isCountryCode } from "./countries.js";
 import { checkMarkdownLinks } from "./markdown.js";
 import { mediaIdOf, mediaManifestSchema } from "./media.js";
@@ -47,6 +48,8 @@ export const storeLimits = {
   /** Items a bundle holds (part D1), and how many of one. */
   bundleItems: 20,
   bundleQuantity: 99,
+  /** The longest prepaid plan term a bundle gives (part D2). */
+  planMonths: 36,
 } as const;
 
 export const productStatuses = ["draft", "active", "archived"] as const;
@@ -467,6 +470,21 @@ export const bundleItemInputSchema = z
     productId: z.string().min(1).max(100).nullable().default(null),
     variantId: z.string().min(1).max(100).nullable().default(null),
     courseId: z.string().min(1).max(100).nullable().default(null),
+    /**
+     * A plan (part D2): with `months`, that many months of it, prepaid;
+     * without, buying the bundle starts its subscription.
+     */
+    plan: paidPlanIdSchema.nullable().default(null),
+    months: z
+      .number()
+      .int()
+      .min(1, "Give at least a month")
+      .max(
+        storeLimits.planMonths,
+        `A bundle gives ${storeLimits.planMonths} months at most`,
+      )
+      .nullable()
+      .default(null),
     quantity: z
       .number()
       .int()
@@ -474,11 +492,19 @@ export const bundleItemInputSchema = z
       .max(storeLimits.bundleQuantity)
       .default(1),
   })
-  .refine((item) => !!item.productId !== !!item.courseId, {
-    message: "Each item is a product or a course",
-  })
+  .refine(
+    (item) =>
+      [item.productId, item.courseId, item.plan].filter(Boolean).length === 1,
+    { message: "Each item is a product, a course or a plan" },
+  )
   .refine((item) => !item.variantId || !!item.productId, {
     message: "A variant needs its product",
+  })
+  .refine((item) => item.months === null || !!item.plan, {
+    message: "Only a plan gives months",
+  })
+  .refine((item) => !item.plan || item.quantity === 1, {
+    message: "A bundle gives one of its plan",
   });
 export type BundleItemInput = z.input<typeof bundleItemInputSchema>;
 
@@ -534,6 +560,12 @@ export const productInputSchema = z
         `A bundle holds ${storeLimits.bundleItems} items at most`,
       )
       .optional(),
+    /**
+     * A bundle's fair upgrade price (part D2): a signed-in buyer who owns
+     * some of its items pays less what they paid for them, never below
+     * this floor. Null turns it off; left out, it's kept.
+     */
+    upgradeFloor: moneySchema.nullable().optional(),
     baseUpdatedAt,
   })
   .refine(
@@ -596,6 +628,8 @@ export const adminProductSchema = z.object({
   suggestion: z.object({ description: z.string(), at: z.string() }).nullable(),
   /** A bundle's items and what they cost on their own (part D1). */
   bundle: z.lazy(() => adminBundleSchema).optional(),
+  /** A bundle's fair upgrade price floor, or null when it's off (part D2). */
+  upgradeFloor: z.number().int().nullable().optional(),
   /** A course product's course (PRD 99, part C1). */
   course: productCourseSchema.optional(),
   createdAt: z.string(),
@@ -1397,7 +1431,7 @@ export type SiteStore = z.infer<typeof siteStoreSchema>;
 
 // --- Bundles (part D1) ------------------------------------------------------
 
-export const bundleItemKinds = ["product", "course"] as const;
+export const bundleItemKinds = ["product", "course", "plan"] as const;
 export type BundleItemKind = (typeof bundleItemKinds)[number];
 
 /** A bundle's item in its editor, with what the editor shows of it. */
@@ -1429,6 +1463,9 @@ export const adminBundleItemSchema = z.object({
       available: z.boolean(),
     }),
   ),
+  /** A plan item's plan and months (null: starts the subscription), part D2. */
+  plan: paidPlanIdSchema.nullable().optional(),
+  months: z.number().int().nullable().optional(),
 });
 export type AdminBundleItem = z.infer<typeof adminBundleItemSchema>;
 
@@ -1496,13 +1533,21 @@ export const publicBundleItemSchema = z.object({
    * sold alone (PRD 99, part C1), or null when it isn't.
    */
   price: z.number().int().nullable(),
+  /** A plan item's plan and months (null: starts the subscription), part D2. */
+  plan: paidPlanIdSchema.nullable().optional(),
+  months: z.number().int().nullable().optional(),
 });
 export type PublicBundleItem = z.infer<typeof publicBundleItemSchema>;
 
 export const publicBundleSchema = z.object({
   items: z.array(publicBundleItemSchema),
-  /** It grants a course, so buying it needs an account. */
+  /** It grants a course or a plan, so buying it needs an account. */
   needsAccount: z.boolean(),
+  /**
+   * Its plan starts a subscription (part D2): checkout charges the bundle
+   * with the plan's first period, and the plan renews after.
+   */
+  startsSubscription: z.boolean().optional(),
 });
 export type PublicBundle = z.infer<typeof publicBundleSchema>;
 
@@ -1549,6 +1594,14 @@ export function bundleSeparately(
     if (prices.length) total += Math.min(...prices) * item.quantity;
   }
   return total;
+}
+
+/**
+ * A bundle's fair upgrade price (part D2): its price less what the buyer
+ * paid for the items they own, never below the floor (nor above the price).
+ */
+export function fairUpgradePrice(price: number, paid: number, floor: number) {
+  return Math.max(Math.min(floor, price), price - Math.max(paid, 0));
 }
 
 /** "If bought separately" shows only when it's more than the bundle's price. */

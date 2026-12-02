@@ -46,7 +46,6 @@ import {
   pageHasAddress,
   pageLimits,
   pagePath,
-  resolvePlan,
   type SerializedTree,
   type SiteOverlay,
   type SiteVisitor,
@@ -810,10 +809,13 @@ export function createOverlays(
       if (!session) return { signedIn: false, plan: null, trial: false };
       const organizationId = session.session.activeOrganizationId;
       if (!organizationId) return { signedIn: true, plan: null, trial: false };
-      const { current } = await organizationSubscriptions(db, organizationId);
+      const { current, plan } = await organizationSubscriptions(
+        db,
+        organizationId,
+      );
       return {
         signedIn: true,
-        plan: resolvePlan(current),
+        plan,
         trial: current?.status === "trialing",
       };
     },

@@ -4,6 +4,8 @@
  * cost bought separately (only when that's more than the bundle), and for
  * a signed-in buyer, which items they already have (a note; it changes
  * nothing). Any other product links to the bundles on sale that hold it.
+ * Part D2: a plan item (months of it, or the subscription buying starts),
+ * and the buyer's fair upgrade price when the owner turned it on.
  */
 import {
   bundleSaving,
@@ -12,6 +14,7 @@ import {
   type PublicBundle,
   type PublicBundleItem,
   type PublicProduct,
+  plans,
   productPath,
 } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
@@ -27,6 +30,10 @@ export type BundlePicks = Record<string, string>;
  * isn't live (no page) has only its placeholder title.
  */
 function itemNote(item: PublicBundleItem) {
+  if (item.kind === "plan" && item.plan)
+    return (item.months ?? null) === null
+      ? `Starts your ${plans[item.plan].name} subscription (${plans[item.plan].price}), on your workspace until you cancel`
+      : "On your workspace, prepaid: nothing renews, it just ends";
   if (!item.path) return null;
   if (item.kind === "course") return "Course, on your account for good";
   const fixed =
@@ -58,7 +65,7 @@ function useOwned(product: PublicProduct, on: boolean) {
     ...bundleOwnedOptions(product.slug),
     enabled: on && signedIn,
   });
-  return owned.data?.owned ?? [];
+  return owned.data ?? { owned: [] };
 }
 
 export function BundleIncludes({
@@ -81,8 +88,10 @@ export function BundleIncludes({
   ownPage: boolean;
 }) {
   const uid = useId();
-  const owned = useOwned(product, ownPage);
+  const { owned, upgrade } = useOwned(product, ownPage);
   const saving = bundleSaving(price, bundleSeparately(bundle.items, picks));
+  const plan = bundle.items.find((item) => item.kind === "plan");
+  const course = bundle.items.some((item) => item.kind === "course");
   return (
     <section className="st-bundle" aria-labelledby={`${uid}-title`}>
       <h2 id={`${uid}-title`} className="st-label">
@@ -159,11 +168,24 @@ export function BundleIncludes({
         <p className="st-bundle-owned" role="note">
           You already have: {owned.map((item) => item.title).join(", ")}. The
           bundle still includes {owned.length === 1 ? "it" : "them"}.
+          {upgrade &&
+            ` Your price is ${formatPrice(upgrade.price, currency)}: its ${formatPrice(upgrade.was, currency)} less what you paid for them.`}
+        </p>
+      )}
+      {bundle.startsSubscription && plan?.plan && (
+        <p className="t-sm st-meta">
+          Paying starts your {plans[plan.plan].name} subscription: the first
+          payment is the bundle with the plan's first month, then the plan
+          renews until you cancel.
         </p>
       )}
       {bundle.needsAccount && (
         <p className="t-sm st-meta">
-          The course goes on your account, so sign in before you check out.
+          {plan && course
+            ? "The course goes on your account and the plan on your workspace, so sign in before you check out."
+            : plan
+              ? "The plan goes on your workspace, so sign in before you check out."
+              : "The course goes on your account, so sign in before you check out."}
         </p>
       )}
     </section>

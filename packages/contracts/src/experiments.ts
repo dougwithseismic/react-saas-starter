@@ -211,6 +211,8 @@ export const experimentSummarySchema = z.object({
   pageId: z.string(),
   pageSlug: z.string(),
   pageTitle: z.string(),
+  /** A test of one product's store page (PRD 93, part D2), else null. */
+  productId: z.string().nullable().optional(),
   variantCount: z.number().int(),
   visitors: z.number().int(),
   conversions: z.number().int(),
@@ -272,6 +274,11 @@ export const experimentCreateSchema = z
     hypothesis: z.string().trim().max(experimentLimits.hypothesis).default(""),
     kind: experimentKindSchema,
     pageId: z.string().min(1).max(200),
+    /**
+     * A page test of one product's store page (PRD 93, part D2): the
+     * product page's tree as it shows this product only.
+     */
+    productId: z.string().min(1).max(100).nullable().optional(),
     goal: experimentGoalSchema,
     allocation: experimentAllocationSchema.default("split"),
     /** Bandits only (PRD 53). */

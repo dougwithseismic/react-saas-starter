@@ -6,7 +6,11 @@
  */
 import { z } from "zod";
 import { subscriberStatusSchema } from "./audience.js";
-import { paidPlanIdSchema, planIdSchema } from "./billing.js";
+import {
+  paidPlanIdSchema,
+  planIdSchema,
+  prepaidTermSchema,
+} from "./billing.js";
 import { courseCardSchema, courseImageSchema } from "./courses.js";
 import { membersHomeSiteSchema } from "./members-site.js";
 import { accountOrderRowSchema } from "./store-orders.js";
@@ -93,6 +97,8 @@ export const memberMembershipSchema = z.object({
   cancel: z.boolean(),
   // Plans they can buy now (no subscription open), else none.
   upgrades: z.array(paidPlanIdSchema),
+  // A prepaid term from a store bundle (PRD 93, part D2): its plan and end.
+  prepaid: prepaidTermSchema.nullable().optional(),
 });
 export type MemberMembership = z.infer<typeof memberMembershipSchema>;
 

@@ -128,7 +128,17 @@ const bundleInputSchema = z
       .min(1, "Give the bundle at least one item")
       .max(storeLimits.bundleItems)
       .describe(
-        "Its items: a product (productId, and variantId to fix one of its variants, else the buyer picks) or a course (courseId), each with a quantity. Find ids with list_products and get_product. A bundle can't hold another bundle.",
+        "Its items: a product (productId, and variantId to fix one of its variants, else the buyer picks) or a course (courseId), each with a quantity; or one plan (plan: pro or team) with months for a prepaid term of that many months, or without months to start the plan's subscription at checkout (then nothing to post). Find ids with list_products and get_product. A bundle can't hold another bundle.",
+      ),
+    upgradeFloor: z
+      .number()
+      .int()
+      .min(0)
+      .max(storeLimits.price)
+      .nullable()
+      .default(null)
+      .describe(
+        "Turns on its fair upgrade price: a signed-in buyer who owns some of its courses or downloads pays less what they paid for them, never below this floor (smallest unit). Null leaves it off.",
       ),
   })
   .strict();
@@ -341,7 +351,7 @@ export function storeTools({
       name: "create_bundle",
       title: "Draft a bundle",
       description:
-        "Starts a new draft bundle: a product sold at its own price that gives several products (or a fixed variant of one), downloads and courses together. It stays a draft, off the shop, until a person adds images and publishes it in Admin → Store. Returns what its items cost bought separately now. Can't publish, refund or grant anything.",
+        "Starts a new draft bundle: a product sold at its own price that gives several products (or a fixed variant of one), downloads, courses and a plan together: months of the plan, or its subscription started at checkout. It stays a draft, off the shop, until a person adds images and publishes it in Admin → Store. Returns what its items cost bought separately now. Can't publish, refund or grant anything.",
       audience: "admin",
       input: bundleInputSchema,
       annotations: drafts,
@@ -362,6 +372,7 @@ export function storeTools({
             price: input.price,
             tags: [],
             bundleItems: input.items,
+            upgradeFloor: input.upgradeFloor,
           });
           auditAlso({
             action: "store.product_created",
@@ -386,7 +397,11 @@ export function storeTools({
               variantTitle: item.variantTitle,
               quantity: item.quantity,
               buyerPicks: item.choice,
+              ...(item.plan
+                ? { plan: item.plan, months: item.months ?? null }
+                : {}),
             })),
+            upgradeFloor: product.upgradeFloor ?? null,
             separately: product.bundle?.separately ?? 0,
             note: "A draft: a person adds images and publishes it in Admin → Store.",
             admin: editor(product.id),
@@ -398,7 +413,7 @@ export function storeTools({
       name: "bundle_results",
       title: "Bundle results",
       description:
-        "How the store's bundles sell over the last N days: each bundle's status, price, what its items cost separately, paid orders, units, what its lines took (by currency, in the smallest unit, less orders refunded in full or cancelled) and orders taken back; and the share of paid orders with a bundle. Reads only.",
+        "How the store's bundles sell over the last N days: each bundle's status, price, fair upgrade floor, plan (months of it, or the subscription it starts), what its items cost separately, paid orders, units, what its lines took (by currency, in the smallest unit, less orders refunded in full or cancelled; a bundle that starts a subscription counts its own price, not the plan's first period) and orders taken back; and the share of paid orders with a bundle. Reads only.",
       audience: "admin",
       input: bundleResultsInputSchema,
       annotations: readOnly,

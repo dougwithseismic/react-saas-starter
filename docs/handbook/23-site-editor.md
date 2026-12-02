@@ -506,7 +506,8 @@ search, assistants or the share card.
   what its plans open. **A viewer can still read every page's draft in the admin, locked parts
   included**, so a viewer login is not for anyone who shouldn't read members' content. Anyone
   else passes on the plans of every organisation they belong to (`plansOf` in `modules/paywalls/access.ts`: each
-  organisation's subscription when it's active, trialing or past due, else Free). Subscription
+  organisation's subscription when it's active, trialing or past due, raised by a running
+  prepaid term from a store bundle (PRD 93, part D2), else Free). Subscription
   state is only read: the Stripe webhook stays its only writer. A rule this build can't read
   locks to paid members.
 - A page's own setting is its `access` column (`pageAccessSchema`): `rule` (null is Everyone,

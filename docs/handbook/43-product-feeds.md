@@ -74,7 +74,10 @@ report out. For each product:
 
 1. **Ruled out** (left out, with the reason): a draft; a digital product without its opt-in, or
    with the feed's digital rule off; not in the feed's categories (walked up the parent trail);
-   not tagged with any of the feed's tags; no variants within the price range or in stock.
+   not tagged with any of the feed's tags; no variants within the price range or in stock; a
+   store bundle that starts a subscription (feeds carry one-time prices only). Any other bundle
+   goes in at its own price (store PRD 93, part D2), in stock while every item is
+   (`bestUnits`), and counts as digital when nothing in it ships, so digital's rules apply.
 2. **A row per kept variant**: `id` is `feedItemId(variant)` (its SKU, else its id: the same
    function the events use, so they always match), `item_group_id` the product id, the title and
    description from the templates (product overrides first), price in Meta's
@@ -227,9 +230,9 @@ variant and quantity, or an order). The server:
   (a draft, a variant of another product, a variant switched off for AddToCart, an order (found
   by its unguessable id) that isn't pending or is over an hour old);
 - works out `content_ids` (feed ids), contents, value and currency from its own records, never
-  the browser's numbers. For an order (`orderContentsOf`), a bundle's own line is left out, as
-  the feed leaves bundles out, and its items' variants go in at their quantities with no
-  `item_price` (store PRD 93, part D1); the value is what the order cost;
+  the browser's numbers. For an order (`orderContentsOf`), a bundle is its own line at its
+  price, as the feed carries it, and its items aren't named again (store PRD 93, part D2); the
+  value is what the order cost;
 - queues the server event in `meta_events` with `user_data` (hashed `external_id` from the
   visitor id, the IP and user agent, `_fbp`, and `_fbc` or one made from `fbclid` in the page
   address), the test code and Limited Data Use (read in the caller's transaction), and answers

@@ -75,6 +75,10 @@ export const storeProducts = pgTable(
     updatedAt: at("updated_at").defaultNow().notNull(),
     // When it first went on sale.
     publishedAt: at("published_at"),
+    // A bundle's fair upgrade price (part D2): set, a signed-in buyer who
+    // already owns some of its items pays its price less what they paid for
+    // those, never below this floor (minor units). Null: off.
+    upgradeFloor: integer("upgrade_floor"),
   },
   (t) => [
     index("store_products_status_idx").on(t.status, t.updatedAt),
@@ -129,6 +133,12 @@ export const storeBundleItems = pgTable(
       onDelete: "set null",
     }),
     courseId: text("course_id").references(() => courses.id),
+    // A plan (part D2): a paid plan id from packages/contracts. With
+    // `months`, that many months of it, prepaid and ending on their date;
+    // without, "starts the subscription": checkout runs in subscription
+    // mode with the bundle's price on the first invoice.
+    plan: text("plan"),
+    months: integer("months"),
     quantity: integer("quantity").notNull().default(1),
   },
   (t) => [
@@ -340,6 +350,12 @@ export const storeOrders = pgTable(
     }>(),
     // The buyer's note from their cart.
     note: text("note").notNull().default(""),
+    // A bundle with a plan (part D2): the workspace the plan goes to, and
+    // for "starts the subscription" the subscription and first invoice
+    // Stripe made (its payment intent is `stripe_payment_intent_id`).
+    organizationId: text("organization_id"),
+    stripeSubscriptionId: text("stripe_subscription_id"),
+    stripeInvoiceId: text("stripe_invoice_id"),
     // Running the order (PRD 93, part C), which never touches its payment:
     // sent (with tracking), or cancelled before it was.
     fulfilledAt: at("fulfilled_at"),
@@ -360,6 +376,7 @@ export const storeOrders = pgTable(
     index("store_orders_user_idx").on(t.userId),
     index("store_orders_cart_idx").on(t.cartId),
     index("store_orders_payment_idx").on(t.stripePaymentIntentId),
+    index("store_orders_invoice_idx").on(t.stripeInvoiceId),
   ],
 );
 
@@ -403,6 +420,11 @@ export const storeOrderItems = pgTable(
     courseId: text("course_id").references(() => courses.id, {
       onDelete: "set null",
     }),
+    // A bundle's plan (part D2, kind `plan`): the plan, and its months for
+    // a prepaid term (its grant is in plan_grants), or null for the
+    // subscription checkout started (the order's).
+    plan: text("plan"),
+    months: integer("months"),
     // When an admin's refund or cancel took the grant back: its download
     // stops, its course closes (unless another grant opens it) and its stock
     // went back. Set once.

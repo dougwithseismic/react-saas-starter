@@ -1566,12 +1566,16 @@ export function createPages(
         allows,
         viewer,
         meter,
+        productId = null,
       }: {
         language?: string | null;
         // A system page shown in a language it isn't translated into (a
         // course's page, PRD 99 part C2): its default copy, with the
         // header and footer in the language where they have it.
         orDefault?: boolean;
+        // The product the store's product page shows (PRD 93, part D2), so
+        // that product's own page test runs on it.
+        productId?: string | null;
         // Whether this visitor may see a password-protected page (PRD 80,
         // part C). Without it, none may.
         allows?: PageAllows;
@@ -1815,11 +1819,16 @@ export function createPages(
         // Ids only, so the response stays the same for every visitor. A
         // section under test inside an overlay counts too.
         // A section under test in a paywall counts too (PRD 94).
-        runningExperimentIds(db, page.id, [
-          ...contents,
-          ...carry(contents).map((overlay) => overlay.content),
-          ...paywalls.map((paywall) => paywall.content),
-        ]),
+        runningExperimentIds(
+          db,
+          page.id,
+          [
+            ...contents,
+            ...carry(contents).map((overlay) => overlay.content),
+            ...paywalls.map((paywall) => paywall.content),
+          ],
+          productId,
+        ),
         // Its audiences' content matters only with overlays to find in it.
         overlayRows.length
           ? db

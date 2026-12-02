@@ -143,6 +143,7 @@ function productShape(
     row.trackStock,
     row.sellWhenOut,
     row.download,
+    row.upgradeFloor,
     rows.map((variant) => [
       variant.id,
       variant.options,
@@ -179,6 +180,7 @@ export function sampleProductRow(sample: SampleProduct) {
       sellWhenOut: input.sellWhenOut,
       download: input.download ?? "",
       courseId: sample.courseId ?? null,
+      upgradeFloor: input.upgradeFloor ?? null,
     },
     variants: input.variants.map((variant, position) => ({
       id: variant.id ?? `${sample.id}_${position}`,

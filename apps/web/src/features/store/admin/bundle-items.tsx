@@ -4,13 +4,18 @@
  * variant or let the buyer pick, take items out, and see what the items
  * cost bought separately as you go. A bundle never holds a bundle (the
  * search leaves them out, and the server refuses one); the server checks
- * everything again on save.
+ * everything again on save. One plan can go in too (part D2): months of
+ * it, prepaid, or its subscription, started at checkout.
  */
 import {
   type AdminBundleItem,
   type BundleCandidates,
   bundleSaving,
   formatPrice,
+  type PaidPlanId,
+  paidPlanIds,
+  planItemTitle,
+  plans,
   storeLimits,
 } from "@repo/contracts";
 import {
@@ -33,11 +38,27 @@ import { Cover } from "./products";
 /** The buyer picks the variant: the select's value for no fixed one. */
 const anyVariant = "any";
 
-/** Live: a product's status other than active, a course's other than published. */
+/** The term select's value for a plan that starts its subscription. */
+const subscribes = "subscription";
+
+/**
+ * Live: a product's status other than active, a course's other than
+ * published. A plan is always there to give.
+ */
 const offSale = (item: AdminBundleItem) =>
-  item.kind === "course"
-    ? item.status !== "published"
-    : item.status !== "active";
+  item.kind === "plan"
+    ? false
+    : item.kind === "course"
+      ? item.status !== "published"
+      : item.status !== "active";
+
+/** A bundle that starts its plan's subscription can't hold anything posted. */
+export const postedWithSubscription = (items: AdminBundleItem[]) =>
+  items.some((item) => item.kind === "plan" && (item.months ?? null) === null)
+    ? items.filter(
+        (item) => item.kind === "product" && item.productKind === "physical",
+      )
+    : [];
 
 /**
  * What the items cost bought separately, as the editor stands: each
@@ -98,6 +119,115 @@ const fromCourse = (
   variants: [],
 });
 
+/** A plan item, as the editor adds it: a month of the plan to start. */
+const fromPlan = (
+  plan: PaidPlanId,
+  months: number | null,
+): AdminBundleItem => ({
+  id: `new_${crypto.randomUUID()}`,
+  kind: "plan",
+  productId: null,
+  variantId: null,
+  courseId: null,
+  quantity: 1,
+  title: planItemTitle(plan, months),
+  variantTitle: "",
+  productKind: null,
+  status: "active",
+  image: null,
+  price: null,
+  choice: false,
+  variants: [],
+  plan,
+  months,
+});
+
+/** A plan item's plan, term and months. */
+function PlanFields({
+  item,
+  disabled,
+  onChange,
+}: {
+  item: AdminBundleItem;
+  disabled: boolean;
+  onChange: (change: Partial<AdminBundleItem>) => void;
+}) {
+  const monthsId = useId();
+  const plan = item.plan ?? "pro";
+  const months = item.months ?? null;
+  const set = (next: { plan?: PaidPlanId; months?: number | null }) => {
+    const given = {
+      plan: next.plan ?? plan,
+      months: next.months === undefined ? months : next.months,
+    };
+    onChange({ ...given, title: planItemTitle(given.plan, given.months) });
+  };
+  return (
+    <div className="grid gap-3 sm:grid-cols-[1fr_1fr_7rem]">
+      <Field label="Plan">
+        <Select
+          value={plan}
+          disabled={disabled}
+          onValueChange={(value) => set({ plan: value as PaidPlanId })}
+        >
+          <SelectTrigger aria-label="Plan in the bundle">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {paidPlanIds.map((id) => (
+              <SelectItem key={id} value={id}>
+                {plans[id].name} ({plans[id].price})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <Field label="Term">
+        <Select
+          value={months === null ? subscribes : "months"}
+          disabled={disabled}
+          onValueChange={(value) =>
+            set({ months: value === subscribes ? null : 1 })
+          }
+        >
+          <SelectTrigger aria-label="Plan term">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="months">Months, prepaid</SelectItem>
+            <SelectItem value={subscribes}>Starts the subscription</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
+      {months === null ? (
+        <span className="max-sm:hidden" />
+      ) : (
+        <Field label="Months" htmlFor={monthsId}>
+          <Input
+            id={monthsId}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={storeLimits.planMonths}
+            value={months}
+            disabled={disabled}
+            aria-label="Months of the plan"
+            onChange={(event) => {
+              const value = Math.round(Number(event.target.value));
+              set({
+                months: Math.min(
+                  storeLimits.planMonths,
+                  Math.max(1, Number.isFinite(value) ? value : 1),
+                ),
+              });
+            }}
+          />
+        </Field>
+      )}
+    </div>
+  );
+}
+
 function ItemRow({
   item,
   currency,
@@ -113,11 +243,15 @@ function ItemRow({
 }) {
   const quantityId = useId();
   const what =
-    item.kind === "course"
-      ? "Course"
-      : item.productKind === "digital"
-        ? "Download"
-        : "Ships";
+    item.kind === "plan"
+      ? (item.months ?? null) === null
+        ? "Plan · billed with the bundle, then renews"
+        : "Plan · prepaid, then it ends"
+      : item.kind === "course"
+        ? "Course"
+        : item.productKind === "digital"
+          ? "Download"
+          : "Ships";
   const one =
     item.kind === "product"
       ? draftSeparately([{ ...item, quantity: 1 }])
@@ -211,6 +345,9 @@ function ItemRow({
           </Field>
         </div>
       )}
+      {item.kind === "plan" && (
+        <PlanFields item={item} disabled={disabled} onChange={onChange} />
+      )}
     </li>
   );
 }
@@ -257,6 +394,7 @@ function AddItems({
     setTyped("");
     setTerm("");
   };
+  const hasPlan = items.some((item) => item.kind === "plan");
   return (
     <div className="grid gap-2">
       <Field
@@ -278,6 +416,23 @@ function AddItems({
           onChange={(event) => setTyped(event.target.value)}
         />
       </Field>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={disabled || full || hasPlan}
+          onClick={() => add(fromPlan("pro", 1))}
+        >
+          <Plus />
+          Add a plan
+        </Button>
+        <span className="text-muted-foreground">
+          {hasPlan
+            ? "A bundle gives one plan."
+            : "Months of a plan, prepaid, or its subscription, started at checkout."}
+        </span>
+      </div>
       {term && found.data && (
         <ul aria-label="Products and courses to add" className="grid gap-1.5">
           {products.length === 0 && courses.length === 0 && (
@@ -358,11 +513,12 @@ export function BundleItemsEditor({
 }) {
   const separately = draftSeparately(items);
   const saving = bundleSaving(price, separately);
+  const posted = postedWithSubscription(items);
   return (
     <div className="grid gap-4">
       {items.length === 0 ? (
         <p className="text-muted-foreground">
-          Nothing in it yet. Add products, downloads and courses below.
+          Nothing in it yet. Add products, downloads, courses and a plan below.
         </p>
       ) : (
         <ul aria-label="Items in the bundle" className="grid gap-3">
@@ -385,6 +541,14 @@ export function BundleItemsEditor({
             />
           ))}
         </ul>
+      )}
+      {posted.length > 0 && (
+        <p role="alert" className="text-[12px] text-destructive">
+          {posted.map((item) => item.title).join(", ")}{" "}
+          {posted.length === 1 ? "is" : "are"} posted: a bundle that starts a
+          subscription can't hold anything to post. Give months of the plan
+          instead, or take {posted.length === 1 ? "it" : "them"} out.
+        </p>
       )}
       {error && (
         <p role="alert" className="text-[12px] text-destructive">

@@ -315,6 +315,7 @@ export function pageRoutes(
               },
               viewer: viewer && ((needs) => viewer(c, needs)),
               meter: meter && ((target) => meter(c, target)),
+              productId: shop?.store.product?.id ?? null,
             }),
             site.publicSite(),
           ]);
