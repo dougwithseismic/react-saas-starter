@@ -603,6 +603,39 @@ for Resend and SES (the cheapest at scale), and keep Loops for transactional mai
 Resend's terms on sending marketing through `/emails` rather than Broadcasts before committing
 **(unconfirmed)**.
 
+## Design workspaces (researched 2026-12-02, planned as PRDs 107–112)
+
+The user pointed at Hexby on 2026-12-02. Read from hexby.ai, its pricing page and its docs
+(explore, visual review, install and open a project, AI assistant):
+- **What it is:** a desktop app that opens a frontend repo (GitHub, GitLab, Bitbucket, a local
+  folder, or imports from Lovable, Bolt, v0, Replit and others; React, Next.js, Angular, Vue, Nuxt,
+  React Native), starts the project's own dev server and draws the running app on a canvas.
+- **Maps:** All Components (search, filter, cards that turn live when zoomed), Pages (a page with
+  everything it renders; a shared component is one record under each parent) and a Component Map
+  of what renders what, with git-status borders on changed files.
+- **Components:** a Component View at Desktop, Tablet and Mobile with a code dock; Design mode
+  edits font, spacing, size, colour, alignment and text and saves back to code. No prop editing is
+  documented; states come from asking the agent to "Show all states".
+- **AI:** no model of its own. It drives the user's own agent (Claude Code, Codex, Cursor, Gemini,
+  Copilot and others) over the Agent Client Protocol and exposes its tools over MCP. Explore takes a
+  component and a preset (generate alternatives, polish, match a Figma frame or screenshot, show all
+  states, try a new feature) and shows Current beside numbered alternatives; code is unchanged
+  until one is applied. Compare is side by side, slider or overlay.
+- **Annotate:** pins on elements, a Comments list, reply and resolve, "Fix with agent" and "Fix all
+  with agent" into one queue, an Inbox.
+- **Ship:** a design review board (agent-written brief, before/after screens, approve covers only
+  the version sent) or a GitHub pull request with screenshots and the review link.
+- **Price:** free in beta, no seat limit; the paid price isn't announced.
+
+What it leaves for us: it works from outside the codebase, so it can't know which pages are drafts,
+which blocks an editor can place, what's locked to members or in an experiment, and it can't ship
+content without a deploy. Our design workspace is part of the product: it knows the site's pages
+and their state, the block catalogue and schemas, the app's routes, the UI kit and the modules; it
+runs in production for content and locally for code; block variants are data that can be published
+and A/B-tested; and the agent is the buyer's own, as everywhere in the starter. Developers today
+also reach for a separate component workshop (Storybook) that designers rarely open; ours sits in
+the admin beside the page editor and its states are part of the test suite.
+
 ## Sources (read 2026-11-29)
 
 - GrowthBook releases: https://www.growthbook.io/blog

@@ -355,6 +355,39 @@ folder, so it stays out of the editor, store and newsletter lanes.
 
 - [~] PRD 105 (part A LIVE 2026-12-02 ffc04c6 (#123, migrations 0074_hooks and 0075_hooks-payment-first-backfill; site patch added /features/hooks, refreshed /, /features and /pricing): the event catalogue, the outbox and worker, `defineApp({ hooks, guards })` with switched-off examples, Admin → Developers, `pnpm hooks:fire`, the test helper and read-only agent tools; part B1 LIVE 2026-12-02 db6be44 (#126, migration 0078_app-jobs; site patch refreshed /, /features and /features/hooks): scheduled jobs with a lease and run log, the buyer's own `/api/app` routes with the admin step-up and audit, and replay with limits; part B2 LIVE 2026-12-02 424ac44 (#130, migration 0081_deliveries-on-outbox; site patch refreshed /features and /features/hooks): webhooks, the publish notification and automations run on the hooks outbox with the same wire format, one delivery log in Admin → Developers, replay to hooks and to integrations that got the original, and the `site.status_changed` event (23 events); no rollback past 0081; part C1 (agent tools registered in code through `defineApp({ tools })`, served over MCP and WebMCP with the built-in tools' auth) building since 2026-12-02, autopilot builder: ports 8460/8461, test DBs starter_gate_105d/starter_dev_105d, branch `autopilot/105c1-tools-in-code`, any migration regenerated at merge; part C2 (page-editor blocks registered in code) after the other lead's editor PRs land) — Your code, wired in: one typed event catalogue, `defineApp({ hooks, guards })` in the buyer's own `apps/server/src/app/` folder, after hooks run durably from an outbox with retries and a run log, `beforeSignUp` and `beforeOrganizationCreate` guards, Admin → Developers → Hooks with Retry now and Send a test event, `pnpm hooks:fire`, a test helper and read-only agent tools (part A); scheduled jobs, the buyer's own API routes, one delivery log for webhooks and automations, replay (part B); editor blocks and agent tools registered in code (part C). Spec in `docs/prds/105-code-hooks.md`.
 
+### Wave: the design workspace (planned 2026-12-02, user's brief)
+
+The user, 2026-12-02, after showing Hexby (hexby.ai): maps of "the entire app and all of the pages
+and the components", building components "with before-and-afters", and "Our coding agent, like
+Claude, should be able to generate variants of components so that you can show different ones. We
+have the baseline and then lots of different components … so we can design all we want and
+visually tweak just like the pages." Reference screenshot: `docs/parity/hexby/annotations-panel.webp`, kept locally beside the Framer recon and not in git;
+teardown in `docs/MARKET.md` ("Design workspaces").
+- One lane, one builder at a time, beside the creator and store lanes, starting when a builder slot
+  frees. It owns a new `modules/design` on the server, `apps/web/src/features/design`, `@repo/ui/workshop`
+  and `scripts/design-manifest`; it touches PRD 83's comment threads (111) and PRD 78's variants (109).
+- AI work is the buyer's own agent over MCP/WebMCP, never a model key on our server (DECISIONS); the
+  browser never writes code: code variants and pull requests are the agent's, in the buyer's repo.
+- Order: 107A → 108A → 109A (wants PRD 78 live for block variants; preview-only before) → 110A →
+  111A → 112A, then the B and C parts.
+
+- [ ] PRD 107 — The map: every page, layout and component on one canvas (Admin → Design; a build-time
+  design manifest of routes, site blocks, the UI kit and feature components, plus the site's pages
+  from the database; Components, Pages and Map views; `get_design_map`)
+- [ ] PRD 108 — The workshop: any component isolated at 390/768/1280 in all its states (typed
+  `*.workshop.tsx` files, every UI kit component covered, site blocks from catalogue examples; live
+  props and tokens; visual checks; a public Components page later)
+- [ ] PRD 109 — Explore: your agent generates variants of any component next to the baseline (design
+  tasks, presets incl. match a screenshot and show all states, `get_component_context` and
+  `save_component_variants`; block variants are data, code variants are files the agent writes)
+- [ ] PRD 110 — Compare: before and after side by side, as a slider or an overlay with Difference
+  (components, page draft vs published, versions, experiments, agent proposals)
+- [ ] PRD 111 — Annotate: pin notes on any component, queue them and "Fix with agent" (PRD 83
+  threads with component targets, the Annotations panel with On screen, the Inbox)
+- [ ] PRD 112 — Ship: send design changes for review, publish them, or hand them to your agent as a
+  pull request (review boards with before/afters and an agent-written brief; no GitHub token in the
+  starter)
+
 ### Wave: deliver what the plans promise, prove the speed, bill usage (planned 2026-11-29)
 
 The Team plan sells an audit log customers can't see; the no-flicker claim has no real-user
