@@ -125,11 +125,15 @@ export function createDesign(
     pages,
     manifest,
     media,
+    expand,
   }: {
     pages: Pages;
     manifest: DesignManifestSource;
     // The library images a draft shows (PRD 75), for srcset and alt text.
     media?: (site: SitePage) => Promise<MediaManifest>;
+    // Component instances (PRD 78) as plain layers, as a preview link
+    // shows them: the site renderer draws no instance of its own.
+    expand?: <T>(value: T) => Promise<T>;
   },
 ) {
   return {
@@ -159,13 +163,15 @@ export function createDesign(
         const found = parts.find((item) => item.slug === slug);
         return found ? draftOf(found) : null;
       };
-      const header = part(siteParts.header);
-      const footer = part(siteParts.footer);
-      const assets = media ? await media({ page, header, footer }) : {};
-      return {
+      const drawn = {
         page,
-        header,
-        footer,
+        header: part(siteParts.header),
+        footer: part(siteParts.footer),
+      };
+      const site = expand ? await expand(drawn) : drawn;
+      const assets = media ? await media(site) : {};
+      return {
+        ...site,
         ...(Object.keys(assets).length ? { media: assets } : {}),
       };
     },

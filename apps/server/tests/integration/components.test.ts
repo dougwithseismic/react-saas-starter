@@ -549,6 +549,35 @@ test("admins make, edit, publish, restore and delete components, and live pages 
       await call("GET", `/api/preview/${link.token}`),
     );
     assert.equal(preview.page.content["inst--cta"]?.props.href, "/buy");
+    // So do Admin → Design's previews and Compare's draft side; Compare's
+    // live side shows what's published. None holds an instance of its own.
+    const instancesIn = (content: PageContent) =>
+      Object.values(content).filter(
+        (node) => node.type.resolvedName === "ComponentInstance",
+      );
+    const designDraft = await ok<{ page: { content: PageContent } }>(
+      await call(
+        "GET",
+        `/api/admin/design/pages/${page.id}/draft`,
+        admin.cookie,
+      ),
+    );
+    assert.equal(designDraft.page.content["inst--cta"]?.props.href, "/buy");
+    assert.deepEqual(instancesIn(designDraft.page.content), []);
+    for (const [side, href] of [
+      ["draft", "/buy"],
+      ["live", "/pricing"],
+    ] as const) {
+      const compared = await ok<{ page: { content: PageContent } }>(
+        await call(
+          "GET",
+          `/api/admin/compare/pages/${page.id}/${side}`,
+          admin.cookie,
+        ),
+      );
+      assert.equal(compared.page.content["inst--cta"]?.props.href, href, side);
+      assert.deepEqual(instancesIn(compared.page.content), [], side);
+    }
 
     // Detach all and delete: the page's draft and live copy hold plain
     // layers that look the same, and it's audited with the pages touched.

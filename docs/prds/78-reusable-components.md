@@ -280,6 +280,10 @@ calls on them:
 - A save whose content has an instance of a purged component is refused with a 409 asking for a
   reload, never dropping its layers.
 - The list's usage scan is forgotten after an agent tool's page write too.
+- Beside Admin → Design's page map (PRD 107, part B) and Compare (PRD 110, part A), which landed
+  meanwhile: their drafts come back with instances as plain layers (Compare's live and version
+  sides from what's published), and the page map names an instance's card for its component,
+  with Edit component.
 
 **Known limits, left for later.**
 

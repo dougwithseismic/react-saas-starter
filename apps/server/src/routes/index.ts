@@ -349,6 +349,7 @@ export function apiRoutes(
         logger: createLogger(env),
       }),
       media: (site) => media.siteManifest(site),
+      expand: (value) => expandDrafts(value, components),
     }),
     community = createCommunity(db),
   }: {
@@ -751,6 +752,10 @@ export function apiRoutes(
           styles: siteStyles,
           media: (site) => media.siteManifest(site),
           terms: (content) => glossary.termsFor({ pages: [content] }),
+          expand: (value, drafts) =>
+            drafts
+              ? expandDrafts(value, components)
+              : expandLive(value, components),
         }),
       ),
     )

@@ -218,8 +218,10 @@ with:
 
 **A page's draft** (part B): `GET /api/admin/design/pages/{pageId}/draft` (`draft` in
 `service.ts`) returns the page's draft with the header's and footer's drafts, as a preview link
-opens it (PRD 81, part B), plus the library images they show. The header and footer come back
-alone, and a missing page is 404. It's served `private, no-store`. It's what the previews and the
+opens it (PRD 81, part B), plus the library images they show. Component instances (PRD 78) come
+back as plain layers from the components' drafts (`expandDrafts`, as a preview link has them),
+so a map card draws an instance's layers. The header and footer come back alone, and a missing
+page is 404. It's served `private, no-store`. It's what the previews and the
 map's cards draw, so unpublished work shows.
 
 **Access.** `GET /api/admin/design/manifest`, `GET /api/admin/design/pages` and the draft route sit
@@ -624,7 +626,9 @@ returns one side, as `comparePageSideDataSchema` (`packages/contracts/src/compar
   checks the version belongs to the page, so another page's version is 404.
 
 Each side carries the library images it uses (`media.siteManifest`) and the glossary terms its
-page mentions, so it draws as the site does. The page row, the version, the styles and the header
+page mentions, so it draws as the site does. Component instances (PRD 78) come back as plain
+layers: the draft side's from the components' drafts (`expandDrafts`), the live and version sides'
+from what's published (`expandLive`). The page row, the version, the styles and the header
 and footer are read at once. The route sits behind `requireAdmin` and answers with
 `cache-control: private, no-store`. A side that isn't `draft`, `live` or `v.` plus up to 64 word
 characters is 400 before anything is read.

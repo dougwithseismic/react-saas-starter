@@ -2406,8 +2406,10 @@ published components (`components.live()`, cached 10 s in the process and droppe
 and a page's `updatedAt` there is the later of its own and its components' publishes, so the
 sitemap's dates move. A split test's variant and a sealed page go through `expandLive`;
 previews (`/api/preview/*`) through `expandDrafts`, with only the drafts of the components they
-show and the variants they show made ready. A component that was never published is left out of
-a live page until it is.
+show and the variants they show made ready. Admin → Design's page drafts and Compare's draft side
+go through `expandDrafts` too, and Compare's live and version sides through `expandLive`, since
+the site renderer draws nothing for an instance. A component that was never published is left
+out of a live page until it is.
 
 Routes are `/api/admin/components…` (`modules/components/routes.ts`, `requireAdmin` on all):
 list (with each one's usage, by page and by variant, and `elsewhere`: the started and draft split
