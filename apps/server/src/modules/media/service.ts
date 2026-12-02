@@ -743,8 +743,8 @@ export function createMedia(db: Database, options: MediaOptions) {
         );
         return [] as DocVideoUse[];
       }),
-      // Store products (PRD 93): their images, share image and the image
-      // each variant shows.
+      // Store products (PRD 93): their images, share image, the image
+      // each variant shows and a digital product's file (part C).
       db
         .select({
           id: storeProducts.id,
@@ -753,6 +753,7 @@ export function createMedia(db: Database, options: MediaOptions) {
           media: storeProducts.media,
           shareImage: storeProducts.shareImage,
           description: storeProducts.description,
+          download: storeProducts.download,
         })
         .from(storeProducts)
         .where(
@@ -760,6 +761,7 @@ export function createMedia(db: Database, options: MediaOptions) {
             has(storeProducts.media),
             has(storeProducts.shareImage),
             has(storeProducts.description),
+            has(storeProducts.download),
             sql`exists (select 1 from ${storeVariants} where ${storeVariants.productId} = ${storeProducts.id} and ${has(storeVariants.image)})`,
           ),
         ),
@@ -885,6 +887,7 @@ export function createMedia(db: Database, options: MediaOptions) {
           row.media,
           row.shareImage,
           row.description,
+          row.download,
           variantRows
             .filter((variant) => variant.productId === row.id)
             .map((variant) => variant.image),

@@ -19,6 +19,7 @@ import {
 } from "@repo/contracts";
 import { type Database, not, type SQL, sql } from "@repo/db";
 import { overlayPages } from "../overlays/site.js";
+import { storeFunnel } from "./store-funnel.js";
 
 // Traffic, sessions, bounces and conversions, computed in SQL over UTC days
 // (PRD 31). A session is engaged with two or more page views, a page_engaged
@@ -77,6 +78,8 @@ export function createMetrics(
     /** The content report and funnel (PRD 38). */
     content: (input: { days: AnalyticsWindow; page?: string | null }) =>
       contentReport(db, input, now()),
+    /** The store's funnel (PRD 93, part C). */
+    store: (days: AnalyticsWindow) => storeFunnel(db, days, now()),
     async overview(days: AnalyticsWindow): Promise<AnalyticsOverview> {
       const range = windowDays(days, now());
       const since = new Date(`${range[0]}T00:00:00Z`);

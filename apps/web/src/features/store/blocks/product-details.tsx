@@ -44,6 +44,7 @@ import { useMediaImage } from "../../site/kit/media";
 import { defineBlock } from "../../site/kit/ui";
 import type { Shot } from "../../site/primitives/lightbox-dialog";
 import "../../site/primitives/interactive.css";
+import { analytics } from "../../../lib/analytics";
 import { metaEventId, trackMeta } from "../../feeds/pixel";
 import { productListOptions, productOptions } from "../queries";
 import { ProductPurchase } from "./purchase";
@@ -483,13 +484,22 @@ function Details({
   // A real product page keeps the combination in its address, for sharing.
   const ownPage = !!store?.product && !editing;
   // Meta's ViewContent (PRD 103), once per product page: the variant in the
-  // address when there is one, otherwise the product.
+  // address when there is one, otherwise the product. The store funnel's
+  // first step (PRD 93, part C) is sent with it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per product
   useEffect(() => {
     if (!ownPage) return;
     const seen = asked
       ? product.variants.find((each) => each.id === asked)
       : undefined;
+    const amount = seen
+      ? variantPrice(product, seen)
+      : (priceRange(product, offered)?.min ?? null);
+    analytics.track("store.product_viewed", {
+      product: product.id,
+      ...(seen ? { variant: seen.id } : {}),
+      ...(amount === null ? {} : { amount, currency }),
+    });
     void trackMeta({
       name: "ViewContent",
       eventId: metaEventId(),

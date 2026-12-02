@@ -167,6 +167,8 @@ const product = (changes: Partial<AdminProduct> = {}): AdminProduct => ({
   trackStock: false,
   sellWhenOut: false,
   categoryIds: [],
+  download: "",
+  suggestion: null,
   createdAt: now,
   updatedAt: now,
   publishedAt: null,
@@ -1000,6 +1002,137 @@ test("discount codes: made in a dialog, a taken code says so, and each switches 
   await expect(
     page.getByRole("switch", { name: "LAUNCH20 is on" }),
   ).not.toBeChecked();
+});
+
+test("a digital product takes its file from Media, and an agent's description is used or dismissed", async ({
+  page,
+  isMobile,
+}) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  await signedIn(page, "admin");
+  const suggestion = {
+    description: "A roomy tote for every day, in heavy canvas.",
+    at: now,
+  };
+  const sent = await stubStore(page, {
+    first: product({ kind: "digital", suggestion }),
+  });
+  const guide = "/media/0123456789abcdef0123456789abcdef/field-guide.pdf";
+  await page.route("**/api/admin/media?*", (route) =>
+    route.fulfill({
+      json: {
+        assets: [
+          {
+            id: "0123456789abcdef0123456789abcdef",
+            kind: "document",
+            visibility: "private",
+            filename: "field-guide.pdf",
+            mime: "application/pdf",
+            bytes: 245_000,
+            width: null,
+            height: null,
+            alt: "",
+            focus: null,
+            folder: "",
+            renditions: [],
+            placeholder: null,
+            color: null,
+            url: guide,
+            src: guide,
+            thumb: "",
+            revision: "1",
+            uploadedBy: null,
+            usedOn: [],
+            video: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+        storage: { ready: true, kind: "disk", problem: null },
+        total: 1,
+        page: 1,
+        pageSize: 60,
+        folders: [],
+        counts: {
+          all: 1,
+          image: 0,
+          video: 0,
+          document: 1,
+          captions: 0,
+          font: 0,
+          other: 0,
+          missingAlt: 0,
+        },
+        limits: { image: 20 << 20, video: 100 << 20, document: 25 << 20 },
+      },
+    }),
+  );
+  let dismissed = false;
+  await page.route(
+    "**/api/admin/store/products/prod_tote/suggestion",
+    (route) => {
+      dismissed = true;
+      return route.fulfill({ json: product({ kind: "digital" }) });
+    },
+  );
+  await page.goto("/admin/store/products/prod_tote");
+  await expect(
+    page.getByText("An agent suggested a description"),
+  ).toBeVisible();
+  await expect(page.getByText(suggestion.description)).toBeVisible();
+
+  // Its file, chosen from the library's documents.
+  await expect(page.getByText("No file yet")).toBeVisible();
+  await page.getByRole("button", { name: "Choose a PDF" }).click();
+  const picker = page.getByRole("dialog");
+  await picker.getByRole("button", { name: /^field-guide\.pdf/ }).click();
+  await picker.getByRole("button", { name: "Use document" }).click();
+  await expect(picker).toBeHidden();
+  await expect(page.getByText("field-guide.pdf")).toBeVisible();
+
+  // Using the suggestion puts it in the editor; saving sends both.
+  await page.getByRole("button", { name: "Use it" }).click();
+  await expect(page.getByText("An agent suggested a description")).toBeHidden();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect
+    .poll(() => sent.filter((each) => each.method === "PUT").length)
+    .toBe(1);
+  expect(sent.find((each) => each.method === "PUT")?.body).toMatchObject({
+    download: guide,
+    description: suggestion.description,
+  });
+  expect(dismissed).toBe(false);
+});
+
+test("dismissing an agent's description keeps the product's own", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  await stubStore(page, {
+    first: product({
+      description: "Our own words.",
+      suggestion: { description: "An agent's words.", at: now },
+    }),
+  });
+  let dismissed = 0;
+  await page.route(
+    "**/api/admin/store/products/prod_tote/suggestion",
+    (route) => {
+      expect(route.request().method()).toBe("DELETE");
+      dismissed += 1;
+      return route.fulfill({
+        json: product({ description: "Our own words.", suggestion: null }),
+      });
+    },
+  );
+  await page.goto("/admin/store/products/prod_tote");
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(page.getByText("An agent suggested a description")).toBeHidden();
+  expect(dismissed).toBe(1);
+  // A physical product has no file to choose.
+  await expect(page.getByRole("button", { name: "Choose a PDF" })).toHaveCount(
+    0,
+  );
 });
 
 test("a viewer sees the store read-only", async ({ page, isMobile }) => {

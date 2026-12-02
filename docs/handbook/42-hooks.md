@@ -90,6 +90,8 @@ same `data` for the same event.
 | `invoice.paid`, `payment.failed` | billing's `invoicePaid` and `invoicePaymentFailed` |
 | `order.paid` | the store's order writer (`storeOrderHooks`' `onPaid`), keyed `order.paid:<orderId>` |
 | `order.refunded` | the order writer's `onRefunded`, each time a paid order's refund or lost dispute changes (a refund Stripe sent before the payment shows in `order.paid`'s status instead) |
+| `order.fulfilled` | Admin → Store → Orders' fulfil (`createOrderAdmin`'s `onFulfilled`), or the order writer when paying fulfils an order of downloads only (`by: null`); keyed `order.fulfilled:<orderId>` |
+| `order.cancelled` | Admin → Store → Orders' cancel (`onCancelled`), keyed `order.cancelled:<orderId>`; the refund it asks for arrives later as `order.refunded` |
 | `form.submitted` | `forms.onSubmitted`, keyed `form.submitted:<submissionId>` |
 | `enquiry.received`, `affiliate.approved`, `experiment.finished` | the modules' `onEnquiry`, `onApproved`, `onFinished` |
 | `page.published` | `createPages`' `onPublished`, inside the publish transaction |
@@ -416,6 +418,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts
   (Drizzle skips a migration older than the last applied).
 - `tests/integration/store-checkout.test.ts`: a paid order raises `order.paid` once however often
   Stripe replays it, and each refund that changes the amount raises one `order.refunded`.
+- `tests/integration/store-orders.test.ts`: fulfilling raises one `order.fulfilled` with the
+  admin as `by` (a second fulfil is a 409 and raises nothing), and cancelling raises
+  `order.cancelled` with its reason, refund and restock.
 - `apps/web/tests/e2e/developers.spec.ts`: the page on desktop and mobile with the API stubbed,
   including a viewer's view, Run now, the job log (nothing past the right edge at 390 px), a
   mismatched schedule and a run still going, Replay from the outbox and from a run through its

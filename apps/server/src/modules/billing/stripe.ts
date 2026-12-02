@@ -325,6 +325,19 @@ export interface StoreCheckoutGateway {
    * became bare coupons, so it can't be typed into plan checkout.
    */
   retirePromotionCode(promotionCodeId: string): Promise<void>;
+  /**
+   * Asks Stripe to refund part or all of a store payment (PRD 93, part C).
+   * It changes nothing here: Stripe's `charge.refunded` webhook marks the
+   * order. The same key returns the same refund, so a retry can't refund
+   * twice.
+   */
+  refund(input: {
+    paymentIntentId: string;
+    amount: number;
+    orderId: string;
+    reason: "requested_by_customer" | "duplicate" | "fraudulent";
+    idempotencyKey: string;
+  }): Promise<{ id: string; status: string | null; amount: number }>;
 }
 
 export function createStripeStoreCheckout(
@@ -445,6 +458,18 @@ export function createStripeStoreCheckout(
     },
     async retirePromotionCode(promotionCodeId) {
       await stripe.promotionCodes.update(promotionCodeId, { active: false });
+    },
+    async refund(input) {
+      const refund = await stripe.refunds.create(
+        {
+          payment_intent: input.paymentIntentId,
+          amount: input.amount,
+          reason: input.reason,
+          metadata: { storeOrderId: input.orderId },
+        },
+        { idempotencyKey: input.idempotencyKey },
+      );
+      return { id: refund.id, status: refund.status, amount: refund.amount };
     },
   };
 }

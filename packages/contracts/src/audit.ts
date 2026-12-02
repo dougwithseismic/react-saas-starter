@@ -260,6 +260,15 @@ export const auditActions = {
   "course.students_moved": "Moved the students in no cohort to a cohort",
   "store.discount_created": "Added a discount code",
   "store.discount_updated": "Switched a discount code on or off",
+  // Running the orders (PRD 93, part C).
+  "store.order_fulfilled": "Marked an order fulfilled",
+  "store.order_cancelled": "Cancelled an order",
+  "store.order_refund_requested": "Refunded an order",
+  "store.order_note_added": "Added a note to an order",
+  "store.order_downloads_sent": "Sent an order's download links again",
+  "store.product_suggested": "Suggested a product description",
+  "store.product_suggestion_dismissed":
+    "Dismissed a suggested product description",
   // The newsletter (PRD 100, part A). Every send, schedule, cancel and
   // suppression change is recorded.
   "newsletter.post_created": "Started a newsletter post",
@@ -351,6 +360,8 @@ export const auditTargetTypes = [
   "cohort",
   "enrolment",
   "discount",
+  // Orders (PRD 93, part C).
+  "order",
   // The newsletter (PRD 100).
   "newsletter_post",
   "newsletter_send",

@@ -48,13 +48,14 @@ import {
   useNavigate,
   useParams,
 } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, Trash2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, FileDown, Trash2 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
 import { MarkdownEditor } from "../../markdown/markdown-editor";
+import { MediaPicker } from "../../media/picker";
 import { categoryTree } from "../pick-field";
 import {
   adminCategoriesOptions,
@@ -102,6 +103,8 @@ type Draft = {
   trackStock: boolean;
   sellWhenOut: boolean;
   categoryIds: string[];
+  /** A digital product's file, from the media library (part C). */
+  download: string;
 };
 
 /** Options with values make combinations; one still being typed doesn't yet. */
@@ -134,6 +137,7 @@ function fromProduct(product: AdminProduct): Draft {
     trackStock: product.trackStock,
     sellWhenOut: product.sellWhenOut,
     categoryIds: product.categoryIds,
+    download: product.download,
   };
 }
 
@@ -161,6 +165,138 @@ function toInput(draft: Draft, categories?: { id: string }[]): ProductInput {
       sku: variant.sku.trim(),
     })),
   };
+}
+
+/**
+ * A digital product's file (part C): a PDF from the media library. Buyers
+ * get a link to it that works for a week, made afresh in their account.
+ */
+function DownloadField({
+  value,
+  readOnly,
+  onChange,
+}: {
+  value: string;
+  readOnly: boolean;
+  onChange: (src: string) => void;
+}) {
+  const [picking, setPicking] = useState(false);
+  const name = value ? decodeURIComponent(value.split("/").at(-1) ?? "") : "";
+  return (
+    <GroupField
+      label="File to download"
+      hint="Buyers get a link with their confirmation, and fresh ones in their account, each working for 7 days. Set the file to private in Media so only buyers can open it."
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {value ? (
+          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-sm bg-(--fr-input) px-2 py-1 text-foreground">
+            <FileDown className="size-3.5 shrink-0 text-(--fr-text-muted)" />
+            <span className="truncate">{name}</span>
+          </span>
+        ) : (
+          <span className="text-(--fr-text-muted)">No file yet</span>
+        )}
+        {!readOnly && (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setPicking(true)}
+            >
+              {value ? "Replace" : "Choose a PDF"}
+            </Button>
+            {value && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => onChange("")}
+              >
+                Remove
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+      <MediaPicker
+        open={picking}
+        onOpenChange={setPicking}
+        kind="document"
+        onPick={(asset) => onChange(asset.src)}
+      />
+    </GroupField>
+  );
+}
+
+/**
+ * A description an agent drafted (part C), shown beside the product's own
+ * until a person uses it (it saves with the product) or dismisses it.
+ */
+function SuggestedDescription({
+  product,
+  readOnly,
+  onUse,
+  onDismissed,
+}: {
+  product: AdminProduct;
+  readOnly: boolean;
+  onUse: (description: string) => void;
+  onDismissed: (product: AdminProduct) => void;
+}) {
+  const dismiss = useMutation({
+    mutationFn: () =>
+      remove(
+        `/api/admin/store/products/${encodeURIComponent(product.id)}/suggestion`,
+        adminProductSchema,
+      ),
+    onSuccess: (next) => {
+      queryClient.setQueryData(adminProductOptions(next.id).queryKey, next);
+      onDismissed(next);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const suggestion = product.suggestion;
+  if (!suggestion) return null;
+  return (
+    <Alert
+      tone="info"
+      title="An agent suggested a description"
+      action={
+        readOnly ? undefined : (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => onUse(suggestion.description)}
+            >
+              Use it
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              loading={dismiss.isPending}
+              onClick={() => dismiss.mutate()}
+            >
+              Dismiss
+            </Button>
+          </>
+        )
+      }
+    >
+      <span className="line-clamp-4 whitespace-pre-wrap">
+        {plainText(suggestion.description)}
+      </span>
+      {!readOnly && (
+        <span className="mt-1 block text-(--fr-text-muted)">
+          Using it puts it in the editor; nothing changes on the site until you
+          save.
+        </span>
+      )}
+    </Alert>
+  );
 }
 
 const counter = (text: string, max: number) => `${text.length} / ${max}`;
@@ -522,6 +658,15 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                   onBlur={() => set("slug", finalSlug(draft.slug))}
                 />
               </Field>
+              {saved.suggestion &&
+                draft.description !== saved.suggestion.description && (
+                  <SuggestedDescription
+                    product={saved}
+                    readOnly={readOnly}
+                    onUse={(description) => set("description", description)}
+                    onDismissed={setSaved}
+                  />
+                )}
               <Field
                 label="Description"
                 htmlFor={ids.description}
@@ -556,6 +701,13 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                   <SegmentedItem value="digital">Digital</SegmentedItem>
                 </Segmented>
               </GroupField>
+              {draft.kind === "digital" && (
+                <DownloadField
+                  value={draft.download}
+                  readOnly={readOnly}
+                  onChange={(src) => set("download", src)}
+                />
+              )}
             </SettingsCard>
 
             <SettingsCard

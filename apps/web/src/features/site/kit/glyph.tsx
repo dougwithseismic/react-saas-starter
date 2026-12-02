@@ -37,6 +37,7 @@ import {
   Send,
   Server,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
   SquareTerminal,
   Target,
@@ -124,6 +125,8 @@ export const featureIcons = {
   plug: Plug,
   // Product feeds (PRD 103)
   rss: Rss,
+  // The store (PRD 93)
+  bag: ShoppingBag,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

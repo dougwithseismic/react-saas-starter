@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 import { countryCodes, isCountryCode } from "./countries.js";
-import { mediaManifestSchema } from "./media.js";
+import { mediaIdOf, mediaManifestSchema } from "./media.js";
 import { currencyDecimals } from "./money.js";
 import { absoluteUrl, breadcrumbs, imageAddressSchema } from "./seo.js";
 
@@ -415,6 +415,16 @@ export function variantCombinations(
  */
 const baseUpdatedAt = z.string().datetime({ offset: true }).optional();
 
+/** A media library file's address, or "" for none. */
+export const productDownloadSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(
+    (value) => value === "" || mediaIdOf(value) !== null,
+    "Choose the file from the media library",
+  );
+
 export const productInputSchema = z
   .object({
     title: z.string().trim().min(1, "Enter a title").max(storeLimits.title),
@@ -447,6 +457,11 @@ export const productInputSchema = z
       .array(z.string().max(100))
       .max(storeLimits.productCategories)
       .default([]),
+    /**
+     * A digital product's file (PRD 93, part C), from the media library;
+     * "" for none. Left out, the file it has is kept.
+     */
+    download: productDownloadSchema.optional(),
     baseUpdatedAt,
   })
   .refine(
@@ -503,6 +518,10 @@ export const adminProductSchema = z.object({
   trackStock: z.boolean(),
   sellWhenOut: z.boolean(),
   categoryIds: z.array(z.string()),
+  /** A digital product's file to download, "" for none (part C). */
+  download: z.string(),
+  /** A description an agent drafted, waiting for a person (part C). */
+  suggestion: z.object({ description: z.string(), at: z.string() }).nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
   publishedAt: z.string().nullable(),

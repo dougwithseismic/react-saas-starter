@@ -37,6 +37,21 @@ export type RefundedOrder = {
   };
   reason: "refund" | "chargeback";
 };
+export type FulfilledOrder = {
+  order: PublicOrder;
+  trackingNumber: string;
+  trackingUrl: string;
+  fulfilledAt: Date;
+  by: string | null;
+};
+export type CancelledOrder = {
+  order: PublicOrder;
+  reason: string;
+  refunding: boolean;
+  restocked: boolean;
+  cancelledAt: Date;
+  by: string;
+};
 export type SignedUpUser = {
   id: string;
   email: string;
@@ -252,6 +267,40 @@ export const payloads = {
       amountDisputed: order.amountDisputed,
       fullyRefunded: order.status === "refunded",
       refundedAt: order.refundedAt?.toISOString() ?? null,
+    },
+  }),
+
+  orderFulfilled: ({
+    order,
+    trackingNumber,
+    trackingUrl,
+    fulfilledAt,
+    by,
+  }: FulfilledOrder): AppEventPayload<"order.fulfilled"> => ({
+    order,
+    fulfilment: {
+      trackingNumber,
+      trackingUrl,
+      fulfilledAt: fulfilledAt.toISOString(),
+      by,
+    },
+  }),
+
+  orderCancelled: ({
+    order,
+    reason,
+    refunding,
+    restocked,
+    cancelledAt,
+    by,
+  }: CancelledOrder): AppEventPayload<"order.cancelled"> => ({
+    order,
+    cancellation: {
+      reason,
+      refunding,
+      restocked,
+      cancelledAt: cancelledAt.toISOString(),
+      by,
     },
   }),
 

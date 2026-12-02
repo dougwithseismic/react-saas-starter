@@ -1,0 +1,320 @@
+/*
+ * Account → Orders (PRD 93, part C): the store orders this account placed,
+ * newest first, and one order's items, where it is (with tracking) and
+ * fresh download links for what it bought to download. The server answers
+ * with the signed-in person's orders only; an order placed signed out
+ * isn't here (its emails have its links).
+ */
+import {
+  type AccountOrder,
+  type AccountOrderRow,
+  formatPrice,
+  type OrderStage,
+  orderStageLabels,
+  orderStatusLabels,
+} from "@repo/contracts";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  ListRow,
+  Skeleton,
+} from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import {
+  ArrowLeft,
+  Download,
+  ExternalLink,
+  ImageOff,
+  Receipt,
+} from "lucide-react";
+import { QueryError } from "../../components/query-state";
+import {
+  accountOrderOptions,
+  accountOrdersOptions,
+} from "../store/order-queries";
+
+const day = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+/** Where an order is, in the buyer's words. */
+function stageText(stage: OrderStage, physical: boolean) {
+  if (stage === "fulfilled") return physical ? "Sent" : "Delivered";
+  if (stage === "unfulfilled") return physical ? "Being prepared" : "Paid";
+  return orderStageLabels[stage];
+}
+
+function StageBadge({
+  order,
+  physical = true,
+}: {
+  order: Pick<AccountOrderRow, "stage" | "status">;
+  physical?: boolean;
+}) {
+  if (order.status === "refunded")
+    return <Badge variant="neutral">{orderStatusLabels.refunded}</Badge>;
+  return (
+    <Badge
+      variant={
+        order.stage === "fulfilled"
+          ? "success"
+          : order.stage === "cancelled"
+            ? "outline"
+            : "neutral"
+      }
+    >
+      {stageText(order.stage, physical)}
+    </Badge>
+  );
+}
+
+function Thumb({ src }: { src: string | null }) {
+  return (
+    <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md border border-(--fr-card-border) bg-muted">
+      {src ? (
+        <img
+          src={src}
+          alt=""
+          className="size-full object-cover"
+          loading="lazy"
+        />
+      ) : (
+        <ImageOff className="size-3.5 text-(--fr-text-muted)" aria-hidden />
+      )}
+    </span>
+  );
+}
+
+function OrderList() {
+  const query = useQuery(accountOrdersOptions);
+  return (
+    <Card>
+      <CardHeader
+        icon={<Receipt />}
+        title="Orders"
+        description="What you've bought from the shop while signed in, with tracking and downloads."
+      />
+      <CardContent className="pt-3">
+        {query.isError ? (
+          <QueryError error={query.error} retry={() => query.refetch()} />
+        ) : !query.data ? (
+          <Skeleton className="h-26" />
+        ) : query.data.items.length === 0 ? (
+          <p className="text-muted-foreground leading-[1.6]">
+            No orders yet. Orders you place while signed in show here; the email
+            for an order placed signed out has its own links.
+          </p>
+        ) : (
+          <div className="rounded-lg border border-(--fr-card-border)">
+            {query.data.items.map((order) => (
+              <Link
+                key={order.id}
+                to="/account"
+                search={{ tab: "orders", order: order.id }}
+                className="block outline-none hover:bg-(--fr-input)/60 focus-visible:bg-(--fr-input)/60 [&:not(:last-child)>div]:border-b"
+              >
+                <ListRow
+                  className="border-b-0"
+                  leading={<Thumb src={order.image} />}
+                  title={
+                    order.items > 1
+                      ? `${order.title} and ${order.items - 1} more`
+                      : order.title
+                  }
+                  description={`Order #${order.number} · ${day(order.paidAt ?? order.createdAt)}`}
+                  trailing={
+                    <>
+                      <StageBadge order={order} />
+                      <span className="tabular-nums text-foreground">
+                        {formatPrice(order.total, order.currency)}
+                      </span>
+                    </>
+                  }
+                />
+              </Link>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="tabular-nums text-foreground">{value}</span>
+    </div>
+  );
+}
+
+function OrderDetails({ order }: { order: AccountOrder }) {
+  const money = (amount: number) => formatPrice(amount, order.currency);
+  const physical = order.items.some((item) => item.kind === "physical");
+  const address = order.shippingAddress;
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <StageBadge order={order} physical={physical} />
+        {order.fulfilledAt && physical && (
+          <span className="text-muted-foreground">
+            Sent {day(order.fulfilledAt)}
+          </span>
+        )}
+        {order.cancelledAt && (
+          <span className="text-muted-foreground">
+            Cancelled {day(order.cancelledAt)}
+          </span>
+        )}
+      </div>
+      {(order.trackingNumber || order.trackingUrl) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-(--fr-input) px-3 py-2.5">
+          <span className="text-foreground">
+            {order.trackingNumber
+              ? `Tracking number ${order.trackingNumber}`
+              : "Your parcel is on its way"}
+          </span>
+          {order.trackingUrl && (
+            <Button asChild size="sm" variant="secondary">
+              <a href={order.trackingUrl} target="_blank" rel="noreferrer">
+                Track it
+                <ExternalLink />
+              </a>
+            </Button>
+          )}
+        </div>
+      )}
+      {order.downloads.length > 0 && (
+        <div className="grid gap-2">
+          <span className="font-[550] text-foreground">Downloads</span>
+          {order.downloads.map((file) => (
+            <div
+              key={file.url}
+              className="flex flex-wrap items-center justify-between gap-2"
+            >
+              <span className="min-w-0 truncate text-foreground">
+                {file.title}
+              </span>
+              <Button asChild size="sm" variant="secondary">
+                <a href={file.url} rel="noreferrer" download>
+                  <Download />
+                  Download
+                </a>
+              </Button>
+            </div>
+          ))}
+          <span className="text-(--fr-text-muted)">
+            These links work for 7 days; this page always has fresh ones.
+          </span>
+        </div>
+      )}
+      <ul className="grid gap-3 border-(--fr-card-border) border-t pt-4">
+        {order.items.map((item, index) => (
+          <li
+            // Lines have no id of their own here; their order is fixed.
+            // biome-ignore lint/suspicious/noArrayIndexKey: fixed order
+            key={index}
+            className="flex min-w-0 items-center gap-3"
+          >
+            <Thumb src={item.image} />
+            <span className="grid min-w-0 flex-1">
+              <span className="truncate font-[550] text-foreground">
+                {item.title}
+              </span>
+              <span className="truncate text-(--fr-text-muted)">
+                {[item.variantTitle, `Qty ${item.quantity}`]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </span>
+            <span className="tabular-nums text-foreground">
+              {money(item.total)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="grid gap-1.5 border-(--fr-card-border) border-t pt-4">
+        <Row label="Subtotal" value={money(order.subtotal)} />
+        {order.shipping > 0 && (
+          <Row label="Shipping" value={money(order.shipping)} />
+        )}
+        {order.discount > 0 && (
+          <Row label="Discount" value={`−${money(order.discount)}`} />
+        )}
+        {order.tax > 0 && (
+          <Row
+            label={order.pricesIncludeTax ? "Tax included" : "Tax"}
+            value={money(order.tax)}
+          />
+        )}
+        <Row label="Total" value={money(order.total)} />
+        {order.amountRefunded > 0 && (
+          <Row label="Refunded" value={`−${money(order.amountRefunded)}`} />
+        )}
+      </div>
+      {address && (
+        <div className="grid gap-0.5 border-(--fr-card-border) border-t pt-4">
+          <span className="text-muted-foreground">Delivering to</span>
+          <address className="whitespace-pre-line text-foreground not-italic">
+            {[
+              address.name,
+              address.line1,
+              address.line2,
+              [address.city, address.state].filter(Boolean).join(", "),
+              address.postalCode,
+            ]
+              .filter(Boolean)
+              .join("\n")}
+          </address>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OrderPage({ id }: { id: string }) {
+  const query = useQuery(accountOrderOptions(id));
+  const order = query.data;
+  return (
+    <Card>
+      <CardHeader
+        icon={<Receipt />}
+        title={order ? `Order #${order.number}` : "Order"}
+        description={
+          order
+            ? `Placed ${day(order.createdAt)}${order.email ? `, receipt to ${order.email}` : ""}.`
+            : undefined
+        }
+        action={
+          <Button asChild size="sm" variant="ghost">
+            <Link to="/account" search={{ tab: "orders" }}>
+              <ArrowLeft />
+              All orders
+            </Link>
+          </Button>
+        }
+      />
+      <CardContent className="pt-3">
+        {query.isError ? (
+          <QueryError error={query.error} retry={() => query.refetch()} />
+        ) : !order ? (
+          <Skeleton className="h-40" />
+        ) : (
+          <OrderDetails order={order} />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function OrdersTab({ order }: { order?: string }) {
+  return order ? <OrderPage id={order} /> : <OrderList />;
+}

@@ -23,7 +23,17 @@ import {
   storeSettingsSchema,
   zoneFor,
 } from "@repo/contracts";
-import { and, asc, eq, gt, inArray, or, schema, sql } from "@repo/db";
+import {
+  and,
+  asc,
+  type Database,
+  eq,
+  gt,
+  inArray,
+  or,
+  schema,
+  sql,
+} from "@repo/db";
 import type Stripe from "stripe";
 import type { Logger } from "../../lib/logger.js";
 import type { EventStore } from "../analytics/store.js";
@@ -37,8 +47,16 @@ import type {
 } from "../billing/hooks.js";
 import type { Experiments } from "../experiments/service.js";
 import { lineText } from "./cart.js";
+import { downloadUrl } from "./downloads.js";
+import {
+  type DownloadLink,
+  downloadsPart,
+  refundedEmail,
+} from "./order-emails.js";
+import { recordOrderEvent } from "./timeline.js";
 
 const {
+  storeProducts: products,
   storeOrders: orders,
   storeOrderItems: orderItems,
   storeCarts: carts,
@@ -69,9 +87,28 @@ const idOf = (value: string | { id: string } | null | undefined) =>
   value == null ? null : typeof value === "string" ? value : value.id;
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 
+/** An order in its buyer's Account → Orders (part C). */
+export const accountOrderUrl = (origin: string, orderId: string) =>
+  `${origin}/account?tab=orders&order=${encodeURIComponent(orderId)}`;
+
 /** The completion page's address for a session: what the email links to. */
 export const completionUrl = (origin: string, sessionId: string) =>
   `${origin}${checkoutCompletePath}?session=${encodeURIComponent(sessionId)}`;
+
+/**
+ * Where an order's emails send its buyer: their Account → Orders, or for a
+ * buyer who checked out signed out (no account to open), the order's
+ * completion page.
+ */
+export const orderUrlFor = (
+  origin: string,
+  order: Pick<OrderRow, "id" | "userId" | "stripeSessionId">,
+) =>
+  order.userId
+    ? accountOrderUrl(origin, order.id)
+    : order.stripeSessionId
+      ? completionUrl(origin, order.stripeSessionId)
+      : origin;
 
 /** An order as its buyer sees it. Unknown codes and coupons are left out. */
 export function publicOrder(
@@ -118,8 +155,14 @@ export function publicOrder(
   };
 }
 
-/** The confirmation email's text and HTML. */
-export function confirmationEmail(order: PublicOrder, name: string) {
+/** The confirmation email's text and HTML, with any download links. */
+export function confirmationEmail(
+  order: PublicOrder,
+  name: string,
+  downloads: DownloadLink[] = [],
+  /** Checked out signed out: no account to find fresh links in. */
+  guest = false,
+) {
   const money = (amount: number) => formatPrice(amount, order.currency);
   const rows: [string, string][] = [
     ...order.items.map(
@@ -152,11 +195,13 @@ export function confirmationEmail(order: PublicOrder, name: string) {
   const address = order.shippingAddress
     ? addressLines(order.shippingAddress)
     : [];
+  const files = downloadsPart(downloads, guest);
   const body = [
     `Thanks for your order, ${name}. Here's what you bought.`,
     "",
     ...rows.map(([label, value]) => `${label}: ${value}`),
     ...(address.length ? ["", "Shipping to:", ...address] : []),
+    ...files.body,
   ].join("\n");
   const html = [
     `<p>Thanks for your order, ${escapeHtml(name)}. Here's what you bought.</p>`,
@@ -169,6 +214,7 @@ export function confirmationEmail(order: PublicOrder, name: string) {
     ...(address.length
       ? [`<p>Shipping to:<br>${address.map(escapeHtml).join("<br>")}</p>`]
       : []),
+    files.html,
   ].join("");
   return { subject: `Order #${order.number} confirmed`, body, html };
 }
@@ -193,7 +239,71 @@ export type OrderWriterDeps = {
     refunded: { order: OrderRow; reason: "refund" | "chargeback" },
     context: BillingHookContext,
   ) => Promise<void>;
+  /**
+   * The app's `order.fulfilled` event (part C), for an order of downloads
+   * only, which paying fulfils.
+   */
+  onFulfilled?: (
+    tx: BillingTransaction,
+    fulfilled: {
+      order: PublicOrder;
+      trackingNumber: string;
+      trackingUrl: string;
+      fulfilledAt: Date;
+      by: null;
+    },
+    context: BillingHookContext,
+  ) => Promise<void>;
+  /** Signs digital items' download links (part C); unset, none are sent. */
+  downloadSecret?: string;
+  /**
+   * Notes on the order's timeline that the confirmation went, once it has
+   * (after the webhook's transaction): unset, nothing is noted.
+   */
+  db?: Database;
 };
+
+/**
+ * The lines of an order whose product has a file to download, with the
+ * file: only digital items count.
+ */
+export async function downloadableItems<
+  T extends Pick<OrderItemRow, "productId" | "kind">,
+>(runner: Pick<BillingTransaction, "select">, items: T[]) {
+  const ids = [
+    ...new Set(
+      items.flatMap((item) =>
+        item.kind === "digital" && item.productId ? [item.productId] : [],
+      ),
+    ),
+  ];
+  if (!ids.length) return [];
+  const files = await runner
+    .select({ id: products.id, download: products.download })
+    .from(products)
+    .where(inArray(products.id, ids));
+  const fileOf = new Map(files.map((row) => [row.id, row.download]));
+  return items.flatMap((item) => {
+    const file = item.productId ? fileOf.get(item.productId) : undefined;
+    return item.kind === "digital" && file ? [{ item, file }] : [];
+  });
+}
+
+/** Signed links for those lines, as an email or Account → Orders shows them. */
+export function downloadLinks(
+  origin: string,
+  secret: string,
+  orderId: string,
+  lines: { item: Pick<OrderItemRow, "id" | "title" | "variantTitle"> }[],
+  now = new Date(),
+): DownloadLink[] {
+  return lines.map(({ item }) => ({
+    title: item.variantTitle
+      ? `${item.title} (${item.variantTitle})`
+      : item.title,
+    ...downloadUrl(origin, secret, { orderId, itemId: item.id }, now),
+  }));
+}
 
 /** Stripe's address on a session, as an order keeps it. */
 function shippingOf(session: Stripe.Checkout.Session) {
@@ -477,6 +587,18 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         .update(variants)
         .set({ stock: sql`greatest(${variants.stock} - ${take.quantity}, 0)` })
         .where(eq(variants.id, id));
+      // What each line really took, in line order, so cancelling puts back
+      // only that (part C): a short shelf gives the first lines theirs.
+      let left = Math.min(Math.max(stock, 0), take.quantity);
+      for (const item of items) {
+        if (item.variantId !== id || !item.tracked) continue;
+        const got = Math.min(item.quantity, left);
+        left -= got;
+        await tx
+          .update(orderItems)
+          .set({ stockTaken: got })
+          .where(eq(orderItems.id, item.id));
+      }
     }
     let now: OrderRow = paid;
     if (short.length) {
@@ -514,12 +636,50 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       now = (await applyRefunds(tx, now, ledger)).order;
       await refundTests(tx, now, ledger);
     }
+    await recordOrderEvent(tx, {
+      orderId: now.id,
+      kind: "paid",
+      message: `Paid ${formatPrice(now.total, now.currency)} through Stripe`,
+      at: event.at,
+    });
+    // Downloads only, each with its file: paying delivers them, so the
+    // order is fulfilled now (part C).
+    const files = await downloadableItems(tx, items);
+    if (items.length && files.length === items.length && !now.fulfilledAt) {
+      const [fulfilled] = await tx
+        .update(orders)
+        .set({ fulfilledAt: event.at, updatedAt: new Date() })
+        .where(eq(orders.id, now.id))
+        .returning();
+      now = fulfilled ?? now;
+      await recordOrderEvent(tx, {
+        orderId: now.id,
+        kind: "fulfilled",
+        message: "Fulfilled when paid: every item is a download",
+        at: event.at,
+      });
+    }
     const shown = publicOrder(now, items, settings.pricesIncludeTax);
     await deps.onPaid?.(
       tx,
       { order: shown, name: now.name, userId: now.userId },
       context,
     );
+    if (now.fulfilledAt)
+      await deps.onFulfilled?.(
+        tx,
+        {
+          order: shown,
+          trackingNumber: "",
+          trackingUrl: "",
+          fulfilledAt: now.fulfilledAt,
+          by: null,
+        },
+        context,
+      );
+    const links = deps.downloadSecret
+      ? downloadLinks(deps.appOrigin, deps.downloadSecret, now.id, files)
+      : [];
     context.afterCommit(() => {
       void deps.events?.enqueue([
         {
@@ -539,7 +699,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
           occurredAt: event.at,
         },
       ]);
-      void confirm(shown, now, session.id);
+      void confirm(shown, now, session.id, links);
     });
   }
 
@@ -571,7 +731,12 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       });
   }
 
-  async function confirm(order: PublicOrder, row: OrderRow, sessionId: string) {
+  async function confirm(
+    order: PublicOrder,
+    row: OrderRow,
+    sessionId: string,
+    links: DownloadLink[],
+  ) {
     if (!row.email) return;
     if (!deps.sendEmail || !deps.emailReady) {
       logger?.info(
@@ -581,7 +746,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       return;
     }
     const name = row.name?.split(" ")[0] || "there";
-    const email = confirmationEmail(order, name);
+    const email = confirmationEmail(order, name, links, !row.userId);
     try {
       await deps.sendEmail({
         kind: "order",
@@ -598,7 +763,68 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         },
         "The order confirmation wasn't sent",
       );
+      return;
     }
+    // Only now is it true that the links went out.
+    await noteEmail(
+      row,
+      links.length
+        ? `Emailed the confirmation, with ${links.length === 1 ? "the download link" : `${links.length} download links`}, to ${row.email}`
+        : `Emailed the confirmation to ${row.email}`,
+    );
+  }
+
+  /** An email that went, on the order's timeline; a failure is only logged. */
+  async function noteEmail(row: OrderRow, message: string) {
+    if (!deps.db) return;
+    await recordOrderEvent(deps.db, {
+      orderId: row.id,
+      kind: "email",
+      message,
+    }).catch((error: unknown) =>
+      logger?.warn(
+        {
+          orderId: row.id,
+          errorName: error instanceof Error ? error.name : "Error",
+        },
+        "An order email went but isn't on its timeline",
+      ),
+    );
+  }
+
+  /** Tells the buyer what came back (part C), when the email is set up. */
+  async function refunded(row: OrderRow, amount: number) {
+    if (!row.email) return;
+    if (!deps.sendEmail || !deps.emailReady) {
+      logger?.info(
+        { orderId: row.id, number: row.number },
+        "Refund email skipped: set LOOPS_ORDER_TEMPLATE_ID to send it",
+      );
+      return;
+    }
+    const name = row.name?.split(" ")[0] || "there";
+    try {
+      await deps.sendEmail({
+        kind: "order",
+        email: row.email,
+        name,
+        url: orderUrlFor(deps.appOrigin, row),
+        ...refundedEmail(row, amount, row.amountRefunded, name),
+      });
+    } catch (error) {
+      logger?.warn(
+        {
+          orderId: row.id,
+          errorName: error instanceof Error ? error.name : "Error",
+        },
+        "The refund email wasn't sent",
+      );
+      return;
+    }
+    await noteEmail(
+      row,
+      `Emailed ${row.email} that ${formatPrice(amount, row.currency)} was refunded`,
+    );
   }
 
   async function lockedOrder(
@@ -735,6 +961,19 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
           return;
         const { order: now, changed } = await applyRefunds(tx, order, ledger);
         if (!changed) return;
+        const money = (amount: number) => formatPrice(amount, now.currency);
+        const back = now.amountRefunded - order.amountRefunded;
+        await recordOrderEvent(tx, {
+          orderId: now.id,
+          kind: "refunded",
+          message:
+            event.reason === "refund"
+              ? `Stripe refunded ${money(Math.max(back, 0))}; ${money(now.amountRefunded)} of ${money(now.total)} has come back`
+              : `Lost a chargeback of ${money(now.amountDisputed)}`,
+          at: event.refundedAt,
+        });
+        if (event.reason === "refund" && back > 0)
+          context.afterCommit(() => void refunded(now, back));
         await deps.experiments?.refundOrder(tx, order.id, {
           eventId: event.eventId,
           reason: event.reason,

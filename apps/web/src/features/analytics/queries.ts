@@ -25,7 +25,7 @@ export type ContentSort = (typeof contentSorts)[number];
 export const analyticsSearch = z.object({
   days: analyticsWindowSchema.optional(),
   // Traffic is the default view.
-  view: z.enum(["content", "speed"]).optional().catch(undefined),
+  view: z.enum(["content", "speed", "store"]).optional().catch(undefined),
   // The speed view's own window (PRD 69): 7 or 28 days, 28 by default.
   range: z.coerce
     .number()

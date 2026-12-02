@@ -38,6 +38,7 @@ import { auditRoutes } from "../modules/audit/routes.js";
 import { type Audit, createAudit } from "../modules/audit/service.js";
 import { workspaceAuditRoutes } from "../modules/audit/workspace.js";
 import type { Auth } from "../modules/auth/auth.js";
+import { createEmailSender, emailConfigured } from "../modules/auth/email.js";
 import { authMethodsRoutes } from "../modules/auth/methods.js";
 import { authRoutes } from "../modules/auth/routes.js";
 import { automationRoutes } from "../modules/automations/routes.js";
@@ -181,6 +182,8 @@ import { createSso } from "../modules/sso/service.js";
 import { createCart } from "../modules/store/cart.js";
 import { createCheckout } from "../modules/store/checkout.js";
 import { checkoutRoutes } from "../modules/store/checkout-routes.js";
+import { createOrderAdmin } from "../modules/store/order-admin.js";
+import { orderRoutes } from "../modules/store/order-routes.js";
 import { storePages, storeRoutes } from "../modules/store/routes.js";
 import {
   checkoutOn,
@@ -441,6 +444,21 @@ export function apiRoutes(
       siteSettings.current().then((saved) => saved.name || env.APP_NAME),
     logger: createLogger(env),
   });
+  // Running the orders (PRD 93, part C): Admin → Store → Orders, the
+  // buyer's Account → Orders and downloads. Refunds go to Stripe; its
+  // webhook marks the order refunded.
+  const storeOrders = createOrderAdmin(db, {
+    gateway: billing.storeGateway,
+    appOrigin: env.APP_ORIGIN,
+    secret: env.BETTER_AUTH_SECRET,
+    stripeLive: env.STRIPE_SECRET_KEY?.startsWith("sk_live_") ?? false,
+    sendEmail: createEmailSender(env),
+    emailReady: emailConfigured(env, "order"),
+    logger: createLogger(env),
+    media,
+    onFulfilled: appEvents.orderFulfilled,
+    onCancelled: appEvents.orderCancelled,
+  });
   return new OpenAPIHono<AppEnv>()
     .use("/api/*", tracking)
     .route("/api", consentRoutes(consent, env.NODE_ENV === "production"))
@@ -547,6 +565,7 @@ export function apiRoutes(
       }),
     )
     .route("/api", storeRoutes(auth, store, pages))
+    .route("/api", orderRoutes(auth, storeOrders))
     .route(
       "/api",
       courseRoutes(auth, courses, pages, viewers, env.BETTER_AUTH_SECRET),
@@ -679,6 +698,8 @@ export function apiRoutes(
             appEvents,
             feeds,
             meta,
+            store,
+            storeOrders,
           },
           {
             logger: createLogger(env),

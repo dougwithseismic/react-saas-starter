@@ -176,6 +176,9 @@ const billing = createBilling(db, env, {
       logger,
       onPaid: appEvents.orderPaid,
       onRefunded: appEvents.orderRefunded,
+      onFulfilled: appEvents.orderFulfilled,
+      downloadSecret: env.BETTER_AUTH_SECRET,
+      db,
     }),
     // Meta's Purchase (PRD 103), once the order writer has marked it paid.
     meta.hooks,

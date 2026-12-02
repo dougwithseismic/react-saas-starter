@@ -118,6 +118,10 @@ test("the store's cart and checkout: stock, holds, webhook, refunds and discount
     async retirePromotionCode(promotionCodeId) {
       retired.push(promotionCodeId);
     },
+    // Admin refunds (part C) are tested in store-orders.test.ts.
+    async refund(input) {
+      return { id: `re_${suffix}`, status: "pending", amount: input.amount };
+    },
   };
   const gateway: BillingGateway = {
     async createCustomer() {
@@ -745,6 +749,23 @@ test("the store's cart and checkout: stock, holds, webhook, refunds and discount
           dated: true,
         },
       ],
+    );
+    // The buyer heard about each refund (part C), once, with what came back.
+    const refundEmails = emails.splice(1);
+    assert.deepEqual(
+      refundEmails.map((email) => [email.kind, email.subject]),
+      [
+        ["order", `Refund for order #${paid.number}`],
+        ["order", `Refund for order #${paid.number}`],
+      ],
+    );
+    assert.match(refundEmails[0]?.body ?? "", /refunded £10\.00 of order/);
+    assert.match(refundEmails[1]?.body ?? "", /£46\.50 .*the whole order/);
+    // A guest has no account to open, so the email links to the
+    // completion page, as the confirmation did.
+    assert.match(
+      refundEmails[1]?.url ?? "",
+      new RegExp(`session=${sessionId}$`),
     );
 
     // --- A bank debit: processing, then failed -----------------------------

@@ -36,6 +36,7 @@ import { count, percent, shortDay } from "../experiments/queries";
 import { ContentView } from "./content-report";
 import { EmptyRow, ListToolbar, Tile } from "./list";
 import { SpeedView } from "./speed-report";
+import { StoreView } from "./store-report";
 
 function Section({
   title,
@@ -370,7 +371,9 @@ export default function AdminAnalyticsPage() {
                 search: (prev) => ({
                   days: prev.days,
                   view:
-                    value === "content" || value === "speed"
+                    value === "content" ||
+                    value === "speed" ||
+                    value === "store"
                       ? value
                       : undefined,
                 }),
@@ -386,9 +389,14 @@ export default function AdminAnalyticsPage() {
             <SegmentedItem value="speed" className="px-2.5">
               Speed
             </SegmentedItem>
+            <SegmentedItem value="store" className="px-2.5">
+              Store
+            </SegmentedItem>
           </Segmented>
         </div>
-        {view === "speed" ? (
+        {view === "store" ? (
+          <StoreView days={days} />
+        ) : view === "speed" ? (
           <SpeedView
             days={range}
             device={search.device}

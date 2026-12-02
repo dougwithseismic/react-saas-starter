@@ -77,9 +77,11 @@ import {
 import { createAppJobs } from "./jobs.js";
 import {
   type ApprovedAffiliate,
+  type CancelledOrder,
   type CourseMoment,
   coursePayload,
   type FinishedExperiment,
+  type FulfilledOrder,
   firstPaymentKey,
   type PaidOrder,
   payloads,
@@ -1245,6 +1247,45 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
               savepoint,
               "order.refunded",
               payloads.orderRefunded(refunded),
+            )
+          ).runs,
+        context,
+      ),
+    /** Admin → Store → Orders (and paying for downloads), in their transaction. */
+    orderFulfilled: (
+      tx: Runner,
+      fulfilled: FulfilledOrder,
+      context?: BillingHookContext,
+    ) =>
+      within(
+        tx,
+        "order.fulfilled",
+        async (savepoint) =>
+          (
+            await insert(
+              savepoint,
+              "order.fulfilled",
+              payloads.orderFulfilled(fulfilled),
+              { key: `order.fulfilled:${fulfilled.order.id}` },
+            )
+          ).runs,
+        context,
+      ),
+    orderCancelled: (
+      tx: Runner,
+      cancelled: CancelledOrder,
+      context?: BillingHookContext,
+    ) =>
+      within(
+        tx,
+        "order.cancelled",
+        async (savepoint) =>
+          (
+            await insert(
+              savepoint,
+              "order.cancelled",
+              payloads.orderCancelled(cancelled),
+              { key: `order.cancelled:${cancelled.order.id}` },
             )
           ).runs,
         context,

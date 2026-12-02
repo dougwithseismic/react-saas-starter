@@ -84,6 +84,11 @@ const AdminStoreSettingsPage = lazy(
 const AdminStoreDiscountsPage = lazy(
   () => import("../features/store/admin/discounts"),
 );
+// Orders (PRD 93, part C)
+const AdminStoreOrdersPage = lazy(
+  () => import("../features/store/admin/orders"),
+);
+const AdminStoreOrderPage = lazy(() => import("../features/store/admin/order"));
 const AdminNewsletterPage = lazy(
   () => import("../features/newsletter/admin/posts"),
 );
@@ -293,6 +298,7 @@ import {
 } from "../features/store/cart/routes";
 import {
   storeCategoriesSearch,
+  storeOrdersSearch,
   storeProductsSearch,
 } from "../features/store/search";
 import { presentSearch } from "../features/tools/params";
@@ -1173,6 +1179,19 @@ const adminStoreProduct = createRoute({
   path: "store/products/$productId",
   component: AdminStoreProductPage,
 });
+// Orders (PRD 93, part C): the list with its search and filter in the URL,
+// and an order's page.
+const adminStoreOrders = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "store/orders",
+  component: AdminStoreOrdersPage,
+  validateSearch: (search) => storeOrdersSearch.parse(search),
+});
+const adminStoreOrder = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "store/orders/$orderId",
+  component: AdminStoreOrderPage,
+});
 // Feeds (PRD 103, part A): the product feeds Meta fetches, one feed's
 // rules and health, and Meta's pixel and server events.
 const adminStoreFeeds = createRoute({
@@ -1519,6 +1538,8 @@ const routeTree = root.addChildren([
     adminStoreSettings,
     adminStoreDiscounts,
     adminStoreProduct,
+    adminStoreOrders,
+    adminStoreOrder,
     adminStoreFeeds,
     adminStoreFeedEvents,
     adminStoreFeed,

@@ -278,6 +278,9 @@ last on `/api/*`. After a successful write (status under 400) it records a row i
 - the session is an impersonation: `impersonation.write`, or `user.impersonation_stopped` with
   when it started.
 
+A route whose request turned out to change nothing sets `auditSkip` on its context, and gets no
+row: the same store refund asked for again (PRD 93) is recorded once.
+
 Each row holds the actor and their email, the impersonated user, the action, target type, id and
 label, details (a role change's `from` and `to`, a ban's reason and expiry, an impersonation's
 reason, otherwise the request body with secrets removed and long values shortened by

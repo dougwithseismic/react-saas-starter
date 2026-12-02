@@ -51,6 +51,12 @@ export const storeProducts = pgTable(
     // Whether stock is counted, and whether it still sells at none.
     trackStock: boolean("track_stock").notNull().default(false),
     sellWhenOut: boolean("sell_when_out").notNull().default(false),
+    // A digital product's file (PRD 93, part C): a media library address,
+    // best kept private. Buyers get signed links that expire.
+    download: text("download").notNull().default(""),
+    // A description an agent drafted for a person to use or dismiss.
+    suggestedDescription: text("suggested_description"),
+    suggestedAt: at("suggested_at"),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -280,6 +286,14 @@ export const storeOrders = pgTable(
       consent: string | null;
       tracked?: boolean;
     }>(),
+    // The buyer's note from their cart.
+    note: text("note").notNull().default(""),
+    // Running the order (PRD 93, part C), which never touches its payment:
+    // sent (with tracking), or cancelled before it was.
+    fulfilledAt: at("fulfilled_at"),
+    trackingNumber: text("tracking_number").notNull().default(""),
+    trackingUrl: text("tracking_url").notNull().default(""),
+    cancelledAt: at("cancelled_at"),
     // Creation time of the last Stripe event applied.
     stripeEventAt: at("stripe_event_at"),
     paidAt: at("paid_at"),
@@ -325,10 +339,49 @@ export const storeOrderItems = pgTable(
     tracked: boolean("tracked").notNull().default(false),
     // Whether it holds stock while pending: tracked, and not sold when out.
     holds: boolean("holds").notNull().default(false),
+    // The stock paying actually took for this line (PRD 93, part C): less
+    // than its quantity when the shelf ran short, since stock stops at
+    // zero. Cancelling puts back this much. Null before part C recorded it.
+    stockTaken: integer("stock_taken"),
   },
   (t) => [
     index("store_order_items_order_idx").on(t.orderId, t.position),
     index("store_order_items_variant_idx").on(t.variantId),
+  ],
+);
+
+// An order's timeline (PRD 93, part C): paid and refunded as Stripe's
+// webhook applied them, what admins did (fulfilled, cancelled, a refund
+// asked of Stripe, notes) and the emails it sent.
+export const storeOrderEvents = pgTable(
+  "store_order_events",
+  {
+    id: text("id").primaryKey(),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => storeOrders.id, { onDelete: "cascade" }),
+    // paid, refund_requested, refunded, fulfilled, cancelled, note, email.
+    kind: text("kind").notNull(),
+    message: text("message").notNull().default(""),
+    // Who did it; null for the buyer, Stripe or the system.
+    actorId: text("actor_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    // A refund asked of Stripe: Stripe's refund id (one entry per refund,
+    // so a repeated request adds nothing), its amount, and what Stripe's
+    // refunds on the payment add up to once it lands. Until Stripe's total
+    // reaches that, the difference is pending.
+    stripeRefundId: text("stripe_refund_id"),
+    amount: integer("amount"),
+    refundedAfter: integer("refunded_after"),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("store_order_events_order_idx").on(t.orderId, t.createdAt),
+    uniqueIndex("store_order_events_refund_idx").on(
+      t.orderId,
+      t.stripeRefundId,
+    ),
   ],
 );
 

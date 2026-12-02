@@ -63,6 +63,8 @@ The payload is the event's, and the second argument has what most hooks need:
 | `payment.failed` | Stripe reports a failed payment for an invoice |
 | `order.paid` | Stripe confirms a store checkout's payment, once per order, including one that settles days later |
 | `order.refunded` | Stripe reports a refund or a lost chargeback on a paid store order, each time the amount changes |
+| `order.fulfilled` | An admin marks a paid store order fulfilled (with its tracking), or an order of downloads only is paid; once per order |
+| `order.cancelled` | An admin cancels a paid store order before it's sent, with why and whether the rest is being refunded; once per order |
 | `form.submitted` | Someone sends one of your forms and it isn't spam, or you restore an answer the spam filter caught |
 | `enquiry.received` | The contact form sends an enquiry |
 | `affiliate.approved` | An admin approves an affiliate application |

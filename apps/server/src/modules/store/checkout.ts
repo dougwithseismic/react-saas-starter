@@ -382,6 +382,8 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               total: subtotal,
               email: visitor.email,
               country,
+              // The buyer's note, for whoever packs it (part C).
+              note: cart.note,
               // Held from now; set again to the session's expiry below.
               reservedUntil: new Date(Date.now() + holdFor),
               attribution: visitor.attribution,

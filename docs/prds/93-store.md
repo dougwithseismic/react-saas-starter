@@ -324,3 +324,68 @@ Part D follows parts B and C. PRD 99 part C sells courses in bundles.
   - Needs you: `STRIPE_PUBLISHABLE_KEY`, `LOOPS_ORDER_TEMPLATE_ID`, and the four store webhook
     events (in BACKLOG's Needs you).
   - `order.paid` and `order.refunded` join PRD 105's event catalogue.
+
+### Part C — Orders and growth (2026-12-02)
+
+- **Data.** Migration `0079_store-orders`: `store_order_events` (an
+  order's timeline: paid, refund asked with Stripe's refund id and amount, refunded, fulfilled,
+  cancelled, notes, emails sent), on `store_order_items` the stock each line's payment took
+  (`stock_taken`), and on `store_orders` the buyer's `note`, `fulfilled_at`, `tracking_number`, `tracking_url` and
+  `cancelled_at`; on `store_products` a digital product's `download` (a media library address)
+  and an agent's `suggested_description` with `suggested_at`. Contracts are in
+  `packages/contracts/src/store-orders.ts`.
+- **Admin → Store → Orders** (`modules/store/order-admin.ts`, `order-routes.ts`, behind
+  `requireAdmin`, writes audited as `store.order_*`). The list leaves out pending and expired
+  checkouts. "Paid" in the PRD's filters is **To fulfil** (paid or partly refunded, neither
+  fulfilled nor cancelled). Fulfil, cancel, refund and notes each answer the whole order and a
+  sentence for the admin.
+- **Refunds never write the payment.** A refund asks Stripe through billing's store gateway
+  (`refund`, idempotency key `store-refund-<order>-<dialog key>-<amount>-<reason>`, so a double
+  click or a retry is one refund and a later one is new) and notes the request on the timeline
+  with Stripe's refund id; the same refund id again adds no timeline entry and no audit entry.
+  `charge.refunded` through the order writer is still what marks the order partly or fully
+  refunded, and sends the refunded email after the commit. Until then the amount is pending: the
+  order's page says so and neither the dialog nor the server will refund it again (Stripe's
+  event carries only a running total, so each request keeps the total expected once it lands).
+- **Cancelling claims the order first**, with a guarded update (paid, not fulfilled, not
+  cancelled), so a fulfil at the same moment gets 409. Then it asks Stripe for what's left
+  (key `store-cancel-<order>-<amount>`); if Stripe refuses or doesn't answer, the claim is
+  undone. It puts back only the stock each line's payment took, so an oversold order doesn't
+  make stock that was never there.
+- **What Stripe says** decides the answer: a refusal is a 400 saying nothing was refunded; an
+  idempotency clash is a 409; no answer (a dropped connection, a timeout) is a 502 that says it
+  isn't known whether it refunded and that trying again is safe, never "nothing was refunded".
+- **Downloads** (`downloads.ts`): a token names the order, the line and the expiry (7 days),
+  signed with HMAC-SHA256 under the auth secret and checked with `timingSafeEqual`. Every
+  download reads the order again, so a cancelled or fully refunded order's links stop (410). The
+  file is read from storage whatever its visibility (`private, no-store`, `noindex`,
+  `attachment`). Only PDFs can be chosen, as the media library's only document type. An order of
+  downloads only is fulfilled when it's paid, raising `order.fulfilled` with `by: null`.
+- **Emails** use the existing order template (`LOOPS_ORDER_TEMPLATE_ID`): the confirmation now
+  carries download links, plus shipped (with tracking), refunded (on a refund that changes
+  the amount, not a lost chargeback) and fresh download links. The timeline notes an email only
+  once it has gone. No new environment variable.
+- **Account → Orders** (`GET /api/account/orders`, `/api/account/orders/{id}`) is by the
+  signed-in user's id only; another buyer's order is a 404. A guest's order isn't there: its
+  emails have its links, and the completion page stays by Stripe's session id. A guest's emails
+  and expired-link page tell them to reply for fresh links, and an admin sends them with **Send
+  download links** on the order (`POST /api/admin/store/orders/{id}/downloads`, audited
+  `store.order_downloads_sent`).
+- **Events.** `order.fulfilled` and `order.cancelled` join the hooks catalogue, raised in the
+  change's own transaction, once per order. `order.cancelled` wasn't in the PRD; it lets an
+  automation or Slack hear about a cancellation without waiting for the refund. Analytics adds
+  `store.product_viewed` from the browser (sent with Meta's ViewContent, once per product page);
+  the funnel (`analytics/store-funnel.ts`, `GET /api/admin/analytics/store`) counts distinct
+  visitors per step, and takes orders and takings less refunds from the orders themselves.
+  Cancelled orders' units don't count as sold.
+- **Agent tools** (`agent-tools/store-tools.ts`): `list_products`, `get_product`,
+  `draft_product` (a new draft product, or a description kept as a suggestion beside the
+  product's own, shown in its editor to use or dismiss; off until an admin turns it on) and
+  `orders_summary` (no buyers' details). None can publish, refund, cancel or fulfil.
+- **Demo.** `demo:sample-data` adds eight orders of the sample products (two to fulfil, four
+  fulfilled, one partly refunded, one cancelled and refunded), paid and refunded through
+  billing's webhook code as sample events, never Stripe; `--remove` deletes them by their
+  `sample_order_` ids.
+- **Catalogue.** The store had no feature catalogue entry, so part C adds "Store" (Run group,
+  docs `the-store`, clip `store` as a stub recipe, no page of its own while PRD 104 edits the
+  feature pages), with the public docs page `docs/public/59-the-store.md`.

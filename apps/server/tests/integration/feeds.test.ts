@@ -149,6 +149,13 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
       return { couponId: `coupon_${input.code}` };
     },
     async retirePromotionCode() {},
+    async refund(input) {
+      return {
+        id: `re_feeds_${suffix}`,
+        status: "pending",
+        amount: input.amount,
+      };
+    },
   };
   const gateway: BillingGateway = {
     async createCustomer() {
