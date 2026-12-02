@@ -1,6 +1,6 @@
 {
-  "commits": 128,
-  "point": 35,
+  "commits": 131,
+  "point": 36,
   "earlier": [
     "about",
     "alternatives",
@@ -185,6 +185,7 @@
       "26fc738c3c5b4db8",
       "4c30cf2e7bebf6ea",
       "56a6349ee0e06c2b",
+      "5f899a7bdc9978d3",
       "8e0ba04b0011d5a9",
       "9d2c7e180bc1d667",
       "9dbbd3157454cc39",
@@ -221,7 +222,11 @@
       "c6495e878cf4383b",
       "f5edbabdf439f131"
     ],
-    "features/hooks": ["1dd9fb8e0b5ffff4", "d42fe1b98c282628"],
+    "features/hooks": [
+      "1dd9fb8e0b5ffff4",
+      "d42fe1b98c282628",
+      "e821d8e97f5c70a5"
+    ],
     "features/newsletter": ["b0f2e227441540ae"],
     "features/organisations": [
       "138b3d341d80bc80",
@@ -506,6 +511,7 @@
       "26fc738c3c5b4db8": 24,
       "4c30cf2e7bebf6ea": 19,
       "56a6349ee0e06c2b": 35,
+      "5f899a7bdc9978d3": 36,
       "8e0ba04b0011d5a9": 31,
       "9d2c7e180bc1d667": 27,
       "9dbbd3157454cc39": 34,
@@ -544,7 +550,8 @@
     },
     "features/hooks": {
       "1dd9fb8e0b5ffff4": 34,
-      "d42fe1b98c282628": 32
+      "d42fe1b98c282628": 32,
+      "e821d8e97f5c70a5": 36
     },
     "features/newsletter": {
       "b0f2e227441540ae": 31

@@ -633,6 +633,7 @@ test("jobs run once per due time across servers; routes and replays", {
       ["GET", "/api/admin/developers/jobs/runs"],
       ["POST", "/api/admin/developers/jobs/tally/run"],
       ["GET", "/api/admin/developers/events"],
+      ["GET", "/api/admin/developers/events/aev_missing"],
       ["POST", "/api/admin/developers/events/aev_missing/replay"],
     ] as const)
       assert.equal(
@@ -893,7 +894,9 @@ test("jobs run once per due time across servers; routes and replays", {
     assert.equal(ping?.responses?.["401"], undefined);
 
     // Replay an event from the outbox: its hooks run again as new runs,
-    // marked replay; the first runs stay as they were; no webhook goes.
+    // marked replay; the first runs stay as they were. No integration hears
+    // it here, so nothing else goes (outbox-deliveries.test.ts replays to
+    // webhooks).
     await first.settled();
     const memberEvent = signUps.find((seen) => !seen.replay)?.eventId;
     assert.ok(memberEvent, "the sign-ups raised events");
@@ -919,6 +922,20 @@ test("jobs run once per due time across servers; routes and replays", {
       fetched.push(String(input instanceof Request ? input.url : input));
       return new Response("{}");
     }) as typeof fetch;
+    // A replay names what its confirmation showed (the event's `replay`);
+    // a list that isn't what the server would send to now is refused.
+    const confirmed = { hooks: ["recordSignUp"], endpoints: [] };
+    const changed = await call(
+      "POST",
+      `/api/admin/developers/events/${memberEvent}/replay`,
+      admin.cookie,
+      { hooks: [], endpoints: [] },
+    );
+    assert.equal(changed.status, 409);
+    assert.match(
+      ((await changed.json()) as { error: { message: string } }).error.message,
+      /changed since you opened Replay/,
+    );
     let replay: HookReplayResult;
     try {
       replay = await read<HookReplayResult>(
@@ -926,6 +943,7 @@ test("jobs run once per due time across servers; routes and replays", {
           "POST",
           `/api/admin/developers/events/${memberEvent}/replay`,
           admin.cookie,
+          confirmed,
         ),
         201,
       );
@@ -974,6 +992,7 @@ test("jobs run once per due time across servers; routes and replays", {
         "POST",
         `/api/admin/developers/events/${memberEvent}/replay`,
         admin.cookie,
+        confirmed,
       ),
       201,
     );
@@ -1013,6 +1032,7 @@ test("jobs run once per due time across servers; routes and replays", {
       "POST",
       `/api/admin/developers/events/${memberEvent}/replay`,
       admin.cookie,
+      confirmed,
     );
     assert.equal(pending.status, 409);
     assert.match(
@@ -1038,6 +1058,7 @@ test("jobs run once per due time across servers; routes and replays", {
       "POST",
       `/api/admin/developers/events/${memberEvent}/replay`,
       admin.cookie,
+      confirmed,
     );
     assert.equal(capped.status, 409);
     assert.match(
@@ -1047,7 +1068,9 @@ test("jobs run once per due time across servers; routes and replays", {
     await db
       .delete(schema.hookRuns)
       .where(like(schema.hookRuns.id, `hkr_cap_${suffix}_%`));
-    const [replayAudit] = await db
+    // Each replay's entry says who got it: the hooks, the integrations
+    // (none here) and how many deliveries.
+    const replayAudits = await db
       .select()
       .from(schema.auditLog)
       .where(
@@ -1056,13 +1079,22 @@ test("jobs run once per due time across servers; routes and replays", {
           eq(schema.auditLog.targetId, memberEvent),
         ),
       );
-    assert.equal(replayAudit?.targetType, "app_event");
+    assert.equal(replayAudits.length, 2);
+    for (const entry of replayAudits) {
+      assert.equal(entry.targetType, "app_event");
+      assert.deepEqual(entry.details, {
+        hooks: ["recordSignUp"],
+        endpoints: [],
+        deliveries: 0,
+      });
+    }
     assert.equal(
       (
         await call(
           "POST",
           "/api/admin/developers/events/aev_missing/replay",
           admin.cookie,
+          confirmed,
         )
       ).status,
       404,

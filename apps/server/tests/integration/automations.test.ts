@@ -120,6 +120,7 @@ test("automations send the weekly report and publish notices, once, to each chan
   const users: string[] = [];
   const invoices: string[] = [];
   const pageIds: string[] = [];
+  const eventIds: string[] = [];
   const formId = `form_auto_${suffix}`;
   const endpointId = `whe_auto_${suffix}`;
   // The site header may exist already; its publish time is put back after.
@@ -674,30 +675,33 @@ test("automations send the weekly report and publish notices, once, to each chan
         .set({ publishedAt: new Date(t0) })
         .where(eq(schema.pages.id, headerId));
     }
-    const logged = (
+    // Each publish raises page.published to the outbox (PRD 105), which
+    // the notification reads (part B2): one event per page, a bulk
+    // publish's too.
+    const raised = (
       offset: number,
-      action: "page.published" | "page.bulk_changed",
-      target: { id: string; slug: string } | null,
-      details: Record<string, unknown> = {},
-    ) => ({
-      id: crypto.randomUUID(),
-      createdAt: new Date(t0 + offset),
-      actorId: admin.id,
-      actorEmail: admin.email,
-      action,
-      targetType: "page",
-      targetId: target?.id ?? null,
-      targetLabel: target ? `/${target.slug}` : null,
-      details,
-    });
+      target: { id: string; slug: string; title: string },
+    ) => {
+      const id = `aev_${crypto.randomUUID().replaceAll("-", "")}`;
+      eventIds.push(id);
+      const at = new Date(t0 + offset);
+      return {
+        id,
+        name: "page.published",
+        payload: {
+          page: { ...target, publishedAt: at.toISOString() },
+          publishedBy: admin.id,
+        },
+        occurredAt: at,
+      };
+    };
+    const header = { id: headerId, slug: siteParts.header, title: "Header" };
 
     // The first tick starts from now; publishes while it's off are never
     // sent later.
     clock = t0;
     assert.equal(await automations.newPublishes(now()), null);
-    await db
-      .insert(schema.auditLog)
-      .values(logged(10_000, "page.published", pricing));
+    await db.insert(schema.appEvents).values(raised(10_000, pricing));
     clock = t0 + 60_000;
     assert.equal(await automations.newPublishes(now()), null);
     assert.equal(posted.length, 0);
@@ -717,24 +721,32 @@ test("automations send the weekly report and publish notices, once, to each chan
       .update(schema.webhookEndpoints)
       .set({ enabled: true })
       .where(eq(schema.webhookEndpoints.id, endpointId));
-    await db.insert(schema.auditLog).values([
-      logged(70_000, "page.published", pricing),
-      logged(80_000, "page.published", pricing),
-      logged(90_000, "page.bulk_changed", null, {
-        ids: [about.id, headerId],
-        action: "publish",
-      }),
+    const batched = [
+      raised(70_000, pricing),
+      raised(80_000, pricing),
+      // A bulk publish of two pages.
+      raised(90_000, about),
+      raised(90_001, header),
+    ];
+    await db.insert(schema.appEvents).values([
+      ...batched,
       // Still settling at the next tick: it waits for the one after.
-      logged(118_000, "page.published", about),
-      // Not a publish.
-      logged(100_000, "page.bulk_changed", null, {
-        ids: [about.id],
-        action: "unpublish",
-      }),
+      raised(118_000, about),
+      // A test event is never news.
+      { ...raised(100_000, about), test: true },
     ]);
     clock = t0 + 120_000;
     const batch = await automations.newPublishes(now());
     assert.ok(batch);
+    // Its run lists the events it reacted to, for the delivery log.
+    const [batchRun] = await db
+      .select({ eventIds: schema.automationRuns.eventIds })
+      .from(schema.automationRuns)
+      .where(eq(schema.automationRuns.id, batch.id));
+    assert.deepEqual(
+      batchRun?.eventIds,
+      batched.map((event) => event.id),
+    );
     assert.equal(batch.trigger, "event");
     assert.equal(batch.status, "sent");
     assert.deepEqual(
@@ -852,6 +864,10 @@ test("automations send the weekly report and publish notices, once, to each chan
         .where(inArray(schema.paidInvoices.invoiceId, invoices));
     if (pageIds.length)
       await db.delete(schema.pages).where(inArray(schema.pages.id, pageIds));
+    if (eventIds.length)
+      await db
+        .delete(schema.appEvents)
+        .where(inArray(schema.appEvents.id, eventIds));
     if (users.length)
       await db.delete(schema.user).where(inArray(schema.user.id, users));
     await pool.end();

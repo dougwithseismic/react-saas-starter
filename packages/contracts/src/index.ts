@@ -61,6 +61,7 @@ export * from "./countries.js";
 export * from "./course-release.js";
 export * from "./course-results.js";
 export * from "./courses.js";
+export * from "./delivery-log.js";
 export * from "./demo-clip.js";
 export * from "./demos.js";
 export * from "./doc-video.js";

@@ -21,6 +21,7 @@ import { migrateDatabase } from "@repo/db/migrate";
 import { createAnswers } from "../../src/modules/answers/service.js";
 import { publishedBetween } from "../../src/modules/automations/publishes.js";
 import { createGlossary } from "../../src/modules/glossary/service.js";
+import { createAppEvents } from "../../src/modules/hooks/service.js";
 import {
   describeSitePatch,
   type PatchAction,
@@ -135,12 +136,16 @@ test("the site patch brings pages up to the template without overwriting anyone'
   const at = new Date(
     Date.UTC(2000, 0, 3, 12) + Math.floor(Math.random() * 300) * day,
   );
+  // Each page it publishes raises page.published, as the command does,
+  // which the publish notification reads.
+  const appEvents = createAppEvents(db, { now: () => at, worker: false });
   const options = {
     known,
     template,
     earlier: [slug("deleted")],
     skip: [slug("skipped")],
     at,
+    onPublished: appEvents.pagePublished,
   };
   const person = `patch-person-${suffix}`;
 
@@ -479,6 +484,14 @@ test("the site patch brings pages up to the template without overwriting anyone'
       { kind: "replace", slug: slug("old"), id: id("old") },
     );
   } finally {
+    await db
+      .delete(schema.appEvents)
+      .where(
+        and(
+          eq(schema.appEvents.name, "page.published"),
+          eq(schema.appEvents.occurredAt, at),
+        ),
+      );
     await db
       .delete(schema.pageTranslations)
       .where(inArray(schema.pageTranslations.pageId, ids));

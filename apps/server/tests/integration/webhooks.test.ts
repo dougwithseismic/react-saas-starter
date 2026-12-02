@@ -12,7 +12,7 @@ import {
   type WebhookEndpointList,
   type WebhookPayload,
 } from "@repo/contracts";
-import { createDatabase, eq, inArray, schema, sql } from "@repo/db";
+import { createDatabase, eq, gte, inArray, schema, sql } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAffiliates } from "../../src/modules/affiliates/service.js";
@@ -21,6 +21,7 @@ import { createAuth } from "../../src/modules/auth/auth.js";
 import { createBilling } from "../../src/modules/billing/service.js";
 import type { BillingGateway } from "../../src/modules/billing/stripe.js";
 import { createExperiments } from "../../src/modules/experiments/service.js";
+import { createAppEvents } from "../../src/modules/hooks/service.js";
 import {
   addressBlocked,
   localWebhooksAllowed,
@@ -245,12 +246,15 @@ test("outbound webhooks: signed, logged, retried with backoff, admin only", {
   });
   // The same service as production runs it: no local addresses.
   const strict = createWebhooks(db, { timeoutMs: 2_000 });
+  // Events reach webhooks through the app's outbox (PRD 105, part B2):
+  // sign-ups from auth, payments from billing, the rest from createApp's.
+  const started = new Date();
+  const appEvents = createAppEvents(db);
+  appEvents.addConsumer(webhooks.outbox);
 
   const analytics = { capture() {}, identify() {}, async shutdown() {} };
   const quiet = { warn() {}, error() {}, info() {} };
-  const auth = createAuth(db, env, analytics, undefined, [], {
-    onSignUp: (user) => void webhooks.userSignedUp(user),
-  });
+  const auth = createAuth(db, env, analytics, undefined, [], { appEvents });
   const experiments = createExperiments(db);
   const audience = createAudience(db, env, {
     logger: quiet,
@@ -281,7 +285,7 @@ test("outbound webhooks: signed, logged, retried with backoff, admin only", {
   const billing = createBilling(db, env, {
     analytics,
     gateway,
-    hooks: webhooks.hooks,
+    hooks: appEvents.hooks,
   });
   const app = createApp(
     db,
@@ -307,6 +311,9 @@ test("outbound webhooks: signed, logged, retried with backoff, admin only", {
   const reset = async () => {
     await db.delete(schema.webhookEndpoints);
     await db.delete(schema.webhookEvents);
+    await db
+      .delete(schema.appEvents)
+      .where(gte(schema.appEvents.occurredAt, started));
   };
   async function account(name: string) {
     const response = await auth.api.signUpEmail({
@@ -397,7 +404,8 @@ test("outbound webhooks: signed, logged, retried with backoff, admin only", {
       .update(schema.session)
       .set({ passkeyVerifiedAt: new Date() })
       .where(eq(schema.session.userId, admin.id));
-    // Nothing was subscribed, so nothing was stored for those sign-ups.
+    // Nothing was subscribed, so nothing was queued for those sign-ups.
+    assert.equal((await db.select().from(schema.webhookDeliveries)).length, 0);
     assert.equal((await db.select().from(schema.webhookEvents)).length, 0);
 
     // Refused even with local addresses allowed: not https, private
@@ -530,9 +538,9 @@ test("outbound webhooks: signed, logged, retried with backoff, admin only", {
     assert.equal(logged?.payload.id, payload.id);
 
     // Unsubscribed: the payment-only endpoint heard nothing, and an event
-    // nobody wants stores and sends nothing.
+    // nobody wants is queued for no one.
     assert.equal(at("/other").length, 0);
-    const finishedQueued = await webhooks.experimentFinished({
+    const finishedId = await appEvents.experimentFinished({
       id: "exp_1",
       name: "Hero copy",
       kind: "page",
@@ -546,13 +554,13 @@ test("outbound webhooks: signed, logged, retried with backoff, admin only", {
       winnerVariantId: null,
       variants: [],
     });
-    assert.equal(finishedQueued, 0);
+    assert.ok(finishedId);
     assert.equal(
       (
         await db
           .select()
-          .from(schema.webhookEvents)
-          .where(eq(schema.webhookEvents.type, "experiment.finished"))
+          .from(schema.webhookDeliveries)
+          .where(eq(schema.webhookDeliveries.appEventId, finishedId))
       ).length,
       0,
     );
@@ -801,7 +809,16 @@ test("outbound webhooks: signed, logged, retried with backoff, admin only", {
     // allow local addresses refuses the stored loopback one, and logs it.
     const sentBefore = received.length;
     clock = null;
-    await strict.emit("user.signed_up", { user: { id: "u_check" } });
+    const strictEvents = createAppEvents(db, { worker: false });
+    strictEvents.addConsumer(strict.outbox);
+    await strictEvents.userSignedUp({
+      id: "u_check",
+      email: "check@example.com",
+      name: "Check",
+      emailVerified: false,
+      createdAt: new Date(),
+    });
+    await strict.deliver();
     const refused = await waitFor(async () => {
       const check = (await deliveriesOf(created.id, admin.cookie)).find(
         (delivery) => JSON.stringify(delivery.payload).includes("u_check"),

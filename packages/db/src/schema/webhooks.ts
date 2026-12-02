@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -7,8 +9,10 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
+import { appEvents } from "./hooks.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -37,8 +41,11 @@ export const webhookEndpoints = pgTable("webhook_endpoints", {
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 
-// Every event sent (or about to be), with the payload exactly as delivered.
-// The key, when set, makes an event happen once (an organisation's first
+// Before PRD 105 part B2, every event sent, with the payload exactly as
+// delivered. Now events are in app_events, the outbox, and this keeps only
+// tests and form samples from Admin → Integrations (sent in the request),
+// deliveries an older server queued, and the "first payment" markers. The
+// key, when set, makes an event happen once (an organisation's first
 // payment).
 export const webhookEvents = pgTable("webhook_events", {
   id: text("id").primaryKey(),
@@ -50,6 +57,9 @@ export const webhookEvents = pgTable("webhook_events", {
 
 // One event to one endpoint: queued in the same transaction as the event,
 // sent by the worker, retried with backoff until it's delivered or gives up.
+// Its event is in the outbox (app_events, PRD 105 part B2) or, for a test,
+// a form's sample or a delivery an older server queued, in webhook_events:
+// one of the two is set, never both.
 export const webhookDeliveries = pgTable(
   "webhook_deliveries",
   {
@@ -57,9 +67,15 @@ export const webhookDeliveries = pgTable(
     endpointId: text("endpoint_id")
       .notNull()
       .references(() => webhookEndpoints.id, { onDelete: "cascade" }),
-    eventId: text("event_id")
-      .notNull()
-      .references(() => webhookEvents.id, { onDelete: "cascade" }),
+    eventId: text("event_id").references(() => webhookEvents.id, {
+      onDelete: "cascade",
+    }),
+    appEventId: text("app_event_id").references(() => appEvents.id, {
+      onDelete: "cascade",
+    }),
+    // Made by replaying the event from Admin → Developers: one more
+    // delivery of the same event to the same endpoint, beside the first.
+    replay: boolean("replay").default(false).notNull(),
     // pending, delivered or failed (gave up after the last attempt).
     status: text("status").default("pending").notNull(),
     // Scheduled attempts made; a manual redelivery doesn't count.
@@ -79,6 +95,17 @@ export const webhookDeliveries = pgTable(
       t.endpointId,
       t.eventId,
     ),
+    check(
+      "webhook_deliveries_one_event",
+      sql`num_nonnulls(${t.eventId}, ${t.appEventId}) = 1`,
+    ),
+    // One delivery per endpoint per outbox event as raised; replays add more.
+    uniqueIndex("webhook_deliveries_endpoint_app_event_once")
+      .on(t.endpointId, t.appEventId)
+      .where(sql`not ${t.replay}`),
+    // Every delivery of an outbox event: the delivery log, the cascade from
+    // app_events and the outbox's prune.
+    index("webhook_deliveries_app_event_idx").on(t.appEventId),
     index("webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt),
     index("webhook_deliveries_endpoint_idx").on(t.endpointId, t.createdAt),
   ],

@@ -56,6 +56,9 @@ test("the site switches to coming soon or maintenance, and back, with everything
     ttl: 0,
     timeZone: async () => "Europe/Berlin",
   });
+  // What hooks would hear (site.status_changed, PRD 105 part B2).
+  const statusChanges: { from: string; to: string }[] = [];
+  siteStatus.onStatusChanged((change) => statusChanges.push(change));
   const app = createApp(
     db,
     auth,
@@ -329,6 +332,10 @@ test("the site switches to coming soon or maintenance, and back, with everything
     assert.equal(switched.mode, "maintenance");
     assert.equal(switched.backBy, backBy);
     assert.equal(switched.changedBy, "status-admin");
+    assert.deepEqual(
+      statusChanges.map(({ from, to }) => [from, to]),
+      [["live", "maintenance"]],
+    );
     const changed = await lastAudit("site.status_changed");
     assert.equal(changed?.actorId, admin.id);
     assert.deepEqual(changed?.details, {
@@ -337,6 +344,9 @@ test("the site switches to coming soon or maintenance, and back, with everything
       mode: "maintenance",
       backBy,
     });
+    // Saving it again as it is changes nothing, so hooks hear nothing.
+    await ok(await setStatus(admin.cookie, { mode: "maintenance", backBy }));
+    assert.equal(statusChanges.length, 1, "a save that changes nothing");
 
     // Visitors get the maintenance page everywhere, with a 503 and when to
     // come back, kept by no one and never indexed.

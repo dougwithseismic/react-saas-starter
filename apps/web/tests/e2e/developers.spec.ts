@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
+  type AppEventName,
   type AppJob,
   appEventNames,
   appEvents,
@@ -8,12 +9,16 @@ import {
   type HookRunDetail,
   isWebhookEvent,
   type JobRun,
+  type OutboxAutomationRun,
+  type OutboxDelivery,
   type OutboxEvent,
+  type OutboxEventDetail,
 } from "@repo/contracts";
 
 // Admin → Developers (PRD 105). The API is stubbed: the outbox, retries,
-// guards, jobs, replays and admin access are tested against a database in
-// apps/server (tests/integration/hooks.test.ts and hooks-jobs.test.ts).
+// guards, jobs, replays, the delivery log and admin access are tested
+// against a database in apps/server (tests/integration/hooks.test.ts,
+// hooks-jobs.test.ts and outbox-deliveries.test.ts).
 const now = "2026-12-01T10:00:00.000Z";
 
 function overview(
@@ -125,6 +130,8 @@ const outbox: OutboxEvent[] = [
     occurredAt: now,
     test: false,
     runs: { pending: 0, succeeded: 0, failed: 1 },
+    deliveries: { pending: 0, delivered: 0, failed: 0 },
+    automations: 0,
     replays: 0,
     once: false,
   },
@@ -134,10 +141,43 @@ const outbox: OutboxEvent[] = [
     occurredAt: now,
     test: false,
     runs: { pending: 0, succeeded: 0, failed: 0 },
+    deliveries: { pending: 0, delivered: 0, failed: 0 },
+    automations: 0,
     replays: 0,
     once: true,
   },
 ];
+
+type Target = { id: string; endpoint: string };
+
+const delivery = (
+  id: string,
+  target: Target,
+  status: OutboxDelivery["status"],
+  codes: number[],
+  replay = false,
+): OutboxDelivery => ({
+  id,
+  endpointId: target.id,
+  endpoint: target.endpoint,
+  status,
+  replay,
+  running: false,
+  attemptCount: codes.length,
+  nextAttemptAt: null,
+  deliveredAt: status === "delivered" ? now : null,
+  createdAt: now,
+  attempts: codes.map((code, index) => ({
+    id: `${id}_att_${index + 1}`,
+    attempt: index + 1,
+    manual: false,
+    statusCode: code,
+    responseSnippet: code === 200 ? "ok" : '{"error":"boom"}',
+    error: code === 200 ? null : `The endpoint answered ${code}`,
+    durationMs: 90 + index,
+    createdAt: now,
+  })),
+});
 
 function detail(run: HookRun, full: boolean, fixed = false): HookRunDetail {
   const attempts = Array.from({ length: 8 }, (_, index) => ({
@@ -180,12 +220,26 @@ async function stub(
     jobs = [],
     events = [],
     jobRuns: initialJobRuns,
+    integrations = {},
+    deliveries = {},
+    automations = {},
+    refusals = {},
   }: {
     role?: "admin" | "viewer";
     hooks?: Parameters<typeof overview>[0];
     jobs?: AppJob[];
     events?: OutboxEvent[];
     jobRuns?: JobRun[];
+    /**
+     * The integrations a replay of each event reaches now: those that got
+     * it the first time and still hear it.
+     */
+    integrations?: Partial<Record<AppEventName, Target[]>>;
+    /** Each event's deliveries so far, by event id. */
+    deliveries?: Record<string, OutboxDelivery[]>;
+    automations?: Record<string, OutboxAutomationRun[]>;
+    /** Why an event can't be replayed now, by event id. */
+    refusals?: Record<string, string>;
   } = {},
 ) {
   const full = role === "admin";
@@ -196,6 +250,38 @@ async function stub(
   const sent: unknown[] = [];
   const ranNow: string[] = [];
   const replayed: string[] = [];
+  // What each replay's confirmation named.
+  const confirmed: unknown[] = [];
+  const sentTo = new Map(Object.entries(deliveries));
+  const eventDetail = (event: OutboxEvent): OutboxEventDetail => {
+    const registered = hooks[event.name] ?? [];
+    const reached = event.test ? [] : (integrations[event.name] ?? []);
+    return {
+      ...event,
+      payload: full
+        ? (appEvents[event.name].sample as Record<string, unknown>)
+        : null,
+      hooks: runs
+        .filter((run) => run.eventId === event.id)
+        .map((run) => ({ ...run, attempts: [] })),
+      webhooks: (sentTo.get(event.id) ?? []).map((each) => ({
+        ...each,
+        attempts: each.attempts.map((attempt) =>
+          full ? attempt : { ...attempt, error: null, responseSnippet: null },
+        ),
+      })),
+      automations: automations[event.id] ?? [],
+      replay: {
+        hooks: registered,
+        webhooks: reached,
+        refusal:
+          refusals[event.id] ??
+          (registered.length || reached.length
+            ? null
+            : `Nothing would get ${event.name} again: no hook is registered for it, and no integration that got it is still on and subscribed to it`),
+      },
+    };
+  };
   await page.route("**/api/admin/developers/jobs", (route) =>
     route.fulfill({ json: { jobs } }),
   );
@@ -236,20 +322,68 @@ async function stub(
   await page.route(/\/api\/admin\/developers\/events(\?.*)?$/, (route) =>
     route.fulfill({ json: { events } }),
   );
+  await page.route(/\/api\/admin\/developers\/events\/[^/?]+$/, (route) => {
+    const id = route.request().url().split("/").at(-1) ?? "";
+    const event = events.find((entry) => entry.id === id);
+    if (!event) return route.fulfill({ status: 404, json: {} });
+    return route.fulfill({ json: eventDetail(event) });
+  });
   await page.route(
     /\/api\/admin\/developers\/events\/[^/]+\/replay$/,
     (route) => {
       const eventId = route.request().url().split("/").at(-2) ?? "";
+      const event = events.find((entry) => entry.id === eventId);
+      const body = route.request().postDataJSON() as {
+        hooks: string[];
+        endpoints: string[];
+      };
+      confirmed.push(body);
+      // Like the server: refused when what the confirmation named isn't
+      // what it would send to now.
+      const plan = event && eventDetail(event).replay;
+      const same = (a: string[], b: string[]) =>
+        [...a].sort().join() === [...b].sort().join();
+      if (
+        !plan ||
+        !same(plan.hooks, body.hooks) ||
+        !same(
+          plan.webhooks.map((each) => each.id),
+          body.endpoints,
+        )
+      )
+        return route.fulfill({
+          status: 409,
+          json: {
+            error: {
+              code: "conflict",
+              message:
+                "Who'd get this event has changed since you opened Replay; look at the list again and confirm",
+            },
+          },
+        });
       replayed.push(eventId);
       const run: HookRun = {
         ...failedRun,
         id: "hkr_replay",
+        eventId,
+        event: event?.name ?? failedRun.event,
         status: "succeeded",
         replay: true,
         attemptCount: 1,
       };
       runs = [run, ...runs];
-      return route.fulfill({ status: 201, json: { eventId, runs: [run] } });
+      const reached =
+        event && !event.test ? (integrations[event.name] ?? []) : [];
+      sentTo.set(eventId, [
+        ...(sentTo.get(eventId) ?? []),
+        ...reached.map((target, index) =>
+          delivery(`whd_replay_${index}`, target, "delivered", [200], true),
+        ),
+      ]);
+      return route.fulfill({
+        status: 201,
+        json: { eventId, runs: [run], deliveries: reached.length },
+      });
     },
   );
   await page.route("**/api/auth/get-session*", (route) =>
@@ -317,7 +451,7 @@ async function stub(
       json: { eventId: "aev_test", runs: [run] },
     });
   });
-  return { sent, ranNow, replayed };
+  return { sent, ranNow, replayed, confirmed };
 }
 
 /** Nothing inside the element reaches past the viewport's right edge. */
@@ -520,14 +654,14 @@ test("an admin replays an event from the outbox", async ({ page }) => {
     events: outbox,
   });
   await page.goto("/admin/developers");
-  const list = page.getByRole("list", { name: "Outbox" });
+  const list = page.getByRole("list", { name: "Delivery log" });
   const signedUp = list.getByRole("listitem", {
     name: "user.signed_up aev_1",
   });
   await expect(signedUp).toContainText("1 failed");
   // No hook runs on a first payment, so there's nothing to replay it to.
   const paid = list.getByRole("listitem", { name: "payment.first aev_2" });
-  await expect(paid).toContainText("No hook ran on it");
+  await expect(paid).toContainText("No hook, webhook or automation ran on it");
   await expect(paid.getByRole("button", { name: "Replay" })).toHaveCount(0);
 
   // A confirmation first, naming the hooks and what happens again.
@@ -577,7 +711,7 @@ test("replaying an event raised once says plainly its hooks run again", async ({
   });
   await page.goto("/admin/developers");
   const paid = page
-    .getByRole("list", { name: "Outbox" })
+    .getByRole("list", { name: "Delivery log" })
     .getByRole("listitem", { name: "payment.first aev_2" });
   await paid.getByRole("button", { name: "Replay" }).click();
   const confirm = page.getByRole("alertdialog");
@@ -611,13 +745,262 @@ test("a viewer reads jobs and the outbox, but no errors, and runs nothing", asyn
   await expect(log).toContainText("Errors are shown to admins only.");
   await expect(log).not.toContainText("archive bucket");
   await expect(page.getByRole("button", { name: "Run now" })).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "Outbox" })).toContainText(
-    "1 failed",
+  await expect(page.getByRole("list", { name: "Delivery log" })).toContainText(
+    "Hooks: 1 failed",
   );
   await expect(page.getByRole("button", { name: "Replay" })).toHaveCount(0);
   await page.goto("/admin/developers?run=hkr_failed");
   await expect(page.getByRole("dialog")).toContainText("Attempt 8");
   await expect(
     page.getByRole("dialog").getByRole("button", { name: "Replay event" }),
+  ).toHaveCount(0);
+});
+
+const zapier: Target = { id: "wh_1", endpoint: "Zapier: new customers" };
+const make: Target = { id: "wh_2", endpoint: "hook.eu1.make.com" };
+const loggedSignUp: OutboxEvent = {
+  ...(outbox[0] as OutboxEvent),
+  deliveries: { pending: 0, delivered: 1, failed: 1 },
+};
+const published: OutboxEvent = {
+  id: "aev_3",
+  name: "page.published",
+  occurredAt: now,
+  test: false,
+  runs: { pending: 0, succeeded: 0, failed: 0 },
+  deliveries: { pending: 0, delivered: 0, failed: 0 },
+  automations: 1,
+  replays: 0,
+  once: false,
+};
+const notified: OutboxAutomationRun = {
+  id: "aur_1",
+  recipe: "publish-notification",
+  status: "sent",
+  summary: "Pricing was published",
+  createdAt: now,
+};
+const logged = {
+  hooks: { "user.signed_up": ["welcomeEmail"] },
+  events: [loggedSignUp, published],
+  integrations: { "user.signed_up": [zapier, make] },
+  deliveries: {
+    aev_1: [
+      delivery("whd_zapier", zapier, "delivered", [200]),
+      delivery("whd_make", make, "failed", [500, 500, 500]),
+    ],
+  },
+  automations: { aev_3: [notified] },
+};
+
+test("the delivery log shows what read an event, and replays it to hooks and integrations", async ({
+  page,
+}) => {
+  const { replayed, confirmed } = await stub(page, logged);
+  await page.goto("/admin/developers");
+  const list = page.getByRole("list", { name: "Delivery log" });
+  const signedUp = list.getByRole("listitem", {
+    name: "user.signed_up aev_1",
+  });
+  await expect(signedUp).toContainText(
+    "Hooks: 1 failed · Webhooks: 1 delivered, 1 failed",
+  );
+  await expect(
+    list.getByRole("listitem", { name: "page.published aev_3" }),
+  ).toContainText("1 automation");
+  expect(await overflowing(page, "Delivery log")).toEqual([]);
+
+  // One event: its hook's run, each delivery with its attempts, and the
+  // payload.
+  await signedUp.getByRole("link").click();
+  await expect(page).toHaveURL(/log=aev_1/);
+  const dialog = page.getByRole("dialog");
+  const hooks = dialog.getByRole("region", { name: "Hooks", exact: true });
+  await expect(
+    hooks.getByRole("link", { name: "welcomeEmail run" }),
+  ).toContainText("Failed");
+  const webhooks = dialog.getByRole("region", { name: "Webhooks" });
+  await expect(
+    webhooks.getByRole("listitem", { name: `Delivery to ${zapier.endpoint}` }),
+  ).toContainText("Delivered");
+  const failed = webhooks.getByRole("listitem", {
+    name: `Delivery to ${make.endpoint}`,
+  });
+  await expect(failed).toContainText("Failed");
+  await expect(failed).toContainText("3 attempts");
+  await failed.getByText("Attempts", { exact: true }).click();
+  await expect(failed).toContainText("Attempt 3");
+  await expect(failed).toContainText("The endpoint answered 500");
+  await expect(
+    failed.getByRole("link", { name: "Its deliveries" }),
+  ).toHaveAttribute("href", "/admin/integrations?endpoint=wh_2");
+  await expect(dialog.getByRole("region", { name: "Payload" })).toContainText(
+    '"email": "ada@example.com"',
+  );
+  await expect(
+    dialog.getByRole("region", { name: "Automations" }),
+  ).toContainText("No automation ran on it.");
+
+  // Replay names the hook and both integrations, and that receivers see
+  // the same event again.
+  await dialog.getByRole("button", { name: "Replay event" }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("welcomeEmail");
+  await expect(confirm).toContainText("emails are sent again");
+  const reached = confirm.getByRole("list", {
+    name: "Integrations that get it again",
+  });
+  await expect(reached).toContainText(zapier.endpoint);
+  await expect(reached).toContainText(make.endpoint);
+  await expect(confirm).toContainText("the same event with the same id");
+  expect(await overflowing(page, "Integrations that get it again")).toEqual([]);
+  await confirm
+    .getByRole("button", { name: "Replay to 1 hook and 2 integrations" })
+    .click();
+  await expect.poll(() => replayed).toEqual(["aev_1"]);
+  // The replay names what the confirmation showed.
+  expect(confirmed).toEqual([
+    { hooks: ["welcomeEmail"], endpoints: ["wh_1", "wh_2"] },
+  ]);
+  await expect(
+    page.getByText(
+      "Replayed to 1 hook and 2 integrations: they show as a replay",
+    ),
+  ).toBeVisible();
+  // It stays on the event, where the new deliveries show as replays.
+  await expect(page).toHaveURL(/log=aev_1/);
+  await expect(webhooks.getByText("Replay", { exact: true })).toHaveCount(2);
+  await expect(hooks.getByText("Replay", { exact: true })).toHaveCount(1);
+
+  // A hook's run opens from the event; and the event from the run.
+  await hooks.getByRole("link", { name: "welcomeEmail run" }).first().click();
+  await expect(page).toHaveURL(/run=hkr_replay/);
+  await expect(page).not.toHaveURL(/log=/);
+  await page
+    .getByRole("dialog")
+    .getByRole("link", { name: "Everything that read it" })
+    .click();
+  await expect(page).toHaveURL(/log=aev_1/);
+  await expect(page).not.toHaveURL(/run=/);
+
+  // The automation that reacted to a publish.
+  await page.goto("/admin/developers?log=aev_3");
+  const automation = page
+    .getByRole("dialog")
+    .getByRole("region", { name: "Automations" });
+  await expect(automation).toContainText("Publish notification");
+  await expect(automation).toContainText("Sent");
+  await expect(automation).toContainText("Pricing was published");
+  await expect(
+    automation.getByRole("link", { name: "Publish notification" }),
+  ).toHaveAttribute("href", "/admin/automations?recipe=publish-notification");
+  // Nothing hears a publish, so there's nothing to replay it to.
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "Replay event" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toContainText(
+    "Nothing would get page.published again",
+  );
+});
+
+test("an event only integrations got offers Replay in the list and on the event, and a changed list is refused", async ({
+  page,
+}) => {
+  // No hook: only the integrations that got it can get it again.
+  const integrations: Partial<Record<AppEventName, Target[]>> = {
+    "user.signed_up": [zapier, make],
+  };
+  const { replayed, confirmed } = await stub(page, {
+    ...logged,
+    hooks: {},
+    integrations,
+  });
+  await page.goto("/admin/developers");
+  const signedUp = page
+    .getByRole("list", { name: "Delivery log" })
+    .getByRole("listitem", { name: "user.signed_up aev_1" });
+  await signedUp.getByRole("button", { name: "Replay" }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(
+    confirm.getByRole("list", { name: "Integrations that get it again" }),
+  ).toContainText(make.endpoint);
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await page.goto("/admin/developers?log=aev_1");
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "Replay event" }),
+  ).toBeVisible();
+
+  // An integration is turned off while the confirmation is open: the
+  // replay is refused, and opening it again shows the new list.
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Replay event" })
+    .click();
+  await expect(
+    confirm.getByRole("button", { name: "Replay to 2 integrations" }),
+  ).toBeVisible();
+  integrations["user.signed_up"] = [zapier];
+  await confirm
+    .getByRole("button", { name: "Replay to 2 integrations" })
+    .click();
+  await expect(
+    page.getByText("Who'd get this event has changed since you opened Replay"),
+  ).toBeVisible();
+  expect(replayed).toEqual([]);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Replay event" })
+    .click();
+  await expect(
+    confirm.getByRole("list", { name: "Integrations that get it again" }),
+  ).not.toContainText(make.endpoint);
+  await confirm
+    .getByRole("button", { name: "Replay to 1 integration" })
+    .click();
+  await expect.poll(() => replayed).toEqual(["aev_1"]);
+  expect(confirmed).toEqual([
+    { hooks: [], endpoints: ["wh_1", "wh_2"] },
+    { hooks: [], endpoints: ["wh_1"] },
+  ]);
+});
+
+test("Replay says why it can't, and a viewer reads the log without payloads", async ({
+  page,
+}) => {
+  const { replayed } = await stub(page, {
+    ...logged,
+    refusals: {
+      aev_1:
+        "This event's last replay is still running or retrying; replay it again once that's done",
+    },
+  });
+  await page.goto("/admin/developers");
+  await page
+    .getByRole("list", { name: "Delivery log" })
+    .getByRole("listitem", { name: "user.signed_up aev_1" })
+    .getByRole("button", { name: "Replay" })
+    .click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText(
+    "This event's last replay is still running or retrying",
+  );
+  await expect(confirm.getByRole("button", { name: /^Replay to/ })).toHaveCount(
+    0,
+  );
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  expect(replayed).toEqual([]);
+
+  await stub(page, { ...logged, role: "viewer" });
+  await page.goto("/admin/developers?log=aev_1");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("region", { name: "Webhooks" })).toContainText(
+    make.endpoint,
+  );
+  await expect(dialog).toContainText(
+    "Payloads, errors and answers are shown to admins only.",
+  );
+  await expect(dialog).not.toContainText("The endpoint answered 500");
+  await expect(
+    dialog.getByRole("button", { name: "Replay event" }),
   ).toHaveCount(0);
 });

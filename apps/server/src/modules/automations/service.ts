@@ -78,6 +78,7 @@ import { createLinkProbe, type LinkProbe } from "./links.js";
 import {
   publishBatchEnd,
   publishedBetween,
+  publishesBetween,
   publishSlack,
   publishSummary,
   publishText,
@@ -291,7 +292,7 @@ export function createAutomations(
     createdAt: schema.automationRuns.createdAt,
   };
 
-  function runDto(row: RunRow): AutomationRun {
+  function runDto(row: Omit<RunRow, "eventIds">): AutomationRun {
     const output = row.output as AutomationRun["output"];
     return {
       id: row.id,
@@ -500,6 +501,7 @@ export function createAutomations(
     channels: AutomationChannelResult[],
     output: Record<string, unknown>,
     actorEmail: string | null,
+    eventIds: string[] = [],
   ) {
     const [row] = await db
       .insert(schema.automationRuns)
@@ -512,6 +514,7 @@ export function createAutomations(
         channels,
         output,
         actorEmail,
+        eventIds,
         createdAt: now(),
       })
       .returning();
@@ -551,7 +554,10 @@ export function createAutomations(
     return { status, results: done };
   }
 
-  /** Sends to every channel that's on, then logs the run. */
+  /**
+   * Sends to every channel that's on, then logs the run, with the outbox
+   * events it reacted to (the delivery log lists it under each).
+   */
   async function run(
     recipe: AutomationRecipe,
     trigger: AutomationTrigger,
@@ -559,6 +565,7 @@ export function createAutomations(
     message: Message,
     output: Record<string, unknown>,
     actorEmail: string | null = null,
+    eventIds: string[] = [],
   ) {
     const { status, results } = await send(recipe, trigger, settings, message);
     return saveRun(
@@ -569,6 +576,7 @@ export function createAutomations(
       results,
       output,
       actorEmail,
+      eventIds,
     );
   }
 
@@ -931,7 +939,12 @@ export function createAutomations(
     if (!moved.length) return null;
     const settings = await load("publish-notification");
     if (!settings.enabled) return null;
-    const items = await publishedBetween(db, origin, cursor.at, end);
+    const { items, eventIds } = await publishesBetween(
+      db,
+      origin,
+      cursor.at,
+      end,
+    );
     if (!items.length) return null;
     return run(
       "publish-notification",
@@ -939,6 +952,8 @@ export function createAutomations(
       settings,
       publishMessage(items, false),
       { published: items },
+      null,
+      eventIds,
     );
   }
 
@@ -1154,18 +1169,23 @@ export function createAutomations(
         return sendReport("test", settings, actor.email);
       // The latest real publish, or a sample when there's none yet.
       const [latest] = await db
-        .select({ createdAt: schema.auditLog.createdAt })
-        .from(schema.auditLog)
-        .where(eq(schema.auditLog.action, "page.published"))
-        .orderBy(desc(schema.auditLog.createdAt))
+        .select({ at: schema.appEvents.occurredAt })
+        .from(schema.appEvents)
+        .where(
+          and(
+            eq(schema.appEvents.name, "page.published"),
+            eq(schema.appEvents.test, false),
+          ),
+        )
+        .orderBy(desc(schema.appEvents.occurredAt))
         .limit(1);
       const items = latest
         ? await publishedBetween(
             db,
             origin,
-            new Date(latest.createdAt.getTime() - 1),
-            // A millisecond either side of the entry's own time.
-            new Date(latest.createdAt.getTime() + 1),
+            new Date(latest.at.getTime() - 1),
+            // A millisecond either side of the event's own time.
+            new Date(latest.at.getTime() + 1),
           )
         : [];
       const published = items.length

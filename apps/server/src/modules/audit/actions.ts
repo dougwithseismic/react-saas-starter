@@ -1081,6 +1081,9 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/developers/events/{eventId}/replay",
     action: "hook.replayed",
     target: { type: "app_event", param: "eventId" },
+    // The route records who got it: { hooks, endpoints: [{ id, host }],
+    // deliveries }, never an integration's whole address.
+    routeDetails: true,
   },
   {
     method: "POST",

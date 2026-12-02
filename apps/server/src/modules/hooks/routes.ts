@@ -2,6 +2,7 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   appJobListSchema,
   developersOverviewSchema,
+  hookReplayRequestSchema,
   hookReplayResultSchema,
   hookRunDetailSchema,
   hookRunListSchema,
@@ -11,6 +12,7 @@ import {
   jobRunListSchema,
   jobRunQuerySchema,
   jobRunSchema,
+  outboxEventDetailSchema,
   outboxEventListSchema,
   outboxQuerySchema,
 } from "@repo/contracts";
@@ -37,7 +39,8 @@ const jobParams = z.object({ job: z.string().max(100) });
 
 /**
  * Admin → Developers (PRD 105): the hooks registered in code, their runs
- * and the guards; the jobs and their runs, and the outbox (part B).
+ * and the guards; the jobs and their runs, and the outbox (part B) with
+ * every consumer's deliveries: the delivery log (part B2).
  * Viewers read it all but payloads, errors and what a guard was given;
  * only admins retry, send a test event, replay an event or run a job.
  */
@@ -164,7 +167,7 @@ export function hookRoutes(auth: Auth, appEvents: AppEvents) {
         responses: {
           200: {
             description:
-              "The latest 50 events in the outbox, newest first, hooked or not, with their runs by status",
+              "The delivery log: the latest 50 events in the outbox, newest first, heard or not, with their hook runs and webhook deliveries by status and the automation runs that reacted to them",
             content: json(outboxEventListSchema),
           },
           ...adminErrors,
@@ -174,24 +177,68 @@ export function hookRoutes(auth: Auth, appEvents: AppEvents) {
     )
     .openapi(
       createRoute({
-        method: "post",
-        path: "/admin/developers/events/{eventId}/replay",
+        method: "get",
+        path: "/admin/developers/events/{eventId}",
         tags,
         security: signedIn,
         request: { params: eventParams },
         responses: {
-          201: {
+          200: {
             description:
-              "Replays the event to the hooks registered for it now: a new run each, marked as a replay, in the background. Its first runs stay as they were, and no webhook is sent",
-            content: json(hookReplayResultSchema),
+              "One event with every hook run and webhook delivery it made, each with its attempts, the automation runs that reacted to it, and who Replay would send it to now. Viewers get no payload, errors or answers, and each address masked",
+            content: json(outboxEventDetailSchema),
           },
-          400: errorResponse("No hook runs on that event"),
           404: errorResponse("The event isn't in the outbox"),
           ...adminErrors,
         },
       }),
       async (c) =>
-        c.json(await appEvents.replay(c.req.valid("param").eventId), 201),
+        c.json(
+          await appEvents.event(
+            c.req.valid("param").eventId,
+            full(c.get("session").user.role),
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/developers/events/{eventId}/replay",
+        tags,
+        security: signedIn,
+        request: {
+          params: eventParams,
+          body: {
+            content: json(hookReplayRequestSchema),
+            required: true,
+            description:
+              "What the confirmation named: the hooks and the integrations' ids, from the event's `replay`",
+          },
+        },
+        responses: {
+          201: {
+            description:
+              "Replays the event, in the background, to a new run for each hook registered for it and a new delivery for each integration that got it the first time and still hears it (on, subscribed and done with its first delivery), marked as replays. Its first runs and deliveries stay as they were; automations don't run again",
+            content: json(hookReplayResultSchema),
+          },
+          400: errorResponse("Nothing would get that event again"),
+          404: errorResponse("The event isn't in the outbox"),
+          409: errorResponse(
+            "Who'd get it has changed since the confirmation, a replay of it is still waiting or retrying, it's been replayed the most it allows, or it's a form answer that's been deleted",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { reached, ...replayed } = await appEvents.replay(
+          c.req.valid("param").eventId,
+          c.req.valid("json"),
+        );
+        // Who got the data again, each integration by its host only.
+        c.set("auditDetails", reached);
+        return c.json(replayed, 201);
+      },
     )
     .openapi(
       createRoute({

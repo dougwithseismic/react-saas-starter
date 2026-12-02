@@ -1,0 +1,92 @@
+{
+  "user.signed_up": {
+    "headers": {
+      "content-type": "application/json",
+      "content-length": "234",
+      "user-agent": "SaaS-Starter-Webhooks/1.0",
+      "x-webhook-id": "evt_FIXTURE",
+      "x-webhook-event": "user.signed_up"
+    },
+    "body": "{\"id\":\"evt_FIXTURE\",\"data\":{\"user\":{\"id\":\"user_wire\",\"name\":\"Ada Lovelace\",\"email\":\"ada@example.com\",\"createdAt\":\"2026-11-20T09:59:00.000Z\",\"emailVerified\":false}},\"type\":\"user.signed_up\",\"created\":1795168800}",
+    "signature": "t=1795168800,v1=0ba9d0d5f8db89245859b22d3f4b2ebd8094b3f88467e929e46354a21d3300b5"
+  },
+  "experiment.finished": {
+    "headers": {
+      "content-type": "application/json",
+      "content-length": "389",
+      "user-agent": "SaaS-Starter-Webhooks/1.0",
+      "x-webhook-id": "evt_FIXTURE",
+      "x-webhook-event": "experiment.finished"
+    },
+    "body": "{\"id\":\"evt_FIXTURE\",\"data\":{\"experiment\":{\"id\":\"exp_wire\",\"kind\":\"page\",\"name\":\"Hero words\",\"page\":{\"id\":\"page_wire\",\"slug\":\"pricing\",\"title\":\"Pricing\"},\"winner\":{\"id\":\"var_b\",\"key\":\"b\",\"name\":\"Bolder\"},\"endedAt\":\"2026-11-20T09:00:00.000Z\",\"visitors\":1234,\"startedAt\":\"2026-11-01T00:00:00.000Z\",\"conversions\":56}},\"type\":\"experiment.finished\",\"created\":1795168800}",
+    "signature": "t=1795168800,v1=2e5f59dc19928c26c7b1172c1ab3dab692a54ab185ef81d73ae4c8a86257532b"
+  },
+  "affiliate.approved": {
+    "headers": {
+      "content-type": "application/json",
+      "content-length": "272",
+      "user-agent": "SaaS-Starter-Webhooks/1.0",
+      "x-webhook-id": "evt_FIXTURE",
+      "x-webhook-event": "affiliate.approved"
+    },
+    "body": "{\"id\":\"evt_FIXTURE\",\"data\":{\"affiliate\":{\"id\":\"aff_wire\",\"code\":\"ADA10\",\"name\":\"Ada Lovelace\",\"email\":\"ada@example.com\",\"userId\":\"user_wire\",\"groupId\":null,\"approvedAt\":\"2026-11-20T09:57:00.000Z\"}},\"type\":\"affiliate.approved\",\"created\":1795168800}",
+    "signature": "t=1795168800,v1=ffc9dbd1f46209cd483be866656d3d5355f61630f307a37d8583efb5a853c703"
+  },
+  "enquiry.received": {
+    "headers": {
+      "content-type": "application/json",
+      "content-length": "362",
+      "user-agent": "SaaS-Starter-Webhooks/1.0",
+      "x-webhook-id": "evt_FIXTURE",
+      "x-webhook-event": "enquiry.received"
+    },
+    "body": "{\"id\":\"evt_FIXTURE\",\"data\":{\"enquiry\":{\"id\":\"enq_wire\",\"name\":\"Grace Hopper\",\"page\":\"/contact\",\"email\":\"grace@example.com\",\"topic\":\"Sales\",\"company\":null,\"message\":\"Hello — ünïcode ✓ \\\"quotes\\\" and a\\nnew line\",\"website\":\"https://example.com\",\"createdAt\":\"2026-11-20T09:58:00.000Z\"}},\"type\":\"enquiry.received\",\"created\":1795168800}",
+    "signature": "t=1795168800,v1=b67912b39575ce0177a23ff6a71161596e207cbdd6307b36be03c23ffeef65a3"
+  },
+  "payment.first": {
+    "headers": {
+      "content-type": "application/json",
+      "content-length": "271",
+      "user-agent": "SaaS-Starter-Webhooks/1.0",
+      "x-webhook-id": "evt_FIXTURE",
+      "x-webhook-event": "payment.first"
+    },
+    "body": "{\"id\":\"evt_FIXTURE\",\"data\":{\"invoice\":{\"id\":\"in_wire\",\"tax\":0,\"plan\":\"pro\",\"amount\":2900,\"paidAt\":\"2026-11-20T09:55:00.000Z\",\"currency\":\"usd\"},\"organization\":{\"id\":\"org_wire_fixture\",\"name\":\"Wire Co\"}},\"type\":\"payment.first\",\"created\":1795168800}",
+    "signature": "t=1795168800,v1=7a6c33bcbfb32681e4c7a60b463400bd9655c7b8acd11f45e9bc9f1a0f106160"
+  },
+  "form.submitted": {
+    "headers": {
+      "content-type": "application/json",
+      "content-length": "727",
+      "user-agent": "SaaS-Starter-Webhooks/1.0",
+      "x-webhook-id": "evt_FIXTURE",
+      "x-webhook-event": "form.submitted",
+      "x-form-submission-id": "sub_wire_fixture"
+    },
+    "body": "{\"id\":\"evt_FIXTURE\",\"data\":{\"form\":{\"id\":\"form_wire\",\"name\":\"Contact\",\"slug\":\"contact\"},\"test\":false,\"submission\":{\"id\":\"sub_wire_fixture\",\"fields\":[{\"key\":\"name\",\"type\":\"text\",\"label\":\"Name\",\"value\":\"Ada\"},{\"key\":\"cv\",\"type\":\"file\",\"files\":[{\"id\":\"ffl_wire\",\"url\":\"https://app.example.com/api/forms/files/ffl_wire?exp=1795773600&sig=m3mtGcj9fQo0dmV0S747M6uyCH_otORmlUVNfyPKQPc\",\"name\":\"cv.pdf\"}],\"label\":\"CV\",\"value\":\"cv.pdf\"},{\"key\":\"plan\",\"type\":\"select\",\"label\":\"Plan\",\"value\":\"pro\"}],\"answers\":{\"cv\":[\"ffl_wire\"],\"name\":\"Ada\",\"plan\":\"pro\"},\"context\":{\"utm\":{\"medium\":\"email\",\"source\":\"news\"},\"page\":\"/contact\"},\"createdAt\":\"2026-11-20T09:56:00.000Z\"}},\"type\":\"form.submitted\",\"created\":1795168800}",
+    "signature": "t=1795168800,v1=5ea906747a817f087d9e0f7d3ecf336e2641b4bf95c8f73e9ebce5f5b59510c6"
+  },
+  "webhook.test": {
+    "headers": {
+      "content-type": "application/json",
+      "content-length": "276",
+      "user-agent": "SaaS-Starter-Webhooks/1.0",
+      "x-webhook-id": "evt_FIXTURE",
+      "x-webhook-event": "webhook.test"
+    },
+    "body": "{\"id\":\"evt_FIXTURE\",\"data\":{\"message\":\"A test from Admin → Integrations. Check the X-Webhook-Signature header with this endpoint's secret.\",\"endpoint\":{\"id\":\"we_wire_fixture\",\"description\":\"Wire fixture\"}},\"type\":\"webhook.test\",\"created\":1795168800}",
+    "signature": "t=1795168800,v1=e378d792b408f4ab90e330a7e1fddbf6852f6a9fba4289f337b89a0d1578fddb"
+  },
+  "form.submitted (sample)": {
+    "headers": {
+      "content-type": "application/json",
+      "content-length": "726",
+      "user-agent": "SaaS-Starter-Webhooks/1.0",
+      "x-webhook-id": "evt_FIXTURE",
+      "x-webhook-event": "form.submitted",
+      "x-form-submission-id": "sub_wire_fixture"
+    },
+    "body": "{\"id\":\"evt_FIXTURE\",\"data\":{\"form\":{\"id\":\"form_wire\",\"name\":\"Contact\",\"slug\":\"contact\"},\"test\":true,\"submission\":{\"id\":\"sub_wire_fixture\",\"fields\":[{\"key\":\"name\",\"type\":\"text\",\"label\":\"Name\",\"value\":\"Ada\"},{\"key\":\"cv\",\"type\":\"file\",\"files\":[{\"id\":\"ffl_wire\",\"url\":\"https://app.example.com/api/forms/files/ffl_wire?exp=1795773600&sig=m3mtGcj9fQo0dmV0S747M6uyCH_otORmlUVNfyPKQPc\",\"name\":\"cv.pdf\"}],\"label\":\"CV\",\"value\":\"cv.pdf\"},{\"key\":\"plan\",\"type\":\"select\",\"label\":\"Plan\",\"value\":\"pro\"}],\"answers\":{\"cv\":[\"ffl_wire\"],\"name\":\"Ada\",\"plan\":\"pro\"},\"context\":{\"utm\":{\"medium\":\"email\",\"source\":\"news\"},\"page\":\"/contact\"},\"createdAt\":\"2026-11-20T09:56:00.000Z\"}},\"type\":\"form.submitted\",\"created\":1795168800}",
+    "signature": "t=1795168800,v1=5d6caf442b273a7ad5c653f21b780943d3c8bdf088e1ed56f94fdec6ca909f4f"
+  }
+}

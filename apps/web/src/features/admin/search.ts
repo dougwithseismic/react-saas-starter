@@ -203,6 +203,8 @@ export const developersSearch = z.object({
   job: z.string().max(100).optional().catch(undefined),
   jobStatus: z.enum(jobRunStatuses).optional().catch(undefined),
   outbox: appEventNameSchema.optional().catch(undefined),
+  /** The event open in the delivery log. */
+  log: z.string().max(200).optional().catch(undefined),
 });
 
 // New experiment: a template and page to start from, so other pages can link

@@ -21,6 +21,7 @@ import {
   type JobRunQuery,
   jobRunListSchema,
   type OutboxQuery,
+  outboxEventDetailSchema,
   outboxEventListSchema,
   overlayLinkersSchema,
   overlayListSchema,
@@ -243,7 +244,10 @@ export const jobRunsOptions = (query: JobRunQuery) =>
         : false,
   });
 
-/** The outbox: the latest events, hooked or not, to replay one. */
+/**
+ * The delivery log (PRD 105, part B2): the latest events, read or not,
+ * with what their hooks, webhooks and automations did.
+ */
 export const outboxOptions = (query: OutboxQuery) =>
   queryOptions({
     queryKey: [...adminKey, "developers", "outbox", query],
@@ -254,6 +258,26 @@ export const outboxOptions = (query: OutboxQuery) =>
         signal,
       ),
     placeholderData: keepPreviousData,
+  });
+
+/**
+ * One event in the delivery log, with every attempt and what Replay would
+ * do now; it polls while anything on it is still waiting or retrying.
+ */
+export const outboxEventOptions = (eventId: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "developers", "outbox", "event", eventId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/developers/events/${encodeURIComponent(eventId)}`,
+        outboxEventDetailSchema,
+        signal,
+      ),
+    refetchInterval: (state) =>
+      state.state.data &&
+      (state.state.data.runs.pending || state.state.data.deliveries.pending)
+        ? 2000
+        : false,
   });
 
 /** Audiences shown a variant instead of a page (PRD 49). */

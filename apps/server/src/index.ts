@@ -162,7 +162,6 @@ const billing = createBilling(db, env, {
     experiments.hooks,
     attribution.hooks,
     alerts.hooks,
-    webhooks.hooks,
     automations.hooks,
     appEvents.hooks,
     auditBillingHooks(createAudit(db, { logger })),
@@ -196,7 +195,6 @@ const app = createApp(
   db,
   createAuth(db, env, analytics, logger, [], {
     seats: billing.seats,
-    onSignUp: (user) => void webhooks.userSignedUp(user),
     appEvents,
   }),
   env,

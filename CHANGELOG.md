@@ -2,6 +2,26 @@
 
 ## 2026-12-02
 
+### One delivery log for hooks, webhooks and automations, and replays to the webhooks that got an event (PRD 105, part B2) · Improved
+- Admin → Developers' **Events** card is now the **Delivery log**. Each event shows everything
+  that read it: your hooks' runs, the deliveries to your webhooks in Admin → Integrations and the
+  automations that reacted to it, such as the publish notification. Open an event to see each of
+  them with every attempt, and follow a link to the run, the webhook's own deliveries or the
+  automation. Viewers see it all without payloads, errors or answers.
+- **Replay** now sends the event again to the webhooks that got it the first time, as well as
+  your hooks. A webhook added since doesn't get it. Before it sends, it names each hook and each
+  webhook that will get it, and it sends only to those; the audit log records who got it. A
+  webhook gets the same event with the same id and payload, marked **Replay** under its
+  deliveries, so a receiver that drops events it has already handled drops it too. Automations
+  don't run again. One replay of an event at a time, and up to 20 per hook or webhook.
+- Nothing changes for the receivers of your webhooks: the same events, payloads, headers,
+  signatures and retries for about a day. Deliveries waiting when you update are sent once, with
+  their earlier attempts kept.
+- Hooks get a new event, `site.status_changed`, when the whole site goes live or into coming
+  soon or maintenance (not when a save changes nothing), and `page.published` now also comes for
+  the pages the site patch (`pnpm --filter @repo/server site:patch`) publishes.
+- The Hooks feature and its page now count all 23 events.
+
 ### Courses prove themselves: certificates, the completion funnel, revenue per course and A/B tests (PRD 99, part B2) · New
 - Turn on "Give a certificate of completion" in a course's Details. Students who have
   completed every lesson get one from the completion screen: they choose the name to put on it

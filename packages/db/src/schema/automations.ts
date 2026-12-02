@@ -87,6 +87,10 @@ export const automationRuns = pgTable(
       .notNull(),
     // The admin who sent a test; a snapshot, so it outlives the account.
     actorEmail: text("actor_email"),
+    // The outbox events (app_events) a run reacted to, for Admin →
+    // Developers' delivery log (PRD 105, part B2): a publish notification's
+    // publishes. Empty for a schedule's run or a test.
+    eventIds: text("event_ids").array().default([]).notNull(),
     createdAt: at("created_at").defaultNow().notNull(),
   },
   (t) => [
@@ -94,6 +98,8 @@ export const automationRuns = pgTable(
     uniqueIndex("automation_runs_running_idx")
       .on(t.recipe)
       .where(sql`status = 'running'`),
+    // The delivery log finds the runs that read an event (`@>`, `&&`).
+    index("automation_runs_event_ids_idx").using("gin", t.eventIds),
   ],
 );
 

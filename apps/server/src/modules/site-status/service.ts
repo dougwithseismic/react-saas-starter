@@ -5,7 +5,9 @@
  *
  * The status is one row (none is live), read through a short cache so a
  * page request costs nothing; a change here forgets it at once, and
- * listeners (the app's rendered pages) hear of it. Coming soon goes live
+ * listeners (the app's rendered pages) hear of it; a change of status is
+ * also handed to its own listeners (the app's event outbox, PRD 105, which
+ * raises `site.status_changed`). Coming soon goes live
  * by itself at its launch time: the server checks every minute, and a
  * compare-and-swap on the row means one server does it however many
  * check. Maintenance never ends by itself.
@@ -40,6 +42,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { Audit } from "../audit/service.js";
+import type { SiteStatusChanged } from "../hooks/payloads.js";
 
 const { siteStatus, sitePreviewLinks, pages, user } = schema;
 const rowId = "site";
@@ -97,6 +100,7 @@ export function createSiteStatus(
   let keptOpen: { at: number; slugs: Set<string> } | null = null;
   const previews = new Map<string, { at: number; open: boolean }>();
   const listeners = new Set<() => void>();
+  const statusListeners = new Set<(changed: SiteStatusChanged) => unknown>();
   const fresh = (entry: { at: number } | null | undefined) =>
     !!entry && Date.now() - entry.at < ttl;
 
@@ -109,6 +113,10 @@ export function createSiteStatus(
   function changed() {
     forget();
     for (const listener of listeners) listener();
+  }
+  /** Hands a saved change of status to its listeners; they never throw. */
+  function statusChanged(change: SiteStatusChanged) {
+    for (const listener of statusListeners) void listener(change);
   }
 
   async function read(): Promise<SiteState> {
@@ -187,6 +195,14 @@ export function createSiteStatus(
     onChange(listener: () => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    /**
+     * Hears of each change of status once it's saved: an admin's or an
+     * agent's, and a launch at its time.
+     */
+    onStatusChanged(listener: (changed: SiteStatusChanged) => unknown) {
+      statusListeners.add(listener);
+      return () => statusListeners.delete(listener);
     },
     /** Whether the page at this slug stays open while the site isn't live. */
     /** The site's time zone, UTC when it can't be read. */
@@ -280,6 +296,22 @@ export function createSiteStatus(
         changedAt: values.changedAt,
         changedById: actorId,
       };
+      // A save that changes nothing isn't news.
+      const sameTime = (a: Date | null, b: Date | null) =>
+        (a?.getTime() ?? null) === (b?.getTime() ?? null);
+      if (
+        from.mode !== mode ||
+        !sameTime(from.launchAt, values.launchAt) ||
+        !sameTime(from.backBy, values.backBy)
+      )
+        statusChanged({
+          from: from.mode,
+          to: mode,
+          launchAt: values.launchAt,
+          backBy: values.backBy,
+          changedBy: actorId,
+          scheduled: false,
+        });
       return { from, to };
     },
     /**
@@ -348,6 +380,14 @@ export function createSiteStatus(
         },
       });
       changed();
+      statusChanged({
+        from: "coming-soon",
+        to: "live",
+        launchAt: state.launchAt,
+        backBy: null,
+        changedBy: admin?.id ?? siteLaunchActor.actorId,
+        scheduled: true,
+      });
       return true;
     },
     /**

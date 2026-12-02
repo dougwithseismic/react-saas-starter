@@ -19,8 +19,9 @@ place an admin can:
 - send product events to Zapier, Make or their own server (Admin → Integrations, see
   [Outbound webhooks](webhooks));
 - see the hooks, guards and scheduled jobs registered in code, every run with its attempts and
-  payload, retry a failed run, send a test event, replay an event from the outbox and run a job
-  now (Admin → Developers, see [Hooks and guards](hooks));
+  payload, retry a failed run, send a test event, read the delivery log of what each event
+  reached (hooks, webhooks, automations), replay an event to its hooks and integrations and run
+  a job now (Admin → Developers, see [Hooks and guards](hooks));
 - search users, see their organisations and sessions, and make another user an admin;
 - act as a user to see what they see (impersonation), ban and unban them, and end one or all of
   their sessions;
