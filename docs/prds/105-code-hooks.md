@@ -627,3 +627,13 @@ Open:
   don't store the one that was active (that needs a column on `agent_tool_proposals`).
 - A buyer's tool that's removed from code leaves its `agent_tool_settings` row (if an admin
   changed it), as a removed built-in would; it's harmless and comes back if the tool does.
+
+### Part C1 in production (2026-12-02)
+
+Merged as 97599bed (#134) and deployed, with no migration. The site patch dry run found nothing to
+add or replace (51 pages up to date, `/store/product` left alone). Read-only checks as the demo
+viewer: `/api/admin/agent-tools` answers 200 with 76 tools, `/api/admin/developers/hooks` answers
+200 with `tools: []` (the starter registers none; `recentSignUps` stays commented out as the
+example), and `/features/hooks` answers 200. CI first failed twice on a real race in feeds builds
+(a build that read old settings could overwrite a newer one); that was fixed separately in #138
+before this merged.
