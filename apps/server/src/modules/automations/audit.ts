@@ -20,6 +20,8 @@ import {
   answerPath,
   decodedPath,
   homeSlug,
+  inlineMarkdownLinks,
+  isMarkdownFormat,
   isOverlaySlug,
   isSitePath,
   linkKeySchema,
@@ -39,6 +41,7 @@ import {
   pageHasAddress,
   pagePath,
   passwordFolderOf,
+  plainTextOf,
   redirectRules,
   type SiteAudit,
   type SiteAuditCounts,
@@ -271,15 +274,24 @@ function walkTree(
       name: layerName(node),
       text,
     });
+    // A formatted Text's words are inline Markdown (PRD 97 part B).
+    const formatted = isMarkdownFormat(node.props.format);
     const nodeText =
       words(node.props.label) ??
-      words(node.props.text) ??
+      words(
+        typeof node.props.text === "string"
+          ? plainTextOf(node.props.text, node.props.format)
+          : node.props.text,
+      ) ??
       words(node.props.title);
     const walk = (value: unknown, path: (string | number)[], depth: number) => {
       if (depth > 8 || value === null || value === undefined) return;
       const key = path.filter((part) => typeof part === "string").at(-1);
       if (typeof value === "string") {
         if (key === "href") found(block(nodeText)).link(value);
+        else if (formatted && path.length === 1 && key === "text")
+          for (const link of inlineMarkdownLinks(value))
+            found(block(nodeText)).link(link);
         else if (key === "markdown") {
           const at = found(block(null));
           const { links } = renderedTargets(value);

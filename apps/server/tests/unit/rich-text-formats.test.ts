@@ -12,6 +12,7 @@ import {
   markdownEmailHtml,
   pageContentInputSchema,
   pageContentSchema,
+  pageText,
   pageUpdateSchema,
   plainTextMarkdown,
   plainTextOf,
@@ -166,6 +167,33 @@ test("a page with an unsafe link in an Article or a formatted Text is refused on
       withNode({ text: "Read [this](/pricing)", format: "markdown" }),
     ).success,
   );
+});
+
+test("a page's words for search and the llms files are a formatted Text's words", () => {
+  const content = starterPageContent("Hello");
+  const root = content.ROOT;
+  assert.ok(root);
+  const text = (props: Record<string, unknown>) => ({
+    ...root,
+    type: { resolvedName: "Text" },
+    displayName: "Text",
+    isCanvas: false,
+    nodes: [],
+    parent: "ROOT",
+    props,
+  });
+  const words = pageText({
+    ...content,
+    ROOT: { ...root, nodes: [...root.nodes, "a", "b"] },
+    a: text({
+      text: "Read **the guide** on [pricing](/pricing).",
+      format: "markdown",
+    }),
+    b: text({ text: "Plain **as typed**" }),
+  } as never);
+  assert.match(words, /^Read the guide on pricing\.$/m);
+  assert.match(words, /^Plain \*\*as typed\*\*$/m);
+  assert.doesNotMatch(words, /\(\/pricing\)/);
 });
 
 test("plain text opens as Markdown that reads as the same words", () => {
