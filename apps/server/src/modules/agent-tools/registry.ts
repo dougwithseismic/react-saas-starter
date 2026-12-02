@@ -9,6 +9,7 @@ import {
   isReadOnly,
   opensAdmin,
   readOnlyMessage,
+  safeKeyName,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AuditAlso, Session } from "../../lib/context.js";
@@ -147,11 +148,23 @@ export function admit(
   const parsed = tool.input.safeParse(input ?? {});
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    const where = issue?.path.length ? `${issue.path.join(".")}: ` : "";
+    // Keys are the caller's text, so only ones that look like names are
+    // repeated back; the log (PRD 113) and the agent get the same message.
+    const path = (issue?.path ?? []).map((part) =>
+      typeof part === "number" ? String(part) : safeKeyName(part),
+    );
+    const where = path.length ? `${path.join(".")}: ` : "";
+    const keys = issue?.code === "unrecognized_keys" ? issue.keys : null;
+    const message = keys
+      ? `Unrecognized ${keys.length === 1 ? "key" : "keys"}: ${keys
+          .slice(0, 5)
+          .map((key) => `"${safeKeyName(key)}"`)
+          .join(", ")}${keys.length > 5 ? ` and ${keys.length - 5} more` : ""}`
+      : (issue?.message ?? "Check the input");
     return {
       ok: false,
       code: "INVALID_INPUT",
-      message: `${where}${issue?.message ?? "Check the input"}`,
+      message: `${where}${message}`,
       status: 400,
     };
   }

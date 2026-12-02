@@ -2,11 +2,13 @@
  * MCP events to PostHog (PRD 113), in PostHog's MCP Analytics format, so
  * its MCP dashboards fill without its wizard. Only with POSTHOG_PROJECT_KEY
  * set and the setting on; the call log is written first. Sending is fire
- * and forget through a bounded queue: the buyer's beforeSend (defineApp's
- * `analytics`) sees each event first and may change or drop it; one that
- * throws or takes longer than 50 ms drops the event and is logged once. A
- * full queue drops events rather than hold memory. Nothing here can fail or
- * slow an agent's call.
+ * and forget through a bounded queue, worked through in batches: the
+ * buyer's beforeSend (defineApp's `analytics`) sees each event first and
+ * may change or drop it; one that throws or takes longer than 50 ms drops
+ * the event and is logged once. Synchronous work in beforeSend can't be
+ * cut off: it's timed, and its event dropped when it ran over, but the
+ * server waited for it. posthog-node sends what's captured in batches too.
+ * A full queue drops events rather than hold memory.
  */
 import { PostHog } from "posthog-node";
 import type { Logger } from "../../lib/logger.js";
@@ -32,6 +34,8 @@ export const mcpEvents = {
 
 const queueLimit = 1000;
 const beforeSendMs = 50;
+// Events taken off the queue at once; their beforeSend calls wait together.
+const batchSize = 50;
 
 export function postHogClient(
   env: { POSTHOG_PROJECT_KEY?: string; POSTHOG_HOST?: string },
@@ -42,6 +46,9 @@ export function postHogClient(
     host: env.POSTHOG_HOST ?? "https://us.i.posthog.com",
     requestTimeout: 10_000,
     disableGeoip: true,
+    // A request per 50 events, or every 5 seconds.
+    flushAt: 50,
+    flushInterval: 5_000,
   });
   client.on("error", () =>
     logger?.warn({ provider: "posthog" }, "MCP analytics delivery failed"),
@@ -79,10 +86,22 @@ export function createPostHogSender(options: {
     let timer: NodeJS.Timeout | undefined;
     const late = Symbol("late");
     try {
+      // Called here, not in a promise, so its synchronous part is timed
+      // alone: a timer can't fire while it runs.
+      const started = performance.now();
+      const returned = beforeSend(structuredClone(event));
+      const took = performance.now() - started;
+      if (took > timeoutMs) {
+        warnOnce(
+          "blocked",
+          `analytics.beforeSend ran for ${Math.round(took)} ms without letting the server do anything else, so the MCP event was dropped; synchronous work there holds up every request`,
+        );
+        return null;
+      }
       const result = await Promise.race([
-        Promise.resolve().then(() => beforeSend(structuredClone(event))),
+        Promise.resolve(returned),
         new Promise<typeof late>((resolve) => {
-          timer = setTimeout(() => resolve(late), timeoutMs);
+          timer = setTimeout(() => resolve(late), timeoutMs - took);
           timer.unref?.();
         }),
       ]);
@@ -114,13 +133,15 @@ export function createPostHogSender(options: {
   }
 
   async function drain() {
-    for (let event = queue.shift(); event; event = queue.shift()) {
-      const final = await scrub(event);
-      if (!final) continue;
-      try {
-        client?.capture({ ...final, disableGeoip: true });
-      } catch {
-        warnOnce("capture", "MCP analytics delivery failed");
+    while (queue.length) {
+      const batch = queue.splice(0, batchSize);
+      for (const final of await Promise.all(batch.map(scrub))) {
+        if (!final) continue;
+        try {
+          client?.capture({ ...final, disableGeoip: true });
+        } catch {
+          warnOnce("capture", "MCP analytics delivery failed");
+        }
       }
     }
     draining = null;
@@ -139,6 +160,10 @@ export function createPostHogSender(options: {
       draining ??= new Promise<void>((resolve) => setImmediate(resolve)).then(
         drain,
       );
+    },
+    /** Drops what's queued (sending was turned off). */
+    clear() {
+      queue.length = 0;
     },
     /** Waits until every queued event has been handed to PostHog. */
     async flush() {

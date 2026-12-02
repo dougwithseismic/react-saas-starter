@@ -7,6 +7,7 @@ import { readEnvironment } from "./config/env.js";
 import { withClientIp } from "./lib/client-ip.js";
 import { createLogger } from "./lib/logger.js";
 import { createAffiliates } from "./modules/affiliates/service.js";
+import { pruneAgentToolsHourly } from "./modules/agent-tools/prune.js";
 import {
   alertReadyTests,
   alertSlowPages,
@@ -501,6 +502,23 @@ async function pruneWebhooks() {
 void pruneWebhooks();
 const webhookPruning = setInterval(pruneWebhooks, 60 * 60 * 1000);
 webhookPruning.unref();
+// Agent tool calls (PRD 113): finished days roll up for MCP analytics, a
+// day at a time, then calls and proposals older than 30 days go. Never in
+// a request. The job claims its hour in job_runs, so checking hourly runs
+// it once an hour on one replica.
+async function pruneAgentToolLog() {
+  try {
+    await pruneAgentToolsHourly(db, mcpAnalytics);
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Pruning the agent tool log failed; the next run retries",
+    );
+  }
+}
+void pruneAgentToolLog();
+const agentToolPruning = setInterval(pruneAgentToolLog, 60 * 60 * 1000);
+agentToolPruning.unref();
 // Page versions beyond the newest 100 per page (PRD 81, part A). The prune
 // claims its week in job_runs, so checking hourly runs it once a week on
 // one replica. Preview links that stopped opening a month ago (part B) go
@@ -736,6 +754,7 @@ async function shutdown() {
   clearInterval(formDelivery);
   clearInterval(automationTicks);
   clearInterval(webhookPruning);
+  clearInterval(agentToolPruning);
   clearInterval(pageVersionPruning);
   clearInterval(pageScheduleRuns);
   clearInterval(courseMailTicks);

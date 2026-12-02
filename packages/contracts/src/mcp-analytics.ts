@@ -16,21 +16,51 @@ export const mcpAnalyticsLimits = {
   // Full capture keeps at most this many bytes of arguments and of a response.
   captureBytes: 2048,
   argKeysMax: 32,
-  argKeyMax: 64,
-  // A tool name as logged, and as the Sessions filter takes it.
-  toolNameMax: 100,
+  // A tool or argument name as logged, and as the Sessions filter takes it.
+  toolNameMax: 64,
+  // A client's name and version as logged.
+  clientNameMax: 64,
+  clientVersionMax: 50,
+  // Tool names no tool has, and clients, kept a day in the rollups and
+  // listed in a report; the rest roll into "(other)".
+  namesKept: 100,
   sessionsPageSize: 50,
   sessionCallsMax: 200,
   slowestCalls: 10,
 } as const;
 
-/** What a client sent about itself, made safe to store and show. */
+/**
+ * What a client sent about itself, made safe to store and show: control
+ * characters out, at most `max` characters. It's still the caller's text.
+ */
 export function cleanClientText(value: unknown, max = 100) {
   if (typeof value !== "string") return null;
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: strips them
-  const text = value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  const text = value
+    // Cut first, so a megabyte costs no more than `max` characters.
+    .slice(0, max * 2)
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: strips them
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .trim();
   return text ? text.slice(0, max) : null;
 }
+
+// Names agents send (a tool nobody has, an argument's key) are kept only
+// when they look like names, so the log never holds a caller's sentence.
+/** A name that doesn't look like one: spaces, symbols, too long. */
+export const mcpInvalidName = "(invalid name)";
+/** Names past the day's `namesKept`, rolled into one. */
+export const mcpOtherName = "(other)";
+const toolNamePattern = /^[a-z0-9_.-]{1,64}$/;
+// Keys keep their case: agents send camelCase.
+const keyNamePattern = /^[A-Za-z0-9_.-]{1,64}$/;
+/** The tool name an agent called, or "(invalid name)". */
+export const safeToolName = (name: unknown) =>
+  typeof name === "string" && toolNamePattern.test(name)
+    ? name
+    : mcpInvalidName;
+/** An argument's key as an agent sent it, or "(invalid name)". */
+export const safeKeyName = (key: unknown) =>
+  typeof key === "string" && keyNamePattern.test(key) ? key : mcpInvalidName;
 
 // ---------------------------------------------------------------- Harness
 
@@ -41,10 +71,10 @@ export const adminHarness = "Admin panel";
 /** Nothing to read: no client name and no user agent. */
 export const unknownHarness = "Unknown";
 /** The `x-agent-client` values the site's own clients send. */
-export const ownClients: Record<string, string> = {
-  webmcp: webMcpHarness,
-  admin: adminHarness,
-};
+export const ownClients: ReadonlyMap<string, string> = new Map([
+  ["webmcp", webMcpHarness],
+  ["admin", adminHarness],
+]);
 
 export type HarnessRule = {
   harness: string;
@@ -136,13 +166,19 @@ export function productOf(userAgent: string | null | undefined) {
   // A browser says Mozilla first; which browser doesn't matter here.
   if (/^mozilla\//i.test(text)) return { name: "Browser", version: null };
   const match = /^([^/()\s][^/()]*?)(?:\/([^\s;()]+))?(?:[\s;(]|$)/.exec(text);
-  const name = cleanClientText(match?.[1]);
+  const name = cleanClientText(match?.[1], mcpAnalyticsLimits.clientNameMax);
   if (!name) return null;
-  return { name, version: cleanClientText(match?.[2], 50) };
+  return {
+    name,
+    version: cleanClientText(match?.[2], mcpAnalyticsLimits.clientVersionMax),
+  };
 }
 
 function ruleFor(signals: ClientSignals) {
-  const name = cleanClientText(signals.clientName);
+  const name = cleanClientText(
+    signals.clientName,
+    mcpAnalyticsLimits.clientNameMax,
+  );
   const agent = cleanClientText(signals.userAgent, 500);
   const byName = name
     ? harnessRules.find((rule) => rule.name?.test(name))
@@ -156,13 +192,13 @@ function ruleFor(signals: ClientSignals) {
 
 /** The harness a call came from, by the table above. */
 export function detectHarness(signals: ClientSignals): string {
-  const own = signals.agentClient?.trim().toLowerCase();
-  if (own && ownClients[own]) return ownClients[own];
+  const own = ownClients.get(signals.agentClient?.trim().toLowerCase() ?? "");
+  if (own) return own;
   const rule = ruleFor(signals);
   if (rule) return rule.harness;
   const name =
-    cleanClientText(signals.clientName, 60) ??
-    productOf(signals.userAgent)?.name.slice(0, 60);
+    cleanClientText(signals.clientName, mcpAnalyticsLimits.clientNameMax) ??
+    productOf(signals.userAgent)?.name;
   return name ? `Other (${name})` : unknownHarness;
 }
 
@@ -264,7 +300,13 @@ export const mcpTotalsSchema = z.object({
   p50Ms: ms,
   p95Ms: ms,
   sessions: int,
-  callers: int,
+  // Distinct callers; with `counted: "daily"`, the average a day.
+  callers: z.number(),
+  // How sessions and callers were counted. distinct: each once over the
+  // period, from each call. daily: from the daily rollups, which keep how
+  // many and never who, so callers are the average a day and a session is
+  // counted on each day it ran.
+  counted: z.enum(["distinct", "daily"]),
 });
 export type McpTotals = z.infer<typeof mcpTotalsSchema>;
 
@@ -315,8 +357,17 @@ export const mcpUsageSchema = z.object({
   // Read from the daily rollups (90 days) rather than each call.
   fromRollups: z.boolean(),
   totals: mcpTotalsSchema,
-  // The same length of time just before.
-  previous: mcpTotalsSchema,
+  // The range against the same length of time ending where it starts, both
+  // counted the same way: from each call when the log still holds both (24
+  // hours, 7 days), else (30 and 90 days) whole UTC days on both sides,
+  // today left out, counted by day as the rollups count them.
+  comparison: z.object({
+    current: mcpTotalsSchema,
+    previous: mcpTotalsSchema,
+  }),
+  // The UTC day the clients' list counts start on: they're counted by day,
+  // so for 24 hours they include the start of yesterday.
+  listsSince: z.string(),
   series: z.array(
     z.object({ at: z.string(), calls: int, errors: int, p95Ms: ms }),
   ),

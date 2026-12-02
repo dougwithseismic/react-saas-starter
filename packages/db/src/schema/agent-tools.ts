@@ -60,6 +60,7 @@ export const agentToolCalls = pgTable(
     errorType: text("error_type"),
     errorMessage: text("error_message"),
     // Who called: u:<user id>, or n:<hashed network key> for a visitor.
+    // Null once the user deletes their account.
     callerKey: text("caller_key"),
     // The agent session: the client's conversation id, else calls by one
     // caller from one harness less than 30 minutes apart.
@@ -103,15 +104,16 @@ export const mcpUsageDaily = pgTable(
   (t) => [primaryKey({ columns: [t.day, t.tool, t.harness, t.clientVersion] })],
 );
 
-// Who called each day, per harness, so distinct callers and sessions over
-// 90 days count each once.
+// How many callers and agent sessions each day had, per harness, and with
+// harness "" across them all. Counts only: who called stays in the call log
+// and goes with it after 30 days.
 export const mcpCallersDaily = pgTable(
   "mcp_callers_daily",
   {
     day: date("day", { mode: "string" }).notNull(),
     harness: text("harness").notNull(),
-    callers: text("callers").array().notNull(),
-    sessions: text("sessions").array().notNull(),
+    callers: integer("callers").notNull(),
+    sessions: integer("sessions").notNull(),
   },
   (t) => [primaryKey({ columns: [t.day, t.harness] })],
 );

@@ -3,19 +3,21 @@
  * its client, harness, protocol, error type, agent session and argument key
  * names (and, with full capture on, its redacted arguments and response);
  * counts tools/list, server/discover and initialize; rolls finished days up
- * before the 30-day prune; reads the numbers back for Agents → Analytics and
- * get_mcp_usage; and, with PostHog set up and allowed, sends each call there
- * too, after the log is written. The agent tools' service calls record() at
- * the one place it logged calls before (modules/agent-tools/service.ts).
+ * before the 30-day prune, from the server's hourly upkeep
+ * (modules/agent-tools/prune.ts); reads the numbers back for Agents →
+ * Analytics and get_mcp_usage; and, with PostHog set up and allowed, sends
+ * each call there too, after the log is written. The agent tools' service
+ * calls record() at the one place it logged calls before
+ * (modules/agent-tools/service.ts).
  */
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   type AgentToolAudience,
   cleanClientText,
   errorTypeOf,
   type McpAnalyticsSettings,
   type McpAnalyticsSettingsUpdate,
-  mcpAnalyticsLimits,
+  safeToolName,
 } from "@repo/contracts";
 import {
   and,
@@ -23,6 +25,7 @@ import {
   desc,
   eq,
   gte,
+  inArray,
   like,
   lt,
   schema,
@@ -41,10 +44,27 @@ import {
   type PostHogClient,
   postHogClient,
 } from "./posthog.js";
-import { argKeysOf, captureJson, redactMessage } from "./redact.js";
+import { argKeysOf, captureJson, redactMessage, redactText } from "./redact.js";
 import { createReport } from "./report.js";
 import { dayOf, pruneRollups, rollUp } from "./rollups.js";
 import { createSessions } from "./sessions.js";
+
+// Calls deleted a statement at a time, so the prune never holds a long lock.
+const deleteBatch = 5000;
+// PostHog's $session_id is a UUID: ours, made from the session key.
+const sessionNamespace = "15c97358-cff9-4811-b29c-0472598d414c";
+
+/** A name-based (version 5) UUID, as RFC 9562 gives it. */
+export function uuidV5(name: string, namespace = sessionNamespace) {
+  const hash = createHash("sha1")
+    .update(Buffer.from(namespace.replaceAll("-", ""), "hex"))
+    .update(name)
+    .digest();
+  hash[6] = ((hash[6] ?? 0) & 0x0f) | 0x50;
+  hash[8] = ((hash[8] ?? 0) & 0x3f) | 0x80;
+  const hex = hash.subarray(0, 16).toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 /** One finished call, as the agent tools' service reports it. */
 export type CallRecord = {
@@ -161,6 +181,12 @@ export function createMcpAnalytics(
     updatedAt: value.updatedAt?.toISOString() ?? null,
   });
 
+  /** A header the caller sent, scrubbed like an error message. */
+  const scrubbed = (value: string | null, max: number) => {
+    const text = cleanClientText(value, max);
+    return text ? redactText(text, max) : undefined;
+  };
+
   /** The properties every $mcp_* event carries. */
   function common(client: CallClient, headers: Headers, sessionKey: string) {
     return {
@@ -169,12 +195,11 @@ export function createMcpAnalytics(
       $mcp_server_version: serverInfo.version,
       $mcp_client_name: client.clientName ?? undefined,
       $mcp_client_version: client.clientVersion ?? undefined,
-      $mcp_client_user_agent:
-        cleanClientText(headers.get("user-agent"), 500) ?? undefined,
-      $mcp_vendor_client:
-        cleanClientText(headers.get("x-anthropic-client"), 200) ?? undefined,
+      // Bots often put a contact address in theirs.
+      $mcp_client_user_agent: scrubbed(headers.get("user-agent"), 500),
+      $mcp_vendor_client: scrubbed(headers.get("x-anthropic-client"), 200),
       $mcp_protocol_version: client.protocolVersion ?? undefined,
-      $session_id: sessionKey,
+      $session_id: uuidV5(sessionKey),
       $mcp_session_source: client.conversationSource ?? "generated",
       // Ours, beside PostHog's: the harness the client matched.
       harness: client.harness,
@@ -196,6 +221,65 @@ export function createMcpAnalytics(
     });
   }
 
+  // Listings in flight: handshakes don't wait for them.
+  const counting = new Set<Promise<void>>();
+
+  async function countListing(
+    caller: AgentCaller & { request: McpRequestInfo },
+    tools?: string[],
+  ) {
+    const { request } = caller;
+    try {
+      const client = clientOf(caller.headers, request);
+      const values = {
+        day: dayOf(now()),
+        harness: client.harness,
+        clientVersion: client.clientVersion ?? "",
+        method: request.method.slice(0, 40),
+        count: 1,
+      };
+      await db
+        .insert(mcpListCounts)
+        .values(values)
+        .onConflictDoUpdate({
+          target: [
+            mcpListCounts.day,
+            mcpListCounts.harness,
+            mcpListCounts.clientVersion,
+            mcpListCounts.method,
+          ],
+          set: { count: sql`${mcpListCounts.count} + 1` },
+        });
+      const settings = await stored();
+      if (!posthog.enabled || !settings.sendToPostHog) return;
+      const callerKey = callerKeyOf(caller.session, caller.ip, secret);
+      const sessionKey = await sessionFor(
+        callerKey,
+        client.harness,
+        client.conversationId,
+      );
+      send(
+        {
+          event:
+            request.method === "tools/list"
+              ? mcpEvents.toolsList
+              : mcpEvents.initialize,
+          distinctId: distinctIdOf(callerKey, caller.session),
+          properties: {
+            ...common(client, caller.headers, sessionKey),
+            ...(tools ? { $mcp_listed_tool_names: tools } : {}),
+          },
+        },
+        caller.session,
+      );
+    } catch (error) {
+      options.logger?.warn(
+        { errorName: error instanceof Error ? error.name : "Error" },
+        "Counting an MCP listing failed",
+      );
+    }
+  }
+
   return {
     report,
     posthog,
@@ -208,7 +292,14 @@ export function createMcpAnalytics(
     async record(entry: CallRecord) {
       try {
         const { caller, outcome } = entry;
-        const client = clientOf(caller.headers, caller.request, caller.client);
+        // Anyone can send the header, so "Admin panel" is believed only
+        // from an admin.
+        const own =
+          caller.client?.trim().toLowerCase() === "admin" &&
+          audienceOf(caller.session) !== "admin"
+            ? undefined
+            : caller.client;
+        const client = clientOf(caller.headers, caller.request, own);
         const callerKey = callerKeyOf(caller.session, caller.ip, secret);
         const [settings, sessionKey] = await Promise.all([
           stored(),
@@ -226,9 +317,9 @@ export function createMcpAnalytics(
         const parameters = capture ? captureJson(entry.input ?? {}) : null;
         const response =
           capture && outcome.ok ? captureJson(outcome.result) : null;
-        const tool =
-          cleanClientText(entry.tool, mcpAnalyticsLimits.toolNameMax) ??
-          "(no name)";
+        // A name no tool has is the caller's text: kept only if it looks
+        // like a tool's name.
+        const tool = safeToolName(entry.tool);
         await db.insert(calls).values({
           id: randomUUID(),
           tool,
@@ -287,71 +378,42 @@ export function createMcpAnalytics(
       }
     },
 
-    /** Counts a tools/list, server/discover or initialize. Never throws. */
-    async listed(
+    /**
+     * Counts a tools/list, server/discover or initialize, without the
+     * caller waiting for it. Never throws.
+     */
+    listed(
       caller: AgentCaller & { request: McpRequestInfo },
       tools?: string[],
     ) {
-      const { request } = caller;
-      try {
-        const client = clientOf(caller.headers, request);
-        const values = {
-          day: dayOf(now()),
-          harness: client.harness,
-          clientVersion: client.clientVersion ?? "",
-          method: request.method.slice(0, 40),
-          count: 1,
-        };
-        await db
-          .insert(mcpListCounts)
-          .values(values)
-          .onConflictDoUpdate({
-            target: [
-              mcpListCounts.day,
-              mcpListCounts.harness,
-              mcpListCounts.clientVersion,
-              mcpListCounts.method,
-            ],
-            set: { count: sql`${mcpListCounts.count} + 1` },
-          });
-        const settings = await stored();
-        if (!posthog.enabled || !settings.sendToPostHog) return;
-        const callerKey = callerKeyOf(caller.session, caller.ip, secret);
-        const sessionKey = await sessionFor(
-          callerKey,
-          client.harness,
-          client.conversationId,
-        );
-        send(
-          {
-            event:
-              request.method === "tools/list"
-                ? mcpEvents.toolsList
-                : mcpEvents.initialize,
-            distinctId: distinctIdOf(callerKey, caller.session),
-            properties: {
-              ...common(client, caller.headers, sessionKey),
-              ...(tools ? { $mcp_listed_tool_names: tools } : {}),
-            },
-          },
-          caller.session,
-        );
-      } catch (error) {
-        options.logger?.warn(
-          { errorName: error instanceof Error ? error.name : "Error" },
-          "Counting an MCP listing failed",
-        );
-      }
+      const done = countListing(caller, tools);
+      counting.add(done);
+      void done.finally(() => counting.delete(done));
+      return done;
+    },
+
+    /** Resolves once the listings counted so far are written. */
+    async idle() {
+      await Promise.all(counting);
     },
 
     /**
-     * Rolls finished days up, then drops calls older than `cutoff` and
-     * rollups older than 13 months.
+     * The log's upkeep, from the server's hourly job and never a request:
+     * rolls finished days up, then deletes calls older than `cutoff` a few
+     * thousand at a time, and rollups older than 13 months.
      */
     async prune(cutoff: Date) {
       const at = now();
-      await rollUp(db, at);
-      await db.delete(calls).where(lt(calls.createdAt, cutoff));
+      await rollUp(db, at, { isTool: (name) => isTool(name) });
+      for (;;) {
+        const old = db
+          .select({ id: calls.id })
+          .from(calls)
+          .where(lt(calls.createdAt, cutoff))
+          .limit(deleteBatch);
+        const gone = await db.delete(calls).where(inArray(calls.id, old));
+        if ((gone.rowCount ?? 0) < deleteBatch) break;
+      }
       await pruneRollups(db, at);
     },
 
@@ -379,6 +441,9 @@ export function createMcpAnalytics(
         .returning();
       const saved = row ?? { ...values };
       cached = { at: Date.now(), value: Promise.resolve(saved) };
+      // Events still queued here don't go either. Other servers see the
+      // change within the settings' 10 seconds.
+      if (!saved.sendToPostHog) posthog.clear();
       return settingsOf(saved);
     },
   };

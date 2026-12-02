@@ -10,6 +10,7 @@ import {
   cleanClientText,
   conversationKeyFor,
   detectHarness,
+  mcpAnalyticsLimits,
   productOf,
 } from "@repo/contracts";
 import type { Session } from "../../lib/context.js";
@@ -36,7 +37,9 @@ const conversationText = (value: unknown) =>
 
 /**
  * `own` is which of the site's own clients made a REST call (admin or
- * webmcp, from X-Agent-Client); MCP calls never have one.
+ * webmcp, from X-Agent-Client); MCP calls never have one. Names and
+ * versions are the caller's text: control characters out, 64 and 50
+ * characters at most.
  */
 export function clientOf(
   headers: Headers,
@@ -44,7 +47,8 @@ export function clientOf(
   own?: string | null,
 ): CallClient {
   const info = isObject(request?.clientInfo) ? request.clientInfo : null;
-  const named = cleanClientText(info?.name);
+  const { clientNameMax, clientVersionMax } = mcpAnalyticsLimits;
+  const named = cleanClientText(info?.name, clientNameMax);
   const userAgent = headers.get("user-agent");
   const product = named ? null : productOf(userAgent);
   const signals = {
@@ -58,10 +62,13 @@ export function clientOf(
   return {
     clientName: named ?? product?.name ?? null,
     clientVersion: named
-      ? cleanClientText(info?.version, 50)
+      ? cleanClientText(info?.version, clientVersionMax)
       : (product?.version ?? null),
     harness: detectHarness(signals),
-    protocolVersion: cleanClientText(request?.protocolVersion, 50),
+    protocolVersion: cleanClientText(
+      request?.protocolVersion,
+      clientVersionMax,
+    ),
     conversationId: transport ?? fromMeta,
     conversationSource: transport
       ? "transport"

@@ -25,7 +25,6 @@ import {
   desc,
   eq,
   gte,
-  lt,
   max,
   type SQL,
   schema,
@@ -103,7 +102,6 @@ export type AgentToolSource = "api" | "mcp";
 export const defaultUserLimit: CallLimits = { limit: 60, windowMs: 60_000 };
 export const defaultIpLimit: CallLimits = { limit: 120, windowMs: 60_000 };
 const dayMs = 86_400_000;
-const pruneEveryMs = 60 * 60 * 1000;
 
 const httpCodes: Partial<Record<number, AgentToolErrorCode>> = {
   400: "INVALID_INPUT",
@@ -225,7 +223,6 @@ export function createAgentTools(
     options.analytics ??
     createMcpAnalytics(db, { logger: options.logger, now });
   analytics.useTools((name) => registry.get(name) !== undefined);
-  let lastPrune = 0;
 
   async function settingsByName() {
     const rows = await db.select().from(settings);
@@ -251,30 +248,10 @@ export function createAgentTools(
     return modeOf(tool, row) === "approval" ? `${text} ${approvalNote}` : text;
   };
 
-  async function prune() {
-    const at = now().getTime();
-    if (at - lastPrune < pruneEveryMs) return;
-    lastPrune = at;
-    const cutoff = new Date(at - agentToolLimits.days * dayMs);
-    // Calls are rolled up by day before they go (PRD 113).
-    await analytics.prune(cutoff);
-    // Proposals hold their input, so they go after the same 30 days.
-    await db.delete(proposals).where(lt(proposals.createdAt, cutoff));
-  }
-
   // Keeps the input's key names, and the input itself only with full
-  // capture on, redacted (PRD 113).
-  async function record(entry: CallRecord) {
-    await analytics.record(entry);
-    try {
-      await prune();
-    } catch (error) {
-      options.logger?.warn(
-        { errorName: error instanceof Error ? error.name : "Error" },
-        "Pruning agent tool calls failed",
-      );
-    }
-  }
+  // capture on, redacted (PRD 113). Never throws. Old calls and proposals
+  // go in the server's hourly upkeep (./prune.ts), never in a call.
+  const record = (entry: CallRecord) => analytics.record(entry);
 
   function failure(
     code: AgentToolErrorCode,

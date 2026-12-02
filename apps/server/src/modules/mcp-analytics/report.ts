@@ -1,10 +1,13 @@
 /*
  * The numbers behind Agents → Analytics and get_mcp_usage (PRD 113), so
  * both say the same. Ranges up to 30 days read each call, with exact
- * percentiles. 90 days, and a previous period older than the call log
- * keeps, read the daily rollups plus today's calls, with percentiles from
- * their latency buckets. Drawers and sessions read each call, so they
- * reach back 30 days at most.
+ * percentiles and each session and caller counted once. 90 days reads the
+ * daily rollups, plus each call on days not rolled up yet (today, and
+ * yesterday until the hourly upkeep has run), with percentiles from latency
+ * buckets; rollups keep no identities, so callers are the average a day and
+ * sessions are counted by day. Nothing here rolls up. Each range is compared
+ * with the same length of time just before it, both counted the same way.
+ * Drawers and sessions read each call, so they reach back 30 days at most.
  */
 import {
   errorTypeOf,
@@ -16,11 +19,13 @@ import {
   type McpSessionList,
   type McpSessionQuery,
   type McpToolDetail,
+  type McpToolUsage,
   type McpTotals,
   type McpUsage,
   type McpUsageQuery,
   mcpAnalyticsLimits,
   mcpErrorTypeSchema,
+  mcpOtherName,
   mcpRangeInfo,
 } from "@repo/contracts";
 import {
@@ -39,11 +44,14 @@ import {
 } from "@repo/db";
 import { addHistogram, emptyHistogram, percentileOf } from "./histogram.js";
 import {
+  allHarnesses,
+  type CallersRow,
+  callersRows,
   dayMs,
   dayOf,
   harnessOf,
   inRange,
-  rollUp,
+  rolledThrough,
   startOfDay,
   type UsageRow,
   usageRows,
@@ -51,6 +59,8 @@ import {
 } from "./rollups.js";
 
 const hourMs = 3_600_000;
+// The newest calls a sessions list is picked from.
+const recentCallsMax = 5000;
 const {
   agentToolCalls: calls,
   mcpUsageDaily,
@@ -64,32 +74,42 @@ type Window = {
   size: number;
   starts: number[];
   current: Period;
-  previous: Period;
+  // The range against the same length of time ending where it starts,
+  // counted alike: from each call when the log still holds both, else from
+  // whole UTC days (today left out), counted by day.
+  comparison: { current: Period; previous: Period; daily: boolean };
 };
-
-/** A range's buckets, its period (to now) and the one before. */
-export function windowOf(range: McpRange, now: Date): Window {
-  const info = mcpRangeInfo[range];
-  const size = info.bucket === "hour" ? hourMs : dayMs;
-  const first =
-    Math.floor(now.getTime() / size) * size - (info.buckets - 1) * size;
-  return {
-    bucket: info.bucket,
-    size,
-    starts: Array.from({ length: info.buckets }, (_, i) => first + i * size),
-    current: { from: new Date(first), to: now },
-    previous: {
-      from: new Date(first - info.buckets * size),
-      to: new Date(first),
-    },
-  };
-}
 
 const rawFrom = (now: Date) =>
   new Date(now.getTime() - mcpAnalyticsLimits.rawDays * dayMs);
 /** `from`, or the oldest call the log still keeps if that's later. */
 const kept = (from: Date, at: Date) =>
   from > rawFrom(at) ? from : rawFrom(at);
+/** The same length of time, ending where `period` starts. */
+const before = (period: Period): Period => ({
+  from: new Date(2 * period.from.getTime() - period.to.getTime()),
+  to: period.from,
+});
+
+/** A range's buckets, its period (to now) and what it's compared with. */
+export function windowOf(range: McpRange, now: Date): Window {
+  const info = mcpRangeInfo[range];
+  const size = info.bucket === "hour" ? hourMs : dayMs;
+  const first =
+    Math.floor(now.getTime() / size) * size - (info.buckets - 1) * size;
+  const current = { from: new Date(first), to: now };
+  const days = { from: current.from, to: startOfDay(now) };
+  return {
+    bucket: info.bucket,
+    size,
+    starts: Array.from({ length: info.buckets }, (_, i) => first + i * size),
+    current,
+    comparison:
+      before(current).from >= rawFrom(now)
+        ? { current, previous: before(current), daily: false }
+        : { current: days, previous: before(days), daily: true },
+  };
+}
 
 type Totals = {
   calls: number;
@@ -97,7 +117,11 @@ type Totals = {
   p50Ms: number | null;
   p95Ms: number | null;
 };
-type PeriodTotals = Totals & { sessions: number; callers: number };
+type PeriodTotals = Totals & {
+  sessions: number;
+  callers: number;
+  counted: McpTotals["counted"];
+};
 type Stats = {
   totals: PeriodTotals;
   series: Map<number, Totals>;
@@ -150,6 +174,7 @@ async function rawTotals(
     p95Ms: round(row?.p95),
     sessions: Number(row?.sessions ?? 0),
     callers: Number(row?.callers ?? 0),
+    counted: "distinct",
   };
 }
 
@@ -238,6 +263,7 @@ function emptyStats(): Stats {
       p95Ms: null,
       sessions: 0,
       callers: 0,
+      counted: "distinct",
     },
     series: new Map(),
     tools: new Map(),
@@ -277,30 +303,48 @@ function clientOf(stats: Stats, harness: string, version: string) {
   return entry;
 }
 
-/** One period from the daily rollups, plus today's calls. */
+/**
+ * Whole UTC days (the last one may be today, so far) from the daily
+ * rollups through `through`, and from each call after it, read the same
+ * way: percentiles from latency buckets, callers the average a day and
+ * sessions counted by day.
+ */
 async function rollupStats(
   db: Database,
   period: Period,
-  now: Date,
+  through: string | null,
   harness?: string,
 ): Promise<Stats> {
-  const today = startOfDay(now);
-  const storedTo = period.to < today ? period.to : today;
-  const live: Period | null =
-    period.to > today
-      ? { from: period.from > today ? period.from : today, to: period.to }
-      : null;
+  const rolledEnd = through ? Date.parse(`${through}T00:00:00Z`) + dayMs : 0;
+  const split = new Date(
+    Math.max(period.from.getTime(), Math.min(rolledEnd, period.to.getTime())),
+  );
   const storedDays = and(
     gte(mcpUsageDaily.day, dayOf(period.from)),
-    lt(mcpUsageDaily.day, dayOf(storedTo)),
+    lt(mcpUsageDaily.day, dayOf(split)),
     harness ? eq(mcpUsageDaily.harness, harness) : undefined,
   );
-  const [stored, fresh, people] = await Promise.all([
-    period.from < storedTo
+  const live = split < period.to;
+  const [stored, fresh, storedPeople, freshPeople] = await Promise.all([
+    split > period.from
       ? db.select().from(mcpUsageDaily).where(storedDays)
       : Promise.resolve([] as UsageRow[]),
-    live ? usageRows(db, live.from, live.to, harness) : Promise.resolve([]),
-    distinctPeople(db, period, storedTo, live, harness),
+    live ? usageRows(db, split, period.to, harness) : Promise.resolve([]),
+    split > period.from
+      ? db
+          .select()
+          .from(mcpCallersDaily)
+          .where(
+            and(
+              gte(mcpCallersDaily.day, dayOf(period.from)),
+              lt(mcpCallersDaily.day, dayOf(split)),
+              eq(mcpCallersDaily.harness, harness ?? allHarnesses),
+            ),
+          )
+      : Promise.resolve([] as CallersRow[]),
+    live
+      ? callersRows(db, split, period.to, harness)
+      : Promise.resolve([] as CallersRow[]),
   ]);
   const stats = emptyStats();
   const all = emptyHistogram();
@@ -345,8 +389,16 @@ async function rollupStats(
     );
   }
   percentilesOf(stats.totals, all);
-  stats.totals.sessions = people.sessions;
-  stats.totals.callers = people.callers;
+  const people = [
+    ...storedPeople,
+    ...freshPeople.filter((row) => row.harness === (harness ?? allHarnesses)),
+  ];
+  const days = Math.ceil((period.to.getTime() - period.from.getTime()) / dayMs);
+  stats.totals.counted = "daily";
+  stats.totals.sessions = people.reduce((sum, row) => sum + row.sessions, 0);
+  stats.totals.callers = days
+    ? people.reduce((sum, row) => sum + row.callers, 0) / days
+    : 0;
   for (const [start, day] of stats.series) percentilesOf(day, byDay.get(start));
   for (const [name, tool] of stats.tools) percentilesOf(tool, byTool.get(name));
   for (const [id, client] of stats.clients)
@@ -368,40 +420,46 @@ function histogramIn<K>(map: Map<K, number[]>, key: K) {
   return histogram;
 }
 
-/** Distinct callers and sessions over stored days and today's calls. */
-async function distinctPeople(
-  db: Database,
-  period: Period,
-  storedTo: Date,
-  live: Period | null,
-  harness?: string,
-) {
-  const stored = sql`select unnest(${mcpCallersDaily.callers}) as caller, null::text as session
-      from ${mcpCallersDaily}
-      where ${mcpCallersDaily.day} >= ${dayOf(period.from)} and ${mcpCallersDaily.day} < ${dayOf(storedTo)}
-      ${harness ? sql`and ${mcpCallersDaily.harness} = ${harness}` : sql``}
-    union all
-    select null::text, unnest(${mcpCallersDaily.sessions})
-      from ${mcpCallersDaily}
-      where ${mcpCallersDaily.day} >= ${dayOf(period.from)} and ${mcpCallersDaily.day} < ${dayOf(storedTo)}
-      ${harness ? sql`and ${mcpCallersDaily.harness} = ${harness}` : sql``}`;
-  const fresh = live
-    ? sql` union all select ${calls.callerKey}, ${calls.sessionKey} from ${calls} where ${inRange(live.from, live.to, harness)}`
-    : sql``;
-  const result = await db.execute<{ callers: number; sessions: number }>(sql`
-    select count(distinct caller)::int as callers, count(distinct session)::int as sessions
-    from (${stored}${fresh}) people`);
-  const row = result.rows[0];
-  return {
-    callers: Number(row?.callers ?? 0),
-    sessions: Number(row?.sessions ?? 0),
-  };
-}
-
-const totalsOf = (totals: PeriodTotals): McpTotals => ({
+const totalsFor = (totals: PeriodTotals): McpTotals => ({
   ...totals,
   errorRate: rateOf(totals),
 });
+
+/**
+ * The first `namesKept` rows that agents named (`named`), and every other
+ * row, then the rest summed as one "(other)" row: a script calling made-up
+ * names can't grow the tables without end. Rows already "(other)" (from
+ * capped rollups) join the rest.
+ */
+function cap<T>(
+  rows: T[],
+  isOther: (row: T) => boolean,
+  named: (row: T) => boolean,
+  merge: (rest: T[]) => T,
+) {
+  const kept: T[] = [];
+  const rest: T[] = [];
+  let count = 0;
+  for (const row of rows)
+    if (isOther(row)) rest.push(row);
+    else if (!named(row) || count++ < mcpAnalyticsLimits.namesKept)
+      kept.push(row);
+    else rest.push(row);
+  return rest.length ? [...kept, merge(rest)] : kept;
+}
+
+/** Rows summed, with no percentiles: they can't be added up. */
+function otherOf(rows: { calls: number; errors: number }[]) {
+  const calls = rows.reduce((sum, row) => sum + row.calls, 0);
+  const errors = rows.reduce((sum, row) => sum + row.errors, 0);
+  return {
+    calls,
+    errors,
+    errorRate: rateOf({ calls, errors }),
+    p50Ms: null,
+    p95Ms: null,
+  };
+}
 
 /** A logged call's error type; one from before PRD 113 has only its code. */
 const errorTypeOfRow = (type: string | null, code: string | null) =>
@@ -418,36 +476,17 @@ type ReportOptions = {
 export function createReport(db: Database, options: ReportOptions) {
   const { now } = options;
 
-  // Reports at once (a 90-day range and the range before it) share one
-  // roll-up of the finished days.
-  let rolling: Promise<void> | null = null;
-  function rolledUp(at: Date) {
-    rolling ??= rollUp(db, at).finally(() => {
-      rolling = null;
-    });
-    return rolling;
-  }
-
-  async function statsFor(
+  /** A period from each call if the log still holds it, else by day. */
+  function statsFor(
     period: Period,
     size: number,
     at: Date,
+    through: string | null,
     harness?: string,
   ) {
-    if (period.from >= rawFrom(at))
-      return {
-        stats: await rawStats(db, period, size, harness),
-        rollups: false,
-      };
-    await rolledUp(at);
-    return { stats: await rollupStats(db, period, at, harness), rollups: true };
-  }
-
-  /** A period's totals alone, for the range before. */
-  async function totalsFor(period: Period, at: Date, harness?: string) {
-    if (period.from >= rawFrom(at)) return rawTotals(db, period, harness);
-    await rolledUp(at);
-    return (await rollupStats(db, period, at, harness)).totals;
+    return period.from >= rawFrom(at)
+      ? rawStats(db, period, size, harness)
+      : rollupStats(db, period, through, harness);
   }
 
   /** The last error of each tool in a period, from the calls still kept. */
@@ -487,7 +526,10 @@ export function createReport(db: Database, options: ReportOptions) {
     );
   }
 
-  /** tools/list, server/discover and initialize, per client, on the period's days. */
+  /**
+   * tools/list, server/discover and initialize, per client, on the period's
+   * days: they're counted by day, so from the start of its first.
+   */
   function lists(period: Period, harness?: string) {
     return db
       .select({
@@ -506,110 +548,164 @@ export function createReport(db: Database, options: ReportOptions) {
       .groupBy(mcpListCounts.harness, mcpListCounts.clientVersion);
   }
 
-  async function harnessesIn(period: Period, rollups: boolean, at: Date) {
-    const fromCalls = db
-      .selectDistinct({ harness: harnessOf })
-      .from(calls)
-      .where(inRange(rollups ? startOfDay(at) : period.from, period.to));
+  /** The busiest harnesses in a period, for the filter. */
+  async function harnessesIn(period: Period, at: Date) {
+    const rollups = period.from < rawFrom(at);
+    const limit = mcpAnalyticsLimits.namesKept;
     const [live, stored] = await Promise.all([
-      fromCalls,
+      db
+        .select({ harness: harnessOf })
+        .from(calls)
+        .where(inRange(rollups ? startOfDay(at) : period.from, period.to))
+        .groupBy(sql`1`)
+        .orderBy(sql`count(*) desc`)
+        .limit(limit),
       rollups
         ? db
-            .selectDistinct({ harness: mcpUsageDaily.harness })
+            .select({ harness: mcpUsageDaily.harness })
             .from(mcpUsageDaily)
             .where(gte(mcpUsageDaily.day, dayOf(period.from)))
+            .groupBy(mcpUsageDaily.harness)
+            .orderBy(sql`sum(${mcpUsageDaily.calls}) desc`)
+            .limit(limit)
         : Promise.resolve([]),
     ]);
-    return [...new Set([...live, ...stored].map((row) => row.harness))].sort(
-      (a, b) => a.localeCompare(b),
-    );
+    return [...new Set([...live, ...stored].map((row) => row.harness))]
+      .slice(0, limit)
+      .sort((a, b) => a.localeCompare(b));
   }
 
   return {
     async usage(query: McpUsageQuery): Promise<McpUsage> {
       const at = now();
       const window = windowOf(query.range, at);
+      const { comparison } = window;
       const harness = query.harness;
-      const [current, previous, errors, seen, listed, harnesses] =
+      const through = await rolledThrough(db);
+      const totalsOf = (period: Period) =>
+        comparison.daily
+          ? rollupStats(db, period, through, harness).then(
+              (stats) => stats.totals,
+            )
+          : rawTotals(db, period, harness);
+      const [stats, compared, previous, errors, seen, listed, harnesses] =
         await Promise.all([
-          statsFor(window.current, window.size, at, harness),
-          totalsFor(window.previous, at, harness),
+          statsFor(window.current, window.size, at, through, harness),
+          // From each call, the range's own totals are the comparison's.
+          comparison.daily ? totalsOf(comparison.current) : null,
+          totalsOf(comparison.previous),
           lastErrors(window.current, at, harness),
           lastSeen(window.current, at, harness),
           lists(window.current, harness),
-          harnessesIn(window.current, window.current.from < rawFrom(at), at),
+          harnessesIn(window.current, at),
         ]);
-      const { stats } = current;
-      const tools = [...stats.tools.entries()]
-        .sort(([a, x], [b, y]) => y.calls - x.calls || a.localeCompare(b))
-        .map(([tool, entry]) => {
-          const last = errors.get(tool);
-          const top = [...entry.harnesses.entries()].sort(
-            ([a, x], [b, y]) => y - x || a.localeCompare(b),
-          )[0];
-          return {
-            tool,
-            known: options.isTool(tool),
-            calls: entry.calls,
-            errors: entry.errors,
-            errorRate: rateOf(entry),
-            p50Ms: entry.p50Ms,
-            p95Ms: entry.p95Ms,
-            topHarness: top?.[0] ?? null,
-            lastError: last
-              ? {
-                  type: errorTypeOfRow(last.type, last.code),
-                  message: last.message,
-                  at: last.at.toISOString(),
-                }
-              : null,
-            series: window.starts.map((start) => entry.series.get(start) ?? 0),
-          };
-        });
+      const tools = cap(
+        [...stats.tools.entries()]
+          .sort(([a, x], [b, y]) => y.calls - x.calls || a.localeCompare(b))
+          .map(([tool, entry]): McpToolUsage => {
+            const last = errors.get(tool);
+            const top = [...entry.harnesses.entries()].sort(
+              ([a, x], [b, y]) => y - x || a.localeCompare(b),
+            )[0];
+            return {
+              tool,
+              known: options.isTool(tool),
+              calls: entry.calls,
+              errors: entry.errors,
+              errorRate: rateOf(entry),
+              p50Ms: entry.p50Ms,
+              p95Ms: entry.p95Ms,
+              topHarness: top?.[0] ?? null,
+              lastError: last
+                ? {
+                    type: errorTypeOfRow(last.type, last.code),
+                    message: last.message,
+                    at: last.at.toISOString(),
+                  }
+                : null,
+              series: window.starts.map(
+                (start) => entry.series.get(start) ?? 0,
+              ),
+            };
+          }),
+        (tool) => tool.tool === mcpOtherName,
+        (tool) => !tool.known,
+        (rest) => ({
+          ...otherOf(rest),
+          tool: mcpOtherName,
+          known: false,
+          topHarness: null,
+          lastError: null,
+          series: window.starts.map((_, index) =>
+            rest.reduce((sum, tool) => sum + (tool.series[index] ?? 0), 0),
+          ),
+        }),
+      );
       // Clients that only listed tools count too.
       const listCounts = new Map<string, number>();
       for (const row of listed) {
         clientOf(stats, row.harness, row.version);
         listCounts.set(clientId(row.harness, row.version), Number(row.count));
       }
-      const clients: McpClientUsage[] = [...stats.clients.values()]
-        .map((entry) => {
-          const id = clientId(entry.harness, entry.version);
-          const failing = [...entry.toolErrors.entries()].sort(
-            ([a, x], [b, y]) => y - x || a.localeCompare(b),
-          )[0];
-          const last = seen.get(id);
-          return {
-            harness: entry.harness,
-            clientVersion: entry.version || null,
-            calls: entry.calls,
-            errors: entry.errors,
-            errorRate: rateOf(entry),
-            p50Ms: entry.p50Ms,
-            p95Ms: entry.p95Ms,
-            lists: listCounts.get(id) ?? 0,
-            failingTool: failing
-              ? { tool: failing[0], errors: failing[1] }
-              : null,
-            lastSeen: last ? new Date(last).toISOString() : null,
-          };
-        })
-        .sort(
-          (a, b) =>
-            b.calls - a.calls ||
-            b.lists - a.lists ||
-            a.harness.localeCompare(b.harness) ||
-            (a.clientVersion ?? "").localeCompare(b.clientVersion ?? ""),
-        );
+      const clients = cap(
+        [...stats.clients.values()]
+          .map((entry): McpClientUsage => {
+            const id = clientId(entry.harness, entry.version);
+            const failing = [...entry.toolErrors.entries()].sort(
+              ([a, x], [b, y]) => y - x || a.localeCompare(b),
+            )[0];
+            const last = seen.get(id);
+            return {
+              harness: entry.harness,
+              clientVersion: entry.version || null,
+              calls: entry.calls,
+              errors: entry.errors,
+              errorRate: rateOf(entry),
+              p50Ms: entry.p50Ms,
+              p95Ms: entry.p95Ms,
+              lists: listCounts.get(id) ?? 0,
+              failingTool: failing
+                ? { tool: failing[0], errors: failing[1] }
+                : null,
+              lastSeen: last ? new Date(last).toISOString() : null,
+            };
+          })
+          .sort(
+            (a, b) =>
+              b.calls - a.calls ||
+              b.lists - a.lists ||
+              a.harness.localeCompare(b.harness) ||
+              (a.clientVersion ?? "").localeCompare(b.clientVersion ?? ""),
+          ),
+        (client) => client.harness === mcpOtherName,
+        () => true,
+        (rest) => ({
+          ...otherOf(rest),
+          harness: mcpOtherName,
+          clientVersion: null,
+          lists: rest.reduce((sum, client) => sum + client.lists, 0),
+          failingTool: null,
+          lastSeen:
+            rest
+              .map((client) => client.lastSeen)
+              .filter((seenAt): seenAt is string => seenAt !== null)
+              .sort()
+              .at(-1) ?? null,
+        }),
+      );
       return {
         range: query.range,
         harness: harness ?? null,
         from: window.current.from.toISOString(),
         to: window.current.to.toISOString(),
         bucket: window.bucket,
-        fromRollups: current.rollups,
-        totals: totalsOf(stats.totals),
-        previous: totalsOf(previous),
+        fromRollups: stats.totals.counted === "daily",
+        totals: totalsFor(stats.totals),
+        comparison: {
+          current: totalsFor(compared ?? stats.totals),
+          previous: totalsFor(previous),
+        },
+        listsSince: dayOf(window.current.from),
         series: window.starts.map((start) => {
           const bucket = stats.series.get(start);
           return {
@@ -731,32 +827,47 @@ export function createReport(db: Database, options: ReportOptions) {
       };
     },
 
-    /** Recent agent sessions in a range, newest first. */
+    /**
+     * Recent agent sessions in a range, newest first: picked from the
+     * newest few thousand calls (through the created index), then only
+     * theirs are added up, so a busy log isn't grouped whole.
+     */
     async sessions(query: McpSessionQuery): Promise<McpSessionList> {
       const at = now();
       const window = windowOf(query.range, at);
       const from = kept(window.current.from, at);
-      const rows = await sessionRows(
-        and(
-          inRange(from, window.current.to, query.harness),
-          isNotNull(calls.sessionKey),
-        ),
-        query.tool ? sql`bool_or(${calls.tool} = ${query.tool})` : undefined,
-        mcpAnalyticsLimits.sessionsPageSize,
-      );
+      const range = inRange(from, window.current.to, query.harness);
+      const picked = await db.execute<{ key: string }>(sql`
+        select key from (
+          select ${calls.sessionKey} as key, ${calls.createdAt} as at
+          from ${calls}
+          where ${range} and ${calls.sessionKey} is not null${
+            query.tool ? sql` and ${calls.tool} = ${query.tool}` : sql``
+          }
+          order by ${calls.createdAt} desc
+          limit ${recentCallsMax}
+        ) recent
+        group by key order by max(at) desc
+        limit ${mcpAnalyticsLimits.sessionsPageSize}`);
+      const keys = picked.rows.map((row) => row.key);
       return {
         days: Math.min(
           Math.ceil((window.current.to.getTime() - from.getTime()) / dayMs),
           mcpAnalyticsLimits.rawDays,
         ),
-        sessions: rows,
+        sessions: keys.length
+          ? await sessionRows(
+              and(range, inArray(calls.sessionKey, keys)),
+              keys.length,
+            )
+          : [],
       };
     },
 
     /** One session's calls, in order. */
     async session(key: string): Promise<McpSessionDetail | null> {
       const [[session], rows] = await Promise.all([
-        sessionRows(eq(calls.sessionKey, key), undefined, 1),
+        sessionRows(eq(calls.sessionKey, key), 1),
         db
           .select()
           .from(calls)
@@ -771,7 +882,6 @@ export function createReport(db: Database, options: ReportOptions) {
 
   async function sessionRows(
     where: SQL | undefined,
-    having: SQL | undefined,
     limit: number,
   ): Promise<McpSession[]> {
     const rows = await db
@@ -795,7 +905,6 @@ export function createReport(db: Database, options: ReportOptions) {
       .from(calls)
       .where(where)
       .groupBy(calls.sessionKey)
-      .having(having)
       .orderBy(sql`max(${calls.createdAt}) desc`)
       .limit(limit);
     const ids = [

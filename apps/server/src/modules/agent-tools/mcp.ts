@@ -57,7 +57,7 @@ export type McpHandlers = {
     request: McpRequestInfo,
   ): Promise<CallOutcome>;
   // Told about each initialize, server/discover and tools/list, with the
-  // names listed, for MCP analytics (PRD 113).
+  // names listed, for MCP analytics (PRD 113). Not waited for.
   listed?(request: McpRequestInfo, tools?: string[]): Promise<void>;
   // Lets clients cache a signed-out listing across callers.
   signedIn: boolean;
@@ -241,7 +241,7 @@ export async function handleMcp(
 
   switch (method) {
     case "initialize": {
-      await handlers.listed?.(request);
+      void handlers.listed?.(request);
       const requested = params.protocolVersion;
       return ok({
         protocolVersion:
@@ -256,7 +256,7 @@ export async function handleMcp(
     case "ping":
       return ok({});
     case "server/discover":
-      await handlers.listed?.(request);
+      void handlers.listed?.(request);
       return ok({
         supportedVersions,
         capabilities: { tools: { listChanged: false } },
@@ -267,7 +267,7 @@ export async function handleMcp(
       });
     case "tools/list": {
       const tools = (await handlers.list()).map(tool);
-      await handlers.listed?.(
+      void handlers.listed?.(
         request,
         tools.map((entry) => entry.name),
       );
