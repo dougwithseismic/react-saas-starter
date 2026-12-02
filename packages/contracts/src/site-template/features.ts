@@ -6,20 +6,22 @@
 import { demoKeysIn } from "../demo-clip.js";
 import {
   type CatalogueFeature,
-  type FeatureGroup,
   featureByKey,
   featureCatalogue,
+  featuresIn,
+  featureTryHref,
+  liveFeatures,
+  relatedFeatures,
+} from "../feature-catalogue.js";
+import {
+  type FeatureGroup,
   featureDocsHref,
   featureGroupInfo,
   featureHref,
   featurePageSlug,
-  featuresIn,
-  featureTryHref,
-  liveFeatures,
   liveGroups,
   montageClip,
-  relatedFeatures,
-} from "../feature-catalogue.js";
+} from "../feature-index.js";
 import type { BlockSpec, TemplatePage } from "./build.js";
 import { sitemap } from "./sitemap.js";
 

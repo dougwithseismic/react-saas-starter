@@ -25,6 +25,7 @@ import {
   featureGroupInfo,
   featureGroups,
   featureHref,
+  featureIndex,
   featurePageSlug,
   featuresIn,
   isLive,
@@ -34,6 +35,7 @@ import {
   relatedFeatures,
   reservedPaths,
   siteTemplate,
+  summariesIn,
   templateContent,
 } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
@@ -140,6 +142,45 @@ describe("the feature catalogue", () => {
         featuresIn(group).some((feature) => feature.lead),
         group,
       ).toBe(true);
+  });
+
+  it("keeps its names in the index and its copy apart, for the same features in the same order", () => {
+    expect(featureCatalogue.map((feature) => feature.key)).toEqual(
+      featureIndex.map((feature) => feature.key),
+    );
+    for (const group of liveGroups)
+      expect(summariesIn(group).map((feature) => feature.key)).toEqual(
+        featuresIn(group).map((feature) => feature.key),
+      );
+  });
+
+  it("lets the site's pages read only the index: the copy and the template load with the editor", () => {
+    // The menu, the clip picker and every block take names and addresses
+    // from the index; a page's copy comes with the page. Only the Insert
+    // tab's starting content (template-props.ts) reads the template.
+    const copy =
+      /\b(featureCatalogue|liveFeatures|featuresIn|featureByKey|relatedFeatures|featureTryHref|CatalogueFeature|siteTemplate)\b/;
+    const allowed = new Set(["features/site/template-props.ts"]);
+    const files = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory()
+          ? files(`${dir}/${entry.name}`)
+          : /\.tsx?$/.test(entry.name)
+            ? [`${dir}/${entry.name}`]
+            : [],
+      );
+    const root = new URL("../src", import.meta.url).pathname;
+    const readers = files(root)
+      .filter((file) => {
+        const text = readFileSync(file, "utf8");
+        const imports = text.match(
+          /import\s*(?:type\s*)?\{[^}]*\}\s*from\s*"@repo\/contracts"/g,
+        );
+        return imports?.some((each) => copy.test(each));
+      })
+      .map((file) => file.slice(root.length + 1))
+      .filter((file) => !allowed.has(file));
+    expect(readers).toEqual([]);
   });
 
   it("gives every live feature its own icon, one the site can draw", () => {

@@ -3,9 +3,10 @@
 // tools that grow it), Sell (the shop and members-only content), Teach and
 // community, and Run (the business underneath). Smaller improvements sit in
 // the points of the feature they improve. The home page's bands, the
-// /features page, each feature's own page at /features/<slug>, the header's
-// Features menu, /demos and the hero's badges are built from this list, and
-// so is the editor's choice of clips (PRD 104).
+// /features page, each feature's own page at /features/<slug>, /demos and
+// the hero's badges are built from this list. Each feature's name, group,
+// addresses and clip are in feature-index.ts, which the header's Features
+// menu and the editor's choice of clips read without this copy (PRD 104).
 //
 // Each feature has a public docs page and a demo clip of the same key
 // (recorded from apps/web/tests/demos/recipes/). `pages` are the other
@@ -15,65 +16,17 @@
 // is marked `status: "building"`: it stays off the menu, the home page and
 // /features, gets no page, and its clip isn't required, until it ships.
 import { appEvents } from "./app-events.js";
+import type { FeatureGroup } from "./feature-index.js";
+import { type FeatureSummary, featureIndex, isLive } from "./feature-index.js";
 
-export const featureGroups = ["build", "grow", "sell", "teach", "run"] as const;
-export type FeatureGroup = (typeof featureGroups)[number];
-
-export const featureGroupInfo: Record<
-  FeatureGroup,
-  { name: string; title: string; text: string }
-> = {
-  build: {
-    name: "Build",
-    title: "Build the site\nyour buyers see",
-    text: "Pages, forms, overlays, media and languages, edited in place and published without a deploy.",
-  },
-  grow: {
-    name: "Grow",
-    title: "Grow it with tests,\ncontent and referrals",
-    text: "A/B tests, analytics, an affiliate programme and pages that search engines and assistants can read.",
-  },
-  sell: {
-    name: "Sell",
-    title: "Sell from\nyour own site",
-    text: "A shop with a page for every product, feeds that put it on Meta, Google, Pinterest and TikTok, and pages for members behind a paywall you design.",
-  },
-  teach: {
-    name: "Teach and community",
-    title: "Teach what\nyou know",
-    text: "Courses of lessons made in the page editor, and a newsletter that posts on your site and sends by email.",
-  },
-  run: {
-    name: "Run",
-    title: "Run the business\nunderneath",
-    text: "Stripe billing, single sign-on, roles and an admin panel, plus an API and MCP tools for your agent.",
-  },
-};
-
-export type CatalogueFeature = {
-  /** Its anchor on /features (/features#forms) and its clip's key. */
-  key: string;
-  name: string;
+/** What a feature's page and its card on /features say about it. */
+export type FeatureCopy = {
   /** What it does, in a line. */
   pitch: string;
-  group: FeatureGroup;
-  /** Its public docs page, by slug (/docs/<slug>). */
-  docs: string;
-  /** Its demo clip's key. */
-  clip: string;
-  /** Its page's address, /features/<slug>, when that isn't its key. */
-  slug?: string;
-  /** Still being built: no page, menu entry or band card until it ships. */
-  status?: "building";
   /** The other template pages that sell it, by slug; each carries its clip. */
   pages: string[];
   /** Three or four points for /features and its page. */
   points: string[];
-  icon: string;
-  /** Shown big, with its clip playing, at the head of its band. */
-  lead?: boolean;
-  /** A few words under its name in the Features menu. */
-  short: string;
   /** How it works, on its page: three steps, a heading and a line each. */
   steps: { title: string; text: string }[];
   /**
@@ -90,16 +43,14 @@ export type CatalogueFeature = {
   related: string[];
 };
 
-export const featureCatalogue: CatalogueFeature[] = [
+export type CatalogueFeature = FeatureSummary & FeatureCopy;
+
+/** Each feature's copy, by key, in the index's order. */
+const featureCopy: Record<string, FeatureCopy> = {
   // ---------------------------------------------------------------- Build
-  {
-    key: "page-editor",
-    name: "Page editor",
+  "page-editor": {
     pitch:
       "Edit any page in place, from blocks and layers, and publish without a deploy.",
-    group: "build",
-    docs: "edit-pages-in-place",
-    clip: "page-editor",
     pages: [
       "guides/add-a-page-block",
       "guides/write-an-article",
@@ -111,9 +62,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Folders, page templates and pages behind a password.",
       "Long posts with the Article block, and a header with a mega menu.",
     ],
-    icon: "pen",
-    lead: true,
-    short: "Edit any page in place, no deploy",
     steps: [
       {
         title: "Open a page",
@@ -128,17 +76,16 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "Nothing goes live until you publish, and every save is checked first.",
       },
     ],
-    tryIt: { label: "Open Admin → Pages", href: "/admin/pages", demo: true },
+    tryIt: {
+      label: "Open Admin → Pages",
+      href: "/admin/pages",
+      demo: true,
+    },
     related: ["page-history", "preview-and-schedule", "comments"],
   },
-  {
-    key: "forms",
-    name: "Forms",
+  forms: {
     pitch:
       "Build forms like pages, put them anywhere and send the answers where you work.",
-    group: "build",
-    docs: "forms",
-    clip: "forms",
     pages: [],
     points: [
       "Questions, images, columns and text between them, laid out on the editor's canvas.",
@@ -146,9 +93,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Take files, like CVs and screenshots, with each answer.",
       "Send answers to email, Slack, your newsletter or any app with a webhook.",
     ],
-    icon: "database",
-    lead: true,
-    short: "Forms you lay out like pages",
     steps: [
       {
         title: "Build the form",
@@ -163,17 +107,16 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "Each answer arrives with the page, campaign and first visit it came from, and goes on to email, Slack or a webhook.",
       },
     ],
-    tryIt: { label: "Open Admin → Forms", href: "/admin/forms", demo: true },
+    tryIt: {
+      label: "Open Admin → Forms",
+      href: "/admin/forms",
+      demo: true,
+    },
     related: ["overlays", "audience", "webhooks"],
   },
-  {
-    key: "overlays",
-    name: "Overlays",
+  overlays: {
     pitch:
       "Show sign-ups, surveys, offers and notices as a modal, slide-in, banner, full screen or corner.",
-    group: "build",
-    docs: "overlays",
-    clip: "overlays",
     pages: [],
     points: [
       "Over 40 starters, from NPS and a free guide to an exit offer and an announcement bar.",
@@ -181,8 +124,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Build each one in the page editor, from text, images, buttons and forms.",
       "Open one from any button's link, or let it show itself to the visitors you choose.",
     ],
-    icon: "layers",
-    short: "Modals, slide-ins, banners and more",
     steps: [
       {
         title: "Start from the gallery",
@@ -204,14 +145,9 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["forms", "audience", "paywalls"],
   },
-  {
-    key: "media",
-    name: "Media library",
+  media: {
     pitch:
       "Upload images, PDFs and videos once, and every page shows the right size.",
-    group: "build",
-    docs: "the-media-library",
-    clip: "media",
     pages: [],
     points: [
       "Smaller copies of every image for phones and laptops, with a blurred preview while it loads.",
@@ -219,8 +155,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Your own videos with posters and captions, played from your own storage.",
       "Replace a file and every page shows the new one.",
     ],
-    icon: "image",
-    short: "Every image at the right size",
     steps: [
       {
         title: "Upload it once",
@@ -235,24 +169,21 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "Pick it from any image or video field. Replace the file and every page shows the new one.",
       },
     ],
-    tryIt: { label: "Open Admin → Media", href: "/admin/media", demo: true },
+    tryIt: {
+      label: "Open Admin → Media",
+      href: "/admin/media",
+      demo: true,
+    },
     related: ["embeds", "page-editor", "effects"],
   },
-  {
-    key: "embeds",
-    name: "Videos, maps, tabs and slideshows",
+  embeds: {
     pitch: "Add videos, maps, tabs, FAQ accordions and slideshows to any page.",
-    group: "build",
-    docs: "embeds-tabs-and-slideshows",
-    clip: "embeds",
     pages: [],
     points: [
       "YouTube, Vimeo and Loom videos whose player loads only when they're played.",
       "Maps and your own HTML, which wait for cookie consent.",
       "Tabs, FAQ accordions and slideshows that work with the keyboard and a screen reader.",
     ],
-    icon: "sparkles",
-    short: "YouTube, Loom, maps and FAQ accordions",
     steps: [
       {
         title: "Insert a block",
@@ -267,25 +198,22 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "Players load only when they're played, and maps and embed code wait for cookie consent.",
       },
     ],
-    tryIt: { label: "Open Admin → Pages", href: "/admin/pages", demo: true },
+    tryIt: {
+      label: "Open Admin → Pages",
+      href: "/admin/pages",
+      demo: true,
+    },
     related: ["media", "effects", "cookie-banner"],
   },
-  {
-    key: "effects",
-    name: "Hover, press and scroll effects",
+  effects: {
     pitch:
       "Give layers hover and press states, and make them move as visitors scroll.",
-    group: "build",
-    docs: "hover-press-and-scroll-effects",
-    clip: "effects",
     pages: [],
     points: [
       "Change fill, colour, shadow, scale or rotation on hover and press.",
       "Make layers move, scale, turn, fade or drift as visitors scroll.",
       "No code on the page, so nothing slows it down.",
     ],
-    icon: "pointer",
-    short: "Motion with no code on the page",
     steps: [
       {
         title: "Select a layer",
@@ -300,24 +228,21 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "Make it move, scale, turn, fade or drift as visitors scroll, with no code added to the page.",
       },
     ],
-    tryIt: { label: "Open Admin → Pages", href: "/admin/pages", demo: true },
+    tryIt: {
+      label: "Open Admin → Pages",
+      href: "/admin/pages",
+      demo: true,
+    },
     related: ["page-editor", "embeds", "media"],
   },
-  {
-    key: "page-history",
-    name: "Page history",
+  "page-history": {
     pitch: "Look back through every publish and restore any version.",
-    group: "build",
-    docs: "page-history",
-    clip: "page-history",
     pages: [],
     points: [
       "A version for every publish, with who published it and what changed.",
       "Compare any version with your draft, side by side.",
       "Restore one into your draft, then publish when you're ready.",
     ],
-    icon: "history",
-    short: "Every publish kept, any one restored",
     steps: [
       {
         title: "Publish as usual",
@@ -332,24 +257,21 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "Bring a version back into your draft, then publish when you're ready.",
       },
     ],
-    tryIt: { label: "Open Admin → Pages", href: "/admin/pages", demo: true },
+    tryIt: {
+      label: "Open Admin → Pages",
+      href: "/admin/pages",
+      demo: true,
+    },
     related: ["page-editor", "preview-and-schedule", "comments"],
   },
-  {
-    key: "preview-and-schedule",
-    name: "Preview links and scheduled publishing",
+  "preview-and-schedule": {
     pitch: "Share a draft with a link and schedule when a page goes live.",
-    group: "build",
-    docs: "preview-links-and-scheduling",
-    clip: "preview-and-schedule",
     pages: [],
     points: [
       "A link to your draft for anyone, no account needed, lasting a day, a week or a month.",
       "Previews stay out of search, analytics and tests.",
       "Publish or unpublish a page at a time you choose.",
     ],
-    icon: "calendar",
-    short: "Share drafts, publish on a timer",
     steps: [
       {
         title: "Share a preview",
@@ -364,25 +286,22 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "It happens on time even when nobody's signed in, and previews stay out of search, analytics and tests.",
       },
     ],
-    tryIt: { label: "Open Admin → Pages", href: "/admin/pages", demo: true },
+    tryIt: {
+      label: "Open Admin → Pages",
+      href: "/admin/pages",
+      demo: true,
+    },
     related: ["page-editor", "page-history", "comments"],
   },
-  {
-    key: "comments",
-    name: "Comments and presence",
+  comments: {
     pitch:
       "Comment on any block, mention a teammate and see who else is editing.",
-    group: "build",
-    docs: "comments-and-presence",
-    clip: "comments",
     pages: [],
     points: [
       "Pin a comment to the block it's about, at the width you were looking at.",
       "Mention a teammate, reply and resolve the thread when it's done.",
       "See who else has the page open, so nobody overwrites anybody.",
     ],
-    icon: "message",
-    short: "Comments on blocks, and who's editing",
     steps: [
       {
         title: "Pin a comment",
@@ -397,24 +316,21 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "Reply, then resolve the thread when it's done, and see who else has the page open as you work.",
       },
     ],
-    tryIt: { label: "Open Admin → Pages", href: "/admin/pages", demo: true },
+    tryIt: {
+      label: "Open Admin → Pages",
+      href: "/admin/pages",
+      demo: true,
+    },
     related: ["page-editor", "page-history", "organisations"],
   },
-  {
-    key: "site-search",
-    name: "Site search",
+  "site-search": {
     pitch: "Let visitors search every page, answer, guide and tool.",
-    group: "build",
-    docs: "site-search",
-    clip: "site-search",
     pages: [],
     points: [
       "Results as visitors type, with their words highlighted.",
       "A search button in the header, a search section, or both.",
       "Opens with ⌘K or /, and fills the screen on a phone.",
     ],
-    icon: "search",
-    short: "Search every page, answer and tool",
     steps: [
       {
         title: "Add it to the site",
@@ -431,22 +347,15 @@ export const featureCatalogue: CatalogueFeature[] = [
     ],
     related: ["answers", "glossary", "seo"],
   },
-  {
-    key: "languages",
-    name: "Languages",
+  languages: {
     pitch:
       "Serve pages, answers and docs in more languages, translated by you or your agent.",
-    group: "build",
-    docs: "languages-and-translations",
-    clip: "languages",
     pages: [],
     points: [
       "Each language at its own address, like /fr/pricing.",
       "Translate by hand beside the original, or hand it to your agent as a draft.",
       "Language tags for search engines, and a switcher in the footer.",
     ],
-    icon: "languages",
-    short: "Pages in more than one language",
     steps: [
       {
         title: "Add a language",
@@ -468,22 +377,15 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["answers", "seo", "agents"],
   },
-  {
-    key: "redirects",
-    name: "Redirects and custom code",
+  redirects: {
     pitch:
       "Carry old links over with redirects, and add your own code to every page.",
-    group: "build",
-    docs: "redirects-and-custom-code",
-    clip: "redirects",
     pages: [],
     points: [
       "Permanent or temporary redirects, for one address or a whole section.",
       "See how often each redirect is followed.",
       "Analytics, chat widgets and verification tags on every page, or on one.",
     ],
-    icon: "code",
-    short: "Keep old links, add tags and widgets",
     steps: [
       {
         title: "Add a redirect",
@@ -505,21 +407,14 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["headers-and-files", "seo", "cookie-banner"],
   },
-  {
-    key: "cookie-banner",
-    name: "Cookie banner",
+  "cookie-banner": {
     pitch: "Tell visitors about cookies, or ask before anything tracks them.",
-    group: "build",
-    docs: "cookie-banner",
-    clip: "cookie-banner",
     pages: [],
     points: [
       "Off, a notice, or ask first, with Accept and Decline the same size.",
       "Until a visitor accepts, nothing is tracked and no custom code runs.",
       "In your site's own type and buttons, in a corner of the page.",
     ],
-    icon: "cookie",
-    short: "Ask before anything tracks",
     steps: [
       {
         title: "Choose a mode",
@@ -541,22 +436,15 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["redirects", "analytics", "embeds"],
   },
-  {
-    key: "headers-and-files",
-    name: "Response headers and files",
+  "headers-and-files": {
     pitch:
       "Add response headers, and put files like ads.txt where services look for them.",
-    group: "build",
-    docs: "headers-and-files",
-    clip: "headers-and-files",
     pages: [],
     points: [
       "Secure headers on every page from the start.",
       "Your own headers for the whole site or one section.",
       "Files like ads.txt and security.txt at their fixed addresses.",
     ],
-    icon: "server",
-    short: "Headers, ads.txt and security.txt",
     steps: [
       {
         title: "Start secure",
@@ -578,14 +466,9 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["redirects", "seo", "deploy"],
   },
-  {
-    key: "site-status",
-    name: "Coming soon and maintenance mode",
+  "site-status": {
     pitch:
       "Show visitors a coming soon page with a waitlist, or a maintenance page, while you work on the real site.",
-    group: "build",
-    docs: "coming-soon-and-maintenance-mode",
-    clip: "site-status",
     pages: [],
     points: [
       "Both pages designed in the editor, like any other.",
@@ -593,8 +476,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "You, and anyone with a preview link, still see the real site.",
       "Search engines told to come back later, not that the site has gone.",
     ],
-    icon: "hourglass",
-    short: "A waitlist page and a launch countdown",
     steps: [
       {
         title: "Choose a page",
@@ -616,14 +497,9 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["audience", "preview-and-schedule", "page-editor"],
   },
-  {
-    key: "rich-text",
-    name: "Formatted text",
+  "rich-text": {
     pitch:
       "Write answers, articles and product descriptions as they'll look, kept as Markdown underneath.",
-    group: "build",
-    docs: "writing-formatted-text",
-    clip: "rich-text",
     pages: [],
     points: [
       "A toolbar, a slash menu and Markdown shortcuts that format as you type.",
@@ -631,8 +507,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Links from a search of your own site, and images from the media library.",
       "Kept as Markdown, so agents, translations and site search read it as before.",
     ],
-    icon: "type",
-    short: "Write long text as it will look",
     steps: [
       {
         title: "Open a long text field",
@@ -655,14 +529,9 @@ export const featureCatalogue: CatalogueFeature[] = [
     related: ["answers", "glossary", "store"],
   },
   // ----------------------------------------------------------------- Grow
-  {
-    key: "ab-tests",
-    name: "A/B and bandit tests",
+  "ab-tests": {
     pitch:
       "Test any part of a page against a goal, with no third-party script.",
-    group: "grow",
-    docs: "ab-and-bandit-tests",
-    clip: "ab-tests",
     pages: ["use-cases/pricing-page-tests"],
     points: [
       "Build each variant in the page editor, and start from a template.",
@@ -670,9 +539,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Results by device and source, by country where your host sends one, and a plain answer on the winner.",
       "Schedule a test, step through it on the live site and download the numbers.",
     ],
-    icon: "flask",
-    lead: true,
-    short: "Test any part of a page",
     steps: [
       {
         title: "Pick a page and a goal",
@@ -694,22 +560,15 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["personalisation", "analytics", "agents"],
   },
-  {
-    key: "personalisation",
-    name: "Audiences and personalisation",
+  personalisation: {
     pitch:
       "Keep showing a test's winner to the devices or sources it won, and countries where your host sends one.",
-    group: "grow",
-    docs: "ab-and-bandit-tests",
-    clip: "personalisation",
     pages: [],
     points: [
       "One click shows a finished test's winner to just the audience it won.",
       "They get it on first load, with no flicker.",
       "Country targeting too, where your host sends a country header, with no IP lookup.",
     ],
-    icon: "target",
-    short: "Show each audience what won",
     steps: [
       {
         title: "Finish a test",
@@ -731,22 +590,15 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["ab-tests", "analytics", "languages"],
   },
-  {
-    key: "analytics",
-    name: "Analytics and speed",
+  analytics: {
     pitch:
       "First-party analytics in your own database, and how fast pages load for real visitors.",
-    group: "grow",
-    docs: "analytics-and-the-audience",
-    clip: "analytics",
     pages: [],
     points: [
       "Traffic, sources, bounces and conversions, with no third-party account.",
       "A content report and funnel that show which pages bring in customers.",
       "Core Web Vitals from real visitors' browsers, for the site and each page.",
     ],
-    icon: "chart",
-    short: "Your own analytics and page speed",
     steps: [
       {
         title: "It counts from the start",
@@ -768,22 +620,15 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["ab-tests", "audience", "automations"],
   },
-  {
-    key: "audience",
-    name: "Audience",
+  audience: {
     pitch:
       "Email sign-ups, enquiries and gated downloads, built in, no other tool needed.",
-    group: "grow",
-    docs: "analytics-and-the-audience",
-    clip: "audience",
     pages: [],
     points: [
       "Email sign-ups with double opt-in.",
       "A contact form whose enquiries land in Admin → Audience.",
       "Gated downloads that email the file to whoever asks.",
     ],
-    icon: "mail",
-    short: "Sign-ups, enquiries and downloads",
     steps: [
       {
         title: "Collect",
@@ -805,22 +650,15 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["forms", "overlays", "email"],
   },
-  {
-    key: "seo",
-    name: "Search engines and assistants",
+  seo: {
     pitch:
       "Every page is finished HTML that search engines and AI assistants can read.",
-    group: "grow",
-    docs: "search-engines-and-assistants",
-    clip: "seo",
     pages: ["guides/get-found"],
     points: [
       "Server-rendered pages with titles, descriptions and structured data.",
       "A sitemap, robots and llms files built for you.",
       "A share card for every page, with its own title and description for search results.",
     ],
-    icon: "globe",
-    short: "Pages search engines can read",
     steps: [
       {
         title: "Write the page",
@@ -835,24 +673,20 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "Structured data, a sitemap, robots and llms files are built for you.",
       },
     ],
-    tryIt: { label: "Read this site's llms.txt", href: "/llms.txt" },
+    tryIt: {
+      label: "Read this site's llms.txt",
+      href: "/llms.txt",
+    },
     related: ["answers", "glossary", "languages"],
   },
-  {
-    key: "answers",
-    name: "Answers",
+  answers: {
     pitch: "Answer the questions buyers ask, one page each.",
-    group: "grow",
-    docs: "answers-comparisons-and-free-tools",
-    clip: "answers",
     pages: [],
     points: [
       "A short answer first, the part search results and assistants quote.",
       "Topics, authors and search as visitors type.",
       "Answers that translate into your other languages.",
     ],
-    icon: "help",
-    short: "A page for each buyer question",
     steps: [
       {
         title: "Write the question",
@@ -867,17 +701,15 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "Visitors search the answers as they type, and the short answer is what search results and assistants quote.",
       },
     ],
-    tryIt: { label: "Read the answers", href: "/answers" },
+    tryIt: {
+      label: "Read the answers",
+      href: "/answers",
+    },
     related: ["glossary", "seo", "rich-text"],
   },
-  {
-    key: "glossary",
-    name: "Glossary",
+  glossary: {
     pitch:
       "Define the words you use, and link every mention to its definition.",
-    group: "grow",
-    docs: "the-glossary",
-    clip: "glossary",
     pages: [],
     points: [
       "An A–Z glossary with search, and a page for every term.",
@@ -885,8 +717,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "A definition card on hover, tap or keyboard focus.",
       "Terms an agent drafts, and the ones visitors searched for.",
     ],
-    icon: "glossary",
-    short: "Define your words, link every mention",
     steps: [
       {
         title: "Define a term",
@@ -901,25 +731,21 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "An agent drafts terms, and you see the ones visitors searched for.",
       },
     ],
-    tryIt: { label: "Open the glossary", href: "/glossary" },
+    tryIt: {
+      label: "Open the glossary",
+      href: "/glossary",
+    },
     related: ["answers", "seo", "rich-text"],
   },
-  {
-    key: "comparisons",
-    name: "Comparisons and case studies",
+  comparisons: {
     pitch:
       "Compare yourself with the alternatives, and tell a customer's story.",
-    group: "grow",
-    docs: "answers-comparisons-and-free-tools",
-    clip: "comparisons",
     pages: [],
     points: [
       "A comparison of you against them, row by row, that visitors can narrow to where you differ.",
       "A ranked list of alternatives, with your own row highlighted.",
       "Case studies that can't publish until you mark them client-approved.",
     ],
-    icon: "compare",
-    short: "You against the alternatives",
     steps: [
       {
         title: "Add the rows",
@@ -940,21 +766,14 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["answers", "free-tools", "seo"],
   },
-  {
-    key: "free-tools",
-    name: "Free tools",
+  "free-tools": {
     pitch: "Calculators visitors can use, share and email to themselves.",
-    group: "grow",
-    docs: "answers-comparisons-and-free-tools",
-    clip: "free-tools",
     pages: [],
     points: [
       "Calculators at their own addresses, with results in the link.",
       "Visitors can email a result to themselves.",
       "A Book a call section for when they're ready to talk.",
     ],
-    icon: "calculator",
-    short: "Calculators visitors can share",
     steps: [
       {
         title: "Pick a calculator",
@@ -969,17 +788,15 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "A Book a call section is there for when they're ready to talk.",
       },
     ],
-    tryIt: { label: "Try the free tools", href: "/tools" },
+    tryIt: {
+      label: "Try the free tools",
+      href: "/tools",
+    },
     related: ["comparisons", "audience", "answers"],
   },
-  {
-    key: "affiliates",
-    name: "Affiliate programme",
+  affiliates: {
     pitch:
       "Customers share a link and earn a commission on what their referrals pay.",
-    group: "grow",
-    docs: "the-affiliate-program",
-    clip: "affiliates",
     pages: [
       "use-cases/affiliate-launch",
       "partners",
@@ -991,9 +808,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Groups with their own rates, and monthly statements with recorded payouts.",
       "A commissions table with filters, totals and actions.",
     ],
-    icon: "handshake",
-    lead: true,
-    short: "Customers earn for referrals",
     steps: [
       {
         title: "Approve affiliates",
@@ -1016,14 +830,9 @@ export const featureCatalogue: CatalogueFeature[] = [
     related: ["billing", "webhooks", "admin-panel"],
   },
   // ----------------------------------------------------------------- Sell
-  {
-    key: "store",
-    name: "Store",
+  store: {
     pitch:
       "Sell physical and digital products from your own pages, with Stripe's checkout and orders you run.",
-    group: "sell",
-    docs: "the-store",
-    clip: "store",
     pages: [],
     points: [
       "Products with options and stock, and categories, each with its own page.",
@@ -1031,9 +840,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Fulfil with tracking, cancel or refund, with emails and expiring download links.",
       "Buyers follow their orders in their account, and a funnel shows where visitors drop off.",
     ],
-    icon: "bag",
-    lead: true,
-    short: "Products, options and categories",
     steps: [
       {
         title: "Add a product",
@@ -1048,17 +854,15 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "Buyers pay on your own checkout page through Stripe, and you fulfil, cancel or refund each order in Admin → Store → Orders.",
       },
     ],
-    tryIt: { label: "Browse the shop", href: "/shop" },
+    tryIt: {
+      label: "Browse the shop",
+      href: "/shop",
+    },
     related: ["product-feeds", "paywalls", "billing"],
   },
-  {
-    key: "product-feeds",
-    name: "Product feeds for ad platforms",
+  "product-feeds": {
     pitch:
       "Put the store in Meta, Google, Pinterest and TikTok catalogues, with Meta events that match its rows.",
-    group: "sell",
-    docs: "product-feeds-and-meta",
-    clip: "product-feeds",
     pages: [],
     points: [
       "One row per size and colour at a private address, in each platform's own format, with its setup steps.",
@@ -1066,9 +870,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "The pixel only after a yes, and server events with the same ids, so Meta counts each once.",
       "Purchase sent only when Stripe says the order is paid, and price or stock changes sent within minutes.",
     ],
-    icon: "rss",
-    lead: true,
-    short: "Meta, Google, Pinterest and TikTok feeds",
     steps: [
       {
         title: "Make a feed",
@@ -1090,14 +891,9 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["store", "cookie-banner", "analytics"],
   },
-  {
-    key: "paywalls",
-    name: "Members-only content",
+  paywalls: {
     pitch:
       "Lock a page, a folder or a section to a plan, and design its paywall like an overlay.",
-    group: "sell",
-    docs: "members-only-content",
-    clip: "paywalls",
     pages: [],
     points: [
       "Lock pages and folders from Page settings, and any section with the Locked block.",
@@ -1105,9 +901,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Visitors sign up and pay without leaving the page, and it opens when they're back.",
       "Locked parts never reach the page, search or assistants, and search engines get the paywall markup.",
     ],
-    icon: "lock",
-    lead: true,
-    short: "Pages and sections for members",
     steps: [
       {
         title: "Lock it",
@@ -1130,14 +923,9 @@ export const featureCatalogue: CatalogueFeature[] = [
     related: ["billing", "courses", "overlays"],
   },
   // ---------------------------------------------------- Teach and community
-  {
-    key: "courses",
-    name: "Courses",
+  courses: {
     pitch:
       "Teach courses of lessons made in the page editor, with free previews, progress and access by plan.",
-    group: "teach",
-    docs: "courses",
-    clip: "courses",
     pages: [],
     points: [
       "Modules of lessons, each a page made in the editor with every block.",
@@ -1145,9 +933,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "A player that keeps each learner's progress and place in a video, with the syllabus beside it.",
       "A sample course to start from: Zero to One Growth for Challenger Brands.",
     ],
-    icon: "graduation",
-    lead: true,
-    short: "Lessons, free previews and progress",
     steps: [
       {
         title: "Outline the course",
@@ -1168,14 +953,9 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["paywalls", "billing", "page-editor"],
   },
-  {
-    key: "newsletter",
-    name: "Newsletter",
+  newsletter: {
     pitch:
       "Write posts once: they're published to your site and emailed to subscribers from your own domain.",
-    group: "teach",
-    docs: "the-newsletter",
-    clip: "newsletter",
     pages: [],
     points: [
       "An archive, post pages and an RSS feed that search engines can read.",
@@ -1183,9 +963,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "One-click unsubscribe, and sending held until your domain's DNS checks pass.",
       "Opens and clicks counted honestly, with machine opens shown apart.",
     ],
-    icon: "newsletter",
-    lead: true,
-    short: "Posts on your site and by email",
     steps: [
       {
         title: "Set up sending",
@@ -1200,27 +977,22 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "It goes up at /newsletter and out to your confirmed subscribers, and you see its opens and clicks.",
       },
     ],
-    tryIt: { label: "Read the newsletter", href: "/newsletter" },
+    tryIt: {
+      label: "Read the newsletter",
+      href: "/newsletter",
+    },
     related: ["courses", "paywalls", "audience"],
   },
   // ------------------------------------------------------------------ Run
-  {
-    key: "sign-in",
-    name: "Sign-in and accounts",
+  "sign-in": {
     pitch:
       "Passwords, emailed links, passkeys, Google and GitHub, with two-factor.",
-    group: "run",
-    docs: "sign-in-and-accounts",
-    clip: "sign-in",
-    slug: "authentication",
     pages: ["use-cases/self-serve-onboarding"],
     points: [
       "Each method turns on when you add its keys.",
       "Two-factor with backup codes, and passkeys people can name.",
       "Several accounts on one browser, and a list of sessions to sign out one by one.",
     ],
-    icon: "shield",
-    short: "Passwords, links, passkeys and Google",
     steps: [
       {
         title: "Add the keys",
@@ -1235,25 +1007,21 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "Each person sees their sessions and signs any of them out, and can keep several accounts on one browser.",
       },
     ],
-    tryIt: { label: "See the sign-in page", href: "/sign-in" },
+    tryIt: {
+      label: "See the sign-in page",
+      href: "/sign-in",
+    },
     related: ["organisations", "sso", "email"],
   },
-  {
-    key: "organisations",
-    name: "Organisations and roles",
+  organisations: {
     pitch:
       "Teams with owners, admins and members, invitations and ownership transfers.",
-    group: "run",
-    docs: "organisations-members-and-roles",
-    clip: "organisations",
     pages: [],
     points: [
       "Invite by email, or share the invitation's link.",
       "Owner, admin and member roles, checked on the server.",
       "An organisation never loses its last owner.",
     ],
-    icon: "users",
-    short: "Teams with roles and invitations",
     steps: [
       {
         title: "Create a team",
@@ -1275,14 +1043,9 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["organisation-settings", "sso", "billing"],
   },
-  {
-    key: "organisation-settings",
-    name: "Organisation settings",
+  "organisation-settings": {
     pitch:
       "One place for the team: members, roles, invitations, seats, logo, single sign-on and the audit log.",
-    group: "run",
-    docs: "organisations-members-and-roles",
-    clip: "organisation-settings",
     pages: [],
     points: [
       "A tab for each part, each at its own address you can link to.",
@@ -1290,8 +1053,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Upload the team's logo; plain members see the team read-only.",
       "Hand over ownership, leave, or delete with the name typed to confirm.",
     ],
-    icon: "building",
-    short: "Members, seats, logo and SSO",
     steps: [
       {
         title: "Open the settings",
@@ -1313,22 +1074,15 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["organisations", "sso", "billing"],
   },
-  {
-    key: "sso",
-    name: "Single sign-on and audit log",
+  sso: {
     pitch:
       "Teams sign in through Okta, Google Workspace or Entra, and see who changed what.",
-    group: "run",
-    docs: "single-sign-on-and-the-audit-log",
-    clip: "sso",
     pages: [],
     points: [
       "Any OpenID Connect provider, once the team proves it owns its domain.",
       "Require SSO for everyone at the domain, while owners keep every way in.",
       "A team audit log of who changed what, with a CSV export.",
     ],
-    icon: "key",
-    short: "Okta, Google Workspace and Entra",
     steps: [
       {
         title: "Prove the domain",
@@ -1345,14 +1099,9 @@ export const featureCatalogue: CatalogueFeature[] = [
     ],
     related: ["organisation-settings", "sign-in", "admin-panel"],
   },
-  {
-    key: "billing",
-    name: "Stripe billing",
+  billing: {
     pitch:
       "Plans defined once and paid through Stripe, and only Stripe can change a subscription.",
-    group: "run",
-    docs: "plans-and-billing",
-    clip: "billing",
     pages: ["pricing", "guides/add-a-plan", "integrations/stripe"],
     points: [
       "Flat or per-seat plans, with limits the server checks.",
@@ -1360,9 +1109,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Only Stripe's webhook changes a subscription, and each event is applied once.",
       "Billing stays off, and says so, until you add the keys.",
     ],
-    icon: "card",
-    lead: true,
-    short: "Plans and payments through Stripe",
     steps: [
       {
         title: "Define the plans",
@@ -1384,13 +1130,8 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["paywalls", "organisations", "affiliates"],
   },
-  {
-    key: "admin-panel",
-    name: "Admin panel",
+  "admin-panel": {
     pitch: "Users, teams, subscriptions, pages and tests, run from one panel.",
-    group: "run",
-    docs: "the-admin-panel",
-    clip: "admin-panel",
     pages: ["blog/one-admin-panel"],
     points: [
       "Search, filters and views you can link to.",
@@ -1398,8 +1139,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "An audit log of every admin change, and read-only viewers.",
       "A setup checklist of what's left before you can sell.",
     ],
-    icon: "dashboard",
-    short: "Users, teams, pages and tests",
     steps: [
       {
         title: "Find anyone",
@@ -1414,17 +1153,16 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "Every admin change goes in the audit log, and viewers can look without changing anything.",
       },
     ],
-    tryIt: { label: "Open the admin panel", href: "/admin", demo: true },
+    tryIt: {
+      label: "Open the admin panel",
+      href: "/admin",
+      demo: true,
+    },
     related: ["organisations", "billing", "agents"],
   },
-  {
-    key: "agents",
-    name: "Agents and the API",
+  agents: {
     pitch:
       "Connect Claude Code or Cursor, and let agents draft and test while you approve.",
-    group: "run",
-    docs: "agents-and-the-api",
-    clip: "agents",
     pages: ["use-cases/agent-run-growth", "integrations/mcp-clients"],
     points: [
       "Tools over MCP for tests, pages, answers, articles, forms and affiliates.",
@@ -1432,9 +1170,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Bring an existing site over, page by page, as drafts.",
       "An access token per person, and an API reference.",
     ],
-    icon: "bot",
-    lead: true,
-    short: "Claude Code and Cursor over MCP",
     steps: [
       {
         title: "Connect your agent",
@@ -1449,25 +1184,22 @@ export const featureCatalogue: CatalogueFeature[] = [
         text: "Each tool that writes is off, waits for your approval, or runs. You choose which.",
       },
     ],
-    tryIt: { label: "Open Admin → Agents", href: "/admin/agents", demo: true },
+    tryIt: {
+      label: "Open Admin → Agents",
+      href: "/admin/agents",
+      demo: true,
+    },
     related: ["ab-tests", "automations", "webhooks"],
   },
-  {
-    key: "automations",
-    name: "Automations",
+  automations: {
     pitch:
       "A weekly report, publish notices and a weekly audit of the whole site.",
-    group: "run",
-    docs: "automations",
-    clip: "automations",
     pages: [],
     points: [
       "Visitors, top pages, form answers, sign-ups and revenue each week, against the week before.",
       "A notice whenever someone publishes a page.",
       "Broken links, missing alt text and pages due a refresh, found each week.",
     ],
-    icon: "workflow",
-    short: "Weekly reports and site audits",
     steps: [
       {
         title: "Choose what runs",
@@ -1489,22 +1221,15 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["analytics", "webhooks", "agents"],
   },
-  {
-    key: "webhooks",
-    name: "Webhooks and alerts",
+  webhooks: {
     pitch:
       "Send sign-ups, first payments and form answers to Zapier, Make or your server, with alerts in Slack.",
-    group: "run",
-    docs: "webhooks-and-alerts",
-    clip: "webhooks",
     pages: ["integrations/slack"],
     points: [
       "Signed webhooks for sign-ups, first payments, finished tests and more.",
       "Retries for about a day, and a log with Redeliver.",
       "A Slack message for a winning test, a new affiliate or a failed payment.",
     ],
-    icon: "bell",
-    short: "Signed webhooks and Slack alerts",
     steps: [
       {
         title: "Add a webhook",
@@ -1526,14 +1251,9 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["automations", "forms", "agents"],
   },
-  {
-    key: "hooks",
-    name: "Hooks",
+  hooks: {
     pitch:
       "Run your own code when someone signs up or pays, on a schedule, or behind your own API routes.",
-    group: "run",
-    docs: "hooks",
-    clip: "hooks",
     pages: [],
     points: [
       `Typed functions for ${Object.keys(appEvents).length} events in one file you own, retried for about a day.`,
@@ -1541,8 +1261,6 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Scheduled jobs and your own API routes, checked by role or plan.",
       "Every run in the admin, with its error, Retry now and Replay.",
     ],
-    icon: "plug",
-    short: "Your own code on events and schedules",
     steps: [
       {
         title: "Write a function",
@@ -1564,22 +1282,15 @@ export const featureCatalogue: CatalogueFeature[] = [
     },
     related: ["webhooks", "automations", "agents"],
   },
-  {
-    key: "email",
-    name: "Email",
+  email: {
     pitch:
       "Verification, sign-in links, invitations and form replies, sent through Loops.",
-    group: "run",
-    docs: "email",
-    clip: "email",
     pages: [],
     points: [
       "Templates you publish in Loops, with the variables each one gets.",
       "Account emails never add anyone to a marketing list.",
       "Without the settings, the app still runs and leaves emailed links out.",
     ],
-    icon: "send",
-    short: "Account emails sent through Loops",
     steps: [
       {
         title: "Make the templates",
@@ -1596,22 +1307,15 @@ export const featureCatalogue: CatalogueFeature[] = [
     ],
     related: ["sign-in", "audience", "webhooks"],
   },
-  {
-    key: "deploy",
-    name: "Deploy to Railway",
+  deploy: {
     pitch:
       "Go live with one click on Railway, or with Docker Compose on any host.",
-    group: "run",
-    docs: "deploy-to-railway",
-    clip: "deploy",
     pages: ["integrations/railway", "guides/deploy-to-railway"],
     points: [
       "Postgres, the API and the web service on one private network.",
       "Migrations run before each release.",
       "Your own domain, and the extras switched on as you need them.",
     ],
-    icon: "rocket",
-    short: "One click on Railway, or Docker",
     steps: [
       {
         title: "Deploy",
@@ -1628,55 +1332,25 @@ export const featureCatalogue: CatalogueFeature[] = [
     ],
     related: ["headers-and-files", "email", "billing"],
   },
-];
+};
 
-/**
- * The montage: the whole product in one clip, for the home page's hero
- * and the pages about the product as a whole, until the main demo video
- * takes its place.
- */
-export const montageClip = {
-  key: "montage",
-  name: "A tour of the starter",
-  text: "The site, the tools that grow it and the business underneath, one after another.",
-  docs: "whats-in-the-starter",
-  pages: [
-    "home",
-    "features",
-    "compare/starter-vs-building-it-yourself",
-    "alternatives",
-    "customers/this-site",
-  ],
-} as const;
-
-/** Every clip key the site plays: each feature's, and the montage. */
-export const featureClipKeys: string[] = [
-  ...featureCatalogue.map((feature) => feature.clip),
-  montageClip.key,
-];
-
-/** A clip's name, for the editor. */
-export function clipName(key: string): string | undefined {
-  if (key === montageClip.key) return montageClip.name;
-  return featureCatalogue.find((feature) => feature.clip === key)?.name;
-}
-
-/** The editor's choice of clips: none, the montage, then each feature's. */
-export const clipOptions: [string, string][] = [
-  ["__none", "No clip"],
-  [montageClip.key, montageClip.name],
-  ...featureCatalogue.map((feature): [string, string] => [
-    feature.clip,
-    feature.name,
-  ]),
-];
+export const featureCatalogue: CatalogueFeature[] = (() => {
+  const unknown = Object.keys(featureCopy).filter(
+    (key) => !featureIndex.some((feature) => feature.key === key),
+  );
+  if (unknown.length)
+    throw new Error(
+      `Copy for features not in the index: ${unknown.join(", ")}`,
+    );
+  return featureIndex.map((feature) => {
+    const copy = featureCopy[feature.key];
+    if (!copy) throw new Error(`No copy for the feature "${feature.key}"`);
+    return { ...feature, ...copy };
+  });
+})();
 
 export const featureByKey = (key: string) =>
   featureCatalogue.find((feature) => feature.key === key);
-
-/** Shipped, so it's on the menu, the home page, /features and its own page. */
-export const isLive = (feature: CatalogueFeature) =>
-  feature.status !== "building";
 
 /** Every shipped feature, in catalogue order. */
 export const liveFeatures = featureCatalogue.filter(isLive);
@@ -1684,22 +1358,6 @@ export const liveFeatures = featureCatalogue.filter(isLive);
 /** A group's shipped features, in catalogue order. */
 export const featuresIn = (group: FeatureGroup) =>
   liveFeatures.filter((feature) => feature.group === group);
-
-/** The groups with a shipped feature: a group shows only once it has one. */
-export const liveGroups = featureGroups.filter(
-  (group) => featuresIn(group).length > 0,
-);
-
-/** Where a feature's section is on /features. */
-export const featureAnchor = (key: string) => `/features#${key}`;
-
-/** A feature's own page: /features/<slug>, a template page of that slug. */
-export const featurePageSlug = (feature: CatalogueFeature) =>
-  `features/${feature.slug ?? feature.key}`;
-
-/** Where to read more: its own page once it ships, else /features. */
-export const featureHref = (feature: CatalogueFeature) =>
-  isLive(feature) ? `/${featurePageSlug(feature)}` : "/features";
 
 /**
  * Where a feature's Try it link goes: the page itself, or for a screen in
@@ -1721,23 +1379,3 @@ export const relatedFeatures = (feature: CatalogueFeature) =>
       (related): related is CatalogueFeature =>
         related !== undefined && isLive(related),
     );
-
-/**
- * The pricing cards' lines that name a feature, and the feature: each links
- * to its card on /features, where its clip is.
- */
-const planLineFeatures: Record<string, string> = {
-  "Email and password accounts": "sign-in",
-  "Organisations and invitations": "organisations",
-  "Plan changes in Stripe's portal": "billing",
-  "Audit log": "sso",
-};
-
-/** Where a pricing card's line links, when it names a feature. */
-export const planLineHref = (text: string | undefined) => {
-  const key = text ? planLineFeatures[text.trim()] : undefined;
-  return key ? featureAnchor(key) : undefined;
-};
-
-export const featureDocsHref = (feature: CatalogueFeature) =>
-  `/docs/${feature.docs}`;

@@ -15,7 +15,7 @@ import { HeroBadge } from "../site/blocks/pages/shared";
 import { SiteContext } from "../site/kit/editable";
 import { Content } from "../site/page";
 import { type SiteResult, siteOptions } from "../site/queries";
-import { templateProps } from "../site/registry";
+import { templateProps } from "../site/template-props";
 import { toolSitePath } from "./routes";
 import "../site/blocks/marketing.css";
 import "./tools.css";

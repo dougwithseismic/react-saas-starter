@@ -63,9 +63,13 @@ test("the Features menu lists every live feature by group, and the menus switch 
   const auth = menu.getByRole("link", { name: signIn });
 
   await expect(features).toHaveAttribute("aria-expanded", "false");
+  // The menu's links aren't on the page until it first opens.
+  await expect(page.locator(".nav-fm-item")).toHaveCount(0);
   await features.hover();
   await expect(features).toHaveAttribute("aria-expanded", "true");
   await expect(auth).toBeVisible();
+  // On /pricing no feature is the current page.
+  await expect(menu.locator("[aria-current]")).toHaveCount(0);
   await expect(auth).toHaveAttribute("href", "/features/authentication");
   // Every group heads its own list, and every live feature is in one.
   for (const group of liveGroups)

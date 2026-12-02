@@ -17,15 +17,18 @@
  * features instead of its own items, as the page renders (PRD 104): on
  * desktop the groups as columns, each feature's name and a few words; in
  * the drawer each group as an accordion of its own. A feature that ships
- * joins it with no edit to the header.
+ * joins it with no edit to the header. It reads only the features' names
+ * and addresses (feature-index), and its links render once the menu first
+ * opens, so a page doesn't carry 43 hidden links: /features and the
+ * footer are where crawlers and visitors without scripts find them.
  */
 import {
-  type CatalogueFeature,
+  type FeatureSummary,
   featureGroupInfo,
   featureHref,
-  featuresIn,
   liveGroups,
   sitemap,
+  summariesIn,
 } from "@repo/contracts";
 import { useRouterState } from "@tanstack/react-router";
 import { ChevronDown, Play, Plus } from "lucide-react";
@@ -88,7 +91,7 @@ type NavProps = {
 const hasMenu = (link: NavLink) =>
   Boolean(link.features) || (link.items?.length ?? 0) > 0;
 
-type MenuGroup = { key: string; name: string; features: CatalogueFeature[] };
+type MenuGroup = { key: string; name: string; features: FeatureSummary[] };
 
 /**
  * The Features menu's columns: a group of more than eleven features takes
@@ -98,7 +101,7 @@ const featureColumns = (() => {
   const groups: MenuGroup[] = liveGroups.map((group) => ({
     key: group,
     name: featureGroupInfo[group].name,
-    features: featuresIn(group),
+    features: summariesIn(group),
   }));
   const columns: { wide: boolean; groups: MenuGroup[] }[] = [];
   const size = (list: MenuGroup[]) =>
@@ -509,8 +512,10 @@ function SiteNavView({ links = [], search = false }: NavProps) {
   // The phone and tablet drawer, and which of its menus is unfolded.
   const [open, setOpen] = useState(false);
   const [unfolded, setUnfolded] = useState<number | null>(null);
-  // The desktop mega menu that's open.
+  // The desktop mega menu that's open, and the menus opened so far: a
+  // menu's contents render once it first opens, and stay for its exit.
   const [active, setActive] = useState<number | null>(null);
+  const [opened, setOpened] = useState<number[]>([]);
   // The top-level item under the pointer, for the pill that follows it.
   const [hovered, setHovered] = useState<number | null>(null);
   const [panelHeight, setPanelHeight] = useState(0);
@@ -591,6 +596,8 @@ function SiteNavView({ links = [], search = false }: NavProps) {
   function show(index: number | null) {
     cancelTimers();
     if (index !== null && index !== active) openedAt.current = Date.now();
+    if (index !== null)
+      setOpened((list) => (list.includes(index) ? list : [...list, index]));
     setActive(index);
   }
   function showSoon(index: number) {
@@ -832,11 +839,13 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                     inert={active !== index}
                   >
                     {link.features ? (
-                      <FeaturesMenuContent
-                        link={link}
-                        index={index}
-                        pathname={pathname}
-                      />
+                      (editing || opened.includes(index)) && (
+                        <FeaturesMenuContent
+                          link={link}
+                          index={index}
+                          pathname={pathname}
+                        />
+                      )
                     ) : (
                       <MenuContent link={link} index={index} news={news} />
                     )}

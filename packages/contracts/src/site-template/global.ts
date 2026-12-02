@@ -1,4 +1,5 @@
-import { featureHref, liveFeatures } from "../feature-catalogue.js";
+import { liveFeatures } from "../feature-catalogue.js";
+import { featureHref } from "../feature-index.js";
 import type { TemplatePage } from "./build.js";
 import { sitemap } from "./sitemap.js";
 

@@ -14,7 +14,7 @@ import {
 import type { ReactElement } from "react";
 import { SplitTest } from "../experiments/split-test";
 import { newsletterBlockNames } from "../newsletter/blocks";
-import { templateProps } from "../site/registry";
+import { templateProps } from "../site/template-props";
 import { storeBlockNames } from "../store/blocks";
 import { countdownSpec } from "./countdown-block";
 import { itemSpec } from "./items";

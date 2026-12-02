@@ -8,12 +8,8 @@
 // props of the home blocks that now live on inner pages, which reuse them
 // through homeProps().
 import { affiliateTerms } from "../affiliates.js";
-import {
-  featureByKey,
-  featureHref,
-  liveFeatures,
-  montageClip,
-} from "../feature-catalogue.js";
+import { featureByKey, liveFeatures } from "../feature-catalogue.js";
+import { featureHref, montageClip } from "../feature-index.js";
 import type { SiteBlockName } from "../site.js";
 import { siteBlockNames } from "../site.js";
 import type { BlockSpec, TemplatePage } from "./build.js";
