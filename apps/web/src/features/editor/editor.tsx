@@ -815,11 +815,15 @@ export function Canvas({
   const layer = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(1);
-  useEffect(() => {
+  // Measured before the first paint, then on every resize: waiting for the
+  // observer's first call drew a canvas that had just opened (after Detach
+  // all and delete, say) at 100% for a frame before it fitted.
+  useLayoutEffect(() => {
     const element = scroller.current;
     if (!element) return;
     // The room around the frame: its sides, and its label and the toolbar.
-    const observer = new ResizeObserver(() =>
+    const measure = () => {
+      if (element.clientWidth === 0) return;
       setFit(
         Math.max(
           0.1,
@@ -829,8 +833,10 @@ export function Canvas({
             height ? (element.clientHeight - 200) / height : 1,
           ),
         ),
-      ),
-    );
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
   }, [width, height]);

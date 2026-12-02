@@ -277,6 +277,35 @@ async function stubSite(page: BrowserPage, start: PageContent, live = start) {
       });
     if (route.request().method() === "GET")
       return route.fulfill({ json: shown(component) });
+    if (route.request().method() === "DELETE") {
+      // Detach all and delete: its instances on the page become its
+      // published layers (its draft's, never published), as the server's.
+      const instances = usage(id)[0]?.instances ?? 0;
+      const { tree, props, variants } = component.published ?? component;
+      draft = {
+        ...draft,
+        content: expandInstances(
+          draft.content,
+          new Map([[id, { tree, props, variants }]]),
+          { drafts: false, only: new Set([id]) },
+        ),
+        updatedAt: stamp(),
+      };
+      components.delete(id);
+      sent.push({ path: "delete", body: id });
+      return route.fulfill({
+        json: {
+          pages: instances ? [{ id: draft.id, title: draft.title }] : [],
+          instances,
+          elsewhere: {
+            liveTests: 0,
+            draftTests: 0,
+            audiences: 0,
+            templates: 0,
+          },
+        },
+      });
+    }
     const {
       baseUpdatedAt: _,
       variant,
@@ -531,4 +560,87 @@ test("an instance saved without a variant shows Default, in the editor and on th
   await expect(canvas.getByText("48", { exact: true })).toBeVisible();
   // The page saves as it was: an edit elsewhere keeps the instance valid.
   await expect(page.getByText("isn't valid")).toHaveCount(0);
+});
+
+test("Detach all and delete opens the page at its zoom, never drawing it at 100% first", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "Drives the component's side panel, which a phone folds away",
+  );
+  const tree: PageContent = {
+    ROOT: node("Page", {}, null, ["main"]),
+    main: node(
+      "Stack",
+      { style: { desktop: { padding: 24, background: "var(--card)" } } },
+      "ROOT",
+      ["figure"],
+      "Stat",
+    ),
+    figure: node("Text", { text: "12", tag: "p" }, "main", [], "Value"),
+  } as PageContent;
+  const site = await stubSite(
+    page,
+    pricing({
+      stat: node(
+        componentInstanceBlock,
+        { component: "component_stat", values: {}, overrides: [] },
+        "hero",
+      ),
+    }),
+  );
+  site.seed({
+    id: "component_stat",
+    name: "Stat card",
+    tree,
+    props: [],
+    variants: [],
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    publishedAt: now,
+    hasUnpublishedChanges: false,
+    published: { tree, props: [], variants: [] },
+  });
+  // The canvas's zoom on every frame the browser draws.
+  await page.addInitScript(() => {
+    const drawn: string[] = [];
+    Object.assign(window, { drawn });
+    const sample = () => {
+      const frame = document.querySelector<HTMLElement>(".page-editor-frame");
+      if (frame) drawn.push(frame.style.zoom);
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  const drawn = () =>
+    page.evaluate(() => (window as unknown as { drawn: string[] }).drawn);
+
+  await page.goto("/admin/pages/page_pricing/edit?component=component_stat");
+  const canvas = page.locator(".page-editor-frame");
+  await expect(canvas.getByText("12", { exact: true })).toBeVisible();
+  // The window is narrower than the desktop frame, so it fits below 100%.
+  const fitted = await canvas.evaluate((frame) => frame.style.zoom);
+  expect(Number(fitted)).toBeLessThan(1);
+  expect(await drawn()).not.toContain("1");
+
+  await page.getByRole("button", { name: "Detach all and delete" }).click();
+  const confirm = page.getByRole("alertdialog", {
+    name: "Detach all and delete Stat card?",
+  });
+  await confirm.getByRole("button", { name: "Detach all and delete" }).click();
+  await expect(page.getByText("Deleted Stat card")).toBeVisible();
+  await expect(page.getByRole("toolbar", { name: "Variants" })).toBeHidden();
+  await expect(canvas.getByText("12", { exact: true })).toBeVisible();
+  expect(site.sent.map((each) => each.path)).toContain("delete");
+  // A few more frames, then: the page's canvas opened at the fit, as the
+  // component's was, and no frame was drawn at 100% on the way.
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+  expect(await canvas.evaluate((frame) => frame.style.zoom)).toBe(fitted);
+  expect(await drawn()).not.toContain("1");
 });
