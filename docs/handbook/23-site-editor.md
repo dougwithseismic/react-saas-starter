@@ -591,8 +591,8 @@ search, assistants or the share card.
   dialog, claimed after hydration (`paywall/claims.ts`), so the server's HTML draws each in place
   and the two agree.
 - Paywalls themselves are overlays of the kind `paywall` (see Overlays below and
-  [Admin panel](admin-panel)): five starters in the gallery (one for "Free with your email"), Design only in the Overlay tab, and
-  no triggers, audience, frequency, link or pause.
+  [Admin panel](admin-panel)): five starters in the gallery (one for "Free with your email"),
+  Design only in the Overlay tab, and no triggers, audience, frequency, link or pause.
 
 **Lead-ins (PRD 94, part B).** Ways in short of a plan, and locks on answers (see
 [Answers library](answers)). A page's, folder's or answer's access gains `meter` and `opensAt`,
@@ -676,9 +676,10 @@ and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
   left this month." and the plans), and the answer carries `meter` (`limit`, `used`, `left`,
   `resets`, `opened`). Past the last read the page stays sealed, with "You've used your 3 free
   reads this month." ("your free read" for one) over the paywall. Pages and answers draw these
-  with the same `LockNotes` and `MeterNote` (`features/site/paywall/notes.tsx`). The HTML route renders a metered page for any browser
-  that isn't a bot, minting its reader in that render, so the first paint is the counted one; the
-  shared render sends no user agent, so it never uses a read. A browser holding a sealed copy of
+  with the same `LockNotes` and `MeterNote` (`features/site/paywall/notes.tsx`). The HTML route
+  renders a metered page for any browser that isn't a bot, minting its reader in that render, so
+  the first paint is the counted one; the shared render sends no user agent, so it never uses a
+  read. A browser holding a sealed copy of
   a metered lock that didn't ask the meter (`meter` on the sealed lock, none in the answer) asks
   once more after its first commit (`PaywallReturn`, `AnswerLock`). A course's lesson is never
   metered.

@@ -38,9 +38,9 @@ place an admin can:
   sections show above it), locked rows carry a Members badge and the page's details an Access
   line; Admin → Overlays → New → Paywall starts one from five starters (the fifth, part B's, for
   "Free with your email"), and a paywall's card reads "Paywall · In place" (or "Over the page",
-  with "· default" for the site's default), "Shown where a page is locked" under its title, and opens results of shows, clicks,
-  subscriptions (trials counted, without monthly revenue until they pay) and new monthly revenue
-  (see [Site editor and pages](site-editor));
+  with "· default" for the site's default), "Shown where a page is locked" under its title, and
+  opens results of shows, clicks, subscriptions (trials counted, without monthly revenue until
+  they pay) and new monthly revenue (see [Site editor and pages](site-editor));
 - see what's locked and what it earns in Growth → Paywalls (`/admin/paywalls`, PRD 94, part B;
   `features/paywalls/overview.tsx`, `GET /api/admin/paywalls/overview`, `requireAdmin`): every
   lock (pages and folders with their rule, pages with Locked sections, locked answers) with its
@@ -53,13 +53,14 @@ place an admin can:
   days of `paywall_shown`, `paywall_clicked` and `paywall_converted` counted as each paywall's
   results and Analytics count them (shows, clicks, subscriptions, trials, new monthly revenue, by
   paywall and by page; the plain message is one row, `default`, and a paywall since deleted is
-  named so, with no link, or "Paywalls since deleted" for two or more, as one row, `deleted`). The Emails column is the distinct addresses given on each paywall in
-  the same 30 days, and the line under the tiles says how many of them confirmed after they were
-  given. Nothing is estimated: each empty table says nothing happened
-  yet. On a phone the tables keep to the screen: long names and paths wrap, and Clicks, Emails,
-  Lead-ins and Page MRR are hidden. Page settings' and the folder dialog's Lead-ins set free reads
-  and early access, and say how many a month the site allows (read from
-  `GET /api/admin/paywalls/meter`, so they don't load the whole overview); an answer's are in its
+  named so, with no link, or "Paywalls since deleted" for two or more, as one row, `deleted`).
+  The Emails column is the distinct addresses given on each paywall in the same 30 days, and the
+  line under the tiles says how many of them confirmed after they were given. Nothing is
+  estimated: each empty table says nothing happened yet. On a phone the tables keep to the
+  screen: long names and paths wrap, and Clicks, Emails, Lead-ins and Page MRR are hidden. Page
+  settings' and the folder dialog's Lead-ins set free reads and early access, and say how many a
+  month the site allows (read from `GET /api/admin/paywalls/meter`, so they don't load the whole
+  overview); an answer's are in its
   editor (see [Answers library](answers));
 - write and publish answers, and manage their authors and topics (see [Answers library](answers));
 - see traffic, bounces and every event the product sends (see [Analytics](analytics));
