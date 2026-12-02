@@ -624,11 +624,13 @@ test("an uploaded image is one undo step, and Markdown waits for it", async ({
   await expect.poll(savedBody(state)).toBe(`Before.\n\n![](${photo.url})`);
 
   // One undo takes the image out, as it shows; redo puts the uploaded one back.
+  // Escape hands back to the text a frame later (the image stays selected).
   await alt.press("Escape");
+  await expect(field).toBeFocused();
   await page.keyboard.press(
     process.platform === "darwin" ? "Meta+z" : "Control+z",
   );
-  await expect(field.getByRole("img")).toHaveCount(0);
+  await expect(field.locator(`img[src="${photo.url}"]`)).toHaveCount(0);
   await expect.poll(savedBody(state)).toBe("Before.");
   await page.keyboard.press(
     process.platform === "darwin" ? "Meta+Shift+z" : "Control+Shift+z",
