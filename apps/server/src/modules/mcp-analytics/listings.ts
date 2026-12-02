@@ -2,17 +2,18 @@
  * Listing counts (PRD 113): each tools/list, server/discover and initialize
  * is counted here, in memory, and written every few seconds in one upsert,
  * so a flood of handshakes is a write every few seconds, not one each. A
- * server counts the first 100 clients it sees a day by name; later ones
- * count as "(other)", named as the daily rollup names them (under their
- * harness if it's a known one or keeps a client), so made-up names can't
- * fill the table. The upkeep then keeps each day's busiest 100
- * (rollups.ts).
+ * server counts up to 1,000 clients a day by name; later ones count as
+ * "(other)", named as the daily rollup names them (under their harness if
+ * it's a known one or keeps a client), so made-up names can't fill the
+ * table. The upkeep then keeps each finished day's busiest 100 and folds
+ * the rest into "(other)" (rollups.ts), so 100 made-up names sent first
+ * thing can't push out a busy client that comes later.
  */
 import {
   harnessRules,
-  mcpAnalyticsLimits,
   mcpOtherName,
   unknownHarness,
+  wellFormed,
 } from "@repo/contracts";
 import { type Database, schema, sql } from "@repo/db";
 import type { Logger } from "../../lib/logger.js";
@@ -21,6 +22,14 @@ import { clientId, dayOf } from "./rollups.js";
 const flushMs = 5_000;
 // Rows waiting past this are written at once.
 const pendingMax = 200;
+/**
+ * Clients a server counts by name a day, ten times the 100 a day keeps:
+ * the upkeep picks the busiest 100 of them once the day is over.
+ */
+export const listingNamesHeld = 1_000;
+// When a batch fails, its rows are written one at a time; after this many
+// fail in a row, the database is taken to be down and the rest are dropped.
+const failuresMax = 3;
 const knownHarnesses = new Set([
   ...harnessRules.map((rule) => rule.harness),
   unknownHarness,
@@ -48,7 +57,7 @@ export function createListingCounts(
     }
     const id = clientId(harness, version);
     if (clients.has(id)) return [harness, version] as const;
-    if (clients.size < mcpAnalyticsLimits.namesKept) {
+    if (clients.size < listingNamesHeld) {
       clients.add(id);
       harnesses.add(harness);
       return [harness, version] as const;
@@ -58,29 +67,62 @@ export function createListingCounts(
       : ([mcpOtherName, ""] as const);
   }
 
+  const write = (rows: Row[]) =>
+    db
+      .insert(mcpListCounts)
+      .values(rows)
+      .onConflictDoUpdate({
+        target: [
+          mcpListCounts.day,
+          mcpListCounts.harness,
+          mcpListCounts.clientVersion,
+          mcpListCounts.method,
+        ],
+        set: { count: sql`${mcpListCounts.count} + excluded.count` },
+      });
+
+  /**
+   * Writes a batch. If the batch fails, its rows are written one at a time
+   * so one bad row only loses its own count; it says so once.
+   */
+  async function writeBatch(rows: Row[]) {
+    try {
+      await write(rows);
+      return;
+    } catch (error) {
+      if (rows.length === 1) return warn(error, 1);
+    }
+    let lost = 0;
+    let inARow = 0;
+    let last: unknown = null;
+    for (const [index, row] of rows.entries()) {
+      try {
+        await write([row]);
+        inARow = 0;
+      } catch (error) {
+        lost++;
+        inARow++;
+        last = error;
+        if (inARow === failuresMax) {
+          lost += rows.length - index - 1;
+          break;
+        }
+      }
+    }
+    if (lost) warn(last, lost);
+  }
+  function warn(error: unknown, rows: number) {
+    options.logger?.warn(
+      { errorName: error instanceof Error ? error.name : "Error", rows },
+      "Counting MCP listings failed",
+    );
+  }
+
   async function drain() {
     while (pending.size) {
       const rows = [...pending.values()];
       pending.clear();
-      try {
-        await db
-          .insert(mcpListCounts)
-          .values(rows)
-          .onConflictDoUpdate({
-            target: [
-              mcpListCounts.day,
-              mcpListCounts.harness,
-              mcpListCounts.clientVersion,
-              mcpListCounts.method,
-            ],
-            set: { count: sql`${mcpListCounts.count} + excluded.count` },
-          });
-      } catch (error) {
-        options.logger?.warn(
-          { errorName: error instanceof Error ? error.name : "Error" },
-          "Counting MCP listings failed",
-        );
-      }
+      await writeBatch(rows);
     }
   }
 
@@ -98,8 +140,14 @@ export function createListingCounts(
     /** Counts one listing. Never waits and never throws. */
     count(harness: string, version: string, method: string) {
       const day = dayOf(options.now());
-      const [kept, keptVersion] = named(day, harness, version);
-      const name = method.slice(0, 40);
+      // As Postgres will store them, so two that store the same are one row
+      // before the upsert, which can't take the same key twice.
+      const [kept, keptVersion] = named(
+        day,
+        wellFormed(harness),
+        wellFormed(version),
+      );
+      const name = wellFormed(method.slice(0, 40));
       const key = `${day}\n${clientId(kept, keptVersion)}\n${name}`;
       const row = pending.get(key);
       if (row) row.count++;

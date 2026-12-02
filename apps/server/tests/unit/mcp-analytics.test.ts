@@ -11,6 +11,7 @@ import {
   safeToolName,
   unknownHarness,
   webMcpHarness,
+  wellFormed,
 } from "@repo/contracts";
 import { defineApp, type PostHogEvent } from "../../src/modules/hooks/index.js";
 import {
@@ -23,7 +24,11 @@ import {
   emptyHistogram,
   percentileOf,
 } from "../../src/modules/mcp-analytics/histogram.js";
-import { sessionUuid, uuidV7 } from "../../src/modules/mcp-analytics/index.js";
+import {
+  sessionStartOf,
+  sessionUuid,
+  uuidV7,
+} from "../../src/modules/mcp-analytics/index.js";
 import {
   createPostHogSender,
   type PostHogClient,
@@ -198,6 +203,137 @@ test("a call's client comes from _meta, initialize or the user agent", () => {
   assert.equal(key, callerKeyOf(null, "203.0.113.9", "secret-one"));
   assert.notEqual(key, callerKeyOf(null, "203.0.113.9", "secret-two"));
   assert.notEqual(key, callerKeyOf(null, "203.0.113.10", "secret-one"));
+  // An IPv6 one by its /64: stepping through it isn't a new caller each time.
+  assert.equal(
+    callerKeyOf(null, "2001:db8:1:2::1", "secret-one"),
+    callerKeyOf(null, "2001:db8:1:2:aaaa:bbbb:cccc:dddd", "secret-one"),
+  );
+  assert.notEqual(
+    callerKeyOf(null, "2001:db8:1:2::1", "secret-one"),
+    callerKeyOf(null, "2001:db8:1:3::1", "secret-one"),
+  );
+});
+
+test("a client's text is redacted before it's cut, whichever field it's in", () => {
+  const email = "jane.doe@acme-support.example.com";
+  const initialize = (clientInfo: unknown, headers: HeadersInit = {}) =>
+    clientOf(new Headers(headers), {
+      method: "initialize",
+      protocolVersion: "2025-11-25",
+      clientInfo,
+      meta: null,
+    });
+  // An email straddling the name's 64 characters.
+  let client = initialize({
+    name: `Acme internal support agent, escalations: ${email}`,
+    version: "1.0",
+  });
+  assert.equal(
+    client.clientName,
+    "Acme internal support agent, escalations: [email]",
+  );
+  assert.equal(
+    client.harness,
+    "Other (Acme internal support agent, escalations: [email])",
+  );
+  // A key straddling it.
+  const hex =
+    "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+  client = initialize({
+    name: `release bot for the platform team, key ${hex}`,
+  });
+  assert.equal(
+    client.clientName,
+    "release bot for the platform team, key [token]",
+  );
+  // The version's 50.
+  client = initialize({
+    name: "bot",
+    version: "1.4.2-build.88 maintained by jane.doe@examplecorp.com",
+  });
+  assert.equal(client.clientVersion, "1.4.2-build.88 maintained by [email]");
+  // The user agent's 500, its product's name and version, and
+  // x-anthropic-client's 200.
+  const agent = `bot/2.0 (${"compatible; ".repeat(40)}contact ${email})`;
+  assert.ok(agent.length > 500);
+  client = clientOf(
+    new Headers({
+      "user-agent": agent,
+      "x-anthropic-client": `${"word ".repeat(37)}${email}`,
+    }),
+  );
+  for (const text of [client.userAgent, client.vendorClient])
+    assert.ok(
+      text && !text.includes("jane") && !/@\S*$/.test(text),
+      text ?? "",
+    );
+  assert.ok(client.userAgent?.endsWith("…"), client.userAgent ?? "");
+  assert.ok(
+    client.vendorClient?.endsWith("[email]"),
+    client.vendorClient ?? "",
+  );
+  const local = `${"a".repeat(50)}.${email}`;
+  client = clientOf(new Headers({ "user-agent": `${local}/1.0 ${local}/2.0` }));
+  assert.equal(client.clientName, "[email]");
+  assert.equal(client.harness, "Other ([email])");
+  client = clientOf(
+    new Headers({
+      "user-agent": `bot/${"1.".repeat(10)}0+maintained-by-${email}`,
+    }),
+  );
+  assert.equal(client.clientName, "bot");
+  assert.ok(
+    !client.clientVersion?.includes("jane"),
+    client.clientVersion ?? "",
+  );
+  // "(other)" is the rollups' name for the rest, so a client can't take it.
+  client = initialize({ name: "(other)", version: "(other)" });
+  assert.equal(client.clientName, mcpInvalidName);
+  assert.equal(client.clientVersion, mcpInvalidName);
+  // Text is well-formed: a lone half of a surrogate pair is U+FFFD, so two
+  // versions Postgres would store alike are alike here too.
+  assert.equal(wellFormed("1\ud800"), "1\ufffd");
+  assert.equal(wellFormed("\ud83d\ude00 \ude00"), "\ud83d\ude00 \ufffd");
+  const one = initialize({ name: "x", version: "1\ud800" });
+  const two = initialize({ name: "x\udfff", version: "1\ud801" });
+  assert.equal(one.clientVersion, "1\ufffd");
+  assert.equal(two.clientVersion, one.clientVersion);
+  assert.equal(two.clientName, "x\ufffd");
+  assert.equal(redactText(`${"é".repeat(5)}\ud83d\ude00`, 6), "ééééé\ufffd");
+});
+
+test("a version keeps its build numbers and loses its keys", () => {
+  const versionOf = (version: string) =>
+    clientOf(new Headers(), {
+      method: "initialize",
+      protocolVersion: "2025-11-25",
+      clientInfo: { name: "bot", version },
+      meta: null,
+    }).clientVersion;
+  // Digits split by dots, three parts or more, are builds, not phone
+  // numbers (Chrome, JetBrains, dated builds).
+  for (const version of [
+    "131.0.6778.85",
+    "243.21565.193",
+    "2025.12.02.1430",
+    "0.1.0-dev.1764700000",
+  ])
+    assert.equal(versionOf(version), version);
+  assert.equal(
+    redactText("Chrome/131.0.6778.85 Safari/537.36", 500),
+    "Chrome/131.0.6778.85 Safari/537.36",
+  );
+  // A phone number laid out as one still goes, in a version or not.
+  assert.equal(versionOf("call +44 20 7946 0958"), "call [phone]");
+  assert.equal(redactText("call 555.123.4567", 500), "call [phone]");
+  // Keys and tokens in a version go, as they do from the user agent.
+  assert.equal(versionOf("1.2.3+sk_live_1234567890abcdef"), "1.2.3+[token]");
+  assert.equal(versionOf("Bearer abc.def-ghi"), "Bearer [token]");
+  const client = clientOf(
+    new Headers({ "user-agent": "bot/1.0+ghp_abcdefghijklmnop1234 (linux)" }),
+  );
+  assert.equal(client.clientVersion, "1.0+[token]");
+  assert.ok(!client.userAgent?.includes("ghp_"), client.userAgent ?? "");
 });
 
 test("errors are typed, timeouts included", () => {
@@ -399,8 +535,10 @@ test("redaction takes out cards, addresses, cloud keys, Basic auth and URL secre
       captureJson({
         card: 4242424242424242,
         list: [378282246310005, -4000056655665556],
-        // Too long to hold exactly, so it can't be checked, as JSON gives it.
+        // Too long to hold exactly, so it can't be checked, as JSON gives
+        // it: a number, not a card.
         long: JSON.parse("1234567890123456789"),
+        snowflake: JSON.parse("1864700000000000000"),
         // Sixteen digits that fail the Luhn check, a time, and small numbers.
         order: 1234567890123456,
         at: 1764633600000,
@@ -411,11 +549,59 @@ test("redaction takes out cards, addresses, cloud keys, Basic auth and URL secre
     {
       card: "[card]",
       list: ["[card]", "[card]"],
-      long: "[card]",
+      long: "[number]",
+      snowflake: "[number]",
       order: 1234567890123456,
       at: 1764633600000,
       count: 42,
       ratio: 0.5,
+    },
+  );
+});
+
+test("numbers: times aren't cards, and a phone number is one only by its key", () => {
+  // Millisecond times from 2000 to 2100 are kept, though 1 in 10 passes
+  // the Luhn check.
+  const times = Array.from({ length: 1000 }, (_, n) => 1764700000000 + n);
+  for (let at = 0; at < times.length; at += 50) {
+    const slice = times.slice(at, at + 50);
+    assert.deepEqual(JSON.parse(captureJson({ createdAt: slice }) ?? "null"), {
+      createdAt: slice,
+    });
+  }
+  // Past 2100 a 13-digit Luhn number is a card again.
+  assert.equal(
+    JSON.parse(captureJson({ n: 4222222222222 }) ?? "null").n,
+    "[card]",
+  );
+  // A number is a phone number only under a key that says so, by word.
+  assert.deepEqual(
+    JSON.parse(
+      captureJson({
+        to: 447700900123,
+        recipient: 447700900123,
+        msisdn: 447700900123,
+        mobileNumber: 447700900123,
+        tel: 447700900123,
+        phoneNumbers: [447700900123, "+44 7700 900123"],
+        contact: { phone: 447700900123, telemetry: 5, isMobile: true },
+        hotel: 447700900123,
+        email: { address: "jane@example.com", id: 42 },
+        phone: { value: 447700900123, verified: true },
+      }) ?? "null",
+    ),
+    {
+      to: 447700900123,
+      recipient: 447700900123,
+      msisdn: "[phone]",
+      mobileNumber: "[phone]",
+      tel: "[phone]",
+      phoneNumbers: ["[phone]", "[phone]"],
+      contact: { phone: "[phone]", telemetry: 5, isMobile: true },
+      hotel: 447700900123,
+      // Under a contact key, every text and number below it is that contact.
+      email: { address: "[email]", id: "[email]" },
+      phone: { value: "[phone]", verified: true },
     },
   );
 });
@@ -502,10 +688,37 @@ test("a secret the length cap cuts goes whole", () => {
     assert.ok(!out.includes(secret.slice(0, 8)), out.slice(-60));
     assert.ok(out.endsWith("word …"), out.slice(-60));
   }
+  // An email, an IPv6 address and a spaced phone or card number go whole
+  // too: a cut at "@", ":" or a space doesn't leave their head.
+  const into = (secret: string, offset: number) => {
+    const room = max + 256 - offset - head.length;
+    const fill = `${"word ".repeat(Math.ceil(room / 5)).slice(0, room - 1)} `;
+    const text = `${head}${fill}${secret} tail`;
+    assert.equal(text.indexOf(secret), max + 256 - offset);
+    return redactMessage(text) ?? "";
+  };
+  for (const [secret, offset, kept] of [
+    ["jane.doe@example.org", 10, "jane"],
+    ["2001:0db8:85a3:0000:0000:8a2e:0370:7334", 17, "2001"],
+    ["2001:0db8:85a3:0000:0000:8a2e:0370:7334", 15, "2001"],
+    ["+44 7700 900123", 9, "7700"],
+    ["+44 7700 900123", 8, "7700"],
+    ["(415) 555-0100 ext 2", 6, "415"],
+    ["4242 4242 4242 4242", 10, "4242"],
+  ] as const) {
+    const out = into(secret, offset);
+    assert.ok(!out.includes(kept), `${secret} at ${offset}: ${out.slice(-40)}`);
+    assert.ok(out.endsWith("…"), out.slice(-40));
+    assert.ok(out.length <= max);
+  }
   // A cut between words or inside one keeps what fits.
   assert.equal(redactText("hello world", 6), "hello ");
   assert.equal(redactText("hello world", 8), "hello …");
   assert.equal(redactText("hello", 10), "hello");
+  assert.equal(redactText("mail jane@host now", 10), "mail …");
+  assert.equal(redactText("call 0161 4960 now", 10), "call…");
+  // A number the cut doesn't split stays.
+  assert.equal(redactText("in 2024 and", 9), "in 2024 …");
 });
 
 test("a megabyte from a caller is redacted in under 50 ms", () => {
@@ -591,6 +804,21 @@ test("PostHog's session id is a UUIDv7 from the session's start and key", () => 
   assert.notEqual(next, id);
   assert.equal(timeOf(next), start + 86_400_000);
   assert.ok(timeOf(next) <= late);
+  // The start comes from the key and the event's time alone, so every
+  // server, and a restarted one, gives the same id. A derived session
+  // carries its start; a client-named one starts with its UTC day.
+  const derived = `d:${start.toString(36)}.abc`;
+  assert.equal(sessionStartOf(derived, start + 3_600_000), start);
+  const day = Date.parse("2026-12-02T00:00:00Z");
+  for (const at of [start, start + 60_000, day + 86_399_999])
+    assert.equal(sessionStartOf("c:abc", at), day);
+  const idAt = (at: number) =>
+    sessionUuid("c:abc", sessionStartOf("c:abc", at), at);
+  assert.equal(idAt(start), idAt(start + 5 * 3_600_000));
+  assert.equal(timeOf(idAt(start)), day);
+  // At midnight it takes the next day's id.
+  assert.notEqual(idAt(day + 86_400_000), idAt(start));
+  assert.equal(timeOf(idAt(day + 86_400_000)), day + 86_400_000);
 });
 
 test("a day's rollups keep the busiest 100 made-up names and clients", () => {

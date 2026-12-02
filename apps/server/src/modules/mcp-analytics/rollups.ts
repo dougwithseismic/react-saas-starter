@@ -192,14 +192,21 @@ function keptOf(weights: Iterable<[string, number]>) {
  * A day's clients past its busiest 100 (by calls and listings), decided
  * once for its usage, callers and list counts: each is renamed "(other)"
  * under its harness if that harness keeps a client, else harness "(other)".
- * Null when the day has no more than 100.
+ * Rows already "(other)" don't take one of the 100. Null when the day has
+ * no more than 100.
  */
 function clientsCap(usage: UsageRow[], lists: ListRow[] = []) {
   const weights = (rows: (UsageRow | ListRow)[]) =>
-    rows.map((row): [string, number] => [
-      clientId(row.harness, row.clientVersion),
-      "calls" in row ? row.calls : row.count,
-    ]);
+    rows.flatMap((row): [string, number][] =>
+      row.harness === mcpOtherName || row.clientVersion === mcpOtherName
+        ? []
+        : [
+            [
+              clientId(row.harness, row.clientVersion),
+              "calls" in row ? row.calls : row.count,
+            ],
+          ],
+    );
   const kept = keptOf([...weights(usage), ...weights(lists)]);
   if (!kept) return null;
   const harnesses = new Set(

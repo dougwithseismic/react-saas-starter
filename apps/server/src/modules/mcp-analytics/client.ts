@@ -13,11 +13,14 @@ import {
   conversationKeyFor,
   detectHarness,
   mcpAnalyticsLimits,
+  mcpInvalidName,
+  mcpOtherName,
   productOf,
 } from "@repo/contracts";
+import { addressBlock } from "../../lib/client-ip.js";
 import type { Session } from "../../lib/context.js";
 import type { McpRequestInfo } from "../agent-tools/mcp.js";
-import { redactContacts, redactText } from "./redact.js";
+import { margin, redactText, redactVersion } from "./redact.js";
 
 export type CallClient = {
   clientName: string | null;
@@ -32,17 +35,24 @@ export type CallClient = {
   vendorClient: string | null;
 };
 
-/** Caller text cleaned, then redacted. */
+// Caller text is cleaned well past its limit and redaction cuts it, so an
+// email or key that straddles the limit goes whole rather than leaving its
+// head.
+/** Caller text cleaned, redacted, then cut to `max`. */
 const scrubbed = (value: unknown, max: number) => {
-  const text = cleanClientText(value, max);
+  const text = cleanClientText(value, 2 * (max + margin));
   return text ? redactText(text, max) : null;
 };
-/** A version cleaned, with emails and phone numbers out (not addresses). */
+/** A version cleaned, with keys, emails and phone numbers out (not addresses). */
 const versionText = (value: unknown) => {
   const max = mcpAnalyticsLimits.clientVersionMax;
-  const text = cleanClientText(value, max);
-  return text ? redactContacts(text, max) : null;
+  const text = cleanClientText(value, 2 * (max + margin));
+  return text ? redactVersion(text, max) : null;
 };
+// "(other)" is the rollups' name for the clients past a day's 100, so a
+// client can't call itself that.
+const ownName = (text: string | null) =>
+  text === mcpOtherName ? mcpInvalidName : text;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -56,8 +66,9 @@ const conversationText = (value: unknown) =>
 /**
  * `own` is which of the site's own clients made a REST call (admin or
  * webmcp, from X-Agent-Client); MCP calls never have one. Names are 64
- * characters at most and redacted; versions 50, with emails and phone
- * numbers taken out but not addresses, since 131.0.0.0 is a version.
+ * characters at most and redacted; versions 50, with keys, emails and phone
+ * numbers taken out but not addresses, since 131.0.0.0 is a version. Both
+ * are redacted before they're cut.
  */
 export function clientOf(
   headers: Headers,
@@ -65,22 +76,32 @@ export function clientOf(
   own?: string | null,
 ): CallClient {
   const info = isObject(request?.clientInfo) ? request.clientInfo : null;
-  const { clientNameMax } = mcpAnalyticsLimits;
-  const named = scrubbed(info?.name, clientNameMax);
+  const { clientNameMax, clientVersionMax } = mcpAnalyticsLimits;
+  const named = ownName(scrubbed(info?.name, clientNameMax));
   const sentAgent = headers.get("user-agent");
   const userAgent = scrubbed(sentAgent, 500);
-  const product = named ? null : productOf(sentAgent);
+  // Uncut, so it's redacted before it's cut.
+  const product = named
+    ? null
+    : productOf(sentAgent, {
+        name: 2 * (clientNameMax + margin),
+        version: 2 * (clientVersionMax + margin),
+      });
+  const productName = ownName(scrubbed(product?.name, clientNameMax));
   const signals = {
     clientName: named,
     userAgent,
+    productName,
     agentClient: own,
   };
   const transport = conversationText(headers.get("mcp-session-id"));
   const metaKey = request?.meta ? conversationKeyFor(signals) : null;
   const fromMeta = metaKey ? conversationText(request?.meta?.[metaKey]) : null;
   return {
-    clientName: named ?? scrubbed(product?.name, clientNameMax),
-    clientVersion: versionText(named ? info?.version : product?.version),
+    clientName: named ?? productName,
+    clientVersion: ownName(
+      versionText(named ? info?.version : product?.version),
+    ),
     harness: detectHarness(signals),
     protocolVersion: versionText(request?.protocolVersion),
     conversationId: transport ?? fromMeta,
@@ -97,7 +118,11 @@ export function clientOf(
 /** The caller key of a signed-in user. */
 export const userCallerKey = (userId: string) => `u:${userId}`;
 
-/** u:<user id> for a signed-in caller; n:<keyed hash of the address> else. */
+/**
+ * u:<user id> for a signed-in caller; n:<keyed hash of the address> else,
+ * with an IPv6 address by its /64, so stepping through one doesn't make a
+ * new caller each time.
+ */
 export function callerKeyOf(
   session: Session | null,
   ip: string,
@@ -105,7 +130,7 @@ export function callerKeyOf(
 ) {
   if (session) return userCallerKey(session.user.id);
   const hash = createHmac("sha256", secret)
-    .update(`mcp-caller:${ip}`)
+    .update(`mcp-caller:${addressBlock(ip)}`)
     .digest("hex")
     .slice(0, 24);
   return `n:${hash}`;

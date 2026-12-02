@@ -18,7 +18,7 @@ import {
 import type { Context } from "hono";
 import { z } from "zod";
 import type { Environment } from "../../config/env.js";
-import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
+import { addressBlock, CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
 import {
   errorResponse,
@@ -64,7 +64,9 @@ export function agentToolRoutes(
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
-  const limited = rateLimit(limits);
+  // By address, an IPv6 one by its /64, so stepping through a block
+  // doesn't reset the count.
+  const limited = rateLimit({ ...limits, key: addressBlock });
   app.use("/agent/tools", limited);
   app.use("/agent/tools/*", limited);
   app.use("/mcp", limited);

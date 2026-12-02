@@ -6,14 +6,16 @@
  *
  * Every string is cut before a pattern runs, so a megabyte from a caller
  * costs no more than a short one; every pattern is bounded, so none can
- * backtrack across what's left; and a key or token a cut splits goes whole,
- * since what's left of it is too short to recognise.
+ * backtrack across what's left; and a key, token, email, IPv6 address or
+ * spaced phone or card number a cut splits goes whole, since what's left of
+ * it is too short to recognise. What's kept is well-formed text.
  */
-import { mcpAnalyticsLimits, safeKeyName } from "@repo/contracts";
+import { mcpAnalyticsLimits, safeKeyName, wellFormed } from "@repo/contracts";
 
 // A secret cut in two by a length cap still has to be caught, so text is cut
-// this far past its limit, redacted, then cut to the limit.
-const margin = 256;
+// this far past its limit, redacted, then cut to the limit. Text that's
+// cleaned before it's redacted keeps at least this much past its limit.
+export const margin = 256;
 
 // Keys whose values are secret whatever they hold, matched by word: a key is
 // split into words on camelCase, snake_case, kebab-case and digits, so
@@ -95,6 +97,20 @@ export function isSecretKey(key: string) {
   );
 }
 
+// Keys whose values are phone numbers, by word: phoneNumber, mobile, tel,
+// msisdn. A number is only ever a phone number under one of these.
+const phoneWords = new Set([
+  "phone",
+  "phones",
+  "telephone",
+  "cellphone",
+  "phonenumber",
+  "mobile",
+  "mobilenumber",
+  "tel",
+  "msisdn",
+]);
+
 const luhn = (digits: string) => {
   let sum = 0;
   for (let index = 0; index < digits.length; index++) {
@@ -117,20 +133,44 @@ const email: Rule = [
   /(?<![\w.%+-])[\w.%+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){0,8}\.[a-z]{2,24}/gi,
   fixed("[email]"),
 ];
-// Nine to fifteen digits with the usual separators, not a date.
-const phone: Rule = [
-  /\+?\(?\d[\d\s().-]{6,}\d/g,
-  (match) => {
-    const digits = match.replace(/\D/g, "").length;
-    return digits < 9 || digits > 15 || /^\d{4}-\d{2}-\d{2}/.test(match)
-      ? match
-      : "[phone]";
-  },
+const phonePattern = /\+?\(?\d[\d\s().-]{6,}\d/g;
+// Nine to fifteen digits with the usual separators. Not a date, and not a
+// version or build number (131.0.6778.85: three or more parts split by dots
+// alone) unless it's laid out as a phone number is (555.123.4567).
+const asPhone = (match: string) => {
+  const digits = match.replace(/\D/g, "").length;
+  if (digits < 9 || digits > 15 || /^\d{4}-\d{2}-\d{2}/.test(match))
+    return match;
+  if (/^\d+(?:\.\d+){2,}$/.test(match) && !/^\d{3}\.\d{3}\.\d{4}$/.test(match))
+    return match;
+  return "[phone]";
+};
+const phone: Rule = [phonePattern, asPhone];
+// In a version, a number is a phone number only if it's spaced, bracketed or
+// starts with "+": 243.21565.193 and 0.1.0-dev.1764700000 are builds.
+const versionPhone: Rule = [
+  phonePattern,
+  (match) => (/[\s()]|^\+/.test(match) ? asPhone(match) : match),
 ];
 const isCard = (digits: string) =>
   digits.length >= 13 && digits.length <= 19 && luhn(digits);
+const bearer: Rule = [
+  /\bBearer\s+[\w.~+/-]{1,4096}=*/gi,
+  fixed("Bearer [token]"),
+];
+// sst_…, sk_live_…, whsec_…, ghp_…, xoxb-…
+const prefixed: Rule = [
+  /\b(?:sst|sk|pk|rk|whsec|ghp|gho|ghs|github_pat|xox[abprs])[-_][\w-]{8,}/g,
+  fixed("[token]"),
+];
+const aws: Rule = [
+  /\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA|ANVA|AIPA)[0-9A-Z]{16}\b/g,
+  fixed("[token]"),
+];
+// A JSON Web Token.
+const jwt: Rule = [/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, fixed("[token]")];
 const rules: Rule[] = [
-  [/\bBearer\s+[\w.~+/-]{1,4096}=*/gi, fixed("Bearer [token]")],
+  bearer,
   // Basic auth is a username and password in base64. Plain words after
   // "Basic" ("Basic information") are kept.
   [
@@ -140,17 +180,9 @@ const rules: Rule[] = [
         ? "Basic [token]"
         : match,
   ],
-  // sst_…, sk_live_…, whsec_…, ghp_…, xoxb-…
-  [
-    /\b(?:sst|sk|pk|rk|whsec|ghp|gho|ghs|github_pat|xox[abprs])[-_][\w-]{8,}/g,
-    fixed("[token]"),
-  ],
-  [
-    /\b(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA|ANVA|AIPA)[0-9A-Z]{16}\b/g,
-    fixed("[token]"),
-  ],
-  // A JSON Web Token.
-  [/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, fixed("[token]")],
+  prefixed,
+  aws,
+  jwt,
   // Webhook URLs whose path is the secret.
   [
     /(hooks\.slack\.com\/(?:services|workflows|triggers)\/|discord(?:app)?\.com\/api\/webhooks\/)[\w/-]+/gi,
@@ -211,16 +243,33 @@ const rules: Rule[] = [
   phone,
 ];
 
-// What keys and tokens are made of. A cut inside a run of these may leave
-// part of a secret too short for the rules to know, so that part goes.
-const tokenChar = /[\w+/=.~%-]/;
+// What keys and tokens are made of, with emails and IPv6 addresses whole. A
+// cut inside a run of these may leave part of a secret too short for the
+// rules to know, so that part goes.
+const tokenChar = /[\w+/=.~%@:-]/;
+// A phone or card number written with spaces or brackets, as one run.
+const numberChar = /[\d\s().+-]/;
+const numberRunMax = 64;
 
-/** At most `at` characters, with a run of token characters the cut splits replaced by "…". */
+/**
+ * At most `at` characters. A run of token characters the cut splits, or a
+ * spaced number with digits on both sides of it, is replaced by "…".
+ */
 function cut(text: string, at: number) {
-  if (text.length <= at || !tokenChar.test(text.charAt(at)))
-    return text.slice(0, at);
+  if (text.length <= at) return text;
   let start = at;
-  while (start > 0 && tokenChar.test(text.charAt(start - 1))) start--;
+  if (tokenChar.test(text.charAt(at)))
+    while (start > 0 && tokenChar.test(text.charAt(start - 1))) start--;
+  if (/^[\s().+-]{0,8}\d/.test(text.slice(at, at + 9))) {
+    let from = at;
+    while (
+      from > 0 &&
+      at - from < numberRunMax &&
+      numberChar.test(text.charAt(from - 1))
+    )
+      from--;
+    if (/\d/.test(text.slice(from, at))) start = Math.min(start, from);
+  }
   return start === at ? text.slice(0, at) : `${text.slice(0, start)}…`;
 }
 
@@ -228,23 +277,28 @@ function redactWith(list: Rule[], text: string, max: number) {
   let result = cut(text, max + margin);
   for (const [pattern, replace] of list)
     result = result.replace(pattern, replace);
-  return cut(result, max);
+  return wellFormed(cut(result, max));
 }
 
 /**
  * Text with tokens, keys, emails, IP addresses, card and phone numbers
- * replaced, at most `max` characters.
+ * replaced, at most `max` characters, well-formed.
  */
 export function redactText(text: string, max: number) {
   return redactWith(rules, text, max);
 }
 
 /**
- * Text with only email addresses and phone numbers replaced, for text the
- * other rules would misread: a client's version (131.0.0.0 isn't an address).
+ * A client's version with keys, tokens, emails and phone numbers replaced,
+ * but not what the other rules would misread: 131.0.0.0 isn't an address,
+ * and 131.0.6778.85 isn't a phone number.
  */
-export function redactContacts(text: string, max: number) {
-  return redactWith([email, phone], text, max);
+export function redactVersion(text: string, max: number) {
+  return redactWith(
+    [bearer, prefixed, aws, jwt, email, versionPhone],
+    text,
+    max,
+  );
 }
 
 /** A failed call's message, scrubbed, at most 500 characters. */
@@ -253,25 +307,35 @@ export function redactMessage(message: string | null | undefined) {
   return redactText(message, mcpAnalyticsLimits.errorMessageMax);
 }
 
-/** What a value under this key holds whatever it says, if the key says. */
-function keyRedaction(key: string) {
-  if (isSecretKey(key)) return "[redacted]";
-  const name = key
-    .slice(0, 64)
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
-  if (name.includes("email")) return "[email]";
-  if (name.includes("phone") || name.includes("mobile")) return "[phone]";
-  return null;
+/** What a text or number under this key is, whatever it says, if the key says. */
+function contactOf(key: string) {
+  const short = key.slice(0, 64);
+  if (
+    short
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "")
+      .includes("email")
+  )
+    return "[email]";
+  return keyWords(short).some((word) => phoneWords.has(word))
+    ? "[phone]"
+    : null;
 }
 
-// A number that reads as a card: 13 to 19 digits that pass the Luhn check,
-// or too many for a double to hold exactly, so the check can't be made.
-function cardNumber(value: number) {
-  if (!Number.isInteger(value)) return false;
-  const digits = Math.abs(value).toString();
-  if (!/^\d{13,19}$/.test(digits)) return false;
-  return !Number.isSafeInteger(value) || isCard(digits);
+// Millisecond times from 2000 to 2100: 13 digits, and not card numbers.
+const timesFrom = Date.UTC(2000, 0, 1);
+const timesTo = Date.UTC(2100, 0, 1);
+
+/**
+ * A number as it's kept: one that reads as a card (13 to 19 digits that
+ * pass the Luhn check) is "[card]", and one too big for a double to hold
+ * exactly, which can't be checked, is "[number]".
+ */
+function numberValue(value: number) {
+  if (!Number.isInteger(value)) return value;
+  if (!Number.isSafeInteger(value)) return "[number]";
+  if (value >= timesFrom && value < timesTo) return value;
+  return isCard(Math.abs(value).toString()) ? "[card]" : value;
 }
 
 // Past this many entries an array or object is cut: the JSON is cut to
@@ -281,19 +345,23 @@ const entriesMax = 50;
 // of empty strings or arrays stops as soon as one of text would.
 const nodeCost = 8;
 
+// `contact` is what texts and numbers under the key they're in are
+// ("[email]", "[phone]"), from the key's name; lists and objects under that
+// key pass it on, so { phone: { value: 7700900123 } } keeps no number.
 function scrub(
   value: unknown,
   depth: number,
   budget: { left: number },
+  contact: string | null = null,
 ): unknown {
   if (budget.left <= 0) return "…";
   budget.left -= nodeCost;
   if (typeof value === "string") {
-    const text = redactText(value, mcpAnalyticsLimits.captureBytes);
+    const text = contact ?? redactText(value, mcpAnalyticsLimits.captureBytes);
     budget.left -= text.length;
     return text;
   }
-  if (typeof value === "number") return cardNumber(value) ? "[card]" : value;
+  if (typeof value === "number") return contact ?? numberValue(value);
   if (value === null || typeof value !== "object") return value;
   if (depth > 8) return "[nested]";
   if (Array.isArray(value)) {
@@ -303,7 +371,7 @@ function scrub(
         result.push("…");
         break;
       }
-      result.push(scrub(item, depth + 1, budget));
+      result.push(scrub(item, depth + 1, budget, contact));
     }
     return result;
   }
@@ -316,7 +384,9 @@ function scrub(
     budget.left -= nodeCost + name.length;
     result.push([
       name,
-      keyRedaction(key) ?? scrub(record[key], depth + 1, budget),
+      isSecretKey(key)
+        ? "[redacted]"
+        : scrub(record[key], depth + 1, budget, contactOf(key) ?? contact),
     ]);
   }
   return Object.fromEntries(result);

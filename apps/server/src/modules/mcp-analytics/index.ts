@@ -28,7 +28,6 @@ import {
   inArray,
   like,
   lt,
-  min,
   schema,
 } from "@repo/db";
 import type { Session } from "../../lib/context.js";
@@ -54,8 +53,6 @@ import { createSessions, derivedStart } from "./sessions.js";
 const deleteBatch = 5000;
 // Listing events on their way to PostHog at once; past it, more aren't sent.
 const sendingMax = 100;
-// Client-named sessions whose start is remembered.
-const startsKept = 5000;
 
 /**
  * A time-ordered (version 7) UUID, as RFC 9562 lays it out, with `ms` as
@@ -80,6 +77,17 @@ export function uuidV7(ms: number, name: string) {
 export function sessionUuid(sessionKey: string, startedAt: number, at: number) {
   const days = Math.max(0, Math.floor((at - startedAt) / dayMs));
   return uuidV7(startedAt + days * dayMs, sessionKey);
+}
+
+/**
+ * When a session started, as its PostHog id has it, from nothing but its
+ * key and the event's time, so every server and every restart agree. A
+ * derived session (d:) carries its start in its key. One a client names
+ * (c:) takes the start of the event's UTC day: at or before any of its
+ * events that day, so it changes id at midnight.
+ */
+export function sessionStartOf(sessionKey: string, at: number) {
+  return derivedStart(sessionKey) ?? Math.floor(at / dayMs) * dayMs;
 }
 
 /** One finished call, as the agent tools' service reports it. */
@@ -197,35 +205,10 @@ export function createMcpAnalytics(
     updatedAt: value.updatedAt?.toISOString() ?? null,
   });
 
-  // When each client-named session (c:) started: its first call in the
-  // log, or when this server first saw it. A derived one says in its key.
-  const starts = new Map<string, Promise<number>>();
-  function startOf(sessionKey: string, at: number): Promise<number> {
-    const derived = derivedStart(sessionKey);
-    if (derived !== null) return Promise.resolve(derived);
-    let known = starts.get(sessionKey);
-    if (!known) {
-      known = db
-        .select({ first: min(calls.createdAt) })
-        .from(calls)
-        .where(eq(calls.sessionKey, sessionKey))
-        .then(
-          ([row]) => Math.min(row?.first?.getTime() ?? at, at),
-          () => at,
-        );
-      starts.set(sessionKey, known);
-      if (starts.size > startsKept) {
-        const oldest = starts.keys().next().value;
-        if (oldest !== undefined) starts.delete(oldest);
-      }
-    }
-    return known;
-  }
-
   /** The properties every $mcp_* event carries. */
-  async function common(client: CallClient, sessionKey: string) {
+  function common(client: CallClient, sessionKey: string) {
     const at = now().getTime();
-    const startedAt = await startOf(sessionKey, at);
+    const startedAt = sessionStartOf(sessionKey, at);
     return {
       $mcp_interface: "mcp",
       $mcp_server_name: serverInfo.name,
@@ -257,27 +240,22 @@ export function createMcpAnalytics(
     });
   }
 
-  // Events waiting on the settings or their session's start, before
-  // PostHog's queue: no call or listing waits for them.
+  // Listing events waiting on the settings or their session, before
+  // PostHog's queue: no listing waits for them.
   const sending = new Set<Promise<void>>();
-  const track = (done: Promise<void>) => {
-    sending.add(done);
-    void done.finally(() => sending.delete(done));
-  };
-  /** Sends an event with the properties every one carries, in the background. */
+  /** Queues an event with the properties every one carries. */
   function sendWith(
     client: CallClient,
     sessionKey: string,
     session: Session | null,
     event: PostHogEvent,
   ) {
-    track(
-      common(client, sessionKey).then((base) =>
-        send(
-          { ...event, properties: { ...base, ...event.properties } },
-          session,
-        ),
-      ),
+    send(
+      {
+        ...event,
+        properties: { ...common(client, sessionKey), ...event.properties },
+      },
+      session,
     );
   }
 

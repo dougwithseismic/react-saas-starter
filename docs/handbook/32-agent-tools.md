@@ -520,9 +520,10 @@ with any description override applied. Disabled tools are never listed.
 
 **Calling** (`service.call`) checks, in this order:
 
-1. Rate limits: 60 calls a minute per signed-in user and 120 per address, both counted for every
-   call (429 `RATE_LIMITED` with `Retry-After`). MCP's `initialize` and `server/discover` count
-   against the same limits.
+1. Rate limits: 60 calls a minute per signed-in user and 120 per address (an IPv6 address by
+   its /64, `addressBlock`), both counted for every call (429 `RATE_LIMITED` with
+   `Retry-After`). MCP's `initialize` and `server/discover`, and a signed-out caller's
+   `tools/list`, count against the same limits.
 2. The tool exists and is enabled. A disabled tool answers 404 `NOT_FOUND`, the same as a missing
    one.
 3. The audience: 401 `UNAUTHORIZED` when signed out, 403 `FORBIDDEN` for a non-admin calling an
@@ -549,7 +550,8 @@ statement. No request rolls up or prunes.
 
 **Rate limits.** On top of the per-call limits above, `GET /api/agent/tools`,
 `POST /api/agent/tools/{name}` and `POST /api/mcp` share the address limit of 240 requests a
-minute (`requestLimit` in `routes.ts`). All counters live in memory, per server process.
+minute (`requestLimit` in `routes.ts`), an IPv6 address counted by its /64 so stepping through a
+block doesn't reset it. All counters live in memory, per server process.
 
 **REST endpoints** (all in the OpenAPI document under "Agent tools"):
 
@@ -591,10 +593,12 @@ back as a result with `isError: true` and the typed error in `structuredContent`
 disabled tool is JSON-RPC error `-32602`, and is logged as `unknown_tool`. Calls over MCP are
 logged with source `mcp`, with the client read from `initialize`'s `clientInfo` or the
 2026-07-28 `_meta` (`io.modelcontextprotocol/clientInfo`). `initialize` and `server/discover`
-count against the caller's call limits (`handlers.throttle`, the service's `throttle`): past
-them they answer 429 with JSON-RPC error `-32029` and `Retry-After`, and aren't counted.
-`initialize`, `server/discover` and `tools/list` are counted per harness per day
-(`handlers.listed`), without the reply waiting for the count.
+count against the caller's call limits (`handlers.throttle`, the service's `throttle`), and so
+does `tools/list` from a signed-out caller: each listing is counted and sent to PostHog (billed
+per event), so a script can't send more than its address's limit. Past it they answer 429 with
+JSON-RPC error `-32029` and `Retry-After`, and aren't counted or sent. A signed-in caller's
+`tools/list` doesn't take from its calls. `initialize`, `server/discover` and `tools/list` are
+counted per harness per day (`handlers.listed`), without the reply waiting for the count.
 
 **WebMCP in the browser.** `<AgentTools />` is mounted once in `apps/web/src/app/router.tsx`.
 `findModelContext` (`model-context.ts`) looks for `document.modelContext` (the current draft),
@@ -648,10 +652,13 @@ when it looks like a name, and capped in number (below).
 - `client_name` and `client_version`: from `clientInfo` (in `initialize`, or in `_meta` on
   2026-07-28). Failing that, from the first product in the user agent ("Cursor/2.3.1" gives
   Cursor 2.3.1). `clientOf` (`client.ts`) cleans the caller's text once: control characters out,
-  names at most 64 characters and redacted (below), versions (and the protocol version) at most
-  50 with email addresses and phone numbers out (`redactContacts`), but not IP addresses, since
-  131.0.0.0 is a version. The user agent and `x-anthropic-client` are redacted there too, for
-  PostHog.
+  well-formed (a lone half of a surrogate pair is U+FFFD, as Postgres would store it), then
+  redacted before it's cut, so an email or key across the limit goes whole. Names are at most
+  64 characters and redacted (below); versions (and the protocol version) at most 50, with
+  tokens, email addresses and phone numbers out (`redactVersion`) but not IP addresses or
+  builds, since 131.0.0.0 and 131.0.6778.85 are versions. A name or version of `(other)` is
+  `(invalid name)`, since `(other)` is the rollups' own. The user agent and
+  `x-anthropic-client` are redacted there too, for PostHog.
 - `harness`: from `harnessRules` in `packages/contracts/src/mcp-analytics.ts`. The client name is
   matched first, then the user agent.
   - Anything the table doesn't know is `Other (<name>)`. A call with no name and no user agent is
@@ -662,8 +669,8 @@ when it looks like a name, and capped in number (below).
 - `error_type`: one of `mcpErrorTypes`, from `errorTypeOf`. A 504 `OUTCOME_UNKNOWN` is `timeout`,
   with its full duration.
 - `error_message`: redacted and at most 500 characters.
-- `caller_key`: `u:<userId>`, or `n:<hmac>` of the address keyed by `BETTER_AUTH_SECRET`. The raw
-  address is never stored. Deleting an account nulls it on that user's calls, with their
+- `caller_key`: `u:<userId>`, or `n:<hmac>` of the address keyed by `BETTER_AUTH_SECRET` (an IPv6
+  address by its /64). The raw address is never stored. Deleting an account nulls it on that user's calls, with their
   captured `arguments` and `response` (`forget.ts`, from Better Auth's `deleteUser` hook);
   `user_id` is nulled by its foreign key.
 - `session_key` (see sessions, below).
@@ -675,9 +682,12 @@ when it looks like a name, and capped in number (below).
 
 **Redaction** (`redact.ts`). Each string is cut to its limit plus 256 characters before any
 pattern runs, and every pattern is bounded, so a megabyte costs what a short string does. A cut
-that lands inside a run of the characters keys are made of (letters, digits and `_+/=.~%-`)
+that lands inside a run of the characters keys, emails and IPv6 addresses are made of (letters,
+digits and `_+/=.~%@:-`), or inside a phone or card number written with spaces or brackets,
 replaces that run's visible part with `…`, before redacting and again at the limit, since part
-of a secret is too short for the rules to know. Taken out:
+of a secret is too short for the rules to know. That holds for client names, versions, the user
+agent and `x-anthropic-client` too: `clientOf` cleans them well past their limit and leaves both
+cuts to redaction. What comes out is well-formed. Taken out:
 
 - values under keys with a secret word (`[redacted]`), by `isSecretKey`. A key is split into
   words on camelCase, snake_case, kebab-case and digits, and counts when a word is key, secret,
@@ -687,15 +697,19 @@ of a secret is too short for the rules to know. Taken out:
   key, credit card, card number, cc number or routing number. `code` counts (`smsCode`,
   `recoveryCode`, `sortCode`) unless the word before it is zip, postal, post, country, language,
   lang, locale, currency, status, error, http, region, area or product. Matching whole words
-  keeps `keyword`, `pinned`, `passed`, `sortBy`, `maxTokens` and `shipping` readable. Values
-  under email or phone keys are `[email]` and `[phone]`;
-- number values of 13 to 19 digits that pass the Luhn check, or too long for a double to hold
-  exactly (`[card]`);
+  keeps `keyword`, `pinned`, `passed`, `sortBy`, `maxTokens` and `shipping` readable. Text and
+  numbers under email keys are `[email]`, and under keys with a phone word (phone, telephone,
+  mobile, tel, msisdn: `phoneNumber`, `mobile_number`, not `hotel` or `telemetry`) `[phone]`,
+  lists and objects under them included (`{ phone: { value: … } }`);
+- number values of 13 to 19 digits that pass the Luhn check (`[card]`), except millisecond times
+  from 2000 to 2100; integers too big for a double to hold exactly (`[number]`), since they
+  can't be checked. A number is otherwise never a phone number;
 - Bearer and Basic credentials, `sk_`/`ghp_`/`xox…`/`whsec_` style tokens, AWS key ids, JWTs,
   Slack and Discord webhook paths, secrets in a URL's query or fragment (however short), long
   base64, long hex and long opaque ids (`[token]`);
 - email addresses, IPv4 and IPv6 addresses, card numbers that pass the Luhn check, and phone
-  numbers.
+  numbers (9 to 15 digits; not a date, and not digits split by dots alone into three or more
+  parts, such as 131.0.6778.85, unless laid out as 555.123.4567).
 
 Names, postal addresses and other free text stay as sent. Arrays and objects stop at 50 entries,
 and the walk stops once it has spent the 2 KB: each value, key and container costs at least 8
@@ -735,11 +749,17 @@ bytes of it, so a megabyte of empty strings or arrays costs what 2 KB of text do
   - counted in memory and written every 5 seconds, or at 200 rows, in one upsert, one write at a
     time, so a flood of handshakes is a write every few seconds, not one each. Shutdown and
     `idle()` write what's left;
-  - a server names the first 100 clients it sees a day; later ones are counted as `(other)` the
-    way the rollup names them, under their harness if it's a known one or keeps a client, so
-    made-up names can't fill the table;
-  - the hourly upkeep caps any finished day whose listings still name more than 100 clients
-    (more servers, or no calls to roll up), by that day's rollups and listings, whatever its age.
+  - a server names up to 1,000 clients a day (`listingNamesHeld`); later ones are counted as
+    `(other)` the way the rollup names them, under their harness if it's a known one or keeps a
+    client, so made-up names can't fill the table;
+  - the hourly upkeep caps any finished day whose listings name more than 100 clients to its
+    busiest 100, by that day's rollups and listings, whatever its age, and folds the rest into
+    `(other)`. So 100 made-up names sent at midnight can't push out a busy client that comes
+    later. Rows already `(other)` don't take one of the 100;
+  - text is well-formed before it's counted, so two names Postgres would store alike are one
+    row. If a write fails, its rows are written one at a time, so a row Postgres refuses loses
+    only its own count, with one warning; after three failures in a row the rest are dropped
+    (the database is likely down).
 
 **Reading** (`report.ts`).
 
@@ -785,12 +805,14 @@ server caches the row for 10 seconds, so a change reaches the others within that
 - Properties are PostHog's `$mcp_*` ones, plus `$session_id`. PostHog wants a UUIDv7 whose time
   is at or before the session's first event, and counts an id's events for 24 hours from then,
   so ours (`sessionUuid`) has the session's start as its 48-bit time and the rest from a hash
-  of the session key: the same session gives the same id on any server. A derived session's
-  start is in its key; a client-named one's is its first call in the log, or when this server
-  first saw it (a handshake, say). A session longer than a day takes a new id each day. The user
-  agent and `x-anthropic-client` are the ones `clientOf` redacted.
+  of the session key. The start comes from the key and the event's time alone
+  (`sessionStartOf`), so the same session gives the same id on any server and after a restart:
+  a derived session's start is in its key, and a client-named one (`c:`) takes the start of the
+  event's UTC day, so its id changes at midnight. A session longer than a day takes a new id
+  each day. The user agent and `x-anthropic-client` are the ones `clientOf` redacted.
 - Listing events wait on the settings and a session lookup; past 100 waiting at once, more
-  aren't sent (they're still counted).
+  aren't sent (they're still counted). A signed-out caller's listings take from its address's
+  call limit, so one address sends PostHog at most that many a minute.
 - The distinct id is the user id, or the hashed caller key (`n:<hmac>`). It is never an email.
 - `defineApp({ analytics: { beforeSend } })` sees each event first; see [Hooks](hooks).
   - If it throws, takes longer than 50 ms or returns something that isn't an event, the event is

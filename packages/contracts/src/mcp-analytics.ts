@@ -30,8 +30,20 @@ export const mcpAnalyticsLimits = {
 } as const;
 
 /**
+ * Text with each half of a surrogate pair that has no other half replaced by
+ * U+FFFD, as String.prototype.toWellFormed does. Postgres stores both "1\ud800"
+ * and "1\ud801" as "1\ufffd", so two such keys would be one row.
+ */
+export const wellFormed = (text: string) =>
+  text.replace(
+    /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g,
+    "\ufffd",
+  );
+
+/**
  * What a client sent about itself, made safe to store and show: control
- * characters out, at most `max` characters. It's still the caller's text.
+ * characters out, well-formed, at most `max` characters. It's still the
+ * caller's text.
  */
 export function cleanClientText(value: unknown, max = 100) {
   if (typeof value !== "string") return null;
@@ -41,7 +53,7 @@ export function cleanClientText(value: unknown, max = 100) {
     // biome-ignore lint/suspicious/noControlCharactersInRegex: strips them
     .replace(/[\u0000-\u001f\u007f]+/g, " ")
     .trim();
-  return text ? text.slice(0, max) : null;
+  return text ? wellFormed(text.slice(0, max)) : null;
 }
 
 // Names agents send (a tool nobody has, an argument's key) are kept only
@@ -156,23 +168,35 @@ export type ClientSignals = {
   /** From the request's `_meta`, or the initialize handshake. */
   clientName?: string | null;
   userAgent?: string | null;
+  /**
+   * The user agent's product name as the server stores it (redacted, then
+   * cut), for "Other (<name>)" when no client name came.
+   */
+  productName?: string | null;
   /** The `x-agent-client` header the site's own clients send. */
   agentClient?: string | null;
 };
 
-/** The first product in a user agent: "Cursor/2.3.1 (darwin)" → Cursor, 2.3.1. */
-export function productOf(userAgent: string | null | undefined) {
+/**
+ * The first product in a user agent: "Cursor/2.3.1 (darwin)" → Cursor, 2.3.1,
+ * cut to `max` (a client's name and version by default). The server asks
+ * for more, so it can redact before it cuts.
+ */
+export function productOf(
+  userAgent: string | null | undefined,
+  max: { name: number; version: number } = {
+    name: mcpAnalyticsLimits.clientNameMax,
+    version: mcpAnalyticsLimits.clientVersionMax,
+  },
+) {
   const text = cleanClientText(userAgent, 500);
   if (!text) return null;
   // A browser says Mozilla first; which browser doesn't matter here.
   if (/^mozilla\//i.test(text)) return { name: "Browser", version: null };
   const match = /^([^/()\s][^/()]*?)(?:\/([^\s;()]+))?(?:[\s;(]|$)/.exec(text);
-  const name = cleanClientText(match?.[1], mcpAnalyticsLimits.clientNameMax);
+  const name = cleanClientText(match?.[1], max.name);
   if (!name) return null;
-  return {
-    name,
-    version: cleanClientText(match?.[2], mcpAnalyticsLimits.clientVersionMax),
-  };
+  return { name, version: cleanClientText(match?.[2], max.version) };
 }
 
 function ruleFor(signals: ClientSignals) {
@@ -199,6 +223,7 @@ export function detectHarness(signals: ClientSignals): string {
   if (rule) return rule.harness;
   const name =
     cleanClientText(signals.clientName, mcpAnalyticsLimits.clientNameMax) ??
+    signals.productName ??
     productOf(signals.userAgent)?.name;
   return name ? `Other (${name})` : unknownHarness;
 }

@@ -861,17 +861,22 @@ test("MCP initialize negotiates a legacy version", async () => {
   );
 });
 
-test("MCP handshakes count against the caller's limit, and aren't counted past it", async () => {
+test("MCP handshakes and signed-out listings count against the caller's limit, and aren't counted past it", async () => {
   let wait: number | null = null;
+  let taken = 0;
   const listed: string[] = [];
-  const limited = () => ({
+  const limited = (signedIn = false) => ({
     ...handlers(),
-    throttle: () => wait,
+    signedIn,
+    throttle: () => {
+      taken++;
+      return wait;
+    },
     listed: (request: { method: string }) => {
       listed.push(request.method);
     },
   });
-  const ask = (method: string, headers = new Headers()) =>
+  const ask = (method: string, headers = new Headers(), signedIn = false) =>
     handleMcp(
       rpc({
         jsonrpc: "2.0",
@@ -881,22 +886,27 @@ test("MCP handshakes count against the caller's limit, and aren't counted past i
           protocolVersion: "2025-11-25",
           capabilities: {},
           clientInfo: {},
-          ...(method === "server/discover" ? { _meta: meta } : {}),
+          ...(method === "initialize" ? {} : { _meta: meta }),
         },
       }),
       headers,
-      limited(),
+      limited(signedIn),
     );
   assert.equal((await ask("initialize")).status, 200);
   assert.equal(
     (await ask("server/discover", modern("server/discover"))).status,
     200,
   );
-  assert.deepEqual(listed, ["initialize", "server/discover"]);
+  assert.equal((await ask("tools/list", modern("tools/list"))).status, 200);
+  assert.deepEqual(listed, ["initialize", "server/discover", "tools/list"]);
+  assert.equal(taken, 3);
   wait = 7;
   for (const [method, headers] of [
     ["initialize", new Headers()],
     ["server/discover", modern("server/discover")],
+    // Each signed-out listing is counted and sent to PostHog, so a script
+    // can't send the buyer's PostHog more than the limit allows.
+    ["tools/list", modern("tools/list")],
   ] as const) {
     const reply = await ask(method, headers);
     assert.equal(reply.status, 429, method);
@@ -906,7 +916,15 @@ test("MCP handshakes count against the caller's limit, and aren't counted past i
       rpcErrors.rateLimited,
     );
   }
-  assert.equal(listed.length, 2, "a refused handshake isn't counted");
+  assert.equal(listed.length, 3, "a refused handshake isn't counted");
+  // A signed-in caller's listing doesn't take from its call limit.
+  taken = 0;
+  assert.equal(
+    (await ask("tools/list", modern("tools/list"), true)).status,
+    200,
+  );
+  assert.equal(taken, 0);
+  assert.equal(listed.length, 4);
 });
 
 test("MCP 2026-07-28 requests are checked against their headers", async () => {

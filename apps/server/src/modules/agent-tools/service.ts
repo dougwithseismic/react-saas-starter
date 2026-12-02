@@ -32,7 +32,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
+import { addressBlock, CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AuditAlso, Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
 import {
@@ -218,12 +218,15 @@ export function createAgentTools(
         : [],
     ),
   );
-  /** Counts one call (or MCP handshake): seconds to wait when over. */
+  /**
+   * Counts one call (or MCP handshake): seconds to wait when over. A
+   * signed-out caller is counted by address, an IPv6 one by its /64.
+   */
   const throttle = (caller: AgentCaller) => {
     const userId = caller.session?.user.id;
     return (
       (userId ? userCounter.take(`user:${userId}`) : null) ??
-      ipCounter.take(`ip:${caller.ip}`)
+      ipCounter.take(`ip:${addressBlock(caller.ip)}`)
     );
   };
   const { agentToolSettings: settings, agentToolCalls: calls } = schema;

@@ -230,8 +230,11 @@ didn't use the wrapper, for four reasons:
   misses aren't counted as tool calls.
 - `$mcp_tools_list`.
 - `$mcp_initialize`, for `initialize` and `server/discover`.
-- The `$mcp_*` properties and `$session_id`, a version 5 UUID of our session key: PostHog keys
-  sessions by UUID, and the raw `c:`/`d:` key isn't one.
+- The `$mcp_*` properties and `$session_id`, a UUIDv7 of our session key: PostHog keys sessions
+  by a UUIDv7 whose time is at or before the session's first event, and the raw `c:`/`d:` key
+  isn't one. Its time is the session's start (a `d:` key carries it; a `c:` session takes the
+  start of the event's UTC day), so every server and every restart give the same id, and a
+  session longer than a day takes a new one each day.
 - GeoIP is off. The distinct id is the user id, or the hashed caller key (`n:<hmac>`). The user
   agent and `x-anthropic-client` are redacted first.
 - Sent 50 at a time. A synchronous `beforeSend` is timed with `performance.now()` and dropped past
@@ -291,8 +294,10 @@ the Overview.
   addresses, `pass`/`pw`/`pwd` keys, one-time codes, AWS keys, Basic auth and short URL secrets.
   The settings copy lists exactly what's removed, and what isn't.
 - **Callers' text is untrusted:** a name no tool has is kept only if it looks like one, else
-  `(invalid name)`; client names stop at 64 characters without control characters; echoed key
-  names follow the same rule; past a day's busiest 100 names, the rest are `(other)`.
+  `(invalid name)`; client names stop at 64 characters without control characters, redacted
+  before they're cut; echoed key names follow the same rule; past a day's busiest 100 names,
+  the rest are `(other)`. Listing counts hold up to 1,000 clients a server a day and the upkeep
+  keeps the busiest 100 of each finished day, so names sent first can't take the slots.
   `get_mcp_usage` marks caller text as `{ callerSupplied }`.
 - **Rollups hold counts, not identities:** `mcp_callers_daily` has how many callers and sessions,
   so no id outlives the 30-day log. Over 90 days callers are the average a day. Deleting an

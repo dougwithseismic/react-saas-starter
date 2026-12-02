@@ -63,8 +63,8 @@ export type McpHandlers = {
   // Told about each initialize, server/discover and tools/list, with the
   // names listed, for MCP analytics (PRD 113). Returns at once.
   listed?(request: McpRequestInfo, tools?: string[]): void;
-  // Counts a handshake against the caller's tool-call limit: seconds to
-  // wait when over it, else null.
+  // Counts a handshake (or a signed-out listing) against the caller's
+  // tool-call limit: seconds to wait when over it, else null.
   throttle?(): number | null;
   // Lets clients cache a signed-out listing across callers.
   signedIn: boolean;
@@ -246,8 +246,14 @@ export async function handleMcp(
     body: { jsonrpc: "2.0", id, result: { ...complete, ...result } },
   });
 
-  // Handshakes share the caller's tool-call limit.
-  if (method === "initialize" || method === "server/discover") {
+  // Handshakes share the caller's tool-call limit, and so does a signed-out
+  // caller's tools/list: each one is counted and sent to PostHog, so one
+  // address can't send the buyer's PostHog more than its limit allows.
+  if (
+    method === "initialize" ||
+    method === "server/discover" ||
+    (method === "tools/list" && !handlers.signedIn)
+  ) {
     const wait = handlers.throttle?.() ?? null;
     if (wait !== null)
       return {

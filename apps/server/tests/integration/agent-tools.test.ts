@@ -531,6 +531,15 @@ test("tool calls are rate-limited per user and address, and old calls pruned", {
     assert.ok((agentTools.throttle(shaker) ?? 0) > 0);
     const after = await agentTools.call(shaker, name, { secret: "s" }, "api");
     assert.equal(!after.ok && after.code, "RATE_LIMITED");
+    // An IPv6 caller is counted by its /64, so stepping through the
+    // addresses in it doesn't reset the count.
+    const block = `2001:db8:${randomInt(1, 0xffff).toString(16)}:7`;
+    assert.deepEqual(
+      [1, 2, 3].map((n) => agentTools.throttle(caller(`${block}::${n}`))),
+      [null, null, null],
+    );
+    assert.ok((agentTools.throttle(caller(`${block}:0:0:0:ffff`)) ?? 0) > 0);
+    assert.equal(agentTools.throttle(caller(`${block}1::1`)), null);
     // The server's hourly upkeep prunes; a call never does.
     assert.equal(
       await db.$count(schema.agentToolCalls, eq(schema.agentToolCalls.id, old)),
@@ -623,6 +632,45 @@ test("a costly read can keep viewers out and have a limit of its own", {
     await db
       .delete(schema.agentToolCalls)
       .where(eq(schema.agentToolCalls.tool, name));
+    await pool.end();
+  }
+});
+
+test("MCP and listing requests are limited per address, an IPv6 one by its /64", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const env = readEnvironment({
+    DATABASE_URL: process.env.TEST_DATABASE_URL,
+    BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+    BETTER_AUTH_URL: "http://localhost:4300",
+    APP_ORIGIN: "http://localhost:4300",
+    NODE_ENV: "test",
+    LOG_LEVEL: "silent",
+  });
+  const { db, pool } = createDatabase(env.DATABASE_URL);
+  const analytics = { capture() {}, identify() {}, async shutdown() {} };
+  const app = createApp(db, createAuth(db, env, analytics), env);
+  const block = `2001:db8:${randomInt(1, 0xffff).toString(16)}:9`;
+  // A notification: answered with nothing, so only the limit is at work.
+  const notify = (ip: string) =>
+    app.request("/api/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", [CLIENT_IP_HEADER]: ip },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        method: "notifications/initialized",
+      }),
+    });
+  try {
+    for (let n = 1; n <= 240; n++) {
+      const response = await notify(`${block}::${n.toString(16)}`);
+      assert.equal(response.status, 202, String(n));
+    }
+    const over = await notify(`${block}:ffff:ffff:ffff:ffff`);
+    assert.equal(over.status, 429);
+    assert.ok(Number(over.headers.get("retry-after")) > 0);
+    assert.equal((await notify(`${block}1::1`)).status, 202);
+  } finally {
     await pool.end();
   }
 });

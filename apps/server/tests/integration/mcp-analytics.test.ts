@@ -29,6 +29,10 @@ import {
   createMcpAnalytics,
   mcpAnalyticsFromEnv,
 } from "../../src/modules/mcp-analytics/index.js";
+import {
+  createListingCounts,
+  listingNamesHeld,
+} from "../../src/modules/mcp-analytics/listings.js";
 import type { PostHogClient } from "../../src/modules/mcp-analytics/posthog.js";
 import { dayOf, rollUp } from "../../src/modules/mcp-analytics/rollups.js";
 import { forAgents } from "../../src/modules/mcp-analytics/tools.js";
@@ -817,7 +821,15 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
       assert.match(String(ids[0]), v7);
       const first = calls[0]?.createdAt.getTime() ?? 0;
       assert.ok(timeOf(ids[0]) <= first, `${harness}: no later than its start`);
-      assert.ok(timeOf(ids[0]) >= started.getTime(), harness);
+      if (harness === "Cursor")
+        assert.ok(timeOf(ids[0]) >= started.getTime(), harness);
+      // A session the client names starts with its UTC day, which every
+      // server agrees on.
+      else
+        assert.equal(
+          timeOf(ids[0]),
+          Math.floor(first / 86_400_000) * 86_400_000,
+        );
     }
     const posthogSession = [...sessionIds("Claude Code")][0];
     const toolCall = sent.find(
@@ -1191,7 +1203,7 @@ test("flat traffic reads 0% against the period before, on every range", {
   }
 });
 
-test("listings are written in batches and keep 100 clients a day", {
+test("listings are written in batches, held to 1,000 clients a day, and keep the busiest 100", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async () => {
   const { db, pool } = createDatabase(process.env.TEST_DATABASE_URL ?? "");
@@ -1206,43 +1218,61 @@ test("listings are written in batches and keep 100 clients a day", {
   const at = new Date(Date.now() - (200 + randomInt(0, 100)) * dayMs);
   const day = dayOf(at);
   const crowdedDay = dayOf(at.getTime() - dayMs);
+  const midnightDay = dayOf(at.getTime() - 2 * dayMs);
+  const poisonDay = dayOf(at.getTime() - 3 * dayMs);
+  const days = [day, crowdedDay, midnightDay, poisonDay];
   const analytics = createMcpAnalytics(db, { now: () => at });
   const countsOf = (which: string) =>
     db
       .select()
       .from(schema.mcpListCounts)
       .where(eq(schema.mcpListCounts.day, which));
-  const initialize = (name: string, version = "1.0") =>
-    analytics.listed({
-      session: null,
-      headers: new Headers(),
-      ip: "10.0.0.1",
-      request: {
-        method: "initialize",
-        protocolVersion: "2025-11-25",
-        clientInfo: { name, version },
-        meta: null,
-      },
-    });
+  const initializeOn =
+    (where: ReturnType<typeof createMcpAnalytics>) =>
+    (name: string, version = "1.0") =>
+      where.listed({
+        session: null,
+        headers: new Headers(),
+        ip: "10.0.0.1",
+        request: {
+          method: "initialize",
+          protocolVersion: "2025-11-25",
+          clientInfo: { name, version },
+          meta: null,
+        },
+      });
+  const initialize = initializeOn(analytics);
   try {
-    // A flood of handshakes with made-up names: counted in memory, the
-    // first 100 clients by name and the rest as "(other)".
+    // A flood of handshakes with made-up names: counted in memory and
+    // written in one go.
     for (let n = 0; n < 130; n++) initialize(`flood-${suffix}-${n}`);
     for (let n = 0; n < 5; n++) initialize(`flood-${suffix}-0`);
-    // A known harness past the cap keeps its name.
     initialize("claude-code", "9.9.9");
     assert.equal((await countsOf(day)).length, 0, "not written per listing");
     await analytics.idle();
-    const rows = await countsOf(day);
-    const total = rows.reduce((sum, row) => sum + row.count, 0);
-    assert.equal(total, 136);
-    const named = rows.filter((row) =>
-      row.harness.startsWith(`Other (flood-${suffix}`),
-    );
-    assert.equal(named.length, 100);
+    let rows = await countsOf(day);
     assert.equal(
-      named.find((row) => row.harness === `Other (flood-${suffix}-0)`)?.count,
+      rows.reduce((sum, row) => sum + row.count, 0),
+      136,
+    );
+    assert.equal(rows.length, 131, "the day holds more than 100 by name");
+    assert.equal(
+      rows.find((row) => row.harness === `Other (flood-${suffix}-0)`)?.count,
       6,
+    );
+    // Up to 1,000 clients a server, then the rest as "(other)", under
+    // their harness if it's a known one.
+    for (let n = 130; n < listingNamesHeld - 1; n++)
+      initialize(`flood-${suffix}-${n}`);
+    for (let n = 0; n < 30; n++) initialize(`late-${suffix}-${n}`);
+    initialize("claude-code", "9.9.10");
+    await analytics.idle();
+    rows = await countsOf(day);
+    assert.equal(
+      rows.filter(
+        (row) => row.harness !== "(other)" && row.clientVersion !== "(other)",
+      ).length,
+      listingNamesHeld,
     );
     assert.equal(
       rows.find((row) => row.harness === "(other)" && row.clientVersion === "")
@@ -1266,6 +1296,23 @@ test("listings are written in batches and keep 100 clients a day", {
       7,
     );
 
+    // 100 made-up versions sent at midnight don't push out a busy client
+    // that comes later: the day holds both, and the upkeep keeps the
+    // busiest 100.
+    const midnight = createMcpAnalytics(db, {
+      now: () => new Date(`${midnightDay}T00:00:05Z`),
+    });
+    const early = initializeOn(midnight);
+    for (let n = 1; n <= 100; n++) early("claude-code", `x${n}-${suffix}`);
+    for (let n = 0; n < 20; n++) early("cursor", "2.3.1");
+    await midnight.idle();
+    assert.equal(
+      (await countsOf(midnightDay)).find(
+        (row) => row.harness === "Cursor" && row.clientVersion === "2.3.1",
+      )?.count,
+      20,
+    );
+
     // A finished day whose listings alone name more than 100 clients (more
     // servers, or written before the cap) keeps its busiest 100 at the
     // next upkeep, with no calls to roll up.
@@ -1279,7 +1326,8 @@ test("listings are written in batches and keep 100 clients a day", {
       })),
     );
     const rolled = await rollUp(db, new Date());
-    assert.ok(rolled.includes(crowdedDay), rolled.join());
+    for (const each of [day, crowdedDay, midnightDay])
+      assert.ok(rolled.includes(each), `${each} in ${rolled.join()}`);
     const capped = await countsOf(crowdedDay);
     assert.equal(capped.filter((row) => row.harness !== "(other)").length, 100);
     assert.equal(
@@ -1291,14 +1339,83 @@ test("listings are written in batches and keep 100 clients a day", {
       capped.find((row) => row.harness === "(other)")?.count,
       (20 * 21) / 2,
     );
+    const kept = await countsOf(midnightDay);
+    assert.equal(
+      kept.find(
+        (row) => row.harness === "Cursor" && row.clientVersion === "2.3.1",
+      )?.count,
+      20,
+      "the busy client is kept",
+    );
+    assert.equal(
+      kept.filter((row) => row.clientVersion !== "(other)").length,
+      100,
+    );
+    assert.equal(
+      kept.find(
+        (row) =>
+          row.harness === "Claude Code" && row.clientVersion === "(other)",
+      )?.count,
+      1,
+    );
+    assert.equal(
+      (await countsOf(day)).filter(
+        (row) => row.harness !== "(other)" && row.clientVersion !== "(other)",
+      ).length,
+      100,
+    );
     assert.ok(
       !(await rollUp(db, new Date())).includes(crowdedDay),
       "capped once",
     );
+
+    // Two versions Postgres would store alike are one row, and one row
+    // Postgres refuses loses only its own count.
+    const poison = createMcpAnalytics(db, {
+      now: () => new Date(`${poisonDay}T12:00:00Z`),
+    });
+    const late = initializeOn(poison);
+    late(`x-${suffix}`, "1\ud800");
+    late(`x-${suffix}`, "1\ud801");
+    late("cursor", "2.3.1");
+    await poison.idle();
+    let poisoned = await countsOf(poisonDay);
+    assert.equal(
+      poisoned.find((row) => row.harness === `Other (x-${suffix})`)
+        ?.clientVersion,
+      "1\ufffd",
+    );
+    assert.equal(
+      poisoned.find((row) => row.harness === `Other (x-${suffix})`)?.count,
+      2,
+    );
+    const warnings: unknown[] = [];
+    const listings = createListingCounts(db, {
+      now: () => new Date(`${poisonDay}T12:00:00Z`),
+      logger: { warn: (fields: unknown) => warnings.push(fields) },
+    });
+    listings.count("Cursor", "2.3.1", "tools/list");
+    listings.count(`Other (y-${suffix})`, "nul\u0000", "tools/list");
+    listings.count(`Other (z-${suffix})`, "1.0", "tools/list");
+    await listings.flush();
+    poisoned = await countsOf(poisonDay);
+    assert.equal(
+      poisoned.find(
+        (row) => row.harness === "Cursor" && row.method === "tools/list",
+      )?.count,
+      1,
+    );
+    assert.equal(
+      poisoned.find((row) => row.harness === `Other (z-${suffix})`)?.count,
+      1,
+    );
+    assert.ok(!poisoned.some((row) => row.harness === `Other (y-${suffix})`));
+    assert.equal(warnings.length, 1);
+    assert.equal((warnings[0] as { rows: number }).rows, 1);
   } finally {
     await db
       .delete(schema.mcpListCounts)
-      .where(inArray(schema.mcpListCounts.day, [day, crowdedDay]));
+      .where(inArray(schema.mcpListCounts.day, days));
     await pool.end();
   }
 });
