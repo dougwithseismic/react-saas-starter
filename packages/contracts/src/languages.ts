@@ -255,6 +255,10 @@ export const pageTranslationListSchema = z.object({
 export const pageTranslationCreateSchema = z.object({
   language: siteLanguageCodeSchema,
 });
+/**
+ * A change to a translation's draft. `baseUpdatedAt` works as a page's
+ * does: a draft saved elsewhere since is refused with CONFLICT.
+ */
 export const pageTranslationUpdateSchema = z
   .object({
     title: z.string().trim().min(1, "Enter a title").max(pageLimits.title),
@@ -262,7 +266,11 @@ export const pageTranslationUpdateSchema = z
     content: pageContentInputSchema,
   })
   .partial()
-  .refine((value) => Object.keys(value).length > 0, "Nothing to change");
+  .extend({ baseUpdatedAt: z.string().datetime({ offset: true }).optional() })
+  .refine(
+    ({ baseUpdatedAt: _, ...change }) => Object.keys(change).length > 0,
+    "Nothing to change",
+  );
 export type PageTranslationUpdate = z.infer<typeof pageTranslationUpdateSchema>;
 
 /*

@@ -130,6 +130,9 @@ export function translationRoutes(auth: Auth, translations: PageTranslations) {
           },
           400: errorResponse("The change is not valid"),
           404: errorResponse("No such translation"),
+          409: errorResponse(
+            "The draft changed since `baseUpdatedAt` (code CONFLICT)",
+          ),
           ...adminErrors,
         },
       }),

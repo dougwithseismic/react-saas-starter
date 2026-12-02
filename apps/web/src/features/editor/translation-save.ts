@@ -26,6 +26,15 @@ export function knowDraft(pageId: string, language: string, updatedAt: string) {
   );
 }
 
+/**
+ * The newest draft this tab has loaded or written, as its autosave's
+ * `baseUpdatedAt`: a draft saved elsewhere since is refused with CONFLICT.
+ */
+export function heldDraft(pageId: string, language: string) {
+  const at = known.get(id(pageId, language));
+  return at === undefined ? undefined : new Date(at).toISOString();
+}
+
 /** Whether a fetched draft is newer than anything this tab wrote or loaded. */
 export function isNewerDraft(
   pageId: string,
@@ -54,13 +63,22 @@ export function useTranslationSave(pageId: string, language: string) {
       return saved;
     };
     return {
-      /** Saves part of the draft: its content, title or description. */
-      save: async (input: TranslationChange) =>
+      /**
+       * Saves part of the draft: its content, title or description. With
+       * `checked`, only over the draft this tab holds (the canvas's
+       * autosave), as a page's autosave saves.
+       */
+      save: async (input: TranslationChange, { checked = false } = {}) =>
         store(
           await post(
             translationPath(pageId, language),
             pageTranslationSchema,
-            input,
+            {
+              ...input,
+              ...(checked
+                ? { baseUpdatedAt: heldDraft(pageId, language) }
+                : {}),
+            },
             "PATCH",
           ),
         ),

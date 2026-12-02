@@ -9,6 +9,7 @@
  */
 import {
   componentInstanceBlock,
+  componentLimits,
   hasLockedBlocks,
   isOverlaySlug,
   type NamedComponent,
@@ -242,11 +243,16 @@ export function createPageTranslations(
         });
       return detail(row);
     },
+    /**
+     * Saves part of a translation's draft. With `baseUpdatedAt` (the
+     * editor's autosave), a draft saved elsewhere since (an agent's
+     * translation, another tab) is refused with CONFLICT, as a page's is.
+     */
     async update(
       actorId: string,
       pageId: string,
       language: string,
-      input: PageTranslationUpdate,
+      { baseUpdatedAt, ...input }: PageTranslationUpdate,
     ) {
       // An overlay's translation can't hold a Locked block (PRD 94) either.
       if (input.content && hasLockedBlocks(input.content)) {
@@ -259,14 +265,33 @@ export function createPageTranslations(
       }
       refuseUnsafeLinks(input.content);
       await refuseUnsafeInstanceLinks(db, input.content);
-      // An editor open from before a component's delete can't put its
-      // instances back (PRD 78).
-      if (input.content) input.content = await settleDeleted(db, input.content);
-      const [row] = await db
-        .update(pageTranslations)
-        .set({ ...input, updatedBy: actorId, updatedAt: now() })
-        .where(which(pageId, language))
-        .returning();
+      const row = await db.transaction(async (tx) => {
+        const [before] = await tx
+          .select({ updatedAt: pageTranslations.updatedAt })
+          .from(pageTranslations)
+          .where(which(pageId, language))
+          .for("update");
+        if (!before) throw notFound();
+        // An editor open from before a component's delete can't put its
+        // instances back (PRD 78).
+        if (input.content)
+          input.content = await settleDeleted(tx, input.content);
+        if (
+          baseUpdatedAt &&
+          new Date(baseUpdatedAt).getTime() !== before.updatedAt.getTime()
+        )
+          throw new HTTPException(409, {
+            message:
+              "This translation changed elsewhere since you opened it. Reload to see it.",
+            cause: { code: "CONFLICT" },
+          });
+        const [saved] = await tx
+          .update(pageTranslations)
+          .set({ ...input, updatedBy: actorId, updatedAt: now() })
+          .where(which(pageId, language))
+          .returning();
+        return saved;
+      });
       if (!row) throw notFound();
       return detail(row);
     },
@@ -391,11 +416,21 @@ export function createPageTranslations(
         );
         if (unsafe) throw new HTTPException(400, { message: unsafe });
         const content = structuredClone(draft.content) as PageContent;
-        // An instance's words go into its values and overrides.
+        // An instance's words go into its values and overrides. One that
+        // already has as many overrides as an instance can hold takes no
+        // more: said, rather than kept in the main's language unseen.
+        const full: string[] = [];
         for (const field of blocks) {
-          setPageText(content, field.key, field.text);
+          if (!setPageText(content, field.key, field.text)) {
+            full.push(field.key);
+            continue;
+          }
           setFormatAt(content as TextTree, field.key, formatOf(field.key));
         }
+        if (full.length > 0)
+          throw new HTTPException(400, {
+            message: `These fields can't be saved: ${listed(full)}. Their component instance has ${componentLimits.overrides} overrides already, the most one can have. Remove some of its overrides in the editor, or detach it, then translate them again.`,
+          });
         // An instance's words are read as its component's layers read them.
         await refuseUnsafeInstanceLinks(
           tx,

@@ -293,6 +293,11 @@ export type TranslationMode = {
   overlay?: unknown;
   // Set when a newer draft was saved elsewhere: loads it onto the canvas.
   reload?: () => void;
+  /**
+   * The draft as it is on the server, for the save status's Reload after a
+   * save was refused because it changed elsewhere.
+   */
+  latest: () => Promise<{ content: PageContent; updatedAt: string }>;
 };
 
 /**
@@ -1425,8 +1430,9 @@ function EditorChrome({
     autosave.state,
     variant?.presence?.path,
   );
-  // A variant's draft as it is on the server, put on the canvas.
-  const variantReload = variant?.reload;
+  // A variant's or translation's draft as it is on the server, put on the
+  // canvas.
+  const variantReload = variant?.reload ?? translation?.latest;
   const { adopt } = autosave;
   const reloadDraft = useMemo(
     () =>
@@ -1496,7 +1502,8 @@ function EditorChrome({
 
   const translationSave = useTranslationSave(page.id, language ?? "");
   // A newer draft from elsewhere (an agent) replaces the canvas once this
-  // tab has nothing unsaved; with unsaved edits, the person's edits win.
+  // tab has nothing unsaved; with unsaved edits, their save is refused and
+  // the save status offers the newer draft, the edits kept till then.
   const reload = translation?.reload;
   useEffect(() => {
     if (reload && autosave.state === "saved") reload();
@@ -1850,7 +1857,12 @@ function EditorChrome({
               state={autosave.state}
               error={autosave.error}
               reload={reloadDraft}
-              conflict={variant?.conflict}
+              conflict={
+                variant?.conflict ??
+                (translation
+                  ? "This translation changed elsewhere (an agent may have translated it)."
+                  : undefined)
+              }
             />
             {!variant && !language && (
               <EditorHistory
@@ -2274,9 +2286,12 @@ function TranslationEditor({
     refetchOnWindowFocus: "always",
   });
   const { save } = useTranslationSave(page.id, language);
+  // Only over the draft this tab holds: one an agent saved since is
+  // refused, and the save status offers it (the person's edits stay on
+  // the canvas until they choose).
   const persist = useCallback<Persist>(
     async (content) => {
-      await save({ content });
+      await save({ content }, { checked: true });
     },
     [save],
   );
@@ -2297,6 +2312,18 @@ function TranslationEditor({
     knowDraft(page.id, language, latest);
     setLoaded(latest);
   }, [page.id, language, latest]);
+  const queryClient = useQueryClient();
+  const fetchLatest = useCallback(async () => {
+    const fresh = await queryClient.fetchQuery({
+      ...translationOptions(page.id, language),
+      staleTime: 0,
+    });
+    knowDraft(page.id, language, fresh.updatedAt);
+    return {
+      content: fresh.content as PageContent,
+      updatedAt: fresh.updatedAt,
+    };
+  }, [queryClient, page.id, language]);
   const overlay = isOverlaySlug(page.slug)
     ? (page.content.ROOT?.props.overlay ?? null)
     : undefined;
@@ -2305,9 +2332,10 @@ function TranslationEditor({
       language,
       persist,
       reload: newer ? reload : undefined,
+      latest: fetchLatest,
       overlay,
     }),
-    [language, persist, newer, reload, overlay],
+    [language, persist, newer, reload, fetchLatest, overlay],
   );
   if (translation.isPending) return <Loading />;
   if (translation.isError)
