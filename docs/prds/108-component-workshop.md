@@ -196,3 +196,26 @@ Open items:
   The e2e specs ignore that message, as other specs do for navigations.
 - Feature components, the props panel, the tokens panel, the code dock, `pnpm test:visual` and the
   public Components page are parts B and C.
+
+### Part A in production
+
+Merged as 57193148 (#144) and deployed 2026-12-02, with no migration and no site patch. A review
+before merge found no blockers. Two should-fix items were fixed first:
+
+- `ui:constructor` and similar names resolved off the object prototype and crashed the view.
+- Overlay entries loaded one frame per state per width, uncapped (18 app instances for
+  SelectTrigger). They now open at one width and share the cards' limit of 12.
+
+Four nits were fixed too: a guarded `@import` read, the pan flag swallowing the next click, `inert`
+thumbnails, and the view no longer waiting on the manifest.
+
+Read-only checks as the demo viewer:
+
+- `/admin/design/c/ui:Button` shows Button (UI kit, `packages/ui/src/components/button.tsx:49`)
+  with 17 states at 390, 768 (93%) and 1280 (56%) px. Hover, focus and active are shown forced.
+  All three frames rendered, with no page-level overflow.
+- `/admin/design/c/ui:constructor` says there's no such component.
+
+Known: the 300 px `rootMargin` has no effect inside the canvas or the view's scroll container,
+because the container clips first, so frames load as they come on screen.
+
