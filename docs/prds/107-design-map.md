@@ -84,6 +84,60 @@ and Explore, an Annotations panel on the right, an Inbox count and a Ship button
 - Clicking any card opens its component view (PRD 108). For a site page, it can also open the page
   editor.
 
+### The page map (the user, 2026-12-02, after part A)
+
+Looking at part A next to Hexby's Pages view and Component Map, the user said: "Page view should be
+like this with a screengrab or preview, and you can see the components attached it perhaps too.
+Having just the list is not good enough at all." And: "I can't click and see any of the
+components. … I don't want to have just … cards that say a name and stuff. I need to actually see
+all of it and be able to click in and edit and all of that." On where pages are listed: "We have
+the list of pages, right, and the pages have a table with a load of folders. That's pretty good,
+so maybe it just should be a view of that."
+
+These decisions replace the Pages bullet under Views:
+
+- **Pages is the Pages table.** Design → Pages reuses the site's Pages list
+  (`apps/web/src/features/admin/pages.tsx`, with its folders, filters and states) instead of a
+  picker. It adds two things:
+  - a live preview thumbnail on every row;
+  - a **Grid** view showing every page as a large live preview, grouped by the same folders.
+  App routes are a second group, **App screens**, with the same previews. Admin → Pages gains the
+  same Grid toggle: one component, two places.
+- **Previews are the real page, live.**
+  - A preview renders the page in a same-origin iframe at 1280 px, scaled down and
+    non-interactive.
+  - It loads lazily as it scrolls into view, with at most four loading at once.
+  - Site pages render their draft through the editor's preview path, so unpublished work shows.
+    App screens render as the signed-in admin; the demo viewer stays read-only.
+  - There are no server-side screenshots, so nothing is stored or goes stale. A page that fails to
+    render shows its name and the error.
+- **Opening a page draws its map**, like Hexby's Component Map:
+  - On the left, an **Explorer** tree of the page and everything it renders, nested, and kept in
+    step with the canvas selection. Site pages use the editor's layer tree; app screens use the
+    manifest's `renders`.
+  - On the canvas:
+    - the page's live preview card on the left;
+    - its top-level components to the right as live cards, joined to it by connector lines;
+    - nested components branching off their parents.
+  - **Each card renders that instance with the props the page gives it**, not catalogue examples.
+    - Site blocks render from the page's draft by node id, through the workshop frame (PRD 108A)
+      with an `instance` source.
+    - A code component renders its workshop `default` if it has a workshop file. If it doesn't,
+      it gets a name card saying it has no workshop file yet.
+  - Pan, zoom, fit and ⌘K work as in part A. The layout is automatic, and once moved it's
+    remembered per admin.
+- **Click to see, click to edit.** Selecting a card opens an actions menu beside it:
+  - **Edit in page editor** (site blocks) opens `/admin/pages/<id>/edit` with that node selected
+    and scrolled into view;
+  - **Open in component view** and **Show all states** go to PRD 108A's `/admin/design/c/<id>`;
+  - **Show usage** highlights, on the map, every page that uses the component;
+  - **Open in editor**, locally only (developer extras).
+  - Double-clicking a card opens the component view.
+  - The agent actions join this menu with PRD 109 (Generate alternatives, Polish the look, Match a
+    screenshot), and Annotate joins with PRD 111. None of them shows until it works.
+- **The Components view renders live** through part A's `LiveRender` seam: every card shows its
+  component, not just its name.
+
 ### Developer extras (local only)
 
 - Cards for files changed against `main` (from git status) get a coloured border.
@@ -110,6 +164,18 @@ and Explore, an Annotations panel on the right, an Inbox count and a Ship button
   SHALL not exist.
 - WHEN a viewer or member calls the manifest route or `get_design_map` THEN it SHALL be refused,
   except for the read-only demo account's read access.
+- WHEN an admin opens Design → Pages THEN it SHALL show the same folders and pages as Admin →
+  Pages, each with a live preview of the page, and Grid SHALL show large previews.
+- WHEN an admin opens the Pricing page from Design → Pages THEN the canvas SHALL show:
+  - the live page;
+  - joined to it, a live render of each block with the props Pricing gives it;
+  - nested blocks under their parents.
+  The Explorer SHALL list the same tree.
+- WHEN an admin selects a block card and chooses Edit in page editor THEN the page editor SHALL open
+  with that block selected.
+- WHEN an admin selects any card THEN it SHALL offer Open in component view, Show all states and
+  Show usage, and Show usage SHALL highlight every page that uses the component.
+- WHEN 60 pages are listed THEN no more than four previews SHALL load at once.
 - WHEN the map is opened on a 390 px phone THEN it SHALL be usable as a pan-and-zoom canvas, with
   no page-level overflow.
 
@@ -121,8 +187,17 @@ and Explore, an Annotations panel on the right, an Inbox count and a Ship button
   - site pages from the database;
   - `get_design_map`;
   - docs (`docs/handbook/45-design-workspace.md`) and the changelog.
-- **Part B:**
-  - the Map graph with "renders" and "links to" edges;
+- **Part B** (next, ahead of PRD 109, at the user's request on 2026-12-02; needs PRD 108A merged):
+  - Design → Pages as the Pages table with live previews and a Grid view (Admin → Pages gets the
+    Grid too), plus App screens;
+  - the page map: Explorer, the live page preview, and live instance cards joined by connectors,
+    with nesting;
+  - the actions menu: Edit in page editor (opens with the node selected), component view, all
+    states, usage;
+  - live cards in Components;
+  - phone layout, docs and the changelog.
+- **Part C:**
+  - the whole-product Map graph with "renders" and "links to" edges;
   - feature components;
   - remembered layout;
   - developer extras (git-status borders, Open in editor).
