@@ -369,6 +369,20 @@ describe("the template pages that sell a feature", () => {
     }
   });
 
+  it("link every group's lead features from the footer", () => {
+    const json = contentOf("site-footer");
+    expect(json).not.toBe("");
+    for (const feature of liveFeatures.filter((each) => each.lead))
+      expect(json, feature.key).toContain(`"href":"${featureHref(feature)}"`);
+    for (const group of liveGroups)
+      expect(
+        featuresIn(group).some((feature) =>
+          json.includes(`"href":"${featureHref(feature)}"`),
+        ),
+        group,
+      ).toBe(true);
+  });
+
   it("give every live feature its anchor on /features, and leave out any being built", () => {
     const json = contentOf("features");
     expect(json).not.toBe("");

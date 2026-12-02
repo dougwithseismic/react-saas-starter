@@ -227,6 +227,7 @@ export const footerProps = {
         { label: "Guides", href: sitemap.guides },
         { label: "Customers", href: sitemap.customers.thisSite },
         { label: "Use cases", href: sitemap.useCases },
+        { label: "Integrations", href: sitemap.integrations },
         { label: "Compare", href: sitemap.compare.diy },
         { label: "Contact", href: sitemap.contact },
         { label: "Pricing", href: sitemap.pricing },
@@ -234,13 +235,12 @@ export const footerProps = {
       ],
     },
     {
-      // Eight lead features, then every feature and every clip: ten links,
-      // the most a column holds.
+      // Every lead feature, group by group, so each group has a link, then
+      // every feature and every clip.
       title: "Features",
       links: [
         ...liveFeatures
           .filter((feature) => feature.lead)
-          .slice(0, 8)
           .map((feature) => ({
             label: feature.name,
             href: featureHref(feature),

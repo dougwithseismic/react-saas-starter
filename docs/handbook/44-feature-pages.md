@@ -21,7 +21,8 @@ Every feature the product ships has, from one entry in `packages/contracts/src/f
 - **its clip on its public docs page**, through a `::video{demo="<key>"}` line.
 
 The groups are Build, Grow, Sell, Teach and community, and Run (`featureGroupInfo`). The footer's
-Features column has the first eight lead features, then All features and Demos.
+Features column has every lead feature, group by group, so each group has at least one link,
+then All features and Demos; the About column links Integrations.
 
 Before a clip is published, every place that plays it shows nothing: no frame, no gap. The pages
 and the test work the same with none, some or all of the clips published.
