@@ -637,8 +637,8 @@ function waitingNote(each: Waiting) {
 /**
  * Asks, as a page is published or scheduled, whether its components with
  * unpublished changes, or draft variants its instances show, go live too.
- * `run` publishes (or schedules), with the components chosen; with none
- * waiting it runs at once.
+ * `run` publishes (or schedules), with the components chosen and whether
+ * the question was asked; with none waiting it runs at once.
  */
 export function usePublishWithComponents(content: () => PageContent) {
   const [asking, setAsking] = useState<{
@@ -647,7 +647,7 @@ export function usePublishWithComponents(content: () => PageContent) {
     answer: (publish: string[] | null) => void;
   } | null>(null);
   const ask = async <T,>(
-    run: (components: string[]) => Promise<T>,
+    run: (components: string[], asked: boolean) => Promise<T>,
     { scheduling = false }: { scheduling?: boolean } = {},
   ): Promise<T | undefined> => {
     const tree = content();
@@ -674,12 +674,12 @@ export function usePublishWithComponents(content: () => PageContent) {
         },
       ];
     });
-    if (waiting.length === 0) return run([]);
+    if (waiting.length === 0) return run([], false);
     const chosen = await new Promise<string[] | null>((answer) =>
       setAsking({ waiting, scheduling, answer }),
     );
     setAsking(null);
-    return chosen === null ? undefined : run(chosen);
+    return chosen === null ? undefined : run(chosen, true);
   };
   const waiting = asking?.waiting ?? [];
   const scheduling = asking?.scheduling ?? false;

@@ -189,6 +189,7 @@ async function stubSite(page: BrowserPage, start: PageContent, live = start) {
   const listed = (component: Stored) => ({
     ...shown(component),
     usage: usage(component.id),
+    elsewhere: { liveTests: 0, draftTests: 0, audiences: 0, templates: 0 },
   });
   const keep = (component: Stored) => {
     components.set(component.id, component);
@@ -504,6 +505,9 @@ test("an instance saved without a variant shows Default, in the editor and on th
   await expect(
     page.getByText("Commission on every paid invoice."),
   ).toBeVisible();
+  // Leaving while the live page still loads its lazy parts makes WebKit
+  // fail those imports, which reads as a runtime error.
+  await page.waitForLoadState("networkidle");
 
   await page.goto("/admin/pages/page_pricing/edit");
   const canvas = page.locator(".page-editor-frame");
