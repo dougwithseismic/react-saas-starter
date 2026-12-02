@@ -333,11 +333,12 @@ listed by audience and setting, then the shared rate limits, enabled, audience, 
 (`admit` in `registry.ts`, which `callAppTool` uses too), input, approval, the call log
 without input, and a successful write audited as `agent_tool.called`. A tool that writes is
 off until an admin turns it on in Admin → Agents, where Approval works for it too: an approved
-call to one of the buyer's tools runs as the person who asked, not the approving admin
-(`approve` in `service.ts` loads them, refuses with 403 `FORBIDDEN` if their account is gone or
-banned, and runs `admit` again, so a role they've lost fails the proposal cleanly), and its
-audit entry has them as the actor with `approvedBy` (the admin's id and email) in its
-details. The starter's own tools still run as the approving admin. The context: `ctx.user`
+call to one of the buyer's tools runs as the person who asked, not the approving admin, in
+the organisation they asked from (`approve` in `service.ts` loads them, refuses with 403
+`FORBIDDEN` if their account is gone or banned or they've left that organisation, and runs
+`admit` again, so a role they've lost fails the proposal cleanly), and its audit entry has them
+as the actor with `approvedBy` (the admin's id and email) in its details, the organisation, and
+the address and browser they asked from. The starter's own tools still run as the approving admin. The context: `ctx.user`
 (the token's or cookie's user, with `role`; null only when a `public` tool is called signed
 out), `ctx.organizationId` (`callerOrganization` in `app-tools.ts`: the session's active
 organisation only while the caller is still a member of it, else the one they joined first,

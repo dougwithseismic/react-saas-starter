@@ -6,7 +6,7 @@ import {
   type DevelopersOverview,
   entitlementsFor,
 } from "@repo/contracts";
-import { and, createDatabase, eq, gte, inArray, schema } from "@repo/db";
+import { and, createDatabase, desc, eq, gte, inArray, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import pino from "pino";
 import { z } from "zod";
@@ -36,7 +36,8 @@ import { createAppEvents } from "../../src/modules/hooks/service.js";
 // tools API, with the built-ins' audience checks, settings, input
 // validation, call log, audit and error shape; they act in an organisation
 // the caller still belongs to, an approved call runs as the person who
-// asked, and a writer past its time limit says its outcome is unknown.
+// asked, in the organisation they asked from, and a writer past its time
+// limit says its outcome is unknown.
 
 type Rpc = {
   result?: {
@@ -102,6 +103,8 @@ test("tools in code are served over MCP with the built-ins' auth", {
   const users: string[] = [];
   const ip = `10.${randomInt(0, 255)}.${randomInt(0, 255)}.${randomInt(1, 254)}`;
   const notes: { text: string; by: string }[] = [];
+  // Where each member's note was written.
+  const placed: { text: string; organizationId: string | null }[] = [];
   const orgs = [`org_probe_a_${suffix}`, `org_probe_b_${suffix}`];
 
   const definition = defineApp({
@@ -185,6 +188,7 @@ test("tools in code are served over MCP with the built-ins' auth", {
         annotations: writes,
         run({ text }, ctx) {
           notes.push({ text, by: ctx.user.id });
+          placed.push({ text, organizationId: ctx.organizationId });
           return { saved: text };
         },
       }),
@@ -791,6 +795,157 @@ test("tools in code are served over MCP with the built-ins' auth", {
       message: "Choose an organisation first",
       status: 403,
     });
+
+    // An approved call runs in the organisation it was asked from, not the
+    // one they joined first or the one they've switched to since, and its
+    // audit entry names it, with the address and browser they asked from.
+    await db.insert(schema.member).values([
+      {
+        id: `mem_probe_a_${suffix}`,
+        organizationId: orgs[0] as string,
+        userId: member.id,
+        createdAt: new Date(Date.now() - 60_000),
+      },
+      {
+        id: `mem_probe_b_${suffix}`,
+        organizationId: orgs[1] as string,
+        userId: member.id,
+      },
+    ]);
+    const switchTo = (organizationId: string) =>
+      db
+        .update(schema.session)
+        .set({ activeOrganizationId: organizationId })
+        .where(eq(schema.session.userId, member.id));
+    const askerIp = `10.${randomInt(0, 255)}.${randomInt(0, 255)}.${randomInt(1, 254)}`;
+    const askerAgent = `Probe agent ${suffix}`;
+    const askFrom = async (text: string) => {
+      const asked = await request(
+        "POST",
+        `/api/agent/tools/${names.memberNote}`,
+        {
+          headers: {
+            cookie: member.cookie,
+            [CLIENT_IP_HEADER]: askerIp,
+            "user-agent": askerAgent,
+          },
+          body: { input: { text } },
+        },
+      );
+      assert.equal(asked.status, 200, await asked.clone().text());
+      const { result } = (await asked.json()) as {
+        result: { proposalId: string };
+      };
+      return result.proposalId;
+    };
+    await switchTo(orgs[1] as string);
+    const fromB = await askFrom("from b");
+    await switchTo(orgs[0] as string);
+    decided = await approve(fromB);
+    assert.equal(decided.status, "approved", JSON.stringify(decided));
+    assert.deepEqual(placed.at(-1), {
+      text: "from b",
+      organizationId: orgs[1],
+    });
+    const [ranInB] = await db
+      .select()
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.action, "agent_tool.called"),
+          eq(schema.auditLog.targetId, names.memberNote),
+          eq(schema.auditLog.actorId, member.id),
+          gte(schema.auditLog.createdAt, started),
+        ),
+      )
+      .orderBy(desc(schema.auditLog.createdAt))
+      .limit(1);
+    assert.equal(ranInB?.organizationId, orgs[1]);
+    assert.equal(ranInB?.ipAddress, askerIp);
+    assert.equal(ranInB?.userAgent, askerAgent);
+    assert.equal(
+      (ranInB?.details.approvedBy as { id: string } | undefined)?.id,
+      admin.id,
+    );
+    // Asked for over a token (no active organisation, so their first) by a
+    // client that sent no browser: the entry has none, and the approving
+    // admin's isn't put in its place.
+    const overToken = await propose(
+      names.memberNote,
+      { text: "over a token" },
+      memberToken,
+    );
+    const [kept] = await db
+      .select()
+      .from(schema.agentToolProposals)
+      .where(eq(schema.agentToolProposals.id, overToken));
+    assert.equal(kept?.organizationId, orgs[0]);
+    assert.equal(kept?.ipAddress, ip);
+    assert.equal(kept?.userAgent, null);
+    const fromBrowser = await request(
+      "POST",
+      `/api/admin/agent-tools/proposals/${overToken}/approve`,
+      {
+        headers: {
+          cookie: admin.cookie,
+          origin: env.APP_ORIGIN,
+          "user-agent": `Admin browser ${suffix}`,
+        },
+      },
+    );
+    assert.equal(fromBrowser.status, 200, await fromBrowser.clone().text());
+    decided = (await fromBrowser.json()) as AgentProposal;
+    assert.equal(decided.status, "approved", JSON.stringify(decided));
+    assert.deepEqual(placed.at(-1), {
+      text: "over a token",
+      organizationId: orgs[0],
+    });
+    const [ranInA] = await db
+      .select()
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.action, "agent_tool.called"),
+          eq(schema.auditLog.targetId, names.memberNote),
+          eq(schema.auditLog.actorId, member.id),
+          gte(schema.auditLog.createdAt, started),
+        ),
+      )
+      .orderBy(desc(schema.auditLog.createdAt))
+      .limit(1);
+    assert.equal(ranInA?.organizationId, orgs[0]);
+    assert.equal(ranInA?.userAgent, null);
+
+    // Removed from that organisation before approval, it doesn't run in
+    // another one: it's refused, and the approval's own entry says so.
+    await switchTo(orgs[1] as string);
+    const leaving = await askFrom("left b");
+    await db
+      .delete(schema.member)
+      .where(eq(schema.member.id, `mem_probe_b_${suffix}`));
+    decided = await approve(leaving);
+    assert.equal(decided.status, "failed");
+    assert.deepEqual(decided.error, {
+      code: "FORBIDDEN",
+      message:
+        "The person who asked is no longer a member of the organisation they asked from, so it didn't run",
+    });
+    assert.ok(!placed.some((note) => note.text === "left b"));
+    const [refusal] = await db
+      .select()
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.action, "agent_proposal.approved"),
+          eq(schema.auditLog.targetId, leaving),
+        ),
+      );
+    assert.equal(refusal?.actorId, admin.id);
+    assert.equal(refusal?.details.status, "failed");
+    assert.equal(refusal?.details.errorCode, "FORBIDDEN");
+    await db
+      .delete(schema.member)
+      .where(eq(schema.member.id, `mem_probe_a_${suffix}`));
 
     // Every call is logged, with its outcome and never its input.
     const logged = await db

@@ -22,7 +22,7 @@ Audiences nest: a signed-in user also gets the public tools, and an admin gets a
 Tools that read are on by default. Tools that write (`decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article` and `draft_form`) are off until an admin changes them at Admin → Agents. Each has three modes:
 
 - **Off**: the tool isn't listed and can't be called.
-- **Approval**: an agent's call is checked, then waits as a proposal. An admin sees its input at Admin → Agents and approves it, which runs it as that admin, or declines it with a reason. One of your own tools runs as the person who asked instead, checked again first, so it fails if they've been banned or lost the role since. A proposal not decided in 7 days expires. The agent can read the outcome with `get_proposal`.
+- **Approval**: an agent's call is checked, then waits as a proposal. An admin sees its input at Admin → Agents and approves it, which runs it as that admin, or declines it with a reason. One of your own tools runs as the person who asked instead, in the organisation they asked from, checked again first, so it fails if they've been banned, lost the role or left that organisation since. A proposal not decided in 7 days expires. The agent can read the outcome with `get_proposal`.
 - **On**: calls run straight away.
 
 Only admins can call tools that write, and each call that writes is recorded in the audit log.

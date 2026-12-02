@@ -90,6 +90,8 @@ async function runTool(
   input: unknown,
   session: Session | null,
   kit: AppToolKit,
+  // Already settled by the registry; resolved here when not.
+  settled: string | null | undefined,
 ) {
   const logger = (kit.logger ?? silent).child({ appTool: tool.name });
   const entitlements =
@@ -97,7 +99,11 @@ async function runTool(
   const resolve =
     kit.organization ??
     ((caller: Session) => callerOrganization(kit.db, caller));
-  const organizationId = session ? await resolve(session) : null;
+  const organizationId = !session
+    ? null
+    : settled !== undefined
+      ? settled
+      : await resolve(session);
   const writes = !tool.annotations.readOnlyHint;
   let finished:
     | { ok: true; result: unknown }
@@ -227,7 +233,8 @@ export function asAgentTool(tool: RegisteredTool, kit: AppToolKit): AgentTool {
     annotations: tool.annotations,
     viewers: tool.viewers,
     limit: tool.limit,
-    handler: (input, { session }) => runTool(tool, input, session, kit),
+    handler: (input, { session, organizationId }) =>
+      runTool(tool, input, session, kit, organizationId),
   });
 }
 

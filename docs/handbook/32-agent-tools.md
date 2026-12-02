@@ -446,8 +446,11 @@ Changes apply on the next listing everywhere.
 
 **Proposals (PRD 51).** A call to a tool in approval mode passes every check below (rate limits,
 enabled, audience, input) and is then stored in `agent_tool_proposals` with its input, the caller
-and the source, instead of running. The agent gets `{ ok: true, result: { status: "pending",
-proposalId, message } }`, and the tool's listed description ends with a note saying it needs
+and the source, instead of running. A proposal of one of the buyer's tools also keeps where it
+was asked from: the organisation (`callerOrganization`, as a direct call would act in), and the
+caller's address and browser for the audit entry (`organization_id`, `ip_address`, `user_agent`,
+in `0085_proposal-asked-from.sql`; empty for starter tools, which never run as the asker). The
+agent gets `{ ok: true, result: { status: "pending", proposalId, message } }`, and the tool's listed description ends with a note saying it needs
 approval. `onProposal` raises the `agent.proposed` admin alert (PRD 48). An admin approves at
 Admin → Agents: `approve` marks the row decided first (an `UPDATE … WHERE status = 'pending'`, so
 two admins can't run it twice), re-parses the stored input and runs the handler **as the
@@ -455,8 +458,14 @@ approving admin**, not the agent's user, so it can never do more than the person
 The buyer's tools (PRD 105, part C1) are the exception: their `run` acts for `ctx.user`, so an
 approved call runs **as the person who asked**, checked again first (`proposer` loads them;
 gone or banned is 403 `FORBIDDEN`, and `admit` runs again, so a role they've lost fails it with
-its reason), with no active organisation, as with a token. Its audit entry names them as the
-actor with `approvedBy` (the admin's id and email). The result (or the error, leaving the row
+its reason), **in the organisation they asked from**: `stillIn` checks they're still a member of
+it (403 `FORBIDDEN` "no longer a member of the organisation they asked from" if not; it never
+falls back to another), and `run` hands it to the tool as `ctx.organizationId`. A proposal
+asked with no organisation runs with none. Its audit entry names them as the actor with
+`approvedBy` (the admin's id and email), the organisation in `organizationId`, and the address
+and browser they asked from when those were kept, never the admin's. The approval's own entry
+(`agent_proposal.approved`) has the outcome in its details (`status`, and `errorCode` when it
+failed), so a refused run is in the log too. The result (or the error, leaving the row
 `failed`, or `unknown` for `OUTCOME_UNKNOWN`) is stored and the write is audited as usual.
 Declining stores an optional reason (up to 500 characters) and never runs the tool. A pending
 proposal older than 7 days reads as `expired` and can't be decided. `get_proposal` lets an agent
@@ -705,9 +714,10 @@ add their props and where they're used. See [Design workspace](design-workspace)
   timing only; keep it that way, and don't put inputs in log lines from handlers.
 - An approved proposal of a starter tool runs as the approving admin. Don't change it to run as
   the agent's user: their role may have changed since, and the approver is who is accountable.
-  A buyer's tool runs as the person who asked, but only after `approve` checks them again
-  (still here, not banned, `admit` passing); never run one as them unchecked, and keep
-  `approvedBy` in its audit entry.
+  A buyer's tool runs as the person who asked, in the organisation they asked from, but only
+  after `approve` checks them again (still here, not banned, `admit` passing, still a member of
+  that organisation); never run one as them unchecked or in another organisation, keep
+  `approvedBy` in its audit entry, and never fill in an address or browser that wasn't kept.
 - Never let a buyer's tool that writes be `public`, and never tell an agent to retry one that
   ran past its time limit: it may still finish.
 - Don't return internal details from a handler error. Throw `AgentToolFailure` with a message
@@ -729,8 +739,9 @@ add their props and where they're used. See [Design workspace](design-workspace)
   logged and audited), errors (`HTTPException`, unsendable results, logged once), and over MCP
   and REST the audiences, a bad token, bad input, a throwing tool's error, a writer's modes, an
   approved proposal run as the person who asked (and refused once they're banned or demoted),
-  the organisation a token's caller and a removed member act in, the audit entry and the call
-  log.
+  in the organisation they asked from (not their first, and refused once they've left it, with
+  the audit entry's organisation, address and browser), the organisation a token's caller and a
+  removed member act in, the audit entry and the call log.
 - `pnpm --filter @repo/server exec tsx --test tests/unit/handbook.test.ts`: the handbook tools and
   the reference's tools table.
 - `TEST_DATABASE_URL=<migrated disposable db> pnpm --filter @repo/server exec tsx --test tests/integration/agent-tools.test.ts`:

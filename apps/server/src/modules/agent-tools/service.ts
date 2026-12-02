@@ -33,9 +33,10 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
+import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AuditAlso, Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
-import { appTools, UnsettledWrite } from "./app-tools.js";
+import { appTools, callerOrganization, UnsettledWrite } from "./app-tools.js";
 import {
   type AgentCaller,
   type AgentTool,
@@ -76,6 +77,8 @@ export type AgentToolsOptions = {
     // The admin who approved it, when it waited for approval and runs as
     // the person who asked (the buyer's tools).
     approvedBy?: { id: string; email: string };
+    // The organisation a buyer's tool acted in.
+    organizationId?: string | null;
   }) => Promise<void>;
   // Told about each new proposal, to alert admins. Its failure never fails
   // the call.
@@ -325,10 +328,18 @@ export function createAgentTools(
     input: unknown,
     caller: AgentCaller,
     source: AgentToolSource,
-    approvedBy?: { id: string; email: string },
+    // An approved proposal of a buyer's tool: the admin who approved it and
+    // the organisation it was asked from.
+    approval?: {
+      by: { id: string; email: string };
+      organizationId: string | null;
+    },
   ): Promise<CallOutcome> {
     const also: AuditAlso[] = [];
     const session = caller.session;
+    // A buyer's tool acts in one organisation, settled before it runs so
+    // its audit entry names the same one.
+    let organizationId: string | null | undefined;
     const audit = async () => {
       if (tool.annotations.readOnlyHint || !session) return;
       await options
@@ -339,15 +350,21 @@ export function createAgentTools(
           source,
           headers: caller.headers,
           also,
-          approvedBy,
+          approvedBy: approval?.by,
+          organizationId,
         })
         .catch(() => {});
     };
     try {
+      if (session && buyersTools.has(tool.name))
+        organizationId = approval
+          ? approval.organizationId
+          : await callerOrganization(db, session);
       const result = await tool.handler(input, {
         session: session as never,
         headers: caller.headers,
         auditAlso: (entry) => also.push(entry),
+        organizationId,
       });
       await audit();
       return { ok: true, result: result ?? null };
@@ -360,11 +377,14 @@ export function createAgentTools(
   }
 
   /**
-   * The person who asked for a proposal, as a session to run it as: null
-   * once their account is gone or banned. No organisation is active, as
-   * with a token, so a buyer's tool resolves it from their memberships.
+   * The person who asked for a proposal, as a session to run it as, in the
+   * organisation they asked from: null once their account is gone or
+   * banned.
    */
-  async function proposer(userId: string | null): Promise<Session | null> {
+  async function proposer(
+    userId: string | null,
+    organizationId: string | null,
+  ): Promise<Session | null> {
     if (!userId) return null;
     const [user] = await db
       .select()
@@ -379,7 +399,7 @@ export function createAgentTools(
       session: {
         id: `proposal_${userId}`,
         userId,
-        activeOrganizationId: null,
+        activeOrganizationId: organizationId,
         expiresAt: at,
         ipAddress: null,
         userAgent: null,
@@ -389,20 +409,49 @@ export function createAgentTools(
     } as unknown as Session;
   }
 
+  /** Whether someone is still a member of an organisation; none is none. */
+  async function stillIn(userId: string, organizationId: string | null) {
+    if (!organizationId) return true;
+    const [row] = await db
+      .select({ id: schema.member.id })
+      .from(schema.member)
+      .where(
+        and(
+          eq(schema.member.userId, userId),
+          eq(schema.member.organizationId, organizationId),
+        ),
+      )
+      .limit(1);
+    return Boolean(row);
+  }
+
   /** Queues a call to a tool in approval mode. */
   async function propose(
     tool: AgentTool,
     input: unknown,
-    session: Session | null,
+    caller: AgentCaller,
     source: AgentToolSource,
   ) {
     const id = randomUUID();
+    const session = caller.session;
+    // A buyer's tool runs as the person who asked, so where they asked from
+    // is kept for it: their organisation, and their address and browser
+    // for the audit entry. The starter's tools run as the admin.
+    const askedFrom =
+      session && buyersTools.has(tool.name)
+        ? {
+            organizationId: await callerOrganization(db, session),
+            ipAddress: caller.headers.get(CLIENT_IP_HEADER),
+            userAgent: caller.headers.get("user-agent")?.slice(0, 500) ?? null,
+          }
+        : {};
     await db.insert(proposals).values({
       id,
       tool: tool.name,
       input: input as Record<string, unknown>,
       userId: session?.user.id ?? null,
       source,
+      ...askedFrom,
       status: "pending",
       createdAt: now(),
     });
@@ -596,7 +645,7 @@ export function createAgentTools(
       if (modeOf(tool, row) === "approval")
         return finish({
           ok: true,
-          result: await propose(tool, admitted.input, caller.session, source),
+          result: await propose(tool, admitted.input, caller, source),
         });
       return finish(await run(tool, admitted.input, caller, source));
     },
@@ -714,9 +763,10 @@ export function createAgentTools(
     /**
      * Runs a pending proposal's tool with the input the agent sent, and
      * stores the outcome. A starter tool runs as the approving admin. A
-     * buyer's tool runs as the person who asked, checked again now (still
-     * here, not banned, still allowed the tool), and the audit names the
-     * approving admin beside them.
+     * buyer's tool runs as the person who asked, in the organisation they
+     * asked from, checked again now (still here, not banned, still allowed
+     * the tool, still a member there); its audit entry names the approving
+     * admin beside them, with the address and browser they asked from.
      */
     async approve(id: string, caller: AgentCaller): Promise<AgentProposal> {
       const session = caller.session;
@@ -738,25 +788,36 @@ export function createAgentTools(
       else if (!buyersTools.has(tool.name))
         outcome = await run(tool, parsed.data, caller, "api");
       else {
-        const asker = await proposer(row.userId);
-        runner = { session: asker, headers: new Headers(), ip: caller.ip };
+        const asker = await proposer(row.userId, row.organizationId);
+        // Only what was kept when they asked; nothing stands in for it.
+        const headers = new Headers();
+        if (row.ipAddress) headers.set(CLIENT_IP_HEADER, row.ipAddress);
+        if (row.userAgent) headers.set("user-agent", row.userAgent);
+        runner = { session: asker, headers, ip: caller.ip };
         const admitted = asker ? admit(tool, asker, row.input) : null;
-        outcome = !admitted
-          ? failure(
-              "FORBIDDEN",
-              "The person who asked no longer has access, so it didn't run",
-              403,
-            )
-          : !admitted.ok
-            ? failure(
-                admitted.code,
-                `The person who asked can't use this tool any more (${admitted.message}), so it didn't run`,
-                admitted.status,
-              )
-            : await run(tool, admitted.input, runner, "api", {
-                id: session.user.id,
-                email: session.user.email,
-              });
+        if (!asker || !admitted)
+          outcome = failure(
+            "FORBIDDEN",
+            "The person who asked no longer has access, so it didn't run",
+            403,
+          );
+        else if (!admitted.ok)
+          outcome = failure(
+            admitted.code,
+            `The person who asked can't use this tool any more (${admitted.message}), so it didn't run`,
+            admitted.status,
+          );
+        else if (!(await stillIn(asker.user.id, row.organizationId)))
+          outcome = failure(
+            "FORBIDDEN",
+            "The person who asked is no longer a member of the organisation they asked from, so it didn't run",
+            403,
+          );
+        else
+          outcome = await run(tool, admitted.input, runner, "api", {
+            by: { id: session.user.id, email: session.user.email },
+            organizationId: row.organizationId,
+          });
       }
       if (tool)
         await record({
