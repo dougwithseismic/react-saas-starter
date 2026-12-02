@@ -150,4 +150,16 @@ Part A depends on PRD 99 part A. Part B needs PRD 99A and PRD 100A.
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+### Part A1 in production
+
+Live 2026-12-02 as f6d58abb (#139). Migration 0086_members-home adds `site_settings.members_home`.
+
+- `/home` is a system page (`account/members-home`) built from blocks in the page editor. The site patch added it in production (template point 39), and `/api/site/members-home` reports `{"path":"/home","landing":"home","ready":true}`.
+- Landing after sign-in is decided by `apps/web/src/features/members/landing.ts`:
+  - sign-ins that start on the site go to `/home` once its page is published, and to the app until then;
+  - admins and viewers always land in the app;
+  - social, emailed-link and SSO sign-ins pass through `/sign-in/done`, which uses `safeRedirect`. `signInOrigin` rejects anything not starting with `/` and anything starting with `//`.
+- Upgrade bills the workspace the paywall would bill. Subscribe needs a verified address.
+- Checked in production as the demo viewer: `/home` shows the welcome, Account, the newsletter card (unverified address), and Start here with the store's products.
+- Handbook: `docs/handbook/44-members-home.md`.
+- Open: part A2 (profiles and `/members/<handle>`). Whether staff should be able to opt in to landing on `/home` is a question for the user.
