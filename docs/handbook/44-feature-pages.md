@@ -124,9 +124,26 @@ A feature's page, `/demos` and a `FeatureClip` describe their published clips to
 as `VideoObject`s; see [Search engines and assistants](seo-and-crawlers). Every feature page is
 in the sitemap and the llms files like any published page.
 
-**Slots for PRD 106.** A feature's `tryHere` (`{ label, href }`) shows as a second button beside
-Try it, in its page's steps (`DemoSteps`' `cta2`). The Features menu's last row
-(`.nav-fm-links` in `FeaturesMenuContent`) is where "What's built in?" goes.
+**Try it here (PRD 106).** A feature's `tryHere` (`{ label, href }`) shows as a second button
+beside Try it, in its page's steps (`DemoSteps`' `cta2`), and runs the feature in place with
+something the template installs: Overlays opens `#overlay-try-it`, a modal only a link opens;
+Forms opens `#overlay-try-a-form`, a sandbox form whose answers stay in its own inbox; the store's
+goes to Fit for Business, members-only content's to the members' guide and the courses' to the
+sample course's free lesson. The catalogue test holds each `tryHere` to an overlay, product,
+lesson or page the template has. A Try it for an admin screen (`demo: true`) carries `demo=1`,
+so the sign-in page signs into the read-only demo by itself and opens the screen (see
+[Admin panel](admin-panel)).
+
+**What's built in? (PRD 106).** The Features menu's last row (`.nav-fm-links` in
+`FeaturesMenuContent`) and the drawer's Features fold have the "What's built in?" switch, as the
+footer does. It turns on Feature spotting, which outlines each live feature on the page with a
+link to its page here (see [Site editor](site-editor)). The first Escape closes the menu, the
+next turns spotting off.
+
+**Waiting for a feature.** Whatever names a feature reads the index as the page renders, and a
+feature that isn't live draws nothing: a "Built with" mark, a spotting label, and a header link
+with `whenLive: "<key>"` (`liveSummary`). The template's Community link waits that way, so it
+shows with no edit once the catalogue lists `community` as live; the editor still shows it.
 
 ## Files
 
@@ -141,6 +158,10 @@ Try it, in its page's steps (`DemoSteps`' `cta2`). The Features menu's last row
   the feature pages and `/demos`; `global.ts`: the header's Features entry and the footer.
 - `apps/web/src/features/site/blocks/feature-page.tsx` and `feature-page.css`; the menu in
   `blocks/nav.tsx` and `nav.css`; `apps/web/src/lib/arrival.ts`;
-  `apps/web/src/features/site/template-props.ts`.
+  `apps/web/src/features/site/template-props.ts`; `blocks/built-with.tsx` and
+  `spotting/` (PRD 106).
+- `packages/contracts/src/site-template/showcases.ts`: what Try it here opens
+  (`showcaseOverlayNames`, `freeLessonPath`).
 - `apps/web/tests/feature-catalogue.test.ts`; `apps/web/tests/e2e/feature-pages.spec.ts`,
-  `feature-clips.spec.ts` and `site-nav.spec.ts`; `apps/server/tests/unit/demo-video.test.ts`.
+  `feature-clips.spec.ts`, `feature-spotting.spec.ts`, `demo-sign-in.spec.ts` and
+  `site-nav.spec.ts`; `apps/server/tests/unit/demo-video.test.ts`.

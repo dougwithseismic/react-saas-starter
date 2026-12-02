@@ -166,9 +166,13 @@ CSV exports take the same filters as the lists.
 
 **The site template.** The footer has a signup (`source: "footer"`), the contact page posts to
 the server, and the guides page offers the launch checklist through `GatedDownload` (slug
-`launch-checklist`, file `apps/web/public/downloads/launch-checklist.html`). Installing pages
-doesn't create the download; the Downloads tab offers to add it while it's missing, and the
-block shows a note in the editor.
+`launch-checklist`, file `apps/web/public/downloads/launch-checklist.html`). Each guide also
+ends with the launch checklist as a content upgrade (PRD 106), an In place overlay whose form's
+download step sends it. Installing that form (Install site template, `site:reset` or the site
+patch) adds the download too, as `template_download_launch_checklist`, unless the site already
+has one at its address or the audit log shows a person deleted it (`download.deleted`). Without
+the form, the Downloads tab offers to add it while it's missing, and the block shows a note in
+the editor.
 
 ### Environment
 

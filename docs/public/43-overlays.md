@@ -2,7 +2,7 @@
 title: Overlays
 summary: Start from over 40 ready-made overlays, from NPS to a content upgrade, or design modals, slide-ins, banners, full-screen takeovers, corner cards and boxes in the page yourself. Open them from any button or by themselves for the visitors you choose, collect answers with a form inside, and see the score that matters.
 section: Your site
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 An overlay sits over your pages: a **modal** in the middle of the screen, a **slide-in** from a side or the bottom, a **banner** along the top or bottom, a **full screen** takeover, or a small **corner** card that leaves the page usable. An **In place** overlay sits inside the page instead, after an article say. You design it in the page editor, over a real page of your site, from text, images, buttons and forms. It opens when a visitor clicks a button, or by itself when the moment is right.
@@ -62,6 +62,8 @@ On your site the teaser:
 ## Put it in the page
 
 An **In place** overlay is part of the page rather than over it: a content upgrade after an article, say. Under **Design**, choose where it **Sits**: **After the article** (after a blog post, case study or the page's Article block, or at the end of a page without one) or **At the end of the page**. Under **Who sees it**, choose its pages with page conditions, like "in /blog".
+
+It works on the docs and answers too, after their text: choose them with a condition like "in /docs".
 
 It's in the page's HTML, so it shows at once and nothing on the page jumps. It has no trigger, close button or teaser, as it's there to read like the rest of the page. It counts as shown when it scrolls into view, and as acted on when its form is sent or a link in it is followed. A page shows up to three. **Preview on page** isn't offered for it: the editor shows it on the page behind, and it appears inside its pages once published.
 

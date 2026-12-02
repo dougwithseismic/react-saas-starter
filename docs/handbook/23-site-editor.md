@@ -790,8 +790,10 @@ and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
 
 **Long-form writing** (`Article` in `features/site/blocks/article.tsx`, PRD 39). A guide, post or
 case study written as Markdown rather than assembled from sections. Its props are `kicker`,
-`title` (the page's `h1`), `lead`, `markdown` and two switches, `contents` and `readingTime` (both
-on unless set to false). The Style panel's `markdown` field (`MarkdownField` in `kit/fields.tsx`)
+`title` (the page's `h1`), `lead`, `markdown` and three switches, `hero`, `contents` and
+`readingTime` (all on unless set to false). With `hero` off there's no title or lead: the
+article carries on from the one above it, as the part of a guide behind a lock does (the
+template's members' guide, PRD 106). The Style panel's `markdown` field (`MarkdownField` in `kit/fields.tsx`)
 is the formatted text editor (PRD 97; see [Admin panel](admin-panel)) in its own full-width
 section, with `outline="article"` so it offers `####` too. It is written as it will look and
 stored as Markdown; it commits a quarter of a second after each pause and on blur, so the canvas
@@ -863,8 +865,11 @@ the live features from the feature index as the page renders (PRD 104): each gro
 names and `short` lines, a group of more than eleven over two columns and the small groups
 sharing one (`featureColumns`), then a row with the `intro`, the entry's own link (`more`) and
 `demos` (the link to every clip, "Watch the demos"). It scrolls inside the panel on a short
-screen. PRD 106's "What's built in?" switch goes in that last row. So a feature that ships joins
-the menu with no edit to the stored header. Its 43 links are drawn when the menu first opens
+screen, and allows for a banner above the header (`--site-banner-offset`). The "What's built
+in?" switch (Feature spotting, below) is in that last row, and in the drawer's Features fold. So
+a feature that ships joins the menu with no edit to the stored header. A link with `whenLive`
+(a feature's key) waits, hidden, until the feature index lists that feature as live: the
+template's Community link does, so it shows the day the community ships. Its 43 links are drawn when the menu first opens
 (the drawer's, while it's open), not with every page: `/features` and the footer are the lists
 crawlers and visitors without scripts follow. The entry on the current feature's page has
 `aria-current="page"`. The Style panel shows the fields the entry's menu uses: `kicker`,
@@ -879,7 +884,8 @@ bar, opened by the orange menu button, where each menu folds open with its items
 44px See all link; the
 Features entry folds open into one fold per group (48px rows with the count, 44px links, two
 columns from 810px) and the links to every feature and every clip. Escape closes the drawer and
-puts focus back on the menu button, as it does on a menu's trigger. Below 992px the button moves
+puts focus back on the menu button, as it does on a menu's trigger; it's handled on `document`
+and marked taken (`preventDefault`), so the same press doesn't also end Feature spotting. Below 992px the button moves
 into that card too. The changelog's "New" marker sits on the
 Changelog item inside a menu, or on a top-level Changelog link.
 
@@ -1104,6 +1110,12 @@ the overlay, it goes once the time passes while the page is open (`useCountdownE
 a preview. It has no triggers, frequency, teaser or close button; the editor's stage draws it
 over the page behind, and its "Preview on page" is greyed out with a tooltip saying it shows
 inside its pages once published.
+
+The docs and the answers aren't site pages, so they get theirs from `GET /api/site/in-place?path=`
+(and `language`; public, cached for a minute; `overlays.inPlaceAt`), the same choice for an
+address no page answers. Their routes' loaders fetch it with the page (`ensureInPlaceAt` in
+`features/site/overlays/in-place-queries.ts`) and `InPlaceAt` (`in-place-at.tsx`) draws them
+after the text, so they're in the server's HTML too (PRD 106).
 
 *Countdown (PRD 95).* The Countdown block (`site/blocks/countdown.tsx`, settings in
 `features/editor/countdown-block.tsx`, rules in `packages/contracts/src/countdown.ts`) counts to
@@ -1942,7 +1954,7 @@ layout, type scale, colours and motion; none of its photos, logos or copy) and l
 Site resets use `:where(.site)`, so any component class overrides them. The admin and editor
 chrome use separate tokens in `packages/ui/src/tokens.css`.
 
-**Template.** `packages/contracts/src/site-template/` holds the 26 template pages (the header and footer included) as data:
+**Template.** `packages/contracts/src/site-template/` holds the template pages (the header and footer included) as data:
 `global.ts` (header and footer props, `brand`), `home.ts`, `inner.ts` and `pages/*.ts`. Pages
 list sections by name with their content. The home page follows the reference's seven bands
 (`HomeHero`, `ProcessSteps`, `TeamList`, `ValueMosaic`, `LogoWall`, `PostCards`,
@@ -2047,6 +2059,13 @@ with no spaces, once (see [Community](community)); `--skip community-samples` le
 Before the pages, it adds the sample components the about page's cards are made of, and never
 one an admin changed or deleted (see "Sample components" under Reusable components below);
 `--skip sample-components` leaves them out, and the about page's cards are then plain layers.
+With the showcases' pages it adds the forms they use (PRD 106, below), live, each with a
+`form.created` audit entry by the site patch: only those whose page the site has or the run adds,
+not one the audit log shows a person deleted (`form.deleted`), and not one whose id or address
+is taken. The first also brings the launch checklist's download, unless a person deleted it
+(`download.deleted`). A template page with a fixed id (the showcase overlays) that's missing at
+its address is looked for by id: one a person moved is left where it is, and one the audit log
+shows deleted (`page.deleted` with its id) stays deleted, whatever the site's template point.
 
 In production it runs in the server's container: see [Deployment](deployment).
 
@@ -2165,6 +2184,71 @@ hidden, for `FeatureClip`), and the commands, `pnpm demos:record <key>` then
 `FeatureClip` and `/demos` describe their published clips to search engines as `VideoObject`s
 (`pageVideos` in `seo.ts`); the home bands and `/features` cards don't, as there the clips sell
 the page rather than being what it's about.
+
+**The site shows itself off (PRD 106).** The template's own site runs its features, set up the
+way a good customer would, from `site-template/showcases.ts`. They're template content, so
+Install site template, `site:reset` and the site patch bring them, and a person's changes win.
+
+- **Overlays**, pages under `overlays/` with fixed `template_overlay_` ids (`showcaseOverlayIds`;
+  `isTemplateOwned`), so links and forms can name them and the patch knows one a person moved or
+  deleted:
+  - *What's new*: a dark banner across the top as a page opens (not on `/changelog`), with a
+    link to the changelog. It makes room (`banner.push`) and scrolls away with the page
+    (`banner.scroll: "away"`), and once closed it's gone for good. Change its line as features
+    ship.
+  - *The launch checklist*: In place after the article on each guide (`/guides/*`, not the index
+    or the members' guide), a content upgrade whose form's download step emails the launch
+    checklist (see [Audience](audience)).
+  - *Was this helpful?*: In place at the end of the docs and the answers, through
+    `/api/site/in-place` (above).
+  - *Welcome back*: the site's one slide-in, a bottom-right corner for returning visitors who
+    aren't signed in, six seconds in, hidden on phones, at most once a session and gone once
+    closed or followed. Its Open the tour opens the demo tour at the step the visitor reached
+    (`tourResume`).
+  - *Try it*: two modals with no triggers, opened only by a link (`#overlay-try-it`, and
+    `#overlay-try-a-form` with the sandbox form), for the feature pages' Try it here. A sheet
+    on phones.
+
+  `tests/unit/showcases.test.ts` holds them to the hard limits: every overlay's settings save,
+  and at most one modal or slide-in opens by itself.
+- **Get started** (`/get-started`, the header's button): the two-step "What are you building?"
+  form, whose routes send each answer to the page that fits (see [Forms](forms)), with Create
+  your account beside it.
+- **The members' guide** (`/guides/know-your-numbers`, chapter 2 of Fit for Business): its
+  opening Article is open; the second, with `hero` off, is free with an email or as one of the
+  month's free reads (`access`: `{ email: true }`, `visible: 1`, `meter: true`).
+- **The forms** they use (`showcaseForms`, fixed `template_form_` ids), installed live beside
+  the page that shows each (`installShowcaseForms` in `modules/forms/showcases.ts`): the launch
+  checklist's email form, Was this helpful?, Get started's qualifier, and the Try it here form, a
+  sandbox that asks nothing personal.
+- **The home page**: under the Sell band a `ProductGrid` of the shop's products led by Fit for
+  Business, and under Teach the sample course with its free lesson one click away
+  (`homeShowcases`, which `home.ts` puts after each group's band; `freeLessonPath`). The course's
+  "Start the free lesson" is now the home page's first button, so the experiments' button
+  template (`findPrimaryCta`) tests that one.
+- **The header**: Shop, Courses, then Community once it's live (`whenLive`), with Get started
+  going to `/get-started`. The changelog's top-level link gives way to them; it's still in the
+  Resources menu, the footer and the What's new bar.
+- **Built with** (`BuiltWith`, `blocks/built-with.tsx`; props `feature`, a catalogue key, and
+  `align`): a quiet "Built with Overlays →" that links to the feature's page, in the type and
+  colour around it. Between sections it sits in the page's column like a footnote; in an overlay
+  or a layout it's just the line. A feature that isn't live draws nothing (the editor says why).
+  Every showcase carries one.
+- **Feature spotting** (`features/site/spotting/`). `?spot=1` turns it on (`useSpotting` in
+  `state.ts`; turning it on or off replaces the history entry and keeps the scroll), as do the
+  footer's "What's built in?" switch and the Features menu's (`SpotSwitch` in `switch.tsx`). The
+  footer's `SpotHost` loads `layer.tsx` only once it's on. The layer outlines each element with
+  `data-spot="<feature>"`: a block's section gets it from `spotOf` (`blocks.ts`, which block
+  shows which feature), and parts that aren't blocks carry it themselves (an overlay's box, the
+  search button, the cookie banner, the languages, the lock, the cart button, the course
+  player). Each outline's name links to the feature's page; a key that isn't live is ignored.
+  Outlines are drawn on layers over the page, a page layer and a screen layer for fixed parts,
+  so nothing moves; a fixed part out of sight still counts but isn't outlined, and with a dialog
+  open only what's in it is marked. A bar at the foot (a region, "Feature spotting") counts them,
+  lists them under the page editor, with Show to scroll to each, and turns it off. Escape closes
+  the list, then turns spotting off; a menu's Escape goes first. On a phone the names would cover
+  what they mark, so the outlines show alone and the list is a sheet that closes on Show. The
+  footer leaves room under itself for the bar.
 
 **Languages (PRD 54).** The site's languages are a site setting (Admin → Site settings →
 Languages): a default language, which keeps today's addresses, and up to 20 others from
@@ -2758,6 +2842,16 @@ then the new one, which looks the same.
 - `apps/web/src/features/site/template-props.ts`: `templateProps`, a block's content from its first use in the template, for Insert.
 - `apps/web/src/features/site/blocks/nav.tsx` and `nav.css`: the header and its mega menu (`SiteNav`).
 - `apps/web/src/features/site/blocks/global.tsx` and `footer.css`: the footer (`SiteFooter`).
+- The site's showcases (PRD 106): `packages/contracts/src/site-template/showcases.ts`
+  (`showcasePages`, `showcaseOverlayPages`, `showcaseOverlayIds`, `showcaseOverlayNames`,
+  `showcaseForms`, `showcaseFormIds`, `homeShowcases`, `getStartedPage`, `membersGuidePage`,
+  `freeLessonPath`, `builtWith`, `isTemplateOwned`); `liveSummary` and the header's `whenLive` in
+  `feature-index.ts` and `blocks/nav.tsx`; `apps/server/src/modules/forms/showcases.ts`
+  (`installShowcaseForms`); `inPlaceAt` and `GET /api/site/in-place` in
+  `modules/overlays/`; `apps/web/src/features/site/overlays/in-place-at.tsx` and
+  `in-place-queries.ts`; `blocks/built-with.tsx` and `.css`; `spotting/` (`state.ts`,
+  `blocks.ts`, `switch.tsx`, `layer.tsx` and their CSS); `apps/server/tests/unit/showcases.test.ts`,
+  `apps/web/tests/e2e/feature-spotting.spec.ts`.
 - `apps/web/src/features/site/blocks/global.tsx`, `blocks/home/*`, `blocks/pages/*`: the section blocks; `home/index.ts` and `pages/index.ts` register them.
 - `apps/web/src/features/site/kit/`: `editable.tsx`, `fields.tsx`, `ui.tsx`, `motion.tsx`, `brand.tsx`, `glyph.tsx`, `social.tsx`, `site.css`, `fonts/`.
 - `apps/web/src/features/site/page.tsx`, `queries.ts`, `live-editor.tsx`: rendering and on-page editing.

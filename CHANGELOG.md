@@ -251,6 +251,53 @@
 
 ## 2026-12-02
 
+### The site runs its own features (PRD 106, part A1) · New
+- The site template now shows the features working, set up the way you'd run them, rather than
+  only describing them. Install site template adds them to a new site, and the next site update
+  brings them to yours.
+- A **What's new** bar across the top links to the changelog. It makes room so nothing jumps,
+  scrolls away with the page, and stays gone once closed.
+- Each guide ends with the **launch checklist** as a content upgrade: leave an email and the
+  download link arrives by email. The docs and answers end with **Was this helpful?**
+- Returning visitors who aren't signed in get one **Welcome back** slide-in, six seconds in and
+  never on a phone, that opens the demo tour where they left it. It's the only overlay that
+  opens by itself, and it's gone once closed or followed.
+- **Get started** in the header now asks "What are you building?" in two steps and takes each
+  answer to the page that fits, with Create your account beside it.
+- A **members' guide**, chapter 2 of Fit for Business, opens to anyone and is free to finish
+  with an email, or as one of the month's free reads.
+- The home page shows **products from the shop**, led by Fit for Business, and the **sample
+  course** with its free lesson one click away. The header has **Shop** and **Courses**, and a
+  Community link that appears once the community is live.
+- Nothing is made up: no counts, testimonials or countdowns. Every overlay can be closed, waits
+  while the cookie banner asks, and keeps still for visitors who ask for reduced motion.
+- If you've edited, moved or deleted any of these, the update leaves your version as it is and
+  says so in its report.
+
+### What's built in? and Built with (PRD 106, part A1) · New
+- Turn on **What's built in?** in the footer, or in the Features menu, to outline every feature
+  running on the page. Each outline's name links to that feature's page, and a bar at the foot
+  counts them, lists them and turns it off. Nothing on the page moves.
+- It's in the address (`?spot=1`), so you can share a page with it on. Escape turns it off. On a
+  phone the outlines show without names, and the list opens as a sheet.
+- The new **Built with** block (Insert → Sections) is a quiet "Built with Overlays →" line that
+  links to the feature's page. It shows nothing for a feature that isn't live.
+- An Article with **Title and lead** off carries on from the one above it, for the part of a
+  guide that's for members.
+
+### Try it here, and one click into the demo (PRD 106, part A1) · New
+- Feature pages have a **Try it here** button that runs the feature in place: open a live
+  overlay, fill in a form, see Fit for Business in the shop, read the members' guide or start
+  the free lesson.
+- The form you try is a **sandbox**: its answers stay in its own inbox and never reach your
+  audience, webhooks or hooks. The form's Connect tab says so.
+- **Try it** for an admin screen now opens the read-only demo at that screen without typing a
+  password. If you're already signed in, it opens with your own account instead. Anything the
+  demo tries to change is refused with "This is a read-only demo".
+- Forms can send visitors to a page by their answers: Settings → After sending → **By their
+  answer**. The first match wins, and with none the form does what After sending says.
+- In place overlays now show on the docs and answers too, after the text.
+
 ### Reusable components with variants and props (PRD 78) · New
 - Make any layer a component: select a card, a button, a row of logos or a whole section and
   press ⌥⌘K (Alt+Ctrl+K on Windows), or right-click it and choose Create component. It looks

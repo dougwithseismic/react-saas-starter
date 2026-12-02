@@ -522,7 +522,7 @@ form's, and the `form.submitted` event still goes out (it's analytics), but `ann
 newsletter's included, which is how answers reach the audience), webhook or hook does. The
 Connect tab says so on a sandbox form. Ask nothing personal in one: the read-only demo account
 can read its inbox. There's no switch for it in the builder; the site template's showcase form
-sets it (`showcase_form_try`, see [Site editor](site-editor)).
+sets it (`template_form_try_it`, see [Site editor](site-editor)).
 
 ### Results
 

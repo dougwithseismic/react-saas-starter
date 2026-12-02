@@ -2,7 +2,7 @@
 title: Edit pages in place
 summary: How the marketing site's pages are built from blocks, edited in the full editor or on the live page, kept as drafts and published without a deploy.
 section: Your site
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 Every word, link and image on the marketing site can be changed in the browser and published without a deploy. Pages live in the database. Visitors always see the last published version while you keep working on a draft.
@@ -11,7 +11,7 @@ Every word, link and image on the marketing site can be changed in the browser a
 
 ## Install the site template
 
-Open Admin → Pages and click **Install site template**. It adds a full marketing site, published: home, about, features and six feature pages, pricing, guides, a blog, a changelog, contact, terms, privacy, a partner page and a not-found page, plus a shared header and footer. It creates pages only for addresses that are still free and never overwrites your edits, so running it again later adds any new template pages.
+Open Admin → Pages and click **Install site template**. It adds a full marketing site, published: home, about, features and six feature pages, pricing, guides, a blog, a changelog, contact, terms, privacy, a partner page and a not-found page, plus a shared header and footer. It also sets up the features the way you'd run them: a What's new bar, a content upgrade after each guide, "Was this helpful?" after the docs and answers, a Welcome back slide-in for returning visitors, a Get started page that asks what you're building, a members' guide that's free with an email, and the forms they use. It creates pages only for addresses that are still free and never overwrites your edits, so running it again later adds any new template pages.
 
 Use **New page** in Admin → Pages for anything else, starting blank or from one of your templates (see "Start pages from a template" below). A page lives at `/<slug>`; the page with slug `home` is `/`. Slugs are lowercase words joined by hyphens, up to four parts separated by `/`, such as `guides/pricing`. Addresses the app uses itself, such as `account`, `admin` and `api`, are refused.
 
@@ -47,9 +47,16 @@ For a guide, blog post or case study, insert an **Article** (Insert → Sections
 - The article has a kicker, a title (the page's main heading), a lead and the body.
 - With two or more `##` or `###` headings, an "On this page" list sits beside the text on wide screens and folds above it on phones.
 - The reading time and the contents list can each be switched off.
+- With **Title and lead** off, the article carries on from the one above it, with no heading of its own: handy for the part of a guide that's for members.
 - The body can hold up to 60,000 characters.
 
 The template's `/guides/write-an-article` and `/guides/get-found` are written this way.
+
+## Show what it's built with
+
+The **Built with** block (Insert → Sections) is a small line, such as "Built with Overlays →", that links to that feature's page under `/features`. Pick the feature and how it lines up. Between sections it sits under the one above like a footnote; inside an overlay or a layout it's just the line. If the feature isn't live, it shows nothing.
+
+The footer's **What's built in?** switch (also in the header's Features menu) outlines every feature running on the page, each with its name linking to its page, and a bar at the foot counts and lists them. It's off until a visitor turns it on, and it's in the address (`?spot=1`), so a link can share it. Escape or **Turn off** ends it. On a phone the outlines show without names, and the list opens as a sheet.
 
 ## Drafts and publishing
 
