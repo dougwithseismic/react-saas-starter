@@ -286,13 +286,18 @@ function published(slug: string, member = false): PublicPage | null {
   const page = siteTemplate.find((entry) => entry.slug === slug);
   if (!page) return null;
   const content = templateContent(page);
-  // Changelog as a top-level link too, where the nav marks it "New".
+  // Changelog as a top-level link too, where the nav marks it "New". New
+  // props, not a write to them: they're the template's own, so every header
+  // drawn later in this worker (in any spec) would gain another link.
   for (const node of Object.values(content))
     if (node.type.resolvedName === "SiteNav")
-      node.props.links = [
-        ...(node.props.links as object[]),
-        { label: "Changelog", href: "/changelog" },
-      ];
+      node.props = {
+        ...node.props,
+        links: [
+          ...(node.props.links as object[]),
+          { label: "Changelog", href: "/changelog" },
+        ],
+      };
   return {
     slug,
     title: page.title,
