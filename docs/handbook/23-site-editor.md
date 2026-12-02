@@ -2399,7 +2399,8 @@ layers with fresh ids, one undo step) and opens a main (`?component=<id>&variant
 double-click or Edit component). The components list is a TanStack query (`componentsOptions`)
 and every write puts its answer in the cache (`keepComponent`); the canvas's instances and
 Layers read it from there (`known.ts`), so an instance redraws only when its own component
-changes. `ComponentInstance` (`features/site/component-instance.tsx`) draws the resolved main
+changes. A page that holds instances waits for the list before its canvas draws, so none shows
+as missing for a moment; a page without any doesn't wait. `ComponentInstance` (`features/site/component-instance.tsx`) draws the resolved main
 read-only, as one layer. `InstancePanel` (`components/panel.tsx`) sets the variant, the props
 as plain fields and the overrides, each one undo step. Insert → Components (`insert-group.tsx`)
 lists them with live thumbnails drawn by the canvas's own blocks. `ComponentEditor`

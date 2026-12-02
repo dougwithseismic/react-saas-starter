@@ -349,6 +349,9 @@ test("a selection becomes a component with a variant and a prop, and the live pa
     test.info().project.name !== "desktop",
     "Drives the editor's side panels, which a phone folds away",
   );
+  // The whole flow, two canvases and the live page, in one test: under a
+  // full parallel run it takes longer than the default 30 seconds.
+  test.setTimeout(60_000);
   const site = await stubSite(page, pricing());
   await page.goto("/admin/pages/page_pricing/edit");
   const canvas = page.locator(".page-editor-frame");

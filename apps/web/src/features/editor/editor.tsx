@@ -6,6 +6,7 @@ import {
   useEditor,
 } from "@craftjs/core";
 import {
+  componentIdsIn,
   defaultOverlaySettings,
   effectiveStyle,
   isModePageSlug,
@@ -2374,11 +2375,15 @@ export function EditorShell({
   translation?: TranslationMode;
 }) {
   const changes = useRef<Changes | null>(null);
-  // Instances draw from the components (PRD 78): loaded before the canvas,
-  // so none is drawn as missing for a moment. One that failed to load
-  // draws as missing; the list retries.
+  // Instances draw from the components (PRD 78): a page with any waits for
+  // them before the canvas, so none is drawn as missing for a moment. One
+  // that failed to load draws as missing; the list retries. A page without
+  // instances doesn't wait.
   const components = useQuery(componentsOptions);
-  if (components.isPending) return <Loading page />;
+  const [holdsInstances] = useState(
+    () => componentIdsIn(page.content).size > 0,
+  );
+  if (components.isPending && holdsInstances) return <Loading page />;
   return (
     <TooltipProvider delayDuration={400}>
       <main id="main-content">

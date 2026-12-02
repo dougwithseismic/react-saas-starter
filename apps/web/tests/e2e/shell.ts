@@ -45,4 +45,9 @@ export async function stubShell(
   await page.route("**/api/auth/list-accounts*", (route) =>
     route.fulfill({ json: [] }),
   );
+  // The site's reusable components (PRD 78), which the page editor reads
+  // with every page: none, unless a spec answers itself.
+  await page.route("**/api/admin/components", (route) =>
+    route.fulfill({ json: { components: [] } }),
+  );
 }
