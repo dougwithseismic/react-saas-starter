@@ -76,6 +76,11 @@ AI work too. That matches how analytics already works here: built in first, Post
   - The caller is the signed-in user, or for public tools a hashed network key (the same hashing
     as analytics; never the raw IP).
   - When a client sends `Mcp-Session-Id` or a conversation id in its metadata, that's used instead.
+- **The buyer's own tools are covered.** Tools defined in code (`defineApp({ tools })`, PRD 105C1)
+  join the same registry and call path, so they're captured like built-in tools, with nothing to
+  add per tool. A tool that runs past its time limit (504, `OUTCOME_UNKNOWN`) is logged with
+  `error_type = "timeout"` and its full duration. An approved proposal counts as a call by the
+  person who asked, matching the audit log.
 - **Lists and misses count too.** `tools/list` and `server/discover` are counted per harness per
   day. Calls to an unknown tool, or to a tool the caller's audience can't use, are logged as
   `error_type = "unknown_tool"` or `"forbidden"` (part A). Today these are silent.
@@ -181,7 +186,8 @@ A new Analytics tab beside the call log, on desktop and at 390px. It has a range
 ## Parts
 
 - **Part A: capture, analytics and PostHog.** After PRD 105C1 (#134) merges, since it changes how
-  MCP tools are registered and served.
+  MCP tools are registered and served. #134 doesn't move where calls are logged, but it rewrites the
+  call path in `service.ts`, so the build starts from main after it merges.
   - The log columns, migration and rollups.
   - Client and harness detection with its table and tests.
   - Derived agent sessions.
