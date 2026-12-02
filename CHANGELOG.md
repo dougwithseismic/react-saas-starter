@@ -6,6 +6,8 @@
 - Click a card in **Admin → Design → Components** to open that component on its own page. It's
   drawn with the app's real styles at a phone's, a tablet's and a desktop's width side by side,
   or at one width. Drag the handle beside it, or type a number, for any width in between.
+  Dialogs, menus and other pop-ups open at one width, each state drawn on its own. Pick All for
+  three.
 - Every state it can be in is drawn under its name: default, hover, focus, disabled, loading,
   empty and the rest, with hover and focus shown as if you were pointing at it. Click a state to
   see it alone.

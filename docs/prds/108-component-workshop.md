@@ -150,7 +150,12 @@ Decisions made while building:
   (which only the Page primitive reads) turns it off, so a frame is as tall as its block.
 - **One frame per width, not per state.** A frame draws every state stacked under its name, so
   three widths cost three iframes. Overlays (a workshop with `minHeight`) are the exception. Each
-  state gets its own frame there, since a dialog is centred in the viewport.
+  state gets its own frame there, since a dialog is centred in the viewport. Kept loaded at three
+  widths, that was 18 app instances for SelectTrigger (review of #144). So an overlay opens at its
+  first width (`width=all` shows three), and its frames unload off screen and draw under the live
+  cards' limit of 12.
+- **The view doesn't wait for the manifest.** It only reads it for the file and line, so a dev
+  server without one (503) still shows the workshop.
 - **The view talks to frames by `postMessage`.** Theme and background go over as a `view` message
   so switching doesn't reload the frame. The frame's address only carries them for the first
   draw. Messages are checked by origin and source window both ways.
@@ -159,8 +164,9 @@ Decisions made while building:
   `focus`, `select` and `scrollIntoView` to wait until its document has focus.
 - **Live cards: 75% zoom, 12 at once, 2 loading.** Thresholds were picked by eye and by memory on
   the starter's 130 UI kit records. Cards unload off screen, keep their slot when not live, and
-  take no pointer or focus. The whole card is now a link, and a pan or pinch swallows the click it
-  ends with.
+  the live render is `inert`. The whole card is now a link, and a pan or pinch swallows the click
+  it ends with. The flag clears right after the pointer is let go, so a pan that ends without a
+  click (middle button, touch) doesn't swallow the next one.
 - **Theme where there are two.** UI kit components always get the Light/Dark control. A site
   block gets it only when the site's draft styles have dark mode on (PRD 77B). The frame then sets
   `data-scheme` as the editor's canvas does. A block starts light, whatever the admin's own theme.
@@ -179,7 +185,11 @@ Seams for parts B and C:
 Open items:
 
 - Each live card is a full app instance in an iframe. Twelve at once was smooth on a laptop, but
-  low-memory phones may struggle. The cap is one constant (`cardTurn` in `live-frame.tsx`).
+  low-memory phones may struggle. The cap is one constant (`drawTurn` in `live-frame.tsx`), shared
+  by live cards and a view's frames per state.
+- Known: forced copies come after the rules they copy, at the same specificity, so where an
+  element in a forced state is also disabled, forced hover beats its `disabled:` styles. Left as
+  is (review of #144).
 - If the session expires while a view is open, a frame's next 401 redirects that frame to sign-in.
   The view itself handles it the same way on its next query.
 - WebKit reports a fetch cut short by a removed iframe as an "access control checks" page error.

@@ -35,7 +35,9 @@ sideways.
 its view at `/admin/design/c/<id>` (`/admin/design/c/ui:Button`, `/admin/design/c/block:PageHero`).
 
 - It draws the component at 390, 768 and 1280 px side by side, or at one width. A number field
-  and a drag handle beside the frame set any width from 240 to 2560 px.
+  and a drag handle beside the frame set any width from 240 to 2560 px. A dialog, a menu or
+  anything else drawn outside the flow opens at one width, since each of its states needs a frame
+  of its own. Pick All to see three.
 - It draws every state under its name: default, hover, focus, disabled, loading and the rest.
   Hover, focus and active are shown forced, on a phone too. Click a state's name, or pick it from
   the State menu, to see it alone.
@@ -184,21 +186,25 @@ The frame holds back `focus()`, `select()` and `scrollIntoView()` until someone 
 an open dialog doesn't take the view's focus or scroll it. Links don't navigate and forms don't
 submit. A state that throws shows its error in its own cell, and the other states still draw.
 
-**The view** (`component-view.tsx`) reads the manifest for the record's name, file and kind, and
-`workshopEntry(id)` for its states. Three widths share one scale that fits the screen. When that
-scale would go under 34%, the widths stack instead and each one fits on its own. A component
-drawn outside the flow gets a frame per state; anything else gets one frame per width with every
-state in it. Dragging the handle rescales live, and the new width goes to the URL when you let
+**The view** (`component-view.tsx`) takes the name, kind and states from `workshopEntry(id)`. It
+doesn't wait for the manifest, which only adds the file and line the component is declared at.
+Three widths share one scale that fits the screen. When that scale would go under 34%, the widths
+stack instead and each one fits on its own. Anything drawn in the flow gets one frame per width
+with every state in it. A component drawn outside the flow (a workshop with `minHeight`) gets a
+frame per state instead. Each frame runs the app, so it opens at its first width (`width=all`
+shows three), and its frames load near the screen, unload when they leave, and share the live
+cards' limit. Dragging the handle rescales live, and the new width goes to the URL when you let
 go. Arrow keys move it by 10 px (50 px with Shift).
 
 **Live cards** (`card.tsx`, `live-frame.tsx`). At 75% zoom or more (`LiveCards`, set in
 `canvas.tsx`), a card with a workshop draws its default state in a frame, scaled into the card. A
 UI kit component draws at 390 px and a site block at 1280 px. A frame loads once it's within
-300 px of the screen and unloads when it leaves. At most 12 cards are live at once, and at most
-2 frames load at the same time, each released when its first height arrives (or after 10 s).
-Below 75% the cards keep their space, so zooming doesn't move them. Live frames take no pointer
-or focus: the card's own link opens the view. A drag that pans the canvas doesn't count as a
-click.
+300 px of the screen and unloads when it leaves. At most 12 such frames are live at once (cards,
+and a view's frames per state), and at most 2 frames load at the same time, each released when
+its first height arrives (or after 10 s). Below 75% the cards keep their space, so zooming
+doesn't move them. A live render is `inert`, so nothing in it takes a pointer or focus: the
+card's own link opens the view. A drag that pans the canvas doesn't count as a click, and the
+click after a pan that ended without one (a middle-button or touch pan) does.
 
 ## Where it lives
 
@@ -312,9 +318,12 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
   - the Button at three widths, with hover and focus forced;
   - a click that focuses a state, one width, dark, and a reload that keeps all three;
   - the drag handle from the keyboard, and a custom width;
+  - a select, which opens at one width and loads its frames per state near the screen;
   - the Hero from its catalogue example on a picked background, then all its states;
   - a site with a dark mode, whose block switches to it;
-  - live cards that draw when zoomed in, stop when zoomed out, and open the view;
+  - live cards that draw when zoomed in, stop when zoomed out, and open the view, from the
+    keyboard after a middle-button pan;
+  - the view without a design manifest;
   - a member refused the frame;
   - no sideways scroll at 390 px.
 - `pnpm build` writes `apps/server/dist/design-manifest.json`. Open Admin → Design to see it.
