@@ -543,7 +543,7 @@ Where things live:
   `courseId` and `revoked` on account orders in `store-checkout.ts`; `order` on admin
   commissions in `affiliates.ts`; `store.course_sale_updated` in `audit.ts`; the sample course's
   product (`courseProducts`) in `site-template/store.ts`.
-- **Database**: migration `0086_store-course-products.sql`: `store_products.course_id` (unique,
+- **Database**: migration `0088_store-course-products.sql`: `store_products.course_id` (unique,
   cascading with the course), `store_orders.referral` and `affiliate_commissions.store_order_id`.
 - **Server**: `modules/store/course-sales.ts` (putting a course on sale, the course a product
   sells, `courseSaleOf` for commissions); `GET /api/store/courses/{courseId}/sale` and `GET`,

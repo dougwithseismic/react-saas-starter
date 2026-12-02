@@ -398,7 +398,7 @@ from Admin → Pages → Install site template.
   short links and invites, plus the seeded default group.
 - `packages/db/drizzle/0010_affiliate-group-required.sql`: puts affiliates without a group in
   the default group and makes `affiliates.group_id` required.
-- `packages/db/drizzle/0086_store-course-products.sql`: `affiliate_commissions.store_order_id`
+- `packages/db/drizzle/0088_store-course-products.sql`: `affiliate_commissions.store_order_id`
   and `store_orders.referral`, for courses sold alone.
 - `apps/web/src/features/affiliates/`: `page.tsx`, `dashboard.tsx`, `links.tsx` (short links panel, copy button, `useLinkMutations` shared by the affiliate and admin pages), `referral.ts`, `search.ts`, `queries.ts`, `copy.ts` (terms and rates in words).
 - `apps/web/src/features/admin/affiliates.tsx`, `affiliate-groups.tsx`, `affiliate-growth.tsx` and `group-select.tsx`: the admin tabs, groups, invites, overview, affiliate page, group move (one group picker for all of them), rate editor and flags.

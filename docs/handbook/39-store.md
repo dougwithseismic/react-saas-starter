@@ -827,7 +827,7 @@ course's product is a store product of kind `course`, made from the course's Acc
 Admin → Courses ("Sold in the store"), never in Admin → Store: picking Course as a kind there
 answers 400 and says where to go.
 
-**Storage** (migration `0086_store-course-products.sql`): `store_products.course_id` (unique,
+**Storage** (migration `0088_store-course-products.sql`): `store_products.course_id` (unique,
 so one product per course, deleted with the course), `store_orders.referral` (the affiliate
 link the checkout came through, below) and `affiliate_commissions.store_order_id`.
 
@@ -942,7 +942,7 @@ run (the course is added first), though the dry run, which adds no course, can't
   `index.ts`; `features/store/blocks/bundle.tsx`, `admin/bundle-items.tsx`, `cart/lines.tsx`.
 - Courses sold alone (PRD 99, part C1): `packages/contracts/src/store.ts` (the `course` kind,
   `productCourseSchema`, the admin and public course sale schemas, `courseSaleInputSchema`);
-  migration `0086_store-course-products.sql`; `apps/server/src/modules/store/course-sales.ts`
+  migration `0088_store-course-products.sql`; `apps/server/src/modules/store/course-sales.ts`
   (`createCourseSales`, `productCourse`, `courseSaleOf`), with the hook-in points in
   `service.ts`, `bundles.ts` (`grantLine`), `checkout.ts`, `orders.ts` and `order-admin.ts`;
   `modules/affiliates/commissions.ts` (`courseSaleHooks`), wired after the order writer in
