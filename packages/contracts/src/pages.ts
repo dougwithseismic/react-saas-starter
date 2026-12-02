@@ -250,15 +250,14 @@ export function checkContentTree(
         message:
           "A Locked block needs a rule: signed in, a paid plan, plans or a feature",
       });
-    // Links inside Markdown (PRD 97 part B): an Article's body, and a
-    // text block's words once they're formatted.
-    const markdown =
-      (typeof node.props.markdown === "string" &&
-        unsafeMarkdownLink(node.props.markdown)) ||
-      (isMarkdownFormat(node.props.format) &&
-        typeof node.props.text === "string" &&
-        unsafeMarkdownLink(node.props.text, inlineMarkdownTree));
-    if (markdown) ctx.addIssue({ code: "custom", message: markdown });
+    // A text block's links once it's formatted (PRD 97 part B), which no
+    // page saved before then has. An Article's are checked where a page is
+    // written (`pageContentInputSchema`).
+    const formatted =
+      isMarkdownFormat(node.props.format) &&
+      typeof node.props.text === "string" &&
+      unsafeMarkdownLink(node.props.text, inlineMarkdownTree);
+    if (formatted) ctx.addIssue({ code: "custom", message: formatted });
     const issues = new Set(propIssues(node.props, ""));
     if (issues.has("long"))
       ctx.addIssue({ code: "custom", message: "A text is too long" });
@@ -308,6 +307,32 @@ export const pageContentSchema = z
       });
   });
 export type PageContent = z.infer<typeof pageContentSchema>;
+
+/**
+ * An unsafe link in an Article's Markdown (PRD 97 part B): a javascript:
+ * address and the like, however it's written. Checked where a page is
+ * written, not in `pageContentSchema`, which reads pages too, so a page
+ * saved before the check still opens in the editor to be fixed.
+ */
+export function articleLinkIssue(
+  nodes: Record<string, { props: Record<string, unknown> }>,
+): string | null {
+  for (const node of Object.values(nodes)) {
+    const issue =
+      typeof node.props.markdown === "string" &&
+      unsafeMarkdownLink(node.props.markdown);
+    if (issue) return issue;
+  }
+  return null;
+}
+
+/** A page's content as it's saved: its checks and its Articles' links. */
+export const pageContentInputSchema = pageContentSchema.superRefine(
+  (nodes, ctx) => {
+    const issue = articleLinkIssue(nodes);
+    if (issue) ctx.addIssue({ code: "custom", message: issue });
+  },
+);
 
 /** A new page: one section with a heading, a paragraph and a button. */
 /**
@@ -544,7 +569,7 @@ export const pageUpdateSchema = z
     title: pageTitleSchema,
     slug: pageSlugSchema,
     description: z.string().trim().max(pageLimits.description),
-    content: pageContentSchema,
+    content: pageContentInputSchema,
     headCode: codeSchema,
     shareImage: imageAddressSchema,
     noindex: z.boolean(),

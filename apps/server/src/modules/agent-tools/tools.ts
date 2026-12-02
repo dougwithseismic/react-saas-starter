@@ -34,6 +34,7 @@ import {
   mediaKinds,
   mediaLimits,
   oldSiteImages,
+  pageContentInputSchema,
   pageContentSchema,
   pageEditInputSchema,
   pageEditInstructions,
@@ -909,7 +910,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           : input.markdown;
         // Checked as the page will show it, sources list included.
         const paths = await checkLinks([input.lead, markdown], input.sources);
-        const content = pageContentSchema.safeParse(
+        const content = pageContentInputSchema.safeParse(
           buildContent(
             articleSections(
               input.preset,
@@ -983,7 +984,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       input: importPageInputSchema,
       annotations: writes,
       async handler(input, { session }) {
-        const content = pageContentSchema.safeParse(
+        const content = pageContentInputSchema.safeParse(
           buildContent(input.sections, { nav: importNav(input) }),
         );
         if (!content.success)

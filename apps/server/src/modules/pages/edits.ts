@@ -13,7 +13,7 @@ import {
   type PageEditAccept,
   type PageEditDecline,
   type PageEditStatus,
-  pageContentSchema,
+  pageContentInputSchema,
   type pageEditInputSchema,
   pageHasAddress,
   pagePath,
@@ -393,7 +393,8 @@ export function createPageEdits(
         );
       const tree = structuredClone(page.content) as TextTree;
       for (const field of accepting) setTextAt(tree, field.key, field.text);
-      const content = pageContentSchema.safeParse(tree);
+      // Checked as a person's save is, Articles' links included.
+      const content = pageContentInputSchema.safeParse(tree);
       if (!content.success)
         throw new HTTPException(400, {
           message:

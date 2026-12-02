@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { starterPageContent } from "@repo/contracts";
+import { pageSchema, starterPageContent } from "@repo/contracts";
 import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -200,6 +200,20 @@ test("formatted short fields keep their format, and unsafe links are refused", {
       }),
       unsafe,
     );
+    // A page saved before the check still opens, to be fixed: the check is
+    // on saving, not on reading.
+    const older = withText(
+      { markdown: "## Intro\n\n[this](javascript:alert(1))" },
+      "Article",
+    );
+    await db
+      .update(schema.pages)
+      .set({ content: older })
+      .where(eq(schema.pages.id, page.id));
+    const opened = await ok(
+      await call("GET", `/api/admin/pages/${page.id}`, cookie),
+    );
+    assert.ok(pageSchema.safeParse(opened).success, "the editor reads it");
     // The same words in plain text show as typed: nothing to refuse.
     await ok(
       await call("PATCH", `/api/admin/pages/${page.id}`, cookie, {

@@ -7,6 +7,7 @@
 import { z } from "zod";
 import {
   type PageAlternate,
+  pageContentInputSchema,
   pageContentSchema,
   pageLimits,
   pageStatusSchema,
@@ -258,7 +259,7 @@ export const pageTranslationUpdateSchema = z
   .object({
     title: z.string().trim().min(1, "Enter a title").max(pageLimits.title),
     description: z.string().trim().max(pageLimits.description),
-    content: pageContentSchema,
+    content: pageContentInputSchema,
   })
   .partial()
   .refine((value) => Object.keys(value).length > 0, "Nothing to change");

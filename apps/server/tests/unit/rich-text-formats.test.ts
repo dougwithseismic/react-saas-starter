@@ -10,7 +10,9 @@ import {
   inlineMarkdownPlain,
   inlineMarkdownTree,
   markdownEmailHtml,
+  pageContentInputSchema,
   pageContentSchema,
+  pageUpdateSchema,
   plainTextMarkdown,
   plainTextOf,
   sameLinks,
@@ -118,7 +120,7 @@ test("the server refuses unsafe links in saved Markdown, however they're written
   );
 });
 
-test("a page with an unsafe link in an Article or a formatted Text is refused", () => {
+test("a page with an unsafe link in an Article or a formatted Text is refused on save", () => {
   const content = starterPageContent("Hello");
   const root = content.ROOT;
   assert.ok(root);
@@ -143,9 +145,21 @@ test("a page with an unsafe link in an Article or a formatted Text is refused", 
   assert.match(formatted.error.issues[0]?.message ?? "", /javascript:/);
   // Plain text shows the brackets as typed: nothing to refuse.
   assert.ok(pageContentSchema.safeParse(withNode({ text: unsafe })).success);
+  // An Article's links are checked where a page is saved; a page saved
+  // before the check still reads, so it opens to be fixed.
+  const article = withNode({ markdown: unsafe }, "Article");
+  assert.ok(pageContentSchema.safeParse(article).success);
+  const saved = pageContentInputSchema.safeParse(article);
+  assert.ok(!saved.success);
+  assert.match(saved.error.issues[0]?.message ?? "", /javascript:/);
   assert.ok(
-    !pageContentSchema.safeParse(withNode({ markdown: unsafe }, "Article"))
-      .success,
+    !pageUpdateSchema.safeParse({ content: article }).success,
+    "a save is refused",
+  );
+  assert.ok(
+    !pageContentInputSchema.safeParse(
+      withNode({ text: unsafe, format: "markdown" }),
+    ).success,
   );
   assert.ok(
     pageContentSchema.safeParse(
