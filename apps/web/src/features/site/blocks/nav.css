@@ -162,6 +162,115 @@
     animation-delay: calc(var(--i, 0) * 35ms + 40ms);
   }
 
+  /* The Features menu (PRD 104): the groups as columns, a group of more
+     than eleven over two, then a row with the intro and the links. It
+     scrolls inside the panel on a short screen. */
+  .nav-fm {
+    display: flex;
+    max-height: calc(100dvh - var(--nav-space) - 16px);
+    flex-direction: column;
+  }
+  .nav-fm-cols {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
+    gap: 8px 24px;
+    min-height: 0;
+    padding: 28px 28px 20px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .nav-fm-col {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .nav-fm-group ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .nav-fm-col[data-wide] {
+    grid-column: span 2;
+  }
+  .nav-fm-col[data-wide] ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+  .nav-fm-title {
+    margin: 0 0 8px;
+    padding: 0 10px 10px;
+    border-bottom: 1px solid var(--stroke);
+    color: var(--disable);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .nav-fm-item {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 7px 10px;
+    border-radius: var(--radius);
+    color: var(--neutral);
+    transition: background-color 0.3s var(--ease-tween);
+  }
+  .nav-fm-item:hover,
+  .nav-fm-item:focus-visible {
+    background: var(--card);
+  }
+  .nav-fm-name {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .nav-fm-item[aria-current="page"] .nav-fm-name {
+    color: var(--primary);
+  }
+  .nav-fm-short {
+    color: var(--dark-text);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .nav-fm-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    padding: 16px 38px;
+    border-top: 1px solid var(--stroke);
+    background: var(--card);
+  }
+  .nav-fm-intro {
+    margin: 0;
+    color: var(--dark-text);
+  }
+  .nav-fm-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 28px;
+  }
+  .nav-fm-link {
+    display: inline-flex;
+    min-height: 32px;
+    align-items: center;
+    gap: 8px;
+    color: var(--neutral);
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 4px;
+    transition: text-decoration-color 0.2s ease;
+  }
+  .nav-fm-link:hover {
+    text-decoration-color: currentColor;
+  }
+
   .nav-drawer {
     animation: nav-fade 0.3s var(--ease-tween) both;
   }

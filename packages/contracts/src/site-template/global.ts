@@ -1,3 +1,4 @@
+import { featureHref, liveFeatures } from "../feature-catalogue.js";
 import type { TemplatePage } from "./build.js";
 import { sitemap } from "./sitemap.js";
 
@@ -8,63 +9,22 @@ const img = (name: string, alt: string) => ({ src: `/site/${name}.webp`, alt });
 /*
  * The header. A link with items opens a mega menu: an intro with a link to
  * the section's index page, a grid of items with icons, and a featured card.
- * A link without items is a plain link.
+ * The Features link's menu lists the catalogue's features instead. A link
+ * without either is a plain link.
  */
 export const navProps = {
   brand,
   links: [
     {
-      label: "Product",
+      // Every live feature by group, from the catalogue as the page renders
+      // (PRD 104), so a feature that ships joins it with no edit here.
+      label: "Features",
       href: sitemap.features,
-      kicker: "Product",
-      intro:
-        "Everything a subscription business needs on day one, already wired together.",
+      features: true,
+      kicker: "Features",
+      intro: "Every feature has its own page and a short demo.",
       more: "All features",
-      items: [
-        {
-          label: "Authentication",
-          text: "Sign-in, verification and password reset.",
-          icon: "shield",
-          href: sitemap.feature.authentication,
-        },
-        {
-          label: "Organisations",
-          text: "Teams with members, roles and invites.",
-          icon: "users",
-          href: sitemap.feature.organisations,
-        },
-        {
-          label: "Billing",
-          text: "Stripe plans, checkout and the portal.",
-          icon: "card",
-          href: sitemap.feature.billing,
-        },
-        {
-          label: "Affiliates",
-          text: "Referral links, commissions and payouts.",
-          icon: "handshake",
-          href: sitemap.feature.affiliates,
-        },
-        {
-          label: "Admin panel",
-          text: "Users, organisations and subscriptions.",
-          icon: "dashboard",
-          href: sitemap.feature.adminPanel,
-        },
-        {
-          label: "Page editor",
-          text: "Build and publish pages without a deploy.",
-          icon: "pen",
-          href: sitemap.feature.pageEditor,
-        },
-      ],
-      feature: {
-        tag: "Pricing",
-        title: "Start free, upgrade when you grow",
-        text: "Free, Pro and Team plans, billed through Stripe.",
-        image: img("pricing", "A bright workspace with a long table"),
-        href: sitemap.pricing,
-      },
+      demos: { label: "Watch the demos", href: sitemap.demos },
     },
     {
       label: "Solutions",
@@ -274,15 +234,19 @@ export const footerProps = {
       ],
     },
     {
+      // Eight lead features, then every feature and every clip: ten links,
+      // the most a column holds.
       title: "Features",
       links: [
-        { label: "Authentication", href: sitemap.feature.authentication },
-        { label: "Organisations", href: sitemap.feature.organisations },
-        { label: "Billing", href: sitemap.feature.billing },
-        { label: "Affiliates", href: sitemap.feature.affiliates },
-        { label: "Admin panel", href: sitemap.feature.adminPanel },
-        { label: "Page editor", href: sitemap.feature.pageEditor },
-        { label: "Integrations", href: sitemap.integrations },
+        ...liveFeatures
+          .filter((feature) => feature.lead)
+          .slice(0, 8)
+          .map((feature) => ({
+            label: feature.name,
+            href: featureHref(feature),
+          })),
+        { label: "All features", href: sitemap.features },
+        { label: "Demos", href: sitemap.demos },
       ],
     },
     {

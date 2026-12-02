@@ -9,15 +9,53 @@ Admin → Store sells from the site itself. You add products and categories; eac
 
 ::video{demo="store" title="The store"}
 
-## Products and categories
+## Start from the sample products
 
-A product has a title, an address, a description, images (the first is the cover), a price and an optional "compare at" price, tags, and a kind: physical or digital. Give it up to three options, such as Size and Colour, and every combination becomes a variant with its own SKU, price, stock and image. A product needs a price and a cover image before it can be active; drafts and archived products have no page.
+A store with nothing in it starts with twelve sample products in five categories, led by the Fit for Business guide in three editions. Between them they show every state a shop has: a bundle with a "was" price, a sold-out size, a sold-out product, low stock and a draft. So you can see how each one looks before you add your own.
 
-Categories group products one level deep (Clothing → T-shirts), each with its own page, filters and sort. **Store → Settings** sets the currency, whether prices include tax, where you ship and for how much, Stripe Tax and discount codes.
+Admin → Store marks each sample you haven't changed **Sample**. Choose **Remove sample products** to delete them. A sample you've changed is yours: it loses the badge and stays. Once removed, the samples don't come back.
+
+
+## Add a product
+
+1. Go to **Admin → Store** and choose **New product**.
+2. Give it a title, an address and a description. You write the description as it will look on the page.
+3. Add images from the media library. The first is the cover.
+4. Set a price, and a "compare at" price to show it on sale.
+5. Choose whether it's physical or digital, add tags, and set how it looks in search results and when shared.
+6. Set its status to **Active** to put it on sale.
+
+A product can't go on sale without a price and a cover image. The editor says which one is missing.
 
 A digital product can carry a file to download: in its editor, **File to download** picks a PDF from the media library. Set that file to **Private** in Media, so only buyers with a link can open it.
 
-A new store gets the template's sample products, so the pages have something to show. **Remove sample products** takes them out again.
+## Options and stock
+
+A product can have up to three options, such as Size, Colour and Material, each with its values. Every combination is a variant with its own SKU, price, stock, weight and image, and you can stop selling any combination on its own. To change many at once, pick some rows, or none for all of them, and set the value once. A product has at most 100 combinations.
+
+Tick **Track stock** to count what's left, and **Keep selling when out of stock** if you want orders to keep coming. Visitors see how many are left when stock is low, and a sold-out combination is greyed out.
+
+## Categories
+
+Group products into categories, nested one level (Clothing → T-shirts) and put in the order you choose. Each category has its own image, description and search settings, its products in order, and how its page sorts them.
+
+On `/shop` and every category page, visitors filter by option, price and what's in stock, and sort the list. Their choice is in the address, so a filtered list can be shared.
+
+## Currency, shipping, tax and codes
+
+In **Admin → Store → Settings**:
+
+- set the currency every price is in (pounds by default) and whether prices include tax. Changing the currency relabels the amounts and converts nothing, and Settings says so before saving;
+- under **Checkout**, set where you ship: shipping zones, each a name and its countries, with up to five flat rates and an optional **Free over** amount;
+- choose whether Stripe Tax works out the tax, whether the cart takes discount codes and whether to ask for a phone number.
+
+In **Admin → Store → Discounts**, choose **New code** for a percentage or an amount off, with a smallest order, a number of uses and a last day. Switch each code on or off.
+
+## What visitors see
+
+A product's page has a gallery that works from the keyboard and by swipe, with full-screen zoom. It shows the price of the combination picked, with its "was" price, the options, a quantity and the description. You design the product page and the category page once in the editor, and every product and category uses them.
+
+Product and category pages are rendered on your server, so search engines read them in full. They're listed in your sitemap and `llms.txt` files and found by site search. Draft and archived products have no public page.
 
 ## Bundles
 
@@ -34,9 +72,11 @@ A bundle can't hold another bundle, and a product or course that's in a bundle c
 
 ## Checkout
 
-Checkout switches on when the server has Stripe's keys: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_PUBLISHABLE_KEY`. Until then product pages show no buy buttons. Use test keys until you're ready.
+Checkout switches on when the server has Stripe's keys: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_PUBLISHABLE_KEY`. Until then product pages show no buy buttons, `/checkout` says the shop isn't taking payments online yet, and the **Store checkout** step in Admin → Setup says what to set. Use Stripe's test keys until you're ready.
 
-Visitors get **Add to cart** and **Buy now** on product pages, a cart drawer and `/cart`, then `/checkout`, where Stripe takes the address, the shipping rate and the payment beside the order. Your server works out every price, total and stock figure; the browser only says what and how many.
+Visitors get **Add to cart** and **Buy now** on product pages. Add to cart opens the cart, and a cart button in your header shows the count. The cart, as a drawer or at `/cart`, lists each item with its quantity, a note for the seller, a field for a discount code when you take them, and the total. If a code can't be used, the field says why. If an item has sold out since it was added, checkout waits until **Update cart** takes it out.
+
+On `/checkout`, Stripe takes the address, the shipping rate and the payment beside the order. Your server works out every price, total and stock figure; the browser only says what and how many.
 
 An order is marked paid only when Stripe's webhook says so. The buyer then gets a confirmation email with what they bought and, for digital items, their download links.
 

@@ -9,6 +9,8 @@ The long text fields in Admin show your writing as it will look on the site: an 
 
 Opening a field changes nothing. Until you type, nothing is saved and the page shows no unpublished changes.
 
+::video{demo="rich-text" title="Formatted text"}
+
 ## Format as you type
 
 Select some text for a small toolbar with bold, italic, strikethrough, code and link. The bar above the field has the text style (Paragraph, Heading, Subheading, Quote or Code block), bold, italic, link, the three kinds of list, a table and an image. Each button's tooltip shows its shortcut.

@@ -70,6 +70,10 @@ export const siteBlockNames = [
   "FeatureClip",
   "FeatureBand",
   "FeatureSections",
+  // A page per feature, and the demos page (PRD 104)
+  "FeatureHero",
+  "FeaturePoints",
+  "DemoLibrary",
   // Coming soon and maintenance mode (PRD 92)
   "ComingSoon",
   "Maintenance",
@@ -112,6 +116,8 @@ export const blockListLimits = {
   LegalText: { sections: 20 },
   FeatureBand: { items: 24 },
   FeatureSections: { items: 60 },
+  FeaturePoints: { items: 6 },
+  DemoLibrary: { items: 80 },
 } as const satisfies Partial<Record<SiteBlockName, Record<string, number>>>;
 
 /**

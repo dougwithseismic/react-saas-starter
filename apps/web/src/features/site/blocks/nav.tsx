@@ -12,10 +12,23 @@
  * keyboard, slide between each other, and close on Escape, on leaving the
  * header or on navigation. Below 1280px the links become a full-height
  * drawer where each menu is an accordion.
+ *
+ * The Features link (`features`) lists the feature catalogue's live
+ * features instead of its own items, as the page renders (PRD 104): on
+ * desktop the groups as columns, each feature's name and a few words; in
+ * the drawer each group as an accordion of its own. A feature that ships
+ * joins it with no edit to the header.
  */
-import { sitemap } from "@repo/contracts";
+import {
+  type CatalogueFeature,
+  featureGroupInfo,
+  featureHref,
+  featuresIn,
+  liveGroups,
+  sitemap,
+} from "@repo/contracts";
 import { useRouterState } from "@tanstack/react-router";
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, Play, Plus } from "lucide-react";
 import {
   type FocusEvent,
   type PointerEvent,
@@ -52,6 +65,10 @@ type NavLink = LinkValue & {
   /** The label of the link to the section's own page (href). */
   more?: string;
   items?: MenuItem[];
+  /** Lists every live feature from the catalogue, instead of its items. */
+  features?: boolean;
+  /** The Features menu's link to every clip, beside "All features". */
+  demos?: LinkValue;
   feature?: {
     tag?: string;
     title?: string;
@@ -68,7 +85,41 @@ type NavProps = {
   search?: boolean;
 };
 
-const hasMenu = (link: NavLink) => (link.items?.length ?? 0) > 0;
+const hasMenu = (link: NavLink) =>
+  Boolean(link.features) || (link.items?.length ?? 0) > 0;
+
+type MenuGroup = { key: string; name: string; features: CatalogueFeature[] };
+
+/**
+ * The Features menu's columns: a group of more than eleven features takes
+ * two, and small groups (four or fewer) share one while it holds eight.
+ */
+const featureColumns = (() => {
+  const groups: MenuGroup[] = liveGroups.map((group) => ({
+    key: group,
+    name: featureGroupInfo[group].name,
+    features: featuresIn(group),
+  }));
+  const columns: { wide: boolean; groups: MenuGroup[] }[] = [];
+  const size = (list: MenuGroup[]) =>
+    list.reduce((sum, group) => sum + group.features.length, 0);
+  for (const group of groups) {
+    const last = columns.at(-1);
+    const small = group.features.length <= 4;
+    if (
+      small &&
+      last?.groups.every((each) => each.features.length <= 4) &&
+      size(last.groups) + group.features.length <= 8
+    )
+      last.groups.push(group);
+    else columns.push({ wide: group.features.length > 11, groups: [group] });
+  }
+  return {
+    groups,
+    columns,
+    span: columns.reduce((sum, column) => sum + (column.wide ? 2 : 1), 0),
+  };
+})();
 
 function isActive(pathname: string, href = "") {
   const path = href.split("#")[0] ?? "";
@@ -78,6 +129,7 @@ function isActive(pathname: string, href = "") {
 
 const isMenuActive = (pathname: string, link: NavLink) =>
   isActive(pathname, link.href) ||
+  (link.features === true && isActive(pathname, link.demos?.href)) ||
   (link.items ?? []).some((item) => isActive(pathname, item.href));
 
 // Links to the changelog carry a "New" marker until it's been read.
@@ -261,6 +313,191 @@ function MenuContent({
   );
 }
 
+/**
+ * The Features menu in the desktop panel: the groups as columns, each
+ * feature's name and a few words, then a row with the intro and the links
+ * to every feature and every clip.
+ */
+function FeaturesMenuContent({
+  link,
+  index,
+  pathname,
+}: {
+  link: NavLink;
+  index: number;
+  pathname: string;
+}) {
+  const base = `links.${index}`;
+  let turn = 0;
+  return (
+    <div className="nav-fm">
+      <div
+        className="nav-fm-cols"
+        style={{ "--cols": featureColumns.span } as never}
+      >
+        {featureColumns.columns.map((column) => (
+          <div
+            key={column.groups[0]?.key}
+            className="nav-fm-col"
+            data-wide={column.wide || undefined}
+          >
+            {column.groups.map((group) => (
+              <div key={group.key} className="nav-fm-group">
+                <p
+                  className="nav-rise nav-fm-title"
+                  id={`${base}-${group.key}`}
+                  style={{ "--i": ++turn } as never}
+                >
+                  {group.name}
+                </p>
+                <ul aria-labelledby={`${base}-${group.key}`}>
+                  {group.features.map((feature) => {
+                    const href = featureHref(feature);
+                    const current = isActive(pathname, href);
+                    return (
+                      <li key={feature.key}>
+                        <SiteLink
+                          href={href}
+                          aria-current={current ? "page" : undefined}
+                          className="nav-fm-item"
+                        >
+                          <span className="nav-fm-name">{feature.name}</span>
+                          <span className="nav-fm-short">{feature.short}</span>
+                        </SiteLink>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="nav-fm-foot">
+        <EText
+          path={`${base}.intro`}
+          as="p"
+          placeholder="A line about the features"
+          className="t-sm nav-fm-intro"
+        />
+        {/* PRD 106 adds its "What's built in?" switch to this row. */}
+        <div className="nav-fm-links">
+          {link.href && (
+            <SiteLink href={link.href} className="nav-fm-link">
+              <EText path={`${base}.more`} placeholder="All features" />
+              <Glyph name="arrowUpRight" size={14} />
+            </SiteLink>
+          )}
+          {link.demos?.href && (
+            <SiteLink href={link.demos.href} className="nav-fm-link">
+              <Play aria-hidden="true" size={14} />
+              <EText path={`${base}.demos.label`} placeholder="Demos" />
+            </SiteLink>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The Features menu in the drawer: each group an accordion of its own,
+ * then the links to every feature and every clip.
+ */
+function FeaturesFold({
+  link,
+  id,
+  pathname,
+}: {
+  link: NavLink;
+  id: string;
+  pathname: string;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div className="pb-4">
+      <ul>
+        {featureColumns.groups.map((group) => {
+          const expanded = open === group.key;
+          return (
+            <li key={group.key} className="border-[#ffffff14] border-b">
+              <button
+                type="button"
+                aria-expanded={expanded}
+                aria-controls={`${id}-group-${group.key}`}
+                onClick={() => setOpen(expanded ? null : group.key)}
+                className="t-h6 flex min-h-12 w-full items-center gap-3 py-2 text-left"
+              >
+                <span className="flex-1">{group.name}</span>
+                <span className="t-sm text-(--light-text)">
+                  {group.features.length}
+                </span>
+                <ChevronDown
+                  aria-hidden="true"
+                  size={18}
+                  className="shrink-0 transition-transform duration-300"
+                  style={{ transform: expanded ? "rotate(180deg)" : undefined }}
+                />
+              </button>
+              <div
+                id={`${id}-group-${group.key}`}
+                className="grid transition-[grid-template-rows] duration-500 ease-(--ease-out-quad)"
+                style={{ gridTemplateRows: expanded ? "1fr" : "0fr" }}
+                inert={!expanded}
+              >
+                <ul className="grid grid-cols-2 gap-x-4 overflow-hidden pb-2 @max-[810px]/page:grid-cols-1">
+                  {group.features.map((feature) => {
+                    const href = featureHref(feature);
+                    return (
+                      <li key={feature.key}>
+                        <SiteLink
+                          href={href}
+                          aria-current={
+                            isActive(pathname, href) ? "page" : undefined
+                          }
+                          className="flex min-h-11 flex-col justify-center rounded-(--radius) py-2 transition-colors active:bg-[#ffffff0d]"
+                        >
+                          <span className="t-body flex items-center gap-2 text-(--off-white) leading-[1.35]">
+                            {isActive(pathname, href) && <CurrentMark />}
+                            {feature.name}
+                          </span>
+                          <span className="t-sm mt-0.5 text-(--light-text)">
+                            {feature.short}
+                          </span>
+                        </SiteLink>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1">
+        {link.href && (
+          <SiteLink
+            href={link.href}
+            className="t-btn inline-flex min-h-11 items-center gap-2 text-(--primary)"
+          >
+            {link.more || "All features"}
+            <Glyph name="arrowUpRight" size={14} />
+          </SiteLink>
+        )}
+        {link.demos?.href && (
+          <SiteLink
+            href={link.demos.href}
+            className="t-btn inline-flex min-h-11 items-center gap-2 text-(--primary)"
+          >
+            <Play aria-hidden="true" size={14} />
+            {link.demos.label || "Watch the demos"}
+          </SiteLink>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function SiteNavView({ links = [], search = false }: NavProps) {
   const editing = useEditing();
   const { nav, live } = useSite();
@@ -285,6 +522,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
   const listRef = useRef<HTMLUListElement | null>(null);
   const itemRefs = useRef<(HTMLLIElement | null)[]>([]);
   const triggerRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const burgerRef = useRef<HTMLButtonElement | null>(null);
   const contentRefs = useRef<(HTMLDivElement | null)[]>([]);
   const openTimer = useRef<number | undefined>(undefined);
   const closeTimer = useRef<number | undefined>(undefined);
@@ -397,7 +635,12 @@ function SiteNavView({ links = [], search = false }: NavProps) {
         if (headerRef.current?.contains(document.activeElement))
           triggerRefs.current[active]?.focus();
         setActive(null);
-      } else setOpen(false);
+      } else {
+        // Focus goes back to the button that opened the drawer.
+        if (headerRef.current?.contains(document.activeElement))
+          burgerRef.current?.focus();
+        setOpen(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -542,6 +785,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                   <ELink path="cta" variant="accent" />
                 </span>
                 <button
+                  ref={burgerRef}
                   type="button"
                   aria-label={open ? "Close menu" : "Open menu"}
                   aria-expanded={open}
@@ -587,7 +831,15 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                     }
                     inert={active !== index}
                   >
-                    <MenuContent link={link} index={index} news={news} />
+                    {link.features ? (
+                      <FeaturesMenuContent
+                        link={link}
+                        index={index}
+                        pathname={pathname}
+                      />
+                    ) : (
+                      <MenuContent link={link} index={index} news={news} />
+                    )}
                   </div>
                 ) : null,
               )}
@@ -669,81 +921,91 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                             }}
                             inert={!expanded}
                           >
-                            <div className="overflow-hidden">
-                              {link.intro && (
-                                <p className="t-body max-w-[520px] pb-4 text-(--light-text)">
-                                  {link.intro}
-                                </p>
-                              )}
-                              <ul className="grid grid-cols-2 gap-1 pb-4 @max-[810px]/page:grid-cols-1">
-                                {(link.items ?? []).map((item, i) => (
-                                  // biome-ignore lint/suspicious/noArrayIndexKey: items have no ids
-                                  <li key={i}>
-                                    <SiteLink
-                                      href={item.href ?? ""}
-                                      className="flex items-center gap-3.5 rounded-(--radius) py-2.5 pr-2 transition-colors active:bg-[#ffffff0d]"
-                                    >
-                                      <span className="grid size-10 shrink-0 place-items-center rounded-(--radius) bg-[#ffffff0f] text-(--off-white)">
-                                        <FeatureIconView
-                                          name={item.icon ?? ""}
-                                          size={18}
-                                        />
-                                      </span>
-                                      <span className="min-w-0">
-                                        <span className="t-h6 flex items-center gap-2 leading-[1.35]">
-                                          {item.label}
-                                          {news && isChangelog(item.href) && (
-                                            <NewTag />
+                            {link.features ? (
+                              <div className="overflow-hidden">
+                                <FeaturesFold
+                                  link={link}
+                                  id={id}
+                                  pathname={pathname}
+                                />
+                              </div>
+                            ) : (
+                              <div className="overflow-hidden">
+                                {link.intro && (
+                                  <p className="t-body max-w-[520px] pb-4 text-(--light-text)">
+                                    {link.intro}
+                                  </p>
+                                )}
+                                <ul className="grid grid-cols-2 gap-1 pb-4 @max-[810px]/page:grid-cols-1">
+                                  {(link.items ?? []).map((item, i) => (
+                                    // biome-ignore lint/suspicious/noArrayIndexKey: items have no ids
+                                    <li key={i}>
+                                      <SiteLink
+                                        href={item.href ?? ""}
+                                        className="flex items-center gap-3.5 rounded-(--radius) py-2.5 pr-2 transition-colors active:bg-[#ffffff0d]"
+                                      >
+                                        <span className="grid size-10 shrink-0 place-items-center rounded-(--radius) bg-[#ffffff0f] text-(--off-white)">
+                                          <FeatureIconView
+                                            name={item.icon ?? ""}
+                                            size={18}
+                                          />
+                                        </span>
+                                        <span className="min-w-0">
+                                          <span className="t-h6 flex items-center gap-2 leading-[1.35]">
+                                            {item.label}
+                                            {news && isChangelog(item.href) && (
+                                              <NewTag />
+                                            )}
+                                          </span>
+                                          {item.text && (
+                                            <span className="t-sm mt-0.5 block text-(--light-text)">
+                                              {item.text}
+                                            </span>
                                           )}
                                         </span>
-                                        {item.text && (
-                                          <span className="t-sm mt-0.5 block text-(--light-text)">
-                                            {item.text}
-                                          </span>
-                                        )}
-                                      </span>
-                                    </SiteLink>
-                                  </li>
-                                ))}
-                              </ul>
-                              {link.feature?.title && (
-                                <SiteLink
-                                  href={link.feature.href ?? ""}
-                                  className="mb-4 flex items-center gap-4 rounded-(--radius) bg-(--neutral) p-2.5 pr-4 text-(--off-white) @min-[810px]/page:max-w-[480px]"
-                                >
-                                  {link.feature.image?.src && (
-                                    <MediaImg
-                                      src={link.feature.image.src}
-                                      alt={link.feature.image.alt ?? ""}
-                                      sizes="72px"
-                                      className="size-[72px] shrink-0 rounded-(--radius) object-cover"
-                                    />
-                                  )}
-                                  <span className="min-w-0 flex-1">
-                                    {link.feature.tag && (
-                                      <span className="t-tag text-(--primary)">
-                                        {link.feature.tag}
-                                      </span>
+                                      </SiteLink>
+                                    </li>
+                                  ))}
+                                </ul>
+                                {link.feature?.title && (
+                                  <SiteLink
+                                    href={link.feature.href ?? ""}
+                                    className="mb-4 flex items-center gap-4 rounded-(--radius) bg-(--neutral) p-2.5 pr-4 text-(--off-white) @min-[810px]/page:max-w-[480px]"
+                                  >
+                                    {link.feature.image?.src && (
+                                      <MediaImg
+                                        src={link.feature.image.src}
+                                        alt={link.feature.image.alt ?? ""}
+                                        sizes="72px"
+                                        className="size-[72px] shrink-0 rounded-(--radius) object-cover"
+                                      />
                                     )}
-                                    <span className="t-h6 mt-1 block leading-[1.35]">
-                                      {link.feature.title}
+                                    <span className="min-w-0 flex-1">
+                                      {link.feature.tag && (
+                                        <span className="t-tag text-(--primary)">
+                                          {link.feature.tag}
+                                        </span>
+                                      )}
+                                      <span className="t-h6 mt-1 block leading-[1.35]">
+                                        {link.feature.title}
+                                      </span>
                                     </span>
-                                  </span>
-                                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-(--primary) text-(--off-white)">
+                                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-(--primary) text-(--off-white)">
+                                      <Glyph name="arrowUpRight" size={14} />
+                                    </span>
+                                  </SiteLink>
+                                )}
+                                {link.href && link.more && (
+                                  <SiteLink
+                                    href={link.href}
+                                    className="t-btn mb-6 inline-flex items-center gap-2 text-(--primary)"
+                                  >
+                                    {link.more}
                                     <Glyph name="arrowUpRight" size={14} />
-                                  </span>
-                                </SiteLink>
-                              )}
-                              {link.href && link.more && (
-                                <SiteLink
-                                  href={link.href}
-                                  className="t-btn mb-6 inline-flex items-center gap-2 text-(--primary)"
-                                >
-                                  {link.more}
-                                  <Glyph name="arrowUpRight" size={14} />
-                                </SiteLink>
-                              )}
-                            </div>
+                                  </SiteLink>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </li>
                       );
@@ -791,6 +1053,14 @@ export const SiteNav = defineBlock(SiteNavView, {
         { type: "text", key: "kicker", label: "Menu label" },
         { type: "text", key: "intro", label: "Menu intro", multiline: true },
         { type: "text", key: "more", label: "See all label" },
+        {
+          type: "toggle",
+          key: "features",
+          label: "Menu",
+          labels: ["Every feature", "Its items"],
+          fallback: false,
+        },
+        { type: "link", key: "demos", label: "Demos link (features)" },
         {
           type: "list",
           key: "items",

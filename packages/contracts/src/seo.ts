@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { plans, priceParts } from "./billing.js";
 import { siteConsentInputSchema } from "./consent.js";
+import { demoClipId } from "./demo-clip.js";
 import { isLibraryVideo } from "./embeds.js";
 import { type MediaManifest, mediaIdOf } from "./media.js";
 import { timeZoneSchema } from "./overlay-rules.js";
@@ -516,12 +517,41 @@ export function videoStructuredData(
   return data;
 }
 
-/** The library videos a page's Video blocks play, in reading order. */
+// The blocks whose demo clip is what the page is about (PRD 104): a
+// feature's page and clip, a Video block playing one, and the demos page.
+// The home page's bands and /features show many clips as previews, and
+// don't count.
+const clipBlocks = new Set(["FeatureHero", "FeatureClip", "VideoEmbed"]);
+
+// Without a title of its own, a clip is named by its description in the
+// media library (videoStructuredData). Not by the feature catalogue: that
+// imports the app's events, which import the store's schemas, which need
+// this module's.
+const demoMention = (key: unknown, title: unknown): VideoMention[] => {
+  if (typeof key !== "string" || !key) return [];
+  const name = typeof title === "string" ? title.trim() : "";
+  return [{ id: demoClipId(key), ...(name ? { title: name } : {}) }];
+};
+
+/**
+ * The library videos a page plays, in reading order: its Video blocks'
+ * own, and the demo clips its feature blocks and the demos page name.
+ */
 export function pageVideos(content: Content): VideoMention[] {
   return walkStored(content).flatMap((node) => {
     const props = node.props ?? {};
-    if (node.type.resolvedName !== "VideoEmbed" || !isLibraryVideo(props.src))
-      return [];
+    const block = node.type.resolvedName;
+    if (block === "DemoLibrary")
+      return (Array.isArray(props.items) ? props.items : []).flatMap(
+        (item: { demo?: unknown; name?: unknown }) =>
+          demoMention(item?.demo, item?.name),
+      );
+    if (clipBlocks.has(block) && props.demo)
+      return demoMention(
+        props.demo,
+        typeof props.title === "string" ? props.title.replace(/\n/g, " ") : "",
+      );
+    if (block !== "VideoEmbed" || !isLibraryVideo(props.src)) return [];
     const id = mediaIdOf(props.src);
     const title = typeof props.title === "string" ? props.title.trim() : "";
     return id ? [{ id, ...(title ? { title } : {}) }] : [];

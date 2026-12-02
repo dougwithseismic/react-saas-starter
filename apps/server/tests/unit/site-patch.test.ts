@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { PageContent } from "@repo/contracts";
+import {
+  featureGroupInfo,
+  liveGroups,
+  type PageContent,
+} from "@repo/contracts";
 import {
   describeSitePatch,
   type PatchAction,
@@ -24,6 +28,10 @@ type Node = {
 };
 
 const rows = templateRows();
+/** Each live group's band or section name, in the catalogue's order. */
+const groupNames = liveGroups.map(
+  (group) => `${featureGroupInfo[group].name} features`,
+);
 const row = (slug: string) => {
   const found = rows.find((page) => page.slug === slug);
   if (!found) throw new Error(`No template page ${slug}`);
@@ -176,7 +184,7 @@ test("an edited page gets the new sections in its draft, beside where the templa
   assert.ok(!blocks(stored.content).includes("FeatureClip"));
 });
 
-test("an edited home page gains the three bands, after the hero", () => {
+test("an edited home page gains a band per group, after the hero", () => {
   const home = row("home");
   const old = withoutClips(home);
   const stored = storedFrom(old, { title: "My home" });
@@ -190,19 +198,13 @@ test("an edited home page gains the three bands, after the hero", () => {
     { kind: "draft" }
   >;
   assert.equal(action.kind, "draft");
-  assert.deepEqual(action.added, [
-    "Build features",
-    "Grow features",
-    "Run features",
-  ]);
-  // In the template's order, build, grow, run, between the hero and what
-  // followed it.
+  assert.deepEqual(action.added, groupNames);
+  // In the template's order (build, grow, sell, teach, run), between the
+  // hero and what followed it.
   assert.deepEqual(sections(action.content), sections(home.content));
-  assert.deepEqual(sections(action.content).slice(0, 5), [
+  assert.deepEqual(sections(action.content).slice(0, liveGroups.length + 2), [
     "HomeHero",
-    "FeatureBand:build",
-    "FeatureBand:grow",
-    "FeatureBand:run",
+    ...liveGroups.map((group) => `FeatureBand:${group}`),
     "ProcessSteps",
   ]);
   // Each added node is the template's, under the page, with a fresh id.
@@ -270,7 +272,7 @@ test("the report names each page and what happens to it", () => {
   assert.doesNotMatch(describeSitePatch(actions, { apply: true }), /dry run/);
 });
 
-test("the features page gains its clip and three groups in the template's order", () => {
+test("the features page gains its clip and every group in the template's order", () => {
   const page = row("features");
   const old = withoutClips(page);
   const next = withNewSections(
@@ -280,18 +282,14 @@ test("the features page gains its clip and three groups in the template's order"
   );
   assert.ok(next);
   assert.deepEqual(sections(next.content), sections(page.content));
-  assert.deepEqual(sections(next.content).slice(0, 5), [
+  assert.deepEqual(sections(next.content).slice(0, liveGroups.length + 2), [
     "Section",
     "FeatureClip:montage",
-    "FeatureSections:build",
-    "FeatureSections:grow",
-    "FeatureSections:run",
+    ...liveGroups.map((group) => `FeatureSections:${group}`),
   ]);
   assert.deepEqual(next.keys, [
     "FeatureClip:montage:",
-    "FeatureSections::build",
-    "FeatureSections::grow",
-    "FeatureSections::run",
+    ...liveGroups.map((group) => `FeatureSections::${group}`),
   ]);
 });
 
@@ -323,9 +321,7 @@ test("a page with none of the sections before them still takes them in order", (
   const next = withNewSections(bare as PageContent, home.content);
   assert.ok(next);
   assert.deepEqual(sections(next.content), [
-    "FeatureBand:build",
-    "FeatureBand:grow",
-    "FeatureBand:run",
+    ...liveGroups.map((group) => `FeatureBand:${group}`),
     "Testimonials",
   ]);
 });
@@ -637,10 +633,13 @@ test("a section offered before isn't offered again, so one the owner removed sta
     (action as Extract<PatchAction, { kind: "leave" }>).reason,
     /offered to it before/,
   );
-  // The home page was offered one band: it's given the other two.
+  // The home page was offered one band: it's given the others.
   const home = row("home");
   const next = withNewSections(withoutClips(home).content, home.content, [
     "FeatureBand::grow",
   ]);
-  assert.deepEqual(next?.added, ["Build features", "Run features"]);
+  assert.deepEqual(
+    next?.added,
+    groupNames.filter((name) => name !== "Grow features"),
+  );
 });

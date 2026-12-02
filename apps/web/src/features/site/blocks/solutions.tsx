@@ -301,6 +301,11 @@ export type DemoStepsProps = {
   title?: string;
   text?: string;
   cta?: Link;
+  /**
+   * A second button beside the first, shown only when it's set: a
+   * feature's "Try it here" (PRD 106) on its page (PRD 104).
+   */
+  cta2?: Link;
   note?: string;
   docsTitle?: string;
   docs?: Link[];
@@ -392,7 +397,7 @@ function DocLink({ index }: { index: number }) {
   );
 }
 
-function DemoStepsView({ docs = [], steps = [] }: DemoStepsProps) {
+function DemoStepsView({ cta2, docs = [], steps = [] }: DemoStepsProps) {
   const list = useStepScroll(steps.length);
   const editing = useEditing();
   return (
@@ -400,7 +405,16 @@ function DemoStepsView({ docs = [], steps = [] }: DemoStepsProps) {
       <div className="site-wrap">
         <MarketingHead>
           <div className="mt-8 flex flex-col items-center gap-3 @max-[767px]/page:w-full">
-            <ELink path="cta" variant="accent" className="pages-hero-btn" />
+            <div className="mk-demo-actions">
+              <ELink path="cta" variant="accent" className="pages-hero-btn" />
+              {cta2?.label && (
+                <ELink
+                  path="cta2"
+                  variant="outline-dark"
+                  className="pages-hero-btn"
+                />
+              )}
+            </div>
             <EText
               path="note"
               as="p"
@@ -476,6 +490,7 @@ export const DemoSteps = defineBlock(DemoStepsView, {
     { type: "text", key: "title", label: "Heading", multiline: true },
     { type: "text", key: "text", label: "Text", multiline: true },
     { type: "link", key: "cta", label: "Button" },
+    { type: "link", key: "cta2", label: "Second button" },
     { type: "text", key: "note", label: "Note", multiline: true },
     {
       type: "list",

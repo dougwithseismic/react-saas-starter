@@ -15,8 +15,13 @@ export {
   sampleLessonClip,
 } from "./course.js";
 export {
+  allFeatureSections,
+  demoLibrary,
   featureBand,
+  featureBands,
   featureClip,
+  featureDocTitles,
+  featurePage,
   featureSections,
 } from "./features.js";
 export { templateGlossary } from "./glossary.js";

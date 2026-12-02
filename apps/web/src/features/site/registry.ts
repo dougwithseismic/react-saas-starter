@@ -20,6 +20,7 @@ import { Article } from "./blocks/article";
 import { EmailSignup, GatedDownload } from "./blocks/audience";
 import { BookCall } from "./blocks/book-call";
 import { Alternatives, Comparison } from "./blocks/compare";
+import { DemoLibrary, FeatureHero, FeaturePoints } from "./blocks/feature-page";
 import { FeatureBand, FeatureClip, FeatureSections } from "./blocks/features";
 import { Form } from "./blocks/form";
 import { SiteFooter, SiteNav } from "./blocks/global";
@@ -67,6 +68,10 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   FeatureClip: FeatureClip as UserComponent<never>,
   FeatureBand: FeatureBand as UserComponent<never>,
   FeatureSections: FeatureSections as UserComponent<never>,
+  // A page per feature, and the demos page (PRD 104)
+  FeatureHero: FeatureHero as UserComponent<never>,
+  FeaturePoints: FeaturePoints as UserComponent<never>,
+  DemoLibrary: DemoLibrary as UserComponent<never>,
   // Coming soon and maintenance mode (PRD 92)
   ComingSoon: ComingSoon as UserComponent<never>,
   Maintenance: Maintenance as UserComponent<never>,

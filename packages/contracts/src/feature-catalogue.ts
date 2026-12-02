@@ -8,7 +8,7 @@
 // so is the editor's choice of clips (PRD 104).
 //
 // Each feature has a public docs page and a demo clip of the same key
-// (recorded from apps/web/tests/demos/recipes.ts). `pages` are the other
+// (recorded from apps/web/tests/demos/recipes/). `pages` are the other
 // template pages that sell it, each of which carries its clip; its own page,
 // the home page and /features carry it too. Tests hold all of that true
 // (apps/web/tests/feature-catalogue.test.ts). A feature still being built
@@ -41,7 +41,7 @@ export const featureGroupInfo: Record<
   teach: {
     name: "Teach and community",
     title: "Teach what\nyou know",
-    text: "Courses of lessons made in the page editor, with free previews, progress and access by plan.",
+    text: "Courses of lessons made in the page editor, and a newsletter that posts on your site and sends by email.",
   },
   run: {
     name: "Run",
@@ -81,6 +81,11 @@ export type CatalogueFeature = {
    * read-only demo account, which signs the visitor in on the way.
    */
   tryIt?: { label: string; href: string; demo?: true };
+  /**
+   * A way to try it on the page itself (PRD 106): a second button beside
+   * Try it, shown only when it's set.
+   */
+  tryHere?: { label: string; href: string };
   /** Three features that go with it, by key, at the foot of its page. */
   related: string[];
 };
@@ -165,22 +170,23 @@ export const featureCatalogue: CatalogueFeature[] = [
     key: "overlays",
     name: "Overlays",
     pitch:
-      "Show sign-ups, offers and notices as a modal, slide-in, banner, full screen or corner.",
+      "Show sign-ups, surveys, offers and notices as a modal, slide-in, banner, full screen or corner.",
     group: "build",
     docs: "overlays",
     clip: "overlays",
     pages: [],
     points: [
+      "Over 40 starters, from NPS and a free guide to an exit offer and an announcement bar.",
+      "Find one by what it's for, how it shows and where it fits, or search by name.",
       "Build each one in the page editor, from text, images, buttons and forms.",
-      "Start from one of 16, like a newsletter sign-up, an exit offer or a launch bar, or a blank one.",
-      "Open one from any button's link, or let it show itself.",
+      "Open one from any button's link, or let it show itself to the visitors you choose.",
     ],
     icon: "layers",
     short: "Modals, slide-ins, banners and more",
     steps: [
       {
-        title: "Start from a design",
-        text: "Pick a starter, like a newsletter sign-up, an exit offer or a launch bar, or begin with a blank one.",
+        title: "Start from the gallery",
+        text: "Pick a starter by what it's for, like growing your list, asking visitors or announcing a launch, or begin with a blank one.",
       },
       {
         title: "Edit it at its own size",
