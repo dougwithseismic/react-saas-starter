@@ -229,4 +229,18 @@ export function textStyle(editor: Editor, levels: readonly HeadingLevel[]) {
  * whose site styles would otherwise restyle the admin's buttons.
  */
 export const menuHost = (editor: Editor): HTMLElement =>
-  editor.view.dom.closest<HTMLElement>(".rich-text") ?? document.body;
+  editorDom(editor)?.closest<HTMLElement>(".rich-text") ?? document.body;
+
+/**
+ * The editor's element, or null before it's mounted or once it's gone: an
+ * effect can run for an editor that `useEditor` has already replaced (a
+ * panel hidden and shown again), whose view throws when it's read.
+ */
+export function editorDom(editor: Editor): HTMLElement | null {
+  if (editor.isDestroyed) return null;
+  try {
+    return editor.view.dom;
+  } catch {
+    return null;
+  }
+}

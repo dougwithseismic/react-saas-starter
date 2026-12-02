@@ -35,7 +35,7 @@ import { flushSync } from "react-dom";
 import { useUiStore } from "../../stores/ui-store";
 import { docPosition, markdownOffset } from "./caret";
 import { WritingChecks } from "./checks-view";
-import { blockActions } from "./commands";
+import { blockActions, editorDom } from "./commands";
 import { dialectFor, openMarkdown } from "./dialect";
 import {
   ImageMenu,
@@ -456,7 +456,7 @@ export default function RichTextEditorChunk({
   // On the canvas it opens where it was double-clicked, the cursor there.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, on opening
   useEffect(() => {
-    if (!editor || !canvas) return;
+    if (!editor || !canvas || !editorDom(editor)) return;
     const at =
       focusAt &&
       editor.view.posAtCoords({ left: focusAt.x, top: focusAt.y })?.pos;

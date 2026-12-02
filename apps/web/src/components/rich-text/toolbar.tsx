@@ -60,6 +60,7 @@ import { isMac } from "../../lib/platform";
 import {
   type BlockAction,
   blockActions,
+  editorDom,
   keyLabel,
   menuHost,
   textStyle,
@@ -886,9 +887,17 @@ export function SelectionMenu({
 }) {
   const roving = useRovingFocus();
   useEffect(() => {
-    const dom = editor.view.dom;
+    // On the document, before the text's own keys, for whichever element
+    // the editor has when the key comes.
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (!menuShortcut(event)) return;
+      const dom = editorDom(editor);
+      if (
+        !dom ||
+        !(event.target instanceof Node) ||
+        !dom.contains(event.target)
+      )
+        return;
       event.preventDefault();
       event.stopPropagation();
       const { from, to, $from } = editor.state.selection;
@@ -922,8 +931,8 @@ export function SelectionMenu({
         }),
       );
     };
-    dom.addEventListener("keydown", onKey, true);
-    return () => dom.removeEventListener("keydown", onKey, true);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [editor, roving.ref]);
   const state = useEditorState({
     editor,
@@ -943,7 +952,8 @@ export function SelectionMenu({
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once per editor
   const options = useMemo(() => {
     const base = coarse ? selectionMenuBelow : selectionMenuAbove;
-    const scrollTarget = onCanvas ? scrollParent(editor.view.dom) : null;
+    const dom = onCanvas ? editorDom(editor) : null;
+    const scrollTarget = dom ? scrollParent(dom) : null;
     return scrollTarget ? { ...base, scrollTarget } : base;
   }, [editor, onCanvas]);
   const run = (fn: (chain: ReturnType<Editor["chain"]>) => unknown) => () =>
