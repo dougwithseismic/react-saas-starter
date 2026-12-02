@@ -275,7 +275,9 @@ export function createPageTranslations(
         // An editor open from before a component's delete can't put its
         // instances back (PRD 78).
         if (input.content)
-          input.content = await settleDeleted(tx, input.content);
+          input.content = await settleDeleted(tx, input.content, {
+            savedBy: actorId,
+          });
         if (
           baseUpdatedAt &&
           new Date(baseUpdatedAt).getTime() !== before.updatedAt.getTime()
@@ -441,7 +443,7 @@ export function createPageTranslations(
         const values = {
           title,
           description,
-          content: await settleDeleted(tx, content),
+          content: await settleDeleted(tx, content, { savedBy: actorId }),
           updatedBy: actorId,
           updatedAt: at,
         };
@@ -464,24 +466,50 @@ export function createPageTranslations(
         return summary(row);
       });
     },
-    // Visitors see the draft as it is now, like a page's publish.
-    async publish(actorId: string, pageId: string, language: string) {
-      const found = await find(pageId, language);
-      // An instance of a deleted component goes live as plain layers.
-      const current = {
-        ...found,
-        content: await settleDeleted(db, found.content),
-      };
-      assertStoriesApproved(current.content);
-      const [row] = await db
-        .update(pageTranslations)
-        .set({
-          ...publishedCopy(current, now()),
-          content: current.content,
-          updatedBy: actorId,
-        })
-        .where(which(pageId, language))
-        .returning();
+    /**
+     * Visitors see the draft as it is now, like a page's publish. With
+     * `baseUpdatedAt` (the editor's), a draft saved elsewhere since (an
+     * agent's) is refused with CONFLICT rather than published unseen.
+     */
+    async publish(
+      actorId: string,
+      pageId: string,
+      language: string,
+      { baseUpdatedAt }: { baseUpdatedAt?: string } = {},
+    ) {
+      const row = await db.transaction(async (tx) => {
+        const [found] = await tx
+          .select()
+          .from(pageTranslations)
+          .where(which(pageId, language))
+          .for("update");
+        if (!found) throw notFound();
+        if (
+          baseUpdatedAt &&
+          new Date(baseUpdatedAt).getTime() !== found.updatedAt.getTime()
+        )
+          throw new HTTPException(409, {
+            message:
+              "This translation changed elsewhere since you opened it. Reload to see it, then publish.",
+            cause: { code: "CONFLICT" },
+          });
+        // An instance of a deleted component goes live as plain layers,
+        // and the draft has them too: moved on, so an editor open on it
+        // gets the newer draft rather than saving the instance back.
+        const content = await settleDeleted(tx, found.content);
+        assertStoriesApproved(content);
+        const at = now();
+        const [saved] = await tx
+          .update(pageTranslations)
+          .set({
+            ...publishedCopy({ ...found, content }, at),
+            ...(content === found.content ? {} : { content, updatedAt: at }),
+            updatedBy: actorId,
+          })
+          .where(which(pageId, language))
+          .returning();
+        return saved;
+      });
       if (!row) throw notFound();
       return detail(row);
     },

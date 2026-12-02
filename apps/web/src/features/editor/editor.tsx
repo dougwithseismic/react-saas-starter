@@ -2297,7 +2297,7 @@ function TranslationEditor({
   // the canvas until they choose).
   const persist = useCallback<Persist>(
     async (content) => {
-      await save({ content }, { checked: true });
+      await save({ content });
     },
     [save],
   );

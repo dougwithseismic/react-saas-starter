@@ -273,6 +273,18 @@ export const pageTranslationUpdateSchema = z
   );
 export type PageTranslationUpdate = z.infer<typeof pageTranslationUpdateSchema>;
 
+/**
+ * A translation's publish. `baseUpdatedAt`, the draft the editor holds: a
+ * draft saved elsewhere since is refused with CONFLICT, not published
+ * unseen.
+ */
+export const pageTranslationPublishSchema = z.object({
+  baseUpdatedAt: z.string().datetime({ offset: true }).optional(),
+});
+export type PageTranslationPublish = z.infer<
+  typeof pageTranslationPublishSchema
+>;
+
 /*
  * Translating with an agent. A connected agent (Claude Code, a desktop
  * assistant) reads a page's words with get_page_text and saves its
