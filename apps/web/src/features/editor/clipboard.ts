@@ -6,10 +6,16 @@
  * paste reads it back, checks it the way the server checks a page, and
  * gives every layer a fresh id. Plain text from anywhere else pastes as a
  * new Text layer. Nothing over `clipLimit` is parsed, and a copy from
- * another site keeps its media loading from there.
+ * another site keeps its media loading from there. A copy holding component
+ * instances (PRD 78) carries them as plain layers too, for a site that
+ * doesn't have the components.
  */
 import {
+  type ComponentData,
+  componentInstanceBlock,
+  expandInstances,
   overlayCloseHref,
+  type PageContent,
   pageContentSchema,
   pageLimits,
   sitePartBlockNames,
@@ -49,6 +55,12 @@ export type Layers = {
    * site's origin ("" when unknown): media paths are relative to it.
    */
   source: { pageId: string; origin: string };
+  /**
+   * The same layers with their component instances as plain layers, as the
+   * editor drew them, when they hold any: what a paste uses where a
+   * component isn't on the site.
+   */
+  plain?: Pick<Layers, "roots" | "nodes">;
 };
 
 /** This tab's origin, which copied layers carry. */
@@ -77,6 +89,45 @@ export function pickLayers(
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+const instancesIn = (nodes: Record<string, SavedLayer>) =>
+  Object.values(nodes).filter(
+    (node) => node.type.resolvedName === componentInstanceBlock,
+  );
+
+/**
+ * The layers with a plain copy of them when they hold component instances:
+ * each instance drawn from `components` (the drafts the editor shows).
+ */
+export function withPlain(
+  layers: Layers,
+  components: ReadonlyMap<string, ComponentData>,
+): Layers {
+  if (instancesIn(layers.nodes).length === 0) return layers;
+  const nodes = expandInstances(
+    layers.nodes as unknown as PageContent,
+    components,
+    { drafts: true },
+  ) as unknown as Record<string, SavedLayer>;
+  const roots = layers.roots.filter((root) => Object.hasOwn(nodes, root));
+  return roots.length > 0 ? { ...layers, plain: { roots, nodes } } : layers;
+}
+
+/**
+ * The layers to paste on a site with the components `known` says it has:
+ * as copied when it has every one they use, else their plain copy (null
+ * when they came without one).
+ */
+export function layersForSite(
+  layers: Layers,
+  known: (componentId: unknown) => boolean,
+): Layers | null {
+  const missing = instancesIn(layers.nodes).some(
+    (node) => !known(node.props.component),
+  );
+  if (!missing) return layers;
+  return layers.plain ? { v: 1, ...layers.plain, source: layers.source } : null;
+}
 
 /** An http(s) origin as `location.origin` writes it, or "". */
 function originOf(value: unknown): string {
@@ -158,6 +209,11 @@ export function parseLayers(raw: unknown): Layers | null {
   });
   if (!check.success) return null;
   const source = isRecord(raw.source) ? raw.source : {};
+  // A plain copy is checked the same way, and holds no instances.
+  const plain =
+    isRecord(raw.plain) && instancesIn(tree).length > 0
+      ? parseLayers({ v: 1, roots: raw.plain.roots, nodes: raw.plain.nodes })
+      : null;
   return {
     v: 1,
     roots: roots as string[],
@@ -169,6 +225,9 @@ export function parseLayers(raw: unknown): Layers | null {
         typeof source.pageId === "string" ? source.pageId.slice(0, 100) : "",
       origin: originOf(source.origin),
     },
+    ...(plain && instancesIn(plain.nodes).length === 0
+      ? { plain: { roots: plain.roots, nodes: plain.nodes } }
+      : {}),
   };
 }
 

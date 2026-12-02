@@ -25,6 +25,7 @@ import {
   heldLayers,
   holdLayers,
   type Layers,
+  layersForSite,
   parseLayers,
   pasteIssue,
   pickLayers,
@@ -33,9 +34,11 @@ import {
   remapLayers,
   type SavedLayer,
   textLayers,
+  withPlain,
   writeLayers,
   writeLayersAsync,
 } from "./clipboard";
+import { knownComponent, knownDrafts } from "./components/known";
 import { givenName, layerLabel } from "./icons";
 import {
   childrenOf,
@@ -214,6 +217,7 @@ export function useLayerToolsFor({
   pageId,
   overlay,
   pageLevel,
+  instances,
   onRename,
 }: {
   pageId: string;
@@ -221,6 +225,11 @@ export function useLayerToolsFor({
   overlay: boolean;
   /** Blocks that go on the page itself (sections). */
   pageLevel: ReadonlySet<string>;
+  /**
+   * Component instances can go here (PRD 78). On a component's own canvas
+   * they can't, so pasted ones come as plain layers.
+   */
+  instances: boolean;
   /**
    * Starts a rename: shows Layers and calls `start` there, or (with Layers
    * out of sight, on a phone) asks for the name some other way.
@@ -232,8 +241,8 @@ export function useLayerToolsFor({
   const { store } = useEditor();
   const { actions, query } = store;
   const renamer = useRef<((id: string) => void) | null>(null);
-  const latest = useRef({ pageId, overlay, pageLevel, onRename });
-  latest.current = { pageId, overlay, pageLevel, onRename };
+  const latest = useRef({ pageId, overlay, pageLevel, instances, onRename });
+  latest.current = { pageId, overlay, pageLevel, instances, onRename };
 
   return useMemo(() => {
     const nodes = () => query.getNodes();
@@ -329,7 +338,10 @@ export function useLayerToolsFor({
       const tree = treeNow();
       const ids = expanded(tree, selection(tree));
       if (ids.length === 0) return null;
-      const layers = pickLayers(saved(), ids, latest.current.pageId);
+      const layers = withPlain(
+        pickLayers(saved(), ids, latest.current.pageId),
+        knownDrafts(),
+      );
       holdLayers(layers);
       return layers;
     };
@@ -352,14 +364,31 @@ export function useLayerToolsFor({
       );
       if (ids.length === 0) return null;
       if (refuseLocked(ids, from, "cut")) return null;
-      const layers = pickLayers(saved(), ids, latest.current.pageId);
+      const layers = withPlain(
+        pickLayers(saved(), ids, latest.current.pageId),
+        knownDrafts(),
+      );
       holdLayers(layers);
       actions.delete(ids);
       return layers;
     };
 
-    const paste = (copied: Layers) => {
-      const { pageId, overlay, pageLevel } = latest.current;
+    const paste = (clip: Layers) => {
+      const { pageId, overlay, pageLevel, instances } = latest.current;
+      // Instances stay instances where their component is on the site and
+      // may go; anywhere else they come as the plain layers they looked like.
+      const copied = layersForSite(
+        clip,
+        (id) => instances && !!knownComponent(id),
+      );
+      if (!copied) {
+        say(
+          instances
+            ? "That clipboard holds a component this site doesn't have."
+            : "A component can't hold another component's instance. Detach it first, then copy its layers.",
+        );
+        return false;
+      }
       const origin = typeof location === "undefined" ? "" : location.origin;
       const sameSite = !copied.source.origin || copied.source.origin === origin;
       // From another site its media paths become full addresses there, and

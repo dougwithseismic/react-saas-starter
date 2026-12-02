@@ -1592,10 +1592,14 @@ function EditorChrome({
   const [sheet, setSheet] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const shortcutsSeen = useUiStore((state) => state.shortcutsSeen);
+  // Reusable components (PRD 78): made, placed and detached on a page's own
+  // canvas or a variant's, not a translation's; drawn wherever they're used.
+  const withInstances = variant?.components !== false;
   const tools = useLayerToolsFor({
     pageId: page.id,
     overlay,
     pageLevel,
+    instances: withInstances,
     // Layers renames in its row; a phone, without Layers, in a dialog.
     onRename: (id, start) => {
       if (window.matchMedia?.("(max-width: 809px)").matches) setRenaming(id);
@@ -1605,9 +1609,6 @@ function EditorChrome({
       }
     },
   });
-  // Reusable components (PRD 78): made, placed and detached on a page's own
-  // canvas or a variant's, not a translation's; drawn wherever they're used.
-  const withInstances = variant?.components !== false;
   const components = useComponentsFor({
     pageId: page.id,
     enabled: withInstances && !language,

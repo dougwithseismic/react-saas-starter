@@ -81,7 +81,7 @@ export function componentTools({ components }: Deps): AgentTool[] {
       name: "list_components",
       title: "List components",
       description:
-        "Lists the site's reusable components (Site editor → Components): each one's id and name, its props (the fields an instance sets, by key, with their kind and options), its variants (id, name, whether it's still a draft that live pages don't show, its note and how many settings it changes), whether its draft has changes not yet published, and the pages its instances are on (each page's instances, and whether the live page has one). Place one on a page you draft with import_page as a ComponentInstance section. Read one's layers with get_component.",
+        "Lists the site's reusable components (in the page editor, Insert → Components): each one's id and name, its props (the fields an instance sets, by key, with their kind and options), its variants (id, name, whether it's still a draft that live pages don't show, its note and how many settings it changes), whether its draft has changes not yet published, and the pages its instances are on (each page's instances, and whether the live page has one). Place one on a page you draft with import_page as a ComponentInstance section. Read one's layers with get_component.",
       audience: "admin",
       input: noInput,
       annotations: readOnly,
