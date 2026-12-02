@@ -70,8 +70,10 @@ with the use-case pages' `DemoSteps` and `SolutionCards`; see [Site editor](site
 On `/features` each card has its own anchor (`/features#webhooks`). The router scrolls to it as
 soon as the page renders, often before the web fonts arrive, and the cards above get shorter
 when the fonts land. Safari's scroll anchoring can then leave the card under the header. So
-`FeatureSections` scrolls to the card again once `document.fonts.ready` resolves
-(`useLandAfterFonts` in `blocks/features.tsx`). It doesn't if the visitor has already scrolled,
+`FeatureSections` scrolls to the card again once `document.fonts.status` reads `loaded`
+(`useLandAfterFonts` in `blocks/features.tsx`), checked each frame from the second, or after 10
+seconds if a font never arrives. It doesn't wait on `document.fonts.ready`, which Safari
+resolves while fonts are still loading. It doesn't land if the visitor has already scrolled,
 tapped or pressed a key.
 
 The header's Features menu isn't stored: the template's Features entry has `features: true`, and

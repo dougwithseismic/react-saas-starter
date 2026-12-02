@@ -352,6 +352,8 @@ export type FeatureSectionsProps = {
 
 /** What ends the wait for fonts: the visitor moving the page themselves. */
 const ownMoves = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+/** How long a link to a card waits for the web fonts before landing anyway. */
+const fontsWait = 10_000;
 
 /**
  * A link to a card (/features#webhooks) lands below the header. The router
@@ -366,25 +368,29 @@ function useLandAfterFonts(keys: string[], editing: boolean) {
   useEffect(() => {
     const id = decodeURIComponent(window.location.hash.slice(1));
     if (editing || !id || !wanted.split(" ").includes(id)) return;
-    let moved = false;
+    let frame = 0;
     const stop = () => {
-      moved = true;
+      cancelAnimationFrame(frame);
       for (const type of ownMoves) removeEventListener(type, stop);
     };
     for (const type of ownMoves)
       addEventListener(type, stop, { passive: true });
-    // After a frame the page's fonts have been asked for, so `ready` waits
-    // for them.
-    const frame = requestAnimationFrame(() => {
-      void document.fonts.ready.then(() => {
-        if (!moved) document.getElementById(id)?.scrollIntoView();
+    // Safari resolves `document.fonts.ready` while fonts are still loading,
+    // so this reads the set's status each frame instead. It starts on the
+    // second frame, once the page has been laid out and asked for its fonts.
+    const until = performance.now() + fontsWait;
+    let frames = 0;
+    const wait = () => {
+      frames += 1;
+      const done =
+        document.fonts.status === "loaded" || performance.now() > until;
+      if (frames > 1 && done) {
+        document.getElementById(id)?.scrollIntoView();
         stop();
-      });
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      stop();
+      } else frame = requestAnimationFrame(wait);
     };
+    frame = requestAnimationFrame(wait);
+    return stop;
   }, [wanted, editing]);
 }
 
