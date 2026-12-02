@@ -186,7 +186,7 @@ re-rendered at the end.
 ### Part B: the checkout preview and the store clip
 
 - **One flag, three ways.** `store_settings.checkout_preview` (migration
-  `0074_store-checkout-preview.sql`, on by default) is in `storeSettingsSchema` and saved with
+  `0082_store-checkout-preview.sql`, on by default) is in `storeSettingsSchema` and saved with
   the rest of the store's settings, so it's admin-only and audited (`store.settings_updated`
   records `checkoutPreview`; a save without the field keeps it). The server sends "checkout off
   and the setting on" as `checkoutPreview` everywhere: the cart, `CheckoutInfo`, `SiteStore` on

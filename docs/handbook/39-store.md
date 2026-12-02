@@ -381,7 +381,7 @@ checkout preview (below), or, with that switched off, product pages show no butt
 which, and what to set. Use test-mode keys (`sk_test_`, `pk_test_`) until the store is ready.
 
 **Storage** (`packages/db/src/schema/store.ts`, migration `0071_store-checkout.sql`; the
-preview's setting, `store_settings.checkout_preview`, in `0074_store-checkout-preview.sql`):
+preview's setting, `store_settings.checkout_preview`, in `0082_store-checkout-preview.sql`):
 
 - `store_carts` and `store_cart_items`: a cart per visitor (or per account), kept 30 days from
   its last change (`cartLimits`), each item with the price the visitor last saw, and the
@@ -721,7 +721,7 @@ nothing and `--remove` deletes them. Without the sample products there are no or
   settings (shipping zones, `unshippableCountries`, `taxMode`) are in `store.ts` with the rest
   of `storeSettingsSchema`.
 - `packages/db/src/schema/store.ts`, `packages/db/drizzle/0067_store.sql`,
-  `0071_store-checkout.sql` and `0074_store-checkout-preview.sql`.
+  `0071_store-checkout.sql` and `0082_store-checkout-preview.sql`.
 - `apps/server/src/modules/store/service.ts`: `createStore` (settings, overview, adding the
   pages, products, variants, categories, the pages API's `page` and `hidden`, the public
   lists, `catalogue` and `livePages` for the sources).
