@@ -147,6 +147,15 @@ function opening(rule: CSSRule): string | null {
   return text.slice(0, text.indexOf("{")).trim();
 }
 
+/** A sheet's rules, or null for another origin's sheet: nothing of ours. */
+function rulesOf(sheet: CSSStyleSheet | null) {
+  try {
+    return sheet?.cssRules ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function collect(
   rules: CSSRuleList,
   wrappers: string[],
@@ -172,10 +181,10 @@ function collect(
     }
     if ("styleSheet" in rule) {
       const imported = rule as CSSImportRule;
-      const sheet = imported.styleSheet;
-      if (sheet)
+      const sheetRules = rulesOf(imported.styleSheet);
+      if (sheetRules)
         collect(
-          sheet.cssRules,
+          sheetRules,
           imported.layerName === null || imported.layerName === undefined
             ? wrappers
             : [...wrappers, `@layer ${imported.layerName}`],
@@ -201,13 +210,8 @@ export function forcedRules(doc: Document, skip?: Element) {
   const out: string[] = [];
   for (const sheet of Array.from(doc.styleSheets)) {
     if (skip && sheet.ownerNode === skip) continue;
-    let rules: CSSRuleList;
-    try {
-      rules = sheet.cssRules;
-    } catch {
-      continue; // Another origin's sheet: nothing of ours.
-    }
-    collect(rules, [], null, out);
+    const rules = rulesOf(sheet);
+    if (rules) collect(rules, [], null, out);
   }
   return out.join("\n");
 }

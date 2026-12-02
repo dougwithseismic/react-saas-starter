@@ -172,6 +172,24 @@ describe("forced pseudo-classes", () => {
     );
     expect(rules).not.toContain(".plain");
   });
+
+  it("skips a sheet imported from another origin", () => {
+    // Reading another origin's rules throws.
+    const closed = {
+      get cssRules(): CSSRuleList {
+        throw new DOMException("Not allowed", "SecurityError");
+      },
+    };
+    const doc = {
+      styleSheets: [
+        {
+          ownerNode: null,
+          cssRules: [{ styleSheet: closed, layerName: null }],
+        },
+      ],
+    } as unknown as Document;
+    expect(forcedRules(doc)).toBe("");
+  });
 });
 
 describe("site blocks in the workshop", () => {
