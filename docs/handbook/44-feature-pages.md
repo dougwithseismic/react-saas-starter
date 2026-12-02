@@ -69,8 +69,11 @@ The header's Features menu isn't stored: the template's Features entry has `feat
 `blocks/nav.tsx`). A feature that ships joins the menu without an edit to the header.
 
 The older feature pages (`features/authentication`, `organisations`, `billing`, `affiliates`,
-`admin-panel`, `page-editor`, `newsletter`) are now made by `featurePage` at the same addresses.
-The site patch replaces one a site never edited, and leaves an edited one with its words.
+`admin-panel`, `page-editor`, `newsletter`, `hooks`, `product-feeds`) are now made by
+`featurePage` at the same addresses. The site patch replaces one a site never edited, and leaves
+an edited one with its words and says so, since the new page shares none of its sections;
+`--replace features/<slug>` brings the new one in over the edits. An edited `/features` gets the
+new groups' sections in its draft, for a person to publish.
 
 A feature's page, `/demos` and a `FeatureClip` describe their published clips to search engines
 as `VideoObject`s; see [Search engines and assistants](seo-and-crawlers). Every feature page is
