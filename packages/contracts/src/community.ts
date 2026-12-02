@@ -42,9 +42,30 @@ export const communityLimits = {
   searchResults: 30,
   notifications: 30,
   mentions: 20,
+  /**
+   * How many people one member's posts, replies and edits can notify by
+   * mentioning them, per `communityMentionWindowMs`.
+   */
+  mentionNotices: 40,
+  /** How deep quotes and lists can sit inside each other in a body. */
+  nesting: 10,
+  /**
+   * Formatting marks (`*`, `_`, `~`) a body can have outside code blocks:
+   * the parser's time grows with the square of their number.
+   */
+  marks: 1000,
   /** How many people a "who reacted" list names. */
   reactors: 50,
 } as const;
+
+/** The window `communityLimits.mentionNotices` counts in. */
+export const communityMentionWindowMs = 10 * 60_000;
+/**
+ * A member's replies and mentions tell the same person once a minute at
+ * most: the next ones in that minute are kept (names show, unread markers
+ * move) but don't ring the bell again.
+ */
+export const communityNoticeGapMs = 60_000;
 
 /** Edits in the first 15 minutes are free; later ones show "edited". */
 export const communityEditWindowMs = 15 * 60_000;
@@ -353,15 +374,97 @@ type TreeNode = {
   value?: string;
   children?: TreeNode[];
 };
-function walkTree(node: TreeNode, visit: (node: TreeNode) => void) {
-  visit(node);
-  for (const child of node.children ?? []) walkTree(child, visit);
+/** Every node in document order, without recursion: a deep body can't overflow the stack. */
+function walkTree(root: TreeNode, visit: (node: TreeNode) => void) {
+  const stack: TreeNode[] = [root];
+  while (stack.length) {
+    const node = stack.pop() as TreeNode;
+    visit(node);
+    const children = node.children ?? [];
+    for (let i = children.length - 1; i >= 0; i--)
+      stack.push(children[i] as TreeNode);
+  }
+}
+
+/**
+ * A body's tree, or null when it can't be read: the parser recurses, so
+ * thousands of nested quotes overflow its stack (a RangeError).
+ */
+function bodyTree(markdown: string): ReturnType<typeof markdownTree> | null {
+  try {
+    return markdownTree(markdown);
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
+// What opens a quote or a list item at the start of a line, after up to
+// three spaces: `>`, `-`, `*`, `+`, `1.` or `1)`.
+const containerMark =
+  /^[ \t]{0,3}(?:>|[-*+](?=[ \t]|$)|\d{1,9}[.)](?=[ \t]|$))[ \t]?/;
+const thematicBreak = /^[ \t]{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+
+/**
+ * Whether any line opens more than `limit` quotes and list items before its
+ * text (`> > > …`, `- - 1. …`), read line by line before parsing, so the
+ * parser never sees a body nested thousands deep.
+ */
+function linesTooDeep(markdown: string, limit: number): boolean {
+  for (const line of markdown.split("\n")) {
+    let rest = line;
+    let depth = 0;
+    while (!thematicBreak.test(rest)) {
+      const mark = containerMark.exec(rest);
+      if (!mark) break;
+      if (++depth > limit) return true;
+      rest = rest.slice(mark[0].length);
+    }
+  }
+  return false;
+}
+
+const fence = /^[ \t]{0,3}(`{3,}|~{3,})/;
+
+/** How many `*`, `_` and `~` a body has outside its fenced code blocks. */
+function formattingMarks(markdown: string): number {
+  let marks = 0;
+  let inCode = false;
+  for (const line of markdown.split("\n")) {
+    if (fence.test(line)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
+    for (const char of line)
+      if (char === "*" || char === "_" || char === "~") marks++;
+  }
+  return marks;
+}
+
+/**
+ * Whether quotes and lists sit more than `limit` inside each other, or any
+ * node (formatting inside formatting too) more than four times that deep.
+ */
+function treeTooDeep(root: TreeNode, limit: number): boolean {
+  const stack: [TreeNode, number, number][] = [[root, 0, 0]];
+  while (stack.length) {
+    const [node, above, level] = stack.pop() as [TreeNode, number, number];
+    const depth =
+      node.type === "blockquote" || node.type === "list" ? above + 1 : above;
+    if (depth > limit || level > limit * 4) return true;
+    for (const child of node.children ?? [])
+      stack.push([child, depth, level + 1]);
+  }
+  return false;
 }
 
 /** The members a body mentions, each once, at most `communityLimits.mentions`. */
 export function communityMentions(markdown: string): string[] {
   const found = new Set<string>();
-  walkTree(markdownTree(markdown) as TreeNode, (node) => {
+  const tree = bodyTree(markdown);
+  if (!tree) return [];
+  walkTree(tree as TreeNode, (node) => {
     if (node.type !== "link" || !node.url) return;
     const id = mentionedMemberId(node.url);
     if (id) found.add(id);
@@ -369,13 +472,34 @@ export function communityMentions(markdown: string): string[] {
   return [...found].slice(0, communityLimits.mentions);
 }
 
+const tooDeep = `It can't be posted: it's nested too deeply. Quotes and lists go ${communityLimits.nesting} deep at most.`;
+
 /**
  * Why a body can't be posted, or null: what the rich text editor writes,
- * with links to the site, https, mailto or tel (and mentions), and images
- * from the media library or https.
+ * with links to the site, https, mailto or tel (and mentions), images from
+ * the media library or https, and quotes and lists at most
+ * `communityLimits.nesting` deep (the site's renderer recurses too, and a
+ * body thousands deep would crash the thread for everyone).
  */
+/**
+ * Whether a body is past the limits a parse can't survive (nesting, or
+ * formatting marks), by a line scan alone: the browser asks before it
+ * draws one, so a body saved before the limits never holds up a thread.
+ */
+export function communityBodyUnsafe(markdown: string): boolean {
+  return (
+    linesTooDeep(markdown, communityLimits.nesting) ||
+    formattingMarks(markdown) > communityLimits.marks
+  );
+}
+
 export function communityBodyProblem(markdown: string): string | null {
-  const tree = markdownTree(markdown);
+  if (linesTooDeep(markdown, communityLimits.nesting)) return tooDeep;
+  if (formattingMarks(markdown) > communityLimits.marks)
+    return `It can't be posted: it has more than ${communityLimits.marks} formatting marks (*, _ and ~). Take some out, or put code in a code block.`;
+  const tree = bodyTree(markdown);
+  if (!tree || treeTooDeep(tree as TreeNode, communityLimits.nesting))
+    return tooDeep;
   const issue = dialectIssue(markdown, [2, 3], tree);
   if (issue) return `It can't be posted: it has ${issue}.`;
   let problem: string | null = null;
@@ -394,7 +518,9 @@ export function communityBodyProblem(markdown: string): string | null {
 /** The first words of a body as plain text, for cards, the bell and search. */
 export function communityExcerpt(markdown: string, max = 220): string {
   const parts: string[] = [];
-  walkTree(markdownTree(markdown) as TreeNode, (node) => {
+  const tree = bodyTree(markdown);
+  if (!tree) return "";
+  walkTree(tree as TreeNode, (node) => {
     if ((node.type === "text" || node.type === "inlineCode") && node.value)
       parts.push(node.value);
     else if (node.type === "break" || node.type === "paragraph")

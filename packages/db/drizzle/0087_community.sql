@@ -129,9 +129,11 @@ ALTER TABLE "community_reads" ADD CONSTRAINT "community_reads_user_id_user_id_fk
 ALTER TABLE "community_reads" ADD CONSTRAINT "community_reads_post_id_community_posts_id_fk" FOREIGN KEY ("post_id") REFERENCES "public"."community_posts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "community_spaces" ADD CONSTRAINT "community_spaces_group_id_community_groups_id_fk" FOREIGN KEY ("group_id") REFERENCES "public"."community_groups"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "community_visits" ADD CONSTRAINT "community_visits_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "community_mentions_user_idx" ON "community_mentions" USING btree ("user_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "community_moderators_space_idx" ON "community_moderators" USING btree ("user_id","space_id") WHERE "community_moderators"."space_id" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "community_moderators_all_idx" ON "community_moderators" USING btree ("user_id") WHERE "community_moderators"."space_id" is null;--> statement-breakpoint
 CREATE INDEX "community_notifications_user_idx" ON "community_notifications" USING btree ("user_id","updated_at");--> statement-breakpoint
+CREATE INDEX "community_notifications_actor_idx" ON "community_notifications" USING btree ("actor_id","created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "community_notifications_group_idx" ON "community_notifications" USING btree ("user_id","group_key") WHERE "community_notifications"."read_at" is null;--> statement-breakpoint
 CREATE INDEX "community_post_versions_post_idx" ON "community_post_versions" USING btree ("post_id");--> statement-breakpoint
 CREATE INDEX "community_posts_feed_idx" ON "community_posts" USING btree ("space_id","activity_at") WHERE "community_posts"."parent_id" is null;--> statement-breakpoint

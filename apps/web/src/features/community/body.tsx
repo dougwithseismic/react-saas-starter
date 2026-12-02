@@ -6,6 +6,7 @@
  */
 import {
   type CommunityAuthor,
+  communityBodyUnsafe,
   mentionedMemberId,
   type ReactionCount,
   type ReactionKey,
@@ -17,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { SmilePlus } from "lucide-react";
 import {
+  Component,
   memo,
   type ReactNode,
   useEffect,
@@ -71,9 +73,36 @@ export function AuthorBadge({ role }: { role: CommunityAuthor["role"] }) {
   );
 }
 
+const cantShow = "This post can't be shown.";
+
+/**
+ * In place of a body the renderer couldn't draw, so one post never takes
+ * the thread down with it: the rest of the thread, and a moderator's Hide,
+ * still work. One past the parser's limits (nested thousands deep) isn't
+ * parsed at all; this catches anything else.
+ */
+class ShownOrNot extends Component<
+  { body: string; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidUpdate(before: { body: string }) {
+    if (this.state.failed && before.body !== this.props.body)
+      this.setState({ failed: false });
+  }
+  render() {
+    if (this.state.failed) return <p className="cm-muted">{cantShow}</p>;
+    return this.props.children;
+  }
+}
+
 /**
  * A post's or reply's Markdown. `names` are the current names of the
- * members it mentions; a mention of anyone else shows as typed.
+ * members it mentions, as the server kept them; a link to anyone else's
+ * `#member-` address is plain text, never styled as a mention.
  */
 export const CommunityMarkdown = memo(function CommunityMarkdown({
   body,
@@ -89,10 +118,10 @@ export const CommunityMarkdown = memo(function CommunityMarkdown({
     a: ({ href = "", children }) => {
       const member = mentionedMemberId(href);
       if (member)
-        return (
-          <span className="cm-mention">
-            {names[member] ? `@${names[member]}` : children}
-          </span>
+        return names[member] ? (
+          <span className="cm-mention">@{names[member]}</span>
+        ) : (
+          children
         );
       if (href.startsWith("/") && !href.startsWith("//"))
         return <Link to={href}>{children}</Link>;
@@ -118,9 +147,15 @@ export const CommunityMarkdown = memo(function CommunityMarkdown({
   };
   return (
     <div className="answer-body cm-prose">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-        {body}
-      </ReactMarkdown>
+      {communityBodyUnsafe(body) ? (
+        <p className="cm-muted">{cantShow}</p>
+      ) : (
+        <ShownOrNot body={body}>
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+            {body}
+          </ReactMarkdown>
+        </ShownOrNot>
+      )}
     </div>
   );
 });

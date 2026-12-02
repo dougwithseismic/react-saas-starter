@@ -166,7 +166,11 @@ export const communityMentions = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     createdAt: at("created_at").defaultNow().notNull(),
   },
-  (t) => [primaryKey({ columns: [t.postId, t.userId] })],
+  (t) => [
+    primaryKey({ columns: [t.postId, t.userId] }),
+    // A member's account being deleted cascades here.
+    index("community_mentions_user_idx").on(t.userId),
+  ],
 );
 
 // Moderators: of one space, or of every space when `space_id` is null.
@@ -251,6 +255,9 @@ export const communityNotifications = pgTable(
   },
   (t) => [
     index("community_notifications_user_idx").on(t.userId, t.updatedAt),
+    // The mention budget and the once-a-minute check read by who did it;
+    // an account being deleted sets these to null.
+    index("community_notifications_actor_idx").on(t.actorId, t.createdAt),
     uniqueIndex("community_notifications_group_idx")
       .on(t.userId, t.groupKey)
       .where(sql`${t.readAt} is null`),

@@ -146,6 +146,9 @@ export function communityRoutes(
     react: fixedWindow({ limit: 300, windowMs: 10 * 60_000 }),
     image: fixedWindow({ limit: 30, windowMs: 10 * 60_000 }),
     moderate: fixedWindow({ limit: 200, windowMs: 10 * 60_000 }),
+    // The Mention box asks as someone types (after 200 ms still), and
+    // each lookup checks up to 20 people's access.
+    lookup: fixedWindow({ limit: 60, windowMs: 60_000 }),
   };
   function spend(
     c: Context<AppEnv>,
@@ -183,7 +186,9 @@ export function communityRoutes(
 
   /**
    * Runs a moderation action. One refused (a member, or a moderator of
-   * another space) is recorded in the audit log, then answered 403.
+   * another space) is recorded in the audit log, then answered 403, or
+   * 404 for a post in a space the moderator can't read, so it still
+   * doesn't say the post exists.
    */
   async function moderated<T>(
     c: Context<AppEnv>,
@@ -209,7 +214,7 @@ export function communityRoutes(
         userAgent: c.req.header("user-agent")?.slice(0, 500) ?? null,
         requestId: c.get("requestId") ?? null,
       });
-      throw new HTTPException(403, { message: error.message });
+      throw new HTTPException(error.status, { message: error.message });
     }
   }
 
@@ -350,7 +355,8 @@ export function communityRoutes(
           },
         }),
         async (c) => {
-          const { scope } = await member(c);
+          const { scope, person } = await member(c);
+          spend(c, "lookup", person.id);
           const { space, q } = c.req.valid("query");
           return c.json(await community.mentionable(scope, space, q), 200);
         },

@@ -36,6 +36,8 @@ import {
   communityHref,
   communityLimits,
   communityMentions,
+  communityMentionWindowMs,
+  communityNoticeGapMs,
   communityPageSlug,
   communityRestoreDays,
   communitySettingsSchema,
@@ -138,20 +140,26 @@ export type CommunityScope = {
 
 /**
  * A moderation action someone may not take here: the routes record it in
- * the audit log and answer 403.
+ * the audit log and answer `status`. That's 403, or 404 for a post in a
+ * space they can't read (or removed where they don't moderate), so its
+ * existence still doesn't leak.
  */
 export class CommunityRefusal extends Error {
   constructor(
     message: string,
     readonly details: { postId: string; spaceId: string; action: string },
+    readonly status: 403 | 404 = 403,
   ) {
     super(message);
   }
 }
 
-const fail = (status: 400 | 401 | 403 | 404 | 409 | 410, message: string) =>
-  new HTTPException(status, { message });
-const notFound = () => fail(404, "That post isn't here any more");
+const fail = (
+  status: 400 | 401 | 403 | 404 | 409 | 410 | 429,
+  message: string,
+) => new HTTPException(status, { message });
+const notFoundMessage = "That post isn't here any more";
+const notFound = () => fail(404, notFoundMessage);
 const iso = (value: Date | null | undefined) => value?.toISOString() ?? null;
 const restoreMs = communityRestoreDays * 24 * 60 * 60_000;
 const settingsId = "community";
@@ -363,21 +371,60 @@ export function createCommunity(
     return row ?? null;
   }
 
+  /** Deleted more than 30 days ago: gone for moderators too. */
+  const goneForGood = (post: PostRow) =>
+    !!post.deletedAt && now().getTime() - post.deletedAt.getTime() > restoreMs;
+
+  /**
+   * A post or reply, its thread and the thread's space: a reply is always
+   * judged by its thread's space, whatever its own row says.
+   */
+  async function located(id: string) {
+    const post = await findPost(id);
+    if (!post) return null;
+    const thread = post.parentId ? await findPost(post.parentId) : post;
+    return thread ? { post, thread } : null;
+  }
+
   /**
    * A post or reply this person can see, with its space and thread: one in
-   * a space they can't read, or removed (unless they moderate there), is
-   * not found.
+   * a space they can't read, removed (unless they moderate there) or
+   * deleted more than 30 days ago is not found.
    */
   async function seenPost(scope: CommunityScope, id: string) {
-    const post = await findPost(id);
-    if (!post) throw notFound();
-    const space = scope.byId.get(post.spaceId);
-    if (!space?.open) throw notFound();
-    const thread = post.parentId ? await findPost(post.parentId) : post;
-    if (!thread) throw notFound();
+    const found = await located(id);
+    if (!found) throw notFound();
+    const { post, thread } = found;
+    const space = scope.byId.get(thread.spaceId);
+    if (!space?.open || goneForGood(post) || goneForGood(thread))
+      throw notFound();
     if ((removedNow(post) || removedNow(thread)) && !space.moderator)
       throw notFound();
     return { post, thread, space };
+  }
+
+  /** Whether this person moderates anywhere: a refusal is then audited. */
+  function moderatesSomewhere(scope: CommunityScope) {
+    const me = scope.person;
+    return (
+      !!me &&
+      (scope.viewer.staff ||
+        scope.moderators.some((row) => row.userId === me.id))
+    );
+  }
+
+  /**
+   * Not found, for a moderation action on a post this person can't see.
+   * Someone who moderates anywhere is refused on the record (and still
+   * answered 404); anyone else just isn't told it exists.
+   */
+  function unseen(
+    scope: CommunityScope,
+    details: { postId: string; spaceId: string; action: string },
+  ) {
+    return moderatesSomewhere(scope)
+      ? new CommunityRefusal(notFoundMessage, details, 404)
+      : notFound();
   }
 
   /* Cards and threads ---------------------------------------------------- */
@@ -578,10 +625,15 @@ export function createCommunity(
 
   /* Notifications -------------------------------------------------------- */
 
+  /**
+   * Replies and mentions for the bell. Someone a member told about a reply
+   * or mention in the last minute isn't told again by them: the post is
+   * there, unread, and A2's emails send these same rows.
+   */
   async function notify(
     entries: {
       userId: string;
-      kind: CommunityNotification["kind"];
+      kind: "reply" | "mention";
       postId: string;
       threadId: string;
       actorId: string;
@@ -589,8 +641,37 @@ export function createCommunity(
   ) {
     if (!entries.length) return;
     const at = now();
+    const recent = await db
+      .select({
+        userId: communityNotifications.userId,
+        actorId: communityNotifications.actorId,
+      })
+      .from(communityNotifications)
+      .where(
+        and(
+          inArray(communityNotifications.actorId, [
+            ...new Set(entries.map((entry) => entry.actorId)),
+          ]),
+          inArray(communityNotifications.userId, [
+            ...new Set(entries.map((entry) => entry.userId)),
+          ]),
+          inArray(communityNotifications.kind, ["reply", "mention"]),
+          gt(
+            communityNotifications.createdAt,
+            new Date(at.getTime() - communityNoticeGapMs),
+          ),
+        ),
+      );
+    const told = new Set(recent.map((row) => `${row.userId} ${row.actorId}`));
+    const fresh = entries.filter((entry) => {
+      const key = `${entry.userId} ${entry.actorId}`;
+      if (told.has(key)) return false;
+      told.add(key);
+      return true;
+    });
+    if (!fresh.length) return;
     await db.insert(communityNotifications).values(
-      entries.map((entry) => ({
+      fresh.map((entry) => ({
         id: crypto.randomUUID(),
         ...entry,
         actors: [entry.actorId],
@@ -601,25 +682,78 @@ export function createCommunity(
   }
 
   /**
-   * Mentions a body makes, kept so each person is notified once per post
-   * or reply, and only when they can read its space. Returns everyone it
-   * mentions who can, notified now or before. Mentioning yourself is kept
-   * (so the name shows) but notifies no one.
+   * Who a body mentions that can read `space` (yourself included, so your
+   * name shows, though it notifies no one). With `budget`, refuses before
+   * anything is written when the people it would newly notify, on top of
+   * the mention notifications this member caused in the last 10 minutes,
+   * pass `communityLimits.mentionNotices`. An edit's mentions kept from
+   * before don't count again.
    */
-  async function mention(
+  async function mentionPlan(
     scope: CommunityScope,
     space: SpaceState,
-    post: PostRow,
-    threadId: string,
+    body: string,
+    {
+      postId = null,
+      budget = true,
+    }: { postId?: string | null; budget?: boolean } = {},
   ) {
     const actor = signedIn(scope);
-    const wanted = communityMentions(post.body);
-    if (!wanted.length) return new Set<string>();
+    const wanted = communityMentions(body);
+    if (!wanted.length) return [];
     const people = await peopleById(wanted);
     const readers: string[] = [];
     for (const id of people.keys())
       if (id === actor.id || (await readsSpace(scope, id, space)))
         readers.push(id);
+    if (!budget || !readers.length) return readers;
+    const kept = postId
+      ? new Set(
+          (
+            await db
+              .select({ userId: mentionsTable.userId })
+              .from(mentionsTable)
+              .where(eq(mentionsTable.postId, postId))
+          ).map((row) => row.userId),
+        )
+      : new Set<string>();
+    const fresh = readers.filter(
+      (id) => id !== actor.id && !kept.has(id),
+    ).length;
+    if (!fresh) return readers;
+    const [used] = await db
+      .select({ count: count() })
+      .from(communityNotifications)
+      .where(
+        and(
+          eq(communityNotifications.actorId, actor.id),
+          eq(communityNotifications.kind, "mention"),
+          gt(
+            communityNotifications.createdAt,
+            new Date(now().getTime() - communityMentionWindowMs),
+          ),
+        ),
+      );
+    if (Number(used?.count ?? 0) + fresh > communityLimits.mentionNotices)
+      throw fail(
+        429,
+        "You've mentioned a lot of people in the last few minutes. Post without the new mentions, or wait a few minutes.",
+      );
+    return readers;
+  }
+
+  /**
+   * Keeps a post's or reply's mentions (from `mentionPlan`), so each person
+   * is notified once per post or reply. Returns everyone it mentions who
+   * can read the space, notified now or before.
+   */
+  async function recordMentions(
+    scope: CommunityScope,
+    post: PostRow,
+    threadId: string,
+    readers: string[],
+  ) {
+    const actor = signedIn(scope);
     if (!readers.length) return new Set<string>();
     const added = await db
       .insert(mentionsTable)
@@ -861,7 +995,7 @@ export function createCommunity(
           author: authorOf(
             scope,
             row.authorId ? people.get(row.authorId) : undefined,
-            row.spaceId,
+            space.row.id,
           ),
           body: row.body,
           quote: row.quoteId
@@ -942,17 +1076,26 @@ export function createCommunity(
           post: communityPosts,
           threadTitle: thread.title,
           threadBody: thread.body,
+          threadSpaceId: thread.spaceId,
         })
         .from(communityPosts)
         .leftJoin(thread, eq(thread.id, communityPosts.parentId))
         .where(
           and(
             sql`${vector} @@ ${tsquery}`,
-            inArray(communityPosts.spaceId, scope.openIds),
             visibleSql,
+            // A reply counts where its thread is, whatever its own row says.
             or(
-              isNull(communityPosts.parentId),
-              and(isNull(thread.hiddenAt), isNull(thread.deletedAt)),
+              and(
+                isNull(communityPosts.parentId),
+                inArray(communityPosts.spaceId, scope.openIds),
+              ),
+              and(
+                isNotNull(communityPosts.parentId),
+                inArray(thread.spaceId, scope.openIds),
+                isNull(thread.hiddenAt),
+                isNull(thread.deletedAt),
+              ),
             ),
           ),
         )
@@ -964,13 +1107,14 @@ export function createCommunity(
       const shown = rows.slice(0, communityLimits.searchResults);
       const people = await peopleById(shown.map((row) => row.post.authorId));
       return {
-        hits: shown.map(({ post, threadTitle, threadBody }) => {
-          const space = scope.byId.get(post.spaceId);
+        hits: shown.map(({ post, threadTitle, threadBody, threadSpaceId }) => {
+          const spaceId = threadSpaceId ?? post.spaceId;
+          const space = scope.byId.get(spaceId);
           return {
             postId: post.parentId ?? post.id,
             replyId: post.parentId ? post.id : null,
             space: {
-              id: post.spaceId,
+              id: spaceId,
               slug: space?.row.slug ?? "",
               name: space?.row.name ?? "",
               emoji: space?.row.emoji ?? "",
@@ -1095,6 +1239,7 @@ export function createCommunity(
         );
       if (space.row.type !== "discussion" && !input.title)
         throw fail(400, "Give the post a title");
+      const readers = await mentionPlan(scope, space, input.body);
       const link = input.link ? await preview(input.link) : null;
       const at = now();
       const [post] = await db
@@ -1114,7 +1259,7 @@ export function createCommunity(
         .returning();
       if (!post) throw new Error("The new post wasn't returned");
       await markRead(me.id, post.id);
-      await mention(scope, space, post, post.id);
+      await recordMentions(scope, post, post.id, readers);
       return { id: post.id, space: space.row.slug };
     },
 
@@ -1130,44 +1275,69 @@ export function createCommunity(
       if (removedNow(post) || removedNow(thread))
         throw fail(409, "A moderator removed this, so it can't be edited");
       const top = !post.parentId;
-      const title = top ? (input.title ?? post.title) : "";
-      if (top && space.row.type !== "discussion" && !title)
+      if (
+        top &&
+        space.row.type !== "discussion" &&
+        !(input.title ?? post.title)
+      )
         throw fail(400, "Give the post a title");
-      const oldLink = post.link as CommunityLink | null;
-      const link =
-        !top || input.link === undefined
-          ? oldLink
-          : input.link === null
-            ? null
-            : input.link === oldLink?.url
-              ? oldLink
-              : await preview(input.link);
+      const readers = await mentionPlan(scope, space, input.body, {
+        postId: post.id,
+      });
+      // Read once, outside the transaction, so no lock waits on another site.
+      const fetched =
+        top &&
+        typeof input.link === "string" &&
+        input.link !== (post.link as CommunityLink | null)?.url
+          ? await preview(input.link)
+          : null;
       const at = now();
       const late =
         at.getTime() - post.createdAt.getTime() > communityEditWindowMs;
       const [updated] = await db.transaction(async (tx) => {
+        // The row as it is now, locked: two edits at once each keep the
+        // version the other replaced, never the same one twice.
+        const [current] = await tx
+          .select()
+          .from(communityPosts)
+          .where(eq(communityPosts.id, post.id))
+          .for("update");
+        if (!current) throw notFound();
+        if (removedNow(current))
+          throw fail(409, "A moderator removed this, so it can't be edited");
+        const oldLink = current.link as CommunityLink | null;
+        let link = oldLink;
+        if (top && input.link === null) link = null;
+        else if (top && typeof input.link === "string")
+          if (input.link === oldLink?.url) link = oldLink;
+          else if (fetched) link = fetched;
+          else
+            throw fail(
+              409,
+              "This changed while you were editing it. Reload the page and try again.",
+            );
         await tx.insert(communityPostVersions).values({
           id: crypto.randomUUID(),
-          postId: post.id,
-          title: post.title,
-          body: post.body,
+          postId: current.id,
+          title: current.title,
+          body: current.body,
           link: oldLink,
           replacedAt: at,
         });
         return tx
           .update(communityPosts)
           .set({
-            title,
+            title: top ? (input.title ?? current.title) : "",
             body: input.body,
             link,
-            editedAt: late ? at : post.editedAt,
+            editedAt: late ? at : current.editedAt,
             updatedAt: at,
           })
-          .where(eq(communityPosts.id, post.id))
+          .where(eq(communityPosts.id, current.id))
           .returning();
       });
       if (!updated) throw notFound();
-      await mention(scope, space, updated, thread.id);
+      await recordMentions(scope, updated, thread.id, readers);
       return { id: post.id, editedAt: iso(updated.editedAt) };
     },
 
@@ -1188,14 +1358,29 @@ export function createCommunity(
         if (!quoted || quoted.parentId !== post.id || removedNow(quoted))
           throw fail(400, "The reply you quoted isn't in this thread any more");
       }
+      let readers = await mentionPlan(scope, space, input.body);
       const at = now();
       const [reply] = await db.transaction(async (tx) => {
+        // The post as it is now, locked, so a move can't happen between
+        // reading its space and writing the reply there: a move waits for
+        // this reply and takes it along, or this reply waits for the move
+        // and lands in the new space.
+        const [parent] = await tx
+          .select()
+          .from(communityPosts)
+          .where(eq(communityPosts.id, post.id))
+          .for("update");
+        const into = parent ? scope.byId.get(parent.spaceId) : undefined;
+        if (!parent || !into?.open) throw notFound();
+        if (removedNow(parent)) throw fail(409, "This post was removed");
+        if (parent.closedAt && !into.moderator)
+          throw fail(409, "This post is closed to new replies");
         const made = await tx
           .insert(communityPosts)
           .values({
             id: crypto.randomUUID(),
-            spaceId: post.spaceId,
-            parentId: post.id,
+            spaceId: parent.spaceId,
+            parentId: parent.id,
             quoteId: quoted?.id ?? null,
             authorId: me.id,
             body: input.body,
@@ -1207,12 +1392,16 @@ export function createCommunity(
         await tx
           .update(communityPosts)
           .set({ activityAt: at })
-          .where(eq(communityPosts.id, post.id));
+          .where(eq(communityPosts.id, parent.id));
         return made;
       });
       if (!reply) throw new Error("The new reply wasn't returned");
+      // Moved while this was written: who can read it is the new space's.
+      const into = scope.byId.get(reply.spaceId) ?? space;
+      if (into !== space)
+        readers = await mentionPlan(scope, into, input.body, { budget: false });
       await markRead(me.id, post.id);
-      const mentioned = await mention(scope, space, reply, post.id);
+      const mentioned = await recordMentions(scope, reply, post.id, readers);
       // The post's author, and the author of the reply quoted: once each,
       // and not when the reply mentions them (that's its own notification).
       const told = new Set<string>([me.id, ...mentioned]);
@@ -1220,7 +1409,7 @@ export function createCommunity(
       for (const userId of [post.authorId, quoted?.authorId]) {
         if (!userId || told.has(userId)) continue;
         told.add(userId);
-        if (await readsSpace(scope, userId, space))
+        if (await readsSpace(scope, userId, into))
           replies.push({
             userId,
             kind: "reply",
@@ -1365,18 +1554,23 @@ export function createCommunity(
       action: CommunityModerationAction,
     ): Promise<{ asModerator: boolean }> {
       const me = signedIn(scope);
-      const post = await findPost(postId);
-      if (!post) throw notFound();
-      const space = scope.byId.get(post.spaceId);
-      if (!space?.open) throw notFound();
-      if (removedNow(post) && !space.moderator) throw notFound();
+      const found = await located(postId);
+      if (!found) throw notFound();
+      const { post, thread } = found;
+      // A reply is moderated in its thread's space.
+      const details = { postId, spaceId: thread.spaceId, action };
+      const space = scope.byId.get(thread.spaceId);
+      if (!space?.open) throw unseen(scope, details);
+      if ((removedNow(post) || removedNow(thread)) && !space.moderator)
+        throw unseen(scope, details);
+      if (action !== "restore" && (goneForGood(post) || goneForGood(thread)))
+        throw notFound();
       const author = post.authorId === me.id;
       const refuse = () =>
-        new CommunityRefusal("Only this space's moderators can do that", {
-          postId,
-          spaceId: post.spaceId,
-          action,
-        });
+        new CommunityRefusal(
+          "Only this space's moderators can do that",
+          details,
+        );
       const at = now();
       const set: Partial<PostRow> = {};
       switch (action) {
@@ -1426,43 +1620,48 @@ export function createCommunity(
       };
     },
 
-    /** Moves a post and its replies: a moderator of both spaces. */
+    /**
+     * Moves a post and its replies: a moderator of both spaces. The post is
+     * locked first, so a reply being written lands with it: the reply waits
+     * and goes to the new space, or the move waits and then takes it too.
+     */
     async move(scope: CommunityScope, postId: string, spaceId: string) {
       signedIn(scope);
-      const post = await findPost(postId);
-      if (!post) throw notFound();
-      const from = scope.byId.get(post.spaceId);
-      if (!from?.open) throw notFound();
-      if (post.parentId)
-        throw fail(400, "Only a post can be moved, not a reply");
-      const to = scope.byId.get(spaceId);
-      if (!from.moderator || !to?.moderator)
-        throw new CommunityRefusal(
-          "Only a moderator of both spaces can move a post between them",
-          { postId, spaceId: post.spaceId, action: "move" },
-        );
-      if (to.row.id === from.row.id) return { space: to.row.slug };
-      await db
-        .update(communityPosts)
-        .set({ spaceId: to.row.id, updatedAt: now() })
-        .where(
-          or(
-            eq(communityPosts.id, post.id),
-            eq(communityPosts.parentId, post.id),
-          ),
-        );
-      return { space: to.row.slug };
+      return db.transaction(async (tx) => {
+        const [post] = await tx
+          .select()
+          .from(communityPosts)
+          .where(eq(communityPosts.id, postId))
+          .for("update");
+        if (!post) throw notFound();
+        const details = { postId, spaceId: post.spaceId, action: "move" };
+        const from = scope.byId.get(post.spaceId);
+        if (!from?.open) throw unseen(scope, details);
+        if (post.parentId)
+          throw fail(400, "Only a post can be moved, not a reply");
+        if (removedNow(post) && !from.moderator) throw unseen(scope, details);
+        const to = scope.byId.get(spaceId);
+        if (!from.moderator || !to?.moderator)
+          throw new CommunityRefusal(
+            "Only a moderator of both spaces can move a post between them",
+            details,
+          );
+        if (to.row.id === from.row.id) return { space: to.row.slug };
+        // A statement after the lock: it sees every reply committed before.
+        await tx
+          .update(communityPosts)
+          .set({ spaceId: to.row.id, updatedAt: now() })
+          .where(
+            or(
+              eq(communityPosts.id, post.id),
+              eq(communityPosts.parentId, post.id),
+            ),
+          );
+        return { space: to.row.slug };
+      });
     },
 
-    /** Whether this person moderates anywhere: a refusal is then audited. */
-    moderatesAnywhere(scope: CommunityScope) {
-      const me = scope.person;
-      return (
-        !!me &&
-        (scope.viewer.staff ||
-          scope.moderators.some((row) => row.userId === me.id))
-      );
-    },
+    moderatesAnywhere: moderatesSomewhere,
 
     /* The bell ------------------------------------------------------------ */
 

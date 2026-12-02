@@ -103,7 +103,13 @@ function ConfirmButton({
 }
 
 /** Earlier versions of a post or reply, for its author and moderators. */
-function History({ postId }: { postId: string }) {
+function History({
+  postId,
+  names,
+}: {
+  postId: string;
+  names: Record<string, string>;
+}) {
   const [open, setOpen] = useState(false);
   const history = useQuery({ ...historyOptions(postId), enabled: open });
   return (
@@ -126,7 +132,7 @@ function History({ postId }: { postId: string }) {
                 Replaced <When at={version.replacedAt} />
               </p>
               {version.title && <p className="cm-strong">{version.title}</p>}
-              <CommunityMarkdown body={version.body} names={{}} />
+              <CommunityMarkdown body={version.body} names={names} />
             </li>
           ))}
         </ol>
@@ -340,7 +346,9 @@ function ReplyItem({
               onConfirm={() => act.mutate("delete")}
             />
           )}
-          {(can.edit || can.moderate) && <History postId={reply.id} />}
+          {(can.edit || can.moderate) && (
+            <History postId={reply.id} names={thread.names} />
+          )}
         </div>
       </div>
       {problem && (
@@ -648,7 +656,7 @@ export function Thread({
               />
             )}
             {(post.can.edit || post.can.moderate) && (
-              <History postId={post.id} />
+              <History postId={post.id} names={thread.data.names} />
             )}
           </div>
         </div>

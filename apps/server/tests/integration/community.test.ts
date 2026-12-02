@@ -357,6 +357,47 @@ test("the community: spaces, posts, threads, moderators and the bell", {
       ).path,
       base,
     );
+    // Every address under it shows the community, so no page goes there:
+    // not made there, renamed there or moved there.
+    const underBase = /community's address/;
+    for (const slug of [base.slice(1), `${base.slice(1)}/rules`])
+      assert.match(
+        await refused(
+          await call("POST", "/api/admin/pages", admin.cookie, {
+            title: "Hidden",
+            slug,
+          }),
+          409,
+        ),
+        underBase,
+      );
+    assert.match(
+      await refused(
+        await call("PATCH", `/api/admin/pages/${clubPage.id}`, admin.cookie, {
+          slug: `${base.slice(1)}/rules`,
+        }),
+        409,
+      ),
+      underBase,
+    );
+    assert.match(
+      await refused(
+        await call("POST", "/api/admin/pages/move", admin.cookie, {
+          moves: [{ id: clubPage.id, slug: `${base.slice(1)}/rules` }],
+        }),
+        409,
+      ),
+      underBase,
+    );
+    // A neighbour that only starts the same way is fine.
+    const neighbour = await ok(
+      await call("POST", "/api/admin/pages", admin.cookie, {
+        title: "Talk more",
+        slug: `${base.slice(1)}-more`,
+      }),
+      201,
+    );
+    pageIds.push(neighbour.id);
     // The page every address shows, from the site template.
     const installed = await ok(
       await call("POST", "/api/admin/community/page", admin.cookie),
@@ -526,6 +567,18 @@ test("the community: spaces, posts, threads, moderators and the bell", {
       ),
       400,
     );
+    // So is one nested too deeply to draw: thousands of quotes deep
+    // overflow the Markdown parser, and that's a 400, never a 500.
+    for (const body of [`${"> ".repeat(11)}deep`, `${">".repeat(9000)}deep`]) {
+      const response = await call(
+        "POST",
+        `/api/community/spaces/${general.slug}/posts`,
+        ana.cookie,
+        { title: "", body, link: null, question: false },
+      );
+      assert.equal(response.status, 400);
+      assert.match(await response.text(), /nested too deeply/);
+    }
     const boPost = await postIn(general.slug, bo.cookie, "Bo's first post");
     // Bo's Pro-only post mentions Ana, who can't read Pro.
     const secret = word("secret");
@@ -646,6 +699,29 @@ test("the community: spaces, posts, threads, moderators and the bell", {
     assert.equal(
       (await call("GET", `/api/community/posts/${proPost.id}`)).status,
       404,
+    );
+    // A moderator of another space trying is answered the same way, and
+    // recorded: someone who moderates is probing.
+    for (const action of ["hide", "pin"]) {
+      const response = await call(
+        "POST",
+        `/api/community/posts/${proPost.id}/${action}`,
+        mod.cookie,
+      );
+      assert.equal(response.status, 404);
+      assert.equal((await response.text()).includes(secret), false);
+    }
+    const probes = await auditRows(proPost.id, "community.moderation_refused");
+    assert.deepEqual(
+      probes.map((row) => [row.actorId, (row.details as Json).action]).sort(),
+      [
+        [mod.id, "hide"],
+        [mod.id, "pin"],
+      ],
+    );
+    assert.equal(
+      (probes[0]?.details as Json | undefined)?.moderatesElsewhere,
+      true,
     );
     // The bell: the mention in Pro made no notification for Ana.
     assert.equal((await notesFor(ana.id, proPost.id)).length, 0);
@@ -802,6 +878,95 @@ test("the community: spaces, posts, threads, moderators and the bell", {
       ),
     );
     assert.deepEqual(candidates.people, [{ id: bo.id, name: bo.name }]);
+
+    /* Mentions kept within bounds --------------------------------------- */
+
+    // The same member is told of the same person once a minute at most;
+    // the mention itself is kept.
+    const deeFirst = await postIn(
+      general.slug,
+      dee.cookie,
+      `Hi ${mentionMarkdown(cy)}`,
+    );
+    const deeAgain = await postIn(
+      general.slug,
+      dee.cookie,
+      `Me again ${mentionMarkdown(cy)}`,
+    );
+    assert.equal((await notesFor(cy.id, deeFirst.id)).length, 1);
+    assert.equal((await notesFor(cy.id, deeAgain.id)).length, 0);
+    assert.equal(
+      (
+        await ok(
+          await call("GET", `/api/community/posts/${deeAgain.id}`, cy.cookie),
+        )
+      ).names[cy.id],
+      cy.name,
+    );
+    // A member's mentions notify so many people in ten minutes: Dee has
+    // told 40 (39 more, read already, so no one's bell shows them).
+    await db.insert(schema.communityNotifications).values(
+      Array.from({ length: 39 }, () => ({
+        id: crypto.randomUUID(),
+        userId: admin.id,
+        kind: "mention",
+        postId: deeFirst.id,
+        threadId: deeFirst.id,
+        actorId: dee.id,
+        actors: [dee.id],
+        readAt: new Date(),
+      })),
+    );
+    assert.match(
+      await refused(
+        await call(
+          "POST",
+          `/api/community/spaces/${general.slug}/posts`,
+          dee.cookie,
+          {
+            title: "",
+            body: `Hey ${mentionMarkdown(bo)}`,
+            link: null,
+            question: false,
+          },
+        ),
+        429,
+      ),
+      /mentioned a lot of people/,
+    );
+    // Without a new mention, or keeping one a post had, it goes.
+    await postIn(general.slug, dee.cookie, "No one named");
+    await ok(
+      await call("PATCH", `/api/community/posts/${deeFirst.id}`, dee.cookie, {
+        body: `Hi again ${mentionMarkdown(cy)}`,
+      }),
+    );
+    // Two edits at once each keep the version the other replaced.
+    const edits = await Promise.all(
+      ["Edit one", "Edit two"].map((body) =>
+        call("PATCH", `/api/community/posts/${deeFirst.id}`, dee.cookie, {
+          body,
+        }),
+      ),
+    );
+    for (const response of edits) await ok(response);
+    const versions = await db
+      .select({ body: schema.communityPostVersions.body })
+      .from(schema.communityPostVersions)
+      .where(eq(schema.communityPostVersions.postId, deeFirst.id));
+    const [afterEdits] = await db
+      .select({ body: schema.communityPosts.body })
+      .from(schema.communityPosts)
+      .where(eq(schema.communityPosts.id, deeFirst.id));
+    assert.deepEqual(
+      [...versions.map((row) => row.body), afterEdits?.body].sort(),
+      [
+        "Edit one",
+        "Edit two",
+        `Hi ${mentionMarkdown(cy)}`,
+        `Hi again ${mentionMarkdown(cy)}`,
+      ].sort(),
+    );
 
     /* Reactions --------------------------------------------------------- */
 
@@ -1147,6 +1312,75 @@ test("the community: spaces, posts, threads, moderators and the bell", {
       await call("GET", `/api/community/posts/${boPost.id}`, cy.cookie),
     );
     assert.equal(moved.post.space.slug, help.slug);
+    // A reply sent as its thread moves goes where the thread went.
+    await Promise.all([
+      call("POST", `/api/community/posts/${boPost.id}/move`, admin.cookie, {
+        spaceId: general.id,
+      }),
+      call("POST", `/api/community/posts/${boPost.id}/replies`, admin.cookie, {
+        body: "Sent mid-move",
+        quoteId: null,
+      }),
+    ]);
+    const [movedThread] = await db
+      .select({ spaceId: schema.communityPosts.spaceId })
+      .from(schema.communityPosts)
+      .where(eq(schema.communityPosts.id, boPost.id));
+    const movedReplies = await db
+      .select({ spaceId: schema.communityPosts.spaceId })
+      .from(schema.communityPosts)
+      .where(eq(schema.communityPosts.parentId, boPost.id));
+    assert.equal(movedThread?.spaceId, general.id);
+    assert.ok(movedReplies.length >= 2);
+    assert.ok(movedReplies.every((row) => row.spaceId === general.id));
+    // A reply is read, found and moderated by its thread's space, even one
+    // whose own record says otherwise (as a reply sent mid-move once could).
+    const stray = word("stray");
+    const strayReply = await ok(
+      await call(
+        "POST",
+        `/api/community/posts/${proPost.id}/replies`,
+        bo.cookie,
+        {
+          body: `Pro reply ${stray}`,
+          quoteId: null,
+        },
+      ),
+      201,
+    );
+    await db
+      .update(schema.communityPosts)
+      .set({ spaceId: general.id })
+      .where(eq(schema.communityPosts.id, strayReply.id));
+    assert.deepEqual(
+      (
+        await ok(
+          await call("GET", `/api/community/search?q=${stray}`, ana.cookie),
+        )
+      ).hits,
+      [],
+    );
+    assert.deepEqual(
+      (
+        (
+          await ok(
+            await call("GET", `/api/community/search?q=${stray}`, bo.cookie),
+          )
+        ).hits as Json[]
+      ).map((hit) => [hit.replyId, hit.space.slug]),
+      [[strayReply.id, pro.slug]],
+    );
+    for (const [method, path] of [
+      ["GET", `/api/community/posts/${strayReply.id}/reactions`],
+      ["PUT", `/api/community/posts/${strayReply.id}/reactions/like`],
+      ["POST", `/api/community/posts/${strayReply.id}/hide`],
+    ] as const)
+      assert.equal(
+        (await call(method, path, method === "POST" ? mod.cookie : ana.cookie))
+          .status,
+        404,
+        `${method} ${path}`,
+      );
 
     /* Soft delete and the 30-day restore -------------------------------- */
 
@@ -1228,6 +1462,22 @@ test("the community: spaces, posts, threads, moderators and the bell", {
       ),
       410,
     );
+    // Nor can a moderator open it by its id: it's gone for everyone.
+    assert.equal(
+      (await call("GET", `/api/community/posts/${cyNote.id}`, mod.cookie))
+        .status,
+      404,
+    );
+    assert.equal(
+      (
+        await call(
+          "GET",
+          `/api/community/posts/${cyNote.id}/history`,
+          mod.cookie,
+        )
+      ).status,
+      404,
+    );
     assert.equal(
       cardOf(
         await ok(
@@ -1296,6 +1546,16 @@ test("the community: spaces, posts, threads, moderators and the bell", {
       ).length,
       0,
     );
+
+    // The Mention box's lookups are limited per member: 60 a minute.
+    const lookup = () =>
+      call(
+        "GET",
+        `/api/community/members?space=${general.slug}&q=${encodeURIComponent("a")}`,
+        dee.cookie,
+      );
+    for (let n = 0; n < 60; n++) await ok(await lookup());
+    await refused(await lookup(), 429);
   } finally {
     if (spaceIds.length)
       await db

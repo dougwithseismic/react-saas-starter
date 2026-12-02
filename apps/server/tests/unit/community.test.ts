@@ -4,8 +4,10 @@ import {
   type AccessViewer,
   communityAddress,
   communityBodyProblem,
+  communityBodyUnsafe,
   communityExcerpt,
   communityHref,
+  communityLimits,
   communityMentions,
   communityNotificationSentence,
   communityPathSchema,
@@ -185,6 +187,76 @@ test("what a body may hold, and how it reads in a card", () => {
     communityExcerpt("# Title\n\nFirst *line*.\n\nSecond line.", 18),
     "Title First line.…",
   );
+});
+
+test("a body nested too deeply is refused before it can take a thread down", () => {
+  const limit = communityLimits.nesting;
+  const tooDeep = /nested too deeply/;
+  // Quotes and lists go `limit` deep, however they're written.
+  assert.equal(communityBodyProblem(`${"> ".repeat(limit)}deep`), null);
+  assert.match(
+    communityBodyProblem(`${"> ".repeat(limit + 1)}deep`) ?? "",
+    tooDeep,
+  );
+  assert.match(
+    communityBodyProblem(`${">".repeat(limit + 1)}x`) ?? "",
+    tooDeep,
+  );
+  assert.match(
+    communityBodyProblem(`${"- ".repeat(limit + 1)}item`) ?? "",
+    tooDeep,
+  );
+  assert.match(
+    communityBodyProblem(
+      Array.from(
+        { length: limit + 2 },
+        (_, depth) => `${"  ".repeat(depth)}- level ${depth}`,
+      ).join("\n"),
+    ) ?? "",
+    tooDeep,
+  );
+  assert.match(
+    communityBodyProblem(`${"> 1. ".repeat(6)}mixed`) ?? "",
+    tooDeep,
+  );
+  // Thousands deep overflows the Markdown parser's stack: refused, never
+  // thrown, and nothing reads it as mentions or a card's excerpt.
+  for (const depth of [5000, 9000]) {
+    const body = `${">".repeat(depth)}[@Ana](#member-u_ana)`;
+    assert.doesNotThrow(() => communityBodyProblem(body));
+    assert.match(communityBodyProblem(body) ?? "", tooDeep);
+    assert.doesNotThrow(() => communityMentions(body));
+    assert.doesNotThrow(() => communityExcerpt(body, 80));
+  }
+  // A rule of stars isn't a list, and plain text isn't nested.
+  assert.equal(
+    communityBodyProblem(`Above\n\n${"*".repeat(13)}\n\nBelow`),
+    null,
+  );
+  assert.equal(communityBodyProblem("Plain words.\n\nMore of them."), null);
+});
+
+test("a body with thousands of formatting marks is refused", () => {
+  const limit = communityLimits.marks;
+  // Emphasis parses in time that grows with the square of its marks.
+  const marked = `${"*_".repeat(limit / 2 + 1)}x${"_*".repeat(limit / 2 + 1)}`;
+  assert.match(communityBodyProblem(marked) ?? "", /formatting marks/);
+  assert.equal(communityBodyProblem(`${"**bold** ".repeat(50)}`), null);
+  // Marks in a code block are code, not formatting.
+  const code = `\`\`\`\n${"*".repeat(limit + 10)}\n\`\`\``;
+  assert.equal(communityBodyProblem(code), null);
+});
+
+test("the browser skips parsing a body past the limits, by a line scan alone", () => {
+  // A body saved before the limits is never handed to the parser.
+  assert.equal(communityBodyUnsafe(`${">".repeat(20_000)}deep`), true);
+  assert.equal(communityBodyUnsafe("*_".repeat(communityLimits.marks)), true);
+  // Anything the server would take is drawn as usual.
+  assert.equal(
+    communityBodyUnsafe(`${"> ".repeat(communityLimits.nesting)}deep`),
+    false,
+  );
+  assert.equal(communityBodyUnsafe("Thanks **Bo**, [a link](/docs)."), false);
 });
 
 test("the bell's sentences name who did it and how many others", () => {

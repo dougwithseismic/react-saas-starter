@@ -557,6 +557,49 @@ test("a moderator hides a post, and members stop seeing it", async ({
   expect(await overflowsSideways(page)).toBe(false);
 });
 
+test("a body the page can't draw says so, and a made-up mention is plain text", async ({
+  page,
+}) => {
+  const fake = await community(page);
+  const odd: Post = {
+    id: crypto.randomUUID(),
+    authorId: bo.id,
+    title: "An odd thread",
+    body: "Replies below.",
+    at: "2026-12-01T09:00:00.000Z",
+    hidden: false,
+    replies: [
+      {
+        // Thousands of quotes deep: the server refuses one now, but one
+        // kept from before still mustn't take the thread down.
+        id: crypto.randomUUID(),
+        authorId: bo.id,
+        body: `${">".repeat(20_000)}deep`,
+        at: "2026-12-01T09:05:00.000Z",
+      },
+      {
+        // A link written to look like a mention of someone it never named.
+        id: crypto.randomUUID(),
+        authorId: ana.id,
+        body: `Thanks [@${bo.name}](#member-${bo.id}), and [@Zed Admin](#member-u_zed)`,
+        at: "2026-12-01T09:10:00.000Z",
+      },
+    ],
+  };
+  fake.posts.push(odd);
+  await page.goto(communityHref.post(base, general.slug, odd.id));
+  await expect(
+    page.getByRole("heading", { level: 1, name: "An odd thread" }),
+  ).toBeVisible();
+  const replies = page.locator(".cm-reply-list");
+  await expect(replies.getByText("This post can't be shown.")).toBeVisible();
+  // The rest of the thread reads as usual.
+  await expect(replies.locator(".cm-mention")).toHaveText([`@${bo.name}`]);
+  await expect(replies.getByText("@Zed Admin")).toBeVisible();
+  await expect(page.getByRole("link", { name: "@Zed Admin" })).toHaveCount(0);
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
 test("a locked space says what opens it, and its posts are never asked for", async ({
   page,
   isMobile,

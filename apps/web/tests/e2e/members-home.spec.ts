@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
   type AuthMethods,
+  type CommunityOverview,
   type MembersHome,
   type MembersHomeSettings,
   type MembersHomeSite,
@@ -237,6 +238,32 @@ test.afterEach(async ({ page }) => {
   expect(errorsOf.get(page) ?? []).toEqual([]);
 });
 
+// The community (PRD 102), moved to /talk, with a space Ada can read.
+const community: CommunityOverview = {
+  path: "/talk",
+  signedIn: true,
+  readOnly: false,
+  groups: [],
+  spaces: [
+    {
+      id: "space_general",
+      slug: "general",
+      name: "General",
+      emoji: "💬",
+      description: "",
+      type: "discussion",
+      groupId: null,
+      open: true,
+      lock: null,
+      canPost: true,
+      moderator: false,
+      unread: 0,
+    },
+  ],
+  freshCount: 0,
+  lastVisitAt: null,
+};
+
 const overflowsSideways = (page: Page) =>
   page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,
@@ -336,12 +363,22 @@ test("a member who signs in from the site lands on their home, Continue first", 
   page,
 }, testInfo) => {
   await site(page, { home: fullHome, signedIn: false });
+  await page.route(
+    (url) => url.pathname === "/api/community",
+    (route) => route.fulfill({ json: community }),
+  );
   await signInFromFooter(page);
   await expect(page).toHaveURL(/\/home$/);
   await expect(
     page.getByRole("heading", { name: "Welcome back, Ada", level: 1 }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the app" })).toBeVisible();
+  // The community, at the address it was moved to.
+  await expect(
+    page
+      .getByRole("navigation", { name: "Your account" })
+      .getByRole("link", { name: "Community" }),
+  ).toHaveAttribute("href", "/talk");
 
   // Continue: the lesson, and where the video stopped.
   const resume = page.getByRole("link", { name: /Pick up where you left off/ });
