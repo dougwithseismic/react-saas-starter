@@ -1007,7 +1007,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                                 {link.href && link.more && (
                                   <SiteLink
                                     href={link.href}
-                                    className="t-btn mb-6 inline-flex items-center gap-2 text-(--primary)"
+                                    className="t-btn mb-6 inline-flex min-h-11 items-center gap-2 text-(--primary)"
                                   >
                                     {link.more}
                                     <Glyph name="arrowUpRight" size={14} />
@@ -1046,6 +1046,12 @@ const linkItem: Field[] = [
   { type: "href", key: "href", label: "Link to" },
 ];
 
+// The Features menu lists the catalogue's features, not its own items or
+// card, and has a link to the demos: each field shows for the menu it
+// changes.
+const ownMenu = { when: ["features", ["", "false"]] } satisfies Partial<Field>;
+const featuresMenu = { when: ["features", ["true"]] } satisfies Partial<Field>;
+
 export const SiteNav = defineBlock(SiteNavView, {
   label: "Navigation",
   fields: [
@@ -1059,7 +1065,7 @@ export const SiteNav = defineBlock(SiteNavView, {
       title: "label",
       fields: [
         ...linkItem,
-        { type: "text", key: "kicker", label: "Menu label" },
+        { type: "text", key: "kicker", label: "Menu label", ...ownMenu },
         { type: "text", key: "intro", label: "Menu intro", multiline: true },
         { type: "text", key: "more", label: "See all label" },
         {
@@ -1069,11 +1075,12 @@ export const SiteNav = defineBlock(SiteNavView, {
           labels: ["Every feature", "Its items"],
           fallback: false,
         },
-        { type: "link", key: "demos", label: "Demos link (features)" },
+        { type: "link", key: "demos", label: "Demos link", ...featuresMenu },
         {
           type: "list",
           key: "items",
           label: "Menu items",
+          ...ownMenu,
           title: "label",
           fields: [
             ...linkItem,
@@ -1088,16 +1095,17 @@ export const SiteNav = defineBlock(SiteNavView, {
           }),
           max: 8,
         },
-        { type: "text", key: "feature.tag", label: "Card tag" },
-        { type: "text", key: "feature.title", label: "Card title" },
-        { type: "text", key: "feature.text", label: "Card text" },
+        { type: "text", key: "feature.tag", label: "Card tag", ...ownMenu },
+        { type: "text", key: "feature.title", label: "Card title", ...ownMenu },
+        { type: "text", key: "feature.text", label: "Card text", ...ownMenu },
         {
           type: "image",
           key: "feature.image",
           label: "Card image",
           optional: true,
+          ...ownMenu,
         },
-        { type: "href", key: "feature.href", label: "Card link" },
+        { type: "href", key: "feature.href", label: "Card link", ...ownMenu },
       ],
       make: () => ({ label: "New link", href: "/" }),
       max: 8,
