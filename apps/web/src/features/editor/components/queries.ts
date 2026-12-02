@@ -1,0 +1,125 @@
+/*
+ * Reusable components (PRD 78) for the page editor: the list (every
+ * component's draft and where it's used), one component, its versions, and
+ * the writes. A write puts the saved component in the cache, so the page's
+ * instances and the Insert panel show it at once.
+ */
+import {
+  type ComponentCreate,
+  type ComponentList,
+  type ComponentUpdate,
+  componentDeletedSchema,
+  componentListSchema,
+  componentVersionListSchema,
+  componentVersionSchema,
+  type SiteComponent,
+  siteComponentSchema,
+} from "@repo/contracts";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import { api, post, remove } from "../../../lib/api";
+import { adminKey, pagesKey } from "../../admin/queries";
+
+export const componentsKey = [...adminKey, "components"] as const;
+const path = (id: string) => `/api/admin/components/${encodeURIComponent(id)}`;
+
+export const componentsOptions = queryOptions({
+  queryKey: componentsKey,
+  queryFn: ({ signal }) =>
+    api("/api/admin/components", componentListSchema, signal),
+});
+
+export const componentVersionsOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...componentsKey, id, "versions"],
+    queryFn: ({ signal }) =>
+      api(`${path(id)}/versions`, componentVersionListSchema, signal),
+  });
+
+export const componentVersionOptions = (id: string, versionId: string) =>
+  queryOptions({
+    queryKey: [...componentsKey, id, "versions", versionId],
+    queryFn: ({ signal }) =>
+      api(
+        `${path(id)}/versions/${encodeURIComponent(versionId)}`,
+        componentVersionSchema,
+        signal,
+      ),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+/** The saved component in the list, keeping where it's used. */
+export function keepComponent(queryClient: QueryClient, saved: SiteComponent) {
+  queryClient.setQueryData<ComponentList>(componentsKey, (list) => {
+    if (!list) return list;
+    const found = list.components.some((each) => each.id === saved.id);
+    return {
+      components: found
+        ? list.components.map((each) =>
+            each.id === saved.id ? { ...saved, usage: each.usage } : each,
+          )
+        : [...list.components, { ...saved, usage: [] }].sort((a, b) =>
+            a.name.localeCompare(b.name),
+          ),
+    };
+  });
+}
+
+export async function createComponent(
+  queryClient: QueryClient,
+  input: ComponentCreate,
+) {
+  const saved = await post("/api/admin/components", siteComponentSchema, input);
+  keepComponent(queryClient, saved);
+  return saved;
+}
+
+export async function updateComponent(
+  queryClient: QueryClient,
+  id: string,
+  change: ComponentUpdate,
+) {
+  const saved = await post(path(id), siteComponentSchema, change, "PATCH");
+  keepComponent(queryClient, saved);
+  return saved;
+}
+
+/** Publishes the draft (with the draft variants named); live pages change. */
+export async function publishComponent(
+  queryClient: QueryClient,
+  id: string,
+  variants: string[],
+) {
+  const saved = await post(
+    `${path(id)}/publish`,
+    siteComponentSchema,
+    variants.length ? { variants } : {},
+  );
+  keepComponent(queryClient, saved);
+  void queryClient.invalidateQueries({ queryKey: componentsKey });
+  return saved;
+}
+
+/** Detach all and delete: every page that used it changes. */
+export async function deleteComponent(queryClient: QueryClient, id: string) {
+  const deleted = await remove(path(id), componentDeletedSchema);
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: componentsKey }),
+    queryClient.invalidateQueries({ queryKey: pagesKey }),
+  ]);
+  return deleted;
+}
+
+export async function restoreComponentVersion(
+  queryClient: QueryClient,
+  id: string,
+  versionId: string,
+) {
+  const saved = await post(
+    `${path(id)}/versions/${encodeURIComponent(versionId)}/restore`,
+    siteComponentSchema,
+  );
+  keepComponent(queryClient, saved);
+  return saved;
+}
+
+export const componentPresencePath = (id: string) => `${path(id)}/presence`;

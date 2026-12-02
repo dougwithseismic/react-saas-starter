@@ -220,7 +220,7 @@ function ColorSwatch({ value }: { value: string }) {
  * The colours the menus offer: the site's colour styles once they load
  * (PRD 77, part B), by the names they were given, else the template's.
  */
-function useSitePalette(): readonly Swatch[] {
+export function useSitePalette(): readonly Swatch[] {
   const styles = useSiteStyles();
   return useMemo(
     () =>
