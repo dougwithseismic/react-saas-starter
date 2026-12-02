@@ -14,6 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useDocumentLanguage } from "../site/document-language";
 import { SiteContext } from "../site/kit/editable";
+import { InPlaceAt } from "../site/overlays/in-place-at";
 import { upgradeContent } from "../site/primitives";
 import { siteOptions } from "../site/queries";
 import { resolver } from "../site/resolver";
@@ -43,12 +44,18 @@ export function AnswersFrame({
   children,
   language,
   alternates,
+  inPlace,
 }: {
   children: ReactNode;
   /** A translation's language, or none for the original. */
   language?: string | null;
   /** Every language the page is in, for the language switcher. */
   alternates?: PageAlternate[];
+  /**
+   * Its address, when overlays can be set in place on it (a doc, an
+   * answer: PRD 106): they're drawn at the end of the page.
+   */
+  inPlace?: string;
 }) {
   // The loader has fetched it; a site without a home page has no chrome.
   const site = useQuery(siteOptions(chromePath(language))).data;
@@ -68,6 +75,7 @@ export function AnswersFrame({
       )}
       <main id="main-content" className="site answers @container/page w-full">
         {children}
+        {inPlace && <InPlaceAt path={inPlace} language={language} />}
       </main>
       {site?.footer && (
         <Part

@@ -70,6 +70,7 @@ export const loadAnswer = (
       ? preloadAnswer(slug, language)
       : queryClient.ensureQueryData(answerOptions(slug, language)),
     language,
+    answerPath(slug),
   );
 export function answerHead(data?: Awaited<ReturnType<typeof loadAnswer>>) {
   if (!data) return {};

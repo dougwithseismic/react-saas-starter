@@ -51,6 +51,7 @@ import {
   type SiteVisitor,
   segmentValueLabel,
   siteLanguage,
+  slugFromPath,
   wrapChildrenInSplitTest,
 } from "@repo/contracts";
 import {
@@ -79,6 +80,7 @@ import { draftState, type Pages } from "../pages/service.js";
 import type { SiteSettingsStore } from "../seo/settings.js";
 import { overlayCounts, weekCounts } from "./results.js";
 import {
+  inPlaceOverlays,
   overlayByName,
   overlayPages,
   overlaysInLanguage,
@@ -897,6 +899,19 @@ export function createOverlays(
         ? await overlaysInLanguage(db, rows, language)
         : rows;
       return overlayByName(translated, name, saved);
+    },
+
+    /**
+     * The in-place overlays (PRD 95) for an address the site's pages don't
+     * answer, like a doc or an answer (PRD 106): what its pages put there,
+     * highest priority first, in its language.
+     */
+    async inPlaceAt(path: string, language?: string): Promise<SiteOverlay[]> {
+      const [rows, saved] = await Promise.all([publishedOverlays(db), order()]);
+      const translated = siteLanguage(language ?? "")
+        ? await overlaysInLanguage(db, rows, language)
+        : rows;
+      return inPlaceOverlays(translated, slugFromPath(path), saved);
     },
 
     /**

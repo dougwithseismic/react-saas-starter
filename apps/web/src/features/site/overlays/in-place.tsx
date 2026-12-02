@@ -56,7 +56,7 @@ function useCountdownEnded(content: SiteOverlay["content"]) {
   return ended;
 }
 
-function InPlaceView({
+export function InPlaceView({
   overlay,
   resolver,
 }: {

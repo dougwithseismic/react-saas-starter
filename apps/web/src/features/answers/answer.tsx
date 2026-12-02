@@ -1,3 +1,4 @@
+import { answerPath } from "@repo/contracts";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { GlossaryTerms } from "../glossary/links";
@@ -12,7 +13,11 @@ export default function AnswerPage() {
   const language = params.lang ?? null;
   const { data } = useSuspenseQuery(answerOptions(slug, language));
   return (
-    <AnswersFrame language={language} alternates={data.alternates}>
+    <AnswersFrame
+      language={language}
+      alternates={data.alternates}
+      inPlace={answerPath(slug)}
+    >
       {/* The terms it mentions, none with a translation (PRD 96). */}
       <GlossaryTerms terms={data.terms}>
         <AnswerView page={data} language={language} />
