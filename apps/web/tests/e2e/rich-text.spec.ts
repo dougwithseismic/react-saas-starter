@@ -66,6 +66,81 @@ const photo: MediaAsset = {
   updatedAt: now,
 };
 
+// A library video (PRD 97 part B), with no poster of its own.
+const tour: MediaAsset = {
+  ...photo,
+  id: "asset_tour",
+  kind: "video",
+  filename: "tour.mp4",
+  mime: "video/mp4",
+  bytes: 4_200_000,
+  width: null,
+  height: null,
+  alt: "A tour of the editor",
+  placeholder: null,
+  color: null,
+  renditions: [],
+  url: "/media/asset_tour/original.mp4",
+  src: "/media/asset_tour/original.mp4",
+  thumb: "/media/asset_tour/original.mp4",
+  video: { poster: null, captions: null, alternate: null },
+};
+
+/** The library's videos, for the picker and the player's manifest. */
+async function stubVideos(page: BrowserPage) {
+  await page.route(
+    (url) =>
+      url.pathname === "/api/admin/media" &&
+      url.searchParams.get("kind") === "video",
+    (route) =>
+      route.fulfill({
+        json: {
+          assets: [tour],
+          storage: { ready: true, kind: "disk", problem: null },
+          total: 1,
+          page: 1,
+          pageSize: 60,
+          folders: [],
+          counts: {
+            all: 1,
+            image: 0,
+            video: 1,
+            document: 0,
+            captions: 0,
+            font: 0,
+            other: 0,
+            missingAlt: 0,
+          },
+          limits: { image: 20 << 20, video: 100 << 20, document: 25 << 20 },
+        },
+      }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/admin/media/manifest",
+    (route) =>
+      route.fulfill({
+        json: {
+          [tour.id]: {
+            width: null,
+            height: null,
+            alt: tour.alt,
+            focus: null,
+            placeholder: null,
+            color: null,
+            src: tour.url,
+            srcset: "",
+            video: {
+              sources: [{ src: tour.url, type: "video/mp4" }],
+              poster: null,
+              captions: null,
+              uploadedAt: now,
+            },
+          },
+        },
+      }),
+  );
+}
+
 type Answer = {
   id: string;
   slug: string;
@@ -804,6 +879,76 @@ test("on a phone the toolbar fits without scrolling, the rest is under More, and
   await expect(more.getByRole("menuitem", { name: /^Table/ })).toBeVisible();
   await more.getByRole("menuitem", { name: /^Bulleted list/ }).click();
   await expect.poll(savedBody(state)).toBe("## A section\n\n- Text.");
+});
+
+test("the writing checks count the words, and each one goes to its spot", async ({
+  page,
+}) => {
+  const { field } = await openAnswer(
+    page,
+    [
+      "### Before you ask",
+      "Check the order on your account page.",
+      "## How to ask",
+      "Write to us, or read [the launch](/launch) and [pricing](/pricing).",
+      `![](${photo.url})`,
+    ].join("\n\n"),
+  );
+  const checks = page.getByRole("group", { name: "Writing checks" });
+  await expect(checks).toContainText(/^\d+ words · 1 min read/);
+  // Quiet: two at a time, the rest behind "1 more", in reading order.
+  const found = checks.getByRole("button");
+  await expect(found).toHaveText([
+    "“Before you ask” skips a level: a ### after a #",
+    "A link goes to /launch, which isn't published",
+    "1 more",
+  ]);
+  await checks.getByRole("button", { name: "1 more" }).click();
+  await expect(
+    checks.getByRole("button", { name: "An image has no alt text" }),
+  ).toBeVisible();
+  // Each puts the cursor on what it's about.
+  await checks.getByRole("button", { name: /skips a level/ }).click();
+  await expect(field).toBeFocused();
+  expect(
+    await page.evaluate(() => {
+      const node = getSelection()?.anchorNode;
+      const element = node instanceof Element ? node : node?.parentElement;
+      return element?.closest("h1, h2, h3, h4, p")?.textContent;
+    }),
+  ).toBe("Before you ask");
+  await checks.getByRole("button", { name: /isn't published/ }).click();
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe(
+    "the launch",
+  );
+});
+
+test("a video from the library goes in from the slash menu and shows as it will play", async ({
+  page,
+}) => {
+  const { state, field } = await openAnswer(page, "Intro.");
+  await stubVideos(page);
+  await toEnd(page, field);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/video");
+  const menu = page.getByRole("listbox", { name: "Add a block" });
+  await expect(menu.getByRole("option")).toHaveText([/^Video/]);
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Choose a video" });
+  await dialog.getByRole("button", { name: /^tour\.mp4/ }).click();
+  await dialog.getByRole("button", { name: "Use video" }).click();
+  await expect(dialog).toHaveCount(0);
+  // The docs' player, with the library's description as its title.
+  await expect(field.locator("figure.doc-video video")).toHaveCount(1);
+  await expect
+    .poll(savedBody(state))
+    .toBe(
+      'Intro.\n\n::video{src="media:asset_tour" title="A tour of the editor"}',
+    );
+  // One undo takes it out again.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(field.locator("figure.doc-video")).toHaveCount(0);
+  await expect.poll(savedBody(state)).toBe("Intro.");
 });
 
 test("a public page never loads the editor", async ({ page }) => {
