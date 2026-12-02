@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applyOverrides,
+  buildContent,
   type ComponentData,
   componentDataSchema,
   componentTreeFrom,
   componentTreeIssue,
   diffOverrides,
   expandInstances,
+  importPageInputSchema,
+  instanceIssue,
   instanceLayers,
   layerSettings,
   type PageContent,
@@ -344,4 +347,69 @@ test("a layer offers its words, links, images, colours and visibility as props",
     "link:plans.0.cta.href",
     "toggle:hidden",
   ]);
+});
+
+test("an agent's instance names a real variant and sets its props' values by kind", () => {
+  const data = card();
+  data.props.push(
+    {
+      key: "dark",
+      label: "Dark",
+      kind: "toggle",
+      layer: "card",
+      prop: "dark",
+    },
+    {
+      key: "size",
+      label: "Size",
+      kind: "option",
+      layer: "cta",
+      prop: "size",
+      options: ["sm", "lg"],
+    },
+  );
+  const issue = (variant: string | null, values: Record<string, unknown>) =>
+    instanceIssue(data, { variant, values });
+  assert.equal(issue(null, {}), null);
+  assert.equal(
+    issue("compact", { title: "Pro", dark: true, size: "lg" }),
+    null,
+  );
+  assert.match(issue("tertiary", {}) ?? "", /no variant "tertiary"/);
+  assert.match(issue(null, { price: "£9" }) ?? "", /no prop "price"/);
+  assert.match(issue(null, { title: 9 }) ?? "", /"title" is text/);
+  assert.match(issue(null, { dark: "yes" }) ?? "", /"dark" is true or false/);
+  assert.match(issue(null, { size: "xl" }) ?? "", /"size" is one of sm, lg/);
+});
+
+test("an imported page can place an instance, which builds as a leaf", () => {
+  const input = importPageInputSchema.parse({
+    sourceUrl: "https://old-site.example/plans",
+    title: "Plans",
+    slug: "plans",
+    sections: [
+      {
+        block: "ComponentInstance",
+        props: { component: "cmp_card", values: { title: "Pro" } },
+      },
+    ],
+  });
+  const content = pageContentSchema.parse(buildContent(input.sections));
+  const [id] = content.ROOT?.nodes ?? [];
+  assert.equal(content[id ?? ""]?.type.resolvedName, "ComponentInstance");
+  assert.deepEqual(content[id ?? ""]?.props, {
+    component: "cmp_card",
+    variant: null,
+    values: { title: "Pro" },
+    overrides: [],
+  });
+  assert.equal(
+    importPageInputSchema.safeParse({
+      ...input,
+      sections: [
+        { block: "ComponentInstance", props: { component: "x", extra: 1 } },
+      ],
+    }).success,
+    false,
+  );
 });

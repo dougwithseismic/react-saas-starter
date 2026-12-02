@@ -9,6 +9,10 @@
  * the editor flags them (`oldSiteImages`).
  */
 import { z } from "zod";
+import {
+  componentInstanceBlock,
+  componentLimits,
+} from "./component-instance.js";
 import { isSafeUrl, pageLimits, pageSlugSchema } from "./pages.js";
 import { blockListLimits, decodedPath, type SiteBlockName } from "./site.js";
 
@@ -484,10 +488,48 @@ export const importBlockNames = Object.keys(importBlocks) as [
   ...ImportBlockName[],
 ];
 
+/**
+ * A section that places one of the site's reusable components (PRD 78): an
+ * instance, so it changes when the component is published. The server
+ * checks the component, variant and values against list_components.
+ */
+export const importInstanceSection = {
+  about:
+    "One of the site's own components (list_components), placed as an instance: it looks like the component and changes when the component is published. Name it by id, pick a variant by id (null is Default) and set its props' values by key. Use it for anything the site already has a component for, such as a call to action.",
+  props: z
+    .object({
+      component: z
+        .string()
+        .min(1)
+        .max(100)
+        .describe("The component's id from list_components"),
+      variant: z
+        .string()
+        .min(1)
+        .max(100)
+        .nullable()
+        .default(null)
+        .describe("A variant's id from list_components, or null for Default"),
+      values: z
+        .record(z.string().min(1).max(componentLimits.key), z.unknown())
+        .default({})
+        .describe(
+          "Values for the component's props by key: text for text, rich text, image, link and colour props, true or false for a toggle, one of its options for an option",
+        ),
+    })
+    .strict(),
+  example: { component: "cmp_cta", variant: null, values: { title: "Hello" } },
+} satisfies ImportBlock;
+
+const importSectionBlocks = [...importBlockNames, componentInstanceBlock] as [
+  ImportBlockName | typeof componentInstanceBlock,
+  ...(ImportBlockName | typeof componentInstanceBlock)[],
+];
+
 /** One section of an imported page: a block and its props. */
 export const importSectionSchema = z
   .object({
-    block: z.enum(importBlockNames).describe("A block from list_blocks"),
+    block: z.enum(importSectionBlocks).describe("A block from list_blocks"),
     props: z
       .record(z.string(), z.unknown())
       .default({})
@@ -495,11 +537,18 @@ export const importSectionSchema = z
   })
   .strict()
   .transform((section, ctx) => {
-    const checked = importBlocks[section.block].props.safeParse(section.props);
+    const schema =
+      section.block === componentInstanceBlock
+        ? importInstanceSection.props
+        : importBlocks[section.block].props;
+    const checked = schema.safeParse(section.props);
     if (checked.success)
       return {
         block: section.block,
-        props: checked.data as Record<string, unknown>,
+        props:
+          section.block === componentInstanceBlock
+            ? { ...checked.data, overrides: [] }
+            : (checked.data as Record<string, unknown>),
       };
     for (const issue of checked.error.issues)
       ctx.addIssue({
@@ -628,7 +677,7 @@ export function importNav(input: Pick<ImportPageInput, "nav" | "sections">) {
 }
 
 export const importInstructions =
-  "Read the old page yourself and recreate it top to bottom from the blocks list_blocks returns: pick the closest block for each section, keep its words as they are, and leave out the old header, footer, cookie banner and navigation. Keep links and image addresses as they are on the old site (an image path like /wp-content/team.jpg is turned into its full address there); images stay there until a person replaces them. Use the old page's path as the slug where it's free. Send each page once with import_page. Nothing is published: a person reviews each page in the editor, publishes it, and can then redirect the old address to it.";
+  "Read the old page yourself and recreate it top to bottom from the blocks list_blocks returns: pick the closest block for each section, keep its words as they are, and leave out the old header, footer, cookie banner and navigation. Keep links and image addresses as they are on the old site (an image path like /wp-content/team.jpg is turned into its full address there); images stay there until a person replaces them. Where the site has a component for a section (list_components), place it as a ComponentInstance section instead. Use the old page's path as the slug where it's free. Send each page once with import_page. Nothing is published: a person reviews each page in the editor, publishes it, and can then redirect the old address to it.";
 
 /**
  * The old page's address as the site's router reads it: "/about", and

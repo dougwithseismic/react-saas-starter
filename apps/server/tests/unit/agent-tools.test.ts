@@ -143,6 +143,8 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "get_paywall_overview",
     "set_answer_access",
     "set_free_reads",
+    "list_components",
+    "get_component",
     "list_glossary_terms",
     "get_glossary_term",
     "draft_glossary_term",

@@ -403,6 +403,84 @@ test("admins make, edit, publish, restore and delete components, and live pages 
       },
     ]);
 
+    // Agents read components (admins only) and place one on a page they
+    // import, checked against its props and variants.
+    const run = async (tool: string, input: unknown, as = admin.cookie) => {
+      const reply = await call("POST", `/api/agent/tools/${tool}`, as, {
+        input,
+      });
+      return { status: reply.status, body: await reply.json() };
+    };
+    const tools = await run("list_components", {});
+    assert.equal(tools.status, 200, JSON.stringify(tools.body));
+    const told = tools.body.result.components.find(
+      (item: { id: string }) => item.id === created.id,
+    );
+    assert.deepEqual(told.props, [
+      { key: "title", label: "Title", kind: "text" },
+    ]);
+    assert.deepEqual(told.variants, [
+      {
+        id: "secondary",
+        name: "Secondary",
+        draft: false,
+        note: "A lighter card for the comparison table",
+        changes: 2,
+      },
+    ]);
+    assert.deepEqual(told.usage, listed?.usage);
+    assert.equal((await run("list_components", {}, member.cookie)).status, 403);
+    const one = await run("get_component", { componentId: created.id });
+    assert.equal(one.status, 200, JSON.stringify(one.body));
+    assert.equal(one.body.result.component.tree.cta.props.href, "/pricing");
+    assert.equal(
+      (await run("get_component", { componentId: "not-a-component" })).status,
+      404,
+    );
+    await ok(
+      await call("PATCH", "/api/admin/agent-tools/import_page", admin.cookie, {
+        mode: "on",
+      }),
+    );
+    const importing = (props: Record<string, unknown>) =>
+      run("import_page", {
+        sourceUrl: `https://old-${suffix}.example/plans`,
+        title: "Plans",
+        slug: `plans-${suffix}`,
+        sections: [{ block: "ComponentInstance", props }],
+      });
+    for (const [props, refusal] of [
+      [{ component: "not-a-component" }, /no component "not-a-component"/],
+      [{ component: created.id, variant: "tertiary" }, /no variant/],
+      [{ component: created.id, values: { price: "£9" } }, /no prop "price"/],
+      [{ component: created.id, values: { title: 9 } }, /"title" is text/],
+    ] as const) {
+      const refused = await importing(props);
+      assert.equal(refused.status, 400, JSON.stringify(refused.body));
+      assert.match(refused.body.error.message, refusal);
+    }
+    const imported = await importing({
+      component: created.id,
+      variant: "secondary",
+      values: { title: "Pro" },
+    });
+    assert.equal(imported.status, 200, JSON.stringify(imported.body));
+    pageIds.push(imported.body.result.page.id);
+    const placed = await ok<{ content: PageContent }>(
+      await call(
+        "GET",
+        `/api/admin/pages/${imported.body.result.page.id}`,
+        admin.cookie,
+      ),
+    );
+    const [placedId] = placed.content.ROOT?.nodes ?? [];
+    assert.deepEqual(placed.content[placedId ?? ""]?.props, {
+      component: created.id,
+      variant: "secondary",
+      values: { title: "Pro" },
+      overrides: [],
+    });
+
     // Versions: each publish is kept; restoring the first puts it in the
     // draft, and live pages wait for a publish.
     const { versions } = await ok<{
@@ -478,13 +556,16 @@ test("admins make, edit, publish, restore and delete components, and live pages 
       await call("DELETE", `/api/admin/components/${created.id}`, admin.cookie),
     );
     assert.deepEqual(deleted, {
-      pages: [{ id: page.id, title: "Components" }],
-      instances: 1,
+      pages: [
+        { id: page.id, title: "Components" },
+        { id: imported.body.result.page.id, title: "Plans" },
+      ],
+      instances: 2,
     });
     const audit = await lastAudit("component.deleted", created.id);
     assert.deepEqual(audit?.details, {
-      instances: 1,
-      pages: ["Components"],
+      instances: 2,
+      pages: ["Components", "Plans"],
     });
     assert.equal(audit?.targetLabel, `Plan card ${suffix}`);
     assert.deepEqual(await live(), before);
@@ -505,6 +586,9 @@ test("admins make, edit, publish, restore and delete components, and live pages 
       .delete(schema.siteComponents)
       .where(inArray(schema.siteComponents.id, componentIds));
     await db.delete(schema.pages).where(inArray(schema.pages.id, pageIds));
+    await db
+      .delete(schema.agentToolSettings)
+      .where(eq(schema.agentToolSettings.name, "import_page"));
     if (users.length)
       await db.delete(schema.user).where(inArray(schema.user.id, users));
     await pool.end();

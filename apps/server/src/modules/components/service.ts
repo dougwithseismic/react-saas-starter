@@ -505,7 +505,9 @@ export function createComponents(
         await tx.delete(components).where(eq(components.id, id));
         forget();
         return {
-          pages: [...touched].map(([pageId, title]) => ({ id: pageId, title })),
+          pages: [...touched]
+            .map(([pageId, title]) => ({ id: pageId, title }))
+            .sort((a, b) => a.title.localeCompare(b.title)),
           instances,
         };
       });

@@ -856,6 +856,7 @@ export function apiRoutes(
             handbook,
             answers,
             glossary,
+            components,
             media,
             forms,
             automations,

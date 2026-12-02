@@ -511,6 +511,34 @@ export function resolveInstance(
   return { ...applied, variant };
 }
 
+/**
+ * Why an instance's variant or values don't fit its component, or null:
+ * what an agent placing one (PRD 78) is told to fix. A draft variant is
+ * allowed, as the editor allows it; live pages show Default until it's
+ * published.
+ */
+export function instanceIssue(
+  data: Pick<ComponentData, "props" | "variants">,
+  instance: Pick<ComponentInstance, "variant" | "values">,
+): string | null {
+  if (
+    instance.variant !== null &&
+    !data.variants.some((variant) => variant.id === instance.variant)
+  )
+    return `It has no variant "${instance.variant}": use a variant's id, or null for Default`;
+  for (const [key, value] of Object.entries(instance.values)) {
+    const prop = data.props.find((each) => each.key === key);
+    if (!prop) return `It has no prop "${key}"`;
+    if (prop.kind === "toggle") {
+      if (typeof value !== "boolean") return `"${key}" is true or false`;
+    } else if (prop.kind === "option") {
+      if (typeof value !== "string" || !prop.options?.includes(value))
+        return `"${key}" is one of ${(prop.options ?? []).join(", ")}`;
+    } else if (typeof value !== "string") return `"${key}" is text`;
+  }
+  return null;
+}
+
 /** The id a component's layer gets inside an instance on a page. */
 export const instanceLayerId = (instanceId: string, layerId: string) =>
   `${instanceId}--${layerId}`;

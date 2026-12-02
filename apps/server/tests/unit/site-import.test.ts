@@ -243,9 +243,10 @@ test("list_blocks hands the agent each block's schema and example", async () => 
     blocks: { name: string; props: { properties: object }; example: object }[];
     instructions: string;
   };
+  // And the site's own components, placed as instances (PRD 78).
   assert.deepEqual(
     result.blocks.map((block) => block.name),
-    importBlockNames,
+    [...importBlockNames, "ComponentInstance"],
   );
   assert.ok("variant" in (result.blocks[0]?.props.properties ?? {}));
   assert.match(result.instructions, /import_page/);
