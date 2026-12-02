@@ -11,7 +11,12 @@
  * open its component view, show all its states, or show where else it's
  * used. Cards can be dragged; where they were put is kept per admin.
  */
-import type { DesignPage, DesignRecord } from "@repo/contracts";
+import {
+  type DesignKind,
+  type DesignPage,
+  type DesignRecord,
+  isDesignComponent,
+} from "@repo/contracts";
 import {
   Badge,
   Button,
@@ -61,6 +66,8 @@ import {
   DesignCanvas,
   type View,
 } from "./canvas";
+import { kindBadge } from "./card";
+import { entryFor } from "./entry";
 import type { DrawnPage } from "./layout";
 import { useAppTheme } from "./live-frame";
 import {
@@ -88,7 +95,6 @@ import {
 } from "./preview";
 import type { DesignSearch } from "./search";
 import { Shell } from "./shell";
-import { workshopEntry } from "./workshop";
 
 const root = "ROOT";
 
@@ -104,8 +110,12 @@ function useMediaQuery(query: string) {
   );
 }
 
-const kindBadge = { block: "tint", ui: "component", route: "neutral" } as const;
-const kindWord = { block: "Block", ui: "UI kit", route: "Route" } as const;
+const kindWord = {
+  block: "Block",
+  ui: "UI kit",
+  route: "Route",
+  feature: "Feature",
+} as const satisfies Record<DesignKind, string>;
 
 /** The page a map draws, what to call it and where its key lives. */
 function pageKeyOf(drawn: DrawnPage) {
@@ -573,7 +583,9 @@ function Explorer({
         />
         {rows.map((node) => {
           const Icon =
-            node.record?.kind === "ui" ? ComponentIcon : iconFor(node.code);
+            node.record && isDesignComponent(node.record.kind)
+              ? ComponentIcon
+              : iconFor(node.code);
           const name = nodeName(node);
           return (
             <PanelRow
@@ -610,7 +622,7 @@ function Explorer({
           <p className="px-2 py-3 text-muted-foreground">
             {kind === "site"
               ? "This page has no blocks yet."
-              : "This screen uses no UI kit components itself."}
+              : "This screen uses no UI kit or feature components itself."}
           </p>
         )}
       </nav>
@@ -867,10 +879,7 @@ const NodeCard = memo(function NodeCard({
   const theme = useAppTheme();
   const name = nodeName(node);
   const record = node.record;
-  const entry = useMemo(
-    () => (record ? workshopEntry(record.id) : null),
-    [record],
-  );
+  const entry = useMemo(() => (record ? entryFor(record.id) : null), [record]);
   const pointer = useCardPointer({
     id: node.id,
     box,
@@ -1115,7 +1124,7 @@ function actionsFor(
       ),
     });
   const record = node.record;
-  if (record && workshopEntry(record.id)) {
+  if (record && entryFor(record.id)) {
     out.push(
       {
         label: "Open in component view",

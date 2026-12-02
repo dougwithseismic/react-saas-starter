@@ -57,6 +57,7 @@ const kindTitles: Record<DesignKind, string> = {
   route: "App routes",
   block: "Site blocks",
   ui: "UI kit",
+  feature: "Feature components",
 };
 
 type Uses = ReturnType<typeof blockUses>;
@@ -181,7 +182,7 @@ function ComponentsView({
               })
             }
           >
-            <SelectTrigger aria-label="Kind" className="w-38 shrink-0">
+            <SelectTrigger aria-label="Kind" className="w-44 shrink-0">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

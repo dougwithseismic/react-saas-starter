@@ -23,6 +23,7 @@ type Called = {
       id: string;
       file: string;
       line: number;
+      uses?: number;
       usedOn?: string[];
       usedBy?: string[];
     }[];
@@ -49,7 +50,7 @@ const fixture: DesignManifest = {
       path: "/pricing-preview",
       parent: "route:__root__",
       module: "apps/web/src/features/site/page.tsx",
-      renders: ["ui:Button"],
+      renders: ["feature:ListToolbar", "ui:Button"],
       uses: 0,
     },
     {
@@ -77,6 +78,19 @@ const fixture: DesignManifest = {
       moreProps: 280,
       renders: [],
       uses: 174,
+    },
+    {
+      id: "feature:ListToolbar",
+      kind: "feature",
+      name: "ListToolbar",
+      code: "ListToolbar",
+      group: "Admin",
+      file: "apps/web/src/features/admin/list.tsx",
+      line: 12,
+      props: [{ name: "title", type: "string", optional: false }],
+      moreProps: 0,
+      renders: [],
+      uses: 25,
     },
   ],
 };
@@ -252,7 +266,12 @@ test("Admin → Design: admins and the demo account read it; members are refused
     assert.equal(refusedTool.body.ok, false);
     const viewed = await tool({ q: "PricingPlans" }, demo.cookie);
     assert.equal(viewed.status, 200, JSON.stringify(viewed.body));
-    assert.deepEqual(viewed.body.result?.counts, { route: 1, block: 1, ui: 1 });
+    assert.deepEqual(viewed.body.result?.counts, {
+      route: 1,
+      block: 1,
+      ui: 1,
+      feature: 1,
+    });
     const block = viewed.body.result?.records.find(
       (record) => record.id === "block:PricingPlans",
     );
@@ -270,6 +289,17 @@ test("Admin → Design: admins and the demo account read it; members are refused
     assert.deepEqual(button.body.result?.records[0]?.usedBy, [
       "/pricing-preview",
     ]);
+    // A feature component (PRD 108, part C1): its uses and the screens using it.
+    const toolbar = await tool({ q: "List", kind: "feature" }, admin.cookie);
+    assert.equal(toolbar.status, 200);
+    assert.deepEqual(
+      toolbar.body.result?.records.map((record) => [
+        record.id,
+        record.uses,
+        record.usedBy,
+      ]),
+      [["feature:ListToolbar", 25, ["/pricing-preview"]]],
+    );
 
     // One page's draft, for the live previews and the page map (part B):
     // the draft, not what's live, between the header's and footer's drafts.

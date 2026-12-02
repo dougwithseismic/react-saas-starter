@@ -97,11 +97,12 @@ later PRD in the batch builds on it. Explore (109) adds variants next to the bas
   - the component view with widths, the states grid and theme;
   - docs and the changelog.
 - **Part B:** the props panel, the tokens panel and the code dock.
-- **Part C:**
-  - `pnpm test:visual` with baselines in CI;
-  - workshop files for the most-used feature components (from the map's usage counts);
-  - a public **Components** page on the marketing site that shows the starter's UI kit live, part
-    of PRD 106's "the site shows itself off".
+- **Part C**, in two:
+  - **C1:** workshop files for the most-used feature components (from the map's usage counts),
+    shown live in Design → Components, the component view, the page map and `get_design_map`;
+  - **C2:** `pnpm test:visual` with baselines in CI, and a public **Components** page on the
+    marketing site that shows the starter's UI kit live, part of PRD 106's "the site shows itself
+    off".
 
 ## Implementation Notes
 
@@ -325,3 +326,95 @@ Checked read-only in production as the demo viewer:
 
 Open: "Ask your agent" waits for PRD 109; part C (visual checks, feature components, the public
 Components page).
+
+### Part C1 (2026-12-02)
+
+Feature components in the workshop: the app's own pieces from `apps/web/src/features`, drawn live
+from `.workshop.tsx` files like the UI kit's, as the kind `feature`.
+
+**The selection rule.** An exported component under `apps/web/src/features/` is in scope when five
+or more of the web app's files import it (tests and workshop files don't count), outside four
+folders:
+
+- `site/`: site blocks already draw from the block catalogue;
+- `editor/` and `design-system/`: their pieces need the page editor's or the design system's
+  whole context to draw;
+- `design/`: the workspace itself.
+
+That gives 29. Twenty-five have workshops (uses in brackets):
+
+- Admin lists, `admin/list.tsx`: EmptyRow (27), ListToolbar (25), Tile (15, `admin.Tile`),
+  SelectableRow (13), Fact (12), Inspector (12), Pager (12), ClickableRow (8);
+- Media: MediaPicker (11), FileButton (7);
+- Agent tools, `agent-tools/agent-handoff.tsx`: DraftedByAgent (10), AgentToolMode (8),
+  ConnectClaudeCode (8), AgentPrompt (7);
+- Answers: AnswerMarkdown (9), AnswersHero (7), HeroCrumbs (6);
+- Affiliates: CopyButton (7, `affiliates.CopyButton`);
+- Store: MoneyInput (7), GroupField (6), StoreTabs (6), CartLink (5), PreviewLabel (5);
+- Audience: Spinner (6), EmailForm (5).
+
+Four are left out, each with its reason in `featureWorkshopsLeftOut`:
+
+- `AnswersFrame` is public page chrome that reads the published site and sets the document's
+  language;
+- `GlossaryTerms` and `EditorMedia` are providers (EditorMedia fetches the media manifest);
+- `MarkdownEditor`'s link search, link checks, pickers and uploads all read the server.
+
+Where things live:
+
+- **Web:**
+  - twelve workshop files beside their components (`admin/list`, `affiliates/links`,
+    `agent-tools/agent-handoff`, `answers/markdown`, `answers/ui`, `audience/email-form`,
+    `audience/fields`, `media/picker`, `media/tiles`, `store/admin/shared`, `store/cart/link`,
+    `store/cart/preview-label`);
+  - `features/design/feature-workshops.ts`: the registry, the threshold, the folders skipped,
+    the exclusions, and `featureWorkshopFor`;
+  - `features/design/feature-frames.tsx`: `inTable`, `onSite`, `onSiteInset`, `pinnedIn` and
+    `SeededQueries`;
+  - `features/design/entry.ts`: `entryFor`, any record's workshop entry, feature components'
+    included;
+  - small hook-ins: `card.tsx`, `component-view.tsx` and `page-map.tsx` take entries from
+    `entryFor`, and share the badge; `frame.tsx` loads `entry.ts` only for a feature's id, and
+    keeps files chosen or dropped from going anywhere; `live-view.tsx` (a part's owner keeps its
+    kind); `layout.ts` (the use count); `page.tsx` (the column title).
+- **Contracts:** `feature` in `designKinds`, labelled "Feature", and `isDesignComponent` for the
+  kinds the app's files import (UI kit and feature).
+- **Server:**
+  - the manifest generator lists feature components and fills routes' `renders` with the feature
+    components their page imports;
+  - `get_design_map` takes `kind: "feature"` and gives a feature component's uses and screens.
+- **Tests:** `apps/web/tests/feature-workshops.test.tsx` (coverage, registry, lookups, and every
+  state drawn with any request failing the test), a feature test in the manifest test, the
+  integration test's fixture and a `kind: "feature"` search, and
+  `apps/web/tests/e2e/workshop-features.spec.ts`.
+- No migration, no new dependency, and no existing component file changed.
+
+Decisions made while building:
+
+- **Only components with a workshop are listed.** The generator found 514 exported components
+  under `features/`. Listing them all would put about 490 name-only cards on the canvas, which is
+  what the workshop exists to replace. A feature component is in the manifest when its sibling
+  `.workshop.tsx` has an entry with its name, so the 25 above are the kind.
+- **Ids.** `feature:<Name>`, or with the fewest leading folders (then the file name) that tell a
+  duplicated name apart, joined with dots: `feature:admin.Tile`. Every component counts towards
+  that, with a workshop or not, so an id doesn't change when another component gets one. Dots,
+  not slashes, because the router encodes `/` in `$id`.
+- **No server in a frame.** States take typed fixtures through props. The media picker reads
+  TanStack Query, so its frame gets a client of its own, seeded for the picker's exact first-page
+  key (`mediaListOptions`) with every fetch, retry and refetch off. The frame stops a file chosen
+  in any file input or dropped anywhere, as it already held links and forms, so nothing uploads. The email form's send is a no-op that resolves after
+  600 ms. The smoke test replaces `fetch` and XHR with functions that fail the test.
+- **Live edits go through the existing path.** A feature's frame takes props from the link only
+  through `livePatch` and `stateAllowed`, the same as a UI kit component. Nothing new reads the
+  URL.
+- **Site pieces** (the answers hero, markdown, cart link) draw inside `.site` with the site's CSS,
+  imported by `feature-frames.tsx`. That CSS is scoped to `.site`, and the feature workshops load
+  only with Admin → Design's lazy chunks, never with the public site.
+- **Feature code loads only where it's drawn.** The feature workshops pull in app code (the
+  markdown renderer, the media picker, site CSS). `workshop.ts`, which every frame and Admin →
+  Pages' previews import, doesn't import them: `entry.ts` does, for the design page and the
+  component view, and the frame loads it only for a `feature:` id.
+- **Fixed things** such as the admin inspector are held in a box with a transform
+  (`pinnedIn(240)`), so `position: fixed` stays inside the frame.
+
+Open for C2: visual baselines for these states, the public Components page, and the Map graph.

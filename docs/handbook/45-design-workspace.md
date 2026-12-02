@@ -1,6 +1,6 @@
 ---
 title: Design workspace
-summary: Admin → Design draws every app route, site block and UI kit component on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the workshop draws any UI kit component or site block alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws a site page's draft, live copy or saved versions live in two same-origin frames, side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL.
+summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws a site page's draft, live copy or saved versions live in two same-origin frames, side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL.
 area: Platform
 order: 45
 ---
@@ -10,8 +10,11 @@ order: 45
 Admin → Design (PRD 107, part A) shows the whole product in one place, so you can see what
 exists before you change it.
 
-- **Components** draws every app route, site block and UI kit component as a card on one canvas,
-  in a column per kind and grouped by area, catalogue group or UI kit file. Filter it by kind
+- **Components** draws every app route, site block, UI kit component and feature component as a
+  card on one canvas, in a column per kind and grouped by area, catalogue group, UI kit file or
+  feature folder. Feature components (PRD 108, part C1) are the app's own pieces from
+  `apps/web/src/features`, such as the admin lists' toolbar and pager, the media picker or the
+  answers hero; pick **Feature components** in the Kind menu to see only them. Filter it by kind
   and search it as you type. A card shows the name, the kind and how often it's used. Hover a
   card to see its file and line.
 - **Pages** (PRD 107, part B) is the same pages table as Admin → Pages, with its folders,
@@ -27,8 +30,8 @@ exists before you change it.
 - **Opening a page draws its map.** Click a row or a card (one click: in Design a row has no
   double-click):
   - the page's live preview is the card on the left;
-  - each block it places (or, for an app screen, each UI kit component it uses) is a live card
-    to the right, joined to the page by a line. A block inside another branches off its parent.
+  - each block it places (or, for an app screen, each UI kit or feature component it uses) is a
+    live card to the right, joined to the page by a line. A block inside another branches off its parent.
     The first two levels start open; a block deeper down that holds more starts closed, with a
     **+N inside** button. A block used twice is drawn twice, each with the props this page gives
     it;
@@ -44,7 +47,8 @@ exists before you change it.
     component marked, and the rest faded.
   Double-click a card to open its component view, or the page's own card to open the editor.
   Escape or a click on the empty canvas lets the selection go.
-- Agents get the same map from the read-only `get_design_map` tool.
+- Agents get the same map from the read-only `get_design_map` tool, feature components
+  included (`kind: "feature"`), with how many files use each and the screens that render it.
 
 The canvas works like the page editor's:
 
@@ -57,7 +61,8 @@ sideways. A map's Explorer opens as a sheet from the **Explorer** button, and a 
 actions sit along the bottom of the screen.
 
 **The workshop** (PRD 108, part A) draws one component alone. Click a card in Components to open
-its view at `/admin/design/c/<id>` (`/admin/design/c/ui:Button`, `/admin/design/c/block:PageHero`).
+its view at `/admin/design/c/<id>` (`/admin/design/c/ui:Button`, `/admin/design/c/block:PageHero`,
+`/admin/design/c/feature:ListToolbar`).
 
 - It draws the component at 390, 768 and 1280 px side by side, or at one width. A number field
   and a drag handle beside the frame set any width from 240 to 2560 px. A dialog, a menu or
@@ -66,7 +71,7 @@ its view at `/admin/design/c/<id>` (`/admin/design/c/ui:Button`, `/admin/design/
 - It draws every state under its name: default, hover, focus, disabled, loading and the rest.
   Hover, focus and active are shown forced, on a phone too. Click a state's name, or pick it from
   the State menu, to see it alone.
-- UI kit components switch between light and dark. Site blocks draw with the site's draft styles
+- UI kit and feature components switch between light and dark. Site blocks draw with the site's draft styles
   on the page background you pick. They switch to dark too when the site's dark mode is on.
 - The state, width, theme and background are all in the URL, so a reload or a shared link opens
   the same view.
@@ -79,8 +84,8 @@ An app route has no workshop: its card opens its map in Pages instead.
 
 - **Props** edits the focused state's props, and every frame shows the change at once.
   - A site block gets the page editor's own fields for that block.
-  - A UI kit component gets a typed form: text, numbers, switches, a menu for a union of
-    literals (`"sm" | "md"`) and JSON for plain data.
+  - A UI kit or feature component gets a typed form: text, numbers, switches, a menu for a
+    union of literals (`"sm" | "md"`) and JSON for plain data.
   - What a workshop file draws itself (an icon, a handler) is shown but not edited.
   - With no state focused, the panel asks you to pick one.
 - **Tokens** lists every custom property in the UI kit's `tokens.css`, grouped as the file groups
@@ -122,7 +127,8 @@ page or another version).
   and the page never scrolls sideways.
 
 PRD 107 part C adds the whole-product Map (pages, layouts and components joined by "renders" and
-"links to" edges), feature components and the local-only developer extras. Saving props as
+"links to" edges) and the local-only developer extras. PRD 108 part C2 adds visual baselines for
+feature components and shows them on the public Components page and in the Map. Saving props as
 variants and asking an agent to make a design change belong to PRD 109.
 
 ## How it works
@@ -131,13 +137,15 @@ variants and asking an agent to make a design change belong to PRD 109.
 compiler API already installed (`typescript/unstable/sync`), opening the web app's
 `tsconfig.json`. It writes `design-manifest.json`, a list of records. Each record has:
 
-- an `id`: `route:/admin/pages`, `block:PricingPlans` or `ui:Button`;
+- an `id`: `route:/admin/pages`, `block:PricingPlans`, `ui:Button` or `feature:ListToolbar`;
 - a `kind`, a display `name`, the `code` name and a `group`;
 - the repo-relative `file` and 1-based `line`;
 - a summary of the props declared in this repo (up to 40; `moreProps` counts the rest);
 - `renders`, which only routes fill in: the UI kit components their module renders, following
-  static imports, but not lazy ones (each lazy page is a route of its own);
-- `uses`, which only UI kit components fill in: how many of the web app's files import it.
+  static imports, but not lazy ones (each lazy page is a route of its own), and the feature
+  components the module imports itself;
+- `uses`, which UI kit and feature components fill in: how many of the web app's files import it
+  (tests and workshop files don't count).
 
 Where each kind comes from:
 
@@ -147,6 +155,14 @@ Where each kind comes from:
 - **Site blocks:** the editor's resolver (`apps/web/src/features/site/resolver.ts`). Each block's
   label and group come from the catalogue in contracts.
 - **UI kit:** every PascalCase value that `packages/ui` exports.
+- **Feature components:** every exported PascalCase function or component (`memo`, `forwardRef`
+  and `lazy` included) under `apps/web/src/features`, except the design workspace's own, the site
+  blocks and the routes' pages, that has an entry in the `.workshop.tsx` file beside it. The
+  group is the first folder (`admin` is Admin). A name exported by more than one feature file
+  gets the fewest leading folders that tell it apart, joined with dots: `feature:admin.Tile`,
+  `feature:affiliates.CopyButton`. Components with no workshop count for that, so an id doesn't
+  change when another one gets a workshop. A dot is used, not a slash, since the router encodes
+  slashes in an id.
 
 The record schema is `designManifestSchema` in `packages/contracts/src/design.ts`. An id stays the
 same across builds, so links to it keep working.
@@ -336,6 +352,35 @@ picked background. The page takes no screen height of its own (SiteContext `part
 is as tall as the block. The frame's `data-scheme` follows the theme, as the editor's canvas does,
 so a site with a dark mode shows it. The view shows the theme control for a block only then.
 
+**Feature components** (PRD 108, part C1) use the UI kit's format: a `<file>.workshop.tsx` next to
+the component, keyed by export name. `apps/web/src/features/design/feature-workshops.ts` lists
+every file (`featureWorkshopFiles`), and `featureWorkshopFor(name)` finds the entry for an id's
+name, checking the folders of a qualified one (`admin.Tile` must be in `admin/`). `entryFor(id)`
+in `entry.ts` gives any record's entry, feature components' included; `workshopEntry` in
+`workshop.ts` covers only the UI kit and site blocks. The cards, the view and the map use
+`entryFor`, and the frame imports `entry.ts` only for a `feature:` id, so a UI kit frame or a
+page preview never loads the app's feature code. Every state draws with no server:
+
+- data comes in through props, from typed fixtures in the workshop file;
+- a component that reads TanStack Query gets a client of its own, seeded with fixtures for the
+  exact keys it asks for, with every fetch turned off (`SeededQueries` in
+  `feature-frames.tsx`). The media picker's library is seeded this way, and the frame keeps the
+  files chosen or dropped in it, so nothing uploads;
+- handlers are no-ops, and anything that would send (the email form) resolves on a timer.
+
+`feature-frames.tsx` also has the frames features need: `inTable` for a table row, `onSite` and
+`onSiteInset` for the site's pieces (inside `.site`, with the site's CSS), and `pinnedIn(height)`
+for something fixed to the screen, such as the admin inspector, held in a box of that height.
+
+Which components get one: an exported component under `features/` that five or more of the app's
+files import (`featureWorkshopThreshold`), outside `site/` (blocks are drawn from the catalogue),
+`editor/` and `design-system/` (they need the editor's or the design system's whole context) and
+`design/` (the workspace itself). Twenty-five are covered. Four are left out with a reason in
+`featureWorkshopsLeftOut`: page chrome that reads the published site, two providers, and the
+markdown editor, whose link search, checks and uploads read the server. The coverage test in
+`tests/feature-workshops.test.tsx` counts the imports itself and fails when a component crosses
+the threshold with no workshop and no reason.
+
 **The frame.** The view draws each frame as an iframe of `/admin/design/frame?id=…&state=…`, on the
 app's own origin, so the app's real CSS applies at the iframe's width. The root route renders the
 frame bare: no overlays, no analytics, and no theme of its own. With no `state` the frame draws
@@ -346,10 +391,11 @@ checked against the origin and the window:
 - the view sends the theme and background (`view`), so switching them doesn't reload the frame.
 
 The frame holds back `focus()`, `select()` and `scrollIntoView()` until someone works in it, so
-an open dialog doesn't take the view's focus or scroll it. Links don't navigate and forms don't
-submit. A state that throws shows its error in its own cell, and the other states still draw.
+an open dialog doesn't take the view's focus or scroll it. Links don't navigate, forms don't
+submit, and a file chosen in a file input or dropped anywhere goes nowhere, so no upload starts.
+A state that throws shows its error in its own cell, and the other states still draw.
 
-**The view** (`component-view.tsx`) takes the name, kind and states from `workshopEntry(id)`. It
+**The view** (`component-view.tsx`) takes the name, kind and states from `entryFor(id)`. It
 doesn't wait for the manifest, which only adds the file and line the component is declared at.
 Three widths share one scale that fits the screen. When that scale would go under 34%, the widths
 stack instead and each one fits on its own. Anything drawn in the flow gets one frame per width
@@ -361,8 +407,8 @@ go. Arrow keys move it by 10 px (50 px with Shift).
 
 **Live cards** (`card.tsx`, `live-frame.tsx`). At 30% zoom or more (`LiveCards`, set in
 `canvas.tsx`), which includes the zoom Components opens at, a card with a workshop draws its
-default state in a frame, scaled into the card. A UI kit component draws at 390 px and a site
-block at 1280 px. A frame loads once it's within 300 px of the canvas's visible part and unloads
+default state in a frame, scaled into the card. A UI kit or feature component draws at 390 px
+and a site block at 1280 px. A frame loads once it's within 300 px of the canvas's visible part and unloads
 when it leaves. Cards, a view's frames per state and the previews share the places and turns in
 `frames.ts` (above): every card that can be seen draws, twenty in all with those only near, four
 loading at once, each load released when its first height arrives or, after 20 s, by stopping
@@ -552,8 +598,9 @@ with, at the device width the history shows (1440, 810 or 390).
 - `apps/server/turbo.json`: the server build's extra inputs.
 - `apps/web/src/features/design/`: the admin screen (`page.tsx`, `canvas.tsx`, `card.tsx`,
   `layout.ts`, `queries.ts`, `search.ts`) and the workshop:
-  - `workshop.ts`: a record's workshop entry, a site block's states, the frame's address and
-    messages;
+  - `workshop.ts`: a UI kit component's or site block's workshop entry, a site block's states,
+    the frame's address and messages; `entry.ts`: any record's entry, feature components'
+    included;
   - `component-view.tsx`: the view at `/admin/design/c/<id>`;
   - `live-frame.tsx`: one frame, sized to what it draws, loaded lazily, a few at a time;
   - `frame.tsx`: what the iframe draws;
@@ -582,6 +629,10 @@ with, at the device width the history shows (1440, 810 or 390).
   forced pseudo-classes.
 - `packages/ui/src/workshops.ts` (`@repo/ui/workshops`) and
   `packages/ui/src/components/*.workshop.tsx`: the UI kit's workshops.
+- Feature components' workshops (PRD 108, part C1): `apps/web/src/features/**/*.workshop.tsx`
+  beside each component, listed in `apps/web/src/features/design/feature-workshops.ts` with the
+  threshold, the folders skipped and the components left out; `feature-frames.tsx` holds the
+  frames and the seeded query client they share.
 - Compare:
   - `packages/contracts/src/compare.ts`: the side ids (`comparePageSideSchema`, `versionSide`,
     `versionIdOf`) and a side's data;
@@ -623,6 +674,20 @@ with, at the device width the history shows (1440, 810 or 390).
    and names the file or export that has no workshop. The smoke test draws every state.
 
 A new site block needs no workshop file. Its catalogue example and schema give it its states.
+
+### Add a feature component to the workshop
+
+1. Write `<file>.workshop.tsx` next to the component's file, with a `default` state and the states
+   it can be in, the same as a UI kit one. Give it data through props, or wrap it in `SeededQueries` from `feature-frames.tsx`
+   with `seed={[[queryKey, fixture]]}`, taking the key from the component's own query options. Never let a state reach the network: handlers are no-ops, and anything
+   that sends resolves on a timer. Reuse a test's fixtures where there are some, and never import
+   server code.
+2. Add the file to `featureWorkshopFiles` in `features/design/feature-workshops.ts`.
+3. Run `pnpm --filter @repo/web exec vitest run tests/feature-workshops.test.tsx`. It draws every
+   state with `fetch` and XHR set to fail the test. The manifest lists the component once the
+   server's generator runs again (`pnpm design:manifest`, or on its own in `pnpm dev`).
+
+A component that can't draw alone goes in `featureWorkshopsLeftOut` with the reason.
 
 ### Change the component view
 
@@ -702,6 +767,8 @@ mistakes there.
   and no `tooLong`.
 - **Ids from the address are only the page's own.** `instanceContent` looks a node up with
   `Object.hasOwn`, so `?node=constructor` or `__proto__` finds nothing.
+- **A feature's frame never calls the API.** Its states take fixtures through props or a seeded
+  query client with fetching off. The smoke test fails on any request.
 - **The workshop draws what's in the bundle.** Workshop files ship with the admin's code, like the
   components themselves. Never put real customer data or secrets in a state.
 - **The manifest comes from the build.** Don't commit it or write it by hand. The server build
@@ -717,8 +784,8 @@ pnpm design:manifest      # writes apps/server/dist/design-manifest.json and pri
 pnpm --filter @repo/server exec tsx --test tests/unit/design-manifest.test.ts tests/unit/design-source.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/design.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/compare.test.ts
-pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/design-frames.test.tsx tests/workshop.test.tsx tests/workshop-live.test.tsx tests/design-compare.test.ts
-pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts tests/e2e/design-compare.spec.ts
+pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/design-frames.test.tsx tests/workshop.test.tsx tests/workshop-live.test.tsx tests/feature-workshops.test.tsx tests/design-compare.test.ts
+pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts tests/e2e/workshop-features.spec.ts tests/e2e/design-compare.spec.ts
 ```
 
 - `tests/unit/design-source.test.ts` covers the code dock's route:
@@ -741,10 +808,12 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
   - Copy as CSS, site colour edits, and the typed props form's fields.
 
 - The generator test builds the manifest from this repo and checks that every catalogue block,
-  every UI kit export and the admin routes are listed, with real files and lines.
+  every UI kit export and the admin routes are listed, with real files and lines. For feature
+  components it checks at least twenty, each beside its workshop file, a duplicated name told
+  apart by its folder, none without a workshop, and the routes that render them.
 - The integration test covers access for signed-out, member, demo and admin. It checks that
   Pricing lists a twice-used block twice, with its state, that `get_design_map` finds records and
-  where they're used, that no route returns a file, and that a missing manifest answers 503. For
+  where they're used (a feature component's uses and screens too), that no route returns a file, and that a missing manifest answers 503. For
   the draft route it checks access the same way, that a block only in the draft comes back with
   the header, `no-store` and `noindex`, and that a missing page is 404.
 - `tests/design.test.ts` covers what a map draws (`siteTree`, `routeTree`, `layoutMap`,
@@ -773,6 +842,10 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
   a stand-in page instead (`stubFrames`; the turns test's says it's drawn after 250 ms): CI
   serves the app from the dev server, where each frame booting it is slow and takes the CPU
   those tests time. `tests/e2e/page-folders.spec.ts` checks Admin → Pages' rows have no preview.
+- `tests/feature-workshops.test.tsx` counts each feature component's imports, fails on one over
+  the threshold with no workshop and no reason, checks every feature workshop file is listed and
+  draws only its own file's exports, finds qualified names (and nothing for `constructor`), and
+  draws every state with no request made.
 - `tests/workshop.test.tsx` fails when a UI kit component file has no workshop file or an export
   is in none, and names it. It also draws every state of every workshop, checks forced hover and
   focus on the Button, and checks a site block's states against its catalogue example and schema.
@@ -788,6 +861,10 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
   - the view without a design manifest;
   - a member refused the frame;
   - no sideways scroll at 390 px.
+- `tests/e2e/workshop-features.spec.ts`, on desktop and on a phone: Components filtered to
+  feature components, drawn live and opening one; the admin list toolbar at three widths in every
+  state, one state dark, and its title edited in the props panel; `/admin/users`'s map drawing
+  it live (desktop); and no sideways scroll at 390 px in Components and the view.
 - `tests/e2e/workshop-live.spec.ts`, on desktop and on a phone:
   - the Hero's title edited live, kept in the URL and across a reload, then Reset, with nothing
     written;

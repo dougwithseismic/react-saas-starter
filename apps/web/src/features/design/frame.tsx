@@ -17,6 +17,7 @@ import {
   lazy,
   type ReactNode,
   Suspense,
+  use,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -40,6 +41,10 @@ import {
 
 const BlockStates = lazy(() => import("./block-frame"));
 const DraftFrame = lazy(() => import("./draft-frame"));
+// Feature components' workshops (PRD 108, part C1) load only in a frame
+// that draws one: a UI kit frame or a page preview never pays for them.
+let featureEntries: Promise<typeof import("./entry")> | undefined;
+const loadFeatureEntries = () => (featureEntries ??= import("./entry"));
 
 const framed = typeof window !== "undefined" && window.parent !== window;
 
@@ -102,7 +107,13 @@ class StateBoundary extends Component<
 // which include this page.
 export default function WorkshopFramePage(): ReactNode {
   const search = useSearch({ from: workshopFramePath });
-  const entry = useMemo(() => workshopEntry(search.id), [search.id]);
+  const features = search.id.startsWith("feature:")
+    ? use(loadFeatureEntries())
+    : null;
+  const entry = useMemo(
+    () => (features ? features.entryFor : workshopEntry)(search.id),
+    [features, search.id],
+  );
   const [view, setView] = useState<Omit<ViewMessage, "source" | "type">>({
     theme: search.theme ?? "light",
     bg: search.bg,
@@ -160,18 +171,33 @@ export default function WorkshopFramePage(): ReactNode {
         )
       : undefined;
 
-  // Links stay put and forms hold, portals' included.
+  // Links stay put, forms hold, and files chosen or dropped go nowhere (no
+  // upload starts), portals' included.
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest("a[href]"))
         event.preventDefault();
     };
     const onSubmit = (event: Event) => event.preventDefault();
+    const onFile = (event: Event) => {
+      const input = event.target;
+      if (input instanceof HTMLInputElement && input.type === "file")
+        event.stopPropagation();
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
     document.addEventListener("click", onClick, true);
     document.addEventListener("submit", onSubmit, true);
+    document.addEventListener("change", onFile, true);
+    document.addEventListener("drop", onDrop, true);
     return () => {
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("submit", onSubmit, true);
+      document.removeEventListener("change", onFile, true);
+      document.removeEventListener("drop", onDrop, true);
     };
   }, []);
 

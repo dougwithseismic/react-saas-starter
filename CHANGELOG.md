@@ -2,6 +2,23 @@
 
 ## 2026-12-02
 
+### See your app's own components live in Design, not just the UI kit (PRD 108, part C1) · New
+- **Admin → Design → Components** now shows 25 of the app's own building blocks next to the UI
+  kit: the admin lists' toolbar, rows, pager, inspector and tiles; the media picker; the agent
+  hand-off pieces; the answers hero and markdown; the store's tabs and money field; the email
+  form; the cart link; and more. Each card draws the component live. Pick **Feature components**
+  in the Kind menu to see only them.
+- Click one to open it on its own, at 390, 768 and 1280 px, in every state it can be in (empty,
+  searched, loading, selected, hover and so on), light or dark. Edit its text, numbers and
+  switches in the Props panel and watch every frame change.
+- An app screen's map now shows the feature components it uses as live cards too, beside its UI
+  kit components.
+- Everything draws from sample data, so opening a component never loads or changes anything real:
+  the media picker shows a sample library and uploads nothing, and the email form never sends.
+- Agents see them too: `get_design_map` lists them with how many files use each.
+- Try it: open Admin → Design, set Kind to Feature components, and click **ListToolbar**. Pick
+  the `searched` state, then type a new title in Props.
+
 ### Compare a page's draft with what's live, side by side, as a slider or as an overlay (PRD 110, part A) · New
 - A new **Compare** button in the page editor's top bar shows your draft beside the page visitors
   see now. Both are the real page, drawn live at the same width, so you can scroll, hover and

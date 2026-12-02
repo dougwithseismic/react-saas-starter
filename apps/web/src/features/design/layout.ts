@@ -10,6 +10,7 @@ import {
   type DesignRecord,
   designKinds,
   designRecordMatches,
+  isDesignComponent,
 } from "@repo/contracts";
 
 export type DesignGroup = { name: string; records: DesignRecord[] };
@@ -97,7 +98,7 @@ export function usesLabel(
   record: DesignRecord,
   uses: ReadonlyMap<string, { count: number; pages: number }>,
 ) {
-  if (record.kind === "ui")
+  if (isDesignComponent(record.kind))
     return record.uses ? `In ${plural(record.uses, "file")}` : "Not used yet";
   if (record.kind === "block") {
     const use = uses.get(record.code);
@@ -106,7 +107,7 @@ export function usesLabel(
   }
   return record.renders.length
     ? `Uses ${plural(record.renders.length, "component")}`
-    : "Uses no UI kit";
+    : "Uses no components";
 }
 
 export type DrawnPage =
