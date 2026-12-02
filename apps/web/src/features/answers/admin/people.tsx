@@ -40,7 +40,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { EmptyRow, Inspector, SelectableRow } from "../../admin/list";
@@ -123,6 +123,7 @@ function AuthorFields({
   onChange: (next: AuthorDraft) => void;
   autoFocus?: boolean;
 }) {
+  const bioId = useId();
   const set = (patch: Partial<AuthorDraft>) => onChange({ ...draft, ...patch });
   const setLink = (index: number, patch: Partial<AuthorLink>) =>
     set({
@@ -145,12 +146,16 @@ function AuthorFields({
           onChange={(event) => set({ role: event.target.value })}
         />
       </Field>
+      {/* Pointed at, not wrapped: a label around the editor would click its
+          Bold button with every click in the text. */}
       <Field
         label="Bio"
+        htmlFor={bioId}
         optional
         hint="Two or three sentences on why they know this."
       >
         <ShortTextField
+          id={bioId}
           kind="author-bio"
           label="Bio"
           value={draft.bio}
@@ -227,6 +232,7 @@ function TopicFields({
   onChange: (next: TopicDraft) => void;
   autoFocus?: boolean;
 }) {
+  const descriptionId = useId();
   return (
     <>
       <NameAndSlug
@@ -238,10 +244,12 @@ function TopicFields({
       />
       <Field
         label="Description"
+        htmlFor={descriptionId}
         optional
         hint="Shown at the top of the topic's page."
       >
         <ShortTextField
+          id={descriptionId}
           kind="topic-description"
           label="Description"
           value={draft.description}
