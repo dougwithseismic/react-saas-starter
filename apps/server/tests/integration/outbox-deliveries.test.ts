@@ -790,7 +790,10 @@ test("one delivery log: an event's hooks, webhooks and automations, and Replay t
   }
 });
 
-/** The migrations folder without its last migration (this part's). */
+/**
+ * The migrations folder as it was before `migration` (this part's): the
+ * journal cut just before it, whatever later migrations main has since.
+ */
 function foldersAround(migration: string) {
   const source = fileURLToPath(
     new URL("../../../../packages/db/drizzle", import.meta.url),
@@ -801,12 +804,11 @@ function foldersAround(migration: string) {
   const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
     entries: { tag: string }[];
   };
-  const last = journal.entries.at(-1);
-  assert.ok(
-    last?.tag.endsWith(migration),
-    `the last migration is ${migration}`,
+  const at = journal.entries.findIndex((entry) =>
+    entry.tag.endsWith(migration),
   );
-  journal.entries = journal.entries.slice(0, -1);
+  assert.ok(at > 0, `the journal has ${migration}`);
+  journal.entries = journal.entries.slice(0, at);
   writeFileSync(journalPath, JSON.stringify(journal));
   return {
     before,
