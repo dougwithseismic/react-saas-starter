@@ -1,18 +1,21 @@
 /*
- * Product feeds (PRD 103, part A): the feeds admins set up, built from the
- * catalogue on a schedule and kept whole in the database, so Meta's fetch
- * only reads a file. The schedule skips a build when nothing it reads has
- * moved; a build that changes nothing writes nothing but the time. With
- * Meta's catalogue id and token set, the one feed marked to push sends its
- * changed rows to the catalogue (items_batch), archives the rows that left,
- * and reads back what Meta made of them. One replica builds and pushes at a
- * time, under a lease it renews before each feed and each push.
+ * Product feeds (PRD 103, parts A and C1): the feeds admins set up, each for
+ * one destination (Meta, Google Merchant Center, Pinterest or TikTok), built
+ * from the catalogue on a schedule and kept whole in the database, so the
+ * platform's fetch only reads a file. The schedule skips a build when
+ * nothing it reads has moved; a build that changes nothing writes nothing
+ * but the time. With Meta's catalogue id and token set, the one Meta feed
+ * marked to push sends its changed rows to the catalogue (items_batch),
+ * archives the rows that left, and reads back what Meta made of them. One
+ * replica builds and pushes at a time, under a lease it renews before each
+ * feed and each push.
  */
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import {
   type FeedRow as BuiltRow,
   type Feed,
   type FeedCategories,
+  type FeedDestination,
   type FeedDetail,
   type FeedFormat,
   type FeedInput,
@@ -26,6 +29,8 @@ import {
   type FeedUpdate,
   feedArchiveGuard,
   feedCategoriesInputSchema,
+  feedDestinationFormats,
+  feedDestinations,
   feedInputSchema,
   feedItemId,
   feedLabelSchema,
@@ -57,13 +62,13 @@ import {
   type Catalogue,
   type CatalogueCategory,
   type CatalogueProduct,
+  feedFiles,
   hashOf,
   inheritedGoogleCategory,
   noDetails,
   rowHashes,
-  toCsv,
-  toXml,
 } from "./build.js";
+import { destinations } from "./destinations.js";
 import {
   type CatalogBatchStatus,
   type CatalogRequest,
@@ -146,6 +151,10 @@ const active = (mark: string | undefined) =>
   mark !== undefined && !mark.startsWith(archivedPrefix);
 
 const notFound = () => new HTTPException(404, { message: "No such feed" });
+const metaOnly = () =>
+  new HTTPException(400, {
+    message: "Only a Meta feed sends to a catalogue: the others are fetched",
+  });
 
 function parsed<S extends z.ZodType>(
   schema: S,
@@ -155,6 +164,12 @@ function parsed<S extends z.ZodType>(
   const result = schema.safeParse(value);
   return result.success ? result.data : fallback;
 }
+const destinationOf = (row: Pick<FeedSummary, "destination">) =>
+  (feedDestinations as readonly string[]).includes(row.destination)
+    ? (row.destination as FeedDestination)
+    : "meta";
+/** Only Meta's feed sends to a catalogue; the others are only fetched. */
+const pushing = (row: FeedSummary) => row.push && destinationOf(row) === "meta";
 const rulesOf = (row: FeedSummary): FeedRules =>
   parsed(feedRulesSchema, row.rules, feedRulesSchema.parse({}));
 const labelsOf = (row: FeedSummary): FeedLabel[] =>
@@ -241,20 +256,23 @@ export function createFeeds(
     reveal: boolean,
   ): Feed {
     const token = reveal ? row.token : "•".repeat(8);
+    const destination = destinationOf(row);
+    const urls = Object.fromEntries(
+      feedDestinationFormats[destination].map((format) => [
+        format,
+        new URL(feedPath(row.id, token, format), origin).href,
+      ]),
+    );
     return {
       id: row.id,
       name: row.name,
-      destination: "meta",
+      destination,
       rules: rulesOf(row),
       titleTemplate: row.titleTemplate,
       descriptionTemplate: row.descriptionTemplate,
       labels: labelsOf(row),
       push: row.push,
-      urls: {
-        xml: new URL(feedPath(row.id, token, "xml"), origin).href,
-        csv: new URL(feedPath(row.id, token, "csv"), origin).href,
-        hidden: !reveal,
-      },
+      urls: { ...urls, hidden: !reveal },
       builtAt: row.builtAt?.toISOString() ?? null,
       rows: row.rowCount,
       held: row.heldCount,
@@ -500,7 +518,9 @@ export function createFeeds(
       feed.builtAt !== null &&
       at.getTime() - feed.builtAt.getTime() < refreshMs;
     const pushes = (feed: FeedSummary) =>
-      Boolean(lease && feed.push && pushOn && holdOf(feed)?.kind !== "refused");
+      Boolean(
+        lease && pushing(feed) && pushOn && holdOf(feed)?.kind !== "refused",
+      );
     const due = rows.filter(
       (feed) =>
         force ||
@@ -517,10 +537,12 @@ export function createFeeds(
     const catalogue = await loadCatalogue(days);
     for (const feed of due) {
       if (lease) await renew(lease);
+      const spec = destinations[destinationOf(feed)];
       const built = buildFeed(
         {
           id: feed.id,
           name: feed.name,
+          destination: spec.destination,
           rules: rulesOf(feed),
           titleTemplate: feed.titleTemplate,
           descriptionTemplate: feed.descriptionTemplate,
@@ -528,15 +550,19 @@ export function createFeeds(
         },
         catalogue,
       );
-      const xml = toXml(built.rows, {
-        title: feed.name,
-        link: origin,
-        description: `${catalogue.siteName || "The store"}'s products`,
-      });
-      const hash = hashOf(`${xml}\n${JSON.stringify(built.report)}`);
+      const { xml, text } = feedFiles(
+        built.rows,
+        {
+          title: feed.name,
+          link: origin,
+          description: `${catalogue.siteName || "The store"}'s products`,
+        },
+        spec,
+      );
+      const hash = hashOf(`${xml ?? text}\n${JSON.stringify(built.report)}`);
       // A pushing feed's stamp is kept once its push is done: an admin's
       // build (or a push cut short) leaves it for the schedule.
-      const willPush = feed.push && pushOn;
+      const willPush = pushing(feed) && pushOn;
       const sourceStamp = willPush ? null : stampOf(stamp, feed);
       if (hash === feed.buildHash) {
         // Nothing changed: only an hour-old build moves its time on.
@@ -553,7 +579,8 @@ export function createFeeds(
             builtAt: at,
             buildHash: hash,
             xml,
-            csv: toCsv(built.rows),
+            // The delimited text: CSV, or TSV for Google.
+            csv: text,
             rowCount: built.counts.rows,
             heldCount: built.counts.held,
             excludedCount: built.counts.excluded,
@@ -954,8 +981,14 @@ export function createFeeds(
           .limit(feedLimits.fetches),
       ]);
       const report = reportOf(files?.report ?? []);
-      // The preview is the feed's own first rows: the CSV, read back.
-      const preview = previewRows(files?.csv ?? "", feedLimits.preview);
+      // The preview is the feed's own first rows: its text, read back.
+      const preview = previewRows(
+        files?.csv ?? "",
+        feedLimits.preview,
+        feedDestinationFormats[destinationOf(found)].includes("tsv")
+          ? "\t"
+          : ",",
+      );
       return {
         feed: toFeed(found, recent[0]?.fetchedAt, options.reveal ?? true),
         building,
@@ -981,6 +1014,7 @@ export function createFeeds(
      */
     async create(actorId: string, input: FeedInput): Promise<Feed> {
       const data = feedInputSchema.parse(input);
+      if (data.push && data.destination !== "meta") throw metaOnly();
       const [{ count = 0 } = {}] = await db
         .select({ count: sql<number>`count(*)::int` })
         .from(feeds);
@@ -994,6 +1028,7 @@ export function createFeeds(
         await tx.insert(feeds).values({
           id,
           name: data.name,
+          destination: data.destination,
           token: newToken(),
           rules: data.rules,
           titleTemplate: data.titleTemplate,
@@ -1017,6 +1052,7 @@ export function createFeeds(
       const before = await row(id);
       const current = {
         name: before.name,
+        destination: destinationOf(before),
         rules: rulesOf(before),
         titleTemplate: before.titleTemplate,
         descriptionTemplate: before.descriptionTemplate,
@@ -1024,6 +1060,11 @@ export function createFeeds(
         push: before.push,
       };
       const data = feedInputSchema.parse({ ...current, ...input });
+      // A feed moved off Meta stops sending; asking one to send is refused.
+      if (data.destination !== "meta" && data.push) {
+        if (input.push) throw metaOnly();
+        data.push = false;
+      }
       const startsPushing = data.push && !before.push;
       await db.transaction(async (tx) => {
         if (startsPushing) await tx.update(feeds).set({ push: false });
@@ -1110,10 +1151,17 @@ export function createFeeds(
       if (!/^[0-9a-f-]{36}$/.test(id) || !/^[0-9a-f]{32}$/.test(token))
         return null;
       const [found] = await db
-        .select({ token: feeds.token, builtAt: feeds.builtAt })
+        .select({
+          token: feeds.token,
+          destination: feeds.destination,
+          builtAt: feeds.builtAt,
+        })
         .from(feeds)
         .where(eq(feeds.id, id));
       if (!found || !sameToken(token, found.token)) return null;
+      // Only the files its destination reads: the same 404 for the rest.
+      if (!feedDestinationFormats[destinationOf(found)].includes(format))
+        return null;
       if (!found.builtAt) await buildNow(id);
       // Only the one file asked for is read.
       const [file] = await db
@@ -1314,9 +1362,13 @@ export function createFeeds(
   };
 }
 
-/** The first rows of a built CSV, as field-to-text records. */
-export function previewRows(csv: string, limit: number) {
-  const lines = parseCsv(csv);
+/** The first rows of a built CSV (or TSV), as field-to-text records. */
+export function previewRows(
+  text: string,
+  limit: number,
+  separator: "," | "\t" = ",",
+) {
+  const lines = separator === "," ? parseCsv(text) : parseTsv(text);
   const [header, ...rows] = lines;
   if (!header) return [];
   return rows
@@ -1354,6 +1406,17 @@ export function parseCsv(csv: string) {
         } else cell += char;
       }
       cells.push(cell);
-      return cells.map((value) => value.replace(/^ (?=[=+\-@])/, ""));
+      return cells.map(unguard);
     });
 }
+
+/** As toTsv writes it: no tab or line break inside a cell, no quoting. */
+export function parseTsv(tsv: string) {
+  return tsv
+    .split("\r\n")
+    .filter(Boolean)
+    .map((line) => line.split("\t").map(unguard));
+}
+
+/** The text a cell had before its formula guard. */
+const unguard = (value: string) => value.replace(/^ (?=[=+\-@])/, "");

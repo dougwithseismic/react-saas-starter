@@ -429,8 +429,8 @@ const details: Detail[] = [
     slug: "features/product-feeds",
     title: "Product feeds for Meta",
     description:
-      "Your store in Meta's catalogue, with the pixel and server events matching its rows, for Facebook and Instagram ads.",
-    lead: "A feed lists every product on sale for Meta's catalogue: one row per size and colour, at a private address Commerce Manager fetches on a schedule. The pixel and the Conversions API send what shoppers do with the same ids as the feed, so catalogue ads, retargeting and return on ad spend can work.",
+      "Your store in Meta's catalogue, Google Merchant Center, Pinterest and TikTok, with Meta's pixel and server events matching its rows.",
+    lead: "A feed lists every product on sale for Meta, Google, Pinterest or TikTok: one row per size and colour in that platform's format, at a private address it fetches on a schedule. The pixel and the Conversions API send what shoppers do with the same ids as the feed, so catalogue ads, retargeting and return on ad spend can work.",
     included: {
       paragraphs: [
         "Every row is checked against Meta's rules before it goes out. A product with no image or no price is held back with the reason, and the feed still serves every other row. Digital products stay out unless you opt them in.",

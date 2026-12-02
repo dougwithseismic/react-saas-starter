@@ -1,6 +1,6 @@
 {
-  "commits": 131,
-  "point": 36,
+  "commits": 130,
+  "point": 37,
   "earlier": [
     "about",
     "alternatives",
@@ -193,6 +193,7 @@
       "bbe4b6dae445cc28",
       "c760ac116be05763",
       "d27efbbe55e87086",
+      "d655aa28c5d86e5d",
       "d92085377c03c1e9",
       "dbdf8a5064b66810",
       "e4854c1efb503e4c"
@@ -240,7 +241,7 @@
       "59806bc1e3066bea",
       "d20ef4ed2e261ca7"
     ],
-    "features/product-feeds": ["c7c7ea9ee8f8a41b"],
+    "features/product-feeds": ["694757a4f06b4218", "c7c7ea9ee8f8a41b"],
     "guides": [
       "0407caa229dd7e1d",
       "0ce8869385c4e8c5",
@@ -285,6 +286,7 @@
       "02d626290cc09bf1",
       "0c9daab5aa098a9f",
       "0ff86ca6fe1e4c1a",
+      "11c4762d15c04c01",
       "121f778c42d440e1",
       "1be32edbb212554e",
       "2a4ca50e0004661c",
@@ -519,6 +521,7 @@
       "bbe4b6dae445cc28": 16,
       "c760ac116be05763": 32,
       "d27efbbe55e87086": 23,
+      "d655aa28c5d86e5d": 37,
       "d92085377c03c1e9": 1,
       "dbdf8a5064b66810": 2,
       "e4854c1efb503e4c": 15
@@ -569,6 +572,7 @@
       "d20ef4ed2e261ca7": 23
     },
     "features/product-feeds": {
+      "694757a4f06b4218": 37,
       "c7c7ea9ee8f8a41b": 33
     },
     "guides": {
@@ -615,6 +619,7 @@
       "02d626290cc09bf1": 28,
       "0c9daab5aa098a9f": 26,
       "0ff86ca6fe1e4c1a": 31,
+      "11c4762d15c04c01": 37,
       "121f778c42d440e1": 7,
       "1be32edbb212554e": 10,
       "2a4ca50e0004661c": 2,

@@ -326,7 +326,7 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
     );
     return { id, variants: variants.map((_, index) => `${id}-v${index}`) };
   }
-  const pathOf = (url: string) => new URL(url).pathname;
+  const pathOf = (url: string | undefined) => new URL(url ?? "").pathname;
   async function queued(eventId: string) {
     return db
       .select()
@@ -456,7 +456,7 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
     assert.equal(feed.push, false, "a new feed never sends on its own");
     assert.equal(feed.rows, 3, "the tee's two sizes and the mug");
     assert.match(
-      feed.urls.xml,
+      feed.urls.xml ?? "",
       new RegExp(`^http://localhost:4300/feeds/${feed.id}/[0-9a-f]{32}\\.xml$`),
     );
     assert.equal(feed.urls.hidden, false);
@@ -555,7 +555,7 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
       }),
     );
     assert.equal(detail.feed.urls.hidden, true, "only admins read the address");
-    assert.doesNotMatch(detail.feed.urls.xml, /[0-9a-f]{32}/);
+    assert.doesNotMatch(detail.feed.urls.xml ?? "", /[0-9a-f]{32}/);
     const reportOf = (shown: FeedDetail, id: string) =>
       shown.products.find((each) => each.productId === id);
     assert.equal(reportOf(detail, bare.id)?.status, "held");
@@ -1663,7 +1663,8 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
       "the agent's feed is audited as the admin's",
     );
     // The token never lands in the audit log.
-    const token = /([0-9a-f]{32})\.xml$/.exec(rotated.urls.xml)?.[1] ?? "";
+    const token =
+      /([0-9a-f]{32})\.xml$/.exec(rotated.urls.xml ?? "")?.[1] ?? "";
     assert.doesNotMatch(JSON.stringify(audited), new RegExp(token));
   } finally {
     await db

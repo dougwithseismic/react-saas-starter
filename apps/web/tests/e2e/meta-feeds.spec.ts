@@ -7,8 +7,11 @@ import {
 import {
   emptyFeedLabels,
   type Feed,
+  type FeedDestination,
   type FeedDetail,
   type FeedProduct,
+  feedDestinationFormats,
+  feedIdField,
   type MetaEvents,
   type MetaStatus,
   type SiteConsentInput,
@@ -17,8 +20,10 @@ import {
 } from "@repo/contracts";
 import { stubShell } from "./shell";
 
-// Admin → Store → Feeds and Meta's pixel (PRD 103, part A): a first feed
-// made from the empty state, its rows previewed, a product held back with
+// Admin → Store → Feeds and Meta's pixel (PRD 103, parts A and C1): a first
+// feed made from the empty state, a Google and a TikTok feed picked when
+// made (their addresses, their platform's setup steps and rows in its
+// words), its rows previewed, a product held back with
 // its reason and fixed in Feed details, the builder's templates and labels
 // saved, a push held for an admin to send, the Events page naming the
 // server's missing variables (and saying Meta stays off until the banner
@@ -169,6 +174,17 @@ const feed = (changes: Partial<Feed> = {}): Feed => ({
   ...changes,
 });
 
+/** A feed's addresses: one per file its destination reads. */
+const urlsOf = (destination: FeedDestination): Feed["urls"] => ({
+  ...Object.fromEntries(
+    feedDestinationFormats[destination].map((format) => [
+      format,
+      `https://shop.example/feeds/feed_1/0123456789abcdef0123456789abcdef.${format}`,
+    ]),
+  ),
+  hidden: false,
+});
+
 const detailOf = (current: Feed): FeedDetail => ({
   feed: current,
   building: false,
@@ -198,15 +214,16 @@ const detailOf = (current: Feed): FeedDetail => ({
       warnings: [],
     },
   ],
+  // The rows in the destination's own words, as the server writes them.
   preview: ["M", "L"].map((size) => ({
-    id: `TEE-${size}`,
+    [feedIdField(current.destination)]: `TEE-${size}`,
     item_group_id: "prod_tee",
     title:
       current.titleTemplate === "{product}"
         ? "Linen tee"
         : `Linen tee, ${size}`,
     price: "25.00 GBP",
-    availability: "in stock",
+    availability: current.destination === "google" ? "in_stock" : "in stock",
     size,
     image_link: "/site/desk.webp",
   })),
@@ -255,8 +272,14 @@ async function stubFeeds(
   await page.route("**/api/admin/store/feeds", (route) => {
     const request = record(route);
     if (request.method() === "POST") {
+      const body = request.postDataJSON() as {
+        name: string;
+        destination: FeedDestination;
+      };
       const made = feed({
-        name: (request.postDataJSON() as { name: string }).name,
+        name: body.name,
+        destination: body.destination,
+        urls: urlsOf(body.destination),
       });
       feeds = [...feeds, made];
       return route.fulfill({ status: 201, json: made });
@@ -360,7 +383,7 @@ test("a first feed: made from the empty state, a held product fixed, and the bui
   ).toHaveAttribute("aria-current", "page");
   await expect(
     page.getByRole("heading", {
-      name: "Put your products in Meta's catalogue",
+      name: "Put your products on Meta, Google, Pinterest and TikTok",
     }),
   ).toBeVisible();
   // Meta isn't connected: the variables to set, by name.
@@ -375,7 +398,7 @@ test("a first feed: made from the empty state, a held product fixed, and the bui
   expect(sent[0]).toEqual({
     method: "POST",
     path: "/api/admin/store/feeds",
-    body: { name: "Meta catalogue" },
+    body: { name: "Meta catalogue", destination: "meta" },
   });
 
   // The addresses to paste, the first rows as Meta reads them, and why a
@@ -445,6 +468,96 @@ test("a first feed: made from the empty state, a held product fixed, and the bui
   const labels = (saved?.body as Feed | undefined)?.labels ?? [];
   expect(labels).toHaveLength(5);
   expect(labels[0]).toEqual({ source: "text", text: "Summer" });
+  expect(await noSideScroll(page)).toBe(true);
+});
+
+test("a Google feed: picked when made, its two addresses, Merchant Center's steps, and rows in Google's words", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const { sent } = await stubFeeds(page);
+  await page.goto("/admin/store/feeds");
+  await page.getByRole("button", { name: "New feed" }).last().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: /Google Merchant Center/ }).click();
+  // The name follows the platform until it's typed over.
+  await expect(dialog.getByLabel("Name")).toHaveValue("Google Merchant Center");
+  expect(await noSideScroll(page)).toBe(true);
+  await dialog.getByRole("button", { name: "Make feed" }).click();
+  await expect(page).toHaveURL(/\/admin\/store\/feeds\/feed_1$/);
+  expect(sent[0]?.body).toEqual({
+    name: "Google Merchant Center",
+    destination: "google",
+  });
+
+  // XML and TSV, never CSV, and how to paste them into Merchant Center.
+  await expect(page.getByLabel("XML address")).toHaveValue(/\.xml$/);
+  await expect(page.getByLabel("TSV address")).toHaveValue(/\.tsv$/);
+  await expect(page.getByLabel("CSV address")).toHaveCount(0);
+  await expect(page.getByText("Set it up in Merchant Center")).toBeVisible();
+  await expect(
+    page.getByText(/Add product source → Add products from a file/),
+  ).toBeVisible();
+  // Rows as Google reads them; nothing about Meta's catalogue or pixel.
+  await expect(page.getByText("as Google reads them")).toBeVisible();
+  await expect(
+    page.getByRole("cell", { name: "in_stock" }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("switch", { name: /Send changes to Meta/ }),
+  ).toHaveCount(0);
+  await expect(page.getByText("Meta isn't connected yet")).toHaveCount(0);
+  // Digital products never go to Google: the switch says why, and is off.
+  const digital = page.getByRole("switch", { name: /Digital products/ });
+  await expect(digital).toBeDisabled();
+  await expect(digital).not.toBeChecked();
+  await expect(
+    page.getByText(/Google's Shopping policy doesn't allow digital products/),
+  ).toBeVisible();
+  expect(await noSideScroll(page)).toBe(true);
+});
+
+test("a TikTok feed: a name of its own kept, one CSV address, TikTok's steps and sku_id", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const { sent } = await stubFeeds(page);
+  await page.goto("/admin/store/feeds");
+  await page.getByRole("button", { name: "New feed" }).last().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: /TikTok/ }).click();
+  await expect(dialog.getByLabel("Name")).toHaveValue("TikTok catalogue");
+  await dialog.getByLabel("Name").fill("Spring on TikTok");
+  await dialog.getByRole("radio", { name: /Pinterest/ }).click();
+  await expect(dialog.getByLabel("Name")).toHaveValue("Spring on TikTok");
+  await dialog.getByRole("radio", { name: /TikTok/ }).click();
+  await dialog.getByRole("button", { name: "Make feed" }).click();
+  await expect(page).toHaveURL(/\/admin\/store\/feeds\/feed_1$/);
+  expect(sent[0]?.body).toEqual({
+    name: "Spring on TikTok",
+    destination: "tiktok",
+  });
+  await expect(page.getByLabel("CSV address")).toHaveValue(/\.csv$/);
+  await expect(page.getByLabel("XML address")).toHaveCount(0);
+  await expect(page.getByText("Set it up in TikTok's catalogue")).toBeVisible();
+  await expect(page.getByText(/Data Feed Schedule/)).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "sku_id" }),
+  ).toBeVisible();
+  await expect(page.getByRole("cell", { name: "TEE-M" })).toBeVisible();
+  await expect(
+    page.getByText(/TikTok doesn't say whether its catalogue takes digital/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("switch", { name: /Digital products/ }),
+  ).toBeEnabled();
+  // The list says where each feed goes.
+  await page.getByRole("link", { name: "All feeds" }).click();
+  await expect(
+    page
+      .getByRole("row", { name: /Spring on TikTok/ })
+      .getByText("TikTok", { exact: true }),
+  ).toBeVisible();
   expect(await noSideScroll(page)).toBe(true);
 });
 

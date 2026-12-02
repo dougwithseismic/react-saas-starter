@@ -160,8 +160,8 @@ function DetailsForm({
       <div className="grid gap-1 pr-8">
         <DialogTitle>Feed details: {product.title}</DialogTitle>
         <DialogDescription>
-          What Meta asks for that the product page doesn't show. Every feed uses
-          these.
+          What ad platforms ask for that the product page doesn't show. Every
+          feed uses these.
         </DialogDescription>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -231,8 +231,8 @@ function DetailsForm({
           <label htmlFor={ids.digital} className="grid gap-0.5">
             <span className="text-foreground">Put it in feeds</span>
             <span className="text-muted-foreground">
-              Only in feeds that take digital products. Meta's catalogue ads are
-              for things that ship, and may refuse it.
+              Only in feeds that take digital products, and never Google's:
+              catalogue ads are mostly for things that ship, and may refuse it.
             </span>
           </label>
           <Switch
@@ -275,8 +275,9 @@ function DetailsForm({
             Barcodes (GTIN) and part numbers (MPN)
           </legend>
           <span className="text-[11px] text-muted-foreground">
-            Optional; Meta matches products better with them. The id is what the
-            feed and the pixel send.
+            Optional, though Google strongly recommends a GTIN wherever the
+            product has one; platforms match products better with them. The id
+            is what the feed and the pixel send.
           </span>
           {product.variants.map((variant) => {
             const own = draft.identifiers[variant.id] ?? { gtin: "", mpn: "" };
@@ -412,7 +413,7 @@ export function GoogleCategories({ readOnly }: { readOnly: boolean }) {
   return (
     <SettingsCard
       title="Google categories"
-      description="Meta files products by Google's product taxonomy. Set it once on a category and its products take it; a product can have its own in Feed details."
+      description="Meta, Google, Pinterest and TikTok file products by Google's product taxonomy. Set it once on a category and its products take it; a product can have its own in Feed details."
     >
       {query.isError ? (
         <QueryError error={query.error} retry={() => query.refetch()} />

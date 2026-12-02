@@ -482,6 +482,42 @@ and [server event](https://developers.facebook.com/docs/marketing-api/conversion
 | category map | `google_product_category` | `google_product_category` | `google_product_category` | `google_product_category` (3 levels) |
 | title limit | 200 | 150 | 500 | not stated |
 
+##### Confirmed for the feed presets (read 2026-12-02, PRD 103 part C1)
+
+- **Google.**
+  - [Product data specification](https://support.google.com/merchants/answer/7052112): `id` ≤50,
+    title ≤150, description ≤5,000, `brand` ≤70 and not "N/A", "Generic", "No brand" or "Does not
+    exist"; images JPEG, WebP or PNG; availability `in_stock` or `out_of_stock` (with `preorder`
+    and `backorder`); `identifier_exists`; `age_group` takes newborn, infant, toddler, kids or
+    adult. Gender, age group and colour are required for apparel in Brazil, France, Germany, Japan,
+    the UK and the US. Shipping can come from the account's settings instead of the feed.
+  - [File formats](https://support.google.com/merchants/answer/160567): delimited text (.txt or
+    .tsv) or XML (RSS 2.0 or Atom with `xmlns:g="http://base.google.com/ns/1.0"`).
+  - [Additional images](https://support.google.com/merchants/answer/6324370): comma-separated in
+    text files (a comma inside an address as `%2C`), one element each in XML.
+  - [Scheduled fetch](https://support.google.com/merchants/answer/1219255): a file's link, daily,
+    weekly or monthly, with optional login.
+  - [Unsupported Shopping content](https://support.google.com/merchants/answer/17233951): digital
+    books and services aren't allowed in Shopping ads.
+  - [GTIN](https://support.google.com/merchants/answer/6324461): strongly recommended where one
+    exists, and must be present and correct.
+- **Pinterest.**
+  - [Before you start](https://help.pinterest.com/en/business/article/before-you-get-started-with-catalogs)
+    and the [data source specification](https://help.pinterest.com/en/business/article/data-source-specification):
+    `id` ≤127, title ≤500, description ≤10,000, values in double quotes, `brand` optional, size,
+    colour, material and pattern ≤30 each, `product_type` up to five levels.
+  - [Data source ingestion](https://help.pinterest.com/en/business/article/data-source-ingestion):
+    Add data source → Provide URL link, fetched once every 24 hours at a set time.
+- **TikTok.**
+  - [Catalogue product parameters](https://ads.tiktok.com/help/article/catalog-product-parameters?lang=en)
+    (last updated February 2025): `sku_id`; availability includes `discontinued`; brand required;
+    image address ending in JPG or PNG; `google_product_category` up to three levels.
+  - [Create and manage catalogues](https://ads.tiktok.com/help/article/create-manage-catalogs?lang=en)
+    (last updated January 2026): Add Products → Data Feed Schedule, CSV or XML from a URL.
+- **Still unconfirmed:** TikTok's XML element names; Pinterest's XML namespace and the case of its
+  GTIN column; whether TikTok and Meta take WebP images; Pinterest's and TikTok's policy on digital
+  products; Google's quoting rules inside TSV; TikTok's names for its update methods.
+
 ### Email deliverability
 
 #### Mailbox-provider rules

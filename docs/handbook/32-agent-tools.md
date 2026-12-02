@@ -215,17 +215,19 @@ runs (filtered by `job` and `status`), each with its due time, whether it was ma
 took and, for admins, its error and stack. Viewers get them too, without payloads, errors, stacks
 or guard input, as in Admin → Developers. See [Hooks and guards](hooks).
 
-The feed tools (PRD 103, part A, `modules/agent-tools/feed-tools.ts`) call the feeds service, as
-Admin → Store → Feeds does. `feed_health` (`{ feed? }`) returns every feed's counts and push
-status (with `pushHold` when sending stopped and waits for an admin), or one feed's rules, its
+The feed tools (PRD 103, parts A and C1, `modules/agent-tools/feed-tools.ts`) call the feeds
+service, as Admin → Store → Feeds does. `feed_health` (`{ feed? }`) returns every feed's
+destination, counts and push status (with `pushHold` when sending stopped and waits for an
+admin) and `byDestination` (feeds, rows, held and left out for each platform), or one feed's rules, its
 products with their status, reasons and a link to fix each, and its first 10 rows and fetches,
 so an agent can say what to fix. It never returns a feed's private address. `events_status` returns what's connected to Meta (never the token), the missing
 variables by name, the queued, sent and failed counts and the latest events. The writes
-`create_feed` and `update_feed_rules` (`{ feedId, name?, rules?, titleTemplate?,
-descriptionTemplate?, labels? }`, only what's given changes) are off until an admin turns them on;
+`create_feed` (`{ name, destination?, ... }`, Meta by default) and `update_feed_rules` (`{ feedId,
+name?, destination?, rules?, titleTemplate?, descriptionTemplate?, labels? }`, only what's given
+changes; moving a Meta feed elsewhere switches its push off) are off until an admin turns them on;
 they take no `push`, so a new feed never sends and sending changes to Meta's catalogue stays
 with an admin, as does sending again after a hold (no tool can). See
-[Product feeds and Meta](product-feeds).
+[Product feeds](product-feeds).
 
 The store tools (PRD 93, part C, `modules/agent-tools/store-tools.ts`) call the store and its
 orders, as Admin → Store does. `list_products` (the admin list's `q`, `status` and `page`) and
