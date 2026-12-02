@@ -12,56 +12,79 @@ import {
   type AdminCourseSummary,
   type AdminLesson,
   buildContent,
+  type Cohort,
+  type CohortInput,
+  type CohortUpdate,
   type CourseCard,
+  type CourseClock,
   type CourseCreate,
   type CourseInput,
   type CourseOfferState,
   type CourseOutline,
   type CourseProgress,
+  type CourseStudents,
+  type CourseStudentsQuery,
   type CourseTeacher,
+  cohortInputSchema,
   coursePageSlugs,
   coursePath,
   coursePlans,
+  courseStudentLimit,
   coursesFolder,
   courseTotals,
   type EnrolmentSource,
   grantingSources,
+  isReleased,
   type Learner,
   type LessonCreate,
   type LessonProgressInput,
   type LessonUpdate,
   lessonAddress,
   lessonCreateSchema,
+  lessonRelease,
   lessonSlug,
   nextLesson,
   opensCourse,
+  opensOn,
   type PageContent,
   type PageLesson,
   type PublicCourse,
   type PublicModule,
   pagePath,
   readCourseAccess,
+  readReleaseRule,
+  releaseDateWords,
   rulesOpen,
   type SiteCourse,
+  type StudentEnrolInput,
+  type StudentUpdateInput,
   sampleCourse,
   slugify,
 } from "@repo/contracts";
 import {
   and,
   asc,
+  count,
   type Database,
+  desc,
   eq,
+  ilike,
   inArray,
   isNotNull,
+  isNull,
+  or,
+  type SQL,
   schema,
   sql,
   type Transaction,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { isUniqueViolation } from "../affiliates/links.js";
 import type { EventStore } from "../analytics/store.js";
 import type { Pages } from "../pages/service.js";
 import { draftState } from "../pages/service.js";
 import { recordFirstVersions } from "../pages/versions.js";
+import { plansOf } from "../paywalls/access.js";
 import type { LessonLocks } from "./locks.js";
 
 const {
@@ -70,6 +93,10 @@ const {
   courseLessons,
   courseEnrolments,
   courseProgress,
+  courseCohorts,
+  formQuizAttempts,
+  forms,
+  user: users,
   pages,
   authors,
   subscribers,
@@ -118,6 +145,109 @@ function freeSlug(base: string, taken: ReadonlySet<string>) {
 }
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
+
+/** How a lesson completes: by its quiz only while it has one. */
+function quizOf(lesson: { completeWhen: string; quizFormId: string | null }) {
+  return lesson.completeWhen === "quiz" && lesson.quizFormId
+    ? { completeWhen: "quiz" as const, quizFormId: lesson.quizFormId }
+    : { completeWhen: "marked" as const, quizFormId: null };
+}
+
+/**
+ * The courses a person's own grants open: an enrolment that grants
+ * (email, an admin's, a purchase), or a confirmed email for a course that
+ * opens with one. Shared with the course emails.
+ */
+export async function courseGrants(
+  db: Pick<Database, "select">,
+  user: Learner,
+) {
+  // An address the account hasn't verified proves nothing: anyone can
+  // sign up with a subscriber's. Its email grants wait until it is.
+  const sources = user.emailVerified
+    ? grantingSources
+    : grantingSources.filter((source) => source !== "email");
+  const enrolled = sql`exists (select 1 from ${courseEnrolments} where ${courseEnrolments.courseId} = ${courses.id} and ${courseEnrolments.userId} = ${user.id} and ${inArray(courseEnrolments.source, [...sources])})`;
+  const rows = await db
+    .select({ id: courses.id })
+    .from(courses)
+    .where(
+      user.emailVerified
+        ? sql`${enrolled}
+            or (coalesce((${courses.access} ->> 'email')::boolean, false)
+              and exists (select 1 from ${subscribers} where ${subscribers.email} = ${user.email.toLowerCase()} and ${subscribers.status} = 'confirmed'))`
+        : enrolled,
+    );
+  return rows.map((row) => row.id);
+}
+
+/** When a person's clock started in each course they're enrolled in. */
+export async function courseClocks(
+  db: Pick<Database, "select">,
+  userId: string,
+): Promise<Record<string, CourseClock>> {
+  const rows = await db
+    .select({
+      courseId: courseEnrolments.courseId,
+      enrolledAt: courseEnrolments.createdAt,
+      cohortStartsAt: courseCohorts.startsAt,
+    })
+    .from(courseEnrolments)
+    .leftJoin(courseCohorts, eq(courseCohorts.id, courseEnrolments.cohortId))
+    .where(eq(courseEnrolments.userId, userId));
+  return Object.fromEntries(
+    rows.map((row) => [
+      row.courseId,
+      {
+        enrolledAt: row.enrolledAt.toISOString(),
+        cohortStartsAt: iso(row.cohortStartsAt),
+      },
+    ]),
+  );
+}
+
+/**
+ * What a person may open, without a request: their plans, grants and
+ * clocks, or everything for an admin. For the quiz listener and the course
+ * emails.
+ */
+export async function viewerOf(
+  db: Database,
+  userId: string,
+): Promise<{ viewer: AccessViewer; learner: Learner } | null> {
+  const [person] = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      emailVerified: users.emailVerified,
+      role: users.role,
+    })
+    .from(users)
+    .where(eq(users.id, userId));
+  if (!person) return null;
+  const learner = {
+    id: person.id,
+    email: person.email,
+    emailVerified: person.emailVerified,
+  };
+  if (person.role === "admin")
+    return { learner, viewer: { signedIn: true, plans: [], staff: true } };
+  const [plans, granted, clocks] = await Promise.all([
+    plansOf(db, userId),
+    courseGrants(db, learner),
+    courseClocks(db, userId),
+  ]);
+  return {
+    learner,
+    viewer: {
+      signedIn: true,
+      plans,
+      staff: false,
+      ...(granted.length ? { courses: granted } : {}),
+      courseClocks: clocks,
+    },
+  };
+}
 
 export function createCourses(
   db: Database,
@@ -186,6 +316,7 @@ export function createCourses(
     return modules.map((module) => ({
       id: module.id,
       title: module.title,
+      release: readReleaseRule(module.release),
       lessons: rows
         .filter((row) => row.lesson.moduleId === module.id)
         .map(({ lesson, page }) => adminLesson(lesson, page)),
@@ -208,6 +339,9 @@ export function createCourses(
       minutes: lesson.minutes,
       status: state.status,
       hasUnpublishedChanges: state.hasUnpublishedChanges,
+      release: readReleaseRule(lesson.release),
+      completeWhen: lesson.completeWhen === "quiz" ? "quiz" : "marked",
+      quizFormId: lesson.quizFormId,
     };
   }
 
@@ -239,19 +373,40 @@ export function createCourses(
   }
 
   async function adminCourse(row: CourseRow): Promise<AdminCourse> {
-    const [modules, enrolments] = await Promise.all([
+    const [modules, enrolments, cohorts] = await Promise.all([
       adminModules(row.id),
       enrolmentCount(row.id),
+      cohortsOf(row.id),
     ]);
     return {
       ...details(row),
       modules,
+      cohorts,
       sample: row.id.startsWith("sample_"),
       enrolments,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       publishedAt: iso(row.publishedAt),
     };
+  }
+
+  /** A course's cohorts by start date, with how many are in each. */
+  async function cohortsOf(courseId: string): Promise<Cohort[]> {
+    const rows = await db
+      .select({
+        cohort: courseCohorts,
+        students: sql<number>`(select count(*)::int from ${courseEnrolments} where ${courseEnrolments.cohortId} = ${courseCohorts.id})`,
+      })
+      .from(courseCohorts)
+      .where(eq(courseCohorts.courseId, courseId))
+      .orderBy(asc(courseCohorts.startsAt), asc(courseCohorts.id));
+    return rows.map(({ cohort, students }) => ({
+      id: cohort.id,
+      name: cohort.name,
+      startsAt: cohort.startsAt.toISOString(),
+      enrolling: cohort.enrolling,
+      students,
+    }));
   }
 
   /** The published lessons of these courses, in order, with their pages. */
@@ -269,6 +424,9 @@ export function createCourses(
           moduleId: courseLessons.moduleId,
           preview: courseLessons.preview,
           minutes: courseLessons.minutes,
+          release: courseLessons.release,
+          completeWhen: courseLessons.completeWhen,
+          quizFormId: courseLessons.quizFormId,
           slug: pages.slug,
           title: pages.title,
           published: pages.published,
@@ -293,6 +451,14 @@ export function createCourses(
           path: pagePath(row.slug),
           minutes: row.minutes,
           preview: row.preview,
+          // Previews open to everyone, whenever.
+          release: row.preview
+            ? null
+            : lessonRelease(
+                readReleaseRule(row.release),
+                readReleaseRule(module.release),
+              ),
+          ...quizOf(row),
         }));
       // A module with nothing published yet isn't shown.
       if (lessonsOf.length === 0) continue;
@@ -461,6 +627,8 @@ export function createCourses(
         lastLessonId: lessonId,
         createdAt: at,
         lastActiveAt: at,
+        // New enrolments join the course's enrolling cohort (part B1).
+        cohortId: enrollingCohort(row.id),
       })
       .onConflictDoNothing()
       .returning({ id: courseEnrolments.id });
@@ -481,6 +649,105 @@ export function createCourses(
             eq(courseEnrolments.userId, userId),
           ),
         );
+  }
+
+  /** The course's enrolling cohort, as a value for an insert. */
+  function enrollingCohort(courseId: string) {
+    return sql`(select ${courseCohorts.id} from ${courseCohorts} where ${courseCohorts.courseId} = ${courseId} and ${courseCohorts.enrolling} limit 1)`;
+  }
+
+  /**
+   * A person's clock in a course: their enrolment and its cohort, or,
+   * before they've enrolled, now and the cohort they'd join.
+   */
+  async function clockOf(
+    courseId: string,
+    userId: string | null,
+  ): Promise<CourseClock> {
+    if (userId) {
+      const [mine] = await db
+        .select({
+          enrolledAt: courseEnrolments.createdAt,
+          cohortStartsAt: courseCohorts.startsAt,
+        })
+        .from(courseEnrolments)
+        .leftJoin(
+          courseCohorts,
+          eq(courseCohorts.id, courseEnrolments.cohortId),
+        )
+        .where(
+          and(
+            eq(courseEnrolments.courseId, courseId),
+            eq(courseEnrolments.userId, userId),
+          ),
+        );
+      if (mine)
+        return {
+          enrolledAt: mine.enrolledAt.toISOString(),
+          cohortStartsAt: iso(mine.cohortStartsAt),
+        };
+    }
+    const [joins] = await db
+      .select({ startsAt: courseCohorts.startsAt })
+      .from(courseCohorts)
+      .where(
+        and(
+          eq(courseCohorts.courseId, courseId),
+          eq(courseCohorts.enrolling, true),
+        ),
+      );
+    return { enrolledAt: null, cohortStartsAt: iso(joins?.startsAt ?? null) };
+  }
+
+  /** Why a lesson is shut to someone with the course: when it opens. */
+  function opensMessage(at: string | null) {
+    return at
+      ? `This lesson opens on ${releaseDateWords(at)}.`
+      : "This lesson opens when your cohort starts.";
+  }
+
+  /** Whether someone has passed a quiz. */
+  async function passedQuiz(formId: string, userId: string) {
+    const [passed] = await db
+      .select({ id: formQuizAttempts.id })
+      .from(formQuizAttempts)
+      .where(
+        and(
+          eq(formQuizAttempts.formId, formId),
+          eq(formQuizAttempts.userId, userId),
+          eq(formQuizAttempts.passed, true),
+        ),
+      )
+      .limit(1);
+    return !!passed;
+  }
+
+  /** Throws unless the cohort is this course's; null is none. */
+  async function checkCohort(courseId: string, cohortId: string | null) {
+    if (cohortId === null) return null;
+    const [found] = await db
+      .select({ id: courseCohorts.id })
+      .from(courseCohorts)
+      .where(
+        and(
+          eq(courseCohorts.id, cohortId),
+          eq(courseCohorts.courseId, courseId),
+        ),
+      );
+    if (!found)
+      throw new HTTPException(404, {
+        message: "That cohort isn't this course's",
+      });
+    return found.id;
+  }
+
+  async function cohortRow(courseId: string, cohortId: string) {
+    const [found] = (await cohortsOf(courseId)).filter(
+      (cohort) => cohort.id === cohortId,
+    );
+    if (!found)
+      throw new HTTPException(404, { message: "That cohort doesn't exist" });
+    return found;
   }
 
   /** Whether the address has a confirmation on its way, for "check your email". */
@@ -523,6 +790,8 @@ export function createCourses(
       positions: {},
       resume: null,
       completedAt: null,
+      opensAt: {},
+      cohort: null,
     };
     if (!user) return empty;
     const [enrolment, rows] = await Promise.all([
@@ -537,6 +806,30 @@ export function createCourses(
           ),
         ),
     ]);
+    const [cohort] = enrolment?.cohortId
+      ? await db
+          .select()
+          .from(courseCohorts)
+          .where(eq(courseCohorts.id, enrolment.cohortId))
+      : [];
+    // Timed lessons not open to them yet (part B1): staff see them all,
+    // and someone without the course sees its offer instead.
+    const opensAt: Record<string, string | null> = {};
+    const timed = course.modules
+      .flatMap((module) => module.lessons)
+      .filter((lesson) => lesson.release);
+    if (open && !viewer.staff && timed.length) {
+      const clock = enrolment
+        ? {
+            enrolledAt: enrolment.createdAt.toISOString(),
+            cohortStartsAt: iso(cohort?.startsAt ?? null),
+          }
+        : await clockOf(row.id, null);
+      const at = now().getTime();
+      for (const lesson of timed)
+        if (!isReleased(lesson.release, clock, at))
+          opensAt[lesson.id] = opensOn(lesson.release, clock, at);
+    }
     const shown = new Set(
       course.modules.flatMap((module) => module.lessons.map((one) => one.id)),
     );
@@ -567,16 +860,43 @@ export function createCourses(
           }
         : null,
       completedAt: iso(enrolment?.completedAt ?? null),
+      opensAt,
+      cohort: cohort
+        ? {
+            id: cohort.id,
+            name: cohort.name,
+            startsAt: cohort.startsAt.toISOString(),
+          }
+        : null,
     };
   }
 
-  /** The lesson by id, with its course, for a learner's write. */
-  async function lessonForLearner(lessonId: string, viewer: AccessViewer) {
+  /**
+   * The lesson by id, with its course, for a learner's write, and whether
+   * its timing has opened it for them yet (part B1).
+   */
+  async function lessonForLearner(
+    lessonId: string,
+    viewer: AccessViewer,
+    userId: string | null,
+  ) {
     const [found] = await db
-      .select({ lesson: courseLessons, course: courses, page: pages })
+      .select({
+        lesson: courseLessons,
+        course: courses,
+        page: pages,
+        moduleRelease: courseModules.release,
+      })
       .from(courseLessons)
       .innerJoin(courses, eq(courses.id, courseLessons.courseId))
       .innerJoin(pages, eq(pages.id, courseLessons.pageId))
+      .innerJoin(
+        courseModules,
+        and(
+          eq(courseModules.id, courseLessons.moduleId),
+          eq(courseModules.courseId, courseLessons.courseId),
+        ),
+      )
       .where(eq(courseLessons.id, lessonId));
     if (
       !found?.page.publishedAt ||
@@ -591,7 +911,176 @@ export function createCourses(
       throw new HTTPException(403, {
         message: "Enrol in the course to keep going.",
       });
-    return { ...found, access };
+    // Free previews and staff never wait.
+    const preview = found.lesson.preview && found.course.status === "published";
+    const release =
+      preview || viewer.staff
+        ? null
+        : lessonRelease(
+            readReleaseRule(found.lesson.release),
+            readReleaseRule(found.moduleRelease),
+          );
+    if (!release) return { ...found, access, released: true, opensAt: null };
+    const clock = await clockOf(found.course.id, userId);
+    const at = now().getTime();
+    const released = isReleased(release, clock, at);
+    return {
+      ...found,
+      access,
+      released,
+      opensAt: released ? null : opensOn(release, clock, at),
+    };
+  }
+  type LearnerLesson = Awaited<ReturnType<typeof lessonForLearner>>;
+
+  /**
+   * Saves where a lesson's video is, or whether it's done, and finishes
+   * the course when it's the last: a learner's tick, or a quiz passed.
+   */
+  async function writeProgress(
+    found: LearnerLesson,
+    viewer: AccessViewer,
+    user: Learner,
+    input: LessonProgressInput,
+  ): Promise<CourseProgress> {
+    const lessonId = found.lesson.id;
+    const at = now();
+    const [before] = await db
+      .select()
+      .from(courseProgress)
+      .where(
+        and(
+          eq(courseProgress.userId, user.id),
+          eq(courseProgress.lessonId, lessonId),
+        ),
+      );
+    const completedAt =
+      input.complete === undefined
+        ? (before?.completedAt ?? null)
+        : input.complete
+          ? (before?.completedAt ?? at)
+          : null;
+    await db
+      .insert(courseProgress)
+      .values({
+        userId: user.id,
+        lessonId,
+        courseId: found.course.id,
+        positionSeconds: input.seconds ?? 0,
+        completedAt,
+        updatedAt: at,
+      })
+      .onConflictDoUpdate({
+        target: [courseProgress.userId, courseProgress.lessonId],
+        set: {
+          ...(input.seconds !== undefined
+            ? { positionSeconds: input.seconds }
+            : {}),
+          completedAt,
+          updatedAt: at,
+        },
+      });
+    const path = pagePath(found.page.slug);
+    // Counted the first time it's done, never again when it's unticked
+    // and ticked: the first completion is kept, and claimed once.
+    if (completedAt && !before?.firstCompletedAt) {
+      const [first] = await db
+        .update(courseProgress)
+        .set({ firstCompletedAt: completedAt })
+        .where(
+          and(
+            eq(courseProgress.userId, user.id),
+            eq(courseProgress.lessonId, lessonId),
+            sql`${courseProgress.firstCompletedAt} is null`,
+          ),
+        )
+        .returning({ lessonId: courseProgress.lessonId });
+      if (first)
+        enqueue(
+          "course.lesson_completed",
+          user.id,
+          { course: found.course.id, lesson: lessonId },
+          path,
+        );
+    }
+    const course = { id: found.course.id, access: found.access };
+    if (opensCourse(course, viewer))
+      await enrol(found.course, user.id, sourceOf(course, viewer), lessonId);
+    const [shown] = await publicCourses([found.course]);
+    const progress = await progressOf(
+      found.course,
+      shown as PublicCourse,
+      viewer,
+      user,
+    );
+    // The last lesson done: the course is. Its completion is counted the
+    // first time only, however often a lesson is unticked and ticked.
+    const total = (shown as PublicCourse).totals.lessons;
+    if (progress.enrolled && total > 0 && progress.completed.length >= total) {
+      const [finished] = await db
+        .update(courseEnrolments)
+        .set({ completedAt: at })
+        .where(
+          and(
+            eq(courseEnrolments.courseId, found.course.id),
+            eq(courseEnrolments.userId, user.id),
+            sql`${courseEnrolments.completedAt} is null`,
+          ),
+        )
+        .returning({ id: courseEnrolments.id });
+      if (finished) {
+        const [first] = await db
+          .update(courseEnrolments)
+          .set({ firstCompletedAt: at })
+          .where(
+            and(
+              eq(courseEnrolments.id, finished.id),
+              sql`${courseEnrolments.firstCompletedAt} is null`,
+            ),
+          )
+          .returning({ id: courseEnrolments.id });
+        if (first)
+          enqueue(
+            "course.completed",
+            user.id,
+            { course: found.course.id },
+            path,
+          );
+        return { ...progress, completedAt: at.toISOString() };
+      }
+    }
+    // A lesson unticked after the end: the course isn't finished again
+    // until it's done once more.
+    if (progress.completedAt && progress.completed.length < total) {
+      await db
+        .update(courseEnrolments)
+        .set({ completedAt: null })
+        .where(
+          and(
+            eq(courseEnrolments.courseId, found.course.id),
+            eq(courseEnrolments.userId, user.id),
+          ),
+        );
+      return { ...progress, completedAt: null };
+    }
+    return progress;
+  }
+
+  /** Throws unless a lesson completed by its quiz names a form that exists. */
+  async function checkQuiz(completeWhen: string, quizFormId: string | null) {
+    if (completeWhen === "quiz" && !quizFormId)
+      throw new HTTPException(400, {
+        message: "Pick the quiz that completes this lesson.",
+      });
+    if (!quizFormId) return;
+    const [form] = await db
+      .select({ id: forms.id })
+      .from(forms)
+      .where(eq(forms.id, quizFormId));
+    if (!form)
+      throw new HTTPException(400, {
+        message: "That quiz's form doesn't exist.",
+      });
   }
 
   /* Admin writes ---------------------------------------------------------- */
@@ -890,10 +1379,13 @@ export function createCourses(
           const moduleId =
             module.id && known.has(module.id) ? module.id : crypto.randomUUID();
           keep.add(moduleId);
+          // A release left out keeps what the module has (part B1).
+          const release =
+            module.release === undefined ? {} : { release: module.release };
           if (known.has(moduleId))
             await tx
               .update(courseModules)
-              .set({ title: module.title, position })
+              .set({ title: module.title, position, ...release })
               .where(eq(courseModules.id, moduleId));
           else
             await tx.insert(courseModules).values({
@@ -901,6 +1393,7 @@ export function createCourses(
               courseId: id,
               title: module.title,
               position,
+              ...release,
             });
           for (const [index, lessonId] of module.lessons.entries())
             await tx
@@ -915,12 +1408,14 @@ export function createCourses(
           await tx.delete(courseModules).where(inArray(courseModules.id, gone));
         await touch(tx, id, actorId);
       });
+      lessons.forget();
       return adminCourse(await rowById(id));
     },
 
     async addLesson(actorId: string, courseId: string, raw: LessonCreate) {
       const input = lessonCreateSchema.parse(raw);
       const row = await rowById(courseId);
+      await checkQuiz(input.completeWhen, input.quizFormId);
       const [module] = await db
         .select()
         .from(courseModules)
@@ -989,6 +1484,9 @@ export function createCourses(
             position: (last?.position ?? -1) + 1,
             preview: input.preview,
             minutes: input.minutes,
+            release: input.release,
+            completeWhen: input.completeWhen,
+            quizFormId: input.quizFormId,
           });
           await touch(tx, courseId, actorId);
         });
@@ -1022,6 +1520,16 @@ export function createCourses(
       if (!found)
         throw new HTTPException(404, { message: "That lesson doesn't exist" });
       const { title, ...settings } = input;
+      if (
+        settings.completeWhen !== undefined ||
+        settings.quizFormId !== undefined
+      )
+        await checkQuiz(
+          settings.completeWhen ?? found.completeWhen,
+          settings.quizFormId !== undefined
+            ? settings.quizFormId
+            : found.quizFormId,
+        );
       if (title !== undefined)
         await pageService.update(actorId, found.pageId, { title });
       if (Object.keys(settings).length)
@@ -1241,10 +1749,33 @@ export function createCourses(
      * (once), and keeps it as where they are.
      */
     async open(lessonId: string, viewer: AccessViewer, user: Learner) {
-      const found = await lessonForLearner(lessonId, viewer);
+      const found = await lessonForLearner(lessonId, viewer, user.id);
       const course = { id: found.course.id, access: found.access };
-      if (opensCourse(course, viewer))
-        await enrol(found.course, user.id, sourceOf(course, viewer), lessonId);
+      const takes = opensCourse(course, viewer);
+      // Opening a lesson that isn't open yet still enrols them (their
+      // clock starts), but Continue doesn't point at it.
+      if (takes)
+        await enrol(
+          found.course,
+          user.id,
+          sourceOf(course, viewer),
+          found.released ? lessonId : null,
+        );
+      // A quiz passed before the lesson opened completes it now.
+      const quiz = quizOf(found.lesson);
+      if (takes && found.released && quiz.quizFormId) {
+        const [done] = await db
+          .select({ at: courseProgress.completedAt })
+          .from(courseProgress)
+          .where(
+            and(
+              eq(courseProgress.userId, user.id),
+              eq(courseProgress.lessonId, lessonId),
+            ),
+          );
+        if (!done?.at && (await passedQuiz(quiz.quizFormId, user.id)))
+          return writeProgress(found, viewer, user, { complete: true });
+      }
       const [shown] = await publicCourses([found.course]);
       return progressOf(found.course, shown as PublicCourse, viewer, user);
     },
@@ -1256,131 +1787,54 @@ export function createCourses(
       user: Learner,
       input: LessonProgressInput,
     ) {
-      const found = await lessonForLearner(lessonId, viewer);
-      const at = now();
-      const [before] = await db
-        .select()
-        .from(courseProgress)
+      const found = await lessonForLearner(lessonId, viewer, user.id);
+      // A lesson not open yet takes nothing (part B1).
+      if (!found.released)
+        throw new HTTPException(403, { message: opensMessage(found.opensAt) });
+      // Passing its quiz is the only way a quiz lesson is done.
+      if (
+        input.complete !== undefined &&
+        quizOf(found.lesson).completeWhen === "quiz"
+      )
+        throw new HTTPException(409, {
+          message: "This lesson completes when you pass its quiz.",
+        });
+      return writeProgress(found, viewer, user, input);
+    },
+
+    /**
+     * A quiz passed (the forms service's listener): the open lessons it
+     * completes, for this person, are done. Returns how many.
+     */
+    async quizPassed(formId: string, userId: string) {
+      const rows = await db
+        .select({ id: courseLessons.id })
+        .from(courseLessons)
         .where(
           and(
-            eq(courseProgress.userId, user.id),
-            eq(courseProgress.lessonId, lessonId),
+            eq(courseLessons.quizFormId, formId),
+            eq(courseLessons.completeWhen, "quiz"),
           ),
         );
-      const completedAt =
-        input.complete === undefined
-          ? (before?.completedAt ?? null)
-          : input.complete
-            ? (before?.completedAt ?? at)
-            : null;
-      await db
-        .insert(courseProgress)
-        .values({
-          userId: user.id,
-          lessonId,
-          courseId: found.course.id,
-          positionSeconds: input.seconds ?? 0,
-          completedAt,
-          updatedAt: at,
-        })
-        .onConflictDoUpdate({
-          target: [courseProgress.userId, courseProgress.lessonId],
-          set: {
-            ...(input.seconds !== undefined
-              ? { positionSeconds: input.seconds }
-              : {}),
-            completedAt,
-            updatedAt: at,
-          },
-        });
-      const path = pagePath(found.page.slug);
-      // Counted the first time it's done, never again when it's unticked
-      // and ticked: the first completion is kept, and claimed once.
-      if (completedAt && !before?.firstCompletedAt) {
-        const [first] = await db
-          .update(courseProgress)
-          .set({ firstCompletedAt: completedAt })
-          .where(
-            and(
-              eq(courseProgress.userId, user.id),
-              eq(courseProgress.lessonId, lessonId),
-              sql`${courseProgress.firstCompletedAt} is null`,
-            ),
-          )
-          .returning({ lessonId: courseProgress.lessonId });
-        if (first)
-          enqueue(
-            "course.lesson_completed",
-            user.id,
-            { course: found.course.id, lesson: lessonId },
-            path,
-          );
-      }
-      const course = { id: found.course.id, access: found.access };
-      if (opensCourse(course, viewer))
-        await enrol(found.course, user.id, sourceOf(course, viewer), lessonId);
-      const [shown] = await publicCourses([found.course]);
-      const progress = await progressOf(
-        found.course,
-        shown as PublicCourse,
-        viewer,
-        user,
-      );
-      // The last lesson done: the course is. Its completion is counted the
-      // first time only, however often a lesson is unticked and ticked.
-      const total = (shown as PublicCourse).totals.lessons;
-      if (
-        progress.enrolled &&
-        total > 0 &&
-        progress.completed.length >= total
-      ) {
-        const [finished] = await db
-          .update(courseEnrolments)
-          .set({ completedAt: at })
-          .where(
-            and(
-              eq(courseEnrolments.courseId, found.course.id),
-              eq(courseEnrolments.userId, user.id),
-              sql`${courseEnrolments.completedAt} is null`,
-            ),
-          )
-          .returning({ id: courseEnrolments.id });
-        if (finished) {
-          const [first] = await db
-            .update(courseEnrolments)
-            .set({ firstCompletedAt: at })
-            .where(
-              and(
-                eq(courseEnrolments.id, finished.id),
-                sql`${courseEnrolments.firstCompletedAt} is null`,
-              ),
-            )
-            .returning({ id: courseEnrolments.id });
-          if (first)
-            enqueue(
-              "course.completed",
-              user.id,
-              { course: found.course.id },
-              path,
-            );
-          return { ...progress, completedAt: at.toISOString() };
+      if (rows.length === 0) return 0;
+      const who = await viewerOf(db, userId);
+      if (!who) return 0;
+      let done = 0;
+      for (const row of rows) {
+        let found: LearnerLesson;
+        try {
+          found = await lessonForLearner(row.id, who.viewer, userId);
+        } catch (error) {
+          // A lesson they can't open, or one not published: not theirs.
+          if (error instanceof HTTPException) continue;
+          throw error;
         }
+        // Opened later, it's completed then (open, above).
+        if (!found.released) continue;
+        await writeProgress(found, who.viewer, who.learner, { complete: true });
+        done++;
       }
-      // A lesson unticked after the end: the course isn't finished again
-      // until it's done once more.
-      if (progress.completedAt && progress.completed.length < total) {
-        await db
-          .update(courseEnrolments)
-          .set({ completedAt: null })
-          .where(
-            and(
-              eq(courseEnrolments.courseId, found.course.id),
-              eq(courseEnrolments.userId, user.id),
-            ),
-          );
-        return { ...progress, completedAt: null };
-      }
-      return progress;
+      return done;
     },
 
     /**
@@ -1413,31 +1867,335 @@ export function createCourses(
       return { state: "open" };
     },
 
+    /** When a person's clock started in each course (for the viewer). */
+    clocksOf(userId: string) {
+      return courseClocks(db, userId);
+    },
+
+    /* Cohorts and students (part B1) ---------------------------------- */
+
+    async cohorts(courseId: string) {
+      await rowById(courseId);
+      return cohortsOf(courseId);
+    },
+
+    async createCohort(courseId: string, raw: CohortInput) {
+      const input = cohortInputSchema.parse(raw);
+      await rowById(courseId);
+      const id = crypto.randomUUID();
+      const at = now();
+      await db
+        .transaction(async (tx) => {
+          // One enrolling cohort per course: this one takes over.
+          if (input.enrolling)
+            await tx
+              .update(courseCohorts)
+              .set({ enrolling: false, updatedAt: at })
+              .where(
+                and(
+                  eq(courseCohorts.courseId, courseId),
+                  eq(courseCohorts.enrolling, true),
+                ),
+              );
+          await tx.insert(courseCohorts).values({
+            id,
+            courseId,
+            name: input.name,
+            startsAt: new Date(input.startsAt),
+            enrolling: input.enrolling,
+            createdAt: at,
+            updatedAt: at,
+          });
+        })
+        .catch(enrollingClash);
+      lessons.forget();
+      return cohortRow(courseId, id);
+    },
+
+    async updateCohort(
+      courseId: string,
+      cohortId: string,
+      input: CohortUpdate,
+    ) {
+      await cohortRow(courseId, cohortId);
+      const at = now();
+      await db
+        .transaction(async (tx) => {
+          if (input.enrolling)
+            await tx
+              .update(courseCohorts)
+              .set({ enrolling: false, updatedAt: at })
+              .where(
+                and(
+                  eq(courseCohorts.courseId, courseId),
+                  eq(courseCohorts.enrolling, true),
+                ),
+              );
+          await tx
+            .update(courseCohorts)
+            .set({
+              ...(input.name !== undefined ? { name: input.name } : {}),
+              ...(input.startsAt !== undefined
+                ? { startsAt: new Date(input.startsAt) }
+                : {}),
+              ...(input.enrolling !== undefined
+                ? { enrolling: input.enrolling }
+                : {}),
+              updatedAt: at,
+            })
+            .where(
+              and(
+                eq(courseCohorts.id, cohortId),
+                eq(courseCohorts.courseId, courseId),
+              ),
+            );
+        })
+        .catch(enrollingClash);
+      lessons.forget();
+      return cohortRow(courseId, cohortId);
+    },
+
+    /** Deletes a cohort; its students stay enrolled, in no cohort. */
+    async removeCohort(courseId: string, cohortId: string) {
+      await cohortRow(courseId, cohortId);
+      await db
+        .delete(courseCohorts)
+        .where(
+          and(
+            eq(courseCohorts.id, cohortId),
+            eq(courseCohorts.courseId, courseId),
+          ),
+        );
+      lessons.forget();
+      return { cohorts: await cohortsOf(courseId) };
+    },
+
+    /** The Students tab: who's enrolled, newest first, with their progress. */
+    async students(
+      courseId: string,
+      query: CourseStudentsQuery = {},
+    ): Promise<CourseStudents> {
+      await rowById(courseId);
+      const filters: SQL[] = [eq(courseEnrolments.courseId, courseId)];
+      if (query.q) {
+        const term = `%${query.q.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
+        filters.push(
+          or(ilike(users.name, term), ilike(users.email, term)) as SQL,
+        );
+      }
+      if (query.cohort === "none")
+        filters.push(isNull(courseEnrolments.cohortId));
+      else if (query.cohort)
+        filters.push(eq(courseEnrolments.cohortId, query.cohort));
+      const where = and(...filters);
+      const [rows, [matched], cohorts, outline] = await Promise.all([
+        db
+          .select({
+            enrolment: courseEnrolments,
+            name: users.name,
+            email: users.email,
+          })
+          .from(courseEnrolments)
+          .innerJoin(users, eq(users.id, courseEnrolments.userId))
+          .where(where)
+          .orderBy(desc(courseEnrolments.createdAt), asc(courseEnrolments.id))
+          .limit(courseStudentLimit),
+        db
+          .select({ total: count() })
+          .from(courseEnrolments)
+          .innerJoin(users, eq(users.id, courseEnrolments.userId))
+          .where(where),
+        cohortsOf(courseId),
+        publishedOutline([courseId]),
+      ]);
+      const published = (outline.get(courseId) ?? []).flatMap(
+        (module) => module.lessons,
+      );
+      const quizLessons = published.filter((lesson) => lesson.quizFormId);
+      const people = rows.map((row) => row.enrolment.userId);
+      const [done, tries] = await Promise.all([
+        people.length && published.length
+          ? db
+              .select({
+                userId: courseProgress.userId,
+                done: sql<number>`count(*)::int`,
+              })
+              .from(courseProgress)
+              .where(
+                and(
+                  eq(courseProgress.courseId, courseId),
+                  inArray(courseProgress.userId, people),
+                  inArray(
+                    courseProgress.lessonId,
+                    published.map((lesson) => lesson.id),
+                  ),
+                  isNotNull(courseProgress.completedAt),
+                ),
+              )
+              .groupBy(courseProgress.userId)
+          : [],
+        people.length && quizLessons.length
+          ? db
+              .select({
+                userId: formQuizAttempts.userId,
+                formId: formQuizAttempts.formId,
+                best: sql<number>`max(${formQuizAttempts.score})::int`,
+                passed: sql<boolean>`bool_or(${formQuizAttempts.passed})`,
+                attempts: sql<number>`count(*)::int`,
+              })
+              .from(formQuizAttempts)
+              .where(
+                and(
+                  inArray(formQuizAttempts.userId, people),
+                  inArray(
+                    formQuizAttempts.formId,
+                    quizLessons.map((lesson) => lesson.quizFormId as string),
+                  ),
+                ),
+              )
+              .groupBy(formQuizAttempts.userId, formQuizAttempts.formId)
+          : [],
+      ]);
+      return {
+        students: rows.map(({ enrolment, name, email }) => ({
+          enrolmentId: enrolment.id,
+          userId: enrolment.userId,
+          name,
+          email,
+          source: enrolment.source as EnrolmentSource,
+          cohortId: enrolment.cohortId,
+          enrolledAt: enrolment.createdAt.toISOString(),
+          lastActiveAt: enrolment.lastActiveAt.toISOString(),
+          completedAt: iso(enrolment.completedAt),
+          done: done.find((one) => one.userId === enrolment.userId)?.done ?? 0,
+          quizzes: quizLessons.flatMap((lesson) => {
+            const tried = tries.find(
+              (one) =>
+                one.userId === enrolment.userId &&
+                one.formId === lesson.quizFormId,
+            );
+            return tried
+              ? [
+                  {
+                    lessonId: lesson.id,
+                    best: tried.best,
+                    passed: tried.passed,
+                    attempts: tried.attempts,
+                  },
+                ]
+              : [];
+          }),
+        })),
+        total: matched?.total ?? 0,
+        lessons: published.length,
+        cohorts,
+        quizLessons: quizLessons.map(({ id, title }) => ({ id, title })),
+      };
+    },
+
+    /**
+     * An admin enrolling someone by their account's email: a grant, so
+     * the course opens for them whatever its rules say. Someone already
+     * enrolled keeps their progress and becomes an admin's enrolment.
+     */
+    async enrolStudent(courseId: string, input: StudentEnrolInput) {
+      await rowById(courseId);
+      const [person] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(sql`lower(${users.email})`, input.email.toLowerCase()));
+      if (!person)
+        throw new HTTPException(404, {
+          message: "No account uses that email. They sign up first.",
+        });
+      const cohortId =
+        input.cohortId === undefined
+          ? undefined
+          : await checkCohort(courseId, input.cohortId);
+      const at = now();
+      const [saved] = await db
+        .insert(courseEnrolments)
+        .values({
+          id: crypto.randomUUID(),
+          courseId,
+          userId: person.id,
+          source: "admin",
+          createdAt: at,
+          lastActiveAt: at,
+          cohortId:
+            cohortId === undefined ? enrollingCohort(courseId) : cohortId,
+        })
+        .onConflictDoUpdate({
+          target: [courseEnrolments.courseId, courseEnrolments.userId],
+          set: {
+            source: "admin",
+            ...(cohortId !== undefined ? { cohortId } : {}),
+          },
+        })
+        .returning({ id: courseEnrolments.id });
+      return { enrolmentId: (saved as { id: string }).id };
+    },
+
+    /** Moves someone to one of the course's cohorts, or out of every one. */
+    async updateStudent(
+      courseId: string,
+      enrolmentId: string,
+      input: StudentUpdateInput,
+    ) {
+      const cohortId = await checkCohort(courseId, input.cohortId);
+      const [saved] = await db
+        .update(courseEnrolments)
+        .set({ cohortId })
+        .where(
+          and(
+            eq(courseEnrolments.id, enrolmentId),
+            eq(courseEnrolments.courseId, courseId),
+          ),
+        )
+        .returning({ id: courseEnrolments.id });
+      if (!saved)
+        throw new HTTPException(404, { message: "They aren't enrolled" });
+      return { enrolmentId: saved.id };
+    },
+
+    /**
+     * Takes someone off the course: their enrolment (and an admin's grant)
+     * goes; their lesson progress stays for if they come back.
+     */
+    async removeStudent(courseId: string, enrolmentId: string) {
+      const [gone] = await db
+        .delete(courseEnrolments)
+        .where(
+          and(
+            eq(courseEnrolments.id, enrolmentId),
+            eq(courseEnrolments.courseId, courseId),
+          ),
+        )
+        .returning({ id: courseEnrolments.id });
+      if (!gone)
+        throw new HTTPException(404, { message: "They aren't enrolled" });
+      return { enrolmentId: gone.id };
+    },
+
     /**
      * The courses a person's own grants open: an enrolment that grants
      * (email, an admin's, a purchase), or a confirmed email for a course
      * that opens with one.
      */
-    async grantsOf(user: Learner) {
-      // An address the account hasn't verified proves nothing: anyone can
-      // sign up with a subscriber's. Its email grants wait until it is.
-      const sources = user.emailVerified
-        ? grantingSources
-        : grantingSources.filter((source) => source !== "email");
-      const enrolled = sql`exists (select 1 from ${courseEnrolments} where ${courseEnrolments.courseId} = ${courses.id} and ${courseEnrolments.userId} = ${user.id} and ${inArray(courseEnrolments.source, [...sources])})`;
-      const rows = await db
-        .select({ id: courses.id })
-        .from(courses)
-        .where(
-          user.emailVerified
-            ? sql`${enrolled}
-            or (coalesce((${courses.access} ->> 'email')::boolean, false)
-              and exists (select 1 from ${subscribers} where ${subscribers.email} = ${user.email.toLowerCase()} and ${subscribers.status} = 'confirmed'))`
-            : enrolled,
-        );
-      return rows.map((row) => row.id);
+    grantsOf(user: Learner) {
+      return courseGrants(db, user);
     },
   };
+}
+
+/** Two admins making a cohort the enrolling one at once: the second waits. */
+function enrollingClash(error: unknown): never {
+  if (isUniqueViolation(error))
+    throw new HTTPException(409, {
+      message:
+        "Another cohort just started taking new enrolments. Reload to see it.",
+    });
+  throw error;
 }
 export type Courses = ReturnType<typeof createCourses>;
 

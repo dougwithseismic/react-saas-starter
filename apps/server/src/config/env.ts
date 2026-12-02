@@ -97,6 +97,13 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
+  // Courses' emails to students (PRD 99, part B1): welcome, a lesson
+  // opens, a nudge after a quiet week and completion, showing `subject`,
+  // `body`, `url` and `name`. Unset, they're skipped.
+  LOOPS_COURSE_TEMPLATE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   // Where contact form enquiries are emailed. Unset, every admin gets them.
   CONTACT_EMAIL: z.preprocess(
     (value) => (value === "" ? undefined : value),

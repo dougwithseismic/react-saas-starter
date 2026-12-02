@@ -30,11 +30,17 @@ import {
   formScreenKinds,
   formScreenSchema,
   formTemplate,
+  formVisibility,
   isContentField,
   isOverlaySlug,
   layoutFromDefinition,
   lockContent,
   type PublicForm,
+  type QuizResult,
+  type QuizStanding,
+  quizQuestions,
+  quizResultSchema,
+  readFormQuiz,
   reconcileFormLayout,
   type Submission,
   type SubmissionBulk,
@@ -43,9 +49,11 @@ import {
   type SubmissionListQuery,
   type SubmissionStatus,
   type SubmissionWrite,
+  scoreQuiz,
   slugFrom,
   submissionListQuerySchema,
   toCsv,
+  withheldAnswers,
 } from "@repo/contracts";
 import {
   and,
@@ -71,17 +79,28 @@ import { overlayPages } from "../overlays/site.js";
 import { assertStoriesApproved } from "../pages/service.js";
 import type { FormFiles } from "./files.js";
 
-const { forms, formSubmissions } = schema;
+const { forms, formSubmissions, formQuizAttempts } = schema;
 
 /** Answered as is: the error handler sends its status and message. */
 export class FormError extends HTTPException {
-  constructor(status: 400 | 404 | 409, message: string) {
+  constructor(status: 400 | 401 | 404 | 409, message: string) {
     super(status, { message });
   }
 }
 
 /** Another submission claimed one of the files first; nothing is kept. */
 class FilesTaken extends Error {}
+/** A quiz try past its tries, found once its row is held. */
+class OutOfTries extends Error {}
+const outOfTries = "You've used every try at this quiz.";
+
+/** A quiz scored (PRD 99, part B1), as courses hear it. */
+export type QuizScored = {
+  formId: string;
+  userId: string;
+  score: number;
+  passed: boolean;
+};
 
 /** A stored submission, as listeners (PRD 74's destinations) hear it. */
 export type FormSubmitted = {
@@ -283,6 +302,7 @@ export function createForms(
   } = {},
 ) {
   const listeners: FormSubmittedListener[] = [];
+  const quizListeners: ((scored: QuizScored) => Promise<unknown>)[] = [];
   const removedListeners: ((formId: string) => Promise<void>)[] = [];
 
   async function row(id: string) {
@@ -320,6 +340,7 @@ export function createForms(
     actorId: string | null,
     screens: Record<string, unknown> = {},
     layout: (typeof forms.$inferInsert)["layout"] = null,
+    quiz: (typeof forms.$inferInsert)["quiz"] = null,
   ) {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -332,6 +353,7 @@ export function createForms(
             draft,
             screens,
             layout,
+            quiz,
             createdBy: actorId,
           })
           .returning();
@@ -423,6 +445,7 @@ export function createForms(
         !form.published ||
         !sameDefinition(form.draft, form.published) ||
         !sameDefinition(form.screens ?? {}, form.publishedScreens ?? {}) ||
+        !sameDefinition(form.quiz ?? null, form.publishedQuiz ?? null) ||
         (layoutMoved ?? layoutChanged(form)),
       submissions: Number(tally?.total ?? 0),
       newSubmissions: Number(tally?.fresh ?? 0),
@@ -430,6 +453,9 @@ export function createForms(
       updatedAt: form.updatedAt.toISOString(),
       publishedAt: iso(form.publishedAt),
       fields: formQuestionCount(definitionOf(form.draft)),
+      quiz:
+        !!readFormQuiz(form.quiz)?.enabled ||
+        !!readFormQuiz(form.publishedQuiz)?.enabled,
     };
   }
 
@@ -489,6 +515,7 @@ export function createForms(
       layout,
       ...(unreadable ? { unreadableLayout: true } : {}),
       publishedLayout,
+      quiz: readFormQuiz(form.quiz),
       pages: pages.map((page) => ({
         id: page.id,
         title: page.title,
@@ -546,6 +573,8 @@ export function createForms(
         publishedScreens: screens,
         ...(layout ? { layout } : {}),
         publishedLayout: layout,
+        // Quiz mode (PRD 99, part B1) goes live with the questions.
+        publishedQuiz: form.quiz ?? null,
         publishedAt: now(),
         status:
           form.status === "closed" ? ("closed" as const) : ("live" as const),
@@ -812,9 +841,71 @@ export function createForms(
       (field) => !isContentField(field.type),
     );
 
+  /** A live form's quiz, when it's in quiz mode. */
+  function liveQuiz(form: typeof forms.$inferSelect) {
+    if (form.status !== "live" || !form.published) return null;
+    const quiz = readFormQuiz(form.publishedQuiz);
+    return quiz?.enabled ? quiz : null;
+  }
+
+  async function quizTally(formId: string, userId: string) {
+    const [tally] = await db
+      .select({
+        attempts: count(),
+        best: sql<number | null>`max(${formQuizAttempts.score})::int`,
+        passed: sql<boolean>`coalesce(bool_or(${formQuizAttempts.passed}), false)`,
+      })
+      .from(formQuizAttempts)
+      .where(
+        and(
+          eq(formQuizAttempts.formId, formId),
+          eq(formQuizAttempts.userId, userId),
+        ),
+      );
+    return {
+      attempts: Number(tally?.attempts ?? 0),
+      best: tally?.best ?? null,
+      passed: tally?.passed ?? false,
+    };
+  }
+
   return {
     onSubmitted(listener: FormSubmittedListener) {
       listeners.push(listener);
+    },
+
+    /** Hears each quiz try scored (PRD 99, part B1): courses complete lessons. */
+    onQuizScored(listener: (scored: QuizScored) => Promise<unknown>) {
+      quizListeners.push(listener);
+    },
+
+    /** Where someone stands with a live quiz: their tries and best score. */
+    async quizStanding(
+      id: string,
+      userId: string | null,
+    ): Promise<QuizStanding> {
+      const form = await row(id);
+      const quiz = liveQuiz(form);
+      if (!quiz) throw new FormError(404, "This form isn't a quiz");
+      if (!userId)
+        return {
+          signedIn: false,
+          attempts: 0,
+          attemptsLeft: quiz.attempts,
+          passed: false,
+          best: null,
+        };
+      const tally = await quizTally(form.id, userId);
+      return {
+        signedIn: true,
+        attempts: tally.attempts,
+        attemptsLeft:
+          quiz.attempts === null
+            ? null
+            : Math.max(0, quiz.attempts - tally.attempts),
+        passed: tally.passed,
+        best: tally.best,
+      };
     },
 
     /** Hears a form being deleted, after it's gone. */
@@ -869,6 +960,7 @@ export function createForms(
       // live form bring it in line, so nothing between the fields is lost
       // to a write, and putting the old ids back puts every block back.
       let saved: FormLayout | undefined;
+      if (input.quiz) values.quiz = input.quiz;
       if (input.layout) {
         const definition = input.draft ?? definitionOf(form.draft);
         const issues = formLayoutIssues(input.layout, definition);
@@ -977,6 +1069,7 @@ export function createForms(
         actorId,
         screensOf(form.screens),
         unreadable ? form.layout : layout,
+        form.quiz ?? null,
       );
     },
 
@@ -1045,6 +1138,17 @@ export function createForms(
             ? (await answersToday(form.id)) >= definition.settings.dailyCap
             : false,
         turnstileSiteKey: turnstile?.siteKey ?? null,
+        // Quiz mode (PRD 99, part B1): never the answers.
+        quiz: (() => {
+          const quiz = definition ? liveQuiz(form) : null;
+          return quiz && definition
+            ? {
+                passMark: quiz.passMark,
+                attempts: quiz.attempts,
+                questions: quizQuestions(formFields(definition), quiz).length,
+              }
+            : null;
+        })(),
       };
     },
 
@@ -1056,6 +1160,11 @@ export function createForms(
       const form = await row(id);
       if (form.status !== "live" || !form.published)
         throw new FormError(409, "This form isn't taking answers right now.");
+      // A quiz (PRD 99, part B1) is taken signed in: its tries are counted
+      // per person, and a course hears who passed.
+      const quiz = liveQuiz(form);
+      if (quiz && !meta.userId)
+        throw new FormError(401, "Sign in to take this quiz.");
       // The same answers again (Try again after a lost reply): the first
       // send already arrived, so it isn't stored or sent on twice.
       const repeat = async (): Promise<FormSubmitResult | null> => {
@@ -1070,12 +1179,31 @@ export function createForms(
             ),
           )
           .limit(1);
-        return earlier
-          ? { ok: true, id: earlier.status === "spam" ? null : earlier.id }
-          : null;
+        if (!earlier) return null;
+        if (earlier.status === "spam") return { ok: true, id: null };
+        if (!quiz) return { ok: true, id: earlier.id };
+        // A quiz's first send was scored: the same mark again.
+        const [tried] = await db
+          .select({ result: formQuizAttempts.result })
+          .from(formQuizAttempts)
+          .where(eq(formQuizAttempts.submissionId, earlier.id))
+          .limit(1);
+        const mark = quizResultSchema.safeParse(tried?.result);
+        return {
+          ok: true,
+          id: earlier.id,
+          ...(mark.success ? { quiz: withheldAnswers(mark.data) } : {}),
+        };
       };
       const earlier = await repeat();
       if (earlier) return earlier;
+      if (
+        quiz &&
+        meta.userId &&
+        quiz.attempts !== null &&
+        (await quizTally(form.id, meta.userId)).attempts >= quiz.attempts
+      )
+        throw new FormError(409, outOfTries);
       const definition = definitionOf(form.published);
       const check = checkFormAnswers(definition, input.answers);
       if (!check.ok) return { ok: false, errors: check.errors };
@@ -1104,6 +1232,18 @@ export function createForms(
       const submissionId = crypto.randomUUID();
       const createdAt = now();
       const stored = await context(input, meta, spamReason);
+      // Scored on the server, against the questions these answers showed;
+      // spam isn't scored.
+      let scored: QuizResult | null = null;
+      if (quiz && meta.userId && !spamReason) {
+        const shown = formVisibility(definition, input.answers);
+        scored = scoreQuiz(
+          formFields(definition).filter((field) => shown.fields.has(field.id)),
+          quiz,
+          answers,
+          null,
+        );
+      }
       const kept = await db
         .transaction(async (tx) => {
           await tx.insert(formSubmissions).values({
@@ -1118,6 +1258,37 @@ export function createForms(
             userId: meta.userId,
             createdAt,
           });
+          if (scored && quiz && meta.userId) {
+            // One try at a time per person, so two at once can't both
+            // take the last one.
+            await tx.execute(
+              sql`select pg_advisory_xact_lock(99, hashtext(${`${form.id}:${meta.userId}`}))`,
+            );
+            const [taken] = await tx
+              .select({ count: count() })
+              .from(formQuizAttempts)
+              .where(
+                and(
+                  eq(formQuizAttempts.formId, form.id),
+                  eq(formQuizAttempts.userId, meta.userId),
+                ),
+              );
+            const used = Number(taken?.count ?? 0);
+            if (quiz.attempts !== null && used >= quiz.attempts)
+              throw new OutOfTries();
+            scored.attemptsLeft =
+              quiz.attempts === null ? null : quiz.attempts - used - 1;
+            await tx.insert(formQuizAttempts).values({
+              id: crypto.randomUUID(),
+              formId: form.id,
+              userId: meta.userId,
+              submissionId,
+              score: scored.score,
+              passed: scored.passed,
+              result: scored,
+              createdAt,
+            });
+          }
           // Two sends of one upload at once: the first keeps the file.
           if (!files || !sent.ids.length || bot) return true;
           const claimed = await files.attach(
@@ -1131,6 +1302,7 @@ export function createForms(
         })
         .catch((error: unknown) => {
           if (error instanceof FilesTaken) return false;
+          if (error instanceof OutOfTries) throw new FormError(409, outOfTries);
           // The same attempt arriving twice at once: the unique index lets
           // one in, and this one answers as the first did.
           if (input.attempt && isUniqueViolation(error))
@@ -1158,7 +1330,23 @@ export function createForms(
           userId: meta.userId,
         },
       );
-      return { ok: true, id: submissionId };
+      if (!scored || !meta.userId) return { ok: true, id: submissionId };
+      for (const listener of quizListeners) {
+        try {
+          await listener({
+            formId: form.id,
+            userId: meta.userId,
+            score: scored.score,
+            passed: scored.passed,
+          });
+        } catch (error) {
+          logger?.warn(
+            { errorName: error instanceof Error ? error.name : "Error" },
+            "A quiz listener failed",
+          );
+        }
+      }
+      return { ok: true, id: submissionId, quiz: withheldAnswers(scored) };
     },
 
     async submissions(

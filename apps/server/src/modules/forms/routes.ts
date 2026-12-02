@@ -13,6 +13,7 @@ import {
   formUpdateSchema,
   okSchema,
   publicFormSchema,
+  quizStandingSchema,
   submissionBulkSchema,
   submissionListQuerySchema,
   submissionListSchema,
@@ -122,6 +123,31 @@ export function formRoutes(
       )
       .openapi(
         createRoute({
+          method: "get",
+          path: "/forms/{form}/quiz",
+          tags,
+          request: { params: publicParam },
+          responses: {
+            200: {
+              description:
+                "Where the signed-in person stands with a live quiz (PRD 99, part B1): their tries, tries left, best score and whether they've passed. Never the answers. Answered to them alone (`private, no-store`).",
+              content: json(quizStandingSchema),
+            },
+            404: errorResponse("Form not found, or not a live quiz"),
+          },
+        }),
+        async (c) => {
+          const session = await requestSession(c, auth);
+          const standing = await forms.quizStanding(
+            c.req.valid("param").form,
+            session?.user.id ?? null,
+          );
+          c.header("Cache-Control", "private, no-store");
+          return c.json(standing, 200);
+        },
+      )
+      .openapi(
+        createRoute({
           method: "post",
           path: "/forms/{form}/submissions",
           tags,
@@ -132,11 +158,14 @@ export function formRoutes(
           responses: {
             200: {
               description:
-                "Checks the answers against the published form. `ok: false` carries a message per field key. Suspected spam (the honeypot, a form sent too fast, a failed Turnstile check or the daily limit) is answered like a success and stored as spam. Public.",
+                "Checks the answers against the published form. `ok: false` carries a message per field key. Suspected spam (the honeypot, a form sent too fast, a failed Turnstile check or the daily limit) is answered like a success and stored as spam. A quiz (PRD 99, part B1) is scored here, on the server, and `quiz` carries the mark: each question's explanation, and its right answer only once the person has passed or has no tries left. Public; a quiz needs a signed-in account.",
               content: json(formSubmitResultSchema),
             },
             400: errorResponse("The request is not valid"),
-            409: errorResponse("The form isn't taking answers right now"),
+            401: errorResponse("Sign in to take this quiz"),
+            409: errorResponse(
+              "The form isn't taking answers right now, or every try at the quiz is used",
+            ),
             429: errorResponse("Too many forms sent from this address"),
             ...notFound,
           },

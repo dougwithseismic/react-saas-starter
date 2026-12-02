@@ -5,6 +5,8 @@
  * every write tool they're off until an admin turns them on in Admin →
  * Agent tools, and each call is audited as the admin's change would be. A
  * lesson's words are a page's: write them with the page tools by its page id.
+ * Part B1 adds timed release, a quiz that completes a lesson, and cohorts
+ * (read here; made in Admin → Courses).
  */
 import {
   courseAccessSentence,
@@ -13,6 +15,8 @@ import {
   coursePath,
   lessonCreateSchema,
   pagePath,
+  releaseRuleSchema,
+  releaseWords,
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -40,6 +44,8 @@ const getInputSchema = z
   })
   .strict();
 
+const moduleTitle = z.string().trim().min(1).max(courseLimits.moduleTitle);
+
 const createInputSchema = courseCreateSchema
   .extend({
     summary: z
@@ -49,12 +55,22 @@ const createInputSchema = courseCreateSchema
       .optional()
       .describe("One or two sentences for the course page and the list"),
     modules: z
-      .array(z.string().trim().min(1).max(courseLimits.moduleTitle))
+      .array(
+        z.union([
+          moduleTitle,
+          z
+            .object({
+              title: moduleTitle,
+              release: releaseRuleSchema.nullable().default(null),
+            })
+            .strict(),
+        ]),
+      )
       .min(1)
       .max(courseLimits.modules)
       .optional()
       .describe(
-        "The modules' titles, in order. Leave out for one module, Module 1. Add lessons to them with add_lesson.",
+        'The modules, in order: each a title, or {title, release} to open its lessons on a timer (as in add_lesson, e.g. {"after":"enrolment","days":7} for a module a week in). Leave out for one module, Module 1. Add lessons to them with add_lesson.',
       ),
   })
   .strict();
@@ -69,6 +85,18 @@ const addInputSchema = lessonCreateSchema
       .max(200)
       .optional()
       .describe("The module to add it to; leave out for the course's last"),
+    release: releaseRuleSchema
+      .nullable()
+      .default(null)
+      .describe(
+        'When it opens: {"after":"enrolment","days":3} (days after each student enrolled), {"after":"cohort","days":7} (days after their cohort starts; without a cohort it waits) or {"after":"date","at":"2027-01-10T09:00:00Z"}. Leave out to follow its module (open from enrolment if the module has no timer). Free previews ignore it.',
+      ),
+    completeWhen: lessonCreateSchema.shape.completeWhen.describe(
+      '"marked" (the student marks it done) or "quiz" (done when they pass the quiz form in quizFormId)',
+    ),
+    quizFormId: lessonCreateSchema.shape.quizFormId.describe(
+      "With completeWhen quiz: the id of a form in quiz mode (Admin → Forms), shown under the lesson",
+    ),
   })
   .strict();
 
@@ -104,7 +132,7 @@ export function courseTools({ courses }: { courses?: Courses }): AgentTool[] {
       name: "get_course",
       title: "Get a course",
       description:
-        "Without a course: lists every course (id, title, address, status, who it's open to, its counts of lessons, enrolments and completion). With one (id or slug): its details and outline, every module and lesson in order with each lesson's page id (write it with the page tools), address, free preview, length and whether it's published.",
+        "Without a course: lists every course (id, title, address, status, who it's open to, its counts of lessons, enrolments and completion). With one (id or slug): its details and outline, every module and lesson in order with each lesson's page id (write it with the page tools), address, free preview, length, whether it's published, when it opens (`release`, and `opens` in words) and how it's completed (`completeWhen`, with its quiz form), and the course's cohorts with their start dates.",
       audience: "admin",
       input: getInputSchema,
       annotations: readOnly,
@@ -138,10 +166,15 @@ export function courseTools({ courses }: { courses?: Courses }): AgentTool[] {
           admin: `/admin/courses/${encodeURIComponent(course.id)}`,
           modules: course.modules.map((module) => ({
             ...module,
+            opens: releaseWords(module.release),
             lessons: module.lessons.map((lesson) => ({
               ...lesson,
               path: pagePath(lesson.slug),
               editor: editor(lesson.pageId),
+              // Its own timer, else its module's; previews have none.
+              opens: lesson.preview
+                ? "Any time (free preview)"
+                : releaseWords(lesson.release ?? module.release),
             })),
           })),
         };
@@ -169,9 +202,11 @@ export function courseTools({ courses }: { courses?: Courses }): AgentTool[] {
             // starts with.
             if (modules)
               course = await service().setOutline(session.user.id, course.id, {
-                modules: modules.map((title, index) => ({
+                modules: modules.map((module, index) => ({
                   id: index === 0 ? made.modules[0]?.id : undefined,
-                  title,
+                  ...(typeof module === "string"
+                    ? { title: module }
+                    : { title: module.title, release: module.release }),
                   lessons: [],
                 })),
               });
@@ -195,7 +230,11 @@ export function courseTools({ courses }: { courses?: Courses }): AgentTool[] {
             title: course.title,
             path: coursePath(course.slug),
             status: course.status,
-            modules: course.modules.map(({ id, title }) => ({ id, title })),
+            modules: course.modules.map(({ id, title, release }) => ({
+              id,
+              title,
+              opens: releaseWords(release),
+            })),
             admin: `/admin/courses/${encodeURIComponent(course.id)}`,
           };
         });
@@ -205,7 +244,7 @@ export function courseTools({ courses }: { courses?: Courses }): AgentTool[] {
       name: "add_lesson",
       title: "Add a lesson",
       description:
-        "Adds a lesson at the end of a module: a new draft page at /courses/<course>/<lesson>, with the lesson's title over an empty article. Write it with the page tools by the page id it returns; an admin publishes it. Free previews are open to anyone.",
+        "Adds a lesson at the end of a module: a new draft page at /courses/<course>/<lesson>, with the lesson's title over an empty article. Write it with the page tools by the page id it returns; an admin publishes it. Free previews are open to anyone. It can open on a timer (`release`) and be completed by passing a quiz form (`completeWhen` quiz with `quizFormId`).",
       audience: "admin",
       input: addInputSchema,
       annotations: drafts,

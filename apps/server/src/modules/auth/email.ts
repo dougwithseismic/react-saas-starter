@@ -19,7 +19,9 @@ export type TransactionalEmail = {
     | "formNotification"
     | "formReply"
     // The store's order confirmation (PRD 93).
-    | "order";
+    | "order"
+    // Courses' emails to students (PRD 99, part B1).
+    | "course";
   email: string;
   url: string;
   name: string;
@@ -68,6 +70,8 @@ function templateIds(
       env.LOOPS_AFFILIATE_TEMPLATE_ID,
     formReply: env.LOOPS_FORM_REPLY_TEMPLATE_ID,
     order: env.LOOPS_ORDER_TEMPLATE_ID,
+    // No fallback: a student gets course emails only from their own template.
+    course: env.LOOPS_COURSE_TEMPLATE_ID,
   };
 }
 // Whether an email of this kind can be sent: the API key and its template

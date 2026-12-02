@@ -91,6 +91,7 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `LOOPS_FORM_NOTIFICATION_TEMPLATE_ID` | Optional. The email to the team about a form answer, with `subject`, `body`, `url` and `replyTo`. Unset, the notice template is used. |
 | `LOOPS_FORM_REPLY_TEMPLATE_ID` | Optional. A form's auto-reply to the person who sent it, with `subject`, `body` and `name`. Unset, auto-replies are skipped. |
 | `LOOPS_ORDER_TEMPLATE_ID` | Optional. The store's order confirmation, with `subject`, `body`, `html`, `url` and `name`. Unset, confirmations are skipped. |
+| `LOOPS_COURSE_TEMPLATE_ID` | Optional. Courses' emails to students (welcome, a lesson opens, a nudge after a quiet week, completion), with `subject`, `body`, `url` and `name`. Unset, course emails are skipped. |
 | `LOOPS_MAGIC_LINK_TEMPLATE_ID` | Optional. Published Loops template for sign-in links, with `url` and `name`. Unset, the sign-in page doesn't offer magic links. |
 | `APP_NAME` | Optional. The product name authenticator apps and passkey prompts show. Defaults to `React SaaS Starter`. |
 | `PWNED_PASSWORD_CHECK` | Optional. `on` (the production default) refuses new passwords found in Have I Been Pwned; `off` skips the check. |

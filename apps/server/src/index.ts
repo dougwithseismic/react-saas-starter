@@ -31,6 +31,7 @@ import { createAutomations } from "./modules/automations/service.js";
 import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { createBilling } from "./modules/billing/service.js";
+import { createCourseMail } from "./modules/courses/mail.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { visitorCountry } from "./modules/experiments/country.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
@@ -531,6 +532,35 @@ async function tickNewsletter() {
 }
 const newsletterTicks = setInterval(tickNewsletter, 20 * 1000);
 newsletterTicks.unref();
+// Courses' emails to students (PRD 99, part B1), every five minutes:
+// welcomes, lessons that opened on their timer, a nudge after a quiet
+// week and completions. Each is claimed on a unique row before it's sent,
+// so a second replica, or an overlapping run, sends none of them again.
+// Without LOOPS_COURSE_TEMPLATE_ID it does nothing.
+const courseMail = createCourseMail(db, {
+  send: createEmailSender(env),
+  ready: emailConfigured(env, "course"),
+  appOrigin: env.APP_ORIGIN,
+  logger,
+});
+let courseMailTicking = false;
+async function tickCourseMail() {
+  if (courseMailTicking) return;
+  courseMailTicking = true;
+  try {
+    const done = await courseMail.tick();
+    if (done.sent || done.failed) logger.info(done, "Course emails ran");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Course emails failed; the next run retries",
+    );
+  } finally {
+    courseMailTicking = false;
+  }
+}
+const courseMailTicks = setInterval(tickCourseMail, 5 * 60 * 1000);
+courseMailTicks.unref();
 async function watchReadyTests() {
   try {
     await alertReadyTests(alerts, experiments);
@@ -615,6 +645,7 @@ async function shutdown() {
   clearInterval(webhookPruning);
   clearInterval(pageVersionPruning);
   clearInterval(pageScheduleRuns);
+  clearInterval(courseMailTicks);
   clearInterval(readyTests);
   clearInterval(slowPages);
   clearInterval(feedBuilds);
