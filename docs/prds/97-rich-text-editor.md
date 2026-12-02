@@ -501,3 +501,31 @@ beside it. Open: the server-side `javascript:` refusal above.
   - Only the `Text` primitive formats. Section blocks' `EText`s (a card's title, a hero's lead)
     stay plain; turning `formattable` on for one is a prop, plus its text fields' `format` for
     agents.
+
+#### Part B in production (2026-12-02)
+
+Merged as 10d86162 (#145) and deployed at 18:58Z, with server and web both SUCCESS. GitHub Actions
+was off, so it merged on the local gate.
+
+- **The local gate:**
+  - lint, types, build and site styles passed;
+  - server tests passed 877 of 878. The one failure was the form-files 429 flake, which passed on
+    rerun;
+  - web unit tests passed 832, and the 8 server-render timeouts at load average 64–96 passed on
+    rerun;
+  - the full e2e suite, desktop and mobile WebKit, passed 1153 with 72 skipped. Its one failure was
+    a WebKit preload abort, and that spec passed 13/13 on rerun.
+- **Phone fix found by CI.** Before the gate, CI caught four mobile WebKit failures in in-place
+  editing. TipTap takes its Mac/iOS keys from the iPhone user agent, where Ctrl+A moves to the
+  line's start. ProseMirror reads Mod from the Linux platform, so on an emulated phone select-all
+  turned into line-start. `SelectAllKey` (`rich-text/select-all.ts`) makes Mod-a select all in both
+  editors. A real Mac or iPhone behaves as it did.
+- **Migration.** Production has 90 migrations, and
+  `authors.bio_format` and `topics.description_format` exist as nullable columns.
+- **Checked live with the read-only demo account:**
+  - double-clicking a blog post's lead paragraph on the canvas opens the inline TipTap editor;
+  - selecting a word shows the "Format the selection (Alt+F10)" bar with Bold, Italic, Inline code
+    and Link;
+  - Escape leaves without changes;
+  - the home page loads only the small rich-text renderer chunks (1–4 KB each), and the editor
+    itself stays out.
