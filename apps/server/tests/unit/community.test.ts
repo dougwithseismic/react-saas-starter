@@ -15,19 +15,23 @@ import {
   mentionedMemberId,
   mentionMarkdown,
   spaceAccessSchema,
+  spaceInputSchema,
   spaceLockText,
   spaceOpens,
   spaceSlugSchema,
+  templateCommunity,
 } from "@repo/contracts";
 import {
   createLinkPreviewer,
   plainPreview,
   previewFromHtml,
 } from "../../src/modules/community/link-preview.js";
+import { describeCommunitySamples } from "../../src/modules/community/samples.js";
 
 // The community's rules that need no database (PRD 102, part A1): its
 // addresses, who a space opens for and what unlocks it, mentions, what a
-// body may hold, the bell's sentences and link previews.
+// body may hold, the bell's sentences, link previews, and the sample
+// spaces and posts with the site patch's line about them.
 
 const post = "0b5c2f4e-8a1d-4c3b-9e7f-1a2b3c4d5e6f";
 
@@ -323,5 +327,67 @@ test("a link preview reads Open Graph first, and refuses private addresses", asy
   assert.deepEqual(
     await preview("https://[::1]/"),
     plainPreview("https://[::1]/"),
+  );
+});
+
+test("the sample community: spaces and posts an admin could have made, and the patch's line", () => {
+  const { spaces, posts } = templateCommunity;
+  assert.deepEqual(
+    spaces.map((space) => [space.slug, space.type]),
+    [
+      ["announcements", "announcements"],
+      ["introductions", "discussion"],
+      ["questions", "discussion"],
+    ],
+  );
+  for (const { id, ...input } of spaces) {
+    // Marked as samples, and valid as Admin → Community's own.
+    assert.ok(id.startsWith("sample_space_"), id);
+    const check = spaceInputSchema.safeParse(input);
+    assert.ok(check.success, `${input.slug}: ${check.error?.message}`);
+  }
+  // A welcome post, pinned, in Announcements, and a starter thread in each
+  // of the others.
+  assert.deepEqual(
+    posts.map((post) => [post.spaceId, post.pinned]),
+    spaces.map((space, index) => [space.id, index === 0]),
+  );
+  for (const post of posts) {
+    assert.equal(communityBodyProblem(post.body), null, post.title);
+    assert.ok(
+      communityPostInputSchema.safeParse({ title: post.title, body: post.body })
+        .success,
+      post.title,
+    );
+    // Its id makes a thread's address.
+    assert.deepEqual(
+      communityAddress("/community", `/community/questions/${post.id}`),
+      { view: "post", space: "questions", post: post.id },
+    );
+  }
+  assert.equal(new Set(posts.map((post) => post.id)).size, posts.length);
+
+  const added = { added: { spaces: 3, posts: 3 }, reason: null } as const;
+  assert.equal(
+    describeCommunitySamples({ ...added, author: "Avery Chen" }, true),
+    "Community: added 3 sample spaces, a welcome post and 2 starter threads, posted by Avery Chen. Admin → Community can change them.",
+  );
+  assert.equal(
+    describeCommunitySamples({ ...added, author: "Avery Chen" }, false),
+    "Community: adds 3 sample spaces, a welcome post and 2 starter threads, posted by Avery Chen. Admin → Community can change them.",
+  );
+  assert.equal(
+    describeCommunitySamples(
+      { added: { spaces: 3, posts: 0 }, author: null, reason: null },
+      true,
+    ),
+    "Community: added 3 sample spaces, without the welcome post and starter threads, because the site has no admin yet to post them. Admin → Community can change them.",
+  );
+  assert.equal(
+    describeCommunitySamples(
+      { added: null, author: null, reason: "they were added before" },
+      true,
+    ),
+    "Community: no sample spaces added, because they were added before.",
   );
 });

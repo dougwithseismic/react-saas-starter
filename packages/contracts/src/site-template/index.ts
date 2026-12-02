@@ -8,6 +8,11 @@ export { templateAnswers } from "./answers.js";
 export type { BlockSpec, NavMode, TemplatePage } from "./build.js";
 export { buildContent, expand, type Preset } from "./build.js";
 export {
+  type SampleSpace,
+  type SampleSpacePost,
+  templateCommunity,
+} from "./community.js";
+export {
   type SampleCourse,
   type SampleCourseLesson,
   type SampleCourseModule,

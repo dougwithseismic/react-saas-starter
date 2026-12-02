@@ -340,6 +340,8 @@ export const auditActions = {
   "community.post_moved": "Moved a community post to another space",
   "community.moderation_refused":
     "Was refused a moderation action outside their spaces",
+  // The template's sample spaces and posts (PRD 102, part A1 follow-up).
+  "community.samples_added": "Added the sample community spaces",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",

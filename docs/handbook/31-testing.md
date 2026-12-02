@@ -91,7 +91,8 @@ build), then `stack.ts`:
    as `DATABASE_URL`. It runs migrations, then adds the site template and answers, two
    accounts (Avery Chen, an admin, and Jordan Ellis, a viewer, `@northwind.example`, with random
    passwords that are never printed), and the demo organisation's sample data
-   (`planSampleData`/`applySampleData`) with Jordan's sessions in it. Then
+   (`planSampleData`/`applySampleData`) with Jordan's sessions in it, and the community's
+   sample spaces and posts, posted by Avery. Then
    `demos-stage-biz.ts` adds what the Grow, Sell, Teach and Run clips show: the template's
    glossary, sample products and course, Avery in Northwind Studio, subscriptions made by
    feeding sample Stripe events to the webhook's handler (Stripe is never called), single
