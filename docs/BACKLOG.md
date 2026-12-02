@@ -329,7 +329,7 @@ a cut."
   - Part B: comments on lessons and posts, with held first comments, reports, Admin → Comments
     and reply emails.
   - (User ask 2026-12-01; after 99A.)
-- [~] PRD 102 (part A1 — spaces, posts, threads, reactions, mentions with the in-app bell, unread, search, edit history and soft delete, moderators, Admin → Community, `/community` in the site's look — building since 2026-12-02, autopilot builder: ports 8460/8461, test DBs starter_gate_102a/starter_dev_102a, branch `autopilot/102a1-community`, migration regenerated at merge; part A2 (emails and per-space settings, the digest, reports, mute/slow mode/ban, agent tools, analytics) next) — Community:
+- [~] PRD 102 (part A1 LIVE 2026-12-02 b5f4bc46 (#143, migration 0087_community; site patch added the community page at `community/home`, template point 40): spaces, posts, threads, reactions, mentions with the in-app bell, unread, search, edit history and soft delete, moderators, Admin → Community, `/community` in the site's look; A1 follow-up: the site patch adds sample spaces with a welcome post so the demo isn't empty; part A2 (emails and per-space settings, the digest, reports, mute/slow mode/ban, agent tools, analytics) next) — Community:
   - Part A: spaces, posts, threads, reactions, per-space notifications, the digest, moderation
     roles.
   - Part B: events with a calendar, RSVP, reminders, and replays that become lessons.

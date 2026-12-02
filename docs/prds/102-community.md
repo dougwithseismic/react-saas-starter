@@ -274,3 +274,22 @@ can follow any part.
   ways is for A2. Community's entry in the
   feature catalogue (PRD 104: its index entry and copy, a public docs page, a clip recipe) is
   for when the feature is complete; until then it has no feature page or menu entry.
+
+### Part A1 in production
+
+Live 2026-12-02 as b5f4bc46 (#143). Migration 0087_community; the site patch added the community
+page at `community/home` (template point 40) and replaced `/` and `/customers/this-site`, which
+were unedited copies of an older template.
+
+- A review before merge found one medium issue (deeply nested Markdown overflowed the parser,
+  giving a 500 on save and breaking the thread) and several smaller ones (a reply racing a move,
+  mention floods, concurrent edits losing history, unaudited refusals, faked mention links, pages
+  under a moved community address, old deleted posts, two missing indexes). All were fixed before
+  merge; see the PR.
+- Read-only checks as the demo viewer: `/api/community` answers 200 with `path` `/community` and
+  no spaces; `/community` renders the site's header, "All posts", search, and says the account
+  can read but not post. There are no spaces in production yet, so the page says "The community
+  has no spaces yet."
+- Open: sample spaces in the site patch (the A1 follow-up), so a buyer sees a working community on
+  day one; an owner can still give members' home an address under a moved community address
+  (members' home wins there), left for A2; then part A2.
