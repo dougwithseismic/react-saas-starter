@@ -32,6 +32,7 @@ export default function TopicPage() {
           topic.description ||
           `Answers about ${topic.name.toLowerCase()}, newest first.`
         }
+        leadFormat={topic.description ? topic.descriptionFormat : undefined}
         crumbs={<HeroCrumbs trail={[libraryCrumb]} current="Topic" />}
         q={q}
         onSearch={onSearch}

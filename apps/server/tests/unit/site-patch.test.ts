@@ -184,6 +184,38 @@ test("an edited page gets the new sections in its draft, beside where the templa
   assert.ok(!blocks(stored.content).includes("FeatureClip"));
 });
 
+test("an edited page with a link the site refuses is left, to fix first", () => {
+  const old = withoutClips(row("integrations/stripe"));
+  const stored = storedFrom(old);
+  const edited = nodesOf(stored.content);
+  const hero = Object.values(edited).find(
+    (node) => node.type.resolvedName === "SolutionHero",
+  ) as Node;
+  hero.props.title = "Our own words";
+  // An Article from before the check, its link split over quoted lines.
+  const root = edited.ROOT as Node;
+  root.nodes = [...root.nodes, "old-link"];
+  edited["old-link"] = {
+    type: { resolvedName: "Article" },
+    props: { markdown: "> [x](\n> javascript:alert(1))" },
+    nodes: [],
+    parent: "ROOT",
+  };
+  stored.published = structuredClone({
+    title: stored.title,
+    description: stored.description,
+    content: stored.content,
+  });
+  const action = plan([stored], {
+    "integrations/stripe": [pageFingerprint(old)],
+  }).get("integrations/stripe");
+  assert.equal(action?.kind, "leave");
+  assert.match(
+    (action as Extract<PatchAction, { kind: "leave" }>).reason,
+    /a link the site refuses, to fix first\. A link can't go to a javascript: address/,
+  );
+});
+
 test("an edited home page gains a band per group, after the hero", () => {
   const home = row("home");
   const old = withoutClips(home);

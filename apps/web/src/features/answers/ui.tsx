@@ -17,6 +17,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
+import { ShortText } from "../markdown/short-text";
 import { cx, HeroBadge } from "../site/blocks/pages/shared";
 import { formatDay } from "./format";
 import "../site/kit/site.css";
@@ -248,6 +249,7 @@ export function AnswersHero({
   title,
   titleClass = "t-hero",
   lead,
+  leadFormat,
   children,
   flat = false,
 }: {
@@ -255,6 +257,8 @@ export function AnswersHero({
   title: ReactNode;
   titleClass?: string;
   lead?: ReactNode;
+  /** A bio's or description's format: "markdown" once formatted. */
+  leadFormat?: string | null;
   children?: ReactNode;
   flat?: boolean;
 }) {
@@ -272,7 +276,16 @@ export function AnswersHero({
             <h1 className={titleClass}>{title}</h1>
             <HeroBadge />
           </div>
-          {lead && <p className="t-lg mk-hero-text">{lead}</p>}
+          {lead &&
+            (typeof lead === "string" ? (
+              <ShortText
+                text={lead}
+                format={leadFormat}
+                className="t-lg mk-hero-text"
+              />
+            ) : (
+              <p className="t-lg mk-hero-text">{lead}</p>
+            ))}
           {children}
         </div>
       </div>

@@ -43,6 +43,16 @@ A form is a definition: `{ steps, settings }`, typed and validated by `formDefin
   checkbox (consent), date, rating (1–5 by default; set the range for NPS), file (see "Files"
   below), hidden (filled from a URL parameter or a fixed value), and two content items, heading
   and paragraph, that take no answer.
+- **Formatted text (PRD 97 part B).** A Paragraph's text (its `label`) and a step's intro
+  (`description`) are written in the compact formatted text editor (`ShortTextField`: bold,
+  italic, links and lists) on the Build tab and on the form's canvas. Once edited there they're
+  saved as Markdown with `format: "markdown"` (a step's `descriptionFormat`) and rendered on the
+  server by `ShortText`; a form saved before keeps plain text, lines as typed, until it's edited.
+  The schema refuses a `javascript:` link or the like in either (`checkShortText` in
+  `packages/contracts/src/short-text.ts`), and its limit counts the words people read, so the
+  Markdown a formatted field is saved as never pushes it over (the stored Markdown is capped at
+  four times the limit). A form's designed screens and layout are page trees, refused the same
+  way as a page (400) when a block in them has such a link.
 - **Rating styles (PRD 95).** A rating's `style` (`formRatingStyles`) is `numbers` (a row of
   buttons, 0–10 or 1–5), `stars`, `faces` (always 1–5) or `thumbs` (0 down, 1 up), with
   `lowLabel` and `highLabel` under the ends. Unset, it's stars for 1 to 5 or fewer and numbers
@@ -426,7 +436,17 @@ two kinds of thing to connect, kept in different places:
   - `slack`: the Admin → Alerts channel (`channel: "alerts"`) or the form's own incoming
     webhook (`"own"`, with `url`). The URL is never returned whole; the DTO has `urlHint`.
   - `reply`: a subject and body to the answer's email. At most one per address per form per
-    hour (`replyWindowMinutes`). Needs `LOOPS_FORM_REPLY_TEMPLATE_ID`.
+    hour (`replyWindowMinutes`). Needs `LOOPS_FORM_REPLY_TEMPLATE_ID`. The body is written in
+    the compact formatted text editor, and merge tags go in at its cursor. Once formatted it has
+    `format: "markdown"` and is sent twice over (PRD 97 part B): `body` as plain words (links as
+    "words (address)") and `html` as email-safe HTML (`markdownEmailHtml`: paragraphs, lists,
+    bold, italic, code and links with inline styles, site paths made absolute, unsafe links as
+    their words). Merge tags are filled in the words, escaped, so an answer never becomes markup,
+    and in a link's address with each answer URL-encoded (`fillFormAddress`; tags written
+    `%7B%7B…%7D%7D` count), so an answer is only ever part of the address: `{{website}}`
+    answered `javascript:…` isn't a scheme, and that link keeps only its words. The text version
+    names only the addresses its HTML links. A reply template shows `html` where it has it; a
+    plain reply sends no `html`.
   - `newsletter`: the key of a checkbox field. A ticked box calls audience's `subscribe`, which
     sends the double opt-in; an unticked one is skipped.
   - `download` (PRD 95): a download's `slug` from Admin → Audience → Downloads. Audience's

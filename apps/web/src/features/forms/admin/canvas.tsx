@@ -87,6 +87,7 @@ import { RenderNode } from "../../editor/overlay";
 import { StyleStateProvider } from "../../editor/style-state";
 import { type ViewportId, viewports } from "../../editor/viewports";
 import { EditorMedia } from "../../media/editor-media";
+import { CanvasEditorsProvider } from "../../site/kit/canvas-text";
 import { SiteContext } from "../../site/kit/editable";
 import { primitives, upgradeContent } from "../../site/primitives";
 import { resolver as siteResolver } from "../../site/resolver";
@@ -167,23 +168,27 @@ export default function FormCanvas(props: Props) {
   return (
     <SiteContext.Provider value={site}>
       <EditorMedia>
-        <Editor
-          resolver={canvasResolver}
-          enabled={!readOnly}
-          onRender={RenderNode}
-          indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
-          onNodesChange={(query) => changes.current?.(() => query.serialize())}
-        >
-          <CanvasChrome
-            {...props}
-            readOnly={readOnly}
-            viewer={props.readOnly}
-            locked={locked}
-            onStartAnew={() => setStartedAnew(true)}
-            content={content}
-            changes={changes}
-          />
-        </Editor>
+        <CanvasEditorsProvider>
+          <Editor
+            resolver={canvasResolver}
+            enabled={!readOnly}
+            onRender={RenderNode}
+            indicator={{ success: "#0099ff", error: "#f24a58", thickness: 2 }}
+            onNodesChange={(query) =>
+              changes.current?.(() => query.serialize())
+            }
+          >
+            <CanvasChrome
+              {...props}
+              readOnly={readOnly}
+              viewer={props.readOnly}
+              locked={locked}
+              onStartAnew={() => setStartedAnew(true)}
+              content={content}
+              changes={changes}
+            />
+          </Editor>
+        </CanvasEditorsProvider>
       </EditorMedia>
     </SiteContext.Provider>
   );

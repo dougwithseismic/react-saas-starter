@@ -29,6 +29,7 @@ import {
   formVisibility,
   isContentField,
   isFilled,
+  isMarkdownFormat,
   isOtherAnswer,
   layoutHasBlocks,
   type PageContent,
@@ -66,6 +67,7 @@ import { ApiError } from "../../lib/auth-client";
 import { noteFormSent } from "../../lib/visit";
 import { problem, useFormTimer, visitContext } from "../audience/api";
 import { Honeypot, Spinner } from "../audience/fields";
+import { ShortText } from "../markdown/short-text";
 import { ButtonArrow } from "../site/kit/glyph";
 import { prefersReducedMotion } from "../site/kit/motion";
 import { useOverlayForm } from "../site/overlays/context";
@@ -695,6 +697,20 @@ export function FieldTag({ field }: { field: FormField }) {
   );
 }
 
+/** A Paragraph: its lines as typed, or formatted (PRD 97 part B). */
+function FormParagraph({ field }: { field: FormField }) {
+  return (
+    <ShortText
+      text={field.label}
+      format={field.format}
+      className={
+        isMarkdownFormat(field.format) ? "t-body" : "t-body whitespace-pre-line"
+      }
+      style={{ color: "var(--fm-muted)" }}
+    />
+  );
+}
+
 /**
  * A step's title and description above its fields, on a form of several
  * steps. The title shows here only when there's no progress bar to name it.
@@ -703,7 +719,7 @@ export function StepIntro({
   step,
   progress,
 }: {
-  step: { title?: string; description?: string };
+  step: { title?: string; description?: string; descriptionFormat?: string };
   progress: FormDefinition["settings"]["progress"];
 }) {
   const title = step.title && progress === "none";
@@ -716,9 +732,12 @@ export function StepIntro({
         </h3>
       )}
       {step.description && (
-        <p className="t-body" style={{ color: "var(--fm-muted)" }}>
-          {step.description}
-        </p>
+        <ShortText
+          text={step.description}
+          format={step.descriptionFormat}
+          className="t-body"
+          style={{ color: "var(--fm-muted)" }}
+        />
       )}
     </div>
   );
@@ -1018,15 +1037,7 @@ function FieldInput({
         {field.label}
       </h3>
     );
-  if (field.type === "paragraph")
-    return (
-      <p
-        className="t-body whitespace-pre-line"
-        style={{ color: "var(--fm-muted)" }}
-      >
-        {field.label}
-      </p>
-    );
+  if (field.type === "paragraph") return <FormParagraph field={field} />;
   const errorId = `${id}-error`;
   const helpId = `${id}-help`;
   const described =

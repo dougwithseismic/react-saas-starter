@@ -361,3 +361,143 @@ edited touched. `/guides/write-an-article` answers 200 with its new heading. Sig
 read-only demo viewer, an answer's edit page loads the editor with its toolbar (style menu, bold,
 italic, link, lists, image, Markdown switch) over the stored Markdown, and the preview renders
 beside it. Open: the server-side `javascript:` refusal above.
+
+**Part B (built 2026-12-02)**
+
+- **Data.** One migration, `0089_short-text-formats.sql`: `authors.bio_format` and
+  `topics.description_format`, both nullable text. Everything else is a prop or a JSON field
+  beside the text it describes: a Text block's `format`, a form Paragraph's `format`, a step's
+  `descriptionFormat` and an auto-reply's `format`. The only value is `"markdown"`; absent means
+  plain text, shown as typed, so nothing saved before changed and nothing was migrated. A value
+  goes back to plain (no flag) when every mark is taken off, so a no-op edit never changes how a
+  text is kept. One new dependency, `@tiptap/extension-code` (inline code in a Text), added with
+  `pnpm add …@latest`.
+- **Inline Markdown** (`packages/contracts/src/inline-markdown.ts`) is bold, italic, inline code
+  and links with escapes and character references, and nothing that makes a block: a line
+  starting `#`, `-`, `1.` or `>` is words, and line breaks are kept. `inlineMarkdownTree` is the
+  one reader for the page render (`InlineMarkdown`, server-rendered), the canvas editor
+  (`inline-convert.ts`), the server's link guard and `sameLinks`, so they agree on what's a link.
+  `pageText` (site search, `llms-full.txt` and the glossary's mentions) takes a formatted Text's
+  words, not its Markdown, and the weekly site audit checks its links like any other.
+- **Text blocks on the canvas** (`components/rich-text/inline.tsx`): ProseMirror mounts on the
+  block's own element, so the words stay where they were in the page's styles; the editor's
+  box was measured identical before, during and after editing, desktop and phone. A bubble menu
+  over a selection has Bold, Italic, Code and Link, each labelled; Alt+F10 moves into it, arrows
+  move along it, Escape goes back to the text with the selection kept, and Escape again closes.
+  The page editor, the inline editor on the live site and a form's canvas all provide it
+  (`CanvasEditorsProvider`). Only the `Text` primitive is `formattable`; a card's title or a
+  button stays plain. Effects (typewriter, scramble) run on the words without the marks. The
+  glossary's auto-links skip a formatted Text, since its words aren't the text as stored.
+- **Articles in place** (`blocks/article.tsx`, with the editor from
+  `features/markdown/canvas-editors.tsx`): a double-click on the body (or Enter or Space on an
+  empty article's placeholder) swaps the rendered body for the same `RichTextEditor` in the
+  `canvas` variant, inside the same `.answer-body`, so it's styled as published and nothing shifts
+  (measured the same box before, during and after). It commits 250 ms after each pause (one undo
+  step per pause on the page) and on Escape, Done or selecting another layer. Agents' proposals
+  and translations stay Markdown with their guards, unchanged.
+- **Speed, typing in place.** The part A harness, pointed at the canvas: a 58,066-character
+  article, double-clicked in section 20, then six rounds of word bursts with a pause long enough
+  to commit (six saves per run), event timing from `PerformanceObserver`, Playwright Chromium on
+  an M-series Mac, CPU throttled through CDP, production build, three runs each:
+
+  | CPU | Worst input delay | p95 | Longest key-to-paint | Long tasks per run |
+  | --- | --- | --- | --- | --- |
+  | 1× | 2, 5, 7 ms | 2 ms | 40–48 ms | none |
+  | 2× | 3, 8, 9 ms | 2 ms | 72–80 ms | one, 64–67 ms |
+  | 3× | 14, 16, 20 ms | 2–3 ms | 112–120 ms | one to three, 50–102 ms |
+
+  The target was under 50 ms of input delay; the worst at 3× is 20 ms. The dev build at 1× had a
+  worst delay of 46 ms, with one 302 ms long task as the editor first mounts.
+- **Short fields** (`ShortTextField`, `short-text.ts`, `ShortText`): the compact editor (bold,
+  italic, links, bullets, numbers) for an author's bio, a topic's description, a form
+  Paragraph, a step intro and the auto-reply. The bio and description PATCH carries
+  `bioFormat`/`descriptionFormat`; a value sent without one is saved as plain text, so an API
+  client that doesn't know the flag can't make Markdown by accident. The auto-reply sends `body`
+  as plain words and, when formatted, `html` as email-safe HTML (inline styles, absolute links,
+  merge tags filled as escaped words). `shortTextPlain` gives meta descriptions, the site's
+  search and llms files, JSON-LD and a course's teacher card the words without marks.
+- **Video** (`components/rich-text/video.tsx`): an atom block that reads and writes the docs'
+  `::video{src="media:<id>" title="…" clip}` with `formatDocVideo`, previewed through the
+  screen's `VideoPreview` (the docs' `DocVideo` with the library's manifest). Slash menu → Video
+  opens the media picker filtered to videos. Answers' API and the page API send the manifest for
+  the body's videos (none for a sealed answer), so the server render plays them. Media usage
+  matches `media:<id>`.
+- **Writing checks** (`checks.ts`, `checks-view.tsx`): computed a pause after each edit, not per
+  keystroke. Two show, then "N more"; each selects its place and scrolls it into view. Unpublished
+  link targets come from the screen's `checkLink`, so the generic editor has no feature imports.
+- **Part A's open items, closed.** The server refuses unsafe links with a 400 that names the
+  scheme: answers and translations, store descriptions, glossary explanations (all through
+  `checkMarkdownLinks`), formatted short fields (`checkShortText`), a formatted Text (in
+  `pageContentSchema`) and an Article's body (save-only, through `pageContentInputSchema`, so a
+  page saved before the check still opens in the editor to be fixed). The category dialog asks
+  before closing with unsaved changes (Keep editing is focused). An article that links glossary
+  terms renders a section at a time on the canvas: each section starts with the linker's state
+  where the sections before it left off (`useSectionTerms`), so terms still link at their first
+  mention in the whole text and the page's cap holds.
+- **Decisions.**
+  - The Article link check is save-only while the formatted Text check is in the shared schema:
+    no page saved before part B has a formatted Text, but older Articles may hold a bad link,
+    and refusing to read them would lock the page out of the editor that fixes it.
+  - `legacyText` (the pre-PRD 23 prop shape) keeps `format`, so an imported or old-shape Text
+    renders its Markdown.
+  - TipTap's bubble menu takes its element off the page a frame after its old plugin goes, which
+    under StrictMode removed a menu just shown for a double-clicked word. `useMenuOnPage` puts it
+    back. The article's caret is placed a frame after mounting, once its videos have drawn, so
+    it lands on the double-clicked word rather than where the shorter text was.
+  - A field's label points at its editor (`htmlFor` and `id`) instead of wrapping it. A `<label>`
+    around the editor activates its first labelable descendant, the Bold button, on every click
+    in the text; ⌘B after a click toggled bold twice and appeared to do nothing. Bio and topic
+    description were fixed and an e2e test covers it.
+  - The inline editor mounts on the block's element, and TipTap gives its element
+    `role="textbox"`. A heading was first given back `role="heading"`; after the review it stays
+    a textbox while it's edited, named "Heading 1" (and so on) with `aria-multiline="false"`, so
+    a screen reader announces editable text. Tests that edit a heading find it by its tag. On iOS ProseMirror lets Enter through and
+    replays it without Shift, which closed a heading on Shift+Enter; the inline editor handles
+    Shift+Enter in `handleDOMEvents` first.
+  - The migration was generated as 0082, then regenerated as 0084 and again as 0086 as main took
+    those numbers during rebases (main's meta kept each time, ours deleted and regenerated with
+    `pnpm db:generate`).
+- **390px.** In-place editing works at the editor's Phone width breakpoint, where the canvas is
+  at full size; at Desktop width on a phone the canvas is zoomed to about a fifth and isn't
+  practical to type into, as for any canvas edit. The answers and short fields work at 390px; the
+  Article's Style panel field is still wide screens only (PRD 77 part B).
+- **Tests.** Unit: `apps/server/tests/unit/rich-text-formats.test.ts`,
+  `apps/web/tests/rich-text-part-b.test.ts`, `live-markdown.test.tsx` (term linking across
+  sections). Integration: `rich-text-formats.test.ts` (bios, descriptions, bodies and pages
+  against a database), `form-destinations.test.ts` (the formatted auto-reply). Server render:
+  `apps/web/tests/ssr-rich-text.test.tsx`. E2E, desktop and mobile: `canvas-text.spec.ts` (a
+  Text's bold from the keyboard, an article typed in place, a bio formatted after a click) and
+  `rich-text.spec.ts` (writing checks, a library video from the slash menu).
+- **Review fixes (2026-12-02).** The review found 5 medium and 11 low issues; all are fixed.
+  - One unsafe-link check, `unsafeContentLink`, on every write of a page tree: saves and
+    copies (duplicate, template, translation start), agent tools, proposals, overlays and their
+    tests, split tests (a template's variant included), the site patch, form screens and
+    layouts, and translations. It reads an address on a quote's continuation line or on the line
+    after a reference's label, and so does the rewrite guard (`linkTargets`). A short field's
+    format change alone is checked. `apps/server/tests/integration/unsafe-links.test.ts` proves
+    the refusal on each path. Found while testing it: an author or topic update filled the fields
+    it wasn't sent with their defaults (zod 4's `.partial()` keeps `.default()`), so a rename
+    emptied the bio; update schemas now drop the defaults (`withoutDefaults`). The overlay agent
+    tool answered 500 for a refused tree; it's a 400 now.
+  - The article's menus on the canvas go above the canvas tools and follow its scroll; no key in
+    them or on Done reaches the page editor's shortcuts but Escape and ⌘S. On WebKit, Backspace on
+    a focused menu button deleted the words still selected behind it, which closed the menu and
+    sent the next Delete to the page (the e2e test caught it on mobile): Backspace and Delete on
+    the text's buttons now do nothing.
+  - A short field has no menu over a selection, and no code or strikethrough: its toolbar is the
+    one place to format, reached with Alt+F10. Its limit counts the words people read, the
+    Markdown capped at four times that.
+  - A translation takes the page's format with each field's words, and keeps it in step.
+  - An auto-reply fills merge tags in link addresses, each answer URL-encoded.
+  - A library video's title is cut to one line and 200 characters; a video in a list or a quote
+    is refused there with a reason (the docs play videos at the top level only), and a picked
+    one goes after the list or quote.
+  - ⌘S saves the page while typing anywhere in the editor (this was on main for the panel's
+    field too), never the browser's Save Page As.
+  - The writing checks' link answers hold three minutes or until the window is back in focus,
+    and a failed lookup isn't kept. Without the canvas's editors, formatted Text is never typed
+    into as plain text: a double-click goes to the panel's field.
+- **Open items:**
+  - Only the `Text` primitive formats. Section blocks' `EText`s (a card's title, a hero's lead)
+    stay plain; turning `formattable` on for one is a prop, plus its text fields' `format` for
+    agents.

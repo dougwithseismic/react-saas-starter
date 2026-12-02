@@ -169,6 +169,7 @@ function previewTerm(
             role: author.role,
             photoUrl: author.photoUrl,
             bio: author.bio,
+            ...(author.bioFormat ? { bioFormat: author.bioFormat } : {}),
             links: author.links,
           }
         : null,

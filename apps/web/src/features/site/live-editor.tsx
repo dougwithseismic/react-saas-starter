@@ -74,6 +74,7 @@ import { resolver } from "../editor/panels";
 import { StyleStateProvider } from "../editor/style-state";
 import { GlossaryTerms } from "../glossary/links";
 import { EditorMedia } from "../media/editor-media";
+import { CanvasEditorsProvider } from "./kit/canvas-text";
 import { SiteContext } from "./kit/editable";
 import { primitives, upgradeContent } from "./primitives";
 import type { SiteResult } from "./queries";
@@ -128,15 +129,17 @@ export default function LiveSite({
     return (
       <TooltipProvider delayDuration={400}>
         <EditorMedia initial={data.media}>
-          <EditSession
-            fallback={visitorPage}
-            regions={regions}
-            nav={nav}
-            store={data.store}
-            course={data.course}
-            newsletter={data.newsletter}
-            onDone={() => onEditing(false)}
-          />
+          <CanvasEditorsProvider>
+            <EditSession
+              fallback={visitorPage}
+              regions={regions}
+              nav={nav}
+              store={data.store}
+              course={data.course}
+              newsletter={data.newsletter}
+              onDone={() => onEditing(false)}
+            />
+          </CanvasEditorsProvider>
         </EditorMedia>
       </TooltipProvider>
     );
@@ -298,17 +301,20 @@ function EditSession({
   undoRef.current = current;
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (isTyping(event.target)) return;
       if (!(event.metaKey || event.ctrlKey)) return;
       const key = event.key.toLowerCase();
+      // Saving works while typing too (the text passes its words on
+      // first), never the browser's Save Page As.
+      if (key === "s" && !event.altKey && !event.shiftKey) {
+        event.preventDefault();
+        void saveAll().catch(() => undefined);
+        return;
+      }
+      if (isTyping(event.target)) return;
       if (key === "z") {
         event.preventDefault();
         if (event.shiftKey) undoRef.current?.redo();
         else undoRef.current?.undo();
-      }
-      if (key === "s") {
-        event.preventDefault();
-        void saveAll().catch(() => undefined);
       }
     }
     window.addEventListener("keydown", onKey);

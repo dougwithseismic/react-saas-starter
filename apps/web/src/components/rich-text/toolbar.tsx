@@ -38,6 +38,8 @@ import {
   ImageIcon,
   Italic,
   Link2,
+  List,
+  ListOrdered,
   type LucideIcon,
   MoreHorizontal,
   Pilcrow,
@@ -58,9 +60,14 @@ import { isMac } from "../../lib/platform";
 import {
   type BlockAction,
   blockActions,
+  canvasMenuOptions,
+  editorDom,
+  keepCanvasKey,
+  keepMenuKey,
   keyLabel,
   menuHost,
   textStyle,
+  useMenuOnPage,
 } from "./commands";
 
 /** Arrow keys move between a toolbar's buttons (the ones showing); Tab leaves it. */
@@ -248,9 +255,12 @@ export function Toolbar({
   canImage,
   readOnly,
   uploading = false,
+  compact = false,
 }: {
   editor: Editor | null;
   levels: readonly HeadingLevel[];
+  /** A short field's tools: bold, italic, link and the two lists. */
+  compact?: boolean;
   /** Markdown mode is on. */
   markdown: boolean;
   onMarkdown: (on: boolean) => void;
@@ -263,13 +273,48 @@ export function Toolbar({
 }) {
   const roving = useRovingFocus();
   const tools = useScrollEdges();
+  // A short field has no menu over its selection: Alt+F10 moves to these
+  // tools instead, and Escape comes back to the text. A dialog round the
+  // field hears Escape before the toolbar does, and would close: it's
+  // marked as handled first, here.
+  useEffect(() => {
+    if (!compact || !editor) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      const target = event.target instanceof Node ? event.target : null;
+      if (!target) return;
+      if (event.key === "Escape") {
+        if (roving.ref.current?.contains(target)) event.preventDefault();
+        return;
+      }
+      if (!menuShortcut(event) || !editorDom(editor)?.contains(target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const first = toolbarItems(roving.ref.current)[0];
+      if (first) {
+        first.tabIndex = 0;
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [compact, editor, roving.ref]);
   return (
     <div
       ref={roving.ref}
       role="toolbar"
-      aria-label="Formatting"
+      aria-label={compact ? "Formatting (Alt+F10)" : "Formatting"}
       aria-orientation="horizontal"
-      onKeyDown={roving.onKeyDown}
+      onKeyDown={(event) => {
+        keepMenuKey(event);
+        if (compact && editor && event.key === "Escape") {
+          // Back to the text; not the dialog's Escape.
+          event.preventDefault();
+          event.stopPropagation();
+          editor.commands.focus();
+          return;
+        }
+        roving.onKeyDown(event);
+      }}
       onFocus={roving.onFocus}
       className="rich-text-toolbar"
     >
@@ -282,7 +327,9 @@ export function Toolbar({
         className="rich-text-tools"
       >
         <div className="rich-text-tools-row">
-          {editor && !markdown && !readOnly ? (
+          {editor && !markdown && !readOnly && compact ? (
+            <CompactTools editor={editor} onLink={onLink} />
+          ) : editor && !markdown && !readOnly ? (
             <Tools
               editor={editor}
               levels={levels}
@@ -329,6 +376,69 @@ export function Toolbar({
         </Tooltip>
       )}
     </div>
+  );
+}
+
+/** A short field's tools (RichTextVariant "compact"). */
+function CompactTools({
+  editor,
+  onLink,
+}: {
+  editor: Editor;
+  onLink: () => void;
+}) {
+  const state = useEditorState({
+    editor,
+    selector: ({ editor: current }) => ({
+      bold: current.isActive("bold"),
+      italic: current.isActive("italic"),
+      link: current.isActive("link"),
+      bulletList: current.isActive("bulletList"),
+      orderedList: current.isActive("orderedList"),
+    }),
+  });
+  const run = (fn: (chain: ReturnType<Editor["chain"]>) => unknown) => () =>
+    fn(editor.chain().focus());
+  return (
+    <>
+      <ToolButton
+        first
+        label="Bold"
+        keys={["mod", "b"]}
+        icon={Bold}
+        pressed={state.bold}
+        onClick={run((chain) => chain.toggleBold().run())}
+      />
+      <ToolButton
+        label="Italic"
+        keys={["mod", "i"]}
+        icon={Italic}
+        pressed={state.italic}
+        onClick={run((chain) => chain.toggleItalic().run())}
+      />
+      <ToolButton
+        label="Link"
+        keys={["mod", "k"]}
+        icon={Link2}
+        pressed={state.link}
+        onClick={onLink}
+      />
+      <Divider />
+      <ToolButton
+        label="Bulleted list"
+        keys={["mod", "shift", "8"]}
+        icon={List}
+        pressed={state.bulletList}
+        onClick={run((chain) => chain.toggleBulletList().run())}
+      />
+      <ToolButton
+        label="Numbered list"
+        keys={["mod", "shift", "7"]}
+        icon={ListOrdered}
+        pressed={state.orderedList}
+        onClick={run((chain) => chain.toggleOrderedList().run())}
+      />
+    </>
   );
 }
 
@@ -762,14 +872,94 @@ const showSelectionMenu = ({
   return state.doc.textBetween(from, to, " ").trim().length > 0;
 };
 
+/** The marks a selection menu offers, in its order. */
+export type SelectionMark = "bold" | "italic" | "strike" | "code" | "link";
+const allMarks: readonly SelectionMark[] = [
+  "bold",
+  "italic",
+  "strike",
+  "code",
+  "link",
+];
+
+/** The shortcut that moves focus to the selection's menu: Alt+F10. */
+export const menuShortcut = (event: {
+  altKey: boolean;
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+}) => event.altKey && !event.metaKey && !event.ctrlKey && event.key === "F10";
+
+/**
+ * Over a text selection. From the keyboard, Alt+F10 moves into it (choosing
+ * the word at the cursor when nothing is chosen), the arrow keys move along
+ * it and Escape goes back to the text, the selection kept.
+ */
 export function SelectionMenu({
   editor,
   onLink,
+  marks = allMarks,
+  onCanvas = false,
 }: {
   editor: Editor;
   onLink: () => void;
+  marks?: readonly SelectionMark[];
+  /**
+   * Over a page's text on the canvas: the menu follows the canvas as it
+   * scrolls, sits above the editor's panels, and its keys stay its own
+   * rather than reaching the page editor's shortcuts.
+   */
+  onCanvas?: boolean;
 }) {
   const roving = useRovingFocus();
+  useEffect(() => {
+    // On the document, before the text's own keys, for whichever element
+    // the editor has when the key comes.
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (!menuShortcut(event)) return;
+      const dom = editorDom(editor);
+      if (
+        !dom ||
+        !(event.target instanceof Node) ||
+        !dom.contains(event.target)
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      const { from, to, $from } = editor.state.selection;
+      if (from === to) {
+        // The word at the cursor, so there's something to format.
+        // A character per inline node, so offsets are positions.
+        const text = $from.parent.textBetween(
+          0,
+          $from.parent.content.size,
+          undefined,
+          "\ufffc",
+        );
+        const at = $from.parentOffset;
+        const start = text.slice(0, at).search(/[\p{L}\p{N}'’-]*$/u);
+        const end =
+          at + (text.slice(at).match(/^[\p{L}\p{N}'’-]*/u)?.[0].length ?? 0);
+        if (end > start)
+          editor.commands.setTextSelection({
+            from: from - (at - start),
+            to: from + (end - at),
+          });
+      }
+      // After the menu has shown for the new selection.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const first = toolbarItems(roving.ref.current)[0];
+          if (first) {
+            first.tabIndex = 0;
+            first.focus();
+          }
+        }),
+      );
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [editor, roving.ref]);
   const state = useEditorState({
     editor,
     selector: ({ editor: current }) => ({
@@ -784,62 +974,89 @@ export function SelectionMenu({
     typeof window !== "undefined" &&
     window.matchMedia?.("(pointer: coarse)").matches;
   const appendTo = useCallback(() => menuHost(editor), [editor]);
+  const menu = useRef<HTMLDivElement | null>(null);
+  useMenuOnPage(editor, menu, "richTextSelectionMenu");
+  // On the canvas, the scrolling element the text is in.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once per editor
+  const options = useMemo(() => {
+    const base = coarse ? selectionMenuBelow : selectionMenuAbove;
+    return onCanvas ? canvasMenuOptions(editor, base) : base;
+  }, [editor, onCanvas]);
   const run = (fn: (chain: ReturnType<Editor["chain"]>) => unknown) => () =>
     fn(editor.chain().focus());
   return (
     <BubbleMenu
+      ref={menu}
       editor={editor}
-      className="rich-text-bubble"
+      className={
+        onCanvas
+          ? "rich-text-bubble rich-text-bubble-canvas"
+          : "rich-text-bubble"
+      }
       appendTo={appendTo}
       pluginKey="richTextSelectionMenu"
       shouldShow={showSelectionMenu}
-      options={coarse ? selectionMenuBelow : selectionMenuAbove}
+      options={options}
     >
       <div
         ref={roving.ref}
         role="toolbar"
-        aria-label="Format the selection"
-        onKeyDown={roving.onKeyDown}
+        aria-label="Format the selection (Alt+F10)"
+        onKeyDown={(event) => {
+          // The page editor's shortcuts (Delete removes the layer) aren't
+          // for the menu's buttons.
+          if (onCanvas) keepCanvasKey(event);
+          else keepMenuKey(event);
+          if (event.key === "Escape") {
+            // Back to the text, the selection kept; not the field's Escape.
+            event.preventDefault();
+            event.stopPropagation();
+            editor.commands.focus();
+            return;
+          }
+          roving.onKeyDown(event);
+        }}
         onFocus={roving.onFocus}
         className="rich-text-floating flex items-center gap-0.5 rounded-xl bg-(--fr-menu) p-1 shadow-(--fr-modal-shadow)"
       >
-        <ToolButton
-          first
-          label="Bold"
-          keys={["mod", "b"]}
-          icon={Bold}
-          pressed={state.bold}
-          onClick={run((chain) => chain.toggleBold().run())}
-        />
-        <ToolButton
-          label="Italic"
-          keys={["mod", "i"]}
-          icon={Italic}
-          pressed={state.italic}
-          onClick={run((chain) => chain.toggleItalic().run())}
-        />
-        <ToolButton
-          label="Strikethrough"
-          keys={["mod", "shift", "x"]}
-          icon={Strikethrough}
-          pressed={state.strike}
-          onClick={run((chain) => chain.toggleStrike().run())}
-        />
-        <ToolButton
-          label="Inline code"
-          keys={["mod", "e"]}
-          icon={Code}
-          pressed={state.code}
-          onClick={run((chain) => chain.toggleCode().run())}
-        />
-        <ToolButton
-          label="Link"
-          keys={["mod", "k"]}
-          icon={Link2}
-          pressed={state.link}
-          onClick={onLink}
-        />
+        {marks.map((mark, index) =>
+          mark === "link" ? (
+            <ToolButton
+              key={mark}
+              first={index === 0}
+              label="Link"
+              keys={["mod", "k"]}
+              icon={Link2}
+              pressed={state.link}
+              onClick={onLink}
+            />
+          ) : (
+            <ToolButton
+              key={mark}
+              first={index === 0}
+              label={markButtons[mark].label}
+              keys={markButtons[mark].keys}
+              icon={markButtons[mark].icon}
+              pressed={state[mark]}
+              onClick={run((chain) => chain.toggleMark(mark).run())}
+            />
+          ),
+        )}
       </div>
     </BubbleMenu>
   );
 }
+
+const markButtons = {
+  bold: { label: "Bold", keys: ["mod", "b"], icon: Bold },
+  italic: { label: "Italic", keys: ["mod", "i"], icon: Italic },
+  strike: {
+    label: "Strikethrough",
+    keys: ["mod", "shift", "x"],
+    icon: Strikethrough,
+  },
+  code: { label: "Inline code", keys: ["mod", "e"], icon: Code },
+} as const satisfies Record<
+  Exclude<SelectionMark, "link">,
+  { label: string; keys: readonly string[]; icon: LucideIcon }
+>;

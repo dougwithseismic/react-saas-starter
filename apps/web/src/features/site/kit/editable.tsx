@@ -9,6 +9,9 @@ import { useNode } from "@craftjs/core";
 import {
   type FormDefinition,
   type FormScreenKind,
+  inlineMarkdownFormat,
+  inlineMarkdownPlain,
+  isMarkdownFormat,
   type NavMode,
   overlayNameFromHref,
   type PageAlternate,
@@ -35,8 +38,11 @@ import {
   useRef,
   useState,
 } from "react";
+import type { InlineValue } from "../../../components/rich-text/inline";
 import { TermSegments, useTermPlan } from "../../glossary/links";
+import { useCanvasEditors } from "./canvas-text";
 import { ButtonArrow } from "./glyph";
+import { type InlineLink, InlineMarkdown } from "./inline-text";
 import { useMediaImage } from "./media";
 import {
   CharReveal,
@@ -151,6 +157,25 @@ export function setPath(target: Props, path: string, value: unknown) {
 export const markdownFieldId = (node: string, path: string) =>
   `markdown-${node}-${path.replaceAll(".", "-")}`;
 
+/**
+ * Puts the cursor in a panel field by id. The panel loads on demand, so it
+ * may take a few frames to be there.
+ */
+export function focusPanelField(id: string, tries = 30) {
+  requestAnimationFrame(() => {
+    const field = document.getElementById(id);
+    if (field) field.focus();
+    else if (tries > 0) focusPanelField(id, tries - 1);
+  });
+}
+
+/** ⌘S (Ctrl+S): the page's save, which text being edited passes on. */
+const savesPage = (event: KeyboardEvent) =>
+  (event.metaKey || event.ctrlKey) &&
+  !event.altKey &&
+  !event.shiftKey &&
+  event.key.toLowerCase() === "s";
+
 /** A prop of the current block by path, and a setter for it. */
 export function useBlockProp<T>(path: string) {
   const { value, actions } = useNode((node) => ({
@@ -193,6 +218,15 @@ type TextEffect = "fill" | "chars" | "count";
  * none. Empty text renders nothing on the published page.
  * Plan tokens ("{plan.team.price}") show filled in from billing.ts, and as
  * typed while editing.
+ *
+ * With `formattable` (a Text block, PRD 97 part B) the text can hold bold,
+ * italic, code and links: on the canvas it edits with a menu over the
+ * selection, and once anything is formatted it's kept as inline Markdown with
+ * the block's `format: "markdown"`. Without that flag it's plain text, shown
+ * as typed. Effects show its words without the formatting. Until the
+ * canvas's editors load (or if they can't), formatted text isn't typed into
+ * as plain text, which would show its Markdown: a double-click goes to its
+ * field in the panel instead.
  */
 export function EText({
   path,
@@ -207,6 +241,8 @@ export function EText({
   attributes,
   bound,
   heading: headingProp,
+  formattable = false,
+  insideLink = false,
 }: {
   path: string;
   as?: ElementType;
@@ -229,15 +265,32 @@ export function EText({
    * price, from billing.ts). It can't be edited on the canvas.
    */
   bound?: string;
+  /** Bold, italic, code and links, kept as inline Markdown (a Text block). */
+  formattable?: boolean;
+  /** Inside a link box: its own links show as words, and none are added. */
+  insideLink?: boolean;
 }) {
   const enabled = useEditing();
   const [value, setValue] = useBlockProp<string>(path);
+  const [format] = useBlockProp<string>("format");
   const raw = bound ?? (typeof value === "string" ? value : "");
   const text = resolvePlanTokens(raw);
-  const { id, selected } = useNode((node) => ({
+  const markdown =
+    formattable && bound === undefined && isMarkdownFormat(format);
+  const { id, selected, actions } = useNode((node) => ({
     selected: node.events.selected,
   }));
-  const [editing, setEditing] = useState(false);
+  const canvasEditors = useCanvasEditors();
+  // Formatted, with no formatting editor to type it in.
+  const panelOnly = markdown && !canvasEditors;
+  // "rich" with the canvas's formatting editor, else plain text.
+  const [editing, setEditingState] = useState<false | "plain" | "rich">(false);
+  const setEditing = (on: boolean) =>
+    setEditingState(
+      on ? (formattable && canvasEditors ? "rich" : "plain") : false,
+    );
+  // Where the double-click was, for the formatting editor's cursor.
+  const focusAt = useRef<{ x: number; y: number } | null>(null);
   const ref = useRef<HTMLElement | null>(null);
   // Saves what's being typed, when editing.
   const finish = useRef(() => {});
@@ -247,7 +300,7 @@ export function EText({
   // the first mention on the page links and its cap holds across blocks.
   const termPlan = useTermPlan();
   const planned =
-    path === "text" && bound === undefined
+    path === "text" && bound === undefined && !markdown
       ? termPlan?.plan.text.get(id)
       : undefined;
   const segments =
@@ -268,7 +321,10 @@ export function EText({
   // Kept current after each commit, never during render, so a render
   // React throws away can't leave a stale one behind.
   useLayoutEffect(() => {
-    finish.current = () => editing && commit();
+    finish.current = () => {
+      if (editing === "plain") commit();
+      else if (editing) setEditing(false);
+    };
   });
   // Choosing something else ends the edit and keeps what was typed: the
   // selection moves before the blur that would have saved it.
@@ -277,7 +333,7 @@ export function EText({
   }, [selected]);
   useEffect(() => {
     const element = ref.current;
-    if (!element || !editing) return;
+    if (!element || editing !== "plain") return;
     // The section is draggable; while typing, dragging would steal the selection.
     const handle = element.closest<HTMLElement>('[draggable="true"]');
     handle?.setAttribute("draggable", "false");
@@ -290,19 +346,30 @@ export function EText({
     return () => handle?.setAttribute("draggable", "true");
   }, [editing]);
 
+  // Formatted words, with the site's links unless already inside one.
+  const link: InlineLink | null = insideLink ? null : siteInlineLink;
+  const formatted = markdown ? (
+    <InlineMarkdown text={text} link={link} />
+  ) : null;
+  const mdClass = markdown
+    ? [classNameProp, "site-md"].filter(Boolean).join(" ")
+    : classNameProp;
+
   if (!enabled) {
     if (!text) return null;
     // Authored line breaks show as they do in the editor (kit/site.css).
     const className = multiline
-      ? [classNameProp, "site-lines"].filter(Boolean).join(" ")
-      : classNameProp;
+      ? [mdClass, "site-lines"].filter(Boolean).join(" ")
+      : mdClass;
+    // Effects work letter by letter on the words alone.
+    const words = markdown ? inlineMarkdownPlain(text) : text;
     if (effect === "fill")
       return (
         <FillText
           as={Tag}
           className={className}
           style={style}
-          text={text}
+          text={words}
           {...fill}
           rootRef={rootRef}
           attributes={attributes}
@@ -314,7 +381,7 @@ export function EText({
           as={Tag}
           className={className}
           style={style}
-          text={text}
+          text={words}
           rootRef={rootRef}
           attributes={attributes}
         />
@@ -325,17 +392,51 @@ export function EText({
           as={Tag}
           className={className}
           style={style}
-          text={text}
+          text={words}
           rootRef={rootRef}
           attributes={attributes}
         />
       );
     return (
       <Tag ref={rootRef} className={className} style={style} {...attributes}>
-        {linked ?? text}
+        {formatted ?? linked ?? text}
       </Tag>
     );
   }
+
+  /** Saves the formatting editor's text and whether it's Markdown, as one step. */
+  function save(next: InlineValue) {
+    try {
+      actions.setProp((props: Props) => {
+        setPath(props, path, next.text);
+        if (next.markdown) props.format = inlineMarkdownFormat;
+        else delete props.format;
+      });
+    } catch {
+      // The block was removed while it was being typed in.
+    }
+  }
+
+  const InlineText = canvasEditors?.InlineText;
+  if (editing === "rich" && InlineText)
+    return (
+      <InlineText
+        as={Tag}
+        value={raw}
+        markdown={markdown}
+        multiline={multiline}
+        heading={heading}
+        className={classNameProp}
+        style={style}
+        attributes={attributes}
+        rootRef={mergeRefs(ref, rootRef)}
+        label={placeholder}
+        insideLink={insideLink}
+        focusAt={focusAt.current}
+        onChange={save}
+        onDone={() => setEditing(false)}
+      />
+    );
 
   function commit() {
     const element = ref.current;
@@ -355,23 +456,37 @@ export function EText({
     <Tag
       ref={mergeRefs(ref, rootRef)}
       {...attributes}
-      className={classNameProp}
+      className={editing ? classNameProp : mdClass}
       style={{ ...style, whiteSpace: multiline ? "pre-line" : undefined }}
       contentEditable={editing ? "plaintext-only" : undefined}
       suppressContentEditableWarning
-      spellCheck={editing}
+      spellCheck={Boolean(editing)}
       data-editing={editing || undefined}
       data-empty={!text && !editing ? true : undefined}
       data-placeholder={placeholder}
       data-bound={bound !== undefined || undefined}
-      title={bound !== undefined ? "Set by billing.ts" : undefined}
+      title={
+        bound !== undefined
+          ? "Set by billing.ts"
+          : panelOnly
+            ? "Formatted text: edit it in the panel's Text field"
+            : undefined
+      }
       onDoubleClick={(event: MouseEvent) => {
         event.stopPropagation();
-        if (bound === undefined) setEditing(true);
+        focusAt.current = { x: event.clientX, y: event.clientY };
+        if (bound !== undefined) return;
+        if (panelOnly) focusPanelField(markdownFieldId(id, path));
+        else setEditing(true);
       }}
       onBlur={() => editing && commit()}
       onKeyDown={(event: KeyboardEvent<HTMLElement>) => {
         if (!editing) return;
+        // ⌘S keeps what was typed and goes on to save the page.
+        if (savesPage(event)) {
+          event.currentTarget.blur();
+          return;
+        }
         event.stopPropagation();
         if (event.key !== "Escape" && event.key !== "Enter") return;
         if (event.key === "Enter" && multiline) {
@@ -383,10 +498,15 @@ export function EText({
         event.currentTarget.blur();
       }}
     >
-      {editing ? raw : (linked ?? text)}
+      {editing ? raw : (formatted ?? linked ?? text)}
     </Tag>
   );
 }
+
+/** A link in formatted text: the site's own, which stays put in the editor. */
+const siteInlineLink: InlineLink = ({ href, children }) => (
+  <SiteLink href={href}>{children}</SiteLink>
+);
 
 const isInternal = (href: string) => /^\/(?![/\\])/.test(href);
 

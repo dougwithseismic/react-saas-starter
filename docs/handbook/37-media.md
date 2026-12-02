@@ -189,7 +189,9 @@ waiting for approval (within their expiry), videos it's the poster, captions or 
 passed in as `docVideos`; a failure there is logged and left out). Delete answers 409 `MEDIA_IN_USE` naming them, and
 the panel lists the same places under Used on. Not searched: profile pictures and organisation
 logos (set by their owners), the audit log, analytics, alerts, and a translation's copy of its
-source answer.
+source answer. The search matches `/media/<id>` and, since PRD 97 part B, `media:<id>`, so a
+library video placed in an answer or an Article (`::video{src="media:<id>"}`) counts as used
+there.
 
 **Replace** (`PUT /api/admin/media/{id}/file`) takes a file of the same kind (409
 `MEDIA_KIND_MISMATCH` otherwise), writes it under a new revision and updates the row. Every page

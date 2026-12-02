@@ -8,6 +8,7 @@ import { plans, priceParts } from "./billing.js";
 import { siteConsentInputSchema } from "./consent.js";
 import { demoClipId } from "./demo-clip.js";
 import { isLibraryVideo } from "./embeds.js";
+import { plainTextOf } from "./inline-markdown.js";
 import { type MediaManifest, mediaIdOf } from "./media.js";
 import { timeZoneSchema } from "./overlay-rules.js";
 import { livePlanProps } from "./plan-facts.js";
@@ -353,12 +354,22 @@ function collect(value: unknown, out: string[], depth = 0) {
   }
 }
 
-/** A page's words in reading order, one block per line (for llms-full.txt). */
+/**
+ * A page's words in reading order, one block per line (for llms-full.txt,
+ * the site's search and the glossary's mentions). A formatted Text gives its
+ * words, not its Markdown (PRD 97 part B).
+ */
 export function pageText(content: Content): string {
   const lines: string[] = [];
   for (const node of walk(content)) {
     const words: string[] = [];
-    collect(node.props, words);
+    const { text, format } = node.props;
+    collect(
+      typeof text === "string"
+        ? { ...node.props, text: plainTextOf(text, format) }
+        : node.props,
+      words,
+    );
     lines.push(...words);
   }
   return [...new Set(lines)].join("\n");

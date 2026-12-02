@@ -13,7 +13,7 @@ import {
   type PageEditAccept,
   type PageEditDecline,
   type PageEditStatus,
-  pageContentSchema,
+  pageContentInputSchema,
   type pageEditInputSchema,
   pageHasAddress,
   pagePath,
@@ -37,6 +37,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
+import { unsafeFieldLink } from "./links.js";
 import type { Pages } from "./service.js";
 
 type Row = typeof schema.pageEdits.$inferSelect;
@@ -274,7 +275,8 @@ export function createPageEdits(
               message: `${key} is sent twice; send each field once.`,
             });
           seen.add(key);
-          if (!sameLinks(before.text, text)) relinked.push(before.label);
+          if (!sameLinks(before.text, text, before.format))
+            relinked.push(before.label);
           // A field sent unchanged isn't an edit.
           else if (text !== before.text)
             fields.push({
@@ -300,6 +302,9 @@ export function createPageEdits(
         throw new HTTPException(400, {
           message: "None of these fields change the text.",
         });
+      // Refused as a save of the page would be, before a person sees it.
+      const unsafe = unsafeFieldLink(page.content as TextTree, fields);
+      if (unsafe) throw new HTTPException(400, { message: unsafe });
       const id = crypto.randomUUID();
       const at = now();
       await db.transaction(async (tx) => {
@@ -392,7 +397,8 @@ export function createPageEdits(
         );
       const tree = structuredClone(page.content) as TextTree;
       for (const field of accepting) setTextAt(tree, field.key, field.text);
-      const content = pageContentSchema.safeParse(tree);
+      // Checked as a person's save is, Articles' links included.
+      const content = pageContentInputSchema.safeParse(tree);
       if (!content.success)
         throw new HTTPException(400, {
           message:

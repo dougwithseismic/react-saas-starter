@@ -6,9 +6,12 @@
  * opening a field never changes it.
  */
 import {
+  type HeadingLevel,
   isMarkdownImageSrc,
   markdownLinkProblem,
   markdownOutlines,
+  shortMarkdownCap,
+  shortMarkdownText,
 } from "@repo/contracts";
 import { cn, Textarea, TooltipProvider } from "@repo/ui";
 import {
@@ -21,7 +24,7 @@ import { Placeholder } from "@tiptap/extensions";
 import type { Node as ProseNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, Selection } from "@tiptap/pm/state";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { AlertTriangle, FileCode2 } from "lucide-react";
+import { AlertTriangle, Check, FileCode2 } from "lucide-react";
 import {
   type KeyboardEvent,
   useCallback,
@@ -33,7 +36,8 @@ import {
 import { flushSync } from "react-dom";
 import { useUiStore } from "../../stores/ui-store";
 import { docPosition, markdownOffset } from "./caret";
-import { blockActions } from "./commands";
+import { WritingChecks } from "./checks-view";
+import { blockActions, editorDom, keepCanvasKey } from "./commands";
 import { dialectFor, openMarkdown } from "./dialect";
 import {
   ImageMenu,
@@ -51,8 +55,10 @@ import {
   looksLikeMarkdown,
   pastedSlice,
 } from "./paste";
+import { SelectAllKey } from "./select-all";
 import { slashCommands } from "./slash";
 import { SelectionMenu, Toolbar } from "./toolbar";
+import { insertVideo, setVideoPreview } from "./video";
 import "./rich-text.css";
 
 const resetMeta = "richTextReset";
@@ -102,21 +108,33 @@ function estimate(node: ProseNode): number {
   return size;
 }
 
+/** A field's length for its limit: its Markdown's. */
+const markdownLength = (markdown: string) => markdown.length;
+/**
+ * A short field's (the compact editor's): its words, as the server counts
+ * them, so plain text near its limit still fits once it's Markdown.
+ */
+const wordsLength = (markdown: string) => shortMarkdownText(markdown).length;
+
 /** The writing area's attributes: its id only while it shows. */
 const contentAttributes = (
   id: string | undefined,
   label: string | undefined,
   lang: string | undefined,
+  describedBy?: string,
 ) => ({
   ...(id ? { id } : {}),
   ...(label ? { "aria-label": label } : {}),
   ...(lang ? { lang } : {}),
+  ...(describedBy ? { "aria-describedby": describedBy } : {}),
   role: "textbox",
   "aria-multiline": "true",
   spellcheck: "true",
   class: "rich-text-content answer-body",
   "data-testid": "rich-text-content",
 });
+
+const noLevels: readonly HeadingLevel[] = [];
 
 /**
  * A pasted document kept to the field: headings to its levels, and only the
@@ -168,9 +186,20 @@ export default function RichTextEditorChunk({
   note,
   providers,
   className,
+  variant = "field",
+  video = false,
+  checks = false,
+  focusAt,
+  onDone,
+  insertRef,
 }: RichTextProps) {
-  const levels = markdownOutlines[outline];
-  const dialect = dialectFor(levels);
+  const compact = variant === "compact";
+  const canvas = variant === "canvas";
+  const levels = compact ? noLevels : markdownOutlines[outline];
+  const dialect = dialectFor(levels, { video, compact });
+  // What the limit counts, and how long the Markdown itself can be.
+  const measure = compact ? wordsLength : markdownLength;
+  const cap = compact ? shortMarkdownCap(limit) : limit;
   const prefersMarkdown = useUiStore((state) =>
     state.markdownKinds.includes(kind),
   );
@@ -187,10 +216,11 @@ export default function RichTextEditorChunk({
       : null,
   );
   const [source, setSourceState] = useState(value);
-  const [length, setLength] = useState(value.length);
+  const [length, setLength] = useState(() => measure(value));
   const [message, setMessage] = useState<string | null>(null);
   const [link, setLink] = useState<LinkState>(null);
   const [picking, setPicking] = useState<"insert" | "replace" | null>(null);
+  const [pickingVideo, setPickingVideo] = useState(false);
 
   const modeRef = useRef(mode);
   const sourceRef = useRef(source);
@@ -204,8 +234,26 @@ export default function RichTextEditorChunk({
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const messageTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const live = useRef({ onChange, providers, limit, commitDelay });
-  live.current = { onChange, providers, limit, commitDelay };
+  const live = useRef({
+    onChange,
+    providers,
+    limit,
+    cap,
+    measure,
+    commitDelay,
+    onDone,
+  });
+  live.current = {
+    onChange,
+    providers,
+    limit,
+    cap,
+    measure,
+    commitDelay,
+    onDone,
+  };
+  /** Bumped after each pause, for the writing checks. */
+  const [paused, setPaused] = useState(0);
 
   const setMode = useCallback((next: "visual" | "markdown") => {
     modeRef.current = next;
@@ -221,11 +269,18 @@ export default function RichTextEditorChunk({
     messageTimer.current = setTimeout(() => setMessage(null), 6000);
   }, []);
 
-  const actions = useMemo(() => blockActions(levels), [levels]);
+  const actions = useMemo(
+    () =>
+      blockActions(levels, { video, compact }).filter(
+        (action) => action.id !== "image" || providers?.ImagePicker,
+      ),
+    [levels, video, compact, providers?.ImagePicker],
+  );
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
   const openLinkRef = useRef<(mode: "view" | "edit") => void>(() => undefined);
   const pickImageRef = useRef<() => void>(() => undefined);
+  const pickVideoRef = useRef<() => void>(() => undefined);
   const flushRef = useRef<() => void>(() => undefined);
 
   // The editor is made once; what changes is read through refs.
@@ -247,19 +302,38 @@ export default function RichTextEditorChunk({
               ? "Type / to add a heading, list, table or image"
               : "",
       }),
+      SelectAllKey,
       slashCommands(
         () => actionsRef.current,
-        () => ({ pickImage: () => pickImageRef.current() }),
+        () => ({
+          pickImage: () => pickImageRef.current(),
+          pickVideo: () => pickVideoRef.current(),
+        }),
       ),
       Extension.create({
         name: "richTextKeys",
         addKeyboardShortcuts() {
           return {
-            "Mod-Shift-x": () => this.editor.commands.toggleStrike(),
+            // A short field has no strikethrough.
+            "Mod-Shift-x": () =>
+              !compact && this.editor.commands.toggleStrike(),
             // ⌘S passes the text on first, then carries on to the page's save.
             "Mod-s": () => {
               flushSync(() => flushRef.current());
               return false;
+            },
+            // On the canvas: a selection lets go first, then the text is done.
+            Escape: () => {
+              const done = live.current.onDone;
+              if (!done) return false;
+              const { selection } = this.editor.state;
+              if (!selection.empty) {
+                this.editor.commands.setTextSelection(selection.to);
+                return true;
+              }
+              flushSync(() => flushRef.current());
+              done();
+              return true;
             },
           };
         },
@@ -275,18 +349,26 @@ export default function RichTextEditorChunk({
                   tr.getMeta(uploadMeta)
                 )
                   return true;
-                const max = live.current.limit;
+                const { limit: max, cap, measure } = live.current;
+                // The estimate is at least the Markdown's length, and that
+                // at least its words'.
                 const after = estimate(tr.doc);
                 if (after < max * 0.85) return true;
                 if (after <= estimate(state.doc)) return true;
-                const exact = dialect.serialize(tr.doc.toJSON()).length;
-                if (exact <= max) return true;
-                const over = exact - max;
+                const markdown = dialect.serialize(tr.doc.toJSON());
+                const counted = measure(markdown);
+                if (counted <= max && markdown.length <= cap) return true;
+                const over =
+                  counted > max ? counted - max : markdown.length - cap;
                 say(
                   tr.getMeta("uiEvent") === "paste" ||
                     tr.getMeta("uiEvent") === "drop"
                     ? `That's ${over.toLocaleString("en-GB")} ${over === 1 ? "character" : "characters"} too long for this field, so nothing was pasted.`
-                    : `This field holds ${max.toLocaleString("en-GB")} characters of Markdown, and it's full.`,
+                    : counted <= max
+                      ? `This field's formatting and links are as long as it holds (${cap.toLocaleString("en-GB")} characters of Markdown).`
+                      : measure === markdownLength
+                        ? `This field holds ${max.toLocaleString("en-GB")} characters of Markdown, and it's full.`
+                        : `This field holds ${max.toLocaleString("en-GB")} characters, and it's full.`,
                 );
                 return false;
               },
@@ -308,6 +390,7 @@ export default function RichTextEditorChunk({
         mode === "visual" ? id : undefined,
         label,
         lang,
+        canvas ? `${id ?? "rich-text"}-dock` : undefined,
       ),
       transformPastedHTML: (html) => cleanPastedHtml(html, levels),
       handleKeyDown: (_view, event) => {
@@ -386,7 +469,7 @@ export default function RichTextEditorChunk({
         return false;
       },
     }),
-    [mode, id, label, lang, levels, dialect, say],
+    [mode, id, label, lang, levels, dialect, say, canvas],
   );
   // What the editor opens on, worked out once.
   const [content] = useState(() =>
@@ -408,6 +491,30 @@ export default function RichTextEditorChunk({
     onBlur: () => flushRef.current(),
   });
   editorRef.current = editor;
+  useEffect(() => {
+    if (editor) setVideoPreview(editor, providers?.VideoPreview);
+  }, [editor, providers?.VideoPreview]);
+  // On the canvas it opens where it was double-clicked, the cursor there,
+  // found a frame on: until its videos have drawn, the text is shorter than
+  // the page was, and the canvas scrolls up to fit for that moment.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, on opening
+  useEffect(() => {
+    if (!editor || !canvas) return;
+    const frame = requestAnimationFrame(() => {
+      if (!editorDom(editor)) return;
+      const at =
+        focusAt &&
+        editor.view.posAtCoords({ left: focusAt.x, top: focusAt.y })?.pos;
+      if (typeof at === "number")
+        editor
+          .chain()
+          .focus(null, { scrollIntoView: false })
+          .setTextSelection(at)
+          .run();
+      else editor.commands.focus("start", { scrollIntoView: false });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editor]);
   // The document as it opened, from the first render, so the opening bytes
   // come back for an untouched text whenever it's asked for.
   if (editor && !base.current.doc) base.current.doc = editor.state.doc;
@@ -428,7 +535,8 @@ export default function RichTextEditorChunk({
     if (!dirty.current) return;
     dirty.current = false;
     const markdown = currentMarkdown();
-    setLength(markdown.length);
+    setLength(live.current.measure(markdown));
+    setPaused((count) => count + 1);
     if (markdown === last.current) return;
     last.current = markdown;
     live.current.onChange(markdown);
@@ -480,7 +588,7 @@ export default function RichTextEditorChunk({
     clearTimeout(timer.current);
     dirty.current = false;
     last.current = value;
-    setLength(value.length);
+    setLength(live.current.measure(value));
     if (modeRef.current === "markdown") {
       setSource(value);
       return;
@@ -571,27 +679,221 @@ export default function RichTextEditorChunk({
   pickImageRef.current = () => {
     if (live.current.providers?.ImagePicker) setPicking("insert");
   };
+  pickVideoRef.current = () => {
+    if (live.current.providers?.VideoPicker) setPickingVideo(true);
+  };
 
   const textarea = useRef<HTMLTextAreaElement>(null);
+
+  // Words put in where the cursor is, from outside: a form's merge tags.
+  useEffect(() => {
+    if (!insertRef) return;
+    insertRef.current = (text: string) => {
+      const box = textarea.current;
+      if (modeRef.current === "markdown" && box) {
+        const at = box.selectionStart ?? sourceRef.current.length;
+        const end = box.selectionEnd ?? at;
+        const next =
+          sourceRef.current.slice(0, at) + text + sourceRef.current.slice(end);
+        setSource(next);
+        schedule();
+        requestAnimationFrame(() => {
+          box.focus();
+          box.setSelectionRange(at + text.length, at + text.length);
+        });
+      } else if (editor && !editor.isDestroyed)
+        editor.chain().focus().insertContent(text).run();
+    };
+    return () => {
+      insertRef.current = null;
+    };
+  });
   const onSourceKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s")
       flushSync(() => flush());
   };
 
   const Picker = providers?.ImagePicker;
-  const counted = mode === "markdown" ? source.length : length;
+  const VideoPicker = video ? providers?.VideoPicker : undefined;
+  const sourceLength = useMemo(
+    () => (mode === "markdown" ? measure(source) : 0),
+    [mode, measure, source],
+  );
+  const counted = mode === "markdown" ? sourceLength : length;
   const showCount = counted >= limit * 0.8;
+  const report = checks && editor && mode === "visual" && (
+    <WritingChecks
+      editor={editor}
+      levels={levels}
+      paused={paused}
+      checkLink={providers?.checkLink}
+    />
+  );
+  // A short field formats from its own toolbar (Alt+F10 goes there): a
+  // menu over the selection would cover it.
+  const menus = editor && mode === "visual" && (
+    <>
+      {!compact && (
+        <SelectionMenu
+          editor={editor}
+          onLink={() => openLinkRef.current("edit")}
+          onCanvas={canvas}
+        />
+      )}
+      <ImageMenu
+        editor={editor}
+        onReplace={() => setPicking("replace")}
+        onCanvas={canvas}
+      />
+      <LinkPopover
+        editor={editor}
+        state={link}
+        providers={providers}
+        markdown={currentMarkdown}
+        onCanvas={canvas}
+        onClose={(refocus) => {
+          setLink(null);
+          if (refocus) editor.commands.focus();
+        }}
+      />
+    </>
+  );
+  const pickers = (
+    <>
+      {Picker && editor && (
+        <Picker
+          open={picking !== null}
+          onOpenChange={(open) => {
+            if (!open) setPicking(null);
+          }}
+          onPick={(image) => {
+            placeImage(editor, image, picking === "replace");
+            setPicking(null);
+          }}
+        />
+      )}
+      {VideoPicker && editor && (
+        <VideoPicker
+          open={pickingVideo}
+          onOpenChange={setPickingVideo}
+          onPick={(picked) => {
+            insertVideo(editor, picked);
+            setPickingVideo(false);
+          }}
+        />
+      )}
+    </>
+  );
+  const sourceBox = mode === "markdown" && (
+    <Textarea
+      ref={textarea}
+      id={id}
+      aria-label={label}
+      lang={lang}
+      value={source}
+      maxLength={cap}
+      readOnly={readOnly}
+      spellCheck
+      onChange={(event) => {
+        setSource(event.target.value);
+        schedule();
+      }}
+      onBlur={flush}
+      onKeyDown={(event) => {
+        onSourceKey(event);
+        if (event.key === "Escape" && onDone) {
+          event.preventDefault();
+          flushSync(() => flush());
+          onDone();
+        }
+      }}
+      className="rich-text-source font-mono text-[12px] leading-[1.6]"
+      style={{ minHeight }}
+      data-testid="rich-text-source"
+    />
+  );
+
+  if (canvas)
+    // The page as published: no frame, the text in the page's own styles,
+    // and a dock of no height that sticks to the bottom of the view.
+    return (
+      <TooltipProvider delayDuration={400}>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: keeps the text's keys from the page editor's shortcuts */}
+        <div
+          className={cn("rich-text-canvas", className)}
+          data-mode={mode}
+          // Backspace on the Done button, or anywhere in the text's bar, is
+          // never "delete the layer".
+          onKeyDown={keepCanvasKey}
+        >
+          <div className="rich-text-canvas-surface" hidden={mode !== "visual"}>
+            <EditorContent editor={editor} />
+          </div>
+          {sourceBox}
+          <div className="rich-text-dock">
+            {/* biome-ignore lint/a11y/useSemanticElements: a bar of the text's actions, not a form */}
+            <div
+              id={`${id ?? "rich-text"}-dock`}
+              className="rich-text-dock-bar"
+              role="group"
+              aria-label="Editing the text"
+            >
+              {message ? (
+                <span role="alert" className="rich-text-message">
+                  <AlertTriangle aria-hidden className="size-3 shrink-0" />
+                  {message}
+                </span>
+              ) : reason ? (
+                <span className="rich-text-message" role="status">
+                  <FileCode2 aria-hidden className="size-3 shrink-0" />
+                  {reason}
+                </span>
+              ) : (
+                (report ?? <span className="min-w-0 flex-1">{hint}</span>)
+              )}
+              {showCount && (
+                <span
+                  className="rich-text-count"
+                  data-over={counted >= limit || undefined}
+                  aria-live="polite"
+                >
+                  {counted.toLocaleString("en-GB")} /{" "}
+                  {limit.toLocaleString("en-GB")}
+                </span>
+              )}
+              <button
+                type="button"
+                className="rich-text-done"
+                aria-keyshortcuts="Escape"
+                title="Finish editing (Esc)"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  flushSync(() => flush());
+                  onDone?.();
+                }}
+              >
+                <Check aria-hidden className="size-3.5" />
+                Done
+              </button>
+            </div>
+          </div>
+          {menus}
+          {pickers}
+        </div>
+      </TooltipProvider>
+    );
 
   return (
     <TooltipProvider delayDuration={400}>
       <div
-        className={cn("rich-text", className)}
+        className={cn("rich-text", compact && "rich-text-compact", className)}
         data-mode={mode}
         data-readonly={readOnly || undefined}
       >
         <Toolbar
           editor={editor}
           levels={levels}
+          compact={compact}
           markdown={mode === "markdown"}
           onMarkdown={(on) => (on ? toMarkdown() : toVisual())}
           uploading={uploading}
@@ -613,27 +915,7 @@ export default function RichTextEditorChunk({
         >
           <EditorContent editor={editor} />
         </div>
-        {mode === "markdown" && (
-          <Textarea
-            ref={textarea}
-            id={id}
-            aria-label={label}
-            lang={lang}
-            value={source}
-            maxLength={limit}
-            readOnly={readOnly}
-            spellCheck
-            onChange={(event) => {
-              setSource(event.target.value);
-              schedule();
-            }}
-            onBlur={flush}
-            onKeyDown={onSourceKey}
-            className="rich-text-source font-mono text-[12px] leading-[1.6]"
-            style={{ minHeight }}
-            data-testid="rich-text-source"
-          />
-        )}
+        {sourceBox}
         {(hint || message || showCount) && (
           <div className="rich-text-footer">
             {message ? (
@@ -656,45 +938,14 @@ export default function RichTextEditorChunk({
             )}
           </div>
         )}
+        {report && <div className="rich-text-footer">{report}</div>}
         {note && (
           <div className="rich-text-note" role="status">
             {note}
           </div>
         )}
-        {editor && mode === "visual" && (
-          <>
-            <SelectionMenu
-              editor={editor}
-              onLink={() => openLinkRef.current("edit")}
-            />
-            <ImageMenu
-              editor={editor}
-              onReplace={() => setPicking("replace")}
-            />
-            <LinkPopover
-              editor={editor}
-              state={link}
-              providers={providers}
-              markdown={currentMarkdown}
-              onClose={(refocus) => {
-                setLink(null);
-                if (refocus) editor.commands.focus();
-              }}
-            />
-          </>
-        )}
-        {Picker && editor && (
-          <Picker
-            open={picking !== null}
-            onOpenChange={(open) => {
-              if (!open) setPicking(null);
-            }}
-            onPick={(image) => {
-              placeImage(editor, image, picking === "replace");
-              setPicking(null);
-            }}
-          />
-        )}
+        {menus}
+        {pickers}
       </div>
     </TooltipProvider>
   );

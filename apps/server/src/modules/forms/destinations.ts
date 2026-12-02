@@ -18,6 +18,7 @@ import {
   type FormDestinationUpdate,
   type FormField,
   type FormWebhookCreate,
+  fillFormAddress,
   fillFormTemplate,
   formAnswerLines,
   formatFormValue,
@@ -29,9 +30,12 @@ import {
   formFields,
   formWebhookCreateSchema,
   isContentField,
+  isMarkdownFormat,
+  markdownEmailHtml,
   type SubmissionContext,
   type SubscribeInput,
   type SubscribeResult,
+  shortMarkdownText,
 } from "@repo/contracts";
 import {
   and,
@@ -444,12 +448,14 @@ export function createDestinations(
     const config = configOf(destination);
     const { form, submission } = answer;
     const fields = formFields(form.definition);
-    const merge = (template: string) =>
-      fillFormTemplate(template, {
-        formName: form.name,
-        fields,
-        answers: submission.answers,
-      });
+    const context = {
+      formName: form.name,
+      fields,
+      answers: submission.answers,
+    };
+    const merge = (template: string) => fillFormTemplate(template, context);
+    // In a formatted reply's link addresses, each answer URL-encoded.
+    const mergeAddress = (address: string) => fillFormAddress(address, context);
     switch (config.kind) {
       case "email": {
         if (!emailConfigured(env, "formNotification"))
@@ -530,12 +536,32 @@ export function createDestinations(
           if (recent)
             return skipped("Already replied to this address in the last hour");
         }
+        // Formatted (PRD 97 part B): the words as text, and as HTML for a
+        // template that shows it. The answers go in as words only.
+        const formatted = isMarkdownFormat(config.format);
         return email({
           kind: "formReply",
           email: to,
           name: nameOf(fields, submission.answers),
           subject: merge(config.subject),
-          body: merge(config.body),
+          body: merge(
+            formatted
+              ? shortMarkdownText(config.body, {
+                  links: true,
+                  origin,
+                  fillAddress: mergeAddress,
+                })
+              : config.body,
+          ),
+          ...(formatted
+            ? {
+                html: markdownEmailHtml(config.body, {
+                  origin,
+                  fill: merge,
+                  fillAddress: mergeAddress,
+                }),
+              }
+            : {}),
           url: origin,
         });
       }

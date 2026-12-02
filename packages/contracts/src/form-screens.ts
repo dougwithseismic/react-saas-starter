@@ -9,6 +9,7 @@
 import { z } from "zod";
 import type { FormSettings } from "./forms.js";
 import {
+  checkContentLinks,
   experimentBlockNames,
   type PageContent,
   pageContentSchema,
@@ -147,6 +148,17 @@ export const formScreensSchema = z.object({
   closed: formScreenSchema.optional(),
 });
 export type FormScreens = z.infer<typeof formScreensSchema>;
+
+/** A screen as it's saved: its checks and its links (`unsafeContentLink`). */
+export const formScreenInputSchema =
+  formScreenSchema.superRefine(checkContentLinks);
+
+/** The screens as they're saved. */
+export const formScreensInputSchema = z.object({
+  success: formScreenInputSchema.optional(),
+  error: formScreenInputSchema.optional(),
+  closed: formScreenInputSchema.optional(),
+});
 
 type ScreenWording = Pick<
   FormSettings,

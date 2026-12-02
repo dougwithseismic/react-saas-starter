@@ -7,6 +7,7 @@
 import { z } from "zod";
 import {
   type PageAlternate,
+  pageContentInputSchema,
   pageContentSchema,
   pageLimits,
   pageStatusSchema,
@@ -258,7 +259,7 @@ export const pageTranslationUpdateSchema = z
   .object({
     title: z.string().trim().min(1, "Enter a title").max(pageLimits.title),
     description: z.string().trim().max(pageLimits.description),
-    content: pageContentSchema,
+    content: pageContentInputSchema,
   })
   .partial()
   .refine((value) => Object.keys(value).length > 0, "Nothing to change");
@@ -343,6 +344,7 @@ export const translationInstructions = [
   "Translate each field's text into the target language and send it back with the same key.",
   "Keep every key; leave out fields that need no change.",
   "Keep Markdown link and image addresses exactly as they are: translate the link text, never the URL.",
+  'A field with format "markdown" is inline Markdown (**bold**, *italic*, `code`, [words](/address)): keep its marks around the words they belong to. Other fields are plain text.',
   "Keep plan tokens such as {plan.team.price} exactly as they are: the page fills in the plan's price or limit from billing.",
   "Don't translate brand, product or people's names.",
   "Keep the tone and roughly the length; button labels stay short.",

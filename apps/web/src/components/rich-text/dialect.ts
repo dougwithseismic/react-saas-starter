@@ -7,6 +7,7 @@
  * escaped only where Markdown would read it as something else.
  */
 import {
+  type DialectOptions,
   dialectIssue,
   type HeadingLevel,
   isMarkdownImageSrc,
@@ -29,6 +30,7 @@ import {
 } from "@tiptap/extension-table";
 import { MarkdownManager } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
+import { Video } from "./video";
 
 const isSpace = (char: string) => /\s/.test(char);
 const isWord = (char: string) => /[\p{L}\p{N}]/u.test(char);
@@ -155,8 +157,11 @@ const alignMarks: Record<string, string> = {
  * and writing Markdown without one. `levels` are the heading levels the
  * field offers.
  */
-function dialectExtensions(levels: readonly HeadingLevel[]) {
-  return [
+function dialectExtensions(
+  levels: readonly HeadingLevel[],
+  { video = false, compact = false }: DialectOptions = {},
+) {
+  const all = [
     StarterKit.configure({
       heading: false,
       orderedList: false,
@@ -164,8 +169,20 @@ function dialectExtensions(levels: readonly HeadingLevel[]) {
       codeBlock: false,
       link: false,
       underline: false,
+      // A short field has no quotes, dividers, code or strikethrough
+      // (DialectOptions.compact): bold, italic, links and lists.
+      ...(compact
+        ? {
+            blockquote: false,
+            horizontalRule: false,
+            code: false,
+            strike: false,
+          }
+        : {}),
       // The editor's undo is its own; the page editor's history is separate.
-      undoRedo: { depth: 200, newGroupDelay: 600 },
+      // Steps a pause apart are separate undos, as the field passes each
+      // pause on (`commitDelay`), so one undo matches one change on the page.
+      undoRedo: { depth: 200, newGroupDelay: 250 },
       trailingNode: false,
     }),
     Heading.extend({
@@ -277,7 +294,21 @@ function dialectExtensions(levels: readonly HeadingLevel[]) {
     TableCell.extend({ content: "paragraph" }),
     TaskList,
     TaskItem.configure({ nested: true }),
+    ...(video ? [Video] : []),
   ] as AnyExtension[];
+  // What a short field leaves out (DialectOptions.compact).
+  const block = new Set([
+    "heading",
+    "codeBlock",
+    "image",
+    "table",
+    "tableRow",
+    "tableHeader",
+    "tableCell",
+    "taskList",
+    "taskItem",
+  ]);
+  return compact ? all.filter((each) => !block.has(each.name)) : all;
 }
 
 /** The house table, written for the Table node (see `dialectExtensions`). */
@@ -317,6 +348,7 @@ function tableMarkdown(
 
 export type Dialect = {
   levels: readonly HeadingLevel[];
+  options: DialectOptions;
   extensions: AnyExtension[];
   parse: (markdown: string) => JSONContent;
   serialize: (doc: JSONContent) => string;
@@ -324,18 +356,22 @@ export type Dialect = {
 
 const dialects = new Map<string, Dialect>();
 
-/** The dialect for a field's heading levels, made once and shared. */
-export function dialectFor(levels: readonly HeadingLevel[]): Dialect {
-  const key = levels.join(",");
+/** The dialect for a field's heading levels and options, made once and shared. */
+export function dialectFor(
+  levels: readonly HeadingLevel[],
+  options: DialectOptions = {},
+): Dialect {
+  const key = `${levels.join(",")}${options.video ? " video" : ""}${options.compact ? " compact" : ""}`;
   const known = dialects.get(key);
   if (known) return known;
-  const extensions = dialectExtensions(levels);
+  const extensions = dialectExtensions(levels, options);
   const manager = new DialectManager({
     indentation: { style: "space", size: 2 },
     extensions,
   });
   const dialect: Dialect = {
     levels,
+    options,
     extensions,
     parse: (markdown) => {
       const doc = manager.parse(markdown);
@@ -382,7 +418,7 @@ export type Opening =
 export function openMarkdown(markdown: string, dialect: Dialect): Opening {
   if (!markdown.trim()) return { mode: "visual", doc: dialect.parse("") };
   const tree = markdownTree(markdown);
-  const issue = dialectIssue(markdown, dialect.levels, tree);
+  const issue = dialectIssue(markdown, dialect.levels, tree, dialect.options);
   if (issue) return { mode: "markdown", reason: `It has ${issue}.` };
   let doc: JSONContent;
   try {

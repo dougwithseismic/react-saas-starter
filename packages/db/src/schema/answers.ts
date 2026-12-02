@@ -23,6 +23,8 @@ export const authors = pgTable("authors", {
   name: text("name").notNull(),
   role: text("role").default("").notNull(),
   bio: text("bio").default("").notNull(),
+  // "markdown" once the bio is formatted (PRD 97 part B); null, plain text.
+  bioFormat: text("bio_format"),
   photoUrl: text("photo_url").default("").notNull(),
   // [{ label, href }], validated by authorLinkSchema.
   links: jsonb("links")
@@ -40,6 +42,9 @@ export const topics = pgTable("topics", {
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
   description: text("description").default("").notNull(),
+  // "markdown" once the description is formatted (PRD 97 part B); null,
+  // plain text.
+  descriptionFormat: text("description_format"),
   createdAt: at("created_at").defaultNow().notNull(),
 });
 

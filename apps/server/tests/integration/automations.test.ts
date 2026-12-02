@@ -1061,6 +1061,7 @@ test("the site audit lists each broken link and missing alt text with its page, 
         {
           nodes: [
             "hero",
+            "rich",
             "draft",
             "anchor",
             "faqLink",
@@ -1100,6 +1101,11 @@ test("the site audit lists each broken link and missing alt text with its page, 
         },
       ),
       hero: node("Button", { label: "See plans", href: path("gone") }),
+      // A formatted Text's links (PRD 97 part B).
+      rich: node("Text", {
+        text: `Read **the** [old plan](${path("rich-gone")}).`,
+        format: "markdown",
+      }),
       draft: node("Button", { label: "Draft", href: path("draft") }),
       anchor: node("Button", { label: "Jump", href: "#missing" }),
       faqLink: node("Button", { label: "FAQ", href: "#faq-0" }),
@@ -1670,6 +1676,7 @@ test("the site audit lists each broken link and missing alt text with its page, 
       "To fix it, link to one of the answer's headings: “## Getting started” is #getting-started.";
     for (const expected of [
       ["broken-link", `The link to ${path("gone")} goes nowhere`],
+      ["broken-link", `The link to ${path("rich-gone")} goes nowhere`],
       [
         "unpublished-link",
         `The link to ${path("draft")} goes to a page that isn't published`,
@@ -1735,6 +1742,11 @@ test("the site audit lists each broken link and missing alt text with its page, 
       name: "Button",
       text: "See plans",
     });
+    assert.deepEqual(
+      homePage.issues.find((issue) => issue.target === path("rich-gone"))
+        ?.block,
+      { id: "rich", name: "Text", text: "Read the old plan." },
+    );
     const images = homePage.issues.filter(
       (issue) => issue.kind === "missing-alt",
     );

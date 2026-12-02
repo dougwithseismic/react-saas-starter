@@ -46,6 +46,7 @@
     "@tanstack/react-query": "^5.104.0",
     "@tanstack/react-router": "^1.170.40",
     "@tiptap/core": "^3.35.1",
+    "@tiptap/extension-code": "^3.35.1",
     "@tiptap/extension-code-block": "^3.35.1",
     "@tiptap/extension-heading": "^3.35.1",
     "@tiptap/extension-image": "^3.35.1",

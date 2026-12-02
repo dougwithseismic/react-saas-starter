@@ -13,6 +13,7 @@ import {
   authorInputSchema,
   authorPath,
   slugFrom,
+  type TextFormat,
   topicInputSchema,
   topicPath,
 } from "@repo/contracts";
@@ -35,15 +36,15 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  Textarea,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { EmptyRow, Inspector, SelectableRow } from "../../admin/list";
+import { ShortTextField } from "../../markdown/short-text-field";
 import {
   adminAuthorsOptions,
   adminTopicsOptions,
@@ -55,10 +56,17 @@ type AuthorDraft = {
   slug: string;
   role: string;
   bio: string;
+  /** "markdown" once the bio is formatted (PRD 97 part B). */
+  bioFormat?: TextFormat;
   photoUrl: string;
   links: AuthorLink[];
 };
-type TopicDraft = { name: string; slug: string; description: string };
+type TopicDraft = {
+  name: string;
+  slug: string;
+  description: string;
+  descriptionFormat?: TextFormat;
+};
 
 /** The first problem with a form, in words. */
 const firstIssue = (error: { issues: { message: string }[] }) =>
@@ -115,6 +123,7 @@ function AuthorFields({
   onChange: (next: AuthorDraft) => void;
   autoFocus?: boolean;
 }) {
+  const bioId = useId();
   const set = (patch: Partial<AuthorDraft>) => onChange({ ...draft, ...patch });
   const setLink = (index: number, patch: Partial<AuthorLink>) =>
     set({
@@ -137,16 +146,22 @@ function AuthorFields({
           onChange={(event) => set({ role: event.target.value })}
         />
       </Field>
+      {/* Pointed at, not wrapped: a label around the editor would click its
+          Bold button with every click in the text. */}
       <Field
         label="Bio"
+        htmlFor={bioId}
         optional
         hint="Two or three sentences on why they know this."
       >
-        <Textarea
-          rows={4}
+        <ShortTextField
+          id={bioId}
+          kind="author-bio"
+          label="Bio"
           value={draft.bio}
-          maxLength={answerLimits.bio}
-          onChange={(event) => set({ bio: event.target.value })}
+          format={draft.bioFormat}
+          limit={answerLimits.bio}
+          onChange={(bio, bioFormat) => set({ bio, bioFormat })}
         />
       </Field>
       <Field
@@ -217,6 +232,7 @@ function TopicFields({
   onChange: (next: TopicDraft) => void;
   autoFocus?: boolean;
 }) {
+  const descriptionId = useId();
   return (
     <>
       <NameAndSlug
@@ -228,15 +244,19 @@ function TopicFields({
       />
       <Field
         label="Description"
+        htmlFor={descriptionId}
         optional
         hint="Shown at the top of the topic's page."
       >
-        <Textarea
-          rows={3}
+        <ShortTextField
+          id={descriptionId}
+          kind="topic-description"
+          label="Description"
           value={draft.description}
-          maxLength={answerLimits.description}
-          onChange={(event) =>
-            onChange({ ...draft, description: event.target.value })
+          format={draft.descriptionFormat}
+          limit={answerLimits.description}
+          onChange={(description, descriptionFormat) =>
+            onChange({ ...draft, description, descriptionFormat })
           }
         />
       </Field>
@@ -388,6 +408,7 @@ const authorDraft = (author?: AdminAuthor): AuthorDraft => ({
   slug: author?.slug ?? "",
   role: author?.role ?? "",
   bio: author?.bio ?? "",
+  ...(author?.bioFormat ? { bioFormat: author.bioFormat } : {}),
   photoUrl: author?.photoUrl ?? "",
   links: author?.links ?? [],
 });
@@ -502,6 +523,9 @@ const topicDraft = (topic?: AdminTopic): TopicDraft => ({
   name: topic?.name ?? "",
   slug: topic?.slug ?? "",
   description: topic?.description ?? "",
+  ...(topic?.descriptionFormat
+    ? { descriptionFormat: topic.descriptionFormat }
+    : {}),
 });
 
 export function TopicsTab() {

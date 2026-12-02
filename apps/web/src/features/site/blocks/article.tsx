@@ -4,7 +4,13 @@
  * kicker and reading time, the title and the lead, then the text in a
  * 1060px column. The body renders with the answers' renderer (no raw HTML),
  * on the server like every block. Two or more headings add "On this page":
- * beside the text on wide screens, folded above it below 992px.
+ * beside the text on wide screens, folded above it below 992px. Library
+ * videos (`::video` lines, PRD 97 part B) play as the docs play them.
+ *
+ * In the editor a double-click on the body opens it in place (PRD 97 part
+ * B): the rich text editor in the page's own styles, the cursor where the
+ * click was, passing the text on a beat after each pause, so each pause is
+ * one undo step on the page. Escape, Done or choosing another layer closes it.
  */
 import { useNode } from "@craftjs/core";
 import {
@@ -12,12 +18,31 @@ import {
   readingMinutes,
   resolvePlanTokens,
 } from "@repo/contracts";
-import { type MouseEvent, useDeferredValue, useMemo } from "react";
+import {
+  type MouseEvent,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { AnswerMarkdown, LiveMarkdown } from "../../answers/markdown";
 import { OnThisPage } from "../../answers/outline";
+import { docVideoMarkdown } from "../../docs/doc-video";
 import { useMarkdownTermLinks, useTermPlan } from "../../glossary/links";
 import "../../answers/answers.css";
-import { EText, markdownFieldId, useEditing } from "../kit/editable";
+import {
+  canvasEditing,
+  canvasEditingKey,
+  useCanvasEditors,
+  useOpenOnCanvas,
+} from "../kit/canvas-text";
+import {
+  EText,
+  focusPanelField,
+  markdownFieldId,
+  useBlockProp,
+  useEditing,
+} from "../kit/editable";
 import { defineBlock } from "../kit/ui";
 import { HeroBadge, Section } from "./pages/shared";
 import "./marketing.css";
@@ -43,7 +68,20 @@ function ArticleView({
   readingTime = true,
 }: ArticleProps) {
   const editing = useEditing();
-  const { id } = useNode();
+  const { id, selected } = useNode((node) => ({
+    selected: node.events.selected,
+  }));
+  const [, setMarkdown] = useBlockProp<string>(markdownPath);
+  // Open in place on the canvas, once the canvas's editors have loaded.
+  const canvas = useCanvasEditors();
+  const openKey = canvasEditingKey(id, markdownPath);
+  const inPlace = useOpenOnCanvas(openKey) && editing && canvas !== null;
+  const [focusAt, setFocusAt] = useState<{ x: number; y: number }>();
+  // Choosing another layer closes it, as does removing this one.
+  useEffect(() => {
+    if (!selected) canvasEditing.release(openKey);
+  }, [selected, openKey]);
+  useEffect(() => () => canvasEditing.release(openKey), [openKey]);
   // In the editor the text changes as the author types: the canvas renders
   // it a section at a time (LiveMarkdown), in a render typing can interrupt.
   const live = useDeferredValue(markdown);
@@ -64,15 +102,21 @@ function ArticleView({
     only: only ?? [],
   });
 
-  // In the editor a double-click on the body puts the cursor in its text
-  // field in the panel (which loads on demand, so it may take a few frames),
-  // and links stay put rather than leaving the editor.
-  const focusBox = (tries = 30) =>
-    requestAnimationFrame(() => {
-      const field = document.getElementById(markdownFieldId(id, markdownPath));
-      if (field) field.focus();
-      else if (tries > 0) focusBox(tries - 1);
-    });
+  // Without the canvas's editors, a double-click on the body puts the
+  // cursor in its text field in the panel. Links stay put rather than
+  // leaving the editor.
+  const focusBox = () => focusPanelField(markdownFieldId(id, markdownPath));
+  const openInPlace = (event?: MouseEvent) => {
+    if (!canvas) {
+      focusBox();
+      return;
+    }
+    // From the keyboard (detail 0) the cursor starts at the top.
+    setFocusAt(
+      event?.detail ? { x: event.clientX, y: event.clientY } : undefined,
+    );
+    canvasEditing.set(openKey);
+  };
   const stayInEditor = (event: MouseEvent) => {
     if ((event.target as HTMLElement).closest("a")) event.preventDefault();
   };
@@ -115,7 +159,7 @@ function ArticleView({
         <div className="site-wrap">
           {/* In the editor, links (the body's and "On this page") stay put. */}
           <div
-            onClickCapture={editing ? stayInEditor : undefined}
+            onClickCapture={editing && !inPlace ? stayInEditor : undefined}
             className="mk-article"
             data-aside={aside || undefined}
           >
@@ -134,28 +178,53 @@ function ArticleView({
                   <OnThisPage items={outline} bare />
                 </details>
               )}
-              {body ? (
+              {inPlace && canvas ? (
+                <canvas.Article
+                  id={`${markdownFieldId(id, markdownPath)}-canvas`}
+                  value={markdown}
+                  onChange={(next) => setMarkdown(next, 0)}
+                  onDone={() => canvasEditing.release(openKey)}
+                  focusAt={focusAt}
+                />
+              ) : body ? (
                 // biome-ignore lint/a11y/noStaticElementInteractions: an editor-only shortcut; the panel's Markdown box is the keyboard route
-                <div onDoubleClick={editing ? () => focusBox() : undefined}>
+                <div
+                  onDoubleClick={
+                    editing ? (event) => openInPlace(event) : undefined
+                  }
+                >
                   {editing ? (
-                    <LiveMarkdown body={body} termLinks={termLinks} />
+                    <LiveMarkdown
+                      body={body}
+                      termLinks={termLinks}
+                      extend={docVideoMarkdown}
+                    />
                   ) : (
-                    <AnswerMarkdown body={body} termLinks={termLinks} />
+                    <AnswerMarkdown
+                      body={body}
+                      termLinks={termLinks}
+                      extend={docVideoMarkdown}
+                    />
                   )}
                 </div>
               ) : (
                 editing && (
                   <button
                     type="button"
-                    onDoubleClick={() => focusBox()}
+                    onClick={(event) => {
+                      // Enter or Space; a click only selects the block.
+                      if (event.detail === 0) openInPlace(event);
+                    }}
+                    onDoubleClick={(event) => openInPlace(event)}
                     className="t-body w-full rounded-[8px] border border-dashed px-6 py-10 text-left"
                     style={{
                       borderColor: "var(--stroke)",
                       color: "var(--disable)",
                     }}
                   >
-                    Write the article in the panel on the right; it shows here
-                    as you type. Double-click to start.
+                    {canvas
+                      ? "Double-click to write the article here, or in the panel on the right."
+                      : "Write the article in the panel on the right; it shows here as you type. Double-click to start."}
                   </button>
                 )
               )}

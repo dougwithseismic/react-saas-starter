@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { experimentLimits } from "./experiments.js";
+import type { TextFormat } from "./inline-markdown.js";
 import {
   isText,
   setTextAt,
@@ -39,7 +40,13 @@ export type SerializedNode = {
 };
 export type SerializedTree = Record<string, SerializedNode>;
 
-export type SectionField = { key: string; label: string; text: string };
+export type SectionField = {
+  key: string;
+  label: string;
+  text: string;
+  /** "markdown" when the text is inline Markdown (PRD 97 part B). */
+  format?: TextFormat;
+};
 export type PageSection = {
   sectionId: string;
   label: string;
@@ -88,10 +95,11 @@ export function sectionFields(
       text.trim().length <= sectionTestLimits.text && isText(text, key),
   })
     .slice(0, sectionTestLimits.fields)
-    .map(({ key, label, text }) => ({
+    .map(({ key, label, text, format }) => ({
       key,
       label: label.slice(0, sectionTestLimits.label),
       text,
+      ...(format ? { format } : {}),
     }));
 }
 
@@ -371,5 +379,6 @@ export const sectionTestInstructions = [
   "Pick one section and rewrite its fields; send only the fields you change, by their keys.",
   "Each variant should test one idea against the original, which stays as the control.",
   "Keep Markdown link and image addresses exactly as they are, and keep brand and product names.",
+  'A field with format "markdown" is inline Markdown (**bold**, *italic*, `code`, [words](/address)): keep its marks where they still fit, and its links. Other fields are plain text, where asterisks and brackets show as typed.',
   "propose_section_test drafts the test; a person reviews it, publishes the page and starts it.",
 ].join(" ");

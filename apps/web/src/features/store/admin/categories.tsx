@@ -52,8 +52,16 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, FolderTree, Plus, Trash2, X } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  FolderTree,
+  Plus,
+  Trash2,
+  TriangleAlert,
+  X,
+} from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
@@ -275,6 +283,31 @@ function CategoryDialog({
   const [draft, setDraft] = useState<Draft>(() =>
     category ? fromCategory(category) : blank,
   );
+  // What the draft started from, to tell whether closing would lose edits.
+  const [initial, setInitial] = useState(draft);
+  const dirty = !readOnly && JSON.stringify(draft) !== JSON.stringify(initial);
+  // Closing with unsaved edits asks first, where focus was when it asked.
+  const [asking, setAsking] = useState(false);
+  const keep = useRef<HTMLButtonElement>(null);
+  const askedFrom = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (asking) keep.current?.focus();
+  }, [asking]);
+  const close = () => {
+    if (asking) keepEditing();
+    else if (dirty && !save.isPending) {
+      askedFrom.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      setAsking(true);
+    } else onClose();
+  };
+  const keepEditing = () => {
+    setAsking(false);
+    const back = askedFrom.current;
+    requestAnimationFrame(() => back?.isConnected && back.focus());
+  };
   const [slugEdited, setSlugEdited] = useState(!!category);
   const [attempted, setAttempted] = useState(false);
   // The copy the draft was made from: a save from an older one is refused.
@@ -348,6 +381,7 @@ function CategoryDialog({
         return;
       }
       setDraft(fromCategory(fresh));
+      setInitial(fromCategory(fresh));
       setBase(fresh.updatedAt);
       setStale(false);
       setProblem(null);
@@ -356,7 +390,7 @@ function CategoryDialog({
     onError: (error) => toast.error(error.message),
   });
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog open={open} onOpenChange={(next) => !next && close()}>
       <DialogContent className="w-[min(640px,calc(100%-32px))]">
         <form
           noValidate
@@ -559,13 +593,47 @@ function CategoryDialog({
             </div>
           </fieldset>
           <DialogFooter>
-            <Button variant="secondary" type="button" onClick={onClose}>
-              {readOnly ? "Close" : "Cancel"}
-            </Button>
-            {!readOnly && (
-              <Button type="submit" loading={save.isPending}>
-                {category ? "Save" : "Add category"}
-              </Button>
+            {asking ? (
+              <div
+                role="alert"
+                className="flex w-full flex-wrap items-center gap-2 rounded-md bg-(--fr-input) px-3 py-2"
+              >
+                <TriangleAlert
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-warning"
+                />
+                <p className="min-w-0 flex-1 text-foreground">
+                  You have unsaved changes. Close without saving them?
+                </p>
+                <Button
+                  ref={keep}
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={keepEditing}
+                >
+                  Keep editing
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="danger"
+                  onClick={onClose}
+                >
+                  Close without saving
+                </Button>
+              </div>
+            ) : (
+              <>
+                <Button variant="secondary" type="button" onClick={close}>
+                  {readOnly ? "Close" : "Cancel"}
+                </Button>
+                {!readOnly && (
+                  <Button type="submit" loading={save.isPending}>
+                    {category ? "Save" : "Add category"}
+                  </Button>
+                )}
+              </>
             )}
           </DialogFooter>
         </form>

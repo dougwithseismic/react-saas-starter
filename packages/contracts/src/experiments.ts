@@ -2,7 +2,11 @@ import { z } from "zod";
 import { eventGoalShape, type GoalStep } from "./analytics.js";
 import { countryCodes, countryName } from "./countries.js";
 import { experimentTemplateInputSchema } from "./experiment-templates.js";
-import { pageContentSchema, sitePaywallSchema } from "./pages.js";
+import {
+  pageContentInputSchema,
+  pageContentSchema,
+  sitePaywallSchema,
+} from "./pages.js";
 
 // A/B and multi-armed tests on site pages (PRD 22).
 
@@ -170,7 +174,7 @@ export const experimentVariantInputSchema = z.object({
   key: variantKeySchema,
   name: z.string().trim().min(1).max(60),
   weight: z.number().int().min(0).max(100),
-  content: pageContentSchema.nullable().optional(),
+  content: pageContentInputSchema.nullable().optional(),
 });
 export type ExperimentVariantInput = z.infer<
   typeof experimentVariantInputSchema
@@ -320,7 +324,7 @@ export type ExperimentUpdate = z.infer<typeof experimentUpdateSchema>;
 // One page variant's tree, saved by the variant editor while the test is a
 // draft.
 export const experimentVariantContentSchema = z.object({
-  content: pageContentSchema,
+  content: pageContentInputSchema,
 });
 export type ExperimentVariantContent = z.infer<
   typeof experimentVariantContentSchema

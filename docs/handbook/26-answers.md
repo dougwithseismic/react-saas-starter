@@ -30,9 +30,18 @@ editor. It counts the short answer's words against the 40 to 60 target and
 shows the answer as a search result. The full answer is written as it will look, with a
 toolbar, a slash menu, Markdown shortcuts, links from a search of the site and images from the
 media library, and is stored as Markdown (PRD 97; see [Admin panel](admin-panel) for the editor).
-Its hint lists the `##` sections as you write them. An answer can list its sources (name and web address);
+Its hint lists the `##` sections as you write them. Type `/video` on an empty line and pick a
+video from the media library to play it: it's stored as the docs' `::video{src="media:<id>" title="…"}`
+line and plays on the page as the docs play it (PRD 97 part B). Under the field, writing checks
+count the words and minutes and point out, quietly, a heading that skips a level, an image
+without alt text, a link to a page that doesn't exist or isn't published, and a paragraph over
+150 words; each is a button that puts the cursor on it. An answer can list its sources (name and web address);
 the page shows them under the answer. Publish and Unpublish are one click. Authors and topics
-are managed on their own tabs, inline. Admin → Answers sits in the sidebar's SEO group, with
+are managed on their own tabs, inline. An author's bio and a topic's description are written in
+a compact editor (bold, italic, links and lists, from its toolbar or the keys; Alt+F10 moves to
+the toolbar); a bio or description saved before stays plain text, shown as typed, until it's
+edited. Its limit counts the words people read, not the Markdown. An update changes only the
+fields it sends (a rename keeps the bio, role, photo and links). Admin → Answers sits in the sidebar's SEO group, with
 the [Glossary](glossary).
 
 The first mention of each published glossary term in an answer links to the term's page, with
@@ -113,8 +122,8 @@ handbook. Installing the template adds them.
 
 | Table | Holds |
 | --- | --- |
-| `authors` | Slug, name, role, photo, bio, up to six links, and an optional `user_id` |
-| `topics` | Slug, name, description |
+| `authors` | Slug, name, role, photo, bio, up to six links, and an optional `user_id`; from migration `0089_short-text-formats.sql`, `bio_format` (`markdown` once the bio is formatted, else null: plain text) |
+| `topics` | Slug, name, description; from `0086`, `description_format`, as `bio_format` |
 | `answers` | Slug, question, short answer, Markdown body, `status` (`draft` or `published`), author, an optional next step (label, address, text), `published_at`; from migration `0031_agent-drafts.sql`, `sources` (a JSON list of `{ title, url }`), `agent_drafted_at` and `agent_revision`; from migration `0069_glossary.sql`, `term_links` (on by default) and `term_link_skips` (term ids not linked here) |
 | `answer_topics` | Which topics an answer is filed under, in order |
 
@@ -126,7 +135,7 @@ every answer.
 | Route | Returns |
 | --- | --- |
 | `GET /api/answers?q=&topic=` | Published answers as cards, every topic with its count, and the total |
-| `GET /api/answers/{slug}` | One published answer, its author, its next step (or `defaultNextStep`) and up to four related answers |
+| `GET /api/answers/{slug}` | One published answer, its author, its next step (or `defaultNextStep`) and up to four related answers; with `media`, the manifest of the body's library videos (none for a sealed answer) |
 | `GET /api/topics/{slug}` | A topic, its published answers and the other topics. A search within a topic is `GET /api/answers?q=&topic=` |
 | `GET /api/authors/{slug}` | An author and their published answers |
 | `GET /answers/rss.xml` | RSS 2.0 of the newest published answers, outside `/api` so readers find it at the site's address |
@@ -283,7 +292,9 @@ topics and answers whose slugs already exist are left alone.
 | `packages/contracts/src/agent-drafts.ts`, `apps/server/src/modules/agent-tools/links.ts` | The draft tools' inputs; the link guard (`refusedLinks`) |
 | `apps/server/tests/unit/answers.test.ts`, `apps/server/tests/integration/answers.test.ts` | Contract helpers, structured data, the feed, the seed; routes against a database |
 | `apps/web/tests/answers.test.tsx`, `apps/web/tests/e2e/answers.spec.ts` | Head tags and Markdown; the library, an answer page and the editor in a browser |
-| `apps/web/tests/e2e/rich-text.spec.ts` | The body's formatted text editor in a browser (PRD 97): opening without a change, shortcuts, the slash menu, links, images, pasting, Markdown mode, the limit and phones |
+| `apps/web/tests/e2e/rich-text.spec.ts` | The body's formatted text editor in a browser (PRD 97): opening without a change, shortcuts, the slash menu, links, images, pasting, Markdown mode, the limit and phones; part B's writing checks and a library video |
+| `packages/contracts/src/short-text.ts`, `apps/web/src/features/markdown/short-text-field.tsx`, `short-text.tsx` | A short field's format (PRD 97 part B): `textFormatSchema`, `checkShortText`, `shortTextPlain`; its compact editor; how it renders |
+| `apps/server/tests/unit/rich-text-formats.test.ts`, `apps/server/tests/integration/rich-text-formats.test.ts`, `apps/web/tests/e2e/canvas-text.spec.ts` | Formats and unsafe links in contracts; bios, descriptions, bodies and pages against a database; a bio formatted with ⌘B in a browser |
 | `packages/contracts/src/answer-translations.ts`, `apps/server/src/modules/answers/translations.ts`, `translation-routes.ts`, `publish-base.ts` | Translation schemas and paths; the service and its admin routes; the shared `baseUpdatedAt` check |
 | `apps/web/src/features/answers/admin/translations.tsx`, `translation-editor.tsx` | The Languages panel; the translation editor |
 | `apps/server/tests/integration/answer-translations.test.ts`, `apps/web/tests/e2e/answer-translations.spec.ts` | Roles, conflicts, publishing, the public read, sitemap, outdated, agent tools and audit against a database; the translated page, the 404, a translated doc and the admin flow in a browser |

@@ -137,7 +137,8 @@ the browser make the same links:
   read the same walk.
 - `pageTermPlan(nodes, matcher, settings)` decides, for a Craft page, which Text block and
   which article gets which term, in reading order, body text only (headings, buttons and links
-  are never linked). `pageTermLinkSettings` reads the page's switches from ROOT.
+  are never linked). A Text with formatting (`format: "markdown"`, PRD 97 part B) isn't linked:
+  its words aren't the text as stored. `pageTermLinkSettings` reads the page's switches from ROOT.
 - `termsMentioned(matcher, { texts, markdown, pages })` lists the terms some content needs.
   A matcher built from just those links the content exactly as the full one does.
 
@@ -159,7 +160,10 @@ line, for keyboard focus).
 In the editors, term links render as spans that don't navigate, and their card offers "Don't
 link this term here", which adds the term to the answer's, term's or page's skips. The site
 canvas shows links on Text blocks that aren't being edited; the one being typed in shows plain
-text, so inline editing is unchanged.
+text, so inline editing is unchanged. An Article that links terms renders a section at a time on
+the canvas too (PRD 97 part B): each section starts where the linker left off in the ones
+before it, so a term still links at its first mention in the whole text, and typing re-reads
+only the section being typed in, unless it changed what the ones after it link.
 
 **Off switches**, all honoured by the same linker: a term's **Link automatically**
 (`auto_link`), an answer's **Link terms** (`term_links`), a page's **Link glossary terms**
@@ -183,6 +187,7 @@ columns; the page's loader fetches the index when a page has one, so it renders 
 "Latest" means most recently published. Visitors never see it empty, loading or failed (it
 draws nothing); the editor says why it is. Every Markdown field (answers, terms'
 explanations, the Article block, store descriptions) is the formatted text editor (PRD 97),
+and the server refuses one with a `javascript:` link or the like (400, part B),
 whose link box lists published terms by name or alias (`termLinks` in
 `apps/web/src/features/markdown/links.ts`, from `/api/glossary-links`) and links the selection,
 or inserts the term's name, as `[words](/glossary/<slug>)`. A link field's **A glossary term** kind points a button

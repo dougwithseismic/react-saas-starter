@@ -55,11 +55,12 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   glossaryPath,
   type PageContent,
-  pageContentSchema,
+  pageContentInputSchema,
   pagePath,
   sampleCourseId,
   siteTemplate,
   templateContent,
+  unsafeContentLink,
 } from "@repo/contracts";
 import {
   and,
@@ -513,6 +514,12 @@ export function planSitePatch({
           ? "it's been edited, and the template's new sections were offered to it before"
           : "it's been edited, and the template has no new sections for it",
       );
+    // The draft writes the page's own blocks back with the new sections: a
+    // link the site refuses among them (saved before PRD 97 part B) is
+    // fixed in the editor first, as any save of the page would ask.
+    const unsafe = unsafeContentLink(next.content);
+    if (unsafe)
+      return leave(`it has a link the site refuses, to fix first. ${unsafe}`);
     return {
       kind: "draft",
       slug: page.slug,
@@ -530,7 +537,7 @@ export function planSitePatch({
 export function templateRows(): TemplatePageRow[] {
   return siteTemplate.map((page) => {
     const content = templateContent(page);
-    const check = pageContentSchema.safeParse(content);
+    const check = pageContentInputSchema.safeParse(content);
     if (!check.success)
       throw new Error(
         `Template page "${page.slug}" is invalid: ${check.error.issues.map((issue) => issue.message).join("; ")}`,

@@ -1,0 +1,41 @@
+/*
+ * A formatted short field (short-text.tsx): its paragraphs and lists in the
+ * type style of the element it replaces, spaced like lines of one block.
+ */
+@layer components {
+  .short-text > :where(p, ul, ol) {
+    margin: 0;
+  }
+  .short-text > * + * {
+    margin-top: 0.6em;
+  }
+  .short-text :where(ul, ol) {
+    padding-left: 1.25em;
+  }
+  .short-text ul {
+    list-style: disc;
+  }
+  .short-text ol {
+    list-style: decimal;
+  }
+  .short-text li + li {
+    margin-top: 0.2em;
+  }
+  .short-text a {
+    color: inherit;
+    text-decoration-line: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+    text-decoration-thickness: from-font;
+    text-underline-offset: 0.18em;
+  }
+  .short-text a:hover {
+    text-decoration-color: currentColor;
+  }
+  .short-text code {
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.875em;
+  }
+}

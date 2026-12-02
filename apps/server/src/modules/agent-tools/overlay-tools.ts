@@ -21,7 +21,7 @@ import {
   overlayStatusLabels,
   overlayStatusOf,
   type PageContent,
-  pageContentSchema,
+  pageContentInputSchema,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { Overlays } from "../overlays/service.js";
@@ -246,7 +246,7 @@ export function overlayTools({
         const content = page.content as PageContent;
         const root = content.ROOT as { props?: Record<string, unknown> };
         // The live paused state is the person's; it's kept on save too.
-        const next = pageContentSchema.parse({
+        const next = pageContentInputSchema.safeParse({
           ...content,
           ROOT: {
             ...root,
@@ -260,8 +260,16 @@ export function overlayTools({
             },
           },
         });
+        // Its blocks are saved again with the settings: one the site would
+        // refuse now (a link saved before the check) is fixed first.
+        if (!next.success)
+          throw new AgentToolFailure(
+            "INVALID_INPUT",
+            next.error.issues[0]?.message ?? "The overlay can't be saved",
+            400,
+          );
         const saved = await pages.update(session.user.id, page.id, {
-          content: next,
+          content: next.data,
           baseUpdatedAt: input.baseUpdatedAt,
         });
         const overlay = await service().summary(saved.id);

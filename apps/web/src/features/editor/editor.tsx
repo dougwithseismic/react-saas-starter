@@ -119,6 +119,7 @@ import { formsQueryKey } from "../forms/api";
 import { GlossaryTerms } from "../glossary/links";
 import { EditorMedia } from "../media/editor-media";
 import { PageAccess } from "../paywalls/access";
+import { CanvasEditorsProvider } from "../site/kit/canvas-text";
 import { SiteContext, useSite } from "../site/kit/editable";
 import { FormScreenScope, forgetFormScreens } from "../site/kit/form-screen";
 import { primitives, upgradeContent } from "../site/primitives";
@@ -1471,6 +1472,13 @@ function EditorChrome({
         zoomCanvas(view.current, id as ZoomStep);
         return;
       }
+      // Saving works while typing too (the text on the canvas passes its
+      // words on first), never the browser's Save Page As.
+      if (id === "save") {
+        event.preventDefault();
+        if (!lock.locked) void autosave.save().catch(() => undefined);
+        return;
+      }
       if (isTyping(event.target)) return;
       if (comments.onKey(event)) return;
       // The comments pane keeps its own keys.
@@ -1487,11 +1495,6 @@ function EditorChrome({
         event.preventDefault();
         if (id === "redo") actions.history.redo();
         else actions.history.undo();
-        return;
-      }
-      if (id === "save") {
-        event.preventDefault();
-        void autosave.save().catch(() => undefined);
         return;
       }
       if (comments.mode) return;
@@ -2148,33 +2151,35 @@ export function EditorShell({
           }}
         >
           <EditorMedia>
-            <DraftSiteStyles>
-              {/* Any edit may mention any term; a translation links none
+            <CanvasEditorsProvider>
+              <DraftSiteStyles>
+                {/* Any edit may mention any term; a translation links none
                 until PRD 96 part B. */}
-              <GlossaryTerms terms={translation ? null : "all"}>
-                <Editor
-                  resolver={resolver}
-                  onRender={RenderNode}
-                  // ⇧-click adds to the selection (PRD 77, part A).
-                  handlers={editorHandlers}
-                  indicator={{
-                    success: "#0099ff",
-                    error: "#f24a58",
-                    thickness: 2,
-                  }}
-                  onNodesChange={(query) =>
-                    changes.current?.(() => query.serialize())
-                  }
-                >
-                  <EditorChrome
-                    page={page}
-                    changes={changes}
-                    variant={variant}
-                    translation={translation}
-                  />
-                </Editor>
-              </GlossaryTerms>
-            </DraftSiteStyles>
+                <GlossaryTerms terms={translation ? null : "all"}>
+                  <Editor
+                    resolver={resolver}
+                    onRender={RenderNode}
+                    // ⇧-click adds to the selection (PRD 77, part A).
+                    handlers={editorHandlers}
+                    indicator={{
+                      success: "#0099ff",
+                      error: "#f24a58",
+                      thickness: 2,
+                    }}
+                    onNodesChange={(query) =>
+                      changes.current?.(() => query.serialize())
+                    }
+                  >
+                    <EditorChrome
+                      page={page}
+                      changes={changes}
+                      variant={variant}
+                      translation={translation}
+                    />
+                  </Editor>
+                </GlossaryTerms>
+              </DraftSiteStyles>
+            </CanvasEditorsProvider>
           </EditorMedia>
         </SiteContext.Provider>
       </main>

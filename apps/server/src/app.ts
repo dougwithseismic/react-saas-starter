@@ -401,6 +401,8 @@ export function createApp(
   const published = publishedPages(pages);
   const answers = createAnswers(db, {
     languages: () => siteSettings.current(),
+    // Library videos in an answer's body (PRD 97 part B).
+    media: { manifestOf: (ids) => media.manifestOf(ids) },
   });
   // The glossary (PRD 96). A term's results read the pages and docs that
   // link to it.

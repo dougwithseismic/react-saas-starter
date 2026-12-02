@@ -26,9 +26,12 @@ import {
   countWords,
   defaultNextStep,
   defaultSiteLanguages,
+  docVideosIn,
   everyoneViewer,
   hreflangLinks,
+  isMarkdownFormat,
   localisedAnswerPath,
+  type MediaManifest,
   markdownText,
   type PageAlternate,
   type PageMeter,
@@ -38,6 +41,7 @@ import {
   readingMinutes,
   type SiteLanguagesInput,
   type SitePaywall,
+  shortTextPlain,
   slugFrom,
   snippetOf,
   type TopicCount,
@@ -47,6 +51,7 @@ import {
   templateAnswers,
   topicInputSchema,
   topicPath,
+  unsafeShortText,
 } from "@repo/contracts";
 import {
   and,
@@ -111,6 +116,16 @@ async function moveAddress(
 }
 type AnswerRow = typeof answers.$inferSelect;
 type AuthorRow = typeof authors.$inferSelect;
+
+/**
+ * A 400 when a stored bio or description can't take the format it's being
+ * given (PRD 97 part B): one saved plain, then turned into Markdown with no
+ * new words, is checked as Markdown sent with its words is.
+ */
+function refuseUnsafeShortText(value: string, format: unknown) {
+  const issue = unsafeShortText(value, format);
+  if (issue) throw new HTTPException(400, { message: issue });
+}
 
 const notFound = (what: string) =>
   new HTTPException(404, { message: `That ${what} doesn't exist` });
@@ -195,14 +210,34 @@ export function createAnswers(
   {
     now = () => new Date(),
     languages = async () => defaultSiteLanguages,
+    media,
   }: {
     now?: () => Date;
     /** The site's languages (PRD 60), from Site settings. */
     // The languages (PRD 60), and the site's time zone (PRD 94, part B).
     languages?: () => Promise<SiteLanguagesInput & { timeZone?: string }>;
+    /** The library's entries for the videos a body plays (PRD 97 part B). */
+    media?: { manifestOf: (ids: string[]) => Promise<MediaManifest> };
   } = {},
 ) {
   const published = eq(answers.status, "published");
+  /**
+   * The library entries for the videos a body plays (`::video` lines,
+   * PRD 97 part B), or nothing. A video that isn't in the library, or a
+   * library that can't be read, leaves the line out of the page.
+   */
+  async function videosOf(body: string) {
+    if (!media || !body.includes("::video")) return undefined;
+    const ids = [
+      ...new Set(
+        docVideosIn(body).videos.flatMap((video) =>
+          video.id ? [video.id] : [],
+        ),
+      ),
+    ];
+    if (!ids.length) return undefined;
+    return media.manifestOf(ids).catch(() => undefined);
+  }
   // Translations into the site's other languages (PRD 60).
   const translations = createAnswerTranslations(db, { languages, now });
   const translationLive = isNotNull(answerTranslations.publishedAt);
@@ -310,6 +345,7 @@ export function createAnswers(
         slug: topics.slug,
         name: topics.name,
         description: topics.description,
+        descriptionFormat: topics.descriptionFormat,
         count: sql<number>`count(*)::int`,
       })
       .from(topics)
@@ -318,7 +354,7 @@ export function createAnswers(
       .where(published)
       .groupBy(topics.id)
       .orderBy(desc(sql`count(*)`), asc(topics.name));
-    return rows;
+    return rows.map(withFormat);
   }
 
   const inTopic = (slug: string) =>
@@ -338,9 +374,19 @@ export function createAnswers(
       role: row.role,
       photoUrl: row.photoUrl,
       bio: row.bio,
+      ...(isMarkdownFormat(row.bioFormat) ? { bioFormat: row.bioFormat } : {}),
       links: row.links,
     };
   }
+
+  /** A topic's description format, only when it's formatted. */
+  const withFormat = <T extends { descriptionFormat: string | null }>({
+    descriptionFormat,
+    ...topic
+  }: T) => ({
+    ...topic,
+    ...(isMarkdownFormat(descriptionFormat) ? { descriptionFormat } : {}),
+  });
 
   async function findAnswer(id: string) {
     const [row] = await db.select().from(answers).where(eq(answers.id, id));
@@ -468,12 +514,13 @@ export function createAnswers(
   }
 
   async function listTopics(id?: string) {
-    return db
+    const rows = await db
       .select({
         id: topics.id,
         slug: topics.slug,
         name: topics.name,
         description: topics.description,
+        descriptionFormat: topics.descriptionFormat,
         answers: sql<number>`count(${answers.id})::int`,
         published: sql<number>`(count(${answers.id}) filter (where ${answers.status} = 'published'))::int`,
       })
@@ -483,6 +530,7 @@ export function createAnswers(
       .where(id ? eq(topics.id, id) : undefined)
       .groupBy(topics.id)
       .orderBy(asc(topics.name));
+    return rows.map(withFormat);
   }
 
   async function oneAuthor(id: string) {
@@ -654,6 +702,9 @@ export function createAnswers(
       const paywall = sealed
         ? ((await reader?.paywall(sealed.paywall, sealed.rule)) ?? null)
         : null;
+      // A sealed answer's explanation isn't sent, nor its videos.
+      const body = sealed ? "" : (words?.body ?? row.body);
+      const videos = await videosOf(body);
       return {
         ...(lock
           ? {
@@ -680,7 +731,7 @@ export function createAnswers(
           ...(copy?.publishedAt && copy.publishedAt > row.updatedAt
             ? { updatedAt: iso(copy.publishedAt) }
             : {}),
-          body: sealed ? "" : (words?.body ?? row.body),
+          body,
           author: author ? authorDto(author) : null,
           nextStep: row.nextStep ?? { ...defaultNextStep },
           // Sealed: where the explanation came from goes with it.
@@ -692,6 +743,7 @@ export function createAnswers(
         language: language ?? site.defaultLanguage,
         path: localisedAnswerPath(language, slug),
         ...(alternates.length > 1 ? { alternates } : {}),
+        ...(videos ? { media: videos } : {}),
       };
     },
 
@@ -872,7 +924,8 @@ export function createAnswers(
           path: topicPath(topic.slug),
           title: topic.name,
           description:
-            topic.description || `Answers about ${topic.name.toLowerCase()}.`,
+            shortTextPlain(topic.description, topic.descriptionFormat) ||
+            `Answers about ${topic.name.toLowerCase()}.`,
           lastmod: newest(inIt),
           text: inIt.map((row) => row.question).join("\n"),
           hub: true,
@@ -886,14 +939,13 @@ export function createAnswers(
         : [];
       for (const person of people) {
         const theirs = rows.filter((row) => row.authorId === person.id);
+        const bio = shortTextPlain(person.bio, person.bioFormat);
         entries.push({
           path: authorPath(person.slug),
           title: person.name,
-          description: person.bio
-            ? snippetOf(person.bio)
-            : `Answers by ${person.name}.`,
+          description: bio ? snippetOf(bio) : `Answers by ${person.name}.`,
           lastmod: newest(theirs),
-          text: [person.role, person.bio, ...theirs.map((row) => row.question)]
+          text: [person.role, bio, ...theirs.map((row) => row.question)]
             .filter(Boolean)
             .join("\n"),
           hub: true,
@@ -1376,13 +1428,24 @@ export function createAnswers(
     },
 
     async updateAuthor(id: string, input: AuthorUpdate) {
+      // A bio sent without its format is plain text (PRD 97 part B): the
+      // format travels with the words, so a stored "markdown" never applies
+      // to words that weren't checked as Markdown.
+      const values =
+        input.bio !== undefined && input.bioFormat === undefined
+          ? { ...input, bioFormat: null }
+          : input;
       const [row] = await guarded(() =>
         db.transaction(async (tx) => {
           const [before] = await tx
-            .select({ slug: authors.slug })
+            .select({ slug: authors.slug, bio: authors.bio })
             .from(authors)
             .where(eq(authors.id, id))
             .for("update");
+          // Formatting the stored bio checks it as Markdown, as sending it
+          // with its format would.
+          if (before && input.bio === undefined)
+            refuseUnsafeShortText(before.bio, input.bioFormat);
           if (before && input.slug && input.slug !== before.slug)
             await moveAddress(
               tx,
@@ -1393,7 +1456,7 @@ export function createAnswers(
             );
           return tx
             .update(authors)
-            .set({ ...input, updatedAt: now() })
+            .set({ ...values, updatedAt: now() })
             .where(eq(authors.id, id))
             .returning();
         }),
@@ -1430,13 +1493,20 @@ export function createAnswers(
     },
 
     async updateTopic(id: string, input: TopicUpdate) {
+      // A description sent without its format is plain text, as for bios.
+      const values =
+        input.description !== undefined && input.descriptionFormat === undefined
+          ? { ...input, descriptionFormat: null }
+          : input;
       const [row] = await guarded(() =>
         db.transaction(async (tx) => {
           const [before] = await tx
-            .select({ slug: topics.slug })
+            .select({ slug: topics.slug, description: topics.description })
             .from(topics)
             .where(eq(topics.id, id))
             .for("update");
+          if (before && input.description === undefined)
+            refuseUnsafeShortText(before.description, input.descriptionFormat);
           if (before && input.slug && input.slug !== before.slug)
             await moveAddress(
               tx,
@@ -1447,7 +1517,7 @@ export function createAnswers(
             );
           return tx
             .update(topics)
-            .set(input)
+            .set(values)
             .where(eq(topics.id, id))
             .returning();
         }),

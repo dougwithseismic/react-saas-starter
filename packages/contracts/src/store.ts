@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 import { countryCodes, isCountryCode } from "./countries.js";
+import { checkMarkdownLinks } from "./markdown.js";
 import { mediaIdOf, mediaManifestSchema } from "./media.js";
 import { currencyDecimals } from "./money.js";
 import { absoluteUrl, breadcrumbs, imageAddressSchema } from "./seo.js";
@@ -485,7 +486,11 @@ export const productInputSchema = z
   .object({
     title: z.string().trim().min(1, "Enter a title").max(storeLimits.title),
     slug: storeSlugSchema,
-    description: z.string().max(storeLimits.description).default(""),
+    description: z
+      .string()
+      .max(storeLimits.description)
+      .superRefine(checkMarkdownLinks)
+      .default(""),
     status: z.enum(productStatuses).default("draft"),
     kind: z.enum(productKinds).default("physical"),
     media: z.array(productMediaSchema).max(storeLimits.media).default([]),
@@ -926,7 +931,11 @@ export function activationMessage(issues: string[]) {
 export const categoryInputSchema = z.object({
   title: z.string().trim().min(1, "Enter a title").max(storeLimits.title),
   slug: storeSlugSchema,
-  description: z.string().max(storeLimits.description).default(""),
+  description: z
+    .string()
+    .max(storeLimits.description)
+    .superRefine(checkMarkdownLinks)
+    .default(""),
   image: imageAddressSchema.default(""),
   /** A top-level category, or one under it; never deeper. */
   parentId: z.string().max(100).nullable().default(null),

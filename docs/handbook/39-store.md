@@ -223,7 +223,10 @@ open editor without making its copy stale. So each variant the editor sends carr
 applied as a change on top of what's there (`stock + (new - baseStock)`, kept between 0 and
 the limit), so a sale made while the editor was open is never written over. A save without
 `baseStock` (an API client) writes the figure as sent. The categories page keeps the category being edited
-in `?category=`, so the dialog can be linked to and survives a reload.
+in `?category=`, so the dialog can be linked to and survives a reload. Closing the dialog with
+unsaved changes (Escape, the close button, Cancel or a click outside) asks first, in the
+dialog: Keep editing (focused) or Close without saving (PRD 97 part B). A product's and a
+category's description are refused (400) with a `javascript:` link or the like.
 
 **Public routes**, read by the blocks: `GET /api/store/products` (a page of product summaries
 from a source: `all`, a `category` with the ones under it, `tags` or `picked` ids, with

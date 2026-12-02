@@ -12,6 +12,7 @@ import {
   hreflangLinks,
   libraryStructuredData,
   ogLocale,
+  shortTextPlain,
   snippetOf,
   topicPath,
   topicStructuredData,
@@ -103,7 +104,8 @@ export function topicHead(data?: Awaited<ReturnType<typeof loadTopic>>) {
     path: topicPath(topic.slug),
     title: `${topic.name} answers`,
     description: snippetOf(
-      topic.description || `Answers about ${topic.name.toLowerCase()}.`,
+      shortTextPlain(topic.description, topic.descriptionFormat) ||
+        `Answers about ${topic.name.toLowerCase()}.`,
     ),
     structuredData: topicStructuredData(origin, data.topic),
     noindex: Boolean(data.q),
@@ -120,7 +122,10 @@ export function authorHead(data?: Awaited<ReturnType<typeof loadAuthor>>) {
     origin,
     path: authorPath(author.slug),
     title: author.role ? `${author.name}, ${author.role}` : author.name,
-    description: snippetOf(author.bio || `Answers written by ${author.name}.`),
+    description: snippetOf(
+      shortTextPlain(author.bio, author.bioFormat) ||
+        `Answers written by ${author.name}.`,
+    ),
     type: "profile",
     image: author.photoUrl || undefined,
     structuredData: authorStructuredData(origin, data),

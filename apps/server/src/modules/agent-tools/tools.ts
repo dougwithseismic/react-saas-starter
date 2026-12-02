@@ -34,7 +34,7 @@ import {
   mediaKinds,
   mediaLimits,
   oldSiteImages,
-  pageContentSchema,
+  pageContentInputSchema,
   pageEditInputSchema,
   pageEditInstructions,
   pageHasAddress,
@@ -909,7 +909,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           : input.markdown;
         // Checked as the page will show it, sources list included.
         const paths = await checkLinks([input.lead, markdown], input.sources);
-        const content = pageContentSchema.safeParse(
+        const content = pageContentInputSchema.safeParse(
           buildContent(
             articleSections(
               input.preset,
@@ -983,7 +983,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       input: importPageInputSchema,
       annotations: writes,
       async handler(input, { session }) {
-        const content = pageContentSchema.safeParse(
+        const content = pageContentInputSchema.safeParse(
           buildContent(input.sections, { nav: importNav(input) }),
         );
         if (!content.success)
@@ -1060,7 +1060,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
           for (const field of variant.fields) {
             const before = original.get(field.key);
             if (!before) unknown.add(field.key);
-            else if (!sameLinks(before.text, field.text))
+            else if (!sameLinks(before.text, field.text, before.format))
               relinked.add(before.label);
           }
         if (unknown.size)
@@ -1110,7 +1110,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
             input.variants,
           );
           // A page full to its limit, or text past it, can't take the arms.
-          const checked = pageContentSchema.safeParse(content);
+          const checked = pageContentInputSchema.safeParse(content);
           if (!checked.success)
             throw new AgentToolFailure(
               "INVALID_INPUT",

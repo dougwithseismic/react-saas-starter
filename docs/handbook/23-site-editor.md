@@ -768,9 +768,32 @@ section, with `outline="article"` so it offers `####` too. It is written as it w
 stored as Markdown; it commits a quarter of a second after each pause and on blur, so the canvas
 shows the text as it's typed and each pause is one undo step. Opening the block, or clicking into
 the field, commits nothing and adds no undo step. Under the field it counts words, minutes and
-sections. Double-clicking the body on the canvas focuses the field (`focusBox` in
-`blocks/article.tsx`). Agents' proposals and translations of the block stay Markdown with their
-own guards. The
+sections, with the writing checks beside them (PRD 97 part B; see [Admin panel](admin-panel)).
+
+**Writing an article in place** (PRD 97 part B). Double-clicking the body on the canvas (or, on
+an empty article, Enter or Space on its placeholder) opens the same editor in the body's place
+(`Article` in `features/markdown/canvas-editors.tsx`, opened through `canvasEditing` in
+`kit/canvas-text.tsx`), styled as published: the page's own `.answer-body` type and widths, so
+nothing moves as it opens or closes. The cursor lands where the click was (a frame after the
+editor mounts, once its videos have drawn); from the keyboard it starts at the top. It passes the
+text on 250 ms after each pause, so each pause is one undo step on the page, and on Escape, Done
+or choosing another layer. The writing checks sit in its footer. Links in it stay put rather
+than leaving the editor. Its menus (over a selection, an image, a link) go on the page's body
+above the canvas's own tools (`rich-text-bubble-canvas`, z-index 45) and follow the canvas as it
+scrolls (`canvasMenuOptions`). No key in the text, its menus or its Done button reaches the page
+editor's shortcuts but Escape and ⌘S (`keepCanvasKey` in `components/rich-text/commands.ts`), so
+Backspace or Delete on the menu's Bold or on Done never deletes the block. The editors load with the editor's screens
+(`CanvasEditorsProvider`, `features/markdown/canvas-editors.tsx`) and never on a published page;
+without them, a double-click puts the cursor in the panel's field as before. Typing in place in a
+58,000-character article in a production build kept every input under 10 ms at full speed, and
+under 20 ms with the CPU slowed three times (PRD 97's Implementation Notes have the numbers).
+Agents' proposals and translations of the block stay Markdown with their own guards. A `::video`
+line (`::video{src="media:<id>" title="…"}`, from the slash menu's Video) plays a library video
+as the docs play it; the page's media manifest carries its sources, so it is in the first
+response too; a video in a list or a quote is refused there with the reason, and one picked
+there goes in after it. A page is refused (400) when an Article or a formatted Text links to a
+`javascript:` address or the like; a page saved before that check still opens, to be fixed (see
+*Unsafe links* below). The
 body renders with the answers' `AnswerMarkdown` (GitHub tables and lists, `skipHtml`, internal
 links through the router), so it is in the server's first response like every block; `##` and `###`
 get the ids `answerOutline` lists. On the canvas it renders with `LiveMarkdown` instead: the same
@@ -778,7 +801,10 @@ markup to the byte (`tests/live-markdown.test.tsx` checks the template, the answ
 cut before each `#` heading line outside code (`markdownSections`) and rendered a section at a time,
 each memoised and keyed by its heading, from a deferred copy of the text (`useDeferredValue`), so
 a commit in a 60,000-character article re-renders the section being typed in, not the whole text.
-Text it can't cut (reference links, footnotes, HTML blocks) renders whole. The outline, reading
+Text it can't cut (reference links, footnotes, HTML blocks) renders whole. Text that links
+glossary terms is cut too (part B): a term links at its first mention in the whole text, so each
+section starts where the linker left off in the ones before it (`useSectionTerms`), and typing in
+one section re-reads only that one, and the ones after it only if it changed what they link. The outline, reading
 time and "On this page" are memoised too. With two or more headings, "On this page" (`OnThisPage` in
 `features/answers/outline.tsx`) sits beside the text from 1280px and folds above it below that. A
 `markdown` prop may hold `pageLimits.markdown` (60,000) characters; every other string keeps
@@ -1473,7 +1499,7 @@ and nothing changes on hydration:
   listens. The page accepts heights only from that frame's window and keeps them within
   `embedLimits.height`. While it waits for consent the placeholder is at least 200px tall. Only
   admins can save pages, so only admins can add one. `pageText` (site search and
-  `llms-full.txt`) skips `html`, `url` and `ratio`, so an embed is found by its title, place,
+  `llms-full.txt`; a formatted Text gives its words, not its Markdown) skips `html`, `url` and `ratio`, so an embed is found by its title, place,
   labels and poster's alt, never its code.
 - **`Tabs`, `Accordion`, `Slideshow`** hold only `Item`s (`canMoveIn`); an `Item` sits only in
   one of them and holds any blocks. The container's Style panel lists its items (`ItemsSection`
@@ -1531,6 +1557,32 @@ write one prop by path, like `"cards.2.title"`:
 - `EText`: text, double-click to edit. Escape, Enter or clicking away finishes. In a heading
   (a Heading layer, or any text set as h1–h6) Shift+Enter breaks the line; in body text Enter
   does and ⌘Enter finishes; one-line text (a button's label) takes no line breaks;
+  - **Formatting a Text** (PRD 97 part B, `formattable` on the `Text` primitive): in the page
+    editor, the inline editor and a form's canvas, a double-click turns the block's own element
+    into a TipTap editor (`components/rich-text/inline.tsx`) with the word there chosen, and a
+    menu over a selection offers Bold, Italic, Code and Link (⌘B, ⌘I, ⌘E, ⌘K). Alt+F10 moves to
+    the menu, arrow keys move along it, and Escape goes back to the text; Escape again finishes.
+    Every button has a label. The block keeps its size and place while it's edited. While it's
+    edited it's a textbox to a screen reader, named for what it is ("Text", "Heading 1"), and a
+    heading's is one line (`aria-multiline="false"`): it's a heading again when it closes. ⌘S
+    passes the words on and saves the page. ⌘A (Ctrl+A off a Mac) selects the whole text, here
+    and in the article editor (`SelectAllKey` in `components/rich-text/select-all.ts`): TipTap
+    takes its Mac keys, where Ctrl+A goes to the line's start, from an iPhone's user agent, so a
+    phone emulated on Linux (the mobile e2e project in CI) typed before the words instead of over
+    them. Until the canvas's editors have loaded (or if they
+    can't), a formatted Text isn't typed into as plain text, which would show its Markdown: a
+    double-click puts the cursor in the panel's Text field, which says it's written as Markdown
+    there. Once a word
+    is formatted, the text is saved as inline Markdown (`**bold**`, `*italic*`, `` `code` ``,
+    `[words](/path)`) with the block's `format: "markdown"`, one undo step per edit; with every
+    mark taken off it's saved plain again. A text without the flag is plain and shows as typed,
+    asterisks included, so nothing saved before changed. `packages/contracts/src/inline-markdown.ts`
+    is the one reader (`inlineMarkdownTree`) for the page's render (`InlineMarkdown` in
+    `kit/inline-text.tsx`, server-rendered, links through `SiteLink`), the editor
+    (`inline-convert.ts`), the server's link guard (a formatted Text with an unsafe link is
+    refused, 400) and the agents' `sameLinks`. Effects (a typewriter, a scramble) show the words
+    without the marks. The glossary's auto-links skip formatted text. Other `EText`s (a card's
+    title, a button) stay plain.
 - `ELink`: a `{ label, href }` button or link;
 - `EImage`: a `{ src, alt }` image.
 
@@ -1607,7 +1659,8 @@ the catalogue's page copy in it) loads with the editors, not with every public p
   and step with the arrow keys (Shift for ten);
 - inserting: drag onto the canvas, or click to add into the selected container (sections go
   after the selected section; loose layers go into the last section);
-- keys (the full list is the shortcuts sheet, `?`): ⌘Z / ⇧⌘Z undo and redo, ⌘S saves now,
+- keys (the full list is the shortcuts sheet, `?`): ⌘Z / ⇧⌘Z undo and redo, ⌘S saves now
+  (while typing on the canvas too, after the text is passed on),
   ⌘C / ⌘X / ⌘V copy, cut and paste layers, ⌘D duplicates, ⌫ deletes, ⌥⌘G groups the
   selection in a Stack and ⌥⇧⌘G ungroups one, ⇧⌘L locks or unlocks, F2 renames, ↑ / ↓ select
   the previous or next sibling, Enter the first layer inside and Escape the parent, ⌥↑ / ⌥↓
@@ -2089,8 +2142,12 @@ page's words field by field (`textFields` in `packages/contracts/src/text-fields
 keyed `<node id>:<prop path>`, never links, images, names, prices or settings, plus `@title` and
 `@description`), with the translation's current text, its status, `baseUpdatedAt` and short
 instructions; `save_page_translation` puts the answers back at the same keys in the draft
-(`translations.saveText`). It refuses keys that aren't in the page, a field whose Markdown link or
-image addresses differ from the original (naming the fields), and answers 409 `CONFLICT` when the
+(`translations.saveText`). A formatted Text (PRD 97 part B) is read with `format: "markdown"`,
+and its translation takes the page's format with the words: saving a field sets the block's
+`format` to the page's, so a Text formatted after the translation started is shown formatted
+there too, and its links are read and checked as the page reads them. It refuses keys that
+aren't in the page, a field whose Markdown link or image addresses differ from the original
+(naming the fields), a link the site refuses (400), and answers 409 `CONFLICT` when the
 translation changed since `baseUpdatedAt`. It never publishes, and it's off until an admin turns
 it on (or to Approval) in Admin → Agents. On a translation, the Style panel (nothing selected)
 shows "Translate with an agent": the tool's mode, a prompt to copy and the `claude mcp add`
@@ -2436,8 +2493,10 @@ Use this when a section is plain layout, so editors can select and restyle its p
 
 1. Sign in as an admin and open the page on the site, for example `/pricing`.
 2. Click "Edit page" in the toolbar at the bottom.
-3. Double-click text to edit it. Select a block to change its links, images and other props in
-   the floating card. Drafts save themselves.
+3. Double-click text to edit it. In a Text block, select words to make them bold, italic, code
+   or a link from the menu over them (or ⌘B, ⌘I, ⌘E, ⌘K); double-click an Article's body to write
+   in it in place. Select a block to change its links, images and other props in the floating
+   card. Drafts save themselves.
 4. Click Publish. Every part (header, page, footer) with changes is published.
 5. For layout changes (inserting blocks, moving layers, per-breakpoint styles), use the full
    editor from the toolbar's "Open in the full editor" button.
@@ -2583,8 +2642,23 @@ handbook 32).
 - A block name must be in `pageComponentNames` (`packages/contracts/src/pages.ts`) and in
   `resolver` (`apps/web/src/features/site/resolver.ts`). Removing a name breaks every saved page
   that uses it, including a section block that now has a preset.
-- Text is plain text, never HTML. An Article's `markdown` is Markdown, rendered only through
-  `AnswerMarkdown`, which drops raw HTML. Links and images must pass `isSafeUrl`.
+- Text is plain text, never HTML, or inline Markdown when its `format` is `"markdown"`, rendered
+  only through `InlineMarkdown`. An Article's `markdown` is Markdown, rendered only through
+  `AnswerMarkdown`, which drops raw HTML. Links and images must pass `isSafeUrl`, and the server
+  refuses a write with a `javascript:` link or the like in either.
+- **Unsafe links** (PRD 97 part B). One check, `unsafeContentLink` in
+  `packages/contracts/src/pages.ts`, reads every Article's Markdown and formatted Text in a tree
+  the way the page reads it, and every write of a page tree calls it, answering 400 with the
+  link and what to use instead: a page's create, save and duplicate, saving one as a template,
+  starting a translation and saving its words (`save_page_translation` too, with the page's
+  format), the agent tools that write a page (`import_page`, `draft_article`, proposals,
+  section tests, the overlay tools), overlays and their tests, split tests and experiments (a
+  variant from a template included), the site patch (an edited page with such a link is left,
+  to fix first), form screens and layouts. Request schemas use `pageContentInputSchema` and
+  `checkContentLinks`; writes that don't go through one call `refuseUnsafeLinks` or, for
+  rewritten fields, `unsafeFieldLink` (`apps/server/src/modules/pages/links.ts`). The rewrite
+  guard (`sameLinks`/`linkTargets`) sees addresses split over a quote's lines, reference
+  definitions and autolinks too.
 - An HTML embed's code goes only into a sandboxed iframe's `srcdoc`: never `allow-same-origin`
   in `htmlEmbedSandbox`, never `dangerouslySetInnerHTML`, never run on the canvas. Embed
   providers are added to the allowlist in `embeds.ts` with their exact hosts and id shapes, and
@@ -2980,5 +3054,22 @@ pnpm --filter @repo/server site:reset
   `apps/web/tests/e2e/site-styles.spec.ts`: Primary changed in the Styles tab repaints the
   canvas and publishes, dark mode on the canvas, a section hidden on Phone and shown on
   Desktop, and the live site loading a picked font from `/media/` with no request to Google.
+- Formatting on the canvas (PRD 97 part B): `apps/server/tests/unit/rich-text-formats.test.ts`
+  (inline Markdown and nothing that makes a block, `sameLinks` with a format, text fields saying
+  which are formatted, unsafe links refused however they're written, a page refused for an
+  Article's or a formatted Text's link, one tree for the canvas, page and guard),
+  `apps/server/tests/integration/rich-text-formats.test.ts` (a page refused, a page saved before
+  the check still opening, plain text with the same words saved),
+  `apps/web/tests/rich-text-part-b.test.ts` (plain stays plain, escapes, touching emphasis,
+  videos, writing checks), `apps/web/tests/live-markdown.test.tsx` (glossary terms linked at
+  their first mention across sections, and the page's cap), `apps/web/tests/ssr-rich-text.test.tsx`
+  (a formatted Text and an Article's video in the server render; plain text as typed; unsafe
+  links as words) and `apps/web/tests/e2e/canvas-text.spec.ts` (a Text made bold from the
+  keyboard with no layout shift, Alt+F10, Escape back and the saved props; the textbox's name;
+  an article typed in place with one undo step per pause; Backspace and Delete on the article's
+  menu and Done leaving the block; a bio with no menu over its selection, Alt+F10 to its
+  toolbar; desktop and mobile), and `apps/server/tests/integration/unsafe-links.test.ts` (every
+  write of a page tree refusing an unsafe link, a translation taking the page's format, and a
+  short field's format change checked).
 - By hand: install the template, edit a heading on `/`, publish, and reload signed out. In the
   editor, switch to Phone, change a stack's direction, and check Desktop is unchanged.

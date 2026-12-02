@@ -35,6 +35,7 @@ export default function AuthorPage() {
         }
         title={author.name}
         lead={author.bio || undefined}
+        leadFormat={author.bioFormat}
       >
         {author.links.length > 0 && (
           <ul className="answers-hero-links">

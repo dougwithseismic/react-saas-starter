@@ -88,7 +88,9 @@ read and write it.
 language, or with the default one, it returns the page, the site's languages, short instructions
 for editing the copy and writing a test, the draft's `baseUpdatedAt`, and its `sections`: each top-level section as `{ sectionId, label,
 fields }`, its text fields as `{ key, label, text }` (no alt text, roles or placeholders; up to 40
-per section). With one of the site's other languages it returns the page, the
+per section), plus `format: "markdown"` on a Text whose words are inline Markdown (PRD 97 part
+B: `**bold**`, `*italic*`, `` `code` ``, `[words](/address)`); the instructions say to keep its
+marks around their words, and that asterisks in other fields are plain text. With one of the site's other languages it returns the page, the
 site's languages, the translation's status and `baseUpdatedAt` (null before there is one), short
 instructions, and the page's text as `fields`: `key` (`<node id>:<prop path>`, or `@title` and
 `@description`), `label`, `text` in the default language and `translated`, the current
@@ -119,7 +121,8 @@ draft, no published content. `baseUpdatedAt` is the one `get_page_text` returned
 sentence or two for the reviewer. The edit is stored in `page_edits` with each field's text as the
 agent read it (`before`) and the new text, and waits for an admin. It answers 400 `INVALID_INPUT`
 naming keys that aren't text in that section (the same walker as `propose_section_test`), repeated
-keys, fields whose link addresses moved (the shared `sameLinks` guard), site parts (the header,
+keys, fields whose link addresses moved (the shared `sameLinks` guard, which reads a formatted
+field's links as the page does, with its format), site parts (the header,
 footer and not-found page), and an edit where no text changes (unchanged fields are dropped); 404
 for a missing page or section; and 409 `CONFLICT` when the draft changed since `baseUpdatedAt`
 (read the page again). A page has one waiting edit at a time: a newer one marks the older
