@@ -162,6 +162,7 @@ function AnswerAccessDialog({
                   id={paywallId}
                   value={paywall}
                   onChange={setPaywall}
+                  rule={rule}
                 />
               </Field>
               <LeadIns

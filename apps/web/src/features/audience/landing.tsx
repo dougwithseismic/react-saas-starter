@@ -253,9 +253,10 @@ export function ConfirmPage() {
             <Mark icon={<Link2Off size={18} />} fill="var(--pink)" />
             <Title>This link has run out</Title>
             <Text>
-              It may be more than two weeks old, or that browser was given
-              another address since. Give <Address>{email}</Address> on the page
-              again and we'll send a new one.
+              It may be more than two weeks old, that browser was given another
+              address since, or <Address>{email}</Address> has opened as many
+              browsers as it can today. Give it on the page again (tomorrow, if
+              you've opened a few today) and we'll send a new one.
             </Text>
           </>
         )

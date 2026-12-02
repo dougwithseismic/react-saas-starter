@@ -91,10 +91,15 @@ const enquiryExportQuery = enquiryListQuerySchema.omit(exportOmit);
 export const publicForms = () =>
   rateLimit({ ...publicFormLimit, key: addressBlock });
 
+/**
+ * The audience's routes. `forms` is the public forms' budget, made once
+ * (`publicForms`) and shared with the paywall's email form: required, so
+ * a second mount can't quietly get a budget of its own.
+ */
 export function audienceRoutes(
   auth: Auth,
   audience: Audience,
-  forms = publicForms(),
+  forms: ReturnType<typeof publicForms>,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -126,7 +131,10 @@ export function audienceRoutes(
             ...formErrors,
           },
         }),
-        async (c) => c.json(await audience.subscribe(c.req.valid("json")), 200),
+        async (c) => {
+          const { result } = await audience.subscribe(c.req.valid("json"));
+          return c.json({ result }, 200);
+        },
       )
       .openapi(
         createRoute({

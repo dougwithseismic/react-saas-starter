@@ -8,15 +8,21 @@
   free read shows all of it, with a note such as "2 of 3 free reads left this month" and your
   plans. Reading the same page again that month is free; past the last, the page stays locked.
 - Reads are counted on your server. A signed-in reader's count belongs to their account, so
-  signing out doesn't reset it. A signed-out visitor is counted by browser, so a private window
-  starts again; each network and browser gets at most three times your monthly reads a day.
-  Search engines and other bots never use them, and see the locked page like anyone without
-  access. Hovering a link doesn't use one either: only opening the page does.
+  signing out doesn't reset it. A signed-out visitor is counted by browser, so clearing cookies
+  or a private window starts again, as on any metered site. To keep that from going far, new
+  browsers from one network share a day's allowance of 20 times your monthly reads, and then see
+  "Too many free reads from your network today. Leave your email or sign in to keep reading."
+  Regular readers on a busy office or phone network aren't counted against it. Search engines
+  and other bots never use free reads, and see the locked page like anyone without access.
+  Hovering a link doesn't use one either: only opening the page does.
 - Free with your email: a lock that opens for an email address. The visitor joins your email
   list with its usual consent line and confirmation, and the page opens at once, and for good
   in that browser once they confirm from the email. Someone already on your list gets a link
-  that opens the new browser for them. Signed in, it's their account's address, once it's
-  verified. Overlays has a "Free with your email" paywall to start from.
+  that opens the new browser for them, at most three a day, in its own email that says to
+  ignore it if it wasn't them. Set its Loops template, `LOOPS_PAYWALL_LINK_TEMPLATE_ID`, to send
+  it: Admin → Audience reminds you. The page only promises an email when one went. Signed in,
+  it's their account's address, once it's verified. Overlays has a "Free with your email"
+  paywall to start from.
 - Early access: members first, everyone from a date and time you choose, in your site's time
   zone. The page opens on time without publishing anything, even in a tab left open, and the
   paywall says when.

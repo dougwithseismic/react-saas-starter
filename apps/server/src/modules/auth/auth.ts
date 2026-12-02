@@ -210,9 +210,13 @@ export function createAuth(
           },
         },
         delete: {
-          after: async (user) => {
-            // What it read on members-only pages (PRD 94, part B) goes too.
+          // What it read on members-only pages (PRD 94, part B) goes first,
+          // inside the deletion: a failure stops it, so the account is
+          // still there to delete again, and nothing it read stays behind.
+          before: async (user) => {
             await forgetPaywallAccount(db, user.id);
+          },
+          after: async (user) => {
             analytics.capture("account.deleted", user.id);
           },
         },

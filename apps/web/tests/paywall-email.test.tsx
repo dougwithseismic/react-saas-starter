@@ -1,11 +1,12 @@
 /*
  * "Free with your email" on a paywall (PRD 94, part B), in the browser:
  * only an address the audience took in counts as a signup; what the page
- * says after depends on what the server did (sent a confirmation, or a
- * link that opens this device for an address confirmed before); signed
- * in, it promises an email only when one will come. And a sealed lock's
- * notes ask for the page again when early access ends within a day. The
- * API and the session are stubbed.
+ * says after depends on what the server did (a confirmation or a link
+ * that opens this browser went, one went earlier today, or none names
+ * this browser); signed in, it promises an email only when one will
+ * come. And a sealed lock's notes ask for the page again when early
+ * access ends within a day, and say when a network's had its free reads.
+ * The API and the session are stubbed.
  */
 import type { PaywallEmail } from "@repo/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -16,6 +17,7 @@ import {
   PaywallEmailForm,
   type PaywallOpened,
   paywallOpenedEvent,
+  paywallOpenedWords,
 } from "../src/features/site/paywall/email";
 import { LockNotes } from "../src/features/site/paywall/notes";
 import { analytics } from "../src/lib/analytics";
@@ -95,8 +97,11 @@ describe("Free with your email", () => {
         confirmed: false,
         result: "sent",
         joined: true,
+        link: "sent",
       }),
-    ).toBe("You're in. Confirm your email from your inbox to keep it open.");
+    ).toBe(
+      "You're in. Confirm your email from your inbox to keep this browser open.",
+    );
     expect(track).toHaveBeenCalledWith("subscribed", { source: "paywall" });
   });
 
@@ -108,8 +113,9 @@ describe("Free with your email", () => {
         confirmed: false,
         result: "already",
         joined: false,
+        link: "sent",
       }),
-    ).toBe("You're in. We've sent a link to open this device for good.");
+    ).toBe("You're in. We've emailed you a link that keeps this browser open.");
     expect(track).not.toHaveBeenCalledWith("subscribed", expect.anything());
     // Its click on the paywall still counts.
     expect(track).toHaveBeenCalledWith(
@@ -125,8 +131,34 @@ describe("Free with your email", () => {
       confirmed: false,
       result: "sent",
       joined: false,
+      link: "sent",
     });
     expect(track).not.toHaveBeenCalledWith("subscribed", expect.anything());
+  });
+
+  it("promises a link that keeps this browser open only when one went", () => {
+    const signedOut = (
+      result: PaywallEmail["result"],
+      link: PaywallEmail["link"],
+    ) => paywallOpenedWords({ confirmed: false, result, link }, false);
+    // No email names this browser: the confirmation went from another
+    // one, or none went (the day's links to the address had gone).
+    expect(signedOut("sent", "none")).toBe("You're in for this visit.");
+    expect(signedOut("already", "none")).toBe("You're in for this visit.");
+    // One went earlier today, or it's open already.
+    expect(signedOut("already", "sent-earlier")).toBe(
+      "You're in. The link we emailed you today keeps this browser open.",
+    );
+    expect(signedOut("sent", "sent-earlier")).toBe(
+      "You're in. The link we emailed you today keeps this browser open.",
+    );
+    expect(signedOut("already", "open")).toBe(
+      "You're in. This browser stays open.",
+    );
+    // Never "device": the link opens the browser that asked.
+    for (const result of ["sent", "already"] as const)
+      for (const link of ["sent", "sent-earlier", "open", "none"] as const)
+        expect(signedOut(result, link)).not.toMatch(/device/);
   });
 
   it("promises no email to a verified account, and opens at once when it's confirmed", async () => {
@@ -139,6 +171,7 @@ describe("Free with your email", () => {
       confirmed: true,
       result: "already",
       joined: false,
+      link: "none",
     });
     const said: string[] = [];
     window.addEventListener(paywallOpenedEvent, (event) =>
@@ -200,5 +233,35 @@ describe("a sealed lock's early access", () => {
     });
     expect(reopen).not.toHaveBeenCalled();
     unmount();
+  });
+});
+
+describe("a network that's had today's free reads", () => {
+  const meter = {
+    limit: 3,
+    used: 0,
+    left: 3,
+    resets: "2027-01-01T00:00:00.000Z",
+    opened: false,
+    capped: true as const,
+  };
+
+  it("says so instead of the count, and offers the email on an email lock", () => {
+    render(<LockNotes meter={meter} rule={{ email: true }} zone="UTC" />);
+    expect(
+      screen.getByText(
+        "Too many free reads from your network today. Leave your email or sign in to keep reading.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/free reads left/)).toBeNull();
+  });
+
+  it("asks only for a sign-in on a members' lock", () => {
+    render(<LockNotes meter={meter} rule={{ paid: true }} zone="UTC" />);
+    expect(
+      screen.getByText(
+        "Too many free reads from your network today. Sign in to keep reading.",
+      ),
+    ).toBeInTheDocument();
   });
 });

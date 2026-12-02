@@ -824,6 +824,7 @@ const summaryOf = (draft: Draft, isDefault: boolean): PaywallSummary => ({
       ? "page"
       : "inline",
   isDefault,
+  namesPlan: JSON.stringify(draft.content).includes("{plan}"),
   week: { shows: 0, conversions: 0, clicks: 0 },
   updatedAt: now,
 });

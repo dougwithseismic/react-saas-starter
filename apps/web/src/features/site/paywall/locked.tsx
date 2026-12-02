@@ -132,6 +132,7 @@ function Sealed({ rule, paywall, page, course, opensAt, meter }: LockedProps) {
     <div data-block="locked" data-sealed="">
       <LockNotes
         meter={meter && page ? found?.meter : undefined}
+        rule={readable}
         opensAt={opensAt}
         zone={found?.timeZone}
         reopen={preview ? undefined : found?.reopen}

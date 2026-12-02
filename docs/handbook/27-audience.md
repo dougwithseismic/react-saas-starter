@@ -22,10 +22,14 @@ The marketing site collects an audience without a third-party form tool:
   rate limit and bot checks. The page opens for that browser session at once and stays open
   once the address confirms from that browser's link: its confirm link carries
   `&next=<page>&open=<token>`, and `POST /api/audience/confirm` with `open` binds that browser
-  (`audience.onOpen`, set to `readers.openFor`) and answers `opened`. An address confirmed
-  before, given in another browser, gets a `paywallLink` email whose link does the same for that
-  browser. Signed in, the account's own address is used, and only once it's verified. Admin →
-  Paywalls counts the addresses given on paywalls and how many confirmed.
+  (`audience.onOpen`, set to `readers.openFor`) and answers `opened`. `subscribe` asks for the
+  token with `resend` when the address was already waiting, so a resend names the browser the
+  first confirmation named, not whoever asked for it; it answers `joined` (a new signup, not a
+  pending address given again) and `emailed`, which the public `POST /api/audience/subscribe`
+  leaves out (it answers `{ result }`). An address confirmed before, given in another browser,
+  gets a `paywallLink` email whose link does the same for that browser, at most three a day and
+  two minutes apart for the address. Signed in, the account's own address is used, and only once
+  it's verified. Admin → Paywalls counts the addresses given on paywalls and how many confirmed.
 - **Enquiries.** The contact page and the home page's contact section post to the server. Each
   enquiry is stored and emailed to the owner.
 - **Gated downloads.** The `GatedDownload` block emails a link to a file. Ticking its optional
@@ -121,11 +125,12 @@ too long to guess.
 **Email delivery.** Audience emails go through the Loops sender (see [Email](email)) with five
 kinds: `confirmSubscription`, `download`, `enquiry`, `toolResult` (a free tool's result, on
 the download template unless `LOOPS_TOOL_RESULT_TEMPLATE_ID` is set) and `paywallLink` (the
-link that opens a browser for an address confirmed before, on the download template unless
-`LOOPS_PAYWALL_LINK_TEMPLATE_ID` is set). A failed or unconfigured send never
-fails the form. In development, an email whose template isn't set is logged with its link
-("Audience email not sent: its Loops template isn't set"), so the flow can be tested without
-Loops. Admin → Audience warns while any of the three templates is missing.
+link that opens a browser for an address confirmed before, only on its own template,
+`LOOPS_PAYWALL_LINK_TEMPLATE_ID`: unset, it isn't sent and the server logs that once). A failed
+or unconfigured send never fails the form. In development, an email whose template isn't set is
+logged with its link ("Audience email not sent: its Loops template isn't set"), so the flow can
+be tested without Loops. Admin → Audience warns while the confirmation, download, enquiry or
+paywall-link template is missing (the overview's `email`).
 
 **Loops audience sync.** With `LOOPS_AUDIENCE_SYNC=true` and `LOOPS_API_KEY` set, confirming
 puts the contact in Loops (`PUT /api/v1/contacts/update`, `subscribed: true`, with the
@@ -175,6 +180,7 @@ All are server variables, optional, in `apps/server/src/config/env.ts`:
 | `LOOPS_DOWNLOAD_TEMPLATE_ID` | the download email: `url`, `title` and `unsubscribeUrl` |
 | `LOOPS_ENQUIRY_TEMPLATE_ID` | the owner's enquiry notice: `url`, `name`, `subject`, `body` and `replyTo` |
 | `LOOPS_TOOL_RESULT_TEMPLATE_ID` | a tool's emailed result: `url`, `title` (the tool) and `unsubscribeUrl`; unset, the download template |
+| `LOOPS_PAYWALL_LINK_TEMPLATE_ID` | a paywall's link that opens another browser for a confirmed address: `url`, `title` (the page) and `unsubscribeUrl`; unset, not sent (see [Email](email) for its copy) |
 | `CONTACT_EMAIL` | where enquiries go; unset, every admin gets them |
 | `LOOPS_AUDIENCE_SYNC` | `true` copies confirmed subscribers to the Loops audience and sends the `subscribed` event |
 
@@ -215,6 +221,8 @@ confirmation's button is `url`; say the link confirms the subscription. Put `uns
 the footer of the confirmation and download emails. The enquiry notice can use `subject` as its
 subject line and `replyTo` as Loops' reply-to. A tool's result goes out on the download template
 until you publish a fourth one for `LOOPS_TOOL_RESULT_TEMPLATE_ID` ("Your result from `title`").
+A site with "Free with your email" paywalls also needs one for `LOOPS_PAYWALL_LINK_TEMPLATE_ID`,
+with an "If this wasn't you, ignore this email" line (the suggested copy is in [Email](email)).
 
 ### Build the follow-up sequence in Loops
 

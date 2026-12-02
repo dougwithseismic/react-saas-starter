@@ -19,10 +19,12 @@ const at = (name: string) => timestamp(name, { withTimezone: true });
 // month again. Deleting the account deletes its readers.
 //
 // "Free with your email": `subscriber_id` is the address given on a paywall
-// here, `email_at` when, and `email_paywall` the paywall it was given on
-// (null for the plain message), which Admin → Paywalls counts by.
-// `bound_at` is when the link emailed for this reader was opened: from then
-// on, while that address stays confirmed, the reader is open for good.
+// here, `email_at` when, and `email_paywall` the published paywall it was
+// given on (null for the plain message), which Admin → Paywalls counts by.
+// `link_sent_at` is when a link naming this reader for that address (its
+// confirmation, or the link for an address confirmed before) was emailed,
+// and `bound_at` when such a link was opened: from then on, while that
+// address stays confirmed, the reader is open for good.
 export const paywallReaders = pgTable(
   "paywall_readers",
   {
@@ -35,6 +37,7 @@ export const paywallReaders = pgTable(
     }),
     emailAt: at("email_at"),
     emailPaywall: text("email_paywall"),
+    linkSentAt: at("link_sent_at"),
     boundAt: at("bound_at"),
     createdAt: at("created_at").defaultNow().notNull(),
   },
@@ -43,6 +46,10 @@ export const paywallReaders = pgTable(
     index("paywall_readers_subscriber_idx")
       .on(table.subscriberId)
       .where(isNotNull(table.subscriberId)),
+    // Admin → Paywalls counts the addresses given in the last 30 days.
+    index("paywall_readers_email_at_idx")
+      .on(table.emailAt)
+      .where(isNotNull(table.emailAt)),
   ],
 );
 
@@ -64,9 +71,10 @@ export const paywallReads = pgTable(
   ],
 );
 
-// Free reads by where they come from (a hash of the address block and the
-// browser's user agent) and UTC day, so one source can't take more than a
-// few times the month's meter a day by dropping its cookie. Kept two days.
+// New readers' free reads by the network they come from (a hash of the
+// address block: an IPv4 address, or an IPv6 /64) and UTC day, so dropping
+// cookies for new readers stops at a share of the month's meter a day.
+// Readers a day old or more aren't counted. Kept two days.
 export const paywallSourceReads = pgTable(
   "paywall_source_reads",
   {
@@ -75,4 +83,21 @@ export const paywallSourceReads = pgTable(
     reads: integer("reads").notNull().default(0),
   },
   (table) => [primaryKey({ columns: [table.source, table.day] })],
+);
+
+// Links emailed to a confirmed address from a paywall's "Free with your
+// email" (each opens the browser that asked), by subscriber and UTC day:
+// a few a day, never two within minutes, however many browsers ask.
+// Kept two days.
+export const paywallLinkSends = pgTable(
+  "paywall_link_sends",
+  {
+    subscriberId: text("subscriber_id")
+      .notNull()
+      .references(() => subscribers.id, { onDelete: "cascade" }),
+    day: text("day").notNull(),
+    sends: integer("sends").notNull().default(0),
+    lastSentAt: at("last_sent_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.subscriberId, table.day] })],
 );

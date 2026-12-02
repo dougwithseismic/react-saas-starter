@@ -35,7 +35,9 @@ place an admin can:
 - make a page or a folder members-only and design the paywall the rest see (PRD 94, part A):
   a page row's or folder's menu has "Make it members-only" (an Access dialog: Everyone, Signed
   in, Any paid plan, These plans or a plan feature, the paywall, and for a page how many
-  sections show above it), locked rows carry a Members badge and the page's details an Access
+  sections show above it; on "Free with your email", a paywall whose text names `{plan}` gets a
+  note that it reads "a free subscription" there), locked rows carry a Members badge and the
+  page's details an Access
   line; Admin → Overlays → New → Paywall starts one from five starters (the fifth, part B's, for
   "Free with your email"), and a paywall's card reads "Paywall · In place" (or "Over the page",
   with "· default" for the site's default), "Shown where a page is locked" under its title, and
@@ -53,9 +55,12 @@ place an admin can:
   days of `paywall_shown`, `paywall_clicked` and `paywall_converted` counted as each paywall's
   results and Analytics count them (shows, clicks, subscriptions, trials, new monthly revenue, by
   paywall and by page; the plain message is one row, `default`, and a paywall since deleted is
-  named so, with no link, or "Paywalls since deleted" for two or more, as one row, `deleted`).
-  The Emails column is the distinct addresses given on each paywall in the same 30 days, and the
-  line under the tiles says how many of them confirmed after they were given. Nothing is
+  named so, with no link, or "Paywalls since deleted" for two or more, as one row, `deleted`;
+  rows sort by subscriptions, then shows, then addresses given, whatever was merged).
+  The Emails column is the distinct addresses given on each paywall in the same 30 days (only a
+  published paywall is recorded; anything else counts to the plain message), and the line under
+  the tiles says how many of them confirmed after they were given (both counts read the readers
+  given an address through a partial index on `email_at`). Nothing is
   estimated: each empty table says nothing happened yet. On a phone the tables keep to the
   screen: long names and paths wrap, and Clicks, Emails, Lead-ins and Page MRR are hidden. Page
   settings' and the folder dialog's Lead-ins set free reads and early access, and say how many a

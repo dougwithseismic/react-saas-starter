@@ -154,15 +154,21 @@ export function RuleFields({
   return null;
 }
 
-/** The paywall a lock shows: the site's default, or one of them. */
+/**
+ * The paywall a lock shows: the site's default, or one of them. With the
+ * lock's `rule`, an email lock that picks a paywall whose text names a
+ * plan says how `{plan}` will read.
+ */
 export function PaywallSelect({
   value,
   onChange,
   id,
+  rule,
 }: {
   value: string | null;
   onChange: (paywall: string | null) => void;
   id?: string;
+  rule?: AccessRule | null;
 }) {
   const list = useQuery(paywallsOptions);
   const paywalls = list.data?.paywalls ?? [];
@@ -173,6 +179,7 @@ export function PaywallSelect({
     ? paywalls.find((paywall) => paywall.id === value)
     : fallback;
   const draft = chosen?.status === "draft" ? chosen : null;
+  const plainly = rule && "email" in rule && chosen?.namesPlan ? chosen : null;
   return (
     <div className="grid gap-1.5">
       <Select
@@ -201,6 +208,13 @@ export function PaywallSelect({
         <p className="text-(--fr-text-muted) text-[12px] leading-[1.5]">
           Draft: visitors see {standInWords(paywalls, draft.id)} until you
           publish {draft.title}.
+        </p>
+      )}
+      {plainly && (
+        <p className="text-(--fr-text-muted) text-[12px] leading-[1.5]">
+          {plainly.title} names a plan. On an email lock, {"{plan}"} reads “a
+          free subscription”: check it reads well, or pick a paywall made for
+          email.
         </p>
       )}
     </div>
@@ -400,6 +414,7 @@ export function AccessDialog({
                     id={ids.paywall}
                     value={paywall}
                     onChange={setPaywall}
+                    rule={rule}
                   />
                 </Field>
                 <Field label="Shown above it" htmlFor={ids.visible}>

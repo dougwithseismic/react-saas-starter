@@ -610,16 +610,29 @@ and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
   reader binds it: the confirmation email's link carries `open`, a signed reader token
   (`openToken`: reader id, expiry in 14 days, HMAC over the reader, the subscriber and the
   expiry), and `audience.confirm(token, { open })` hands it to `readers.openFor` through
-  `audience.onOpen`. So someone else typing a pending address never gets what its owner's
-  confirmation opens. An address confirmed before, given in a new browser while signed out,
-  answers `result: "already"`, opens the page for the session, and sends the address a link that
-  opens this device (`audience.openLink`, the `paywallLink` email: the page's title, the same
-  `/email/confirm?token=…&next=…&open=…` link). A browser given the same address again within a
-  day keeps the time it was first given it (`email_at`) and is sent no second link. Limits: links
-  go to at most five browsers a day for one address (`opensPerDay`), at most five binds a day,
-  and at most five browsers stay bound (`openBrowsers`): a sixth closes the one bound longest ago.
-  The confirm page (`ConfirmPage` in `features/audience/landing.tsx`) says whether the browser
-  opened ("You can read on", or "This link has run out") and offers "Keep reading" back to the
+  `audience.onOpen`, which binds only the reader the token names, only while that reader still
+  holds the address, and never with another address's confirmation. A confirmation names the
+  browser that started the signup: `audience.subscribe` asks the `open` callback with `resend`
+  when the address was already waiting on a confirmation, and a resend (two minutes on,
+  `resendMinutes`) names the browser the first confirmation named (`namedFor`: the reader still
+  holding the address with the latest `link_sent_at`), whichever browser asked for it. So
+  someone else typing a pending address, within the resend window or after it, never gets what
+  its owner's confirmation opens. An address confirmed before, given in a new browser while
+  signed out, answers `result: "already"`, opens the page for the session, and sends the
+  address a link that opens this browser (`audience.openLink`, the `paywallLink` email in its
+  own template, `LOOPS_PAYWALL_LINK_TEMPLATE_ID`, with no fallback: the page's title, the same
+  `/email/confirm?token=…&next=…&open=…` link; see [Email](email)). Without the template no link
+  goes, the server logs it once and Admin → Audience warns. A browser given the same address
+  again within a day keeps the time it was first given it (`email_at`) and is sent no second
+  link. Limits: links to one address are counted in `paywall_link_sends` (the subscriber and the
+  UTC day, `claimLink` under an advisory lock): at most three a day (`linksPerDay`) and two
+  minutes apart, whichever browsers ask, so one browser switching between addresses can't send
+  any of them more. Past that, the answer is the same as when a link went and nothing is sent,
+  so it doesn't say the address is busy. At most five browsers bind a day for one address
+  (`opensPerDay`), and at most five stay bound (`openBrowsers`): a sixth closes the one bound
+  longest ago. The confirm page (`ConfirmPage` in `features/audience/landing.tsx`) says whether
+  the browser opened ("You can read on", or "This link has run out", which names the age, a
+  browser given another address since and the day's limit) and offers "Keep reading" back to the
   page (`next` takes a tool's result or any path on the site).
   A paywall for that rule shows the form (`PaywallEmail` in `features/site/paywall/email.tsx`)
   instead of plans: the address, the audience's consent line as a checkbox the button waits for,
@@ -628,14 +641,20 @@ and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
   10 minutes per address, an IPv6 /64 counted as one, one bucket for all of them), subscribes
   through `audience.subscribe` with the source `paywall` and the page as `firstPage`, so the
   double opt-in, consent record and resend rules are the audience's, and stores the paywall the
-  address was given on (`email_paywall`, for Admin → Paywalls). It answers `{ state, confirmed,
-  result, joined }`: `open` (the page refetches and says "You're in. Confirm your email from your
-  inbox to keep it open.", "You're in. We've sent a link to open this device for good." for
-  `result: "already"` signed out, or "You're in. Enjoy the rest." when `confirmed`) or `verify`
-  (signed in with an unverified address: nothing is sent, and the paywall asks them to confirm
-  their address first). `joined` is true only when the audience took the address in
-  (`result: "sent"`, never for the bot checks), and only then does the browser track
-  `subscribed`; `paywall_clicked` with the target `email` counts every send. Signed in, the
+  address was given on (`email_paywall`, for Admin → Paywalls): only one of the site's published
+  paywalls (`publishedPaywall`), else null, the plain message a lock with a draft or deleted
+  paywall shows. It answers `{ state, confirmed, result, joined, link }`: `open` (the page
+  refetches) or `verify` (signed in with an unverified address: nothing is sent, and the paywall
+  asks them to confirm their address first). `link`, signed out, is what opens this browser for
+  good, and the page promises only that (`paywallOpenedWords`): `sent` ("Confirm your email from
+  your inbox to keep this browser open.", or for `result: "already"`, "We've emailed you a link
+  that keeps this browser open."), `sent-earlier` (one went today), `open` (it's open for good
+  already) or `none` (no email names this browser, such as a confirmation sent from another one:
+  "You're in for this visit."). Signed in it's "Confirm your email from your inbox to keep it
+  open.", or "You're in. Enjoy the rest." when `confirmed`. `joined` is true only for a new
+  signup (`audience.subscribe`'s `joined`: not a pending address given again, a confirmed one or
+  the bot checks), and only then does the browser track `subscribed`; `paywall_clicked` with the
+  target `email` counts every send. Signed in, the
   account's address is used and the form has no field: "With {email}." for a verified address,
   "With {email}. We'll ask you to confirm it first." otherwise. A browser that used free reads
   signed out has its reader linked and its reads moved to the account, as signing in does. A
@@ -643,7 +662,9 @@ and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
   An email lock without a paywall of its own never shows the site's default (written for paying
   members): it shows the plain email message (`FallbackPaywall`, "Free with your email"), or the
   "Free with your email" starter (`paywall-free-with-email`) when a lock picks a paywall made from
-  it. Email copy never says `{plan}`.
+  it. Neither says `{plan}`. A lock can still pick a paywall that does (a members' one): there
+  `{plan}` reads "a free subscription" (`rulePlanWords`), and the Access dialog's paywall choice
+  (`PaywallSelect`, from the list's `namesPlan`) warns that it names a plan.
 - **Free reads** (`meter: true` on a lock) let a visitor without access open N locked pages or
   answers a month (`site_settings.paywall_meter`, `{ reads }` from 0 to 30, default 3; 0 turns
   them off), counted on the server in `paywall_reads` (`subject`, `month` in the site's time
@@ -652,14 +673,22 @@ and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
   from the signed, httpOnly `site_reader` cookie, kept a year). Signing in links the browser's
   reader and moves its reads to the account, so signing out or clearing the cookie counts on from
   the account. `readers.meter` returns null, and the lock stays shut, for bots and crawlers (an
-  empty user agent included), admins, free reads off, a signed-out browser past the mint limit
-  (30 new readers an hour per address and browser, an IPv6 address counted by its /64:
-  `addressBlock` in `lib/client-ip.ts`), or past its source's day cap. The meter is soft: it
-  counts a browser, and a visitor who clears cookies or opens a private window starts again, so
-  each source (an HMAC of the address block and the user agent) may take at most three times the
-  month's free reads a day across all its readers (`paywall_source_reads`, `sourceReadsPerMeter`);
-  past that, new reads from it are refused until the next UTC day. Don't put anything behind free
-  reads that must never leak: use a rule without them. A
+  empty user agent included), admins, free reads off, or a signed-out browser past the network's
+  mint limit. The meter is soft, as every metered paywall's is: it counts a browser, and a
+  visitor who isn't signed in and clears cookies or opens a private window gets a new reader with
+  new free reads. What keeps that from going far is the network, an address block (an IPv4
+  address, or an IPv6 address's /64: `addressBlock` in `lib/client-ip.ts`), whatever the user
+  agent says: a network starts at most 60 new readers an hour (`readerMints`, in each server
+  process), and readers less than a day old share 20 times the month's free reads a day per
+  network (`paywall_source_reads`, keyed on an HMAC of the block, `freshReadsPerMeter`). Readers a
+  day old or more are never counted, so an office, campus or
+  phone network's regulars read on; the limits are set high for that, and a determined visitor
+  rotating networks still gets more. Past the day's share, a new reader's meter says `capped`
+  and its lock shows "Too many free reads from your network today. Leave your email or sign in
+  to keep reading." ("Sign in to keep reading." on a lock without the email rule,
+  `meterCappedWords`) until the next UTC day. A cookie we signed for a reader since pruned counts
+  as no cookie: a new reader is made through the same limits. Don't put anything behind free reads
+  that must never leak: use a rule without them. A
   link's preload (the router's `defaultPreload: "intent"`) asks with `?preload=1`
   (`meterPreloadParam`), which `readers.meter` ignores, so hovering a link never uses a read: the
   visit asks. The client drops such an uncounted copy from the cache once nothing shows it
@@ -677,9 +706,11 @@ and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
   `resets`, `opened`). Past the last read the page stays sealed, with "You've used your 3 free
   reads this month." ("your free read" for one) over the paywall. Pages and answers draw these
   with the same `LockNotes` and `MeterNote` (`features/site/paywall/notes.tsx`). The HTML route
-  renders a metered page for any browser that isn't a bot, minting its reader in that render, so
-  the first paint is the counted one; the shared render sends no user agent, so it never uses a
-  read. A browser holding a sealed copy of
+  renders a metered page for any browser that isn't a bot, minting its reader before that render
+  (`readers.renderCookie`, for a browser with no reader or one since pruned) and setting its
+  cookie on the HTML response, the one the browser keeps, so the first paint is the counted one;
+  the shared render sends no user agent, so it never uses a read. Personal renders are limited
+  per reader, or per network without one (`renderKey`). A browser holding a sealed copy of
   a metered lock that didn't ask the meter (`meter` on the sealed lock, none in the answer) asks
   once more after its first commit (`PaywallReturn`, `AnswerLock`). A course's lesson is never
   metered.
@@ -698,12 +729,15 @@ and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
 - A paywalled answer from `/api/pages` carries `timeZone`, so its dates are written in the
   site's.
 - The events prune (`pruneEvents` in `index.ts`, daily) also runs `prunePaywallReaders`: reads
-  from before the month 62 days ago, sources' counts from before yesterday, readers older than 62
-  days that never read anything and were never linked to an account or given an address (the next
-  visit mints another), and readers older than a year never linked to an account or an address.
-  Deleting an account (Better Auth's `user.delete.after` hook, self-service or an admin's) runs
-  `forgetPaywallAccount`: its `u:<id>` reads and its readers go at once (the readers' `user_id`
-  also cascades).
+  from before the month 62 days ago, networks' and addresses' day counts from before yesterday
+  (`paywall_source_reads`, `paywall_link_sends`), readers older than 62 days that never read
+  anything and were never linked to an account or given an address (a browser that comes back
+  with that cookie counts as new, through the mint limit), and readers older than a year never
+  linked to an account or an address.
+  Deleting an account (Better Auth's `user.delete.before` hook, self-service or an admin's) runs
+  `forgetPaywallAccount` inside the deletion: its `u:<id>` reads go first, so a failure stops the
+  deletion with the account still there to delete again; its readers go with the account's row
+  (the readers' `user_id` cascades).
 
 **Long-form writing** (`Article` in `features/site/blocks/article.tsx`, PRD 39). A guide, post or
 case study written as Markdown rather than assembled from sections. Its props are `kicker`,

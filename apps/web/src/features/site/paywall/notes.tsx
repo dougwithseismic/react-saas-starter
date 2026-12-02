@@ -5,6 +5,8 @@
  * so where its paywall would be. Real numbers, nothing to hurry anyone.
  */
 import {
+  type AccessRule,
+  meterCappedWords,
   meterResetWords,
   meterWords,
   opensAtWords,
@@ -42,15 +44,19 @@ export function useReopenAt(
 
 /**
  * Above a sealed lock: free reads (only when the lock allows them and the
- * server counted) and when it opens to everyone.
+ * server counted) and when it opens to everyone. A new reader whose
+ * network has had today's free reads is told so, and what opens it: the
+ * lock's `rule` says whether an email does.
  */
 export function LockNotes({
   meter,
+  rule,
   opensAt,
   zone,
   reopen,
 }: {
   meter?: PageMeter | null;
+  rule?: AccessRule | null;
   opensAt?: string | null;
   zone?: string;
   /** Asks for it again when early access ends. */
@@ -60,7 +66,12 @@ export function LockNotes({
   if (!meter && !opensAt) return null;
   return (
     <div className="site-lock-notes">
-      {meter && (
+      {meter?.capped && (
+        <p data-meter="" data-capped="">
+          {meterCappedWords(rule)}
+        </p>
+      )}
+      {meter && !meter.capped && (
         <p data-meter="">
           {meterWords(meter)}{" "}
           {meter.left <= 0 && (

@@ -43,7 +43,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { authenticated } from "../../middleware/authenticated.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
-import { publicForms } from "../audience/routes.js";
+import type { publicForms } from "../audience/routes.js";
 import type { Auth } from "../auth/auth.js";
 import { publicLimit } from "../experiments/routes.js";
 import type { Pages } from "../pages/service.js";
@@ -63,13 +63,14 @@ export function paywallRoutes(
   auth: Auth,
   paywalls: Paywalls,
   pages: Pick<Pages, "get">,
-  readers?: Pick<Readers, "giveEmail">,
+  readers: Pick<Readers, "giveEmail"> | undefined,
   {
-    forms = publicForms(),
+    forms,
   }: {
     // The audience's public forms' budget, shared: an address is a signup.
-    forms?: ReturnType<typeof publicForms>;
-  } = {},
+    // Required, so a second mount can't quietly get a budget of its own.
+    forms: ReturnType<typeof publicForms>;
+  },
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),

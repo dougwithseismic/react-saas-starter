@@ -25,7 +25,10 @@ import {
 } from "@repo/contracts";
 import { addressBlock } from "../../src/lib/client-ip.js";
 import { isBot } from "../../src/modules/experiments/visitor.js";
-import { oneDeletedRow } from "../../src/modules/paywalls/service.js";
+import {
+  byEarnings,
+  oneDeletedRow,
+} from "../../src/modules/paywalls/service.js";
 import { asksEmail } from "../../src/modules/paywalls/site.js";
 
 /*
@@ -379,4 +382,42 @@ test("paywalls since deleted earn as one row", () => {
     mrr: [{ currency: "usd", amount: 750 }],
     joined: 2,
   });
+});
+
+test("the earnings rows sort the same whether or not any were merged", () => {
+  const row = (
+    id: string,
+    deleted: boolean,
+    shows: number,
+    conversions: number,
+    joined: number,
+  ) => ({
+    id,
+    title: id,
+    deleted,
+    shows,
+    clicks: 0,
+    conversions,
+    mrr: [],
+    joined,
+  });
+  // Rows with no events (addresses given only) come after, in the order
+  // of the addresses given; nothing depends on a second deleted paywall.
+  const rows = [
+    row("given-1", false, 0, 0, 1),
+    row("a", false, 9, 1, 0),
+    row("given-4", false, 0, 0, 4),
+    row("x", true, 20, 0, 0),
+  ];
+  const order = (list: typeof rows) =>
+    oneDeletedRow(list)
+      .sort(byEarnings)
+      .map((each) => each.id);
+  assert.deepEqual(order(rows), ["a", "x", "given-4", "given-1"]);
+  assert.deepEqual(order([...rows, row("y", true, 1, 0, 0)]), [
+    "a",
+    "deleted",
+    "given-4",
+    "given-1",
+  ]);
 });

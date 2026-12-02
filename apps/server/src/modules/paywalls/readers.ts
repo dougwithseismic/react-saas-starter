@@ -8,9 +8,12 @@
  * the account. Bots and crawlers get no reader and use no reads.
  *
  * The meter is soft, as every metered paywall's is: a visitor who isn't
- * signed in and clears their cookies gets a new reader. New readers and
- * their reads are limited by where they come from (the address block and
- * browser), so that can't go far.
+ * signed in and clears their cookies gets a new reader, with new free
+ * reads. What stops that going far is the network: new readers from one
+ * address block (an IPv4 address, or an IPv6 /64) are limited an hour, and
+ * readers less than a day old share a day's free reads per block. Readers
+ * with history (a day old or more, or reads in an earlier month) never
+ * count against it, so a shared network doesn't lock out its regulars.
  *
  * "Free with your email" opens a lock for the browser session at once (a
  * signed session cookie, `site_reader_email`), and for good once the
@@ -18,7 +21,9 @@
  * (the confirmation's, or for an address confirmed before, a link that
  * opens it); signed in, when the account's address is verified and a
  * confirmed subscriber backs it (as courses do, PRD 99). Addresses join
- * the audience through its own double opt-in.
+ * the audience through its own double opt-in. A confirmation names only
+ * the browser that started the signup: someone else typing a pending
+ * address never gets what its owner's click opens.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import {
@@ -28,9 +33,11 @@ import {
   meterMonth,
   meterPreloadParam,
   meterResets,
+  overlaySettingsOf,
   type PageMeter,
   type PaywallEmail,
   type PaywallEmailInput,
+  type PaywallEmailLink,
   paywallAudienceSource,
   paywallEmailInputSchema,
   readerCookie,
@@ -41,8 +48,10 @@ import {
   and,
   count,
   type Database,
+  desc,
   eq,
   gte,
+  isNotNull,
   isNull,
   lt,
   schema,
@@ -58,8 +67,11 @@ import { fixedWindow } from "../../middleware/rate-limit.js";
 import type { Audience } from "../audience/service.js";
 import type { Auth } from "../auth/auth.js";
 import { isBot } from "../experiments/visitor.js";
+import { overlayPages } from "../overlays/site.js";
 
 const {
+  pages,
+  paywallLinkSends,
   paywallReaders,
   paywallReads,
   paywallSourceReads,
@@ -79,18 +91,30 @@ const readerMaxAge = 60 * 60 * 24 * 365;
  * restores its session keeps session cookies.
  */
 const emailSessionSeconds = 60 * 60 * 12;
-/** New readers one source may start an hour (signed out only). */
-const readerMints = { limit: 30, windowMs: 60 * 60_000 };
 /**
- * New free reads one source may take a day without an account, as times
- * the month's meter: a household or office shares a source, and someone
- * dropping their cookie for more stops there.
+ * New readers one network (an address block) may start an hour, signed
+ * out. High enough for an office or a campus behind one address: it only
+ * slows a script dropping its cookie.
  */
-const sourceReadsPerMeter = 3;
+const readerMints = { limit: 60, windowMs: 60 * 60_000 };
+/**
+ * Free reads that readers less than a day old may take a day from one
+ * network, as times the month's meter. Readers with history aren't
+ * counted, so this is a cap on cookie churn, not on a busy network.
+ */
+const freshReadsPerMeter = 20;
+/** How long a new reader counts against its network's share. */
+const freshReaderMs = 24 * 60 * 60_000;
 /** Browsers one confirmed address keeps open for good: the oldest go. */
 const openBrowsers = 5;
-/** Browsers one address may open for good, or be sent links for, a day. */
+/** Browsers one address may open for good a day. */
 const opensPerDay = 5;
+/**
+ * Links that open a browser, emailed to one confirmed address a day, and
+ * the time between two, whichever browsers ask.
+ */
+const linksPerDay = 3;
+const linkSpacingMs = audienceLimits.resendMinutes * 60_000;
 /** How long a link that opens a browser works. */
 const openLinkSeconds = 14 * 24 * 60 * 60;
 /** A reader nothing holds on to (no reads, account or address), kept. */
@@ -114,6 +138,9 @@ type ReaderRow = {
   subscriberId: string | null;
   /** When it was given its address (see giveEmail). */
   emailAt: Date | null;
+  /** When a link naming it for that address was emailed. */
+  linkSentAt: Date | null;
+  createdAt: Date;
   open: boolean;
 };
 
@@ -164,16 +191,14 @@ export function createReaders(
   const readerValue = (id: string) => `${id}.${sign("paywall-reader", id)}`;
 
   /**
-   * Where a request comes from, for its limits: the address block (an
-   * IPv6 /64 as one) and the browser, so one office or campus address
-   * isn't one bucket. Only a hash of them is kept.
+   * The network a request comes from, for new readers' limits: its address
+   * block (an IPv4 address, or an IPv6 /64), which a client can't change
+   * as it can its user agent. Only a hash of it is kept.
    */
   const sourceOf = (c: Context<AppEnv>) =>
     sign(
       "paywall-source",
-      `${addressBlock(c.req.header(CLIENT_IP_HEADER) ?? "unknown")}|${
-        c.req.header("user-agent") ?? ""
-      }`,
+      addressBlock(c.req.header(CLIENT_IP_HEADER) ?? "unknown"),
     );
 
   /** The reader id the request's cookie holds, when we signed it. */
@@ -199,6 +224,8 @@ export function createReaders(
         userId: paywallReaders.userId,
         subscriberId: paywallReaders.subscriberId,
         emailAt: paywallReaders.emailAt,
+        linkSentAt: paywallReaders.linkSentAt,
+        createdAt: paywallReaders.createdAt,
         open: sql<boolean>`coalesce(${paywallReaders.boundAt} is not null and ${subscribers.status} = 'confirmed', false)`,
       })
       .from(paywallReaders)
@@ -207,7 +234,11 @@ export function createReaders(
     return row ?? null;
   }
 
-  /** This browser's reader, from its cookie: read once a request. */
+  /**
+   * This browser's reader, from its cookie: read once a request. Null for
+   * a cookie naming a reader since pruned, which counts as no cookie: a
+   * new reader is made through the same limits.
+   */
   function current(c: Context<AppEnv>) {
     let found = readers.get(c);
     if (!found) {
@@ -224,13 +255,14 @@ export function createReaders(
 
   /**
    * A new reader for this browser, its cookie set on the answer. Signed
-   * out, one source starts at most a few an hour: past that, no reader
-   * (and so no free read), as for a browser that keeps no cookies.
+   * out, one network starts so many an hour: past that, no reader (and so
+   * no free read), as for a browser that keeps no cookies.
    */
   async function mint(c: Context<AppEnv>, userId: string | null) {
     if (!userId && !mints.take(sourceOf(c)).ok) return null;
     const id = crypto.randomUUID();
-    await db.insert(paywallReaders).values({ id, userId, createdAt: now() });
+    const createdAt = now();
+    await db.insert(paywallReaders).values({ id, userId, createdAt });
     setCookie(c, readerCookie, readerValue(id), {
       httpOnly: true,
       sameSite: "Lax",
@@ -243,6 +275,8 @@ export function createReaders(
       userId,
       subscriberId: null,
       emailAt: null,
+      linkSentAt: null,
+      createdAt,
       open: false,
     });
   }
@@ -331,17 +365,30 @@ export function createReaders(
   }
 
   /**
-   * Counts a new read against its source's day, unless the source has had
-   * its share: three times the month's meter.
+   * Counts a new reader's read against its network's day, unless the
+   * network's new readers have had their share: so many times the month's
+   * meter. A reader with reads in an earlier month isn't new, however its
+   * row came to be young, and isn't counted.
    */
-  async function fromSource(tx: Transaction, source: string, limit: number) {
-    const day = utcDay(now());
+  async function fromNetwork(
+    tx: Transaction,
+    who: string,
+    month: string,
+    source: string,
+    limit: number,
+  ) {
+    const [earlier] = await tx
+      .select({ month: paywallReads.month })
+      .from(paywallReads)
+      .where(and(eq(paywallReads.subject, who), lt(paywallReads.month, month)))
+      .limit(1);
+    if (earlier) return true;
     const rows = await tx.execute<{ reads: number }>(sql`
       insert into ${paywallSourceReads} (source, day, reads)
-      values (${source}, ${day}, 1)
+      values (${source}, ${utcDay(now())}, 1)
       on conflict (source, day) do update
         set reads = ${paywallSourceReads.reads} + 1
-        where ${paywallSourceReads.reads} < ${limit * sourceReadsPerMeter}
+        where ${paywallSourceReads.reads} < ${limit * freshReadsPerMeter}
       returning reads`);
     return rows.rows.length > 0;
   }
@@ -349,10 +396,10 @@ export function createReaders(
   /**
    * A free read of `target` this month: once read this month it's open
    * again for nothing; else it uses one while any are left (with `use`),
-   * and while its source (`source`, a reader without an account) has
-   * reads left today. Serialised per reader, so two tabs can't both take
-   * the last one; a page read already, or only looked at, takes one query
-   * and no lock.
+   * and, for a reader less than a day old (`source`, its network), while
+   * the network's new readers have reads left today (else `capped`).
+   * Serialised per reader, so two tabs can't both take the last one; a
+   * page read already, or only looked at, takes one query and no lock.
    */
   async function take(
     who: string,
@@ -369,7 +416,7 @@ export function createReaders(
       const { used, seen } = await tally(tx, who, month, target);
       if (seen) return { used, opened: true };
       if (used >= limit) return { used, opened: false };
-      if (source && !(await fromSource(tx, source, limit)))
+      if (source && !(await fromNetwork(tx, who, month, source, limit)))
         return { used, opened: false, capped: true };
       await tx
         .insert(paywallReads)
@@ -391,18 +438,74 @@ export function createReaders(
     )}`;
   }
 
-  /** Readers given this address in the last day: the links it was sent. */
-  async function givenToday(subscriberId: string) {
-    const [row] = await db
-      .select({ n: count() })
+  /**
+   * The browser a pending address's confirmation named: the reader still
+   * holding the address that a confirmation last went out for. Null when
+   * none did, or that browser has since been given another address.
+   */
+  async function namedFor(subscriberId: string) {
+    const [named] = await db
+      .select({ id: paywallReaders.id })
       .from(paywallReaders)
       .where(
         and(
           eq(paywallReaders.subscriberId, subscriberId),
-          gte(paywallReaders.emailAt, new Date(now().getTime() - dayMs)),
+          isNotNull(paywallReaders.linkSentAt),
         ),
+      )
+      .orderBy(desc(paywallReaders.linkSentAt))
+      .limit(1);
+    return named?.id ?? null;
+  }
+
+  /**
+   * Claims one of the day's links to a confirmed address: false past the
+   * day's few, or within minutes of the last, whichever browser asks.
+   * Counted by address, so a browser switching between addresses can't
+   * send any of them more.
+   */
+  async function claimLink(subscriberId: string) {
+    const at = now();
+    return db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`link:${subscriberId}`}))`,
       );
-    return row?.n ?? 0;
+      const [recent] = await tx
+        .select({ day: paywallLinkSends.day })
+        .from(paywallLinkSends)
+        .where(
+          and(
+            eq(paywallLinkSends.subscriberId, subscriberId),
+            gte(
+              paywallLinkSends.lastSentAt,
+              new Date(at.getTime() - linkSpacingMs),
+            ),
+          ),
+        )
+        .limit(1);
+      if (recent) return false;
+      const rows = await tx.execute<{ sends: number }>(sql`
+        insert into ${paywallLinkSends} (subscriber_id, day, sends, last_sent_at)
+        values (${subscriberId}, ${utcDay(at)}, 1, ${at})
+        on conflict (subscriber_id, day) do update
+          set sends = ${paywallLinkSends.sends} + 1, last_sent_at = excluded.last_sent_at
+          where ${paywallLinkSends.sends} < ${linksPerDay}
+        returning sends`);
+      return rows.rows.length > 0;
+    });
+  }
+
+  /**
+   * Whether a paywall id is one of the site's published paywalls: what a
+   * form says it was given on is stored only then (else the plain
+   * message, which a lock whose paywall is a draft or gone shows).
+   */
+  async function publishedPaywall(id: string) {
+    const [row] = await db
+      .select({ published: pages.published })
+      .from(pages)
+      .where(and(eq(pages.id, id), overlayPages, isNotNull(pages.publishedAt)));
+    return overlaySettingsOf(row?.published?.content)?.kind === "paywall";
   }
 
   return {
@@ -412,10 +515,10 @@ export function createReaders(
     /**
      * Where this visitor stands with free reads on a lock that allows
      * them and doesn't pass them: using one on `target` with `use` (the
-     * page's own answer), or only looking (its test's variant). Null when
-     * the meter doesn't apply: free reads are off, or it's a bot or
-     * crawler, an admin, a browser that can't be told apart, or a source
-     * that has read its share today.
+     * page's own answer), or only looking (its test's variant). `capped`
+     * when a new reader's network has had its share today. Null when the
+     * meter doesn't apply: free reads are off, or it's a bot or crawler,
+     * an admin, or a browser that can't be told apart.
      */
     async meter(
       c: Context<AppEnv>,
@@ -433,17 +536,21 @@ export function createReaders(
       if (!who) return null;
       const at = now();
       const zone = await timeZone();
+      // Only a reader less than a day old counts against its network.
+      const row = who.startsWith("r:") ? await current(c) : null;
+      const fresh =
+        !!row && at.getTime() - row.createdAt.getTime() < freshReaderMs;
       const taken = await take(who, target, reads, meterMonth(at, zone), {
         use,
-        source: who.startsWith("r:") ? sourceOf(c) : null,
+        source: fresh ? sourceOf(c) : null,
       });
-      if (taken.capped) return null;
       return {
         limit: reads,
         used: Math.min(taken.used, reads),
         left: Math.max(0, reads - taken.used),
         resets: meterResets(at, zone),
         opened: taken.opened,
+        ...(taken.capped ? { capped: true as const } : {}),
       };
     },
 
@@ -475,8 +582,10 @@ export function createReaders(
      * "Free with your email" from a paywall. The address joins the
      * audience (its double opt-in, consent line and bot checks), and the
      * lock opens for this browser session. Signed out, the link emailed
-     * (the confirmation, or for an address confirmed before, one that
-     * opens this browser) opens it for good. Signed in, it's the account's
+     * opens it for good: the confirmation, when this browser started the
+     * signup, or for an address confirmed before, a link that opens this
+     * browser (a few a day per address). `link` says which went, so the
+     * page promises only what was sent. Signed in, it's the account's
      * address, and nothing is sent until that's verified (`verify`).
      */
     async giveEmail(
@@ -499,6 +608,7 @@ export function createReaders(
           confirmed: false,
           result: "sent",
           joined: false,
+          link: "sent",
         };
       // Anyone can sign up with someone else's address: an account's
       // grants wait until its own is verified (as courses' do).
@@ -508,6 +618,7 @@ export function createReaders(
           confirmed: false,
           result: "sent",
           joined: false,
+          link: "none",
         };
       const email = user?.email.toLowerCase() ?? input.email;
       if (!email)
@@ -519,7 +630,12 @@ export function createReaders(
       if (reader && user && reader.userId !== user.id)
         reader = await link(c, reader, user.id);
       const signedOut = reader && !user ? reader : null;
-      const { result } = await audience.subscribe(
+      const at = now();
+      const recently = (sent: Date | null) =>
+        !!sent && at.getTime() - sent.getTime() < dayMs;
+      // Whether the confirmation that went names this browser.
+      let mine = false;
+      const { result, joined, emailed } = await audience.subscribe(
         {
           email,
           source: paywallAudienceSource,
@@ -532,34 +648,52 @@ export function createReaders(
         },
         {
           next: page,
-          // Signed out, the confirmation opens this browser for good;
-          // signed in, the account's verified address does.
+          // Signed out, the confirmation opens this browser for good when
+          // it started this signup. A resend names the browser the first
+          // confirmation named, whichever browser asked for it, so someone
+          // else typing a pending address never gets what its owner's
+          // click opens. Signed in, the account's verified address opens it.
           open: signedOut
-            ? (subscriberId) => openToken(signedOut.id, subscriberId)
+            ? async (subscriberId, { resend }) => {
+                const named = resend
+                  ? await namedFor(subscriberId)
+                  : signedOut.id;
+                mine = (named ?? signedOut.id) === signedOut.id;
+                return openToken(named ?? signedOut.id, subscriberId);
+              }
             : undefined,
         },
       );
+      const opens = emailed && mine;
       const [row] = await db
         .select({ id: subscribers.id })
         .from(subscribers)
         .where(eq(subscribers.email, email));
-      // Given the same address again within the day, the browser keeps the
-      // time it was first given it: "confirmed since" stays true, and it's
-      // sent at most one link a day.
-      let again = false;
+      // What the form was on: a published paywall, else the plain message.
+      const paywall =
+        input.paywall && (await publishedPaywall(input.paywall))
+          ? input.paywall
+          : null;
+      let sent: PaywallEmailLink = "none";
       if (reader && row) {
         const same = reader.subscriberId === row.id;
-        again =
-          same &&
-          !!reader.emailAt &&
-          now().getTime() - reader.emailAt.getTime() < dayMs;
-        const emailAt = again ? reader.emailAt : now();
+        // Given the same address again within the day, the browser keeps
+        // the time it was first given it: "confirmed since" stays true.
+        const emailAt = same && recently(reader.emailAt) ? reader.emailAt : at;
+        const linkSentAt = opens ? at : same ? reader.linkSentAt : null;
+        if (signedOut && result === "sent")
+          sent = opens
+            ? "sent"
+            : same && recently(reader.linkSentAt)
+              ? "sent-earlier"
+              : "none";
         await db
           .update(paywallReaders)
           .set({
             subscriberId: row.id,
             emailAt,
-            emailPaywall: input.paywall ?? null,
+            emailPaywall: paywall,
+            linkSentAt,
             // Another address than before: what opened it was that one's.
             ...(same ? {} : { boundAt: null }),
           })
@@ -568,27 +702,36 @@ export function createReaders(
           ...reader,
           subscriberId: row.id,
           emailAt,
+          linkSentAt,
           open: same && reader.open,
         });
       }
       // Signed out, an address confirmed before isn't proof the visitor
-      // owns it: the link that opens this browser for good goes to it, once
-      // a day for a browser and to a few browsers a day.
-      if (
-        result === "already" &&
-        signedOut &&
-        row &&
-        !reader?.open &&
-        !again &&
-        (await givenToday(row.id)) <= opensPerDay
-      )
-        await audience.openLink({
-          subscriberId: row.id,
-          open: openToken(signedOut.id, row.id),
-          next: page,
-          title: (await title(page)) ?? "Keep reading",
-        });
-      const expires = Math.floor(now().getTime() / 1000) + emailSessionSeconds;
+      // owns it: a link that opens this browser for good goes to it. Once
+      // a day for a browser, and a few a day for the address, spaced out,
+      // however many browsers ask: past that, it's answered as sent and
+      // nothing goes, so the answer doesn't say the address is busy.
+      if (result === "already" && signedOut && reader && row) {
+        if (reader.open) sent = "open";
+        else if (recently(reader.linkSentAt)) sent = "sent-earlier";
+        else if (!(await claimLink(row.id))) sent = "sent";
+        else if (
+          await audience.openLink({
+            subscriberId: row.id,
+            open: openToken(reader.id, row.id),
+            next: page,
+            title: (await title(page)) ?? "Keep reading",
+          })
+        ) {
+          sent = "sent";
+          await db
+            .update(paywallReaders)
+            .set({ linkSentAt: at })
+            .where(eq(paywallReaders.id, reader.id));
+          remember(c, { ...reader, linkSentAt: at });
+        }
+      }
+      const expires = Math.floor(at.getTime() / 1000) + emailSessionSeconds;
       setCookie(
         c,
         readerEmailCookie,
@@ -600,7 +743,9 @@ export function createReaders(
         // Signed in with a verified address that's already confirmed.
         confirmed: !!user && result === "already",
         result,
-        joined: result === "sent",
+        // A new signup: not an address given again before it's confirmed.
+        joined,
+        link: sent,
       };
     },
 
@@ -752,30 +897,37 @@ export function createReaders(
       return cookieReader(c) !== null || emailSession(c);
     },
 
-    /** What a browser's personal renders are counted by. */
+    /**
+     * What a browser's personal renders are counted by: its reader, else
+     * its network (an IPv6 /64 is one).
+     */
     renderKey(c: Context<AppEnv>) {
       const id = cookieReader(c);
       return id
         ? `reader:${id}`
-        : `ip:${c.req.header(CLIENT_IP_HEADER) ?? "unknown"}`;
+        : `ip:${addressBlock(c.req.header(CLIENT_IP_HEADER) ?? "unknown")}`;
     },
 
     /**
      * Before a metered page's personal render: the cookie header its own
-     * requests send, with a reader for a browser without one (its cookie
-     * set on the answer too). Null for a bot or crawler, with free reads
-     * off, or past the source's limit of new readers.
+     * requests send, with a reader for a browser without one, or whose
+     * cookie names a reader since pruned (the new cookie set on this
+     * answer, the one the browser gets). Null for a bot or crawler, with
+     * free reads off, or past the network's limit of new readers.
      */
     async renderCookie(c: Context<AppEnv>) {
       const cookie = c.req.header("cookie") ?? "";
       if (isBot(c.req.header("user-agent"))) return null;
       if ((await settings()).reads <= 0) return null;
-      if (cookieReader(c)) return cookie;
+      if (await current(c)) return cookie;
       const session = await requestSession(c, auth);
       const made = await mint(c, session?.user.id ?? null);
       if (!made) return null;
-      const value = `${readerCookie}=${readerValue(made.id)}`;
-      return cookie ? `${cookie}; ${value}` : value;
+      const kept = cookie
+        .split(";")
+        .map((part) => part.trim())
+        .filter((part) => part && !part.startsWith(`${readerCookie}=`));
+      return [...kept, `${readerCookie}=${readerValue(made.id)}`].join("; ");
     },
   };
 }
@@ -783,12 +935,12 @@ export type Readers = ReturnType<typeof createReaders>;
 
 /**
  * Deletes what free reads no longer need, once a day: reads from before
- * last month (a month's count only ever looks at its own), sources' days
- * before yesterday, readers nothing holds on to after two months (no
- * reads, account, address or link: a browser that comes back gets a new
- * one), and readers no account or address is linked to whose cookie has
- * expired (a year after it was set; it's never set again). An account's
- * readers go with it.
+ * last month (a month's count only ever looks at its own), networks' and
+ * addresses' days before yesterday, readers nothing holds on to after two
+ * months (no reads, account, address or link: a browser that comes back
+ * counts as new, through the same limits), and readers no account or
+ * address is linked to whose cookie has expired (a year after it was set;
+ * it's never set again). An account's readers go with it.
  */
 export async function prunePaywallReaders(
   db: Database,
@@ -796,9 +948,11 @@ export async function prunePaywallReaders(
 ) {
   const kept = meterMonth(new Date(now.getTime() - 62 * dayMs), "UTC");
   await db.delete(paywallReads).where(lt(paywallReads.month, kept));
+  const yesterday = utcDay(new Date(now.getTime() - dayMs));
   await db
     .delete(paywallSourceReads)
-    .where(lt(paywallSourceReads.day, utcDay(new Date(now.getTime() - dayMs))));
+    .where(lt(paywallSourceReads.day, yesterday));
+  await db.delete(paywallLinkSends).where(lt(paywallLinkSends.day, yesterday));
   await db
     .delete(paywallReaders)
     .where(
@@ -825,10 +979,10 @@ export async function prunePaywallReaders(
 }
 
 /**
- * Forgets a deleted account's free reads and readers (Better Auth's
- * `user.delete` hook): nothing it read stays behind.
+ * Forgets a deleted account's free reads (Better Auth's `user.delete.before`
+ * hook, so a failure stops the deletion and it can be tried again; its
+ * readers go with the account's row). Idempotent.
  */
 export async function forgetPaywallAccount(db: Database, userId: string) {
   await db.delete(paywallReads).where(eq(paywallReads.subject, `u:${userId}`));
-  await db.delete(paywallReaders).where(eq(paywallReaders.userId, userId));
 }

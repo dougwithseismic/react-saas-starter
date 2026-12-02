@@ -306,10 +306,13 @@ leak through the normal flows. What changed, and the choices made:
 Built on part A and PRD 99's grant rule. Migration `0082_paywall-meter.sql` (self-contained,
 so it regenerates with one `drizzle-kit generate` if another lands first) adds
 `paywall_readers` (`id`, `user_id` with `cascade`, `subscriber_id` with `set null`, `email_at`,
-`email_paywall`, `bound_at`; indexed by user, and by subscriber where set), `paywall_reads`
-(primary key `subject, month, target`, indexed by month), `paywall_source_reads` (primary key
-`source, day`, a count), `answers.access` and `site_settings.paywall_meter` (default
-`{"reads":3}`).
+`email_paywall`, `link_sent_at`, `bound_at`; indexed by user, by subscriber where set, and by
+`email_at` where set), `paywall_reads` (primary key `subject, month, target`, indexed by month),
+`paywall_source_reads` (primary key `source, day`, a count), `paywall_link_sends` (primary key
+`subscriber_id, day`, with `cascade`: links sent to an address a UTC day, and the last one's
+time), `answers.access` and `site_settings.paywall_meter` (default `{"reads":3}`). It was
+regenerated after the third review; a database that ran an earlier `0082_paywall-meter` (a
+builder's or a PR preview's) needs resetting.
 
 - **Free reads** (`apps/server/src/modules/paywalls/readers.ts`, `meter` on a page's, folder's or
   answer's access). Counted on the server per subject: the account (`u:<id>`) when signed in,
@@ -444,7 +447,56 @@ Nineteen findings, none high. What changed:
 - **Lock checks use the paywall field**: `lock-check` and answers pass the rule to `paywallFor`,
   so an email lock never falls back to a members' paywall.
 
+#### Third review (part B, 2026-12-02)
+
+Fifteen findings: three medium, nine low, three to simplify. Where these differ from the second
+review's notes above (the source's key and allowance, five links a day, "this device"), these
+hold. What changed:
+
+- **Links to a confirmed address are counted by the address.** `paywall_link_sends` keeps the
+  links sent to each subscriber a UTC day (`claimLink`, under an advisory lock): three a day
+  and two minutes apart, whichever browsers ask, so a browser switching between addresses can't
+  send any of them more. Past that, the answer is the same as when one went, and nothing goes.
+- **The network cap counts only new readers, by the network alone.** Readers less than a day
+  old share 20 times the month's reads a day per address block (no user agent in the key), and
+  readers a day old or more are never counted. The mint limit is 60 new readers an hour per
+  block, in each server process. A capped meter carries `capped`, and the lock says
+  "Too many free reads from your network today. Leave your email or sign in to keep reading."
+  (`meterCappedWords`). The handbook says plainly that the meter is soft.
+- **A pruned reader's cookie counts as new.** `renderCookie` mints when the cookie's reader is
+  gone, through the mint limit, sets the new cookie on the HTML response the browser gets, and
+  replaces the stale one in the cookie it forwards to the render; `current` already treated a
+  missing row as no reader.
+- **Only the browser a confirmation names opens.** `audience.subscribe` asks for the token with
+  `resend`, and a resend names the browser the first confirmation named (`namedFor`), so a
+  stranger typing a pending address after the resend window gets nothing it opens. A token also
+  needs its reader to still hold the address, and its own address's confirmation.
+- **The page promises only what went.** `giveEmail` answers `link` (`sent`, `sent-earlier`,
+  `open` or `none`) and the form words its message from it (`paywallOpenedWords`), saying "this
+  browser" throughout. The expired-link page names the day's limit.
+- **The browser link has its own template.** No fallback to the download template; unset, it
+  isn't sent, the server logs it once and Admin → Audience warns (`email.paywallLink`). The
+  Email handbook has its copy, with "If this wasn't you, ignore this email".
+- **Account deletion forgets reads inside the deletion** (`user.delete.before`), so a failure
+  stops it and it can be tried again; readers go by the foreign key.
+- **`joined`** comes from `subscribe`: a new signup, not a pending address given again. The
+  public subscribe route still answers `{ result }` only.
+- **`{plan}` on an email lock** reads "a free subscription", and the Access dialog warns when an
+  email lock picks a paywall that names a plan (`namesPlan` on the paywall list).
+- **`email_paywall`** is stored only for a published paywall (`publishedPaywall`).
+- **Admin → Paywalls' email counts** use a partial index on `email_at`.
+- **Simpler**: personal renders without a reader are limited by network (`renderKey` uses
+  `addressBlock`); both route factories require the shared forms limiter; `oneDeletedRow` only
+  merges and the overview sorts once (`byEarnings`).
+- **Tests** for each: the network cap with rotating user agents, a day-old reader, the mint
+  limit and a signed cookie for a pruned reader; a pruned reader's cookie through the HTML with
+  the meter holding; the link cap with one browser switching addresses; a stranger after the
+  resend window; an expired token, a token with another address's confirmation and one for a
+  browser given another address; `GET /api/admin/paywalls/meter` for a visitor and a member; the
+  deletion hook failing and retried; the earnings order; the capped note, the form's messages
+  and the Access dialog's warning in the browser.
+
 Lifecycle moments app code may want to hook (for PRD 105's catalogue, in its snake_case names,
 not added here): `paywall.free_read_used`, `paywall.free_reads_used_up`, `paywall.email_given`,
-`paywall.email_confirmed`, `paywall.device_link_sent`, `paywall.device_opened`,
+`paywall.email_confirmed`, `paywall.browser_link_sent`, `paywall.browser_opened`,
 `paywall.early_access_ended`, `paywall.free_reads_changed` and `answer.access_changed`.

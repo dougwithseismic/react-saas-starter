@@ -104,6 +104,7 @@ export function AnswerLock({
       <div className="answers-locked" data-sealed="">
         <LockNotes
           meter={meter}
+          rule={sealed.rule}
           opensAt={sealed.opensAt}
           zone={page.timeZone}
           reopen={reopen}

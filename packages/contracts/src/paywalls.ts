@@ -199,9 +199,13 @@ const names = (ids: readonly PlanId[]) => {
     : `${list.slice(0, -1).join(", ")} or ${list.at(-1)}`;
 };
 
-/** The plan a rule asks for, in words, for `{plan}`: "Pro or Team". */
+/**
+ * The plan a rule asks for, in words, for `{plan}`: "Pro or Team". An email
+ * lock's reads in a sentence too ("Upgrade to a free subscription"), though
+ * the Access dialog warns when one picks a paywall that names a plan.
+ */
 export function rulePlanWords(rule: AccessRule): string {
-  if ("email" in rule) return "your email";
+  if ("email" in rule) return "a free subscription";
   if ("signedIn" in rule) return "a free account";
   if ("paid" in rule) return "any paid plan";
   return names(plansFor(rule)) || "a paid plan";
@@ -866,6 +870,9 @@ export const paywallSummarySchema = z.object({
   display: z.enum(paywallDisplays),
   // The one locks without their own choice show.
   isDefault: z.boolean(),
+  // Its text says `{plan}`: the Access dialog warns when an email lock,
+  // which has no plan to name, picks it.
+  namesPlan: z.boolean(),
   // Its last 7 days, counted as Admin → Analytics counts them.
   week: z.object({ shows: tally, clicks: tally, conversions: tally }),
   updatedAt: z.string(),
@@ -953,7 +960,9 @@ export function meterResets(at: Date, zone: string) {
  * and that their plans don't open: the month's limit, how many they've
  * used and have left, when they start again, and whether this page is
  * open on one now (`opened`). Only real counts: a page read again in the
- * month is free, and nothing is invented to hurry them.
+ * month is free, and nothing is invented to hurry them. `capped`: a new
+ * reader whose network has had its day's share of new readers' reads, so
+ * this one didn't open though some are left.
  */
 export const pageMeterSchema = z.object({
   limit: tally,
@@ -961,8 +970,19 @@ export const pageMeterSchema = z.object({
   left: tally,
   resets: z.string(),
   opened: z.boolean(),
+  capped: z.literal(true).optional(),
 });
 export type PageMeter = z.infer<typeof pageMeterSchema>;
+
+/**
+ * What a capped meter says: the network's new readers have had today's
+ * free reads, so the way on is the lock's own (an email, or signing in).
+ */
+export function meterCappedWords(rule: AccessRule | null | undefined) {
+  return rule && "email" in rule
+    ? "Too many free reads from your network today. Leave your email or sign in to keep reading."
+    : "Too many free reads from your network today. Sign in to keep reading.";
+}
 
 /** "2 of 3 free reads left this month", or that they're used up. */
 export function meterWords(meter: Pick<PageMeter, "limit" | "left">) {
@@ -1084,19 +1104,32 @@ export type PaywallEmailInput = z.input<typeof paywallEmailInputSchema>;
  *
  * `confirmed`: it's open for good already (signed in, with a verified
  * address that's a confirmed subscriber). `result` is the audience's
- * answer: `sent` for a new or pending address (its confirmation link was
- * emailed, opening this browser for good), `already` for a confirmed one
- * (signed out, a link that opens this browser for good was emailed
- * instead). `joined` is a new signup, for analytics' `subscribed`: never
- * for a confirmed address or a bot.
+ * answer: `sent` for a new or pending address (a confirmation is on its
+ * way), `already` for a confirmed one. `joined` is a new signup, for
+ * analytics' `subscribed`: never for a pending address given again, a
+ * confirmed one or a bot.
+ *
+ * `link`, signed out, is what opens this browser for good, so the page
+ * promises only that: `sent` (an email that opens it went just now: the
+ * confirmation, or for a confirmed address, a link), `sent-earlier` (one
+ * went today), `open` (it's open for good already) or `none` (no email
+ * names this browser: say only that the address was saved).
  */
 export const paywallEmailStates = ["open", "verify"] as const;
 export type PaywallEmailState = (typeof paywallEmailStates)[number];
+export const paywallEmailLinks = [
+  "sent",
+  "sent-earlier",
+  "open",
+  "none",
+] as const;
+export type PaywallEmailLink = (typeof paywallEmailLinks)[number];
 export const paywallEmailSchema = z.object({
   state: z.enum(paywallEmailStates),
   confirmed: z.boolean(),
   result: z.enum(["sent", "already"]),
   joined: z.boolean(),
+  link: z.enum(paywallEmailLinks),
 });
 export type PaywallEmail = z.infer<typeof paywallEmailSchema>;
 

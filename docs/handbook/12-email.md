@@ -123,7 +123,7 @@ string counts as unset.
 | `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID` | template for `confirmSubscription` (see [Audience](audience)) |
 | `LOOPS_DOWNLOAD_TEMPLATE_ID` | template for `download` |
 | `LOOPS_TOOL_RESULT_TEMPLATE_ID` | optional template for `toolResult` (a free tool's emailed result); unset, the download template is used |
-| `LOOPS_PAYWALL_LINK_TEMPLATE_ID` | optional template for `paywallLink` (the link that opens a browser for good for an address confirmed before, from a paywall's "Free with your email"; variables `title`, `url`, `unsubscribeUrl`); unset, the download template is used |
+| `LOOPS_PAYWALL_LINK_TEMPLATE_ID` | optional template for `paywallLink` (the link that opens a browser for good for an address confirmed before, from a paywall's "Free with your email"; variables `title`, `url`, `unsubscribeUrl`); unset, no such link is sent and no other template stands in: the server logs it once and Admin → Audience warns (see [Site editor](site-editor)) |
 | `LOOPS_ENQUIRY_TEMPLATE_ID` | template for `enquiry` |
 | `LOOPS_COURSE_TEMPLATE_ID` | optional template for `course` emails to students, with `subject`, `body`, `url` (the course or lesson), `name` (their first name) and, on reminders, `unsubscribeUrl` (show it as a "turn off these reminders" link); unset, course emails are skipped, nothing is claimed and no other template stands in, and the server warns at start-up when `LOOPS_API_KEY` is set and a course is published (see [Courses](courses)) |
 
@@ -131,7 +131,11 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
 `deploy/RAILWAY.md` and the dev pass-through in `turbo.json`. In Loops, verify the sending
 domain and publish each template with the variables in the table above. The magic-link
 template needs `url` (the sign-in button) and may greet with `name`; say the link works once
-and expires in 5 minutes. The start-up warning doesn't name the optional affiliate and
+and expires in 5 minutes. The paywall-link template is sent to someone who didn't necessarily
+ask for it (anyone can type a confirmed address on a paywall), and its link opens the browser
+that asked, wherever it's clicked, so say so: "Someone asked to keep reading {title} with this
+address in another browser. Open this only if it was you: it keeps that browser open. If this
+wasn't you, ignore this email." with the button on `url` and `unsubscribeUrl` at the foot. The start-up warning doesn't name the optional affiliate and
 magic-link templates; Admin → Audience warns about the audience ones instead.
 
 ## Where it lives

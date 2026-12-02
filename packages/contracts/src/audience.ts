@@ -320,6 +320,8 @@ export const audienceOverviewSchema = z.object({
     confirmation: z.boolean(),
     download: z.boolean(),
     enquiry: z.boolean(),
+    // The link that opens a paywall's browser for a confirmed address.
+    paywallLink: z.boolean(),
     audienceSync: z.boolean(),
   }),
 });

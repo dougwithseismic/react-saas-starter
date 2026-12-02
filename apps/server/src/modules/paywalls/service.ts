@@ -100,7 +100,8 @@ type EarnedRow = {
 
 /**
  * Paywalls since deleted, as one row: nothing is left to tell them apart
- * by, so two rows of "A deleted paywall" would only puzzle.
+ * by, so two rows of "A deleted paywall" would only puzzle. Merges only:
+ * `byEarnings` orders the rows after.
  */
 export function oneDeletedRow(rows: EarnedRow[]): EarnedRow[] {
   const gone = rows.filter((row) => row.deleted);
@@ -125,8 +126,15 @@ export function oneDeletedRow(rows: EarnedRow[]): EarnedRow[] {
         .sort((a, b) => b.amount - a.amount),
       joined: total("joined"),
     },
-  ].sort((a, b) => b.conversions - a.conversions || b.shows - a.shows);
+  ];
 }
+
+/**
+ * The earnings table's order, whatever was merged: most conversions, then
+ * shows, then addresses given (a paywall with no events of its own).
+ */
+export const byEarnings = (a: EarnedRow, b: EarnedRow) =>
+  b.conversions - a.conversions || b.shows - a.shows || b.joined - a.joined;
 
 const notFound = (message = "There's no page with that id") =>
   new HTTPException(404, { message });
@@ -445,6 +453,10 @@ export function createPaywalls(
               : ("draft" as const),
             display:
               display === "page" ? ("page" as const) : ("inline" as const),
+            namesPlan: JSON.stringify(
+              (row.published as { content?: unknown } | null)?.content ??
+                row.content,
+            ).includes("{plan}"),
             week: weeks.get(row.id) ?? { shows: 0, clicks: 0, conversions: 0 },
             updatedAt: row.updatedAt.toISOString(),
           },
@@ -822,7 +834,7 @@ export function createPaywalls(
               mrr: each.mrr,
               joined: joinedBy.get(each.id) ?? 0,
             })),
-          ),
+          ).sort(byEarnings),
           pages: earnings.pages,
         },
         emails: {

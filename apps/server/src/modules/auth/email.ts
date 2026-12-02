@@ -66,8 +66,9 @@ function templateIds(
     enquiry: env.LOOPS_ENQUIRY_TEMPLATE_ID,
     toolResult:
       env.LOOPS_TOOL_RESULT_TEMPLATE_ID ?? env.LOOPS_DOWNLOAD_TEMPLATE_ID,
-    paywallLink:
-      env.LOOPS_PAYWALL_LINK_TEMPLATE_ID ?? env.LOOPS_DOWNLOAD_TEMPLATE_ID,
+    // No fallback: the link opens the browser that asked, so its email
+    // says "if this wasn't you" in its own template.
+    paywallLink: env.LOOPS_PAYWALL_LINK_TEMPLATE_ID,
     // The notice template shows the same subject, body, link and name.
     formNotification:
       env.LOOPS_FORM_NOTIFICATION_TEMPLATE_ID ??

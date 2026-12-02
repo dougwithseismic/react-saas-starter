@@ -283,7 +283,13 @@ test("Free with your email opens the page at once and says to confirm", async ({
   await page.route("**/api/site/paywall-email", (route) => {
     sent.push(route.request().postDataJSON());
     return route.fulfill({
-      json: { state: "open", confirmed: false, result: "sent", joined: true },
+      json: {
+        state: "open",
+        confirmed: false,
+        result: "sent",
+        joined: true,
+        link: "sent",
+      },
     });
   });
   await page.goto("/members-guide");
@@ -369,6 +375,7 @@ test("signed in with an address not verified yet, it asks to verify first", asyn
         confirmed: false,
         result: "sent",
         joined: false,
+        link: "none",
       },
     });
   });

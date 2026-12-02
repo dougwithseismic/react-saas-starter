@@ -2,14 +2,15 @@
  * "Free with your email" on a paywall (PRD 94, part B): what the Plans
  * block offers for a lock whose rule is the email. The address joins the
  * audience through its double opt-in, with the consent line shown here
- * stored as proof, and the page opens for this browser session at once;
- * once the address is confirmed from this browser's link it stays open
- * here (an address confirmed before gets a link that opens this device).
+ * stored as proof, and the page opens for this browser session at once.
+ * Signed out, it stays open in this browser once a link emailed for it is
+ * clicked (the confirmation, or for an address confirmed before, a link
+ * that opens this browser), and the page says so only when one went.
  * Signed in, it's the account's own address, and only once that's
  * verified: until then it asks for that first and sends nothing. The
  * server decides what opens.
  */
-import { paywallEmailSchema } from "@repo/contracts";
+import { type PaywallEmail, paywallEmailSchema } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Mail } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -29,6 +30,26 @@ export const paywallConsent =
 /** What the page says once an address opens it, for PaywallReturn. */
 export const paywallOpenedEvent = "site:paywall-opened";
 export type PaywallOpened = { text: string };
+
+/**
+ * What the page says once an address opens it: a link that keeps this
+ * browser open is promised only when the server says one went.
+ */
+export function paywallOpenedWords(
+  answer: Pick<PaywallEmail, "confirmed" | "result" | "link">,
+  signedIn: boolean,
+) {
+  if (answer.confirmed) return "You're in. Enjoy the rest.";
+  if (signedIn)
+    return "You're in. Confirm your email from your inbox to keep it open.";
+  if (answer.link === "open") return "You're in. This browser stays open.";
+  if (answer.link === "sent-earlier")
+    return "You're in. The link we emailed you today keeps this browser open.";
+  if (answer.link === "none") return "You're in for this visit.";
+  return answer.result === "already"
+    ? "You're in. We've emailed you a link that keeps this browser open."
+    : "You're in. Confirm your email from your inbox to keep this browser open.";
+}
 
 function announce(text: string) {
   window.dispatchEvent(
@@ -79,13 +100,7 @@ export function PaywallEmailForm({
       trackClicked(lock, "email");
       // Only an address the audience took in counts as a signup.
       if (answer.joined) analytics.track("subscribed", { source: "paywall" });
-      announce(
-        answer.confirmed
-          ? "You're in. Enjoy the rest."
-          : answer.result === "already" && !user
-            ? "You're in. We've sent a link to open this device for good."
-            : "You're in. Confirm your email from your inbox to keep it open.",
-      );
+      announce(paywallOpenedWords(answer, !!user));
       await page?.reopen?.();
     } catch (error) {
       setProblem(

@@ -420,6 +420,8 @@ export function createAudience(
   const unsubscribeListeners: Array<
     (left: { id: string; email: string; at: Date }) => unknown
   > = [];
+  // Whether a paywall link went unsent for want of its template: said once.
+  let warnedOpenLink = false;
   // Asked, when a confirm link carries `open`, whether it opened the
   // paywall's browser (PRD 94, part B).
   const openListeners: Array<
@@ -454,20 +456,27 @@ export function createAudience(
      * Stores a pending subscriber and emails the confirmation link. A
      * confirmed address changes nothing. A pending one isn't emailed again
      * within a couple of minutes. `then` adds where the link goes after,
-     * and the browser it opens (a paywall's, PRD 94 part B).
+     * and the browser it opens (a paywall's, PRD 94 part B): asked with
+     * `resend` when the address was already waiting on a confirmation.
+     * `joined` is a new signup (not a pending address given again), and
+     * `emailed` that a confirmation went.
      */
     async subscribe(
       raw: SubscribeInput,
       then: {
         next?: string;
-        open?: (subscriberId: string) => string | null;
+        open?: (
+          subscriberId: string,
+          context: { resend: boolean },
+        ) => Promise<string | null> | string | null;
       } = {},
-    ): Promise<SubscribeResult> {
+    ): Promise<SubscribeResult & { joined: boolean; emailed: boolean }> {
       const input = subscribeInputSchema.parse(raw);
       if (looksLikeBot(input, audienceLimits.signupFillMs))
-        return { result: "sent" };
+        return { result: "sent", joined: false, emailed: false };
       const row = await findOrCreate(input.email, input);
-      if (row.status === "confirmed") return { result: "already" };
+      if (row.status === "confirmed")
+        return { result: "already", joined: false, emailed: false };
       const at = now();
       // A pending signup isn't emailed again within the resend window. The
       // send is claimed in the UPDATE, so two quick signups send one email.
@@ -500,25 +509,26 @@ export function createAudience(
           updatedAt: at,
         })
         .where(eq(subscribers.id, row.id));
-      if (claimed) {
-        await deliver({
+      const emailed =
+        !!claimed &&
+        (await deliver({
           kind: "confirmSubscription",
           email: row.email,
           name: "",
           url: confirmLink(row.id, {
             next: then.next,
-            open: then.open?.(row.id),
+            open: await then.open?.(row.id, { resend: waiting }),
           }),
           unsubscribeUrl: links(row.id).unsubscribe,
-        });
-      }
-      return { result: "sent" };
+        }));
+      return { result: "sent", joined: !waiting, emailed };
     },
 
     /**
      * Emails a confirmed subscriber the link that opens a paywall's browser
      * for good (PRD 94, part B): their confirm link, which changes nothing
-     * else for them. True when it went.
+     * else for them, in its own template. True when it went; without the
+     * template, nothing goes and it's logged once.
      */
     async openLink(input: {
       subscriberId: string;
@@ -532,6 +542,15 @@ export function createAudience(
         .where(eq(subscribers.id, input.subscriberId))
         .limit(1);
       if (row?.status !== "confirmed") return false;
+      if (!emailConfigured(env, "paywallLink")) {
+        if (!warnedOpenLink)
+          logger.warn(
+            { missing: ["LOOPS_PAYWALL_LINK_TEMPLATE_ID"] },
+            "Paywall links aren't sent: set LOOPS_PAYWALL_LINK_TEMPLATE_ID so a confirmed address can open another browser",
+          );
+        warnedOpenLink = true;
+        return false;
+      }
       return deliver({
         kind: "paywallLink",
         email: row.email,
@@ -867,6 +886,7 @@ export function createAudience(
           confirmation: emailConfigured(env, "confirmSubscription"),
           download: emailConfigured(env, "download"),
           enquiry: emailConfigured(env, "enquiry"),
+          paywallLink: emailConfigured(env, "paywallLink"),
           audienceSync: syncing,
         },
       };
