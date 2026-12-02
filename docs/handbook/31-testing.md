@@ -73,7 +73,7 @@ clip is redone with one command when the screen changes. Two commands, run from 
 root:
 
 - **`pnpm demos:record [feature…]`** (`apps/web/tests/demos/record.ts`) records each feature's
-  recipe (`recipes.ts`; all of them when none is named) into `demos/out/<feature>/`, which is
+  recipe (`recipes/`, a file per group; all of them when none is named) into `demos/out/<feature>/`, which is
   git-ignored. Each clip is an H.264 MP4 (`+faststart`) and a VP9 WebM, 1728 × 1080 at 30 fps, a
   JPEG poster, WebVTT captions (nothing is burned into the picture) and `manifest.json`
   (feature, title, description, docs slug, duration, size, files; `demoManifestSchema`).
@@ -126,24 +126,30 @@ writes each frame for exactly its time (the concat demuxer), at 30 fps, downscal
 to 1080 lines; the poster is the frame at the recipe's `poster()` mark (40% in without one); the
 captions run from each `caption()` mark to the next, at least 1.2 seconds each.
 
-**Add a clip.** Add a `Recipe` to `recipes.ts`: its `feature` (the folder and the key it's
+**Add a clip.** Add a `Recipe` to its group's file in `apps/web/tests/demos/recipes/`
+(`build.ts`, `grow.ts`, `sell.ts`, `teach.ts`, `run.ts`, and `montage.ts`): its `feature` (the folder and the key it's
 published under), `title`, `alt` (a sentence on what it shows: the video's description), the
 public doc it belongs on (`docs`, a slug, or null), the account it's recorded as, and `run`,
 which drives the `Director`. Start on a page opened with `director.open(path, ready)`, speak
-through captions, and don't depend on today's date or type a secret. Record it, watch it, then
-publish it.
+through captions, and don't depend on today's date or type a secret. Keep it to 10–25 seconds,
+and give each caption time to be read: hold it for about a second per 20 characters. Record it,
+watch it, then publish it.
 
-**Every feature has one (PRD 91).** The recipes are the feature catalogue's clips
+**Every feature has one (PRD 91, PRD 104).** The recipes are the feature catalogue's clips
 (`featureClipKeys`, see [Site editor](site-editor)): one per feature, and the montage.
-`apps/web/tests/feature-catalogue.test.ts` fails a feature without a recipe, a recipe no feature
-has, or a recipe whose doc doesn't play it, and the other way round, a public docs page or a
-guide, use-case, integration or comparison page that no feature claims (unless it's on the
-test's short list of pages that sell nothing), so a new page can't ship without its clip slot. A recipe not written yet is a `stub(feature, title,
-alt, docs)`: it holds the clip's title and description, and recording it fails with "The
-<feature> recipe is a stub: write its steps in apps/web/tests/demos/recipes.ts, then record it."
-Until a clip is published, the pages and docs that play it show nothing in its place, so a stub
-is safe to ship. Replace a stub with its steps, record it, then publish it, and every page with
-its slot plays it.
+`apps/web/tests/feature-catalogue.test.ts` checks every live feature and names what it lacks, as
+"forms is missing a docs page: docs/public/NN-forms.md": its page at `/features/<slug>` playing its clip,
+its docs page with the `::video` line, a recipe with steps, and, once `demos/published.json`
+lists any clip, its published clip. A feature marked `status: "building"` is asked for none of
+these. The test also fails a recipe no feature has, and the other way round, a public docs page
+or a guide, use-case, integration or comparison page that no feature claims (unless it's on the
+test's short list of pages that sell nothing), so a new page can't ship without its clip slot.
+A recipe not written yet is a `stub(feature, title, alt, docs)`, allowed only for a feature
+that's still being built: it holds the clip's title and description, and recording it fails
+with "<feature> is a stub: write the steps in apps/web/tests/demos/recipes/ first." Until a clip
+is published, the pages and docs that play it show nothing in its place, so the site works
+before and after publishing. Record it, then publish it, and every page with its slot plays it,
+`/demos` included.
 
 **Publishing.** Each file has a fixed library id, from the feature and its role (`demoMediaId`
 in `apps/server/src/modules/demo/clips.ts`: a hash of
