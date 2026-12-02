@@ -178,7 +178,9 @@ Where each kind comes from:
   built from its parents. A `.map` that makes several routes gives one record each. The record
   points at its lazy page component's module.
 - **Site blocks:** the editor's resolver (`apps/web/src/features/site/resolver.ts`). Each block's
-  label and group come from the catalogue in contracts.
+  label and group come from the catalogue in contracts. `unlistedBlocks` in the generator leaves
+  out a component instance (`ComponentInstance`, PRD 78): it draws its component's layers and
+  nothing of its own.
 - **UI kit:** every PascalCase value that `packages/ui` exports.
 - **Feature components:** every exported PascalCase function or component (`memo`, `forwardRef`
   and `lazy` included) under `apps/web/src/features`, except the design workspace's own, the site

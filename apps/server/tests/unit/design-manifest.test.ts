@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  componentInstanceBlock,
   type DesignManifest,
   designManifestSchema,
   designRecordSchema,
@@ -11,6 +12,7 @@ import {
 import {
   buildDesignManifest,
   repoRoot,
+  unlistedBlocks,
 } from "../../scripts/design-manifest.js";
 import { pageLinks, pageNodes } from "../../src/modules/design/service.js";
 
@@ -26,6 +28,7 @@ const byId = (id: string) => manifest().records.find((r) => r.id === id);
 test("the manifest lists every block a page can hold, with its file and line", () => {
   const parsed = designManifestSchema.parse(manifest());
   for (const name of pageComponentNames) {
+    if (unlistedBlocks.has(name)) continue;
     const record = byId(`block:${name}`);
     assert.ok(record, `block ${name} is in the manifest`);
     assert.equal(record.kind, "block");
@@ -45,6 +48,15 @@ test("the manifest lists every block a page can hold, with its file and line", (
   assert.ok(byId("block:PageHero")?.about);
   assert.equal(byId("block:PageHero")?.example, true);
   assert.ok(parsed.records.length > 300);
+});
+
+test("a component instance isn't a site block: drawn alone, it's an empty frame", () => {
+  assert.ok(unlistedBlocks.has(componentInstanceBlock));
+  assert.equal(byId(`block:${componentInstanceBlock}`), undefined);
+  assert.equal(
+    manifest().records.some((record) => record.code === componentInstanceBlock),
+    false,
+  );
 });
 
 test("the manifest lists every component the UI kit exports", () => {

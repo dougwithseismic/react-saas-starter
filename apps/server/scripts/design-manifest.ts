@@ -16,6 +16,7 @@ import { basename, dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   basicBlockNames,
+  componentBlockNames,
   type DesignManifest,
   type DesignProp,
   type DesignRecord,
@@ -99,6 +100,13 @@ const blockGroups: [readonly string[], string][] = [
   [lockBlockNames, "Members-only"],
   [starterBlockNames, "Overlays"],
 ];
+
+/**
+ * Resolver entries left out of the site blocks. A component instance
+ * (PRD 78) draws its component's layers and nothing of its own, so drawn
+ * alone it's an empty frame; the components themselves are PRD 109's.
+ */
+export const unlistedBlocks: ReadonlySet<string> = new Set(componentBlockNames);
 
 type Draft = Omit<DesignRecord, "renders" | "uses"> & {
   renders?: string[];
@@ -440,7 +448,7 @@ class Reader {
     >;
     const drafts: Draft[] = [];
     for (const [name, declaration] of entries) {
-      if (!declaration) continue;
+      if (!declaration || unlistedBlocks.has(name)) continue;
       const group =
         blockGroups.find(([names]) => names.includes(name))?.[1] ??
         "Site sections";
