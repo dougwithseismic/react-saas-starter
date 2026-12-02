@@ -13,6 +13,7 @@ import {
 import { absoluteUrl, breadcrumbs, lockedPartClass } from "./seo.js";
 import {
   checkShortText,
+  shortMarkdownCap,
   shortTextPlain,
   textFormatSchema,
 } from "./short-text.js";
@@ -305,11 +306,29 @@ export const adminAuthorListSchema = z.object({
   authors: z.array(adminAuthorSchema),
 });
 
+/**
+ * A schema's fields with their defaults taken off, for an update: `.partial()`
+ * alone still fills a missing field with its default, so renaming an author
+ * would empty their bio, role, photo and links.
+ */
+function withoutDefaults<Shape extends z.ZodRawShape>(shape: Shape) {
+  return Object.fromEntries(
+    Object.entries(shape).map(([key, field]) => [
+      key,
+      field instanceof z.ZodDefault ? field.removeDefault() : field,
+    ]),
+  ) as {
+    [K in keyof Shape]: Shape[K] extends z.ZodDefault<infer Inner>
+      ? Inner
+      : Shape[K];
+  };
+}
+
 const authorFields = z.object({
   name: z.string().trim().min(1, "Enter a name").max(answerLimits.name),
   slug: answerSlugSchema,
   role: z.string().trim().max(answerLimits.name).default(""),
-  bio: z.string().trim().max(answerLimits.bio).default(""),
+  bio: z.string().trim().max(shortMarkdownCap(answerLimits.bio)).default(""),
   // Null: plain text again.
   bioFormat: textFormatSchema.nullable().optional(),
   photoUrl: safeHref.default(""),
@@ -318,10 +337,11 @@ const authorFields = z.object({
 const checkBio = (
   value: { bio?: string; bioFormat?: string | null },
   ctx: z.RefinementCtx,
-) => checkShortText(value.bio, value.bioFormat, ctx, ["bio"]);
+) => checkShortText(value.bio, value.bioFormat, ctx, ["bio"], answerLimits.bio);
 export const authorInputSchema = authorFields.superRefine(checkBio);
 export type AuthorInput = z.input<typeof authorInputSchema>;
-export const authorUpdateSchema = authorFields
+export const authorUpdateSchema = z
+  .object(withoutDefaults(authorFields.shape))
   .partial()
   .refine((value) => Object.keys(value).length > 0, "Nothing to change")
   .superRefine(checkBio);
@@ -342,7 +362,11 @@ export const adminTopicListSchema = z.object({
 const topicFields = z.object({
   name: z.string().trim().min(1, "Enter a name").max(60),
   slug: answerSlugSchema,
-  description: z.string().trim().max(answerLimits.description).default(""),
+  description: z
+    .string()
+    .trim()
+    .max(shortMarkdownCap(answerLimits.description))
+    .default(""),
   // Null: plain text again.
   descriptionFormat: textFormatSchema.nullable().optional(),
 });
@@ -350,12 +374,17 @@ const checkDescription = (
   value: { description?: string; descriptionFormat?: string | null },
   ctx: z.RefinementCtx,
 ) =>
-  checkShortText(value.description, value.descriptionFormat, ctx, [
-    "description",
-  ]);
+  checkShortText(
+    value.description,
+    value.descriptionFormat,
+    ctx,
+    ["description"],
+    answerLimits.description,
+  );
 export const topicInputSchema = topicFields.superRefine(checkDescription);
 export type TopicInput = z.input<typeof topicInputSchema>;
-export const topicUpdateSchema = topicFields
+export const topicUpdateSchema = z
+  .object(withoutDefaults(topicFields.shape))
   .partial()
   .refine((value) => Object.keys(value).length > 0, "Nothing to change")
   .superRefine(checkDescription);

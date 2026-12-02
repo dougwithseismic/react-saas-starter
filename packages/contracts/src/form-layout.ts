@@ -17,6 +17,7 @@ import type {
   FormStep,
 } from "./forms.js";
 import {
+  checkContentLinks,
   contentTreeSchema,
   experimentBlockNames,
   type PageContent,
@@ -155,6 +156,10 @@ export const formLayoutSchema = contentTreeSchema(
   }
 });
 export type FormLayout = z.infer<typeof formLayoutSchema>;
+
+/** A layout as it's saved: its checks and its links (`unsafeContentLink`). */
+export const formLayoutInputSchema =
+  formLayoutSchema.superRefine(checkContentLinks);
 
 /**
  * What a layout names that the definition doesn't have: a save that sends

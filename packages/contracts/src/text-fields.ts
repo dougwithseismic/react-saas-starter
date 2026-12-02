@@ -247,19 +247,34 @@ export function setTextAt(tree: TextTree, key: string, text: string) {
   return true;
 }
 
+// A quote's markers, so a link split over quoted lines reads as one.
+const quoteMarks = /^[ \t]*(?:>[ \t]?)+/gm;
+// A reference definition ("[1]: /pricing"), in a list too, with its address
+// on the same line or the next.
+const definition = /^[ \t]*\[[^\]\n]+\]:[ \t]*(?:\r?\n[ \t]*)?<?([^\s>]+)>?/gm;
+// An autolink: "<https://acme.test>", "<mailto:a@b.c>".
+const autolink = /<([a-z][a-z0-9+.-]{1,31}:[^\s<>]*)>/gi;
+
 /**
- * The link addresses in a piece of text: Markdown link and image targets
- * and bare web addresses, sorted, for checking a rewrite kept them.
+ * The link addresses in a piece of text: Markdown link and image targets,
+ * reference definitions, autolinks and bare web addresses, sorted, for
+ * checking a rewrite kept them.
  */
 export function linkTargets(text: string) {
   const targets: string[] = [];
-  for (const match of text.matchAll(
+  const unquoted = text.replace(quoteMarks, "");
+  for (const match of unquoted.matchAll(
     /\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g,
   ))
     if (match[1]) targets.push(match[1]);
+  let rest = unquoted.replace(/\]\([^)]*\)/g, "](");
+  for (const pattern of [definition, autolink]) {
+    for (const match of rest.matchAll(pattern))
+      if (match[1]) targets.push(match[1]);
+    rest = rest.replace(pattern, "");
+  }
   // Bare addresses outside a Markdown link.
-  const bare = text.replace(/\]\([^)]*\)/g, "](");
-  for (const match of bare.matchAll(/\bhttps?:\/\/[^\s<>()"'\]]+/g))
+  for (const match of rest.matchAll(/\bhttps?:\/\/[^\s<>()"'\]]+/g))
     targets.push(match[0].replace(/[.,;:!?]+$/, ""));
   return targets.sort();
 }

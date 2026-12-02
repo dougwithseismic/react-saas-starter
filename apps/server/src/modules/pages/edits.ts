@@ -37,6 +37,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
+import { unsafeFieldLink } from "./links.js";
 import type { Pages } from "./service.js";
 
 type Row = typeof schema.pageEdits.$inferSelect;
@@ -301,6 +302,9 @@ export function createPageEdits(
         throw new HTTPException(400, {
           message: "None of these fields change the text.",
         });
+      // Refused as a save of the page would be, before a person sees it.
+      const unsafe = unsafeFieldLink(page.content as TextTree, fields);
+      if (unsafe) throw new HTTPException(400, { message: unsafe });
       const id = crypto.randomUUID();
       const at = now();
       await db.transaction(async (tx) => {

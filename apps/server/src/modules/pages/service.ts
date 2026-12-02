@@ -117,6 +117,7 @@ import {
   type PageGate,
   pagePasswordMatches,
 } from "./gate.js";
+import { refuseUnsafeLinks } from "./links.js";
 import { recordFirstVersions, recordVersion } from "./versions.js";
 
 type Row = typeof schema.pages.$inferSelect;
@@ -693,6 +694,9 @@ export function createPages(
     } = {},
   ) {
     await checkAddress(input.slug);
+    // However it arrives (an agent's draft, an import, a copy), a page's
+    // links are checked as a save checks them.
+    refuseUnsafeLinks(draft.content);
     const at = now();
     const [row] = await withSlugCheck(() =>
       db.transaction(async (tx) => {
@@ -959,6 +963,9 @@ export function createPages(
       { byPerson = false }: { byPerson?: boolean } = {},
     ) {
       await checkAddress(input.slug);
+      // Every write of a page's tree, the editor's and an agent tool's
+      // alike, refuses a link the site doesn't allow.
+      refuseUnsafeLinks(input.content);
       let moved = false;
       const [row] = await withSlugCheck(() =>
         db.transaction(async (tx) => {

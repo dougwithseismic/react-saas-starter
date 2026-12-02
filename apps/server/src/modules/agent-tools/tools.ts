@@ -35,7 +35,6 @@ import {
   mediaLimits,
   oldSiteImages,
   pageContentInputSchema,
-  pageContentSchema,
   pageEditInputSchema,
   pageEditInstructions,
   pageHasAddress,
@@ -1111,7 +1110,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
             input.variants,
           );
           // A page full to its limit, or text past it, can't take the arms.
-          const checked = pageContentSchema.safeParse(content);
+          const checked = pageContentInputSchema.safeParse(content);
           if (!checked.success)
             throw new AgentToolFailure(
               "INVALID_INPUT",

@@ -14,6 +14,7 @@ import {
   type PageTranslationSummary,
   type PageTranslationUpdate,
   pageLimits,
+  parseFieldKey,
   type SiteLanguageCode,
   type SiteLanguagesInput,
   sameLinks,
@@ -26,6 +27,7 @@ import {
 } from "@repo/contracts";
 import { and, type Database, eq, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { refuseUnsafeLinks, unsafeFieldLink } from "./links.js";
 import { assertStoriesApproved, draftState, publishedCopy } from "./service.js";
 
 type Row = typeof schema.pageTranslations.$inferSelect;
@@ -74,6 +76,18 @@ export function translationFields(source: {
       }),
     ),
   ];
+}
+
+/**
+ * Puts a text's format on its block (PRD 97 part B): "markdown" or plain.
+ * A block's format belongs to its `text`, so other fields leave it be.
+ */
+function setFormatAt(tree: TextTree, key: string, format: string | undefined) {
+  const field = parseFieldKey(key);
+  const props = field && tree[field.nodeId]?.props;
+  if (!props || field.path.length !== 1 || field.path[0] !== "text") return;
+  if (format) props.format = format;
+  else delete props.format;
 }
 
 const listed = (keys: string[]) =>
@@ -158,6 +172,8 @@ export function createPageTranslations(
     async create(actorId: string, pageId: string, language: SiteLanguageCode) {
       await assertOffered(language);
       const source = await page(pageId);
+      // A copy is a save: a link the site refuses is fixed on the page first.
+      refuseUnsafeLinks(source.content as PageContent);
       const at = now();
       const [row] = await db
         .insert(pageTranslations)
@@ -194,6 +210,7 @@ export function createPageTranslations(
         if (owner && isOverlaySlug(owner.slug))
           throw new HTTPException(400, { message: overlayLockedMessage });
       }
+      refuseUnsafeLinks(input.content);
       const [row] = await db
         .update(pageTranslations)
         .set({ ...input, updatedBy: actorId, updatedAt: now() })
@@ -215,20 +232,23 @@ export function createPageTranslations(
         .from(pageTranslations)
         .where(which(pageId, language));
       const original = new Map(
-        translationFields(source).map((field) => [field.key, field.text]),
+        translationFields(source).map((field) => [field.key, field]),
       );
       // The translation's own fields: its blocks can differ from the page's.
       return {
         translation: current ? summary(current) : null,
         baseUpdatedAt: current?.updatedAt.toISOString() ?? null,
         fields: translationFields(current ?? source).map((field) => {
-          const text = original.get(field.key) ?? field.text;
+          const from = original.get(field.key);
+          const text = from?.text ?? field.text;
+          // Inline Markdown rather than plain words (PRD 97 part B), as the
+          // page's text is now: the format goes with the words to translate.
+          const format = from ? from.format : field.format;
           return {
             key: field.key,
             label: field.label,
             text,
-            // Inline Markdown rather than plain words (PRD 97 part B).
-            ...(field.format ? { format: field.format } : {}),
+            ...(format ? { format } : {}),
             // Null until it reads differently from the original.
             translated: current && field.text !== text ? field.text : null,
           };
@@ -266,8 +286,12 @@ export function createPageTranslations(
         const draft = current ?? { ...source };
         const own = new Map(translationFields(draft).map((f) => [f.key, f]));
         const original = new Map(
-          translationFields(source).map((f) => [f.key, f.text]),
+          translationFields(source).map((f) => [f.key, f]),
         );
+        // A field's format is the page's, as `text` gave it with the words;
+        // a block only the translation has keeps its own.
+        const formatOf = (key: string) =>
+          original.has(key) ? original.get(key)?.format : own.get(key)?.format;
         const unknown = fields
           .filter((field) => !own.has(field.key))
           .map((field) => field.key);
@@ -279,9 +303,9 @@ export function createPageTranslations(
           .filter(
             (field) =>
               !sameLinks(
-                original.get(field.key) ?? own.get(field.key)?.text ?? "",
+                original.get(field.key)?.text ?? own.get(field.key)?.text ?? "",
                 field.text,
-                own.get(field.key)?.format,
+                formatOf(field.key),
               ),
           )
           .map((field) => field.key);
@@ -302,10 +326,20 @@ export function createPageTranslations(
           throw new HTTPException(400, {
             message: `Keep the description to ${pageLimits.description} characters.`,
           });
+        const blocks = fields.filter((field) => !field.key.startsWith("@"));
+        // What's written is checked as any write of a page is, each field as
+        // its block will read it.
+        const unsafe = unsafeFieldLink(
+          draft.content as TextTree,
+          blocks,
+          formatOf,
+        );
+        if (unsafe) throw new HTTPException(400, { message: unsafe });
         const content = structuredClone(draft.content) as TextTree;
-        for (const field of fields)
-          if (!field.key.startsWith("@"))
-            setTextAt(content, field.key, field.text);
+        for (const field of blocks) {
+          setTextAt(content, field.key, field.text);
+          setFormatAt(content, field.key, formatOf(field.key));
+        }
         const at = now();
         const values = {
           title,

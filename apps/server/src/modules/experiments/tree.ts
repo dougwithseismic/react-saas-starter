@@ -2,7 +2,7 @@ import {
   controlKey,
   movedItems,
   type PageContent,
-  pageContentSchema,
+  pageContentInputSchema,
   sameTree,
   type VariantChange,
 } from "@repo/contracts";
@@ -118,7 +118,7 @@ export function applySplitWinner(
     const node = next[id] as Node;
     next[id] = { ...node, parent: parentId };
   }
-  const checked = pageContentSchema.safeParse(next);
+  const checked = pageContentInputSchema.safeParse(next);
   if (!checked.success)
     throw new SplitTestError(
       checked.error.issues[0]?.message ?? "The result is not a valid page",
@@ -505,7 +505,7 @@ export function mergeTrees(
     return true;
   };
   visit("ROOT", null);
-  const checked = pageContentSchema.safeParse(tidy);
+  const checked = pageContentInputSchema.safeParse(tidy);
   if (!checked.success)
     throw new MergeError(
       checked.error.issues[0]?.message ?? "The result is not a valid page",

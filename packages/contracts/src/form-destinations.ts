@@ -4,7 +4,11 @@ import {
   formatFormValue,
   formFieldKeySchema,
 } from "./forms.js";
-import { checkShortText, textFormatSchema } from "./short-text.js";
+import {
+  checkShortText,
+  shortMarkdownCap,
+  textFormatSchema,
+} from "./short-text.js";
 import {
   webhookEndpointSchema,
   webhookLimits,
@@ -94,7 +98,7 @@ export const replyDestinationSchema = z.object({
     .string()
     .trim()
     .min(1, "Write the reply")
-    .max(formDestinationLimits.body),
+    .max(shortMarkdownCap(formDestinationLimits.body)),
   // "markdown" once the reply is formatted (PRD 97 part B): it's sent as
   // HTML too. Absent, plain text as typed.
   format: textFormatSchema.optional(),
@@ -127,7 +131,13 @@ export const formDestinationConfigSchema = z
         path: ["to"],
       });
     if (config.kind === "reply")
-      checkShortText(config.body, config.format, ctx, ["body"]);
+      checkShortText(
+        config.body,
+        config.format,
+        ctx,
+        ["body"],
+        formDestinationLimits.body,
+      );
   });
 export type FormDestinationConfig = z.infer<typeof formDestinationConfigSchema>;
 export type FormDestinationConfigInput = z.input<
@@ -233,10 +243,16 @@ export const formDeliveryListSchema = z.object({
 });
 export type FormDeliveryList = z.infer<typeof formDeliveryListSchema>;
 
+type FormTemplateContext = {
+  formName: string;
+  fields: FormField[];
+  answers: Record<string, unknown>;
+};
+
 /**
  * Fills `{{key}}` with that field's answer as people read it, and `{{form}}`
  * with the form's name. Unknown keys become empty, so a renamed field never
- * leaves braces in an email.
+ * leaves braces in an email. `encode`, when given, runs on each value.
  */
 export function fillFormTemplate(
   template: string,
@@ -244,17 +260,33 @@ export function fillFormTemplate(
     formName,
     fields,
     answers,
-  }: {
-    formName: string;
-    fields: FormField[];
-    answers: Record<string, unknown>;
-  },
+    encode,
+  }: FormTemplateContext & { encode?: (value: string) => string },
 ) {
   return template.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g, (_, key) => {
-    if (key === "form") return formName;
     const field = fields.find((item) => item.key === key);
-    return field ? formatFormValue(field, answers[key]) : "";
+    const value =
+      key === "form"
+        ? formName
+        : field
+          ? formatFormValue(field, answers[key])
+          : "";
+    return encode ? encode(value) : value;
   });
+}
+
+/**
+ * A link's address with its merge tags filled (`?email={{email}}`), as a
+ * plain auto-reply fills them anywhere. Each value is URL-encoded, so an
+ * answer is only ever part of the address and can't change where it goes:
+ * `{{website}}` answered "javascript:…" isn't a scheme, and the link keeps
+ * only its words. Tags written URL-encoded (`%7B%7Bemail%7D%7D`) count.
+ */
+export function fillFormAddress(address: string, context: FormTemplateContext) {
+  return fillFormTemplate(
+    address.replace(/%7B%7B/gi, "{{").replace(/%7D%7D/gi, "}}"),
+    { ...context, encode: encodeURIComponent },
+  );
 }
 
 /** The answers as "Label: value" lines, skipping empty ones. */

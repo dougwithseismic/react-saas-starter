@@ -18,18 +18,46 @@ import { markdownTree, refusedScheme, unsafeMarkdownLink } from "./markdown.js";
 export const textFormatSchema = z.literal(inlineMarkdownFormat);
 
 /**
- * Refuses a short field's Markdown with an unsafe link (`javascript:` and
- * the like), as `checkMarkdownLinks` does for long text. Plain text has no
- * links to check.
+ * Why a short field's text can't be kept in `format`: Markdown with an
+ * unsafe link (`javascript:` and the like), as `checkMarkdownLinks` says of
+ * long text. Plain text has no links to check. The server asks this of a
+ * stored text too when only its format changes.
+ */
+export function unsafeShortText(
+  value: string | undefined,
+  format: unknown,
+): string | null {
+  if (!value || !isMarkdownFormat(format)) return null;
+  return unsafeMarkdownLink(value);
+}
+
+/**
+ * How long a formatted short field's Markdown can be for `limit` characters
+ * of words: room for its marks, escapes and links' addresses. A field's
+ * limit counts the words its reader sees (`shortTextLength`), so a plain
+ * text near its limit still fits once it's Markdown.
+ */
+export const shortMarkdownCap = (limit: number) => limit * 4;
+
+/**
+ * A short field's schema check: its words within `limit` (plain text as
+ * typed, Markdown by its words), and no link the site refuses. The field's
+ * own `.max` is `shortMarkdownCap(limit)`, for the Markdown.
  */
 export function checkShortText(
   value: string | undefined,
   format: unknown,
   ctx: z.RefinementCtx,
   path: (string | number)[],
+  limit: number,
 ) {
-  if (!value || !isMarkdownFormat(format)) return;
-  const issue = unsafeMarkdownLink(value);
+  if (value && shortTextLength(value, format) > limit)
+    ctx.addIssue({
+      code: "custom",
+      message: `Keep it to ${limit.toLocaleString("en-GB")} characters`,
+      path,
+    });
+  const issue = unsafeShortText(value, format);
   if (issue) ctx.addIssue({ code: "custom", message: issue, path });
 }
 
@@ -64,17 +92,37 @@ export function plainTextMarkdown(text: string) {
     .join("\n\n");
 }
 
+/**
+ * Where a link in an email goes: a page on the site with `origin` in front,
+ * a web, email or phone address as it is, and nothing else (an email has no
+ * page for "#faq" to be on).
+ */
+function emailHref(url: string, origin: string) {
+  if (refusedScheme(url)) return null;
+  if (/^\/(?![/\\])/.test(url)) return `${origin.replace(/\/$/, "")}${url}`;
+  return /^(https?:|mailto:|tel:)/i.test(url) ? url : null;
+}
+
 type Parent = Nodes & { children?: Nodes[] };
 const childrenOf = (node: Nodes) => (node as Parent).children ?? [];
 
 /**
  * A short field's Markdown as plain text: paragraphs apart, lines and list
- * items each on a line. With `links`, a link's address follows its words,
- * for an email's text version, a page on the site with `origin` in front.
+ * items each on a line. With `links`, for an email's text version, a link's
+ * address follows its words where the HTML would link them (`emailHref`),
+ * `fillAddress` run on it first (an auto-reply's merge tags).
  */
 export function shortMarkdownText(
   markdown: string,
-  { links = false, origin = "" }: { links?: boolean; origin?: string } = {},
+  {
+    links = false,
+    origin = "",
+    fillAddress = (url) => url,
+  }: {
+    links?: boolean;
+    origin?: string;
+    fillAddress?: (url: string) => string;
+  } = {},
 ) {
   const inline = (node: Nodes): string => {
     switch (node.type) {
@@ -85,13 +133,9 @@ export function shortMarkdownText(
         return "\n";
       case "link": {
         const words = childrenOf(node).map(inline).join("");
-        const url = node.url.replace(/^mailto:/, "");
-        const full = /^\/(?![/\\])/.test(url)
-          ? `${origin.replace(/\/$/, "")}${url}`
-          : url;
-        return links && url !== words && !refusedScheme(node.url)
-          ? `${words} (${full})`
-          : words;
+        if (!links || node.url.replace(/^mailto:/, "") === words) return words;
+        const to = emailHref(fillAddress(node.url), origin);
+        return to ? `${words} (${to.replace(/^mailto:/, "")})` : words;
       }
       case "image":
       case "html":
@@ -130,6 +174,10 @@ export function shortMarkdownText(
 export const shortTextPlain = (text: string, format: unknown) =>
   isMarkdownFormat(format) ? shortMarkdownText(text) : text;
 
+/** How long a short field is as its reader sees it, for its limit. */
+export const shortTextLength = (text: string, format: unknown) =>
+  shortTextPlain(text, format).length;
+
 const escapeHtml = (text: string) =>
   text
     .replace(/&/g, "&amp;")
@@ -152,21 +200,23 @@ const emailStyles = {
  * Markdown as email-safe HTML: paragraphs, lists, bold, italic, code and
  * links, with inline styles and nothing else (no images, no raw HTML). A
  * link to a page on the site gets the site's address in front; one the site
- * wouldn't follow keeps only its words. `fill` runs on the words alone, so
- * what it puts in (a visitor's answers) is always text, never a link.
+ * wouldn't follow keeps only its words. `fill` runs on the words, so what
+ * it puts in (a visitor's answers) is text, never a link, and `fillAddress`
+ * on a link's address before it's checked (`fillFormAddress`, which keeps
+ * an answer to part of the address).
  */
 export function markdownEmailHtml(
   markdown: string,
   {
     origin,
     fill = (text) => text,
-  }: { origin: string; fill?: (text: string) => string },
+    fillAddress = (url) => url,
+  }: {
+    origin: string;
+    fill?: (text: string) => string;
+    fillAddress?: (url: string) => string;
+  },
 ) {
-  const href = (url: string) => {
-    if (refusedScheme(url)) return null;
-    if (/^\/(?![/\\])/.test(url)) return `${origin.replace(/\/$/, "")}${url}`;
-    return /^(https?:|mailto:|tel:)/i.test(url) ? url : null;
-  };
   const render = (node: Nodes, tight = false): string => {
     const inner = (loose = false) =>
       childrenOf(node)
@@ -188,7 +238,7 @@ export function markdownEmailHtml(
       case "inlineCode":
         return `<code style="${emailStyles.code}">${escapeHtml(node.value)}</code>`;
       case "link": {
-        const to = href(node.url);
+        const to = emailHref(fillAddress(node.url), origin);
         return to
           ? `<a href="${escapeHtml(to)}" style="${emailStyles.a}">${inner()}</a>`
           : inner();

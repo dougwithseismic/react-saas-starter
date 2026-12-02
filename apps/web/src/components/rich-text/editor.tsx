@@ -10,6 +10,8 @@ import {
   isMarkdownImageSrc,
   markdownLinkProblem,
   markdownOutlines,
+  shortMarkdownCap,
+  shortMarkdownText,
 } from "@repo/contracts";
 import { cn, Textarea, TooltipProvider } from "@repo/ui";
 import {
@@ -105,6 +107,14 @@ function estimate(node: ProseNode): number {
   return size;
 }
 
+/** A field's length for its limit: its Markdown's. */
+const markdownLength = (markdown: string) => markdown.length;
+/**
+ * A short field's (the compact editor's): its words, as the server counts
+ * them, so plain text near its limit still fits once it's Markdown.
+ */
+const wordsLength = (markdown: string) => shortMarkdownText(markdown).length;
+
 /** The writing area's attributes: its id only while it shows. */
 const contentAttributes = (
   id: string | undefined,
@@ -186,6 +196,9 @@ export default function RichTextEditorChunk({
   const canvas = variant === "canvas";
   const levels = compact ? noLevels : markdownOutlines[outline];
   const dialect = dialectFor(levels, { video, compact });
+  // What the limit counts, and how long the Markdown itself can be.
+  const measure = compact ? wordsLength : markdownLength;
+  const cap = compact ? shortMarkdownCap(limit) : limit;
   const prefersMarkdown = useUiStore((state) =>
     state.markdownKinds.includes(kind),
   );
@@ -202,7 +215,7 @@ export default function RichTextEditorChunk({
       : null,
   );
   const [source, setSourceState] = useState(value);
-  const [length, setLength] = useState(value.length);
+  const [length, setLength] = useState(() => measure(value));
   const [message, setMessage] = useState<string | null>(null);
   const [link, setLink] = useState<LinkState>(null);
   const [picking, setPicking] = useState<"insert" | "replace" | null>(null);
@@ -220,8 +233,24 @@ export default function RichTextEditorChunk({
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const messageTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const live = useRef({ onChange, providers, limit, commitDelay, onDone });
-  live.current = { onChange, providers, limit, commitDelay, onDone };
+  const live = useRef({
+    onChange,
+    providers,
+    limit,
+    cap,
+    measure,
+    commitDelay,
+    onDone,
+  });
+  live.current = {
+    onChange,
+    providers,
+    limit,
+    cap,
+    measure,
+    commitDelay,
+    onDone,
+  };
   /** Bumped after each pause, for the writing checks. */
   const [paused, setPaused] = useState(0);
 
@@ -316,18 +345,26 @@ export default function RichTextEditorChunk({
                   tr.getMeta(uploadMeta)
                 )
                   return true;
-                const max = live.current.limit;
+                const { limit: max, cap, measure } = live.current;
+                // The estimate is at least the Markdown's length, and that
+                // at least its words'.
                 const after = estimate(tr.doc);
                 if (after < max * 0.85) return true;
                 if (after <= estimate(state.doc)) return true;
-                const exact = dialect.serialize(tr.doc.toJSON()).length;
-                if (exact <= max) return true;
-                const over = exact - max;
+                const markdown = dialect.serialize(tr.doc.toJSON());
+                const counted = measure(markdown);
+                if (counted <= max && markdown.length <= cap) return true;
+                const over =
+                  counted > max ? counted - max : markdown.length - cap;
                 say(
                   tr.getMeta("uiEvent") === "paste" ||
                     tr.getMeta("uiEvent") === "drop"
                     ? `That's ${over.toLocaleString("en-GB")} ${over === 1 ? "character" : "characters"} too long for this field, so nothing was pasted.`
-                    : `This field holds ${max.toLocaleString("en-GB")} characters of Markdown, and it's full.`,
+                    : counted <= max
+                      ? `This field's formatting and links are as long as it holds (${cap.toLocaleString("en-GB")} characters of Markdown).`
+                      : measure === markdownLength
+                        ? `This field holds ${max.toLocaleString("en-GB")} characters of Markdown, and it's full.`
+                        : `This field holds ${max.toLocaleString("en-GB")} characters, and it's full.`,
                 );
                 return false;
               },
@@ -494,7 +531,7 @@ export default function RichTextEditorChunk({
     if (!dirty.current) return;
     dirty.current = false;
     const markdown = currentMarkdown();
-    setLength(markdown.length);
+    setLength(live.current.measure(markdown));
     setPaused((count) => count + 1);
     if (markdown === last.current) return;
     last.current = markdown;
@@ -547,7 +584,7 @@ export default function RichTextEditorChunk({
     clearTimeout(timer.current);
     dirty.current = false;
     last.current = value;
-    setLength(value.length);
+    setLength(live.current.measure(value));
     if (modeRef.current === "markdown") {
       setSource(value);
       return;
@@ -674,7 +711,11 @@ export default function RichTextEditorChunk({
 
   const Picker = providers?.ImagePicker;
   const VideoPicker = video ? providers?.VideoPicker : undefined;
-  const counted = mode === "markdown" ? source.length : length;
+  const sourceLength = useMemo(
+    () => (mode === "markdown" ? measure(source) : 0),
+    [mode, measure, source],
+  );
+  const counted = mode === "markdown" ? sourceLength : length;
   const showCount = counted >= limit * 0.8;
   const report = checks && editor && mode === "visual" && (
     <WritingChecks
@@ -740,7 +781,7 @@ export default function RichTextEditorChunk({
       aria-label={label}
       lang={lang}
       value={source}
-      maxLength={limit}
+      maxLength={cap}
       readOnly={readOnly}
       spellCheck
       onChange={(event) => {

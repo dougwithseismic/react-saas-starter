@@ -344,9 +344,11 @@ export function isMarkdownImageSrc(src: string) {
 /* Saving ---------------------------------------------------------------- */
 
 // A link or image destination or a reference definition (angle brackets
-// let a destination hold spaces), and an autolink's scheme.
+// let a destination hold spaces), and an autolink's scheme. A destination
+// that starts on the next line, after a quote's `>` or a list's indent,
+// is caught as the line break itself, so the parser reads it.
 const destination =
-  /\](?:\(|:)[ \t]*\r?\n?[ \t]*(<[^>\n]*|[^\s)]*)|<([a-z][a-z0-9+.-]{1,31}):/gi;
+  /\](?:\(|:)[ \t]*(\r?\n|<[^>\n]*|[^\s)]*)|<([a-z][a-z0-9+.-]{1,31}):/gi;
 const plainStart =
   /^(?:(?:https?|mailto|tel):[^&\\\s\p{Cc}]*|[^:&\\\s\p{Cc}]*)$/iu;
 
@@ -365,10 +367,13 @@ export function unsafeMarkdownLink(
   let suspect = false;
   for (const match of markdown.matchAll(destination)) {
     const scheme = match[2];
+    const address = match[1] ?? "";
     // An address up to its path: "/pricing", "#faq", "https:", "mailto:x@y.z".
-    const head = (match[1] ?? "").replace(/^</, "").split(/[/?#]/)[0] ?? "";
+    const head = address.replace(/^</, "").split(/[/?#]/)[0] ?? "";
     if (
-      scheme ? !/^(https?|mailto|tel)$/i.test(scheme) : !plainStart.test(head)
+      scheme
+        ? !/^(https?|mailto|tel)$/i.test(scheme)
+        : address.includes("\n") || !plainStart.test(head)
     ) {
       suspect = true;
       break;

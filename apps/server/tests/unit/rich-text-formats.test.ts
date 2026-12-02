@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  answerLimits,
   authorInputSchema,
   authorUpdateSchema,
   defaultFormSettings,
+  type FormField,
+  fillFormAddress,
   formDefinitionSchema,
   formDestinationConfigSchema,
+  formLimits,
   inlineMarkdownLinks,
   inlineMarkdownPlain,
   inlineMarkdownTree,
+  linkTargets,
   markdownEmailHtml,
   pageContentInputSchema,
   pageContentSchema,
@@ -17,12 +22,15 @@ import {
   plainTextMarkdown,
   plainTextOf,
   sameLinks,
+  shortMarkdownCap,
   shortMarkdownText,
   shortTextPlain,
   starterPageContent,
   textFields,
   topicInputSchema,
+  unsafeContentLink,
   unsafeMarkdownLink,
+  unsafeShortText,
 } from "@repo/contracts";
 
 // PRD 97 part B: formatting in Text blocks (inline Markdown with
@@ -105,20 +113,72 @@ test("the server refuses unsafe links in saved Markdown, however they're written
     "<javascript:alert(1)>",
     "![x](data:image/svg+xml;base64,PHN2Zz4=)",
     "[x](vbscript:msgbox)",
+    // An address on the next line, in a quote, a list or both.
+    "[x](\njavascript:alert(1))",
+    "[x]( \n\tjavascript:alert(1))",
+    "> [x](\n> javascript:alert(1))",
+    "> > [x](\n> > javascript:alert(1))",
+    "- [x](\n  javascript:alert(1))",
+    "> - [x](\n>   javascript:alert(1))",
+    "> ![x](\n> data:image/svg+xml;base64,PHN2Zz4=)",
+    // A definition in a quote, its address on its line or the next.
+    "> [x][r]\n>\n> [r]: javascript:alert(1)",
+    "> [x][r]\n>\n> [r]:\n> javascript:alert(1)",
   ])
-    assert.ok(unsafeMarkdownLink(markdown), markdown);
+    assert.ok(unsafeMarkdownLink(markdown), JSON.stringify(markdown));
   for (const markdown of [
     "[x](/pricing) [y](#faq) [z](https://example.com) [m](mailto:a@b.co) [t](tel:+1)",
     "No links at all: javascript is a language.",
     "`[x](javascript:alert(1))` in code",
     "```\n[x](javascript:alert(1))\n```",
     "![Chart](/media/abc/original.webp)",
+    "> [x](\n> /pricing)",
+    "> [x][r]\n>\n> [r]: https://a.test",
+    "> > quoted javascript: words",
+    "> ![x](\n> /media/a.webp)",
   ])
     assert.equal(unsafeMarkdownLink(markdown), null, markdown);
   assert.match(
     unsafeMarkdownLink("[x](javascript:alert(1))") ?? "",
     /can't go to a javascript: address/,
   );
+});
+
+test("one check finds an unsafe link in any block of a tree, for every write", () => {
+  const unsafe = "> [x](\n> javascript:alert(1))";
+  assert.match(
+    unsafeContentLink({ a: { props: { markdown: unsafe } } }) ?? "",
+    /javascript:/,
+  );
+  assert.match(
+    unsafeContentLink({
+      a: { props: { text: "[x](javascript:alert(1))", format: "markdown" } },
+    }) ?? "",
+    /javascript:/,
+  );
+  // Plain text is words, and a tree without one is fine.
+  assert.equal(
+    unsafeContentLink({ a: { props: { text: "[x](javascript:alert(1))" } } }),
+    null,
+  );
+  assert.equal(
+    unsafeContentLink({ a: { props: { markdown: "[x](/a)" } } }),
+    null,
+  );
+  // A short field whose format alone changes is checked as it'll read.
+  assert.match(unsafeShortText(unsafe, "markdown") ?? "", /javascript:/);
+  assert.equal(unsafeShortText(unsafe, undefined), null);
+});
+
+test("a rewrite's links are checked in definitions and autolinks too", () => {
+  assert.deepEqual(
+    linkTargets(
+      "See [a][r] and <https://b.test> and https://c.test.\n\n> [r]:\n> /pricing",
+    ),
+    ["/pricing", "https://b.test", "https://c.test"],
+  );
+  assert.ok(!sameLinks("[a][r]\n\n[r]: /one", "[a][r]\n\n[r]: /two"));
+  assert.ok(!sameLinks("Hi", "Hi <javascript:alert(1)>"));
 });
 
 test("a page with an unsafe link in an Article or a formatted Text is refused on save", () => {
@@ -260,6 +320,100 @@ test("the auto-reply's HTML is email-safe, and answers stay words", () => {
   assert.ok(!html.includes("onerror"));
   // Every paragraph is styled inline.
   assert.ok(html.startsWith('<p style="margin:0 0 16px;">Hi '));
+});
+
+test("an auto-reply fills merge tags in a link's address, each answer encoded", () => {
+  const context = {
+    formName: "Contact",
+    fields: [
+      { id: "e", key: "email", type: "email", label: "Email" },
+      { id: "w", key: "website", type: "text", label: "Site" },
+    ] as FormField[],
+    answers: { email: "a+b@c.test", website: "javascript:alert(1)" },
+  };
+  const fillAddress = (address: string) => fillFormAddress(address, context);
+  assert.equal(
+    fillAddress("https://x.test/b?e={{email}}"),
+    "https://x.test/b?e=a%2Bb%40c.test",
+  );
+  // As the editor may write it.
+  assert.equal(
+    fillAddress("https://x.test/b?e=%7B%7Bemail%7D%7D"),
+    "https://x.test/b?e=a%2Bb%40c.test",
+  );
+  const body =
+    "[Manage your booking](https://x.test/b?e={{email}}) or [your site]({{website}})";
+  const html = markdownEmailHtml(body, {
+    origin: "https://shop.test",
+    fillAddress,
+  });
+  assert.ok(html.includes('href="https://x.test/b?e=a%2Bb%40c.test"'), html);
+  // An answer can't make an address of its own.
+  assert.ok(!html.includes("javascript"), html);
+  assert.ok(html.includes("or your site"), html);
+  assert.equal(
+    shortMarkdownText(body, { links: true, fillAddress }),
+    "Manage your booking (https://x.test/b?e=a%2Bb%40c.test) or your site",
+  );
+});
+
+test("a short field's limit counts its words, so plain text still fits once it's Markdown", () => {
+  // Underscores and line breaks are escaped in Markdown: longer than the
+  // words, which are at the limit.
+  const plain = `${"a_b\n".repeat(49)}a_b_`;
+  assert.equal(plain.length, formLimits.label);
+  const markdown = plainTextMarkdown(plain);
+  assert.ok(markdown.length > formLimits.label);
+  const form = (label: string, format?: "markdown") => ({
+    steps: [
+      {
+        id: "s1",
+        fields: [
+          {
+            id: "p",
+            key: "note",
+            type: "paragraph",
+            label,
+            ...(format ? { format } : {}),
+          },
+        ],
+      },
+    ],
+    settings: defaultFormSettings,
+  });
+  assert.ok(formDefinitionSchema.safeParse(form(plain)).success);
+  assert.ok(formDefinitionSchema.safeParse(form(markdown, "markdown")).success);
+  // One more letter is over, whichever way it's written.
+  const over = formDefinitionSchema.safeParse(form(`${plain}x`));
+  assert.ok(!over.success);
+  assert.match(
+    over.error.issues[0]?.message ?? "",
+    /Keep it to 200 characters/,
+  );
+  assert.ok(
+    !formDefinitionSchema.safeParse(form(`${markdown}x`, "markdown")).success,
+  );
+  // A link's address isn't words, up to the Markdown's own cap.
+  const linked = `[Read](https://example.com/${"p".repeat(300)})`;
+  assert.ok(formDefinitionSchema.safeParse(form(linked, "markdown")).success);
+  assert.ok(
+    !formDefinitionSchema.safeParse(
+      form(
+        `[Read](https://example.com/${"p".repeat(shortMarkdownCap(formLimits.label))})`,
+        "markdown",
+      ),
+    ).success,
+  );
+  const bio = "x".repeat(answerLimits.bio);
+  assert.ok(
+    authorUpdateSchema.safeParse({ bio: `**${bio}**`, bioFormat: "markdown" })
+      .success,
+  );
+  assert.ok(!authorUpdateSchema.safeParse({ bio: `${bio}x` }).success);
+  assert.ok(
+    !authorUpdateSchema.safeParse({ bio: `**${bio}x**`, bioFormat: "markdown" })
+      .success,
+  );
 });
 
 test("short fields refuse unsafe links once formatted, and keep plain text as typed", () => {

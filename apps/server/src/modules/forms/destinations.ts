@@ -18,6 +18,7 @@ import {
   type FormDestinationUpdate,
   type FormField,
   type FormWebhookCreate,
+  fillFormAddress,
   fillFormTemplate,
   formAnswerLines,
   formatFormValue,
@@ -447,12 +448,14 @@ export function createDestinations(
     const config = configOf(destination);
     const { form, submission } = answer;
     const fields = formFields(form.definition);
-    const merge = (template: string) =>
-      fillFormTemplate(template, {
-        formName: form.name,
-        fields,
-        answers: submission.answers,
-      });
+    const context = {
+      formName: form.name,
+      fields,
+      answers: submission.answers,
+    };
+    const merge = (template: string) => fillFormTemplate(template, context);
+    // In a formatted reply's link addresses, each answer URL-encoded.
+    const mergeAddress = (address: string) => fillFormAddress(address, context);
     switch (config.kind) {
       case "email": {
         if (!emailConfigured(env, "formNotification"))
@@ -543,11 +546,21 @@ export function createDestinations(
           subject: merge(config.subject),
           body: merge(
             formatted
-              ? shortMarkdownText(config.body, { links: true, origin })
+              ? shortMarkdownText(config.body, {
+                  links: true,
+                  origin,
+                  fillAddress: mergeAddress,
+                })
               : config.body,
           ),
           ...(formatted
-            ? { html: markdownEmailHtml(config.body, { origin, fill: merge }) }
+            ? {
+                html: markdownEmailHtml(config.body, {
+                  origin,
+                  fill: merge,
+                  fillAddress: mergeAddress,
+                }),
+              }
             : {}),
           url: origin,
         });

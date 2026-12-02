@@ -51,6 +51,7 @@ import {
   templateAnswers,
   topicInputSchema,
   topicPath,
+  unsafeShortText,
 } from "@repo/contracts";
 import {
   and,
@@ -115,6 +116,16 @@ async function moveAddress(
 }
 type AnswerRow = typeof answers.$inferSelect;
 type AuthorRow = typeof authors.$inferSelect;
+
+/**
+ * A 400 when a stored bio or description can't take the format it's being
+ * given (PRD 97 part B): one saved plain, then turned into Markdown with no
+ * new words, is checked as Markdown sent with its words is.
+ */
+function refuseUnsafeShortText(value: string, format: unknown) {
+  const issue = unsafeShortText(value, format);
+  if (issue) throw new HTTPException(400, { message: issue });
+}
 
 const notFound = (what: string) =>
   new HTTPException(404, { message: `That ${what} doesn't exist` });
@@ -1427,10 +1438,14 @@ export function createAnswers(
       const [row] = await guarded(() =>
         db.transaction(async (tx) => {
           const [before] = await tx
-            .select({ slug: authors.slug })
+            .select({ slug: authors.slug, bio: authors.bio })
             .from(authors)
             .where(eq(authors.id, id))
             .for("update");
+          // Formatting the stored bio checks it as Markdown, as sending it
+          // with its format would.
+          if (before && input.bio === undefined)
+            refuseUnsafeShortText(before.bio, input.bioFormat);
           if (before && input.slug && input.slug !== before.slug)
             await moveAddress(
               tx,
@@ -1486,10 +1501,12 @@ export function createAnswers(
       const [row] = await guarded(() =>
         db.transaction(async (tx) => {
           const [before] = await tx
-            .select({ slug: topics.slug })
+            .select({ slug: topics.slug, description: topics.description })
             .from(topics)
             .where(eq(topics.id, id))
             .for("update");
+          if (before && input.description === undefined)
+            refuseUnsafeShortText(before.description, input.descriptionFormat);
           if (before && input.slug && input.slug !== before.slug)
             await moveAddress(
               tx,

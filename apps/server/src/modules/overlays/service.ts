@@ -42,7 +42,7 @@ import {
   overlayTitleFor,
   overlayWithPause,
   type PageContent,
-  pageContentSchema,
+  pageContentInputSchema,
   pageHasAddress,
   pageLimits,
   pagePath,
@@ -74,6 +74,7 @@ import { copyName, type Experiments } from "../experiments/service.js";
 import { withoutSplitTests } from "../experiments/tree.js";
 import type { Destinations } from "../forms/destinations.js";
 import { type Forms, unchosenDownloads } from "../forms/service.js";
+import { refuseUnsafeLinks } from "../pages/links.js";
 import { draftState, type Pages } from "../pages/service.js";
 import type { SiteSettingsStore } from "../seo/settings.js";
 import { overlayCounts, weekCounts } from "./results.js";
@@ -730,7 +731,10 @@ export function createOverlays(
           id: experiment.id,
           arms: experiment.variants.map(({ key, name }) => ({ key, name })),
         });
-        const checked = pageContentSchema.safeParse(wrapped);
+        // A link the site refuses is the overlay's to fix: a 400 that says
+        // which, as a save would.
+        refuseUnsafeLinks(wrapped);
+        const checked = pageContentInputSchema.safeParse(wrapped);
         if (!checked.success)
           throw new HTTPException(409, {
             message:

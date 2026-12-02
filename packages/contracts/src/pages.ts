@@ -251,8 +251,8 @@ export function checkContentTree(
           "A Locked block needs a rule: signed in, a paid plan, plans or a feature",
       });
     // A text block's links once it's formatted (PRD 97 part B), which no
-    // page saved before then has. An Article's are checked where a page is
-    // written (`pageContentInputSchema`).
+    // page saved before then has. An Article's are checked where a tree is
+    // written (`unsafeContentLink`).
     const formatted =
       isMarkdownFormat(node.props.format) &&
       typeof node.props.text === "string" &&
@@ -309,30 +309,44 @@ export const pageContentSchema = z
 export type PageContent = z.infer<typeof pageContentSchema>;
 
 /**
- * An unsafe link in an Article's Markdown (PRD 97 part B): a javascript:
- * address and the like, however it's written. Checked where a page is
- * written, not in `pageContentSchema`, which reads pages too, so a page
- * saved before the check still opens in the editor to be fixed.
+ * The link refusal every write of a block tree runs (PRD 97 part B): a
+ * javascript: address and the like in an Article's Markdown or a formatted
+ * text's words, however it's written, or null. The page save, agent tools,
+ * proposals, overlays, experiments, template and site patches, form screens
+ * and translations all call it, through `pageContentInputSchema`,
+ * `checkContentLinks` or the server's `refuseUnsafeLinks`. Reading doesn't
+ * (`pageContentSchema` leaves an Article's links alone), so a page saved
+ * before the check still opens in the editor to be fixed.
  */
-export function articleLinkIssue(
-  nodes: Record<string, { props: Record<string, unknown> }>,
+export function unsafeContentLink(
+  nodes: Record<string, { props?: Record<string, unknown> } | undefined>,
 ): string | null {
   for (const node of Object.values(nodes)) {
+    const props = node?.props;
+    if (!props) continue;
     const issue =
-      typeof node.props.markdown === "string" &&
-      unsafeMarkdownLink(node.props.markdown);
+      (typeof props.markdown === "string" &&
+        unsafeMarkdownLink(props.markdown)) ||
+      (isMarkdownFormat(props.format) &&
+        typeof props.text === "string" &&
+        unsafeMarkdownLink(props.text, inlineMarkdownTree));
     if (issue) return issue;
   }
   return null;
 }
 
-/** A page's content as it's saved: its checks and its Articles' links. */
-export const pageContentInputSchema = pageContentSchema.superRefine(
-  (nodes, ctx) => {
-    const issue = articleLinkIssue(nodes);
-    if (issue) ctx.addIssue({ code: "custom", message: issue });
-  },
-);
+/** `unsafeContentLink` as a schema check: `.superRefine(checkContentLinks)`. */
+export function checkContentLinks(
+  nodes: Record<string, { props?: Record<string, unknown> } | undefined>,
+  ctx: z.RefinementCtx,
+) {
+  const issue = unsafeContentLink(nodes);
+  if (issue) ctx.addIssue({ code: "custom", message: issue });
+}
+
+/** A page's content as it's written: its checks and its links. */
+export const pageContentInputSchema =
+  pageContentSchema.superRefine(checkContentLinks);
 
 /** A new page: one section with a heading, a paragraph and a button. */
 /**

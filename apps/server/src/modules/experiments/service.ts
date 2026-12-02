@@ -66,6 +66,7 @@ import type {
   InvoiceRefunded,
 } from "../billing/hooks.js";
 import { keepOverlayPause } from "../overlays/site.js";
+import { refuseUnsafeLinks } from "../pages/links.js";
 import { groupCountries } from "./country.js";
 import { afterRefund, netAfterRefunds, nothingTaken } from "./refunds.js";
 import {
@@ -515,6 +516,7 @@ export function createExperiments(
     variantId: string,
     change: { content: PageContent; base?: PageContent },
   ) {
+    refuseUnsafeLinks(change.content);
     const at = now();
     await db.transaction(async (tx) => {
       const [still] = await tx
@@ -540,6 +542,7 @@ export function createExperiments(
     pageId: string,
     content: PageContent,
   ) {
+    refuseUnsafeLinks(content);
     await db.transaction(async (tx) => {
       const [stored] = await tx
         .select({
@@ -1668,6 +1671,9 @@ export function createExperiments(
             };
         }
       }
+      // Variant B is written as a page: the template's words in it, and the
+      // page's own links, are checked as any save of the page would be.
+      refuseUnsafeLinks(variantContent);
       const at = now();
       const id = randomUUID();
       const schedule = {
@@ -1717,6 +1723,8 @@ export function createExperiments(
       const draft = experiment.status === "draft";
       if (input.variants && !draft)
         throw conflict("Variants are locked once the test has started");
+      for (const variant of input.variants ?? [])
+        refuseUnsafeLinks(variant.content);
       const banditSettings =
         input.reward !== undefined || input.context !== undefined;
       if ((input.goal || input.allocation || banditSettings) && !draft)

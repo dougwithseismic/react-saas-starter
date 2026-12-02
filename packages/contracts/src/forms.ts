@@ -1,15 +1,23 @@
 import { z } from "zod";
 import { adminListQuerySchema } from "./admin.js";
 import { visitContextSchema } from "./audience.js";
-import { formLayoutSchema } from "./form-layout.js";
+import { formLayoutInputSchema, formLayoutSchema } from "./form-layout.js";
 import {
   formQuizSchema,
   publicQuizSchema,
   quizResultSchema,
 } from "./form-quiz.js";
-import { formScreenKinds, formScreensSchema } from "./form-screens.js";
+import {
+  formScreenKinds,
+  formScreensInputSchema,
+  formScreensSchema,
+} from "./form-screens.js";
 import { isSafeUrl } from "./pages.js";
-import { checkShortText, textFormatSchema } from "./short-text.js";
+import {
+  checkShortText,
+  shortMarkdownCap,
+  textFormatSchema,
+} from "./short-text.js";
 
 // Forms (PRD 73): any fields, steps and show/hide rules, built in Admin →
 // Forms, placed on pages with the Form block and checked on the server with
@@ -337,7 +345,9 @@ export const formFieldSchema = z.object({
   // The answer's column in the inbox and the export, and its name in webhooks.
   key: formFieldKeySchema,
   type: z.enum(formFieldTypes),
-  label: line(formLimits.label),
+  // Its words are kept to formLimits.label (checkShortText), its Markdown
+  // to more once it's formatted.
+  label: line(shortMarkdownCap(formLimits.label)),
   // A Paragraph's text once it's formatted (PRD 97 part B): "markdown".
   // Absent, it's plain text shown as typed.
   format: textFormatSchema.optional(),
@@ -385,7 +395,8 @@ export type FormField = z.infer<typeof formFieldSchema>;
 export const formStepSchema = z.object({
   id,
   title: line(formLimits.label).optional(),
-  description: line(formLimits.help).optional(),
+  // Its words are kept to formLimits.help, as a field's label is.
+  description: line(shortMarkdownCap(formLimits.help)).optional(),
   // The intro's format once it's formatted (PRD 97 part B).
   descriptionFormat: textFormatSchema.optional(),
   fields: z.array(formFieldSchema).max(formLimits.fields),
@@ -474,11 +485,13 @@ export const formDefinitionSchema = z
         });
       stepIds.add(step.id);
       checkRule(step.showIf, ["steps", stepIndex, "showIf"]);
-      checkShortText(step.description, step.descriptionFormat, ctx, [
-        "steps",
-        stepIndex,
-        "description",
-      ]);
+      checkShortText(
+        step.description,
+        step.descriptionFormat,
+        ctx,
+        ["steps", stepIndex, "description"],
+        formLimits.help,
+      );
       step.fields.forEach((field, fieldIndex) => {
         const path = ["steps", stepIndex, "fields", fieldIndex];
         if (ids.has(field.id))
@@ -496,7 +509,13 @@ export const formDefinitionSchema = z
           });
         keys.add(field.key);
         checkRule(field.showIf, [...path, "showIf"]);
-        checkShortText(field.label, field.format, ctx, [...path, "label"]);
+        checkShortText(
+          field.label,
+          field.format,
+          ctx,
+          [...path, "label"],
+          formLimits.label,
+        );
         if (formFieldTypeInfo[field.type].choices) {
           const values = (field.options ?? []).map((option) => option.value);
           if (!values.length)
@@ -1018,9 +1037,9 @@ export const formUpdateSchema = z.object({
   name: line(120).min(1, "Name the form").optional(),
   slug: formSlugSchema.optional(),
   draft: formDefinitionSchema.optional(),
-  screens: formScreensSchema.optional(),
+  screens: formScreensInputSchema.optional(),
   // The Form screen's layout, saved with the definition it was derived from.
-  layout: formLayoutSchema.optional(),
+  layout: formLayoutInputSchema.optional(),
   // Quiz mode (PRD 99, part B1).
   quiz: formQuizSchema.optional(),
   // The draft the change was based on, to catch two people editing at once.
