@@ -206,8 +206,9 @@ The shapes above hold, with these refinements, sent to the lead:
 - Restoring a version keeps the draft variants made since, as drafts, so none is lost.
 - An instance's props panel shows the component's own value until the instance sets one; a blue
   dot resets it.
-- The migration is `0087_components` (`site_components`, `site_component_versions`,
-  `site_component_presence`).
+- The migration is `0091_components` (`site_components`, `site_component_versions`,
+  `site_component_presence`, `page_schedules.components`). Template point 41 adds the
+  `features/components` page.
 
 **After review (2026-12-02).** The review found 3 high, 10 medium and 15 low issues; the lead's
 calls on them:
