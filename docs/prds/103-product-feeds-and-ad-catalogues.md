@@ -303,3 +303,17 @@ Decisions made while building:
   they were last sent; nothing archives them, and the new feed starts from nothing sent.
 - Images are sent as stored (WebP). Meta's catalogue documents JPEG and PNG; whether it takes
   WebP is unconfirmed until a real catalogue fetches the feed.
+
+### Part A in production (2026-12-02)
+
+- Merged as 0d3f60e (#124) at 02:29Z; Railway deployed server and web by 02:30Z. Production has
+  77 migration rows (0076_meta-feeds applied) and the `meta_events` table.
+- The site patch added /features/product-feeds and refreshed /, /features and /pricing;
+  /store/product was left alone (unpublished changes). All three answer 200.
+- Signed-in reads: Admin → Store → Feeds lists no feeds yet; Meta's status lists
+  `META_DATASET_ID`, `META_CAPI_ACCESS_TOKEN` and `META_CATALOG_ID` as missing, with the banner in
+  opt-in. `/api/store/meta/pixel` answers `pixelId: null` with Limited Data Use on. The server
+  logs that Meta isn't fully set up at start-up, as designed.
+- Open: the user's Meta setup (Needs you), then part B (Insights and return on ad spend) and part C
+  (Google, Pinterest and TikTok presets).
+

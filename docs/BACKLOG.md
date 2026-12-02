@@ -21,11 +21,13 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
   the daily experiment email unless `LOOPS_NOTICE_TEMPLATE_ID` is set). For PRD 42's welcome
   sequence also set `LOOPS_AUDIENCE_SYNC=true` and build the loop in Loops (recipe in
   `27-audience.md`).
-- **Meta catalogue and Conversions API (PRD 103, when part A ships)**:
+- **Meta catalogue and Conversions API (PRD 103, part A live since 2026-12-02)**:
   - Create a dataset (pixel) and a catalogue in Meta's Events and Commerce Managers.
   - Set `META_DATASET_ID`, `META_CATALOG_ID` and a system user's `META_CAPI_ACCESS_TOKEN` on
     Railway's server service.
   - Paste the feed URL from Admin → Store → Feeds into the catalogue's scheduled fetch.
+  - Keep the cookie banner on opt-in (Settings → Cookie banner; production already is): the
+    pixel and Meta's server events run only for visitors who said yes to it.
   - Part B also needs `META_AD_ACCOUNT_ID` and a token with `ads_read`.
 - **Newsletter sender (PRD 100, when part A ships)**:
   - Set `RESEND_API_KEY` (or the SES keys) on Railway's server service.
@@ -269,7 +271,7 @@ a cut."
     - the site patch.
   - Part B: the basket and checkout preview (with 104B), the meter (94B), and the newsletter,
     members' home, community and bundles as each ships.
-- [~] PRD 103 (part A building since 2026-12-02, autopilot builder: ports 8360/8361, test DBs starter_gate_103a/starter_dev_103a, migration regenerated at merge) — Product feeds and ad catalogues:
+- [~] PRD 103 (part A LIVE 2026-12-02 0d3f60e (#124, migration 0076_meta-feeds; site patch added /features/product-feeds, refreshed /, /features and /pricing); Meta stays off until the ids and token below are set; parts B and C next) — Product feeds and ad catalogues:
   - Part A:
     - a Meta feed with one row per variant (XML and CSV at an unguessable URL), every required
       field, `item_group_id` and UTM-tagged links;
