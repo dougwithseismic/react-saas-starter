@@ -241,7 +241,7 @@ describe("each live feature", () => {
       expect(docFiles.has(slug), slug).toBe(true);
       expect(docText(slug), slug).toMatch(
         new RegExp(
-          `^title: ${title.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`,
+          `^title: "?${title.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}"?$`,
           "m",
         ),
       );

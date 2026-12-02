@@ -118,6 +118,7 @@ export const featureDocTitles: Record<string, string> = {
   "answers-comparisons-and-free-tools": "Answers, comparisons and free tools",
   "the-glossary": "The glossary",
   "the-affiliate-program": "The affiliate programme",
+  "product-feeds-and-meta": "Product feeds for Meta",
   "the-store": "The store",
   "members-only-content": "Members-only content",
   courses: "Courses",
@@ -130,6 +131,7 @@ export const featureDocTitles: Record<string, string> = {
   "agents-and-the-api": "Agents and the API",
   automations: "Automations",
   "webhooks-and-alerts": "Webhooks and alerts",
+  hooks: "Hooks: run your code when things happen",
   email: "Email",
   "deploy-to-railway": "Deploy to Railway",
 };

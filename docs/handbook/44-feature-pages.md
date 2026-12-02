@@ -2,7 +2,7 @@
 title: Feature pages and demos
 summary: The feature catalogue drives a page per live feature at /features/<slug>, the header's Features menu, the home page's bands, /features, /demos and the footer; a coverage test names what a shipped feature still lacks (page, docs, recipe, published clip), and a feature still being built is asked for none of it.
 area: Product
-order: 42
+order: 44
 ---
 
 ## What it does
