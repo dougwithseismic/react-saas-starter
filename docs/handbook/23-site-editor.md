@@ -21,6 +21,9 @@ Admins can:
 - keep working on a draft while visitors see the last published version;
 - look back through every publish of a page, compare one with the draft or the live page, and
   restore it into the draft;
+- compare the draft with the live page, or any two versions, drawn live side by side, as a
+  slider or as an overlay that blacks out what didn't change (Compare, in the editor's top bar
+  and in History; see [Design workspace](design-workspace));
 - share a page's draft with a link anyone can open without signing in, for a day, a week or
   a month, and revoke it;
 - schedule a page to publish or unpublish at a time, which runs even when nobody's signed in;
@@ -136,7 +139,9 @@ version).
   scrolls to it. Restore is off when the draft already matches; in the editor it saves the canvas
   and settings first and puts the restored draft on the canvas. Its toast offers Undo, which
   saves the canvas too, then the previous draft back with the restored draft's `updatedAt`, so
-  it's refused if the draft changed again (edits made since are kept, never raced).
+  it's refused if the draft changed again (edits made since are kept, never raced). **Compare**
+  beside the width control opens the selected version against what it's compared with in the
+  compare view (PRD 110), drawn live at the same width, with a slider and a Difference overlay.
 
 **Preview links (PRD 81, part B)** (`modules/pages/preview-links.ts`, table
 `page_preview_links`, migration `0058_preview-links-schedules.sql`). A link is
@@ -1676,6 +1681,10 @@ the catalogue's page copy in it) loads with the editors, not with every public p
   move the selection among its siblings, ⌘K opens quick actions. Windows and Linux use Ctrl
   for ⌘ and Alt for ⌥, and every label says so;
 - History (PRD 81) opens the page's versions over the editor;
+- Compare (PRD 110, `EditorCompare`) saves, then opens the draft against the live page in the
+  design workspace's compare view, drawn live (see [Design workspace](design-workspace)). It's
+  off, with a tooltip, until the page is published, and isn't there for a variant, a translation
+  or an overlay;
 - Publish is a split button (`features/editor/publish-menu.tsx`, `PublishControls`): its menu
   schedules a publish or unpublish and shares a preview link, and a chip beside it shows
   what's scheduled (or that it failed) and opens the schedule. A translation keeps the plain
