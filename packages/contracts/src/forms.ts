@@ -683,8 +683,9 @@ export function ruleHolds(
 }
 
 /**
- * Which steps and fields a visitor sees with these answers. A field hidden by
- * a rule counts as empty for the rules after it, so chains behave.
+ * Which steps and fields a visitor sees with these answers, and each field's
+ * answer as the rules read it. A field hidden by a rule counts as empty for
+ * the rules after it, so chains behave.
  */
 export function formVisibility(
   definition: FormDefinition,
@@ -703,7 +704,7 @@ export function formVisibility(
       shown.set(field.id, visible ? answers[field.key] : undefined);
     }
   }
-  return { steps, fields };
+  return { steps, fields, answerOf };
 }
 
 /**
@@ -716,14 +717,7 @@ export function formRouteFor(
 ): string | null {
   const routes = definition.settings.routes ?? [];
   if (!routes.length) return null;
-  const { fields } = formVisibility(definition, answers);
-  const byId = new Map(
-    formFields(definition).map((field) => [field.id, field]),
-  );
-  const answerOf = (fieldId: string) => {
-    const field = byId.get(fieldId);
-    return field && fields.has(fieldId) ? answers[field.key] : undefined;
-  };
+  const { answerOf } = formVisibility(definition, answers);
   return routes.find((route) => ruleHolds(route.when, answerOf))?.to ?? null;
 }
 

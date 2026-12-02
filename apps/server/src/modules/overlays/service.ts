@@ -294,6 +294,17 @@ export function createOverlays(
   const order = async () =>
     settings ? (await settings.current()).overlayRules.order : [];
   /**
+   * The published overlays, in the page's language when it's translated
+   * (PRD 88, part C), and the saved order.
+   */
+  const live = async (language?: string) => {
+    const [rows, saved] = await Promise.all([publishedOverlays(db), order()]);
+    const translated = siteLanguage(language ?? "")
+      ? await overlaysInLanguage(db, rows, language)
+      : rows;
+    return [translated, saved] as const;
+  };
+  /**
    * The pages, parts and other overlays whose draft or live copy link to
    * it, by title. Inside a rename they're locked until it's done (with the
    * overlay itself, all by id: see `rename`), so a save at the same moment
@@ -893,12 +904,8 @@ export function createOverlays(
       name: string,
       language?: string,
     ): Promise<SiteOverlay | null> {
-      const [rows, saved] = await Promise.all([publishedOverlays(db), order()]);
-      // In the page's language when it's translated (PRD 88, part C).
-      const translated = siteLanguage(language ?? "")
-        ? await overlaysInLanguage(db, rows, language)
-        : rows;
-      return overlayByName(translated, name, saved);
+      const [rows, saved] = await live(language);
+      return overlayByName(rows, name, saved);
     },
 
     /**
@@ -907,11 +914,8 @@ export function createOverlays(
      * highest priority first, in its language.
      */
     async inPlaceAt(path: string, language?: string): Promise<SiteOverlay[]> {
-      const [rows, saved] = await Promise.all([publishedOverlays(db), order()]);
-      const translated = siteLanguage(language ?? "")
-        ? await overlaysInLanguage(db, rows, language)
-        : rows;
-      return inPlaceOverlays(translated, slugFromPath(path), saved);
+      const [rows, saved] = await live(language);
+      return inPlaceOverlays(rows, slugFromPath(path), saved);
     },
 
     /**

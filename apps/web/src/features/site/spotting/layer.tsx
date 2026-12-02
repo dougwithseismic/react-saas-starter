@@ -13,9 +13,10 @@
  */
 import { type FeatureSummary, featureHref, liveSummary } from "@repo/contracts";
 import { X } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { SiteLink } from "../kit/editable";
+import { prefersReducedMotion } from "../kit/motion";
 import "./layer.css";
 
 type Spot = {
@@ -179,16 +180,18 @@ export default function SpotLayer({ onClose }: { onClose: () => void }) {
   const [open, setOpen] = useState(false);
   const [flash, setFlash] = useState<HTMLElement | null>(null);
   const listId = useId();
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
 
-  // Each feature once, in the page's order, with how many places it's in.
+  // Each feature once, in the page's order: its first place and how many
+  // places it's in.
   const features = useMemo(() => {
-    const seen = new Map<string, { feature: FeatureSummary; spots: Spot[] }>();
-    for (const spot of spots) {
-      const entry = seen.get(spot.feature.key);
-      if (entry) entry.spots.push(spot);
-      else seen.set(spot.feature.key, { feature: spot.feature, spots: [spot] });
+    const seen = new Map<
+      string,
+      { feature: FeatureSummary; element: HTMLElement; count: number }
+    >();
+    for (const { feature, element } of spots) {
+      const entry = seen.get(feature.key);
+      if (entry) entry.count++;
+      else seen.set(feature.key, { feature, element, count: 1 });
     }
     return [...seen.values()];
   }, [spots]);
@@ -202,14 +205,12 @@ export default function SpotLayer({ onClose }: { onClose: () => void }) {
       if ((event.target as Element | null)?.closest?.('[role="dialog"]'))
         return;
       if (document.querySelector('[aria-modal="true"]')) return;
-      setOpen((wasOpen) => {
-        if (!wasOpen) closeRef.current();
-        return false;
-      });
+      if (open) setOpen(false);
+      else onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [open, onClose]);
 
   // Room under the footer, so the bar never covers the page's end.
   useEffect(() => {
@@ -227,10 +228,9 @@ export default function SpotLayer({ onClose }: { onClose: () => void }) {
   }, [flash]);
 
   function show(element: HTMLElement) {
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     element.scrollIntoView({
       block: "center",
-      behavior: still ? "auto" : "smooth",
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
     });
     setFlash(element);
     // On a phone the sheet would cover it.
@@ -272,7 +272,7 @@ export default function SpotLayer({ onClose }: { onClose: () => void }) {
                   <span className="spot-item-note">The whole page</span>
                 </li>
               )}
-              {features.map(({ feature, spots: places }) => (
+              {features.map(({ feature, element, count: places }) => (
                 <li key={feature.key}>
                   <SiteLink
                     href={featureHref(feature)}
@@ -284,13 +284,10 @@ export default function SpotLayer({ onClose }: { onClose: () => void }) {
                   <button
                     type="button"
                     className="spot-item-show"
-                    onClick={() => {
-                      const first = places[0];
-                      if (first) show(first.element);
-                    }}
+                    onClick={() => show(element)}
                   >
                     Show
-                    {places.length > 1 ? ` (${places.length})` : ""}
+                    {places > 1 ? ` (${places})` : ""}
                   </button>
                 </li>
               ))}

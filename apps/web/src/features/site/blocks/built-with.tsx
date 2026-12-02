@@ -14,7 +14,7 @@ import { useNode } from "@craftjs/core";
 import { featureHref, liveSummaries, liveSummary } from "@repo/contracts";
 import { SiteLink, useEditing, useSite } from "../kit/editable";
 import { defineBlock } from "../kit/ui";
-import { cx, Section, WRAP } from "./pages/shared";
+import { Section, WRAP } from "./pages/shared";
 import "./built-with.css";
 
 export type BuiltWithProps = {
@@ -49,7 +49,7 @@ function BuiltWithView(props: BuiltWithProps) {
   if (!top || overlay) return <Mark {...props} />;
   return (
     <Section className="site-built-with-band">
-      <div className={cx(WRAP)}>
+      <div className={WRAP}>
         <Mark {...props} />
       </div>
     </Section>

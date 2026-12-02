@@ -1102,15 +1102,11 @@ export async function runSitePatch(
     const people = await publishedByPeople(tx, ids);
     const offered = await offeredBefore(tx, ids);
     const present = new Set(rows.map((row) => row.slug));
-    const missing = template
-      .map((page) => page.slug)
-      .filter((slug) => !present.has(slug));
+    const absent = template.filter((page) => !present.has(page.slug));
+    const missing = absent.map((page) => page.slug);
     const redirected = await redirectedSlugs(tx, missing);
     const deleted = await deletedSlugs(tx, missing);
-    const { moved, removed } = await ownedPages(
-      tx,
-      template.filter((page) => !present.has(page.slug)),
-    );
+    const { moved, removed } = await ownedPages(tx, absent);
     // Every fingerprint on record, and the template's as it is now.
     const prints: Record<string, string[]> = { ...known };
     const alike = new Map(
@@ -1200,22 +1196,15 @@ export async function runSitePatch(
     )
       .map((row) => row.slug)
       .sort();
-    // The sample store goes where the template is, or is about to be.
-    const withStore =
-      store && (installed || actions.some((action) => action.kind === "add"))
-        ? store
-        : undefined;
-    // And so do the community's sample spaces.
-    const withCommunity =
-      community &&
-      (installed || actions.some((action) => action.kind === "add"))
-        ? community
-        : undefined;
-    // The showcases' forms go with their pages.
+    // The sample store goes where the template is, or is about to be; so
+    // do the community's sample spaces and the showcases' forms.
     const adding = actions.flatMap((action) =>
       action.kind === "add" ? [action.slug] : [],
     );
-    const withForms = forms && (installed || adding.length) ? forms : undefined;
+    const reach = installed || adding.length > 0;
+    const withStore = reach ? store : undefined;
+    const withCommunity = reach ? community : undefined;
+    const withForms = reach ? forms : undefined;
     if (!apply)
       return {
         actions,

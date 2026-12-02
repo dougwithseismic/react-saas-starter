@@ -99,7 +99,7 @@ type NavProps = {
 const hasMenu = (link: NavLink) =>
   Boolean(link.features) || (link.items?.length ?? 0) > 0;
 
-/** A link waiting for a feature that isn't live yet: the editor still shows it. */
+/** A link waiting for a feature that isn't live yet. */
 const waiting = (link: NavLink) =>
   Boolean(link.whenLive) && !liveSummary(link.whenLive);
 
@@ -517,6 +517,8 @@ function FeaturesFold({
 
 function SiteNavView({ links = [], search = false }: NavProps) {
   const editing = useEditing();
+  // A link waiting for its feature is hidden, but the editor still shows it.
+  const offMenu = (link: NavLink) => !editing && waiting(link);
   const { nav, live } = useSite();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const news = useChangelogNews();
@@ -739,7 +741,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                   style={{ left: pill?.left ?? 0, width: pill?.width ?? 0 }}
                 />
                 {links.map((link, index) => {
-                  if (waiting(link) && !editing) return null;
+                  if (offMenu(link)) return null;
                   const current = isMenuActive(pathname, link);
                   const dot = news && !hasMenu(link) && isChangelog(link.href);
                   const label = (
@@ -838,7 +840,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
               }}
             >
               {links.map((link, index) =>
-                hasMenu(link) && !(waiting(link) && !editing) ? (
+                hasMenu(link) && !offMenu(link) ? (
                   <div
                     // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
                     key={index}
@@ -884,8 +886,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                         position: "absolute",
                         insetInline: 0,
                         top: "calc(100% + 8px)",
-                        maxHeight:
-                          "calc(100dvh - var(--nav-space) - var(--site-banner-offset, 0px) - 16px)",
+                        maxHeight: "var(--nav-menu-max)",
                         overflowY: "auto",
                         overscrollBehavior: "contain",
                       }
@@ -895,7 +896,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                 <div className="flex flex-col px-5 pt-1 pb-6">
                   <ul>
                     {links.map((link, index) => {
-                      if (waiting(link) && !editing) return null;
+                      if (offMenu(link)) return null;
                       const expanded = unfolded === index;
                       const row = "nav-drawer-row border-[#ffffff1a] border-b";
                       const style = { "--i": index } as never;

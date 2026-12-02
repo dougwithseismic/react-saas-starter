@@ -12,13 +12,7 @@ import "./switch.css";
 
 const Layer = lazy(() => import("./layer"));
 
-export function SpotSwitch({
-  className,
-  label = "What's built in?",
-}: {
-  className?: string;
-  label?: string;
-}) {
+export function SpotSwitch({ className }: { className?: string }) {
   const [on, set] = useSpotting();
   const editing = useEditing();
   return (
@@ -33,7 +27,7 @@ export function SpotSwitch({
       <span className="spot-switch-track" aria-hidden="true">
         <span className="spot-switch-thumb" />
       </span>
-      {label}
+      What's built in?
     </button>
   );
 }

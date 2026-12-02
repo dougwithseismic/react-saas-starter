@@ -55,18 +55,15 @@ export {
   builtWith,
   freeLessonPath,
   getStartedPage,
-  getStartedSlug,
   homeShowcases,
   isTemplateOwned,
   membersGuidePage,
-  membersGuideSlug,
   type ShowcaseForm,
   showcaseFormIds,
   showcaseForms,
   showcaseOverlayIds,
   showcaseOverlayNames,
   showcasePages,
-  templateIdPrefix,
 } from "./showcases.js";
 export { railwayTemplate, sitemap } from "./sitemap.js";
 export {

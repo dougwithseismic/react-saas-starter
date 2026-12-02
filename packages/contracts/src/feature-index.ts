@@ -540,8 +540,11 @@ export const liveSummaries = featureIndex.filter(isLive);
  * not in the catalogue yet. What waits for a feature (a Built with mark, a
  * header link, PRD 106) shows once this finds it.
  */
+const liveByKey = new Map(
+  liveSummaries.map((feature) => [feature.key, feature]),
+);
 export const liveSummary = (key: string | undefined) =>
-  liveSummaries.find((feature) => feature.key === key);
+  key === undefined ? undefined : liveByKey.get(key);
 
 /** A group's shipped features, in order. */
 export const summariesIn = (group: FeatureGroup) =>

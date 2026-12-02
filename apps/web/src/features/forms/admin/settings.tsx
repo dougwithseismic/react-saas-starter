@@ -18,6 +18,7 @@ import {
   formLimits,
   formScreenLabels,
   formSlugSchema,
+  newFormId,
 } from "@repo/contracts";
 import {
   Button,
@@ -88,19 +89,28 @@ function RoutesField({
   );
   const set = (index: number, route: FormRoute) =>
     onChange(routes.map((item, at) => (at === index ? route : item)));
+  // "Is" a question's first answer, as a new route or question starts.
+  const firstAnswer = (fieldId: string): FormRoute["when"] => ({
+    match: "all",
+    conditions: [
+      {
+        field: fieldId,
+        op: "equals",
+        value: choices.find((item) => item.id === fieldId)?.options?.[0]?.value,
+      },
+    ],
+  });
   const add = () => {
     const field = choices[0];
     if (!field) return;
     onChange([
       ...routes,
       {
-        id: `r${Date.now().toString(36)}`,
-        when: {
-          match: "all",
-          conditions: [
-            { field: field.id, op: "equals", value: field.options?.[0]?.value },
-          ],
-        },
+        id: newFormId(
+          routes.map((route) => route.id),
+          "r",
+        ),
+        when: firstAnswer(field.id),
         to: "",
       },
     ]);
@@ -131,24 +141,9 @@ function RoutesField({
                       <span className="text-muted-foreground">If</span>
                       <Select
                         value={field ? condition.field : ""}
-                        onValueChange={(next) => {
-                          const target = choices.find(
-                            (item) => item.id === next,
-                          );
-                          set(index, {
-                            ...route,
-                            when: {
-                              match: "all",
-                              conditions: [
-                                {
-                                  field: next,
-                                  op: "equals",
-                                  value: target?.options?.[0]?.value,
-                                },
-                              ],
-                            },
-                          });
-                        }}
+                        onValueChange={(next) =>
+                          set(index, { ...route, when: firstAnswer(next) })
+                        }
                       >
                         <SelectTrigger
                           aria-label="Question"
