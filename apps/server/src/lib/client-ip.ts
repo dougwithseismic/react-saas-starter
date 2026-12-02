@@ -71,3 +71,29 @@ export function withClientIp(
   if (ip) headers.set(CLIENT_IP_HEADER, ip);
   return new Request(request, { headers });
 }
+
+/**
+ * Where a request comes from, for limits that shouldn't reset by stepping
+ * through addresses: an IPv4 address as it is, an IPv6 one by its /64 (the
+ * block one home or phone is usually given).
+ */
+export function addressBlock(address: string) {
+  if (isIP(address) !== 6 || address.includes(".")) return address;
+  const [head = "", tail] = address.toLowerCase().split("::");
+  const front = head ? head.split(":") : [];
+  const back = tail ? tail.split(":") : [];
+  const groups =
+    tail === undefined
+      ? front
+      : [
+          ...front,
+          ...Array<string>(Math.max(0, 8 - front.length - back.length)).fill(
+            "0",
+          ),
+          ...back,
+        ];
+  return `${groups
+    .slice(0, 4)
+    .map((group) => Number.parseInt(group || "0", 16).toString(16))
+    .join(":")}::/64`;
+}

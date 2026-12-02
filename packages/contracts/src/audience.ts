@@ -137,11 +137,26 @@ export const audienceTokenSchema = z.object({
   token: z.string().trim().min(16).max(200),
 });
 
+/**
+ * Confirming, with `open` when the link was emailed from a paywall's "Free
+ * with your email" (PRD 94, part B): a signed token for the browser the
+ * address was given in, which then stays open for good.
+ */
+export const audienceConfirmSchema = audienceTokenSchema.extend({
+  open: z.string().trim().min(16).max(200).optional(),
+});
+
 export const subscriptionStateSchema = z.object({
   email: z.string(),
   status: subscriberStatusSchema,
   /** On confirm: true only for the call that did the confirming. */
   confirmedNow: z.boolean().optional(),
+  /**
+   * On confirm with `open`: whether the paywall's browser is open for good
+   * now. False for a link too old, or an address that has opened its share
+   * of browsers today.
+   */
+  opened: z.boolean().optional(),
 });
 export type SubscriptionState = z.infer<typeof subscriptionStateSchema>;
 
@@ -305,6 +320,8 @@ export const audienceOverviewSchema = z.object({
     confirmation: z.boolean(),
     download: z.boolean(),
     enquiry: z.boolean(),
+    // The link that opens a paywall's browser for a confirmed address.
+    paywallLink: z.boolean(),
     audienceSync: z.boolean(),
   }),
 });

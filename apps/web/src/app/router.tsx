@@ -65,6 +65,8 @@ const AdminSiteSettingsPage = lazy(
   () => import("../features/admin/site-settings"),
 );
 const AdminAudiencePage = lazy(() => import("../features/audience/admin"));
+// Admin → Paywalls (PRD 94, part B): what's locked and what it earns.
+const AdminPaywallsPage = lazy(() => import("../features/paywalls/overview"));
 const AdminFormsPage = lazy(() => import("../features/forms/admin/list"));
 const NewFormPage = lazy(() => import("../features/forms/admin/new"));
 const FormPage = lazy(() => import("../features/forms/admin/form"));
@@ -650,8 +652,11 @@ const answerRoute = createRoute({
   ...answersCommon,
   path: "/answers/$slug",
   component: AnswerPage,
-  loader: ({ context, params }) =>
-    context.siteClosed ? undefined : loadAnswer(params.slug),
+  // A preload doesn't use a free read, so the visit loads again (see
+  // features/paywalls/preload.ts); the answer comes from the query cache.
+  preloadStaleTime: 0,
+  loader: ({ context, params, preload }) =>
+    context.siteClosed ? undefined : loadAnswer(params.slug, null, preload),
   head: ({ loaderData, match }) =>
     closedHead(match.pathname) ?? answerHead(loaderData),
 });
@@ -665,8 +670,11 @@ const translatedAnswer = createRoute({
   path: "/$lang/answers/$slug",
   params: { parse: (params) => knownLanguage(params) },
   component: AnswerPage,
-  loader: ({ context, params }) =>
-    context.siteClosed ? undefined : loadAnswer(params.slug, params.lang),
+  preloadStaleTime: 0,
+  loader: ({ context, params, preload }) =>
+    context.siteClosed
+      ? undefined
+      : loadAnswer(params.slug, params.lang, preload),
   head: ({ loaderData, match }) =>
     closedHead(match.pathname) ?? answerHead(loaderData),
 });
@@ -1137,6 +1145,11 @@ const adminAudience = createRoute({
   component: AdminAudiencePage,
   validateSearch: (search) => audienceSearch.parse(search),
 });
+const adminPaywalls = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "paywalls",
+  component: AdminPaywallsPage,
+});
 // Forms (PRD 73). The editor has its own panels, so it opens full screen.
 const adminForms = createRoute({
   getParentRoute: () => adminRoute,
@@ -1561,6 +1574,7 @@ const routeTree = root.addChildren([
     adminAnswers,
     adminGlossary,
     adminAudience,
+    adminPaywalls,
     adminForms,
     adminNewForm,
     adminStore,

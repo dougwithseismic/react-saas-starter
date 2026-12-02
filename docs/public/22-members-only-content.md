@@ -1,11 +1,11 @@
 ---
 title: Members-only content
-summary: Lock a page, a folder, a section or a component in your code to signed-in visitors or to the plans you choose, design the paywall everyone else sees, let visitors subscribe without leaving the page, and see what each paywall earns.
+summary: Lock a page, a folder, a section, an answer or a component in your code to signed-in visitors, to the plans you choose or to anyone who gives their email, design the paywall everyone else sees, let visitors in with free reads or early access, and see what's locked and what it earns.
 section: Billing
 updated: 2026-12-01
 ---
 
-Members-only content puts parts of your site behind your plans. A **lock** says who gets in, and you can put one on a page, on a folder of pages, on a section of a page, or on a component in a coded page. A **paywall** is what everyone else sees in its place. You design it like an overlay, with your plans, their prices and a sign-in link.
+Members-only content puts parts of your site behind your plans. A **lock** says who gets in, and you can put one on a page, on a folder of pages, on a section of a page, on an answer, or on a component in a coded page. A **paywall** is what everyone else sees in its place. You design it like an overlay, with your plans, their prices and a sign-in link.
 
 The server decides who sees what. If a visitor doesn't pass a lock, the locked part is cut out before the page leaves your server. It isn't in their HTML, in the page's data, in site search or in the files assistants read. It isn't hidden with CSS either.
 
@@ -15,6 +15,7 @@ The server decides who sees what. If a visitor doesn't pass a lock, the locked p
 
 Every lock has a rule:
 
+- **Free with your email**: anyone who gives their email address. It joins your email list, and the page opens. See [Free with your email](#free-with-your-email).
 - **Signed in**: anyone with an account, Free included. The paywall asks visitors to sign up.
 - **Any paid plan**: members on any of your paid plans.
 - **These plans**: members on the plans you tick, for example Team only.
@@ -54,6 +55,52 @@ To lock part of a page, add a **Locked** block from the **Members** group in the
 - which **Paywall** to show.
 
 On the canvas the block carries a badge saying who it's for. It copies, pastes and undoes like any other block. Locked blocks work in the header, the footer and overlays too.
+
+## Lock an answer
+
+An answer's question and short answer always show, to everyone, search engines and assistants included, so the answer can still be found. Its full explanation can be locked:
+
+1. Open the answer in **Admin → Answers**.
+2. Under **Access**, choose **Make it members-only**.
+3. Choose who can read the explanation, the paywall, and any lead-ins (below).
+4. Choose **Save**.
+
+Like a page's, it applies at once and is recorded in the audit log. Visitors without access see the paywall where the explanation would be.
+
+## Lead-ins: let visitors read before they pay
+
+A lock can let people in before they subscribe. Choose these under **Lead-ins** when you set who can see a page, a folder or an answer.
+
+### Free reads
+
+Tick **Free reads** to let visitors open the page with one of their free reads this month. Set how many free reads a visitor gets in **Admin → Paywalls**, from 0 to 30 a month (3 to start with). 0 turns free reads off everywhere.
+
+- A visitor reading a page on a free read sees all of it, with a note where the paywall would be, such as "2 of 3 free reads left this month", and your plans.
+- Reading the same page again in the same month doesn't use another read.
+- Once they're used up, the page stays locked, with a note saying so above the paywall. Free reads start again on the 1st of the month, in your site's time zone.
+- Reads are counted on your server, not in the visitor's browser. Signed in, they count against the account, so signing out or clearing cookies doesn't give anyone more. Signed out, they count against a cookie for that browser (see [Cookies](#cookies)).
+- Search engines and other bots never use free reads, and they see the locked page like any visitor without access. Admins aren't counted.
+- Free reads open the page's own lock. A Locked section inside the page still follows its own rule.
+- Course lessons never use free reads: a course decides who can take it.
+
+### Free with your email
+
+Choose **Free with your email** as the rule. The paywall then asks for an email address instead of a plan, with the consent line from your email list and a checkbox for it.
+
+- When a visitor gives their address, the page opens straight away for the rest of their browser session, and they're added to your email list as a subscriber from "paywall". The confirmation email is your list's usual one.
+- Once they confirm their address, the page stays open in that browser for good.
+- A signed-in visitor gives their account's address. If they haven't verified it yet, the paywall asks them to do that first, and nothing is sent, so nobody gets in with someone else's address. Once their address is verified and confirmed on your list, the lock opens for them on any device.
+- Members on a paid plan pass without giving their email.
+- It uses the same checks as your other signup forms against bots and repeated sends.
+
+### Early access
+
+Tick **Early access** and choose a date and time to make a lock "members first, everyone after". Until then, the lock works as usual. From then on, the page is open to everyone, without publishing or deploying anything.
+
+- The date is in your site's time zone (Admin → Site settings). The editor shows it written out with the zone, such as "09:00 GMT on 15 December 2026", and your own time if it's different.
+- Visitors without access see when it opens on the paywall, such as "Members first. Open to everyone from 09:00 GMT on 15 December 2026."
+- It works on pages, folders, answers and Locked sections.
+- When the time comes, the page, site search and the files assistants read all include the members' part, and caches don't keep the locked version past that moment.
 
 ## See it as your visitors do
 
@@ -101,8 +148,28 @@ The subscription goes to an organisation the visitor owns or manages that doesn'
 - Site search, `llms.txt`, `llms-full.txt` and translations only include what everyone can see.
 - A locked page's answer is never kept by browsers or caches for a signed-in visitor, so a member never sees someone else's version, and a new member never sees the locked version from before they paid.
 - If you serve the site through a CDN, a change to who can see a page reaches the CDN's copy when it next checks with the site, as after publishing.
+- A page or answer with free reads is never kept by caches for a visitor reading it, so nobody sees a page opened on someone else's free read.
 
-## What each paywall earns
+## Cookies
+
+Free reads and **Free with your email** use two first-party cookies, set only when a visitor opens a page that needs them:
+
+- `site_reader` holds a random id for the browser, signed by your server, so its free reads and the email it gave can be counted. It carries no personal data and lasts a year.
+- `site_reader_email` opens **Free with your email** locks for the browser session after a visitor gives their address. It goes when the browser closes, and after 12 hours at most.
+
+They're needed for these features to work, so the cookie banner's **Ask first** doesn't hold them back. Neither is used for analytics or A/B tests. Read counts older than two months are deleted, and so are browser ids over a year old that were never linked to an account or an address.
+
+## What's locked, and what it earns
+
+**Admin → Paywalls** shows everything in one place:
+
+- **What's locked**: every locked page and folder, pages with Locked sections, and locked answers, with who can see each one and its lead-ins.
+- **Free reads**: how many a visitor gets each month, and how many were used this month by how many readers.
+- **What it earns**: shows, clicks, subscriptions, trials and new monthly revenue from your paywalls in the last 30 days, by paywall and by page, and how many addresses visitors gave on paywalls and how many confirmed.
+
+Every number comes from what happened on your site. Until something has, the page says so.
+
+### Each paywall's results
 
 Open a paywall in **Admin → Overlays** to see its results for the last 7, 30 or 90 days:
 
@@ -151,6 +218,8 @@ Agents can see and change locks through the agent tools:
 
 - `list_paywalls` lists the paywalls, how each shows, which is the default, and its last 7 days.
 - `list_locked_pages` lists every locked page, why it's locked, and the folders that set access.
-- `set_page_access` locks a page, opens it, or makes it follow its folder again. It changes the live site at once, so it's off until an admin turns it on in **Admin → Agent tools**. Every call is recorded in the audit log.
+- `set_page_access` locks a page, opens it, or makes it follow its folder again, with free reads and early access if you like. It changes the live site at once, so it's off until an admin turns it on in **Admin → Agent tools**. Every call is recorded in the audit log.
+- `get_paywall_overview` reads **Admin → Paywalls**: what's locked, the free reads and this month's use, and what the paywalls earned.
+- `set_answer_access` locks or opens an answer's explanation, and `set_free_reads` sets the free reads a month. Both are off until an admin turns them on, and recorded in the audit log.
 
 A paywall's words are an overlay's, so agents edit them with `get_page_text` and `propose_page_edit`.

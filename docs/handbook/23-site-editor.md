@@ -465,7 +465,8 @@ search, assistants or the share card.
 
 - The rule (`accessRuleSchema` in `packages/contracts/src/paywalls.ts`) is one of
   `{ signedIn: true }` (free with an account), `{ paid: true }` (any paid plan), `{ plans }` or
-  `{ feature }` (the plans whose entitlements include it, now or later). `passes(rule, viewer)`
+  `{ feature }` (the plans whose entitlements include it, now or later), or since part B
+  `{ email: true }` (free with your email; see Lead-ins below). `passes(rule, viewer)`
   decides. Admins (`role` admin, `viewers.of` in `modules/paywalls/access.ts`) pass every lock
   on the live site. A read-only `viewer` (a demo login) is treated like anyone else there: it gets
   what its plans open. **A viewer can still read every page's draft in the admin, locked parts
@@ -487,8 +488,9 @@ search, assistants or the share card.
   footer, overlays and the not-found page can't be locked (400).
 - Access takes effect at once, not on publish, like a password. Page settings has "Access"
   (`PageAccess` in `features/paywalls/access.tsx`), a folder's menu in Admin → Pages has "Make it
-  members-only", and both open `AccessDialog`: Everyone (or "Same as /folder/"), Signed in, Any
-  paid plan, These plans or This feature, the paywall, and "Shown above it". The routes are
+  members-only", and both open `AccessDialog`: Everyone (or "Same as /folder/"), Free with your
+  email, Signed in, Any paid plan, These plans or This feature, the paywall, "Shown above it" and
+  the Lead-ins (free reads and early access, part B). The routes are
   `PUT /api/admin/pages/{pageId}/access` and `PUT /api/admin/page-folders/access`, both
   `requireAdmin` and audited as `page.access_changed` with the setting before and after (the
   folder's with its `scope`). Admin → Pages badges a locked page or folder "Members".
@@ -589,8 +591,153 @@ search, assistants or the share card.
   dialog, claimed after hydration (`paywall/claims.ts`), so the server's HTML draws each in place
   and the two agree.
 - Paywalls themselves are overlays of the kind `paywall` (see Overlays below and
-  [Admin panel](admin-panel)): four starters in the gallery, Design only in the Overlay tab, and
-  no triggers, audience, frequency, link or pause.
+  [Admin panel](admin-panel)): five starters in the gallery (one for "Free with your email"),
+  Design only in the Overlay tab, and no triggers, audience, frequency, link or pause.
+
+**Lead-ins (PRD 94, part B).** Ways in short of a plan, and locks on answers (see
+[Answers library](answers)). A page's, folder's or answer's access gains `meter` and `opensAt`,
+and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
+`features/paywalls/lead-ins.tsx`) and the Locked block's settings set them.
+
+- **Free with your email** is a rule (`{ email: true }`). No plan sells it; a paying member
+  passes it as is, and anyone else passes when `viewers.of` finds them a `subscriber`
+  (`readers.subscriber` in `modules/paywalls/readers.ts`, asked only when a lock on the page asks
+  for an email: `asksForEmail` in contracts, `asksEmail` in `modules/paywalls/site.ts`): this
+  browser gave an address this session (the signed `site_reader_email` cookie, with no Max-Age
+  and at most 12 hours), or a confirmed subscriber backs them. Signed in, that's the account's
+  verified address, as courses decide (PRD 99). Signed out, it's this browser's reader once it is
+  bound (`paywall_readers.bound_at`) to a confirmed address, and only the link that names the
+  reader binds it: the confirmation email's link carries `open`, a signed reader token
+  (`openToken`: reader id, expiry in 14 days, HMAC over the reader, the subscriber and the
+  expiry), and `audience.confirm(token, { open })` hands it to `readers.openFor` through
+  `audience.onOpen`, which binds only the reader the token names, only while that reader still
+  holds the address, and never with another address's confirmation. A confirmation names the
+  browser that started the signup: `audience.subscribe` asks the `open` callback with `resend`
+  when the address was already waiting on a confirmation, and a resend (two minutes on,
+  `resendMinutes`) names the browser the first confirmation named (`namedFor`: the reader still
+  holding the address with the latest `link_sent_at`), whichever browser asked for it. So
+  someone else typing a pending address, within the resend window or after it, never gets what
+  its owner's confirmation opens. An address confirmed before, given in a new browser while
+  signed out, answers `result: "already"`, opens the page for the session, and sends the
+  address a link that opens this browser (`audience.openLink`, the `paywallLink` email in its
+  own template, `LOOPS_PAYWALL_LINK_TEMPLATE_ID`, with no fallback: the page's title, the same
+  `/email/confirm?token=…&next=…&open=…` link; see [Email](email)). Without the template no link
+  goes, the server logs it once and Admin → Audience warns. A browser given the same address
+  again within a day keeps the time it was first given it (`email_at`) and is sent no second
+  link. Limits: links to one address are counted in `paywall_link_sends` (the subscriber and the
+  UTC day, `claimLink` under an advisory lock): at most three a day (`linksPerDay`) and two
+  minutes apart, whichever browsers ask, so one browser switching between addresses can't send
+  any of them more. Past that, the answer is the same as when a link went and nothing is sent,
+  so it doesn't say the address is busy. At most five browsers bind a day for one address
+  (`opensPerDay`), and at most five stay bound (`openBrowsers`): a sixth closes the one bound
+  longest ago. The confirm page (`ConfirmPage` in `features/audience/landing.tsx`) says whether
+  the browser opened ("You can read on", or "This link has run out", which names the age, a
+  browser given another address since and the day's limit) and offers "Keep reading" back to the
+  page (`next` takes a tool's result or any path on the site).
+  A paywall for that rule shows the form (`PaywallEmail` in `features/site/paywall/email.tsx`)
+  instead of plans: the address, the audience's consent line as a checkbox the button waits for,
+  and the audience's bot checks (honeypot, time to fill). `POST /api/site/paywall-email` shares
+  the audience's public forms budget (`publicForms()` in `modules/audience/routes.ts`: 20 posts in
+  10 minutes per address, an IPv6 /64 counted as one, one bucket for all of them), subscribes
+  through `audience.subscribe` with the source `paywall` and the page as `firstPage`, so the
+  double opt-in, consent record and resend rules are the audience's, and stores the paywall the
+  address was given on (`email_paywall`, for Admin → Paywalls): only one of the site's published
+  paywalls (`publishedPaywall`), else null, the plain message a lock with a draft or deleted
+  paywall shows. It answers `{ state, confirmed, result, joined, link }`: `open` (the page
+  refetches) or `verify` (signed in with an unverified address: nothing is sent, and the paywall
+  asks them to confirm their address first). `link`, signed out, is what opens this browser for
+  good, and the page promises only that (`paywallOpenedWords`): `sent` ("Confirm your email from
+  your inbox to keep this browser open.", or for `result: "already"`, "We've emailed you a link
+  that keeps this browser open."), `sent-earlier` (one went today), `open` (it's open for good
+  already) or `none` (no email names this browser, such as a confirmation sent from another one:
+  "You're in for this visit."). Signed in it's "Confirm your email from your inbox to keep it
+  open.", or "You're in. Enjoy the rest." when `confirmed`. `joined` is true only for a new
+  signup (`audience.subscribe`'s `joined`: not a pending address given again, a confirmed one or
+  the bot checks), and only then does the browser track `subscribed`; `paywall_clicked` with the
+  target `email` counts every send. Signed in, the
+  account's address is used and the form has no field: "With {email}." for a verified address,
+  "With {email}. We'll ask you to confirm it first." otherwise. A browser that used free reads
+  signed out has its reader linked and its reads moved to the account, as signing in does. A
+  preview link shows the locked state to a signed-out holder of the email cookie, as to anyone.
+  An email lock without a paywall of its own never shows the site's default (written for paying
+  members): it shows the plain email message (`FallbackPaywall`, "Free with your email"), or the
+  "Free with your email" starter (`paywall-free-with-email`) when a lock picks a paywall made from
+  it. Neither says `{plan}`. A lock can still pick a paywall that does (a members' one): there
+  `{plan}` reads "a free subscription" (`rulePlanWords`), and the Access dialog's paywall choice
+  (`PaywallSelect`, from the list's `namesPlan`) warns that it names a plan.
+- **Free reads** (`meter: true` on a lock) let a visitor without access open N locked pages or
+  answers a month (`site_settings.paywall_meter`, `{ reads }` from 0 to 30, default 3; 0 turns
+  them off), counted on the server in `paywall_reads` (`subject`, `month` in the site's time
+  zone, `target`: a page's id or `answer:<id>`). The subject is the account (`u:<id>`) when
+  signed in, else the account this browser's reader is linked to, else the reader (`r:<id>`,
+  from the signed, httpOnly `site_reader` cookie, kept a year). Signing in links the browser's
+  reader and moves its reads to the account, so signing out or clearing the cookie counts on from
+  the account. `readers.meter` returns null, and the lock stays shut, for bots and crawlers (an
+  empty user agent included), admins, free reads off, or a signed-out browser past the network's
+  mint limit. The meter is soft, as every metered paywall's is: it counts a browser, and a
+  visitor who isn't signed in and clears cookies or opens a private window gets a new reader with
+  new free reads. What keeps that from going far is the network, an address block (an IPv4
+  address, or an IPv6 address's /64: `addressBlock` in `lib/client-ip.ts`), whatever the user
+  agent says: a network starts at most 60 new readers an hour (`readerMints`, in each server
+  process), and readers less than a day old share 20 times the month's free reads a day per
+  network (`paywall_source_reads`, keyed on an HMAC of the block, `freshReadsPerMeter`). Readers a
+  day old or more are never counted, so an office, campus or
+  phone network's regulars read on; the limits are set high for that, and a determined visitor
+  rotating networks still gets more. Past the day's share, a new reader's meter says `capped`
+  and its lock shows "Too many free reads from your network today. Leave your email or sign in
+  to keep reading." ("Sign in to keep reading." on a lock without the email rule,
+  `meterCappedWords`) until the next UTC day. A cookie we signed for a reader since pruned counts
+  as no cookie: a new reader is made through the same limits. Don't put anything behind free reads
+  that must never leak: use a rule without them. A
+  link's preload (the router's `defaultPreload: "intent"`) asks with `?preload=1`
+  (`meterPreloadParam`), which `readers.meter` ignores, so hovering a link never uses a read: the
+  visit asks. The client drops such an uncounted copy from the cache once nothing shows it
+  (`preloadUncounted` in `features/paywalls/preload.ts`), and the site header and footer that
+  answers and tools borrow from a page (`ensureSiteChrome`) are always fetched that way. A page
+  read already this month opens again for nothing, from one query and no lock (`take`'s fast
+  path); a new one uses a read while any are left, under a per-subject advisory lock so two tabs
+  can't both take the last, with the month's count and whether this target is in it read in one
+  query. The browser's reader row is read once a request (`current`), and an answer's lock once
+  (`answerLockAt` in `app.ts`). Pages, paywall variants and answers decide alike through
+  `meterOpen` (`modules/paywalls/site.ts`), which asks only when the lock allows a read and doesn't
+  pass the visitor. An opened page is sealed as a member's would be (its Locked blocks still decided on
+  their own rules), with a `metered` note node where its paywall would be ("2 of 3 free reads
+  left this month." and the plans), and the answer carries `meter` (`limit`, `used`, `left`,
+  `resets`, `opened`). Past the last read the page stays sealed, with "You've used your 3 free
+  reads this month." ("your free read" for one) over the paywall. Pages and answers draw these
+  with the same `LockNotes` and `MeterNote` (`features/site/paywall/notes.tsx`). The HTML route
+  renders a metered page for any browser that isn't a bot, minting its reader before that render
+  (`readers.renderCookie`, for a browser with no reader or one since pruned) and setting its
+  cookie on the HTML response, the one the browser keeps, so the first paint is the counted one;
+  the shared render sends no user agent, so it never uses a read. Personal renders are limited
+  per reader, or per network without one (`renderKey`). A browser holding a sealed copy of
+  a metered lock that didn't ask the meter (`meter` on the sealed lock, none in the answer) asks
+  once more after its first commit (`PaywallReturn`, `AnswerLock`). A course's lesson is never
+  metered.
+- **Early access** (`opensAt`, an ISO instant) keeps the lock until then and opens to everyone
+  from then on the server's clock, with no publish (`lockLifted`, read by `effectiveAccess`,
+  `sealTrees` and answer locks). The editor's picker is in the site's time zone (Admin → Site
+  settings), writes the moment out with its zone ("09:00 GMT on 15 December 2026, on the site's
+  clock.") and adds the editor's own time when that differs. A sealed lock carries `opensAt`, and
+  its paywall says "Members first. Open to everyone from …". Caches end at the lift: the
+  published list carries `lifts` (the earliest of the page's or folder's date, its Locked
+  blocks', and the header's or footer's), the renderer keeps a shared render no later than
+  that, site search rebuilds at the earliest `until` of its entries, and the sitemap and llms
+  files are kept (`max-age`) no longer than the seconds to the next `until` among theirs (see
+  [SEO and crawlers](seo-and-crawlers)). A tab left open asks for the page again two seconds after
+  the date, and again 30 seconds after it, when the date is within a day (`useReopenAt`).
+- A paywalled answer from `/api/pages` carries `timeZone`, so its dates are written in the
+  site's.
+- The events prune (`pruneEvents` in `index.ts`, daily) also runs `prunePaywallReaders`: reads
+  from before the month 62 days ago, networks' and addresses' day counts from before yesterday
+  (`paywall_source_reads`, `paywall_link_sends`), readers older than 62 days that never read
+  anything and were never linked to an account or given an address (a browser that comes back
+  with that cookie counts as new, through the mint limit), and readers older than a year never
+  linked to an account or an address.
+  Deleting an account (Better Auth's `user.delete.before` hook, self-service or an admin's) runs
+  `forgetPaywallAccount` inside the deletion: its `u:<id>` reads go first, so a failure stops the
+  deletion with the account still there to delete again; its readers go with the account's row
+  (the readers' `user_id` cascades).
 
 **Long-form writing** (`Article` in `features/site/blocks/article.tsx`, PRD 39). A guide, post or
 case study written as Markdown rather than assembled from sections. Its props are `kicker`,
@@ -2301,11 +2448,23 @@ handbook 32).
 2. Choose who gets in, the paywall (or the site's default) and, for a page, how many sections show
    above it. It's live at once.
 3. Publish a paywall first if there's none: Admin → Overlays → New overlay → Shows as: Paywall.
-   Without one, locks show a plain "Keep reading with a membership" card.
+   Without one, locks show a plain "Keep reading with a membership" card. A "Free with your email"
+   lock without a paywall of its own always shows a plain email card; make one from the "Free
+   with your email" starter to style it.
 4. Check both sides with Viewing as under the canvas, then on the live site with
    `?viewing=everyone` while signed in as an admin.
 5. An agent does the same with `set_page_access` (off by default) and checks with
    `list_locked_pages` (see [Agent tools](agent-tools)).
+
+### Add a lead-in to a lock
+
+1. In the Access dialog (or an answer's Access section), tick Free reads, Early access or both
+   under Lead-ins, or choose the rule Free with your email. Early access takes a date and time in
+   the site's time zone.
+2. Set the free reads a month in Admin → Paywalls (0 turns them off everywhere).
+3. Check it signed out in a private window: the note counts down on each new page, a page read
+   again doesn't count, and past the last the page is sealed. `curl` the page's HTML with a
+   crawler's user agent: the members' part isn't there and no `site_reader` cookie is set.
 
 ### Add a rule kind
 
@@ -2380,6 +2539,16 @@ handbook 32).
   nodes. Overlays and paywalls go to every visitor whole, so `pageContentSchema` refuses a
   Locked block in any tree whose root has overlay settings; keep that check. A coded page's
   `<Locked>` ships its children in the bundle: never put secrets in it.
+- Free reads are counted on the server only (`readers.meter`), against the account when there is
+  one; never trust a count or a reader id from the browser, and never meter a bot, an admin or a
+  shared render. The meter is soft (a browser, capped per source): never sell it as a hard
+  limit. Lasting signed-out access by email goes only to a reader a signed link bound. A page
+  opened on a free read, or by an email, is `private, no-store`. An
+  early-access date is compared with the server's clock, and anything that keeps a copy of a
+  locked page (the published list, the renderer, site search) must end it at the lift.
+  "Free with your email" subscribes through the audience (its consent, double opt-in and limits);
+  don't write `subscribers` rows here, and grant a signed-in account only once its address is
+  verified.
 - The header and footer blocks (`sitePartBlockNames`) live only in `site-header` and
   `site-footer`. The Insert tab doesn't offer them, and public rendering drops any saved into a
   page body (`withoutSitePartBlocks`).
@@ -2427,6 +2596,9 @@ TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test te
 pnpm --filter @repo/server exec tsx --test tests/unit/paywalls.test.ts
 pnpm --filter @repo/web exec vitest run tests/ssr-paywalls.test.tsx
 pnpm --filter @repo/web test:e2e tests/e2e/paywalls.spec.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/paywall-meter.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/paywall-meter.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/paywall-lead-ins.spec.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/page-preview.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/page-preview-links.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/page-passwords.spec.ts

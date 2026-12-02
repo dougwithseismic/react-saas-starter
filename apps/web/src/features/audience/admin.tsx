@@ -117,6 +117,10 @@ function EmailWarning({ email }: { email: AudienceOverview["email"] }) {
       what: "Enquiries are stored but not emailed to you",
       env: "LOOPS_ENQUIRY_TEMPLATE_ID",
     },
+    !email.paywallLink && {
+      what: "Paywalls can't email a confirmed address the link that opens another browser",
+      env: "LOOPS_PAYWALL_LINK_TEMPLATE_ID",
+    },
   ].filter(Boolean) as { what: string; env: string }[];
   if (missing.length === 0) return null;
   return (

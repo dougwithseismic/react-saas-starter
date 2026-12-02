@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   type AccessViewer,
   anyPageSlugSchema,
+  asksForEmail,
   backendPath,
   defaultSiteLanguages,
   everyoneViewer,
@@ -20,6 +21,7 @@ import {
   isStorePageSlug,
   lessonAddress,
   localisedPath,
+  nextLockLift,
   type OverlaySiteRulesInput,
   overlayLockedMessage,
   type Page,
@@ -27,6 +29,7 @@ import {
   type PageBulkResult,
   type PageContent,
   type PageCreate,
+  type PageMeter,
   type PageMove,
   type PageRedirect,
   type PageScheduleAction,
@@ -53,6 +56,7 @@ import {
   starterPageContent,
   storiesAwaitingApproval,
   templateContent,
+  withMeterNote,
   withoutEditorKeys,
 } from "@repo/contracts";
 import {
@@ -96,7 +100,13 @@ import {
   dropEmptyFolderAccess,
   renameFolderAccess,
 } from "../paywalls/access.js";
-import { anyLocks, lockOf, paywallsFor, sealTrees } from "../paywalls/site.js";
+import {
+  anyLocks,
+  lockOf,
+  meterOpen,
+  paywallsFor,
+  sealTrees,
+} from "../paywalls/site.js";
 import {
   locks,
   type PageAllows,
@@ -135,6 +145,15 @@ const folderPasswordsTtl = 10_000;
  * The password a page asks for: its own, else the deepest folder's over it
  * (PRD 80, part H), else none.
  */
+/** The earliest of some instants (ISO), or null when there are none. */
+function earliest(instants: readonly (string | null | undefined)[]) {
+  let first: string | null = null;
+  for (const each of instants)
+    if (each && (first === null || Date.parse(each) < Date.parse(first)))
+      first = each;
+  return first;
+}
+
 function gateIn(
   page: Pick<Row, "id" | "slug" | "passwordHash">,
   folders: FolderPasswords,
@@ -398,7 +417,7 @@ export function createPages(
     row: { id: string; slug: string; access: unknown },
     access: FolderAccess,
     lessonLocks: LessonLockMap,
-  ) => lessonLockOf(row, lessonLocks) ?? lockOf(row, access);
+  ) => lessonLockOf(row, lessonLocks) ?? lockOf(row, access, now());
   /** Whether any of these pages is a course's lesson (PRD 99). */
   async function lessonAmong(
     tx: Pick<Database, "select">,
@@ -1419,6 +1438,17 @@ export function createPages(
           (row.slug === siteParts.header || row.slug === siteParts.footer) &&
           anyLocks(null, treesOf(row)),
       );
+      // When an early-access lock in the header or footer lifts (part B).
+      const at = now();
+      const partsLift = nextLockLift(
+        rows
+          .filter(
+            (row) =>
+              row.slug === siteParts.header || row.slug === siteParts.footer,
+          )
+          .flatMap(treesOf),
+        at,
+      );
       return rows
         .filter(
           (row) => row.published && row.publishedAt && pageHasAddress(row.slug),
@@ -1453,6 +1483,16 @@ export function createPages(
             // its folder's, or a Locked block on it, in a translation of
             // it, or in the header or footer.
             locked: partsLock || anyLocks(lock, treesOf(row)),
+            // Part B: whether its lock lets visitors use a free read, and
+            // the next moment an early-access lock on it lifts (its own or
+            // its folder's, a Locked block's, the header's or footer's),
+            // when what's kept of it must be read again.
+            metered: !!lock?.rule && lock.meter === true && !lesson,
+            lifts: earliest([
+              lock?.opensAt ?? null,
+              nextLockLift(treesOf(row), at),
+              partsLift,
+            ]),
             ...pageSeo(row, asksForPassword || lesson !== undefined),
             asksForPassword,
             // Its translations too (PRD 80, part F). A draft course's
@@ -1481,14 +1521,21 @@ export function createPages(
         language = null,
         allows,
         viewer,
+        meter,
       }: {
         language?: string | null;
         // Whether this visitor may see a password-protected page (PRD 80,
         // part C). Without it, none may.
         allows?: PageAllows;
         // Who's looking, asked only when something on the page is locked
-        // (PRD 94). Without it, they're seen as everyone: signed out.
-        viewer?: () => Promise<AccessViewer>;
+        // (PRD 94), with whether a lock asks for an email. Without it,
+        // they're seen as everyone: signed out.
+        viewer?: (needs?: { email?: boolean }) => Promise<AccessViewer>;
+        // Free reads (PRD 94, part B): asked, with the page's id, only when
+        // its lock allows one and doesn't pass the visitor. Uses a read on
+        // it, or says they're used up; null when the meter doesn't apply
+        // (a bot, an admin, free reads off). Without it, nobody gets one.
+        meter?: (target: string) => Promise<PageMeter | null>;
       } = {},
     ): Promise<SitePage> {
       if (slug === siteParts.header || slug === siteParts.footer)
@@ -1595,22 +1642,34 @@ export function createPages(
       // blocks) and the header and footer, before anything reads them.
       const unsealed = publicPage(shown);
       const lock = addressed ? pageLock(page, access, lessonLocks) : null;
-      const paywalled = anyLocks(lock, [
+      const trees = [
         unsealed.content,
         unsealedHeader?.content,
         unsealedFooter?.content,
-      ]);
+      ];
+      const paywalled = anyLocks(lock, trees);
       const who =
         paywalled && !locked
-          ? ((await viewer?.()) ?? everyoneViewer)
+          ? ((await viewer?.({ email: asksForEmail(lock, trees) })) ??
+            everyoneViewer)
           : everyoneViewer;
-      const sealing = sealTrees(who, locked ? null : lock, [
-        unsealed.content,
-        unsealedHeader?.content,
-        unsealedFooter?.content,
-      ]);
+      // Free reads (part B): a read opens the lock as for a member, with a
+      // note where its paywall would be.
+      const { read } = locked
+        ? { read: null }
+        : await meterOpen(lock, who, meter && (() => meter(page.id)));
+      const sealing = sealTrees(
+        who,
+        locked || read?.opened ? null : lock,
+        trees,
+        now(),
+      );
       const sealed = locked ? [] : sealing.sealed;
-      const [sealedContent, headerContent, footerContent] = sealing.contents;
+      const [openedContent, headerContent, footerContent] = sealing.contents;
+      const sealedContent =
+        read?.opened && lock
+          ? withMeterNote(openedContent as PageContent, lock)
+          : openedContent;
       const header = unsealedHeader && {
         ...unsealedHeader,
         content: headerContent as PageContent,
@@ -1621,8 +1680,15 @@ export function createPages(
       };
       const paywalls = await paywallsFor(db, sealed, overlayRows);
       const paywallParts = {
-        ...(paywalled ? { paywalled: true, signedIn: who.signedIn } : {}),
+        ...(paywalled
+          ? {
+              paywalled: true,
+              signedIn: who.signedIn,
+              timeZone: site.timeZone || "UTC",
+            }
+          : {}),
         ...(paywalls.length ? { paywalls } : {}),
+        ...(read ? { meter: read } : {}),
       };
       if (locked)
         return {

@@ -824,6 +824,7 @@ const summaryOf = (draft: Draft, isDefault: boolean): PaywallSummary => ({
       ? "page"
       : "inline",
   isDefault,
+  namesPlan: JSON.stringify(draft.content).includes("{plan}"),
   week: { shows: 0, conversions: 0, clicks: 0 },
   updatedAt: now,
 });
@@ -978,13 +979,15 @@ test("an admin starts a paywall from the gallery and sets how it shows", async (
     route.fulfill({ json: { linked: false, missingTargets: [], forms: [] } }),
   );
 
-  // The gallery's paywalls: four starting points.
+  // The gallery's paywalls: five starting points, the last for "Free with
+  // your email" (part B).
   await page.goto("/admin/overlays/new?kind=paywall");
   const cards = page
     .getByRole("region", { name: "Starting points" })
     .getByRole("listitem");
-  await expect(cards).toHaveCount(4);
+  await expect(cards).toHaveCount(5);
   await expect(cards.first()).toContainText("Paywall");
+  await expect(cards.last()).toContainText("Free with your email");
   await page
     .getByRole("button", { name: "Use this: Subscribe to keep reading" })
     .click();
@@ -1193,6 +1196,72 @@ test("an admin makes a page members-only from Page settings", async ({
   await page.getByRole("menuitemradio", { name: "Team" }).click();
   await expect(canvas.locator("[data-viewing-locked]")).toHaveCount(0);
   await expect(canvas.getByRole("heading", { name: "By plan" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("an admin gives a locked page free reads and early access, on the site's clock", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "The editor's panels need a wide screen",
+  );
+  // PRD 94, part B: the lead-ins, picked in the site's time zone.
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const draft = reportDraft(report("page", true));
+  draft.access = { rule: { paid: true }, paywall: null, visible: 1 };
+  const state = await adminSite(page, [draft]);
+  await page.route("**/api/admin/site/status", (route) =>
+    route.fulfill({
+      json: {
+        mode: "live",
+        launchAt: null,
+        backBy: null,
+        timeZone: "Europe/London",
+        changedAt: null,
+        changedBy: null,
+        pages: { comingSoon: null, maintenance: null },
+        open: [],
+        rendering: true,
+      },
+    }),
+  );
+
+  await page.goto(`/admin/pages/${draft.id}/edit`);
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  const panel = page.getByRole("complementary", { name: "Style" });
+  await panel.getByRole("button", { name: "Change who can see it" }).click();
+  const dialog = page.getByRole("dialog", { name: "Who can see /report" });
+  const leadIns = dialog.getByRole("group", { name: "Lead-ins" });
+  await leadIns.getByRole("checkbox", { name: "Free reads" }).check();
+  await leadIns.getByRole("checkbox", { name: "Early access" }).check();
+  // The date is the site's: its zone beside it, the moment in words.
+  await expect(
+    leadIns.getByRole("link", { name: "Europe/London" }),
+  ).toBeVisible();
+  await leadIns.getByLabel("Open to everyone from").fill("2026-12-15T09:00");
+  await expect(leadIns).toContainText(
+    "09:00 GMT on 15 December 2026, on the site's clock.",
+  );
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(state.access.at(-1)).toEqual({
+    id: draft.id,
+    body: {
+      access: {
+        rule: { paid: true },
+        paywall: null,
+        visible: 1,
+        meter: true,
+        opensAt: "2026-12-15T09:00:00.000Z",
+      },
+    },
+  });
+  await expect(panel).toContainText("Free reads count");
+  await expect(panel).toContainText(
+    "Open to everyone from 09:00 GMT on 15 December 2026",
+  );
   expect(errors).toEqual([]);
 });
 

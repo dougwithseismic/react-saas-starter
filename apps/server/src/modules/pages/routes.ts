@@ -6,6 +6,7 @@ import {
   importRedirectSchema,
   type LinkTerm,
   type MediaManifest,
+  type PageMeter,
   pageBulkResultSchema,
   pageBulkSchema,
   pageCreateSchema,
@@ -91,6 +92,8 @@ export function pageRoutes(
     course,
     newsletter,
     viewer,
+    meter,
+    reader,
     terms,
   }: {
     // Other content the template ships (the answers library) installs too.
@@ -146,9 +149,20 @@ export function pageRoutes(
       signedIn?: boolean;
       paywalls?: SitePaywall[];
     } | null>;
-    // Who's looking, for members-only content (PRD 94). Without it, every
-    // visitor is seen as signed out.
-    viewer?: (c: Context<AppEnv>) => Promise<AccessViewer>;
+    // Who's looking, for members-only content (PRD 94), with whether a
+    // lock asks for an email. Without it, every visitor is seen as signed
+    // out.
+    viewer?: (
+      c: Context<AppEnv>,
+      needs?: { email?: boolean },
+    ) => Promise<AccessViewer>;
+    // Free reads (PRD 94, part B): uses one of this visitor's on the page
+    // (its id), or says they're used up; null when the meter doesn't
+    // apply. Without it, nobody gets free reads.
+    meter?: (c: Context<AppEnv>, target: string) => Promise<PageMeter | null>;
+    // Whether the request carries a reader's own cookies (free reads, an
+    // address given), so a locked page's answer is theirs alone.
+    reader?: (c: Context<AppEnv>) => boolean;
     // The glossary terms a page in the site's own language mentions or
     // links (PRD 96), for its term links and their cards.
     terms?: (site: SitePage) => Promise<LinkTerm[]>;
@@ -250,7 +264,8 @@ export function pageRoutes(
                 gated = true;
                 return access ? access.allows(c, gate) : false;
               },
-              viewer: viewer && (() => viewer(c)),
+              viewer: viewer && ((needs) => viewer(c, needs)),
+              meter: meter && ((target) => meter(c, target)),
             }),
             site.publicSite(),
           ]);
@@ -293,11 +308,16 @@ export function pageRoutes(
             terms && !at.language && !page.locked ? terms(page) : undefined,
           ]);
           // Members-only content (PRD 94): a signed-in visitor's answer is
-          // theirs alone; a signed-out one's is the locked page everyone
-          // gets, checked again each time so it isn't kept past a sign-in.
-          // Either varies by cookie, so no cache mixes them up.
+          // theirs alone, as is one with a free read or an address given
+          // (part B); a signed-out one's is the locked page everyone gets,
+          // checked again each time so it isn't kept past a sign-in or the
+          // early-access date. Either varies by cookie, so no cache mixes
+          // them up.
           const personal =
-            page.paywalled === true && (await requestSession(c, auth)) !== null;
+            page.paywalled === true &&
+            (!!page.meter ||
+              reader?.(c) === true ||
+              (await requestSession(c, auth)) !== null);
           if (page.paywalled) c.header("Vary", "Cookie", { append: true });
           c.header(
             "Cache-Control",

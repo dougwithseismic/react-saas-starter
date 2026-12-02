@@ -1,4 +1,6 @@
 import {
+  type AccessRule,
+  type AccessViewer,
   type AdminAnswer,
   type AdminAnswerSummary,
   type AnswerCard,
@@ -15,6 +17,7 @@ import {
   type AuthorPage,
   type AuthorUpdate,
   answerLimits,
+  answerLock,
   answerPath,
   answersPath,
   authorInputSchema,
@@ -23,13 +26,18 @@ import {
   countWords,
   defaultNextStep,
   defaultSiteLanguages,
+  everyoneViewer,
   hreflangLinks,
   localisedAnswerPath,
   markdownText,
   type PageAlternate,
+  type PageMeter,
+  passes,
   publishIssues,
+  readAnswerAccess,
   readingMinutes,
   type SiteLanguagesInput,
+  type SitePaywall,
   slugFrom,
   snippetOf,
   type TopicCount,
@@ -57,6 +65,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { fallingPaths } from "../analytics/metrics.js";
+import { asksEmail, meterOpen } from "../paywalls/site.js";
 import type { SeoEntry } from "../seo/files.js";
 import { createAnswerTranslations } from "./translations.js";
 
@@ -105,6 +114,28 @@ type AuthorRow = typeof authors.$inferSelect;
 
 const notFound = (what: string) =>
   new HTTPException(404, { message: `That ${what} doesn't exist` });
+
+/**
+ * An answer whose explanation everyone may read (PRD 94, part B): no lock,
+ * or an early-access one whose date has come. Search matches a locked
+ * answer's question and short answer, never its explanation.
+ */
+const openExplanation = sql`(${answers.access} is null or (${answers.access} ->> 'opensAt' is not null and (${answers.access} ->> 'opensAt')::timestamptz <= now()))`;
+
+/**
+ * Who's reading a locked answer, for its public page (PRD 94, part B): the
+ * viewer, free reads (asked with the answer's id), and the paywall a lock
+ * shows (its own when published, else the default, else the first).
+ */
+export type AnswerReader = {
+  // With whether the lock asks for an email (only then is it looked up).
+  viewer: (needs?: { email?: boolean }) => Promise<AccessViewer>;
+  meter?: (answerId: string) => Promise<PageMeter | null>;
+  paywall: (
+    id: string | null,
+    rule?: AccessRule,
+  ) => Promise<SitePaywall | null>;
+};
 
 // LIKE patterns match the words as typed, wildcards and all.
 const contains = (term: string) =>
@@ -167,7 +198,8 @@ export function createAnswers(
   }: {
     now?: () => Date;
     /** The site's languages (PRD 60), from Site settings. */
-    languages?: () => Promise<SiteLanguagesInput>;
+    // The languages (PRD 60), and the site's time zone (PRD 94, part B).
+    languages?: () => Promise<SiteLanguagesInput & { timeZone?: string }>;
   } = {},
 ) {
   const published = eq(answers.status, "published");
@@ -341,6 +373,7 @@ export function createAnswers(
       staleDays: staleDays(row),
       termLinks: row.termLinks,
       termLinkSkips: row.termLinkSkips,
+      access: readAnswerAccess(row.access),
     };
   }
 
@@ -486,7 +519,7 @@ export function createAnswers(
           or(
             ilike(answers.question, contains(word)),
             ilike(answers.shortAnswer, contains(word)),
-            ilike(answers.body, contains(word)),
+            and(openExplanation, ilike(answers.body, contains(word))),
           ),
         );
       if (query.topic) filters.push(inTopic(query.topic));
@@ -520,7 +553,15 @@ export function createAnswers(
      */
     async answer(
       slug: string,
-      { language = null }: { language?: string | null } = {},
+      {
+        language = null,
+        reader,
+      }: {
+        language?: string | null;
+        // Locks on answers (PRD 94, part B): without a reader, a locked
+        // answer's explanation is sealed for everyone.
+        reader?: AnswerReader;
+      } = {},
     ): Promise<AnswerPage> {
       const [[row], site] = await Promise.all([
         db
@@ -595,17 +636,55 @@ export function createAnswers(
         site.defaultLanguage,
         live.map((item) => item.language),
       );
+      // Its lock (part B): the explanation is cut out for a visitor it
+      // doesn't pass, unless a free read opens it. The question and short
+      // answer always show.
+      const lock = answerLock(row.access, now());
+      const viewer = lock
+        ? ((await reader?.viewer({ email: asksEmail(lock.rule) })) ??
+          everyoneViewer)
+        : everyoneViewer;
+      const passed = !lock || passes(lock.rule, viewer);
+      const { read, opened } = await meterOpen(
+        lock,
+        viewer,
+        reader?.meter && (async () => (await reader.meter?.(row.id)) ?? null),
+      );
+      const sealed = lock && !passed && !opened ? lock : null;
+      const paywall = sealed
+        ? ((await reader?.paywall(sealed.paywall, sealed.rule)) ?? null)
+        : null;
       return {
+        ...(lock
+          ? {
+              paywalled: true,
+              signedIn: viewer.signedIn,
+              timeZone: site.timeZone || "UTC",
+            }
+          : {}),
+        ...(sealed
+          ? {
+              sealed: {
+                rule: sealed.rule,
+                paywall: paywall?.id ?? null,
+                opensAt: sealed.opensAt ?? null,
+                ...(sealed.meter ? { meter: true } : {}),
+              },
+              ...(paywall ? { paywalls: [paywall] } : {}),
+            }
+          : {}),
+        ...(read ? { meter: read } : {}),
         answer: {
           ...card,
           // Dated by the translation's last publish when that's later.
           ...(copy?.publishedAt && copy.publishedAt > row.updatedAt
             ? { updatedAt: iso(copy.publishedAt) }
             : {}),
-          body: words?.body ?? row.body,
+          body: sealed ? "" : (words?.body ?? row.body),
           author: author ? authorDto(author) : null,
           nextStep: row.nextStep ?? { ...defaultNextStep },
-          sources: row.sources,
+          // Sealed: where the explanation came from goes with it.
+          sources: sealed ? [] : row.sources,
           termLinks: row.termLinks,
           termLinkSkips: row.termLinkSkips,
         },
@@ -703,6 +782,18 @@ export function createAnswers(
       ]);
     },
 
+    /**
+     * A published answer's lock as it stands now (PRD 94, part B), or null
+     * for an open one, for the server's render of its page.
+     */
+    async lockAt(slug: string) {
+      const [row] = await db
+        .select({ access: answers.access })
+        .from(answers)
+        .where(and(eq(answers.slug, slug), published));
+      return row ? answerLock(row.access, now()) : null;
+    },
+
     async seoEntries(): Promise<SeoEntry[]> {
       const rows = await db
         .select()
@@ -730,9 +821,18 @@ export function createAnswers(
       const { site, byAnswer } = await liveTranslations(
         rows.map((row) => row.id),
       );
-      const words = (row: AnswerWords) =>
-        `${row.question}\n\n${row.shortAnswer}\n\n${markdownText(row.body)}`;
+      // A locked answer's explanation (part B) isn't in the llms files or
+      // the site's search: what everyone sees is.
+      const words = (row: AnswerWords, locked: boolean) =>
+        locked
+          ? `${row.question}\n\n${row.shortAnswer}`
+          : `${row.question}\n\n${row.shortAnswer}\n\n${markdownText(row.body)}`;
+      const at = now();
       rows.forEach((row) => {
+        const lock = answerLock(row.access, at);
+        const locked = lock !== null;
+        // An early-access lock's date: the search index reads it again then.
+        const until = lock?.opensAt ?? undefined;
         const live = byAnswer.get(row.id) ?? [];
         const links = hreflangLinks(
           alternatesOf(
@@ -747,8 +847,9 @@ export function createAnswers(
           title: row.question,
           description: snippetOf(row.shortAnswer),
           lastmod: iso(row.updatedAt),
-          text: words(row),
+          text: words(row, locked),
           alternates,
+          until,
         });
         for (const copy of live) {
           if (!copy.published || !copy.publishedAt) continue;
@@ -757,8 +858,9 @@ export function createAnswers(
             title: copy.published.question,
             description: snippetOf(copy.published.shortAnswer),
             lastmod: iso(copy.publishedAt),
-            text: words(copy.published),
+            text: words(copy.published, locked),
             alternates,
+            until,
           });
         }
       });

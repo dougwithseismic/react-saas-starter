@@ -9,6 +9,10 @@
  * In the page editor it's badged, and Viewing as shows it either way
  * without changing anything. It's a plain Craft node: copied, pasted and
  * undone like any other.
+ *
+ * Part B: above a sealed lock, where the visitor stands with free reads
+ * and when early access ends; and on a page opened with a free read, a
+ * note where its paywall would be (a `metered` node, from the server).
  */
 import { type UserComponent, useEditor, useNode } from "@craftjs/core";
 import {
@@ -28,7 +32,8 @@ import { SealedLesson } from "../../courses/sealed";
 import { useBlockRoot, useEditing, useSite } from "../kit/editable";
 import { EmptyHint, useEmptyInEditor } from "../primitives/layer";
 import { useEditorViewing, usePagePaywalls } from "./context";
-import { FallbackPaywall, PaywallView } from "./view";
+import { LockNotes, MeterNote } from "./notes";
+import { FallbackPaywall, LockOffer, PaywallView } from "./view";
 
 export type LockedProps = {
   rule?: AccessRule;
@@ -41,6 +46,12 @@ export type LockedProps = {
   page?: boolean;
   /** A course lesson's lock (PRD 99): the course's offer shows instead. */
   course?: string;
+  /** Early access (part B): open to everyone from then. */
+  opensAt?: string | null;
+  /** Free reads apply to this lock (part B). */
+  meter?: boolean;
+  /** Set by the server on a page opened with a free read: the note. */
+  metered?: boolean;
   children?: ReactNode;
 };
 
@@ -50,6 +61,7 @@ export const newLockedRule: AccessRule = { signedIn: true };
 /** The rule in a few words, for the badge: "Pro", "Any paid plan". */
 export function ruleBadge(rule: AccessRule) {
   const kind = accessRuleKind(rule);
+  if (kind === "email") return "Email";
   if (kind === "signedIn") return "Signed in";
   if (kind === "paid") return "Any paid plan";
   const names = plansFor(rule).map((id) => plans[id].name);
@@ -64,8 +76,40 @@ function usePageFill() {
   })).fill;
 }
 
+/**
+ * On a page opened with a free read: the note where its paywall would be,
+ * offering what opens it for good.
+ */
+function Metered({ rule, paywall }: LockedProps) {
+  const found = usePagePaywalls();
+  const { id } = useNode();
+  const { preview } = useSite();
+  const readable = readAccessRule(rule) ?? { paid: true };
+  return (
+    <MeterNote meter={found?.meter} block>
+      <details>
+        <summary>
+          {"email" in readable ? "Keep reading free" : "Read everything"}
+        </summary>
+        <LockOffer
+          lock={{
+            node: id,
+            rule: readable,
+            paywall: paywall ?? "",
+            lock: "page",
+            pageTitle: found?.pageTitle ?? "",
+            path: found?.path ?? "/",
+            preview: !!preview,
+          }}
+          why
+        />
+      </details>
+    </MeterNote>
+  );
+}
+
 /** For a visitor who doesn't pass: the paywall the server chose for it. */
-function Sealed({ rule, paywall, page, course }: LockedProps) {
+function Sealed({ rule, paywall, page, course, opensAt, meter }: LockedProps) {
   const found = usePagePaywalls();
   const { id } = useNode();
   const { query } = useEditor();
@@ -86,6 +130,13 @@ function Sealed({ rule, paywall, page, course }: LockedProps) {
   if (course) return <SealedLesson path={found?.path} />;
   return (
     <div data-block="locked" data-sealed="">
+      <LockNotes
+        meter={meter && page ? found?.meter : undefined}
+        rule={readable}
+        opensAt={opensAt}
+        zone={found?.timeZone}
+        reopen={preview ? undefined : found?.reopen}
+      />
       {shown ? (
         <PaywallView
           paywall={shown}
@@ -144,6 +195,7 @@ function InEditor({ rule, paywall, otherwise, children }: LockedProps) {
 export const Locked: UserComponent<LockedProps> = (props) => {
   const enabled = useEditing();
   if (props.sealed) return <Sealed {...props} />;
+  if (props.metered) return <Metered {...props} />;
   if (enabled) return <InEditor {...props} />;
   // Open to this visitor: its blocks, as if it weren't there.
   return <div className="site-locked-open">{props.children}</div>;

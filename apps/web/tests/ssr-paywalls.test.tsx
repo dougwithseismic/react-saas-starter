@@ -328,7 +328,83 @@ describe("the locks a page holds", () => {
       { id: "inner", rule: { plans: ["team"] }, paywall: null, page: false },
     ]);
     expect(sealedLocks(undefined)).toEqual([]);
+    // A page lock that allows free reads says so (PRD 94, part B): the
+    // browser asks for its own copy when the server's had no meter.
+    const metered = {
+      ROOT: node("Page", {}, null, ["locked-page"], true),
+      "locked-page": node(
+        "Locked",
+        { rule: { paid: true }, sealed: true, page: true, meter: true },
+        "ROOT",
+        [],
+        true,
+      ),
+    } as unknown as PageContent;
+    expect(sealedLocks(metered)).toEqual([
+      {
+        id: "locked-page",
+        rule: { paid: true },
+        paywall: null,
+        page: true,
+        meter: true,
+      },
+    ]);
   });
+});
+
+describe("a locked answer's render", () => {
+  // The HTML route varies a render that locks on the visitor's cookies
+  // (PRD 94, part B): an answer's lock counts as a page's does.
+  const renderAnswer = (extra: Record<string, unknown>) =>
+    render({
+      url: "/answers/zebras",
+      origin: "https://example.com",
+      fetch: async (url: string) => {
+        const parsed = new URL(url, "http://ssr.local");
+        if (parsed.pathname === "/api/answers/zebras")
+          return Response.json({
+            answer: {
+              slug: "zebras",
+              question: "Can zebras read?",
+              shortAnswer: "Some of the time.",
+              topics: [],
+              author: null,
+              publishedAt: now,
+              updatedAt: now,
+              readingMinutes: 1,
+              body: "",
+              nextStep: { label: "Get in touch", href: "/contact", text: "" },
+            },
+            related: [],
+            ...extra,
+          });
+        if (parsed.pathname === "/api/pages")
+          return Response.json({
+            page: {
+              slug: "",
+              title: "Home",
+              description: "",
+              content: { ROOT: node("Page", {}, null, [], true) },
+              publishedAt: now,
+            },
+            header: null,
+            footer: null,
+            experiments: [],
+            personalised: false,
+          });
+        return Response.json({ error: "Not found" }, { status: 404 });
+      },
+    });
+
+  it("says it locks when the answer is sealed", async () => {
+    const locked = await renderAnswer({
+      paywalled: true,
+      sealed: { rule: { paid: true }, paywall: null, opensAt: null },
+    });
+    expect(locked.html).toContain("Can zebras read?");
+    expect(locked.locks).toBe(true);
+    expect((await renderAnswer({})).locks).toBe(false);
+  }, 30_000);
 });
 
 describe("a paywall shown", () => {

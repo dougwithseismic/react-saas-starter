@@ -8,6 +8,10 @@
  * webhook gets a note and a Refresh. After sign-up (`?paywall-plan=pro`)
  * it picks the plan's checkout up again: someone with no workspace to bill
  * names one first, and one whose workspace already pays gets its billing.
+ *
+ * Part B: a copy sealed without asking the meter (the server's shared
+ * render, which counts nobody's free reads) is asked for once more, and
+ * "Free with your email" says here that the page opened.
  */
 import {
   type AccessRule,
@@ -33,6 +37,7 @@ import {
   startPaywallCheckout,
   workspaceHref,
 } from "./actions";
+import { type PaywallOpened, paywallOpenedEvent } from "./email";
 
 /** How long it waits for the webhook before saying so. */
 const waitMs = 20_000;
@@ -46,6 +51,8 @@ export type SealedLock = {
   paywall: string | null;
   /** The page's own lock. */
   page: boolean;
+  /** Free reads apply to it (part B). */
+  meter?: boolean;
 };
 
 /** The sealed Locked nodes in a tree, in the order the page draws them. */
@@ -62,6 +69,7 @@ export function sealedLocks(content: PageContent | undefined): SealedLock[] {
       rule?: unknown;
       paywall?: string | null;
       page?: boolean;
+      meter?: boolean;
     };
     if (node.type.resolvedName === "Locked" && props.sealed === true)
       found.push({
@@ -69,6 +77,7 @@ export function sealedLocks(content: PageContent | undefined): SealedLock[] {
         rule: readAccessRule(props.rule) ?? { paid: true },
         paywall: props.paywall || null,
         page: props.page === true,
+        ...(props.meter === true ? { meter: true } : {}),
       });
     for (const child of [
       ...node.nodes,
@@ -80,7 +89,7 @@ export function sealedLocks(content: PageContent | undefined): SealedLock[] {
   return found;
 }
 
-type State = "idle" | "waiting" | "in" | "slow";
+type State = "idle" | "waiting" | "in" | "slow" | "opened";
 type Problem = { text: string; link?: { href: string; label: string } };
 
 export function PaywallReturn({
@@ -89,6 +98,7 @@ export function PaywallReturn({
   check,
   reopen,
   signedOutCopy = false,
+  uncounted = false,
 }: {
   /** Whether anything on the page is still locked for this visitor. */
   sealed: boolean;
@@ -104,6 +114,11 @@ export function PaywallReturn({
    * from before they signed in in another tab.
    */
   signedOutCopy?: boolean;
+  /**
+   * A lock on the page allows free reads, and what's on screen was sealed
+   * without asking the meter (part B): asked for once more.
+   */
+  uncounted?: boolean;
 }) {
   const search: string = useRouterState({
     select: (state) => state.location.searchStr,
@@ -118,6 +133,7 @@ export function PaywallReturn({
   const resume = paidPlanIdSchema.safeParse(params.get(paywallResumeParam));
   const [state, setState] = useState<State>("idle");
   const [problem, setProblem] = useState<Problem | null>(null);
+  const [opened, setOpened] = useState("");
   const handled = useRef("");
   /** Whether it has asked the server already on this page. */
   const asked = useRef(false);
@@ -267,9 +283,35 @@ export function PaywallReturn({
     void reopen().catch(() => undefined);
   }, [signedIn, signedOutCopy]);
 
+  // A copy sealed without counting free reads: fetched again once, so the
+  // server counts one for this browser (setting its reader) if any are
+  // left. A page read already this month opens for nothing. After the
+  // commit, so a remount straight after (React's dev checks) doesn't
+  // cancel the fetch it started.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per page
+  useEffect(() => {
+    if (!uncounted || returned || resume.success || asked.current) return;
+    const timer = setTimeout(() => {
+      if (asked.current) return;
+      asked.current = true;
+      void reopen().catch(() => undefined);
+    });
+    return () => clearTimeout(timer);
+  }, [uncounted]);
+
+  // "Free with your email" opened the page (part B).
+  useEffect(() => {
+    const onOpened = (event: Event) => {
+      setOpened((event as CustomEvent<PaywallOpened>).detail.text);
+      setState("opened");
+    };
+    window.addEventListener(paywallOpenedEvent, onOpened);
+    return () => window.removeEventListener(paywallOpenedEvent, onOpened);
+  }, []);
+
   // "You're in" goes after a few seconds.
   useEffect(() => {
-    if (state !== "in") return;
+    if (state !== "in" && state !== "opened") return;
     const timer = setTimeout(() => setState("idle"), 6000);
     return () => clearTimeout(timer);
   }, [state]);
@@ -302,6 +344,12 @@ export function PaywallReturn({
     return (
       <div role="status" className="site-paywall-notice">
         You're in. Enjoy the rest.
+      </div>
+    );
+  if (state === "opened")
+    return (
+      <div role="status" className="site-paywall-notice">
+        {opened}
       </div>
     );
   if (state === "slow")

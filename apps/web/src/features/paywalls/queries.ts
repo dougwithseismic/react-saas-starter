@@ -1,18 +1,24 @@
 /*
  * Members-only content in the admin panel (PRD 94): the paywalls, what's
- * locked, a paywall's results, and setting a page's or a folder's access
- * and the site's default paywall. Access takes effect at once, so every
- * change refreshes the pages list and the overlays list with it.
+ * locked, a paywall's results, Admin → Paywalls' overview (part B), and
+ * setting a page's, a folder's or an answer's access, the free reads a
+ * month and the site's default paywall. Access takes effect at once, so
+ * every change refreshes the pages list and the overlays list with it.
  */
 import {
   type AnalyticsWindow,
+  type AnswerAccess,
+  answerAccessInputSchema,
   defaultPaywallInputSchema,
   folderAccessInputSchema,
   lockedPageListSchema,
+  type MeterSettings,
+  meterSettingsSchema,
   type PageAccessSetting,
   type PaywallSummary,
   pageAccessStateSchema,
   paywallListSchema,
+  paywallOverviewSchema,
   paywallResultsSchema,
 } from "@repo/contracts";
 import {
@@ -56,6 +62,26 @@ export const lockedPagesOptions = queryOptions({
     api("/api/admin/paywalls/locked", lockedPageListSchema, signal),
 });
 
+/**
+ * Admin → Paywalls (part B): everything locked with its lead-ins, the free
+ * reads a month and their use, and what paywalls earned in 30 days.
+ */
+export const paywallOverviewOptions = queryOptions({
+  queryKey: [...paywallsKey, "overview"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/paywalls/overview", paywallOverviewSchema, signal),
+});
+
+/**
+ * The free reads a month on their own (part B), for the access dialogs'
+ * words: much less than the overview.
+ */
+export const meterSettingsOptions = queryOptions({
+  queryKey: [...paywallsKey, "meter"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/paywalls/meter", meterSettingsSchema, signal),
+});
+
 /** A paywall's results over a window. */
 export const paywallResultsOptions = (id: string, days: AnalyticsWindow) =>
   queryOptions({
@@ -69,7 +95,10 @@ export const paywallResultsOptions = (id: string, days: AnalyticsWindow) =>
     placeholderData: keepPreviousData,
   });
 
-/** What a change to access refreshes: the pages, the paywalls, the overlays. */
+/**
+ * What a change to access refreshes: the pages, the paywalls, the
+ * overlays and the answers.
+ */
 function useRefresh() {
   const queryClient = useQueryClient();
   return () =>
@@ -77,7 +106,33 @@ function useRefresh() {
       queryClient.invalidateQueries({ queryKey: pagesKey }),
       queryClient.invalidateQueries({ queryKey: paywallsKey }),
       queryClient.invalidateQueries({ queryKey: [...adminKey, "overlays"] }),
+      queryClient.invalidateQueries({ queryKey: [...adminKey, "answers"] }),
     ]);
+}
+
+/** Sets who can read an answer's explanation, or opens it with null. */
+export function useSetAnswerAccess(answerId: string) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: (access: AnswerAccess | null) =>
+      post(
+        `/api/admin/answers/${encodeURIComponent(answerId)}/access`,
+        answerAccessInputSchema,
+        { access },
+        "PUT",
+      ),
+    onSuccess: () => void refresh(),
+  });
+}
+
+/** Sets the free reads a month (0 turns them off). */
+export function useSetMeter() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: (settings: MeterSettings) =>
+      post("/api/admin/paywalls/meter", meterSettingsSchema, settings, "PUT"),
+    onSuccess: () => void refresh(),
+  });
 }
 
 /** Sets a page's access, or with null makes it follow its folder again. */

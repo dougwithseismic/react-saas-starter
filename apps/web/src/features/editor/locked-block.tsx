@@ -1,6 +1,9 @@
 /*
  * The Locked block in the page editor (PRD 94): its settings (who can see
- * what's inside, the paywall the others meet, or nothing), what the Insert
+ * what's inside, the paywall the others meet, or nothing, and part B's
+ * early access: everyone from a date, picked on the site's clock with its
+ * zone shown, saved with the page and opened by the server on time without
+ * another publish), what the Insert
  * tab adds, and which blocks the Insert tab offers where: Locked on pages,
  * the paywall's own blocks only in a paywall. Editor-only, so the site
  * never downloads it; the block itself is site/paywall/locked.tsx.
@@ -26,15 +29,72 @@ import {
   plans,
   readAccessRule,
   ruleSentence,
+  siteTimeLabel,
+  zonedPickerMoment,
+  zonedPickerValue,
 } from "@repo/contracts";
-import { PanelSection } from "@repo/ui";
+import { Input, PanelSection } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { EyeOff, Lock } from "lucide-react";
+import { useId } from "react";
+import { useSiteZone, yourTime } from "../paywalls/lead-ins";
 import { paywallsOptions } from "../paywalls/queries";
 import { Locked, newLockedRule } from "../site/paywall/locked";
 import { Note } from "./effects-panel";
 import type { LayerNamer } from "./icons";
-import { Choice, MultiPick, Pick } from "./overlay-fields";
+import { Choice, MultiPick, Pick, Toggle } from "./overlay-fields";
+
+/** Tomorrow at nine on the site's clock: early access's first date. */
+function firstDate(zone: string) {
+  const tomorrow = zonedPickerValue(new Date(Date.now() + 86_400_000), zone);
+  return zonedPickerMoment(`${tomorrow.slice(0, 10)}T09:00`, zone);
+}
+
+/** Early access (part B): members first, everyone from a date. */
+function EarlyAccess({
+  opensAt,
+  onChange,
+}: {
+  opensAt: string | null;
+  onChange: (opensAt: string | null) => void;
+}) {
+  const id = useId();
+  const zone = useSiteZone();
+  const local = opensAt ? yourTime(opensAt, zone) : null;
+  return (
+    <>
+      <Toggle
+        label="Early access"
+        checked={opensAt !== null}
+        onChange={(on) => onChange(on ? firstDate(zone) : null)}
+      />
+      {opensAt && (
+        <div className="grid gap-1 px-2.5 py-1">
+          <label htmlFor={id} className="text-[11px] text-muted-foreground">
+            Open to everyone from ({zone})
+          </label>
+          <Input
+            id={id}
+            type="datetime-local"
+            className="tabular-nums"
+            value={zonedPickerValue(opensAt, zone)}
+            onChange={(event) => {
+              const moment = event.target.value
+                ? zonedPickerMoment(event.target.value, zone)
+                : null;
+              if (moment) onChange(moment);
+            }}
+          />
+          <Note>
+            {siteTimeLabel(opensAt, zone)}, on the site's clock.
+            {local ? ` ${local}` : ""} Members first; then it opens for
+            everyone, with no publish.
+          </Note>
+        </div>
+      )}
+    </>
+  );
+}
 
 /** The Locked block's settings in the right panel. */
 function LockedSettings() {
@@ -43,10 +103,12 @@ function LockedSettings() {
     rule: stored,
     paywall,
     otherwise,
+    opensAt,
   } = useNode((node) => ({
     rule: node.data.props.rule as unknown,
     paywall: (node.data.props.paywall as string | null) ?? null,
     otherwise: (node.data.props.otherwise as LockedOtherwise) ?? "paywall",
+    opensAt: (node.data.props.opensAt as string | null | undefined) ?? null,
   }));
   const rule = readAccessRule(stored) ?? newLockedRule;
   const kind = accessRuleKind(rule);
@@ -119,6 +181,10 @@ function LockedSettings() {
             }
           />
         )}
+        <EarlyAccess
+          opensAt={opensAt}
+          onChange={(next) => set({ opensAt: next })}
+        />
         <Note>
           What's inside never reaches visitors without access, search or
           assistants. Check both sides with Viewing as, under the canvas.

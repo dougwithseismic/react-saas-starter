@@ -1,14 +1,21 @@
 /*
  * Members-only content for agents (PRD 94): list the paywalls and what's
- * locked, and set who can see a page. The write changes the live site at
- * once, as Page settings → Access does, so like every write tool it's off
- * until an admin turns it on in Admin → Agent tools; each call is audited
- * as page.access_changed too. A paywall's design is an overlay's: its words
- * are the page tools' (get_page_text, propose_page_edit).
+ * locked, read Admin → Paywalls' overview, and set who can see a page or an
+ * answer and how many free reads visitors get. The writes change the live
+ * site at once, as the admin screens do, so like every write tool they're
+ * off until an admin turns them on in Admin → Agent tools; each call is
+ * audited as the screen's change is (page.access_changed,
+ * answer.access_changed, paywall.meter_changed). A paywall's design is an
+ * overlay's: its words are the page tools' (get_page_text,
+ * propose_page_edit).
  */
 import {
   accessRuleKind,
   accessRuleKindLabels,
+  answerAccessSchema,
+  meterResetWords,
+  meterSettingsSchema,
+  opensAtWords,
   pageAccessSchema,
   paywallDisplayLabels,
   ruleSentence,
@@ -36,7 +43,22 @@ const setInputSchema = z
     access: pageAccessSchema
       .nullable()
       .describe(
-        'Who can see it: { "rule": null } for Everyone (stays open in a locked folder); a rule ({ "signedIn": true }, { "paid": true }, { "plans": ["pro"] } or { "feature": "apiAccess" }) with "paywall" (a paywall id from list_paywalls, or null for the site\'s default) and "visible" (how many of its first sections show above the paywall, 0 to 20); or null to follow its folder again.',
+        'Who can see it: { "rule": null } for Everyone (stays open in a locked folder); a rule ({ "signedIn": true }, { "paid": true }, { "email": true } for anyone who gives their email, { "plans": ["pro"] } or { "feature": "apiAccess" }) with "paywall" (a paywall id from list_paywalls, or null for the site\'s default), "visible" (how many of its first sections show above the paywall, 0 to 20), optionally "meter": true (visitors may open it with one of their free reads a month) and "opensAt" (an ISO date and time, with its offset, after which it\'s open to everyone: early access); or null to follow its folder again.',
+      ),
+  })
+  .strict();
+
+const answerInputSchema = z
+  .object({
+    answerId: z
+      .string()
+      .min(1)
+      .max(200)
+      .describe("The answer's id, from list_answers"),
+    access: answerAccessSchema
+      .nullable()
+      .describe(
+        'Who can read its full answer (the question and short answer always show): a rule ({ "signedIn": true }, { "paid": true }, { "email": true }, { "plans": ["pro"] } or { "feature": "apiAccess" }) with "paywall" (an id from list_paywalls, or null for the default), optionally "meter": true (a free read opens it) and "opensAt" (an ISO date and time with its offset: open to everyone after it); or null to open it to everyone.',
       ),
   })
   .strict();
@@ -80,7 +102,7 @@ export function paywallTools({
       name: "list_locked_pages",
       title: "List locked pages",
       description:
-        "Lists every page a lock decides: locked by its own access setting or its folder's (with the rule in words, its paywall and how many sections show above it), or with Locked blocks on its draft. Also the folders that set access and the site's default paywall.",
+        "Lists every page a lock decides: locked by its own access setting or its folder's (with the rule in words, its paywall, how many sections show above it, whether a free read opens it and when early access ends), or with Locked blocks on its draft. Also the folders that set access and the site's default paywall. Locked answers are in get_paywall_overview.",
       audience: "admin",
       input: z.object({}).strict(),
       annotations: readOnly,
@@ -92,7 +114,7 @@ export function paywallTools({
       name: "set_page_access",
       title: "Set who can see a page",
       description:
-        "Sets who can see a page, on the live site at once (not a draft change): Everyone, or signed-in visitors, any paid plan, some plans or a plan feature, with the paywall the rest see and how much of the page shows above it. Locked content is cut out on the server for visitors without access, and from search and the llms files. Off until an admin turns it on.",
+        "Sets who can see a page, on the live site at once (not a draft change): Everyone, or signed-in visitors, any paid plan, anyone who gives their email, some plans or a plan feature, with the paywall the rest see and how much of the page shows above it. It can also let visitors open it with a free read a month, and open it to everyone from a moment you give with its offset (early access; get_paywall_overview says the site's time zone). Locked content is cut out on the server for visitors without access, and from search and the llms files. Off until an admin turns it on.",
       audience: "admin",
       input: setInputSchema,
       annotations: changesAccess,
@@ -132,6 +154,109 @@ export function paywallTools({
               error.message,
               error.status === 404 ? 404 : 400,
             );
+          throw error;
+        }
+      },
+    }),
+    defineTool({
+      name: "get_paywall_overview",
+      title: "Get the paywalls overview",
+      description:
+        "Admin → Paywalls in one read: what's locked (pages, folders, Locked sections and answers, with their rules, free reads and early access), the free-reads setting and this month's use, what the paywalls earned over the last 30 days (shows, clicks, subscriptions and new monthly revenue from them, by paywall and by page) and how many addresses were given on paywalls. Counts are real events; an empty list means nothing happened yet.",
+      audience: "admin",
+      input: z.object({}).strict(),
+      annotations: readOnly,
+      async handler() {
+        const overview = await service().overview();
+        return {
+          ...overview,
+          meter: {
+            ...overview.meter,
+            message:
+              overview.meter.reads === 0
+                ? "Free reads are off: locked pages open only by their rule."
+                : `Visitors get ${overview.meter.reads} free ${overview.meter.reads === 1 ? "read" : "reads"} a month; ${overview.meter.used} used this month by ${overview.meter.readers} ${overview.meter.readers === 1 ? "reader" : "readers"}. Counts start again on ${meterResetWords(overview.meter.resets, overview.meter.timeZone)} (${overview.meter.timeZone}).`,
+          },
+          answers: overview.answers.map((answer) => ({
+            ...answer,
+            earlyAccess: answer.access.opensAt
+              ? opensAtWords(answer.access.opensAt, overview.meter.timeZone)
+              : null,
+          })),
+        };
+      },
+    }),
+    defineTool({
+      name: "set_answer_access",
+      title: "Set who can read an answer",
+      description:
+        "Locks or opens a published or draft answer's full text, on the live site at once: the question and short answer stay public, the rest shows only to visitors its rule lets in, behind a paywall, and is cut out of search and the llms files for everyone else. The same rules as pages, with free reads and early access. Off until an admin turns it on.",
+      audience: "admin",
+      input: answerInputSchema,
+      annotations: changesAccess,
+      async handler(input, { auditAlso }) {
+        try {
+          const change = await service().setAnswerAccess(
+            input.answerId,
+            input.access,
+          );
+          auditAlso({
+            action: "answer.access_changed",
+            targetType: "answer",
+            targetId: input.answerId,
+            targetLabel: change.slug,
+            details: {
+              slug: change.slug,
+              before: change.before,
+              after: change.after,
+            },
+          });
+          const rule = change.after?.rule;
+          return {
+            answerId: input.answerId,
+            access: change.after,
+            message: rule
+              ? `Locked: ${accessRuleKindLabels[accessRuleKind(rule)]}. ${ruleSentence(rule)}`
+              : "Open to everyone.",
+          };
+        } catch (error) {
+          if (error instanceof HTTPException)
+            throw new AgentToolFailure(
+              error.status === 404 ? "NOT_FOUND" : "INVALID_INPUT",
+              error.message,
+              error.status === 404 ? 404 : 400,
+            );
+          throw error;
+        }
+      },
+    }),
+    defineTool({
+      name: "set_free_reads",
+      title: "Set free reads a month",
+      description:
+        "Sets how many locked pages and answers a visitor may open free each calendar month (in the site's time zone), counted per account or per browser: 0 to 30, where 0 turns free reads off. Applies only to locks with free reads on (set_page_access, set_answer_access). Off until an admin turns it on.",
+      audience: "admin",
+      input: meterSettingsSchema,
+      annotations: { ...changesAccess, destructiveHint: false },
+      async handler(input, { auditAlso }) {
+        try {
+          const change = await service().setMeter(input);
+          auditAlso({
+            action: "paywall.meter_changed",
+            targetType: null,
+            targetId: null,
+            details: { before: change.before, after: change.after },
+          });
+          return {
+            ...change.after,
+            message:
+              change.after.reads === 0
+                ? "Free reads are off."
+                : `Visitors get ${change.after.reads} free ${change.after.reads === 1 ? "read" : "reads"} a month.`,
+          };
+        } catch (error) {
+          if (error instanceof HTTPException)
+            throw new AgentToolFailure("TOOL_ERROR", error.message, 503);
           throw error;
         }
       },

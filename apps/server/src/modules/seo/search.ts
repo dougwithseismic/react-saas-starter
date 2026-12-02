@@ -1,7 +1,8 @@
 /*
  * Site search (PRD 80, part F): an index of what the site publishes, built
  * from the same sources as the sitemap and llms files, at most once every
- * ten seconds and again after any admin change. Password-protected pages
+ * ten seconds and again after any admin change, or when an early-access
+ * lock on something in it lifts (PRD 94, part B). Password-protected pages
  * and pages an admin leaves out are never in it.
  */
 import {
@@ -31,9 +32,12 @@ export function createSiteSearch({
 }) {
   let last: {
     at: number;
+    // When it must be built again: the first lift in it.
+    until: number;
     index: Promise<{
       languages: string[];
       docs: Map<string | null, SearchDoc[]>;
+      until: number;
     }>;
   } | null = null;
   async function build() {
@@ -50,7 +54,10 @@ export function createSiteSearch({
     ]);
     const docs = new Map<string | null, SearchDoc[]>();
     const seen = new Set<string>();
+    let lifts = Number.POSITIVE_INFINITY;
     for (const entry of lists.flat()) {
+      const at = entry.until ? Date.parse(entry.until) : Number.NaN;
+      if (at < lifts) lifts = at;
       if (seen.has(entry.path)) continue;
       seen.add(entry.path);
       if (entry.private || entry.unsearched) continue;
@@ -65,11 +72,22 @@ export function createSiteSearch({
       const text = entry.hub || !entry.text ? "" : markdownText(entry.text);
       bucket.push(indexEntry({ ...entry, text }, language));
     }
-    return { languages: codes, docs };
+    return { languages: codes, docs, until: lifts };
   }
   function current() {
-    if (!last || Date.now() - last.at > ttl) {
-      const entry = { at: Date.now(), index: build() };
+    const now = Date.now();
+    if (!last || now - last.at > ttl || now >= last.until) {
+      const entry = {
+        at: now,
+        until: Number.POSITIVE_INFINITY,
+        index: build(),
+      };
+      void entry.index.then(
+        (index) => {
+          entry.until = index.until;
+        },
+        () => undefined,
+      );
       entry.index.catch(() => {
         if (last === entry) last = null;
       });

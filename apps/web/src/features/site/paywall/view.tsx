@@ -229,8 +229,9 @@ export function PaywallView({
 const fallbackSettings = defaultOverlaySettings("paywall");
 
 /**
- * When no paywall is published yet: the lock still says what it's for and
- * offers its plans, in the site's own look.
+ * When no paywall is published yet, or for "Free with your email" without
+ * a paywall of its own (the site's default speaks to paying members): the
+ * lock still says what it's for and offers its plans, in the site's look.
  */
 export function FallbackPaywall({ lock }: { lock: LockInfo }) {
   const wrapper = useRef<HTMLDivElement>(null);
@@ -241,12 +242,16 @@ export function FallbackPaywall({ lock }: { lock: LockInfo }) {
       <LockContext.Provider value={lock}>
         <OverlayShell
           settings={fallbackSettings}
-          title="Members only"
+          title={"email" in lock.rule ? "Free with your email" : "Members only"}
           phone={false}
           frame={{}}
         >
           <div className="site site-paywall-fallback">
-            <h2 className="t-h4">Keep reading with a membership</h2>
+            <h2 className="t-h4">
+              {"email" in lock.rule
+                ? "Keep reading free with your email"
+                : "Keep reading with a membership"}
+            </h2>
             <FallbackBlocks />
           </div>
         </OverlayShell>
@@ -257,12 +262,19 @@ export function FallbackPaywall({ lock }: { lock: LockInfo }) {
 
 /**
  * A lock's plans and sign-in on their own, outside any paywall: a course's
- * offer (PRD 99) uses the same checkout.
+ * offer (PRD 99) uses the same checkout, and so does a page opened with a
+ * free read (part B), with why it's locked.
  */
-export function LockOffer({ lock }: { lock: LockInfo }) {
+export function LockOffer({
+  lock,
+  why = false,
+}: {
+  lock: LockInfo;
+  why?: boolean;
+}) {
   return (
     <LockContext.Provider value={lock}>
-      <FallbackBlocks shown={offerBlocks} />
+      <FallbackBlocks shown={why ? fallbackBlocks : offerBlocks} />
     </LockContext.Provider>
   );
 }

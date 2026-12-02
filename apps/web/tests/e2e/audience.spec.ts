@@ -363,6 +363,7 @@ test("an admin reads the audience, filters subscribers and works through enquiri
           confirmation: false,
           download: true,
           enquiry: true,
+          paywallLink: true,
           audienceSync: false,
         },
       },

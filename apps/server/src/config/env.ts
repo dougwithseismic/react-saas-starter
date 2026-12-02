@@ -87,6 +87,14 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
+  // "Free with your email" on a paywall (PRD 94, part B): the link that
+  // opens a browser for good for an address that's already confirmed. It
+  // shows `title`, `url` and `unsubscribeUrl`, and says to ignore it if it
+  // wasn't you. Unset, no link is sent (and Admin → Audience says so).
+  LOOPS_PAYWALL_LINK_TEMPLATE_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   LOOPS_ENQUIRY_TEMPLATE_ID: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),

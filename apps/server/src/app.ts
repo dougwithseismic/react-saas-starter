@@ -6,7 +6,7 @@ import {
   newsletterFeedPath,
 } from "@repo/contracts";
 import type { Database } from "@repo/db";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { requestId } from "hono/request-id";
@@ -72,6 +72,7 @@ import {
   createExperiments,
   type Experiments,
 } from "./modules/experiments/service.js";
+import { isBot } from "./modules/experiments/visitor.js";
 import type { MetaEventsService } from "./modules/feeds/events.js";
 import { metaEventsFromEnv } from "./modules/feeds/index.js";
 import type { Feeds } from "./modules/feeds/service.js";
@@ -115,6 +116,7 @@ import {
   type PageSchedulesService,
 } from "./modules/pages/schedules.js";
 import { createPages } from "./modules/pages/service.js";
+import { createReaders } from "./modules/paywalls/readers.js";
 import { pathsOf } from "./modules/seo/files.js";
 import { createSiteRedirects } from "./modules/seo/redirects.js";
 import { createRenderer } from "./modules/seo/renderer.js";
@@ -355,13 +357,18 @@ export function createApp(
     // headers go through (a coded page's lock check is a POST), never a
     // cookie of its own; the visitor's address goes with it, so the API's
     // per-address limits count their render as theirs.
-    fetchApi: (path, { cookie, clientIp, ...init } = {}) => {
+    fetchApi: (path, { cookie, clientIp, userAgent, ...init } = {}) => {
       const headers = new Headers(init.headers);
       headers.delete("cookie");
       headers.delete(CLIENT_IP_HEADER);
+      headers.delete("user-agent");
       headers.set("Accept", "application/json");
       if (cookie) headers.set("cookie", cookie);
       if (clientIp) headers.set(CLIENT_IP_HEADER, clientIp);
+      // A personal render's visitor's browser (PRD 94, part B), so the
+      // meter tells a crawler from a reader. A shared render sends none,
+      // and so uses nobody's free reads.
+      if (cookie && userAgent) headers.set("user-agent", userAgent);
       return Promise.resolve(
         app.request(path, { method: init.method, body: init.body, headers }),
       );
@@ -396,6 +403,41 @@ export function createApp(
     subscribe: (input) => audience.subscribe(input),
     onMoment: appEvents.courseMoment,
   });
+  // Free reads and "Free with your email" (PRD 94, part B), shared by the
+  // API and the page renderer: a metered page's personal render gives a
+  // browser its reader.
+  const readers = createReaders(db, {
+    auth,
+    secret: env.BETTER_AUTH_SECRET,
+    secure: env.NODE_ENV === "production",
+    timeZone: () => siteSettings.current().then((saved) => saved.timeZone),
+    audience,
+    title: async (path) => {
+      const at = await pages.address(path);
+      const listed =
+        at && (await published()).find((page) => page.slug === at.slug);
+      return listed?.title || null;
+    },
+  });
+  // A confirm link from a paywall's "Free with your email" opens the
+  // browser it names for good.
+  audience.onOpen((token, subscriber) => readers.openFor(token, subscriber));
+  // A published answer's lock, from its address (`/answers/<slug>`, in
+  // any language), for its personal render and its early access: read
+  // once a request, which asks for both.
+  const answerLocks = new WeakMap<
+    Context<AppEnv>,
+    ReturnType<typeof answers.lockAt> | Promise<undefined>
+  >();
+  const answerLockAt = (path: string, c: Context<AppEnv>) => {
+    let found = answerLocks.get(c);
+    if (!found) {
+      const slug = answerAddress.exec(path)?.[1];
+      found = slug ? answers.lockAt(slug) : Promise.resolve(undefined);
+      answerLocks.set(c, found);
+    }
+    return found;
+  };
   // A course's old address follows its new one, as a page's does.
   const redirects = publishedRedirects([pages, answers, glossary, courses]);
   const site = siteInfo(published, siteSettings, siteStyles);
@@ -449,8 +491,11 @@ export function createApp(
     commentPaths.test(c.req.path) ? next() : clearRendered(c, next),
   );
   app.use("/api/mcp", clearRendered);
-  // An agent locking a page (PRD 94) changes what visitors see at once.
+  // An agent locking a page or an answer, or changing the free reads
+  // (PRD 94), changes what visitors see at once.
   app.use("/api/agent/tools/set_page_access", clearRendered);
+  app.use("/api/agent/tools/set_answer_access", clearRendered);
+  app.use("/api/agent/tools/set_free_reads", clearRendered);
   // The RSS feeds are the site's while it isn't live (PRD 92), not the API's.
   app.use(answersFeedPath, gate.feed);
   app.use(changelogFeedPath, gate.feed);
@@ -570,6 +615,7 @@ export function createApp(
       appEvents,
       meta,
       feeds: givenFeeds,
+      readers,
     }),
   );
   // The buyer's own routes (PRD 105, part B) under /api/app, if any.
@@ -653,21 +699,52 @@ export function createApp(
       },
       // A members-only page (PRD 94) for a signed-in visitor: rendered with
       // what they may see, for them alone. `coded` is a coded page whose
-      // shared render asked about a `<Locked>`.
+      // shared render asked about a `<Locked>`. A metered page or answer
+      // (part B) is rendered for anyone who isn't a bot, so its free read
+      // is counted and drawn: with the browser's reader, a new one for a
+      // browser without (its cookie set on this answer). So is a locked one
+      // for a browser holding a reader's cookies, an address given.
       personal: async (path, c, { coded = false } = {}) => {
-        if (!c.req.header("cookie")) return false;
+        let metered = false;
         // A newsletter post with a part below its break (PRD 100).
         const post = newsletterAddress(path);
+        const answer =
+          coded || post?.kind === "post"
+            ? undefined
+            : await answerLockAt(path, c);
         if (post?.kind === "post") {
+          if (!c.req.header("cookie")) return false;
           if (!(await newsletter.posts.sealedAt(post.slug))) return false;
+        } else if (answer !== undefined) {
+          if (!answer) return false;
+          metered = answer.meter === true;
         } else if (!coded) {
           const at = await pages.address(path);
           const listed =
             at && (await published()).find((page) => page.slug === at.slug);
           if (!listed?.locked) return false;
+          metered = listed.metered === true;
         }
+        if (metered && !isBot(c.req.header("user-agent"))) {
+          if (!personalRenders.take(readers.renderKey(c)).ok) return false;
+          const cookie = await readers.renderCookie(c);
+          if (cookie !== null) return { cookie };
+        }
+        if (!c.req.header("cookie")) return false;
+        if (readers.holds(c))
+          return personalRenders.take(readers.renderKey(c)).ok;
         const session = await requestSession(c, auth);
         return session !== null && personalRenders.take(session.user.id).ok;
+      },
+      // When an early-access lock on the page or answer lifts (part B): its
+      // shared render is kept no longer.
+      lifts: async (path, c) => {
+        const answer = await answerLockAt(path, c);
+        if (answer !== undefined) return answer?.opensAt ?? null;
+        const at = await pages.address(path);
+        const listed =
+          at && (await published()).find((page) => page.slug === at.slug);
+        return listed?.lifts ?? null;
       },
     }),
   );
@@ -686,3 +763,7 @@ export function createApp(
   return routes;
 }
 export type AppType = ReturnType<typeof createApp>;
+
+/** `/answers/<slug>`, or a translation's `/<language>/answers/<slug>`. */
+const answerAddress =
+  /^\/(?:[a-z]{2,3}(?:-[a-z0-9]{2,8})?\/)?answers\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/;

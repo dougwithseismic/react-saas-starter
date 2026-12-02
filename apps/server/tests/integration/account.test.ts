@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDatabase, eq, schema } from "@repo/db";
+import { createDatabase, eq, schema, sql } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
@@ -31,6 +31,8 @@ test("persisted account and organisation lifecycle enforces membership and owner
     env,
   );
   const suffix = crypto.randomUUID();
+  // A trigger that fails a deletion, for one test, named for this run.
+  const blip = `fail_paywall_reads_${suffix.replaceAll("-", "").slice(0, 12)}`;
   const users: string[] = [];
   const orgs: string[] = [];
   async function request(
@@ -299,10 +301,68 @@ test("persisted account and organisation lifecycle enforces membership and owner
       { organizationId: org.id },
       owner.cookie,
     );
+    // Free reads (PRD 94, part B): what the account read, and the
+    // browsers linked to it, go with it. The reads go inside the
+    // deletion: when that fails, the account is still there to delete
+    // again, and nothing is left behind once it's gone.
+    const linkedReader = crypto.randomUUID();
+    const readTarget = `deleted-${suffix}`;
+    await db
+      .insert(schema.paywallReaders)
+      .values({ id: linkedReader, userId: owner.id });
+    await db.insert(schema.paywallReads).values({
+      subject: `u:${owner.id}`,
+      month: new Date().toISOString().slice(0, 7),
+      target: readTarget,
+    });
+    const reads = () =>
+      db
+        .select()
+        .from(schema.paywallReads)
+        .where(eq(schema.paywallReads.target, readTarget));
+    // A database blip while the reads go: the deletion stops.
+    await db.execute(
+      sql.raw(`
+        create function ${blip}() returns trigger language plpgsql as $$
+        begin
+          if old.target = '${readTarget}' then
+            raise exception 'blip';
+          end if;
+          return old;
+        end $$;
+        create trigger ${blip} before delete on paywall_reads
+          for each row execute function ${blip}();`),
+    );
+    const failed = await request(
+      "delete-user",
+      { password: "correct-horse-battery-staple" },
+      owner.cookie,
+    );
+    assert.notEqual(failed.status, 200);
+    await db.execute(
+      sql.raw(
+        `drop trigger ${blip} on paywall_reads; drop function ${blip}();`,
+      ),
+    );
+    assert.equal((await reads()).length, 1);
+    assert.equal(
+      (await db.select().from(schema.user).where(eq(schema.user.id, owner.id)))
+        .length,
+      1,
+    );
+    // Tried again, it goes, and the reads with it.
     await successful(
       "delete-user",
       { password: "correct-horse-battery-staple" },
       owner.cookie,
+    );
+    assert.deepEqual(await reads(), []);
+    assert.deepEqual(
+      await db
+        .select()
+        .from(schema.paywallReaders)
+        .where(eq(schema.paywallReaders.id, linkedReader)),
+      [],
     );
     assert.ok(events.includes("account.created"));
     assert.ok(events.includes("account.updated"));
@@ -323,6 +383,14 @@ test("persisted account and organisation lifecycle enforces membership and owner
     assert.equal((await app.request("/api/workspaces")).status, 404);
     assert.equal((await app.request("/health/ready")).status, 200);
   } finally {
+    await db.execute(
+      sql.raw(
+        `drop trigger if exists ${blip} on paywall_reads; drop function if exists ${blip}();`,
+      ),
+    );
+    await db
+      .delete(schema.paywallReads)
+      .where(eq(schema.paywallReads.target, `deleted-${suffix}`));
     for (const id of orgs)
       await db
         .delete(schema.organization)

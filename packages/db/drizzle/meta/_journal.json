@@ -582,6 +582,13 @@
       "when": 1796195913174,
       "tag": "0082_store-checkout-preview",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1796200398447,
+      "tag": "0083_paywall-meter",
+      "breakpoints": true
     }
   ]
 }

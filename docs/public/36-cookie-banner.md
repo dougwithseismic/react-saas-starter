@@ -40,4 +40,5 @@ A visitor's answer is kept for 180 days. Add a link to `#cookie-settings` anywhe
 - [Meta's pixel and events](/docs/product-feeds-and-meta) need a yes, so they run only with **Ask first**, for visitors who accept (and, with **Only where the law expects it**, for visitors who aren't asked). With the banner off or a notice, nothing goes to Meta.
 - Signing up through an affiliate's link still credits the affiliate: that's part of the programme's terms, not analytics.
 - Page speed samples (Admin → Speed) send only the address and the timings, with no visitor cookie until a yes, so they're collected either way.
+- The cookies behind [free reads and Free with your email](/docs/members-only-content#cookies) on members-only pages aren't held back: they make those features work and aren't used for analytics or tests.
 - Changing the banner is recorded in the audit log.

@@ -8,6 +8,7 @@
  */
 import "../site/kit/site.css";
 import "./audience.css";
+import { isToolResultPath } from "@repo/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import {
@@ -163,11 +164,14 @@ function HomeButton({
   );
 }
 
-/** Back to the free tool's result the confirm link was sent with. */
-function ResultButton({ href }: { href: string }) {
+/**
+ * Back to where the confirm link was sent from: a free tool's result, or
+ * the page a paywall stood on.
+ */
+function NextButton({ href }: { href: string }) {
   return (
     <a href={href} className="site-btn mt-2" data-variant="accent">
-      Open your result
+      {isToolResultPath(href) ? "Open your result" : "Keep reading"}
       <ArrowRight size={16} aria-hidden="true" />
     </a>
   );
@@ -196,8 +200,10 @@ function Broken({ error, what }: { error: unknown; what: string }) {
 }
 
 export function ConfirmPage() {
-  const { token, next } = confirmRoute.useSearch();
-  const confirm = usePostOnce(token, confirmSubscription);
+  const { token, next, open } = confirmRoute.useSearch();
+  const confirm = usePostOnce(token, (value) =>
+    confirmSubscription(value, open),
+  );
   const tracked = useRef(false);
   useEffect(() => {
     // Only the visit that confirmed counts; reopening the link doesn't.
@@ -217,7 +223,7 @@ export function ConfirmPage() {
         <Working>Confirming your subscription…</Working>
       </Shell>
     );
-  const { email, status } = confirm.data;
+  const { email, status, opened, confirmedNow } = confirm.data;
   return (
     <Shell>
       {status === "unsubscribed" ? (
@@ -230,6 +236,30 @@ export function ConfirmPage() {
             the site.
           </Text>
         </>
+      ) : open && !confirmedNow ? (
+        // A paywall's link to open another browser, for an address
+        // confirmed before.
+        opened ? (
+          <>
+            <Done />
+            <Title>You can read on</Title>
+            <Text>
+              The browser you gave <Address>{email}</Address> in stays open for
+              you now. Nothing else to do.
+            </Text>
+          </>
+        ) : (
+          <>
+            <Mark icon={<Link2Off size={18} />} fill="var(--pink)" />
+            <Title>This link has run out</Title>
+            <Text>
+              It may be more than two weeks old, that browser was given another
+              address since, or <Address>{email}</Address> has opened as many
+              browsers as it can today. Give it on the page again (tomorrow, if
+              you've opened a few today) and we'll send a new one.
+            </Text>
+          </>
+        )
       ) : (
         <>
           <Done />
@@ -237,10 +267,14 @@ export function ConfirmPage() {
           <Text>
             Thanks for confirming. We'll write to <Address>{email}</Address>,
             and every email has a link to unsubscribe in one click.
+            {open &&
+              (opened
+                ? " The browser you gave it in stays open for you now."
+                : " This link couldn't keep that browser open, so give your email on the page again to read on there.")}
           </Text>
         </>
       )}
-      {next ? <ResultButton href={next} /> : <HomeButton />}
+      {next ? <NextButton href={next} /> : <HomeButton />}
     </Shell>
   );
 }

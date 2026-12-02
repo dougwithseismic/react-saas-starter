@@ -600,10 +600,13 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
     assert.equal(overview.daily.length, 30);
     assert.ok(overview.sources.includes("footer"));
     assert.ok(overview.totals.newEnquiries >= 1);
+    // The paywall's browser link has its own template and never falls back to
+    // the download's, so it's off here.
     assert.deepEqual(overview.email, {
       confirmation: true,
       download: true,
       enquiry: true,
+      paywallLink: false,
       audienceSync: true,
     });
     const detail = await ok(

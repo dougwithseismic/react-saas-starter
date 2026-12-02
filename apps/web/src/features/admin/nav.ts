@@ -18,6 +18,7 @@ import {
   Inbox,
   LayoutGrid,
   ListChecks,
+  LockKeyhole,
   type LucideIcon,
   MessageCircleQuestion,
   Newspaper,
@@ -109,6 +110,13 @@ export const adminGroups = [
         to: "/admin/newsletter",
         label: "Newsletter",
         icon: Newspaper,
+        count: null,
+      },
+      // Paywalls (PRD 94, part B): what's locked and what it earns.
+      {
+        to: "/admin/paywalls",
+        label: "Paywalls",
+        icon: LockKeyhole,
         count: null,
       },
       {

@@ -8,8 +8,8 @@ import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { notFound } from "@tanstack/react-router";
 import { api } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
-import { queryClient } from "../../lib/query-client";
-import { siteOptions } from "../site/queries";
+import { preloadUncounted, uncountedAddress } from "../paywalls/preload";
+import { ensureSiteChrome } from "../site/queries";
 
 export const answersKey = ["answers"] as const;
 /** Where an answers page's header and footer come from (PRD 60). */
@@ -44,16 +44,32 @@ export const libraryOptions = (search: {
     placeholderData: keepPreviousData,
   });
 
+const answerAddress = (slug: string, language?: string | null) =>
+  `${slugPath("answers", slug)}${language ? `?language=${encodeURIComponent(language)}` : ""}`;
+
 /** An answer, or with a language its published translation (PRD 60). */
 export const answerOptions = (slug: string, language?: string | null) =>
   queryOptions({
     queryKey: [...answersKey, "answer", slug, language ?? ""],
     queryFn: ({ signal }) =>
+      api(answerAddress(slug, language), answerPageSchema, signal),
+    staleTime: 60_000,
+  });
+
+/**
+ * An answer for a link's preload: without the meter, and not kept when
+ * sealed for a lock a free read could open (see paywalls/preload.ts).
+ */
+export const preloadAnswer = (slug: string, language?: string | null) =>
+  preloadUncounted({
+    queryKey: answerOptions(slug, language).queryKey,
+    fetch: (signal) =>
       api(
-        `${slugPath("answers", slug)}${language ? `?language=${encodeURIComponent(language)}` : ""}`,
+        uncountedAddress(answerAddress(slug, language)),
         answerPageSchema,
         signal,
       ),
+    uncounted: (data) => !!data.sealed?.meter && !data.meter,
     staleTime: 60_000,
   });
 
@@ -83,9 +99,7 @@ export async function loadAnswers<T>(
   /** A translation's language: its chrome is the home page's in it. */
   language: string | null = null,
 ): Promise<T> {
-  const chrome = queryClient
-    .ensureQueryData(siteOptions(chromePath(language)))
-    .catch(() => null);
+  const chrome = ensureSiteChrome(chromePath(language)).catch(() => null);
   try {
     const data = await page;
     await chrome;

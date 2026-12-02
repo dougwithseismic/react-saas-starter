@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -28,7 +28,8 @@ Tools that read are on by default. Tools that write (`decide_affiliate_applicati
 `create_experiment`, `set_experiment_status`, `show_variant_to_audience`,
 `save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article`,
 `import_page`, `save_answer_translation`, `set_media_alt`, `draft_form`, `set_site_status`,
-`create_overlay`, `update_overlay_settings`, `set_page_access`) are off until an admin
+`create_overlay`, `update_overlay_settings`, `set_page_access`, `set_answer_access`,
+`set_free_reads`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -177,6 +178,17 @@ recorded as `page.access_changed` beside `agent_tool.called` (the handler's `aud
 access before and after), and `/api/agent/tools/set_page_access` clears the rendered pages like
 an admin change. The header, footer, overlays and system pages are refused. A folder's access and
 Locked blocks stay with people in the admin and the editor.
+
+Part B (PRD 94) adds the lead-ins and answers. `set_page_access` also takes `{ "email": true }`
+as a rule, `meter` (a free read opens it) and `opensAt` (early access: an ISO date and time with
+its offset), and `list_locked_pages` says both for each page. `get_paywall_overview` reads Admin
+→ Paywalls (what's locked, answers included, with their lead-ins; the free reads a month, this
+month's use and when it starts again, in words with the site's time zone; the last 30 days'
+shows, clicks, subscriptions and new monthly revenue; and the addresses given on paywalls), all
+from real counts. `set_answer_access` (`{ answerId, access }`, null for everyone) locks an
+answer's explanation as its editor's Access section does, audited as `answer.access_changed`;
+`set_free_reads` (`{ reads }`, 0 to 30) sets the free reads a month, audited as
+`paywall.meter_changed`. Both are off by default, and their routes clear the rendered pages.
 
 The course tools (PRD 99, part A, `modules/agent-tools/course-tools.ts`) call the courses
 service, as Admin → Courses does. `get_course` returns a course's outline and settings.

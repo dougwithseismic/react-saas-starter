@@ -2,8 +2,13 @@ import { z } from "zod";
 import { headingId } from "./handbook.js";
 import { languageTag } from "./languages.js";
 import { linkTermSchema } from "./link-term.js";
-import { isSafeUrl, pageAlternateSchema } from "./pages.js";
-import { absoluteUrl, breadcrumbs } from "./seo.js";
+import { isSafeUrl, pageAlternateSchema, sitePaywallSchema } from "./pages.js";
+import {
+  answerAccessSchema,
+  pageMeterSchema,
+  sealedAnswerSchema,
+} from "./paywalls.js";
+import { absoluteUrl, breadcrumbs, lockedPartClass } from "./seo.js";
 
 // The answers library (PRD 34): one real buyer question per page, answered in
 // the first lines, written by a named person, grouped by topic. Public
@@ -243,6 +248,18 @@ export const answerPageSchema = z.object({
   // The glossary terms its explanation mentions or links (PRD 96), for its
   // term links and their cards. None on a translation.
   terms: z.array(linkTermSchema).optional(),
+  // Locks on answers (PRD 94, part B): the answer has one, whoever's
+  // looking, and whether it was decided for someone signed in.
+  paywalled: z.boolean().optional(),
+  signedIn: z.boolean().optional(),
+  // Its lock didn't pass this visitor: `body` is empty, and this says what
+  // it asks for, with the paywall it shows (in `paywalls`).
+  sealed: sealedAnswerSchema.optional(),
+  paywalls: z.array(sitePaywallSchema).optional(),
+  // Free reads: where this visitor stands, when its lock allows one.
+  meter: pageMeterSchema.optional(),
+  // With paywalled: the site's time zone, for those dates.
+  timeZone: z.string().optional(),
 });
 export type AnswerPage = z.infer<typeof answerPageSchema>;
 
@@ -393,6 +410,9 @@ export const adminAnswerSchema = z.object({
   // The glossary (PRD 96): term links in its explanation.
   termLinks: z.boolean().default(true),
   termLinkSkips: z.array(z.string()).default([]),
+  // Who can read its explanation (PRD 94, part B); null is everyone. Set
+  // at once, not with the draft.
+  access: answerAccessSchema.nullable().default(null),
 });
 export type AdminAnswer = z.infer<typeof adminAnswerSchema>;
 
@@ -522,6 +542,18 @@ export function answerStructuredData(origin: string, page: AnswerPage) {
         }
       : {}),
     wordCount: countWords(`${answer.shortAnswer} ${markdownText(answer.body)}`),
+    // Google's markup for paywalled content (PRD 94, part B): the
+    // explanation is locked, where the class says.
+    ...(page.paywalled
+      ? {
+          isAccessibleForFree: false,
+          hasPart: {
+            "@type": "WebPageElement",
+            isAccessibleForFree: false,
+            cssSelector: `.${lockedPartClass}`,
+          },
+        }
+      : {}),
   };
   const faq = {
     "@context": "https://schema.org",

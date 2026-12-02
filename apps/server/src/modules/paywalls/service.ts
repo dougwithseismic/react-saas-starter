@@ -8,19 +8,27 @@
 import {
   type AccessRule,
   type AnalyticsWindow,
+  type AnswerAccess,
   accessRuleKind,
   accessRuleKindLabels,
+  answerLock,
+  asksForEmail,
   everyoneViewer,
   isOverlaySlug,
   type LockCheck,
   type LockedPageList,
   lockContent,
   lockedBlockCount,
+  lockedBlockName,
+  lockLifted,
+  type MeterSettings,
   overlaySettingsOf,
   type PageAccessCheck,
   type PageAccessSetting,
   type PageContent,
+  type PageLock,
   type PaywallCheckoutInput,
+  type PaywallOverview,
   type PaywallPayer,
   pageHasAddress,
   pageSlugSchema,
@@ -29,9 +37,12 @@ import {
   paywallPayerCodes,
   paywallResumeParam,
   paywallReturnParam,
+  readAccessRule,
+  readAnswerAccess,
   readPageAccess,
   ruleSentence,
   type SitePaywall,
+  withMeterNote,
 } from "@repo/contracts";
 import { and, asc, type Database, eq, isNotNull, schema, sql } from "@repo/db";
 import type { Context } from "hono";
@@ -42,11 +53,14 @@ import type { Billing } from "../billing/service.js";
 import { overlayPages } from "../overlays/site.js";
 import type { Pages } from "../pages/service.js";
 import type { Viewers } from "./access.js";
-import { paywallCounts, paywallWeeks } from "./results.js";
+import type { Readers } from "./readers.js";
+import { paywallCounts, paywallEarnings, paywallWeeks } from "./results.js";
 import {
   anyLocks,
+  asksEmail,
   defaultPaywallId,
   lockOf,
+  meterOpen,
   paywallsFor,
   paywallsIn,
   sealTrees,
@@ -73,6 +87,55 @@ export function withoutPaywallParams(path: string) {
 const managerRoles = (role: string) =>
   role.split(",").some((each) => each === "owner" || each === "admin");
 
+type EarnedRow = {
+  id: string;
+  title: string;
+  deleted: boolean;
+  shows: number;
+  clicks: number;
+  conversions: number;
+  mrr: { currency: string; amount: number }[];
+  joined: number;
+};
+
+/**
+ * Paywalls since deleted, as one row: nothing is left to tell them apart
+ * by, so two rows of "A deleted paywall" would only puzzle. Merges only:
+ * `byEarnings` orders the rows after.
+ */
+export function oneDeletedRow(rows: EarnedRow[]): EarnedRow[] {
+  const gone = rows.filter((row) => row.deleted);
+  if (gone.length < 2) return rows;
+  const mrr = new Map<string, number>();
+  for (const row of gone)
+    for (const each of row.mrr)
+      mrr.set(each.currency, (mrr.get(each.currency) ?? 0) + each.amount);
+  const total = (key: "shows" | "clicks" | "conversions" | "joined") =>
+    gone.reduce((sum, row) => sum + row[key], 0);
+  return [
+    ...rows.filter((row) => !row.deleted),
+    {
+      id: "deleted",
+      title: "Paywalls since deleted",
+      deleted: true,
+      shows: total("shows"),
+      clicks: total("clicks"),
+      conversions: total("conversions"),
+      mrr: [...mrr]
+        .map(([currency, amount]) => ({ currency, amount }))
+        .sort((a, b) => b.amount - a.amount),
+      joined: total("joined"),
+    },
+  ];
+}
+
+/**
+ * The earnings table's order, whatever was merged: most conversions, then
+ * shows, then addresses given (a paywall with no events of its own).
+ */
+export const byEarnings = (a: EarnedRow, b: EarnedRow) =>
+  b.conversions - a.conversions || b.shows - a.shows || b.joined - a.joined;
+
 const notFound = (message = "There's no page with that id") =>
   new HTTPException(404, { message });
 
@@ -82,11 +145,14 @@ export function createPaywalls(
     pages: pageService,
     viewers,
     billing,
+    readers,
     now = () => new Date(),
   }: {
     pages: Pick<Pages, "folderAccess" | "lockOf" | "address" | "closedLocks">;
     viewers: Viewers;
     billing?: Pick<Billing, "startCheckout">;
+    // Free reads and "Free with your email" (part B).
+    readers?: Pick<Readers, "meter" | "settings" | "setSettings" | "stats">;
     now?: () => Date;
   },
 ) {
@@ -103,17 +169,65 @@ export function createPaywalls(
     content: PageContent,
     { preview = false }: { preview?: boolean } = {},
   ) {
-    const lock = await pageService.lockOf(where);
+    const lock: PageLock | null = await pageService.lockOf(where);
     if (!anyLocks(lock, [content]))
       return { content, paywalls: [] as SitePaywall[] };
-    const viewer = await viewers.of(c, { preview });
-    const { contents, sealed } = sealTrees(viewer, lock, [content]);
+    const viewer = await viewers.of(c, {
+      preview,
+      email: asksForEmail(lock, [content]),
+    });
+    // A page this visitor opened with a free read this month (part B)
+    // shows them its variant as it showed them the page: open, with the
+    // note. Only looking: the page's own answer used the read.
+    const { opened } = preview
+      ? { opened: false }
+      : await meterOpen(
+          lock,
+          viewer,
+          readers &&
+            (async () =>
+              readers.meter(c, await pageIdOf(where), { use: false })),
+        );
+    const { contents, sealed } = sealTrees(
+      viewer,
+      opened ? null : lock,
+      [content],
+      now(),
+    );
     // The paywalls its sealed locks show, each pointed at its own as the
     // page's are, so the browser finds them by id.
     const paywalls = sealed.length
       ? await paywallsFor(db, sealed, await publishedRows())
       : [];
-    return { content: contents[0] as PageContent, paywalls };
+    const shown = contents[0] as PageContent;
+    return {
+      content: opened && lock ? withMeterNote(shown, lock) : shown,
+      paywalls,
+    };
+  }
+
+  /** A page's id, for its free reads. */
+  async function pageIdOf(where: { id: string } | { slug: string }) {
+    if ("id" in where) return where.id;
+    const [row] = await db
+      .select({ id: pages.id })
+      .from(pages)
+      .where(eq(pages.slug, where.slug));
+    return row?.id ?? where.slug;
+  }
+
+  /**
+   * The paywall a lock outside a page shows (an answer's, part B, and a
+   * coded page's): its own when published, else the default, else the
+   * first published one. An email lock without its own shows the plain
+   * email message (null).
+   */
+  async function paywallFor(id: string | null, rule?: AccessRule) {
+    const all = await publishedPaywalls();
+    const byId = new Map(all.map((paywall) => [paywall.id, paywall]));
+    const own = id ? byId.get(id) : undefined;
+    if (own || asksEmail(rule)) return own ?? null;
+    return byId.get((await defaultPaywallId(db)) ?? "") ?? all[0] ?? null;
   }
 
   /** The published overlays, oldest first, for the paywalls among them. */
@@ -182,17 +296,14 @@ export function createPaywalls(
     c: Context<AppEnv>,
     input: { rule: AccessRule; paywall: string | null },
   ): Promise<LockCheck> {
-    const viewer = await viewers.of(c);
+    const viewer = await viewers.of(c, { email: asksEmail(input.rule) });
     const open = passes(input.rule, viewer);
     if (open) return { open, signedIn: viewer.signedIn, paywall: null };
-    const all = await publishedPaywalls();
-    const byId = new Map(all.map((paywall) => [paywall.id, paywall]));
-    const chosen =
-      (input.paywall ? byId.get(input.paywall) : undefined) ??
-      byId.get((await defaultPaywallId(db)) ?? "") ??
-      all[0] ??
-      null;
-    return { open, signedIn: viewer.signedIn, paywall: chosen };
+    return {
+      open,
+      signedIn: viewer.signedIn,
+      paywall: await paywallFor(input.paywall, input.rule),
+    };
   }
 
   /**
@@ -256,6 +367,7 @@ export function createPaywalls(
     accessCheck,
     lockCheck,
     publishedPaywalls,
+    paywallFor,
     payer,
 
     /** A page test's variant, sealed as its page is (PRD 94). */
@@ -341,6 +453,10 @@ export function createPaywalls(
               : ("draft" as const),
             display:
               display === "page" ? ("page" as const) : ("inline" as const),
+            namesPlan: JSON.stringify(
+              (row.published as { content?: unknown } | null)?.content ??
+                row.content,
+            ).includes("{plan}"),
             week: weeks.get(row.id) ?? { shows: 0, clicks: 0, conversions: 0 },
             updatedAt: row.updatedAt.toISOString(),
           },
@@ -381,7 +497,13 @@ export function createPaywalls(
           const blocks = lockedBlockCount(row.content);
           if (!lock && blocks === 0) return [];
           const access: PageAccessSetting | null = lock
-            ? { rule: lock.rule, paywall: lock.paywall, visible: lock.visible }
+            ? {
+                rule: lock.rule,
+                paywall: lock.paywall,
+                visible: lock.visible,
+                ...(lock.meter ? { meter: true } : {}),
+                ...(lock.opensAt ? { opensAt: lock.opensAt } : {}),
+              }
             : null;
           return [
             {
@@ -510,6 +632,216 @@ export function createPaywalls(
           .insert(schema.siteSettings)
           .values({ id: "site", defaultPaywall: paywall ?? "" });
       return { paywall, before: row?.before || null };
+    },
+
+    /**
+     * Sets who can read an answer's explanation (part B), at once, or with
+     * null opens it to everyone. Returns what it was, for the audit.
+     */
+    async setAnswerAccess(answerId: string, access: AnswerAccess | null) {
+      await assertPaywall(access?.paywall ?? null);
+      const [before] = await db
+        .select({ slug: schema.answers.slug, access: schema.answers.access })
+        .from(schema.answers)
+        .where(eq(schema.answers.id, answerId));
+      if (!before) throw notFound("There's no answer with that id");
+      await db
+        .update(schema.answers)
+        .set({ access })
+        .where(eq(schema.answers.id, answerId));
+      return {
+        slug: before.slug,
+        before: readAnswerAccess(before.access),
+        after: access,
+      };
+    },
+
+    /** The free reads a month (part B): 0 when they're off or unset. */
+    async meterSettings(): Promise<MeterSettings> {
+      return readers ? readers.settings({ fresh: true }) : { reads: 0 };
+    },
+
+    /** Sets the free reads a month (part B); returns what they were. */
+    async setMeter(next: MeterSettings) {
+      if (!readers)
+        throw new HTTPException(503, { message: "Free reads are off" });
+      return readers.setSettings(next);
+    },
+
+    /**
+     * Admin → Paywalls (part B): everything a lock decides (pages and
+     * folders, sections with a Locked block, answers), each with its rule
+     * and lead-ins; the meter and this month's free reads; and what the
+     * paywalls earned in the last 30 days, from their own events.
+     */
+    async overview(): Promise<PaywallOverview> {
+      const [list, all, rows, answerRows, settings, stats, earnings] =
+        await Promise.all([
+          this.locked(),
+          this.paywalls(),
+          db
+            .select({
+              id: pages.id,
+              slug: pages.slug,
+              title: pages.title,
+              content: pages.content,
+              publishedAt: pages.publishedAt,
+            })
+            .from(pages)
+            .orderBy(asc(pages.slug)),
+          db
+            .select({
+              id: schema.answers.id,
+              slug: schema.answers.slug,
+              question: schema.answers.question,
+              status: schema.answers.status,
+              access: schema.answers.access,
+            })
+            .from(schema.answers)
+            .where(isNotNull(schema.answers.access))
+            .orderBy(asc(schema.answers.slug)),
+          readers?.settings() ?? { reads: 0 },
+          readers?.stats(),
+          paywallEarnings(db, now()),
+        ]);
+      const sections = rows
+        .filter((row) => pageHasAddress(row.slug))
+        .flatMap((row) => {
+          const tree = (row.content ?? {}) as PageContent;
+          const blocks = Object.entries(tree).flatMap(([id, node]) => {
+            if (node?.type?.resolvedName !== lockedBlockName) return [];
+            const props = (node.props ?? {}) as Record<string, unknown>;
+            const rule = readAccessRule(props.rule);
+            const opensAt =
+              typeof props.opensAt === "string" && props.opensAt
+                ? props.opensAt
+                : null;
+            return [
+              {
+                id,
+                rule: rule
+                  ? `${accessRuleKindLabels[accessRuleKind(rule)]}: ${ruleSentence(rule)}`
+                  : "Paid plans",
+                hides: props.otherwise === "hide",
+                opensAt,
+              },
+            ];
+          });
+          if (blocks.length === 0) return [];
+          return [
+            {
+              pageId: row.id,
+              slug: row.slug,
+              title: row.title,
+              status: row.publishedAt
+                ? ("published" as const)
+                : ("draft" as const),
+              blocks,
+            },
+          ];
+        });
+      const answers = answerRows.flatMap((row) => {
+        const access = readAnswerAccess(row.access);
+        if (!access) return [];
+        return [
+          {
+            id: row.id,
+            slug: row.slug,
+            question: row.question,
+            status:
+              row.status === "published"
+                ? ("published" as const)
+                : ("draft" as const),
+            access,
+            rule: `${accessRuleKindLabels[accessRuleKind(access.rule)]}: ${ruleSentence(access.rule)}`,
+            meter: access.meter === true,
+            opensAt: access.opensAt ?? null,
+          },
+        ];
+      });
+      const titles = new Map(all.map((paywall) => [paywall.id, paywall.title]));
+      const joinedBy = stats?.joinedBy ?? new Map<string, number>();
+      const at = now();
+      return {
+        ...list,
+        sections,
+        answers,
+        meter: {
+          reads: settings.reads,
+          timeZone: stats?.timeZone ?? "UTC",
+          month: stats?.month ?? at.toISOString().slice(0, 7),
+          resets: stats?.resets ?? at.toISOString(),
+          // Published locks a free read opens now (early-access ones until
+          // their date): a folder once, however many pages it locks, and
+          // pages and answers with their own.
+          locks:
+            new Set(
+              list.pages
+                .filter(
+                  (page) =>
+                    page.status === "published" &&
+                    page.access?.rule &&
+                    page.access.meter &&
+                    !lockLifted(page.access.opensAt, at),
+                )
+                .map((page) =>
+                  page.from === "folder"
+                    ? `folder:${page.folder}`
+                    : `page:${page.id}`,
+                ),
+            ).size +
+            answerRows.filter(
+              (row) =>
+                row.status === "published" && answerLock(row.access, at)?.meter,
+            ).length,
+          used: stats?.used ?? 0,
+          readers: stats?.readers ?? 0,
+        },
+        earnings: {
+          days: 30,
+          shows: earnings.shows,
+          clicks: earnings.clicks,
+          conversions: earnings.conversions,
+          trials: earnings.trials,
+          mrr: earnings.mrr,
+          paywalls: oneDeletedRow(
+            [
+              ...earnings.paywalls,
+              // A paywall addresses were given on with no events of its own
+              // counted (an ad blocker stops those, not the form).
+              ...[...joinedBy.keys()]
+                .filter(
+                  (id) => !earnings.paywalls.some((each) => each.id === id),
+                )
+                .map((id) => ({
+                  id,
+                  shows: 0,
+                  clicks: 0,
+                  conversions: 0,
+                  mrr: [],
+                })),
+            ].map((each) => ({
+              id: each.id,
+              title:
+                titles.get(each.id) ??
+                (each.id === "default"
+                  ? "The plain message (no paywall published)"
+                  : "A deleted paywall"),
+              deleted: each.id !== "default" && !titles.has(each.id),
+              shows: each.shows,
+              clicks: each.clicks,
+              conversions: each.conversions,
+              mrr: each.mrr,
+              joined: joinedBy.get(each.id) ?? 0,
+            })),
+          ).sort(byEarnings),
+          pages: earnings.pages,
+        },
+        emails: {
+          joined: stats?.joined ?? 0,
+          confirmed: stats?.confirmed ?? 0,
+        },
+      };
     },
 
     /** A paywall's results in the window. */

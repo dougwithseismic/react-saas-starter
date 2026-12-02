@@ -54,6 +54,33 @@ An agent's redraft of a draft answer replaces the draft. An agent's redraft of a
 never touches what visitors read: it waits beside the answer as a revision. The editor shows it in
 a bar under the top bar, with Preview revision, Discard and Publish revision.
 
+**Members-only answers (PRD 94, part B).** An answer's editor has an Access section under
+Languages (`AnswerAccessSection` in `apps/web/src/features/paywalls/answer-access.tsx`):
+Everyone, or a lock with the same rules as a page (Free with your email, Signed in, Any paid
+plan, These plans, This feature), its paywall, and the Lead-ins, free reads and early access
+(see [Site editor](site-editor)). It saves at once, not with the draft, through
+`PUT /api/admin/answers/{answerId}/access` (`{ access }`, null for everyone; `requireAdmin`,
+audited as `answer.access_changed` with before and after), and clears the rendered pages. The
+question and short answer always show, since they're what search and assistants quote; the
+explanation (`body`) and its sources are cut out on the server for a visitor the rule doesn't
+pass, unless a free read opens it (its target is `answer:<id>`), in every language: a sealed
+answer sends `sources: []`, so the page shows none. The answer then carries
+`paywalled`, `sealed` (the rule, paywall, `opensAt` and whether free reads apply), the paywalls
+it shows, `meter` and `timeZone`, and the page draws the paywall in place of the explanation
+(`AnswerLock` in `features/answers/locked.tsx`, always in place, never over the page, with the
+same free-reads and early-access notes as a page: `LockNotes` and `MeterNote` in
+`features/site/paywall/notes.tsx`). A "Free with your email" lock without a paywall of its own
+asks for the email in a plain message, never the site's default paywall. A locked
+answer's reply varies by `Cookie`: `private, no-store` for a visitor with a session, a reader or
+an email cookie, or a meter; otherwise `public, max-age=0, must-revalidate`. Its server-rendered
+HTML reports `locks`, so it carries `Vary: Cookie` as a locked page's does (see
+[SEO and crawlers](seo-and-crawlers)), and hovering it in the library preloads the sealed copy
+without using a free read. Its JSON-LD adds
+`isAccessibleForFree: false` with the `.site-locked` part, and its explanation is left out of
+the library search, `llms-full.txt` and the site search until its early access lifts. Agents
+read a locked answer's text as staff do, and `set_answer_access` sets the lock (see
+[Agent tools](agent-tools)).
+
 **Translated answers (PRD 60).** When the site offers other languages (Site settings →
 Languages, see [Site editor](site-editor)), an answer's editor shows a Languages panel under its
 fields: one row per language, with its status (Not translated, Draft, Published, Unpublished
@@ -311,6 +338,8 @@ topics and answers whose slugs already exist are left alone.
 ## Rules
 
 - Public routes return published answers only. Never return a draft's content to a visitor.
+- A locked answer's explanation and sources are cut out on the server (`answerLock`, the
+  answer's reader); never send them to the browser and hide them there.
 - Cache only successful public responses; set the header after the query succeeds.
 - Admin routes check `role` on the server, and every admin write needs an audit rule.
 - The editor preview and the public page use the same component; don't fork it.
@@ -335,7 +364,11 @@ TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test te
 ```
 
 ```bash
-cd apps/web && npx playwright test tests/e2e/answers.spec.ts tests/e2e/answer-translations.spec.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/paywall-meter.test.ts
+```
+
+```bash
+cd apps/web && npx playwright test tests/e2e/answers.spec.ts tests/e2e/answer-translations.spec.ts tests/e2e/paywall-lead-ins.spec.ts
 ```
 
 Then open `/answers`, search, open an answer and follow its outline; in Admin → Answers, edit

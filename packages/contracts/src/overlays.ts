@@ -1729,6 +1729,7 @@ export const overlayStarters = [
   "paywall-members",
   "paywall-upgrade",
   "paywall-free-account",
+  "paywall-free-with-email",
   // Announce
   "launch",
   "top-bar",

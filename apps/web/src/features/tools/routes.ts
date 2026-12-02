@@ -7,16 +7,14 @@
  */
 import { breadcrumbs, headFor, toolsIndex } from "@repo/contracts";
 import { routeHead } from "../../lib/head";
-import { queryClient } from "../../lib/query-client";
 import { siteOrigin } from "../../lib/ssr";
-import { type SiteResult, siteOptions } from "../site/queries";
+import { ensureSiteChrome, type SiteResult } from "../site/queries";
 import { loadView, type Tool, toolPath } from "./registry";
 
 /** The page tool pages take the header, footer and booking section from. */
 export const toolSitePath = "/contact";
 
-export const loadToolSite = () =>
-  queryClient.ensureQueryData(siteOptions(toolSitePath));
+export const loadToolSite = () => ensureSiteChrome(toolSitePath);
 
 /** A tool's site settings and its UI, both ready before the first render. */
 export async function loadTool(tool: Tool) {

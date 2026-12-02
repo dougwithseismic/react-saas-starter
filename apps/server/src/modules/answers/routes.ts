@@ -35,7 +35,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
 import { publishBase } from "./publish-base.js";
-import type { Answers } from "./service.js";
+import type { AnswerReader, Answers } from "./service.js";
 import { answerTranslationRoutes } from "./translation-routes.js";
 
 const adminErrors = {
@@ -69,10 +69,18 @@ export function answerRoutes(
   answers: Answers,
   {
     terms,
+    reader,
+    personal,
   }: {
     // The glossary terms an answer's explanation mentions or links (PRD 96),
     // for its term links and their cards.
     terms?: (markdown: string) => Promise<LinkTerm[]>;
+    // Who's reading a locked answer (PRD 94, part B): their access, free
+    // reads and the paywall. Without it, a locked answer is sealed for all.
+    reader?: (c: Context<AppEnv>) => AnswerReader;
+    // Whether the request carries a reader of its own (a session, a free
+    // reads or email cookie), so a locked answer's reply is theirs alone.
+    personal?: (c: Context<AppEnv>) => Promise<boolean>;
   } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
@@ -128,12 +136,25 @@ export function answerRoutes(
           const language = c.req.valid("query").language ?? null;
           const page = await answers.answer(
             slugOr404(c.req.valid("param").slug, "answer"),
-            { language },
+            { language, reader: reader?.(c) },
           );
           // A translation links no terms yet: they're in the site's language.
           const mentioned =
-            terms && !isTranslation(page) ? await terms(page.answer.body) : [];
-          cached(c);
+            terms && !isTranslation(page) && page.answer.body
+              ? await terms(page.answer.body)
+              : [];
+          // A locked answer (PRD 94, part B) differs by visitor: a reader's
+          // own is kept by no one, and the sealed one everyone signed out
+          // gets is checked again each time, varying by cookie.
+          if (page.paywalled) {
+            c.header("Vary", "Cookie", { append: true });
+            c.header(
+              "Cache-Control",
+              page.signedIn || page.meter || (await personal?.(c))
+                ? "private, no-store"
+                : "public, max-age=0, must-revalidate",
+            );
+          } else cached(c);
           return c.json(
             mentioned.length ? { ...page, terms: mentioned } : page,
             200,

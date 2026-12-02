@@ -22,6 +22,7 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 | Glossary | Write and publish terms, see where each is linked from, and what visitors searched for but didn't find; see [The glossary](/docs/the-glossary) |
 | Analytics | Traffic, bounces, events and the content report |
 | Audience | Subscribers, enquiries and downloads |
+| Paywalls | What's locked and its lead-ins, the free reads a month and this month's use, and what paywalls earned in the last 30 days; see [Members-only content](/docs/members-only-content) |
 | Affiliates | Applications, affiliates, groups, invites, commissions, statements and payouts |
 | Users | Search users, see their organisations and sessions, change roles, impersonate, ban, end sessions |
 | Organisations | Search organisations and see each one's members and plan |

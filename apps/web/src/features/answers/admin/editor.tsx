@@ -55,6 +55,7 @@ import { ChangedElsewhere, SaveStatus } from "../../editor/autosave";
 import { TermLinkSettings } from "../../glossary/admin/term-links";
 import { GlossaryTerms } from "../../glossary/links";
 import { MarkdownEditor, outlineHint } from "../../markdown/markdown-editor";
+import { AnswerAccessSection } from "../../paywalls/answer-access";
 import { AnswerView } from "../answer-view";
 import { type AnswerDraft, filledSources, useAnswerDraft } from "./draft";
 import { AnswerStatus, SnippetPreview, TopicPicker, WordCount } from "./fields";
@@ -632,6 +633,10 @@ function Editor({
             />
             <div className="px-2.5">
               <AnswerLanguages answer={answer} />
+            </div>
+            {/* Who can read it (PRD 94, part B), saved at once. */}
+            <div className="px-2.5">
+              <AnswerAccessSection answer={answer} />
             </div>
             <div className="border-border border-t px-5 py-4">
               <ConfirmAction

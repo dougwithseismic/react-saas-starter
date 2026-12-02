@@ -2,6 +2,41 @@
 
 ## 2026-12-02
 
+### Free reads, free with your email and early access for members-only content, and locked answers (PRD 94, part B) · New
+- Let visitors read some locked pages before they subscribe. Tick Free reads on a lock and
+  choose how many a visitor gets a month in Admin → Paywalls (3 to start with). A page read on a
+  free read shows all of it, with a note such as "2 of 3 free reads left this month" and your
+  plans. Reading the same page again that month is free; past the last, the page stays locked.
+- Reads are counted on your server. A signed-in reader's count belongs to their account, so
+  signing out doesn't reset it. A signed-out visitor is counted by browser, so clearing cookies
+  or a private window starts again, as on any metered site. To keep that from going far, new
+  browsers from one network share a day's allowance of 20 times your monthly reads, and then see
+  "Too many free reads from your network today. Leave your email or sign in to keep reading."
+  Regular readers on a busy office or phone network aren't counted against it. Search engines
+  and other bots never use free reads, and see the locked page like anyone without access.
+  Hovering a link doesn't use one either: only opening the page does.
+- Free with your email: a lock that opens for an email address. The visitor joins your email
+  list with its usual consent line and confirmation, and the page opens at once, and for good
+  in that browser once they confirm from the email. Someone already on your list gets a link
+  that opens the new browser for them, at most three a day, in its own email that says to
+  ignore it if it wasn't them. Set its Loops template, `LOOPS_PAYWALL_LINK_TEMPLATE_ID`, to send
+  it: Admin → Audience reminds you. The page only promises an email when one went. Signed in,
+  it's their account's address, once it's verified. Overlays has a "Free with your email"
+  paywall to start from.
+- Early access: members first, everyone from a date and time you choose, in your site's time
+  zone. The page opens on time without publishing anything, even in a tab left open, and the
+  paywall says when.
+- Lock an answer's full explanation from its editor. The question and short answer stay public,
+  so it's still found in search, with the same rules, free reads and early access as a page.
+- Admin → Paywalls shows everything that's locked with its lead-ins, the free reads and this
+  month's use, and what your paywalls earned in the last 30 days, by paywall and by page, with
+  the addresses each one collected. Every number is a real count, an empty table says nothing
+  has happened yet, and it all fits a phone.
+- Agents can read the overview, lock an answer and set the free reads, once an admin turns those
+  tools on. Every change is in the audit log.
+- Try it: in Admin → Paywalls set 2 free reads, tick Free reads on three members-only pages,
+  then open them signed out in a private window: the third stays locked
+
 ### Try the basket and checkout before Stripe is connected (PRD 104, part B) · Improved
 - Until Stripe is connected, your shop still works up to the payment. Add to cart, Buy now, the
   cart drawer and /cart use real prices, stock, quantities and options, each marked "Preview:

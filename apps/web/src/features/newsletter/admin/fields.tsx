@@ -182,6 +182,7 @@ export function LockPicker({
             id={ids.paywall}
             value={access.paywall}
             onChange={(paywall) => onChange({ ...access, paywall })}
+            rule={access.rule}
           />
         </Field>
       </div>

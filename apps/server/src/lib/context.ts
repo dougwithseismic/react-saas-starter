@@ -28,11 +28,14 @@ export type AppEnv = {
   };
 };
 
-/** Another audit entry a request makes besides its own. */
+/**
+ * Another audit entry a request makes besides its own. A site-wide change
+ * (the free reads a month) has no target.
+ */
 export type AuditAlso = {
   action: AuditAction;
-  targetType: AuditTargetType;
-  targetId: string;
+  targetType: AuditTargetType | null;
+  targetId: string | null;
   targetLabel?: string | null;
   details?: Record<string, unknown>;
 };

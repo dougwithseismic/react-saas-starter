@@ -1,7 +1,8 @@
 /*
  * Paywalls (PRD 94): what a Locked block shows visitors without access.
  * `{page title}` and `{plan}` are filled in on the page, from the page
- * and the lock; the gallery shows samples.
+ * and the lock; the gallery shows samples. The email starter never says
+ * `{plan}`: an email lock has no plan to name.
  */
 
 import type { OverlaySettings } from "../overlays.js";
@@ -127,6 +128,23 @@ export const paywallStarters = {
         why(),
         plansBlock({ freeLabel: "Sign up free" }),
         signIn(),
+      ]),
+    ],
+  },
+  "paywall-free-with-email": {
+    name: "Free with your email",
+    description:
+      "Leave an email to read on: for content that's free to anyone on your list. Email locks without a paywall of their own show it plainly.",
+    goal: "convert",
+    kind: "paywall",
+    fit: ["articles"],
+    settings: inPlace(true),
+    content: ({ title }) => [
+      paywallCard(title, [
+        tag("Free to read"),
+        heading("Leave your email to keep reading", "h3"),
+        why(),
+        plansBlock({ emailLabel: "Read on free" }),
       ]),
     ],
   },

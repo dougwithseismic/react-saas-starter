@@ -224,7 +224,13 @@ test("a Locked block's children are cut out for anyone who doesn't pass", () => 
   assert.equal(out.content.box?.props.sealed, true);
   assert.deepEqual(out.content.box?.nodes, []);
   assert.deepEqual(out.sealed, [
-    { node: "box", rule: { plans: ["team"] }, paywall: "pw-1", page: false },
+    {
+      node: "box",
+      rule: { plans: ["team"] },
+      paywall: "pw-1",
+      page: false,
+      opensAt: null,
+    },
   ]);
   // The tree it was given is untouched, and passing changes nothing.
   assert.ok(JSON.stringify(content).includes("Team-only numbers"));
@@ -255,7 +261,13 @@ test("a locked page keeps its first sections and seals the rest", () => {
   assert.ok(!text.includes("Team-only numbers"));
   assert.equal(out.content[lockedPageNode]?.props.page, true);
   assert.deepEqual(out.sealed, [
-    { node: lockedPageNode, rule: { paid: true }, paywall: null, page: true },
+    {
+      node: lockedPageNode,
+      rule: { paid: true },
+      paywall: null,
+      page: true,
+      opensAt: null,
+    },
   ]);
   // None shown: just the paywall.
   const none = lockContent(content, signedOut, {

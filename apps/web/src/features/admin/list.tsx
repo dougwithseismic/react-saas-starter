@@ -244,7 +244,10 @@ export function EmptyRow({
 }) {
   return (
     <tr>
-      <td colSpan={columns} className="h-25 text-center text-muted-foreground">
+      <td
+        colSpan={columns}
+        className="h-25 px-4 text-center whitespace-normal text-muted-foreground"
+      >
         {children}
       </td>
     </tr>

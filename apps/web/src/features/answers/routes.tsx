@@ -25,6 +25,7 @@ import {
   authorOptions,
   libraryOptions,
   loadAnswers,
+  preloadAnswer,
   topicOptions,
 } from "./queries";
 import type { AnswersSearch } from "./search";
@@ -58,9 +59,15 @@ export function libraryHead(data?: Awaited<ReturnType<typeof loadLibrary>>) {
  * An answer, or with a language its published translation (PRD 60): a 404
  * when there's none.
  */
-export const loadAnswer = (slug: string, language: string | null = null) =>
+export const loadAnswer = (
+  slug: string,
+  language: string | null = null,
+  preload = false,
+) =>
   loadAnswers(
-    queryClient.ensureQueryData(answerOptions(slug, language)),
+    preload
+      ? preloadAnswer(slug, language)
+      : queryClient.ensureQueryData(answerOptions(slug, language)),
     language,
   );
 export function answerHead(data?: Awaited<ReturnType<typeof loadAnswer>>) {

@@ -9,6 +9,7 @@
 import {
   type AccessRule,
   type PageContent,
+  type PageMeter,
   type PaywallLockKind,
   paywallWords,
   rulePlanWords,
@@ -36,6 +37,18 @@ export type PagePaywalls = {
    * language, or null on the home page itself.
    */
   home: { name: string; path: string } | null;
+  /**
+   * Free reads (part B): where this visitor stands, when a lock on the
+   * page allows them. Real counts only.
+   */
+  meter?: PageMeter;
+  /** The site's time zone, which the meter's month and early access use. */
+  timeZone?: string;
+  /**
+   * Fetches what's on the page again, as it is for the visitor now: after
+   * "Free with your email" opens it.
+   */
+  reopen?: () => Promise<unknown>;
 };
 export const PagePaywallsContext = createContext<PagePaywalls | null>(null);
 export const usePagePaywalls = () => useContext(PagePaywallsContext);

@@ -244,7 +244,8 @@ words:
   with a lock (`personal` in `app.ts`, given to the catch-all) gets a render made with their
   cookie, showing what they may see, `private, no-store`, never put in the render cache
   (`renderer.page(url, { cookie })` skips it). The render says whether the page has a lock
-  (`locks`: a site page with one, or a coded page whose loader asked `lock-check`), so a coded
+  (`locks`: a site page with one, a paywalled answer, or a coded page whose loader asked
+  `lock-check`), so a coded
   `<Locked>` gets the same treatment, and every answer for such a page carries
   `Vary: Cookie`. Personal renders are limited to 30 a minute for each visitor
   (`personalRenders`); past that they get the shared locked render, and the browser fetches
@@ -262,6 +263,22 @@ words:
   server's own caches only (`clearSite` in `app.ts`). Another instance catches up when its
   caches expire (60 seconds for a render, 10 for folder access), and a CDN on its next
   revalidation.
+- Part B's lead-ins (see [Site editor](site-editor)). Crawlers never use free reads: a bot's
+  or crawler's user agent (an empty one included) gets no meter, and the shared render sends no
+  user agent, so Googlebot reads the sealed page with its markup like any visitor without
+  access. A metered page's or answer's HTML is rendered for every other browser with its own
+  reader (`personal` returns `{ cookie }`, and the minted `site_reader` cookie is set on the
+  HTML), `private, no-store`. An early-access lock's date is read on the server's clock with no
+  publish: the published list carries `lifts` and is read again then, the renderer keeps a
+  shared render no later (`until`), site search rebuilds at the earliest `until` of its entries
+  (`SeoEntry.until`, set by the pages and answers sources, `current()` in `search.ts`), the
+  sitemap and llms files (kept five minutes otherwise) are kept no longer than the seconds to the
+  earliest `until` among their entries (`listHeaders` in `routes.ts`), and the members' words
+  reach search and `llms-full.txt` from then on. A tab left open asks for the page again just
+  after the date when it is within a day. Before the date the page answers
+  as any locked page; after it, as an open one (`public, max-age=60` for `/api/pages`). A locked
+  answer's explanation is left out of search and `llms-full.txt` the same way, and its JSON-LD
+  marks the `.site-locked` part.
 
 **The server** (`apps/server/src/modules/seo`):
 

@@ -62,8 +62,9 @@ from the start of the window's first UTC day, as the metrics below do, so its to
 Analytics for the same window; see [Site editor](site-editor). For members-only content (PRD
 94, part A, by the paywall's page id) `paywall_shown` (`paywall`, `lock`: page, folder, block or
 code, `path`, `device`, `source`; once per page view, never from a preview or the editor) and
-`paywall_clicked` (`paywall`, `target`: plan or signIn, `plan`, `path`, `device`, `source`); both
-are goals filtered by `path`. Server events: `account.*`, `session.*`,
+`paywall_clicked` (`paywall`, `target`: plan, signIn or, since part B, email, `plan`, `path`,
+`device`, `source`); both are goals filtered by `path`. A locked answer's paywall reports `lock`
+page. "Free with your email" also sends `subscribed` with `source` paywall. Server events: `account.*`, `session.*`,
 `organization.*`, `billing.*`, `affiliate.*` (the table in Admin → Analytics lists each with
 its meaning), and `paywall_converted` (`paywall`, `plan`, `path`, `device`, `source`,
 `currency`, `amount`: the subscription's monthly amount in the smallest unit), which Stripe's

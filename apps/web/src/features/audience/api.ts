@@ -101,8 +101,11 @@ export const requestDownload = (input: DownloadRequestInput) =>
 export const emailToolResult = (input: ToolResultEmailInput) =>
   post("/api/audience/tools/email", okSchema, input);
 
-export const confirmSubscription = (token: string) =>
-  post("/api/audience/confirm", subscriptionStateSchema, { token });
+export const confirmSubscription = (token: string, open?: string) =>
+  post("/api/audience/confirm", subscriptionStateSchema, {
+    token,
+    ...(open ? { open } : {}),
+  });
 export const unsubscribe = (token: string) =>
   post("/api/audience/unsubscribe", subscriptionStateSchema, { token });
 export const resubscribe = (token: string) =>
