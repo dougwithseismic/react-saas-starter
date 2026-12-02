@@ -81,6 +81,20 @@ export const bannerRoomHeld = (id: string) =>
     `[data-overlay-room="${CSS.escape(id)}"]:not([hidden])`,
   );
 
+/**
+ * Moves the fixed header below a top banner. The offset is on the root,
+ * where every element inherits it, so each write restyles the whole page:
+ * it's written only when it changes, measured as the room's script
+ * measures it (room-script.ts), so the room taking over from the script
+ * and the banner opening over its room write nothing new.
+ */
+export function setBannerOffset(height: number) {
+  const { style } = document.documentElement;
+  const value = `${height}px`;
+  if (style.getPropertyValue("--site-banner-offset") !== value)
+    style.setProperty("--site-banner-offset", value);
+}
+
 export function BannerRoom({
   overlay,
   nav,
@@ -118,13 +132,9 @@ export function BannerRoom({
   useLayoutEffect(() => {
     const element = room.current;
     if (!held || !element) return;
-    const html = document.documentElement;
     const place = () => {
       const height = element.getBoundingClientRect().height;
-      html.style.setProperty(
-        "--site-banner-offset",
-        `${away ? Math.max(0, height - window.scrollY) : height}px`,
-      );
+      setBannerOffset(away ? Math.max(0, height - window.scrollY) : height);
     };
     place();
     const observer = new ResizeObserver(place);
@@ -133,7 +143,7 @@ export function BannerRoom({
     return () => {
       observer.disconnect();
       window.removeEventListener("scroll", place);
-      html.style.removeProperty("--site-banner-offset");
+      document.documentElement.style.removeProperty("--site-banner-offset");
     };
   }, [held, away]);
   if (!held) return null;

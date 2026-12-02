@@ -85,9 +85,11 @@ function holdRoom(args: RoomArgs) {
   } catch {
     // Storage is off: it's due, as the runtime finds it.
   }
+  // Measured as the room measures it once the page is up (room.tsx), so
+  // taking over writes nothing new unless the size changed.
   document.documentElement.style.setProperty(
     "--site-banner-offset",
-    `${room.offsetHeight}px`,
+    `${room.getBoundingClientRect().height}px`,
   );
 }
 

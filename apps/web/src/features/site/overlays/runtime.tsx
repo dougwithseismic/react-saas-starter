@@ -99,7 +99,12 @@ import {
   visitorOptions,
   whenCountdownEnds,
 } from "./facts";
-import { bannerRoomHeld, overlayRoomOn, releaseBannerRoom } from "./room";
+import {
+  bannerRoomHeld,
+  overlayRoomOn,
+  releaseBannerRoom,
+  setBannerOffset,
+} from "./room";
 import {
   due,
   hideTeaser,
@@ -337,10 +342,7 @@ function useBannerRoom(
       const height = element.getBoundingClientRect().height;
       if (!kept) html.style.setProperty("--site-banner-space", `${height}px`);
       if (position === "top")
-        html.style.setProperty(
-          "--site-banner-offset",
-          `${away ? Math.max(0, height - window.scrollY) : height}px`,
-        );
+        setBannerOffset(away ? Math.max(0, height - window.scrollY) : height);
     };
     place();
     const observer = new ResizeObserver(place);

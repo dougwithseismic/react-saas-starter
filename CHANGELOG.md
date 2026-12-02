@@ -298,9 +298,11 @@
   answer**. The first match wins, and with none the form does what After sending says.
 - In place overlays now show on the docs and answers too, after the text.
 
-### A top banner that scrolls away no longer moves the page as it opens · Fixed
+### A top banner that makes room no longer moves or slows the page as it opens · Fixed
 - A top banner set to make room and scroll away with the page now keeps its room from the first
   paint, like one that stays. Before, its room was empty, so the header jumped down as it opened.
+- A page with a top banner that makes room no longer redoes its whole layout as it loads and as
+  the banner opens: on a phone that was about 100 ms of extra work before the page answered.
 
 ### Reusable components with variants and props (PRD 78) · New
 - Make any layer a component: select a card, a button, a row of logos or a whole section and

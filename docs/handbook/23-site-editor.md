@@ -1227,7 +1227,10 @@ script after it (`roomScript`, running `holdRoom`, in `overlays/room-script.ts`)
 first paint by the runtime's rules: how often (`site-overlay:<id>`, "this visit" read from
 `site-visit` and its 30-minute timeout) and the site's quiet time (`site-overlays:quiet`). A
 banner that isn't due takes no room, and the fixed header moves below one that is
-(`--site-banner-offset`). The runtime arms that banner like any other, so priority applies:
+(`--site-banner-offset`). That offset is on the root, so every change restyles the whole page:
+the script, the room and the opened banner all measure it the same way
+(`getBoundingClientRect`) and write it through `setBannerOffset`, which writes only a new value,
+so hydrating and opening over the room cost nothing. The runtime arms that banner like any other, so priority applies:
 when another overlay opens first, or its verdict says no, the room goes (`releaseBannerRoom`),
 and it opens later, if it still may, making its own. A push banner with any other trigger keeps
 no room and moves the page down as it arrives; the Overlay tab says which.
