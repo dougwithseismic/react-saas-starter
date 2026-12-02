@@ -47,7 +47,7 @@ Platform
 - [Email](email): Loops transactional templates for reset, verification, sign-in links, invitations and audience emails.
 - [Analytics](analytics): PostHog in the browser and on the server.
 - [Hooks and guards](hooks): the buyer's own code in `apps/server/src/app`, run on the app's events through an outbox with retries, guards before sign-up and new organisations, scheduled jobs, the buyer's own routes under `/api/app`, the buyer's own agent tools beside the starter's, replaying an event, and Admin → Developers.
-- [Design workspace](design-workspace): Admin → Design draws every app route, site block and UI kit component, and any page with what it renders, from a design manifest the server build writes from the code; `get_design_map` gives agents the same map.
+- [Design workspace](design-workspace): Admin → Design draws every app route, site block and UI kit component, and any page with what it renders, from a design manifest the server build writes from the code; the workshop draws a component alone at three widths in all its states, from `.workshop.tsx` files; `get_design_map` gives agents the same map.
 
 Product
 

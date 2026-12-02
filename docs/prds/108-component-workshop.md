@@ -105,4 +105,84 @@ later PRD in the batch builds on it. Explore (109) adds variants next to the bas
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+### Part A (2026-12-02)
+
+Where things live:
+
+- **UI kit**:
+  - `packages/ui/src/workshop.tsx` (`@repo/ui/workshop`): `workshop()`, `WorkshopState`,
+    `forcePseudoStates` and `workshopWidths`;
+  - `packages/ui/src/workshops.ts` (`@repo/ui/workshops`): `uiWorkshopFiles` and `uiWorkshopFor`;
+  - 19 workshop files: one beside each of the 18 files in `packages/ui/src/components`, plus
+    `index.workshop.tsx` for the components `index.tsx` declares itself.
+- **Web**: in `apps/web/src/features/design/`, `workshop.ts` (entries, a block's states, frame
+  messages), `component-view.tsx`, `live-frame.tsx`, `frame.tsx` and `block-frame.tsx`. `card.tsx`
+  now draws `LiveRender` and links the whole card, and `canvas.tsx` sets `LiveCards` and swallows
+  the click that ends a pan. The router gains `adminDesignComponent` (`design/c/$id`) and the
+  root-level `designFrame` (`/admin/design/frame`, behind `AdminGate` and `requireSession`), and
+  allows `:` in path params.
+- **Tests**: `apps/web/tests/workshop.test.tsx` (coverage, every state drawn, forced selectors,
+  block states) and `apps/web/tests/e2e/workshop.spec.ts`.
+- **Docs**: handbook page 45.
+- No server change, no migration, no new dependency.
+
+Decisions made while building:
+
+- **Forced states rewrite the CSS, not the components.** `forcePseudoStates` copies every rule
+  that uses `:hover`, `:focus(-visible/-within)` or `:active`, with the pseudo-class swapped for
+  `:is([data-workshop-force~="…"] *)` (same specificity), inside the same `@layer` and `@media`.
+  `@media (hover: hover)` is unwrapped so forced hover shows on touch devices. A MutationObserver
+  on `<head>` writes the copies again when styles change. No component carries a workshop
+  attribute. The "data attributes the styles already honour" route was dropped: the kit's styles
+  honour none.
+- **Coverage by export, not just by file.** The test fails when a component file has no
+  `.workshop.tsx` beside it or no entry in `uiWorkshopFiles`, and when any PascalCase export of
+  `@repo/ui` is neither an entry nor a listed `part`. Either way it names what's missing. Parts
+  (a menu's items, a table's cells) draw inside their owner's states. A part's id opens the
+  owner's view, headed "in Card's workshop" for `ui:CardHeader`. The 69 entries cover all 130
+  exports.
+- **Site blocks' states.** `default` is the Insert tab's content (`templateProps`), `example` the
+  catalogue's example, and `empty` the schema's defaults. Basic blocks (Heading, Text, Image…)
+  have no catalogue entry and no template, so their default would equal their empty: they get
+  `default` only.
+- **Blocks draw as a shared part.** The Page primitive's `min-height: calc(100dvh - 98px)` fed
+  back through the iframe's reported height and grew every frame to its cap. `SiteContext.part`
+  (which only the Page primitive reads) turns it off, so a frame is as tall as its block.
+- **One frame per width, not per state.** A frame draws every state stacked under its name, so
+  three widths cost three iframes. Overlays (a workshop with `minHeight`) are the exception. Each
+  state gets its own frame there, since a dialog is centred in the viewport.
+- **The view talks to frames by `postMessage`.** Theme and background go over as a `view` message
+  so switching doesn't reload the frame. The frame's address only carries them for the first
+  draw. Messages are checked by origin and source window both ways.
+- **The frame holds focus.** Radix focuses a dialog's first field (`focus()` and `select()`) on
+  mount, which pulled the view's focus into the frame and scrolled the page. The frame patches
+  `focus`, `select` and `scrollIntoView` to wait until its document has focus.
+- **Live cards: 75% zoom, 12 at once, 2 loading.** Thresholds were picked by eye and by memory on
+  the starter's 130 UI kit records. Cards unload off screen, keep their slot when not live, and
+  take no pointer or focus. The whole card is now a link, and a pan or pinch swallows the click it
+  ends with.
+- **Theme where there are two.** UI kit components always get the Light/Dark control. A site
+  block gets it only when the site's draft styles have dark mode on (PRD 77B). The frame then sets
+  `data-scheme` as the editor's canvas does. A block starts light, whatever the admin's own theme.
+- **Ids keep their colon in the address** (`pathParamsAllowedCharacters: [":"]`), so
+  `/admin/design/c/ui:Button` reads as written. `%3A` still works.
+
+Seams for parts B and C:
+
+- `WorkshopState` takes a `props` override: the props panel's live edits go there. `workshopSearch`
+  is where its URL state goes.
+- `ViewMessage` is where live token edits will travel to frames without a reload.
+- The component view's toolbar and stage are separate, so a panel can sit beside the stage.
+- `pnpm test:visual` can load `/admin/design/frame?id=…&state=…` at each of a workshop's `widths`.
+  Each frame reports its height when drawn (`data-ready` on the iframe).
+
+Open items:
+
+- Each live card is a full app instance in an iframe. Twelve at once was smooth on a laptop, but
+  low-memory phones may struggle. The cap is one constant (`cardTurn` in `live-frame.tsx`).
+- If the session expires while a view is open, a frame's next 401 redirects that frame to sign-in.
+  The view itself handles it the same way on its next query.
+- WebKit reports a fetch cut short by a removed iframe as an "access control checks" page error.
+  The e2e specs ignore that message, as other specs do for navigations.
+- Feature components, the props panel, the tokens panel, the code dock, `pnpm test:visual` and the
+  public Components page are parts B and C.

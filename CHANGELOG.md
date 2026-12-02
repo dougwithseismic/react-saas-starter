@@ -2,6 +2,25 @@
 
 ## 2026-12-02
 
+### See any component on its own, at three widths, in all its states (PRD 108, part A) · New
+- Click a card in **Admin → Design → Components** to open that component on its own page. It's
+  drawn with the app's real styles at a phone's, a tablet's and a desktop's width side by side,
+  or at one width. Drag the handle beside it, or type a number, for any width in between.
+- Every state it can be in is drawn under its name: default, hover, focus, disabled, loading,
+  empty and the rest, with hover and focus shown as if you were pointing at it. Click a state to
+  see it alone.
+- UI kit components switch between light and dark. Site blocks are drawn with your site's
+  styles, from the block library's example and with no content at all, on the page background
+  you pick, and in dark too if your site has dark mode turned on.
+- The state, width, theme and background are part of the address, so a reload or a shared link
+  opens the same view.
+- Zoom Components in to 75% or more and the cards draw their components live as they come into
+  view.
+- Every UI kit component comes with its states, and the test suite fails and names the
+  component when a new one doesn't have them. Site blocks need nothing extra.
+- Admins and the read-only demo account can open it. Members are refused.
+- Try it: Admin → Design → Components, click Button, then click "hover" and switch to Dark.
+
 ### A community for your members: spaces, posts, threads and moderators (PRD 102, part A1) · New
 - Your members get a community at `/community`, in your site's design. It opens on a feed of
   recent posts from every space they can read, with the spaces beside it (in a drawer on a
