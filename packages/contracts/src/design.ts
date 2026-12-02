@@ -72,6 +72,12 @@ export const designRecordSchema = z.object({
   renders: z.array(z.string()),
   /** UI kit and feature components: how many of the app's files import it. */
   uses: z.number().int(),
+  /**
+   * Routes (PRD 107, part C): the routes their page links to by a literal
+   * address (`<Link to="/admin/pages">`, `navigate({ to })`), for the Map's
+   * "links to" edges. Manifests built before part C leave it out.
+   */
+  links: z.array(z.string()).optional(),
 });
 export type DesignRecord = z.infer<typeof designRecordSchema>;
 
@@ -112,6 +118,12 @@ export const designPageSchema = z.object({
   experiments: z.number().int(),
   /** The draft's blocks, depth-first. */
   nodes: z.array(designPageNodeSchema),
+  /**
+   * The site addresses its draft links to (PRD 107, part C), each once and
+   * cut to the path (`/pricing`): its blocks' links and its menus' items,
+   * for the Map's "links to" edges.
+   */
+  links: z.array(z.string()).optional(),
 });
 export type DesignPage = z.infer<typeof designPageSchema>;
 
@@ -165,3 +177,25 @@ export const designSourceSchema = z.object({
   text: z.string(),
 });
 export type DesignSource = z.infer<typeof designSourceSchema>;
+
+/**
+ * The Map's developer extras (PRD 107, part C): which source files differ
+ * from `main`, for coloured borders, and where the repo is, for Open in
+ * editor. Like the code dock, only a local development server answers.
+ */
+export const designChangesPath = "/api/admin/design/changes";
+export const designChangeSchema = z.object({
+  /** Repo-relative, as the design manifest records files. */
+  file: z.string(),
+  /** "new": not on `main` at all; "changed": on it, but different. */
+  status: z.enum(["changed", "new"]),
+});
+export type DesignChange = z.infer<typeof designChangeSchema>;
+export const designChangesSchema = z.object({
+  /** The repo's folder on this machine, for an editor link. */
+  root: z.string(),
+  /** The commit on `main` compared with, or null outside a git checkout. */
+  base: z.string().nullable(),
+  files: z.array(designChangeSchema),
+});
+export type DesignChanges = z.infer<typeof designChangesSchema>;

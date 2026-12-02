@@ -179,7 +179,11 @@ test("Admin → Design: admins and the demo account read it; members are refused
       },
       hero: {
         type: { resolvedName: "PageHero" },
-        props: {},
+        // Where it links, for the Map's "links to" edges (PRD 107, part C).
+        props: {
+          buttons: [{ label: "Start", href: "/Sign-Up?plan=pro" }],
+          body: "See [our plans](/plans#team) or [the docs](https://docs.example.com).",
+        },
         nodes: [],
         parent: "ROOT",
       },
@@ -257,6 +261,8 @@ test("Admin → Design: admins and the demo account read it; members are refused
       ],
     );
     assert.equal(pricing.nodes[3]?.label, "Team plans");
+    // Postgres keeps jsonb keys in its own order, so the order is its.
+    assert.deepEqual([...(pricing.links ?? [])].sort(), ["/plans", "/sign-up"]);
 
     // get_design_map follows the same rule.
     const anonymous = await tool({});

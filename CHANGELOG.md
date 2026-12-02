@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-03
+
+### See the whole product on one map (PRD 107, part C) · New
+- **Admin → Design → Map** puts every site page, site block, app screen, layout, feature
+  component and UI kit component on one canvas, in a column each. Solid lines show what renders
+  what (a page's blocks, a screen's components) and dashed lines show what links to what (a
+  page's buttons, menus and text, and the app's links between screens).
+- Zoom in and the nodes draw live: a page's draft, an app screen as you'd see it, a component's
+  default state. Zoomed out, each shows what it holds and where it lives in the code.
+- Click a node to light up everything it's joined to and get its actions: open the page's map,
+  edit it in the page editor, open the live page or the screen, open a component's view or all
+  its states, or see where it's used. Double-click to open it.
+- Show everything, just the site or just the app, pick which lines to draw, and search to find a
+  node (Enter jumps to the first match). All of it is in the address, so a link opens the same
+  view.
+- Drag nodes where you want them. The Map remembers where you put them and where you left the
+  view, in this browser, until **Reset layout**.
+- On a phone the Map pans and pinches, and a selected node's actions sit along the bottom.
+- Running the starter on your own machine, nodes whose files changed since `main` get a
+  coloured border, and **Open in editor** opens the file at the right line. A live site never
+  shows either.
+
 ## 2026-12-02
 
 ### Sell your plan in a bundle, and a fair price for buyers who own part of it (PRD 93, part D2) · New

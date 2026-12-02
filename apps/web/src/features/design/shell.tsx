@@ -4,11 +4,42 @@
  */
 import { Segmented, SegmentedItem } from "@repo/ui";
 import { useNavigate } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { DesignView } from "./search";
 
 export function Problem({ children }: { children: ReactNode }) {
   return <div className="mx-auto w-full max-w-180 px-5 pt-10">{children}</div>;
+}
+
+/**
+ * A view's search box: it filters as you type, and the URL's `q` follows
+ * after a pause. Only a change from elsewhere (Back, a link) rewrites the
+ * box, so what's typed meanwhile isn't lost.
+ */
+export function useSearchBox(q: string | undefined) {
+  const navigate = useNavigate({ from: "/admin/design" });
+  const [query, setQuery] = useState(q ?? "");
+  // The search this box last put in the URL.
+  const pushed = useRef(q);
+  useEffect(() => {
+    if (q !== pushed.current) {
+      pushed.current = q;
+      setQuery(q ?? "");
+    }
+  }, [q]);
+  useEffect(() => {
+    const next = query.trim() || undefined;
+    if (next === q) return;
+    const timer = setTimeout(() => {
+      pushed.current = next;
+      void navigate({
+        search: (prev) => ({ ...prev, q: next }),
+        replace: true,
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query, q, navigate]);
+  return [query, setQuery] as const;
 }
 
 export function Shell({
@@ -49,6 +80,9 @@ export function Shell({
           </SegmentedItem>
           <SegmentedItem value="pages" className="px-2.5">
             Pages
+          </SegmentedItem>
+          <SegmentedItem value="map" className="px-2.5">
+            Map
           </SegmentedItem>
         </Segmented>
         <div className="flex-1 max-sm:hidden" />

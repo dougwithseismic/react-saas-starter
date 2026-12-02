@@ -5,10 +5,12 @@
  * route at all (tsdown.config.ts fails the build if it does).
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -24,6 +26,7 @@ import type { Auth } from "../../src/modules/auth/auth.js";
 import {
   designSourceRoutes,
   notLocalMessage,
+  sourceChanges,
   sourceFile,
   sourceRepoRoot,
 } from "../../src/modules/design/source.js";
@@ -226,4 +229,92 @@ test("finds the real repo from its own folder", () => {
   const file = sourceFile(root, "packages/ui/src/components/button.tsx");
   assert.ok(file);
   assert.match(readFileSync(file, "utf8"), /export function Button/);
+});
+
+/** A git repo on `main` with a component, then a branch that changes things. */
+function gitRepo() {
+  const repo = fixtureRepo();
+  const run = (...args: string[]) =>
+    execFileSync("git", args, { cwd: repo.root, stdio: "pipe" });
+  const commit = (message: string) =>
+    run(
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "-qm",
+      message,
+    );
+  run("init", "-q", "-b", "main");
+  writeFileSync(join(repo.root, "README.md"), "Readme\n");
+  writeFileSync(join(repo.root, "packages/ui/src/components/card.tsx"), "a\n");
+  run("add", "packages/ui/src/components/card.tsx", "README.md");
+  commit("Start");
+  run("checkout", "-q", "-b", "work");
+  // Committed on the branch: one file added that main never had.
+  mkdirSync(join(repo.root, "apps/web/src/features/maps"), { recursive: true });
+  writeFileSync(join(repo.root, "apps/web/src/features/maps/map.tsx"), "x\n");
+  run("add", "apps/web/src/features/maps/map.tsx");
+  commit("Map");
+  // Not committed yet: a change, new files, and files that aren't source
+  // (the fixture's .env and built output among them).
+  writeFileSync(join(repo.root, "packages/ui/src/components/card.tsx"), "b\n");
+  writeFileSync(join(repo.root, "README.md"), "Changed\n");
+  return repo;
+}
+
+test("the Map's changes: source files that differ from main, for an admin on this machine", async () => {
+  const repo = gitRepo();
+  try {
+    const changes = (role: string | null, headers = local) =>
+      appFor(repo.root, role).request(
+        "http://localhost:4300/api/admin/design/changes",
+        { headers },
+      );
+    const response = await changes("admin");
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const body = (await response.json()) as {
+      root: string;
+      base: string | null;
+      files: { file: string; status: string }[];
+    };
+    assert.equal(body.root, realpathSync(repo.root));
+    assert.match(body.base ?? "", /^[0-9a-f]{40}$/);
+    // Names and states only: nothing outside a src folder (no README, no
+    // .env, no built file, nothing under node_modules), and no contents.
+    assert.deepEqual(body.files, [
+      { file: "apps/server/src/linked.ts", status: "new" },
+      { file: "apps/web/src/features/maps/map.tsx", status: "new" },
+      { file: "packages/ui/src/components/button.tsx", status: "new" },
+      { file: "packages/ui/src/components/card.tsx", status: "changed" },
+    ]);
+    assert.doesNotMatch(JSON.stringify(body), /export function|Changed|shh/);
+    // The same gates as the code dock.
+    assert.equal((await changes(null)).status, 401);
+    assert.equal((await changes("user")).status, 403);
+    assert.equal((await changes("viewer")).status, 403);
+    const elsewhere = await changes("admin", {
+      ...local,
+      [CLIENT_IP_HEADER]: "192.168.1.20",
+    });
+    assert.equal(elsewhere.status, 403);
+    assert.equal(
+      ((await elsewhere.json()) as { error: { message: string } }).error
+        .message,
+      notLocalMessage,
+    );
+  } finally {
+    repo.done();
+  }
+});
+
+test("outside a git checkout there are no changes, and no error", async () => {
+  const repo = fixtureRepo();
+  try {
+    assert.deepEqual(await sourceChanges(repo.root), { base: null, files: [] });
+  } finally {
+    repo.done();
+  }
 });

@@ -397,3 +397,65 @@ Merged as cab6412c (#147) and deployed at 20:32Z, with server and web both SUCCE
 - Part C: the whole-product Map graph, feature components and dev extras.
 - On a very large screen, how many frames are visible at once has no cap.
 - Under heavy load the 20 s "taking too long" limit is tight.
+
+### Part C (2026-12-03)
+
+Where things live:
+
+- **Contracts** (`packages/contracts/src/design.ts`): an optional `links` on a record (routes)
+  and on a page, and `designChangesPath` with `designChangeSchema` and `designChangesSchema`.
+- **Server**: `routeLinks` and `linkTargets` in `scripts/design-manifest.ts`; `pageLinks` and
+  `sitePathOf` in `modules/design/service.ts`; `GET /api/admin/design/changes` (`sourceChanges`)
+  in `modules/design/source.ts`, sharing the code dock's gates through `localAdmin`. Tests in
+  `tests/unit/design-manifest.test.ts`, `tests/unit/design-source.test.ts` and
+  `tests/integration/design.test.ts`.
+- **Web** (`features/design/`): `graph.tsx`, `graph-layout.ts`, `graph-store.ts`,
+  `dev-extras.ts`; `canvas.tsx` gains `opening` and `onView`; `page-map.tsx` exports its card
+  pieces and `CardMenu`; `shell.tsx` gains the Map switch and `useSearchBox`; `search.ts` gains
+  `view=map`, `scope` and `edges`. Tests in `tests/design-graph.test.ts` and
+  `tests/e2e/design-map.spec.ts`.
+- **Docs**: handbook 45, with the summary in 00.
+- No migration: the layout and the view are a Zustand store persisted in the browser
+  (`design-graph`, version 1, keyed by admin and scope, the 30 most recent kept).
+
+Decisions made while building:
+
+- **One Map, columns by kind.** Site pages, site blocks, layouts, app screens, feature components
+  and the UI kit each get a column, laid out as grids so the whole is about a screen's shape. A
+  force layout would move every node whenever one changed and couldn't be remembered as cleanly;
+  columns keep a node where the last visit left it. **Show** narrows it to the site or the app.
+- **What "links to" means.** A site page links to what its draft's `href`s and Markdown links
+  name (the draft, so unpublished work shows, as everywhere in Design). A route links to the
+  routes its page modules name in a literal `to`; a `to` built at run time can't be read without
+  running the code, so it's left out. Links land on a site page first, then an app route, so a
+  page linking to `/sign-up` joins the sign-up screen.
+- **Live only when it's worth it.** Every live node is a copy of the app in a frame. Nodes draw
+  live from 35% zoom and only while no more than thirty are in view; otherwise they show what they
+  hold and where they live. They draw through Pages' previews, so `frames.ts` still limits
+  places and turns. The Map opens zoomed so about fifteen nodes fill the screen, up to 200% on a
+  big one, so it opens live.
+- **Panning stays cheap.** The cards are drawn again only when the live set's ids change, a moved
+  node gets a new box but the rest keep theirs, and every line of a kind is one SVG path. In a
+  run on the real manifest (383 records with 3,532 renders and 148 route links, no site pages),
+  30 wheel steps at fit took 1,072 ms on the Map, 1,051 ms with no lines and 1,040 ms on
+  Components.
+- **Click selects, double-click opens**, as on the page map: one click lights what a node is
+  joined to and opens its actions, so the menu has room for Open its map, the editor and the
+  developer actions. A route's double-click opens its map; a site page's opens the page editor.
+- **Screens that can't draw rest.** App screens with a parameter or that act when opened (the
+  `unscreened` list) can't draw in a preview, so they show their component count and "Open its
+  map to see it live". Screens that can draw come first in their column.
+- **Per admin, per scope.** Moving a node in The app doesn't move it in Everything: the columns
+  differ, so a position from one would land somewhere odd in the other. The view is kept with the
+  moves, saved 400 ms after it settles; it isn't saved on unmount, since StrictMode's first
+  unmount would save the default view over the real one.
+- **Developer extras on the code dock's route.** The changes route is in `source.ts`, so the
+  build guard that keeps the code dock out of production keeps it out too, and it has the same
+  three gates. It runs `git` with fixed arguments through `execFile` (no shell) and a 5 s limit,
+  and answers file names and states only. Changed is the branch's commits since its merge base
+  with `main` plus what isn't committed. The web asks only in development as an admin.
+- **Search box shared.** Components' debounced search box moved to `useSearchBox` in `shell.tsx`
+  so the Map's search behaves the same.
+
+Left: the agent actions (PRD 109) and Annotate (PRD 111) join the Map's menu when they ship.
+Visual baselines in the Map belong to PRD 108 part C2.

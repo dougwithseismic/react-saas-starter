@@ -4,8 +4,9 @@
  * the design manifest the server build writes, filtered by kind and
  * searched as you type. Pages (part B) is the site's pages table from
  * Admin → Pages, each page a live preview, in a list or a grid, with the
- * app's own screens under them; opening one draws its map. The view,
- * filter, search, page and selected block are in the URL.
+ * app's own screens under them; opening one draws its map. The Map (part
+ * C, graph.tsx) is all of it at once, joined by what renders and links to
+ * what. The view, filter, search, page and selected block are in the URL.
  */
 import {
   type DesignKind,
@@ -26,11 +27,12 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { MapPin, X } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { PagesList } from "../admin/pages";
 import { DesignCanvas } from "./canvas";
 import { DesignCard } from "./card";
+import { MapGraph } from "./graph";
 import {
   blockUses,
   componentColumns,
@@ -51,7 +53,7 @@ import {
   screensMatching,
 } from "./screens";
 import type { DesignSearch } from "./search";
-import { Problem, Shell } from "./shell";
+import { Problem, Shell, useSearchBox } from "./shell";
 
 const kindTitles: Record<DesignKind, string> = {
   route: "App routes",
@@ -69,8 +71,10 @@ export default function AdminDesignPage(): ReactNode {
   const manifest = useQuery(designManifestOptions);
   const pages = useQuery(designPagesOptions);
   const view = search.view ?? "components";
+  // Pages and the Map draw the site's pages; Components only counts uses.
+  const needsPages = view !== "components";
 
-  if (manifest.isPending || (view === "pages" && pages.isPending))
+  if (manifest.isPending || (needsPages && pages.isPending))
     return (
       <Shell view={view}>
         <Loading />
@@ -84,13 +88,22 @@ export default function AdminDesignPage(): ReactNode {
         </Problem>
       </Shell>
     );
-  if (view === "pages" && pages.isError)
+  if (needsPages && pages.isError)
     return (
       <Shell view={view}>
         <Problem>
           <QueryError error={pages.error} retry={() => pages.refetch()} />
         </Problem>
       </Shell>
+    );
+  if (view === "map")
+    return (
+      <MapGraph
+        key={search.scope ?? "all"}
+        manifest={manifest.data}
+        pages={pages.data?.pages ?? []}
+        search={search}
+      />
     );
   return view === "pages" ? (
     <PagesView
@@ -119,29 +132,7 @@ function ComponentsView({
 }) {
   const navigate = useNavigate({ from: "/admin/design" });
   const input = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState(search.q ?? "");
-  // The search this box last put in the URL. Only a change from elsewhere
-  // (Back, a link) rewrites the box, so what's typed meanwhile isn't lost.
-  const pushed = useRef(search.q);
-  useEffect(() => {
-    if (search.q !== pushed.current) {
-      pushed.current = search.q;
-      setQuery(search.q ?? "");
-    }
-  }, [search.q]);
-  // The search filters as you type; the URL follows after a pause.
-  useEffect(() => {
-    const next = query.trim() || undefined;
-    if (next === search.q) return;
-    const timer = setTimeout(() => {
-      pushed.current = next;
-      void navigate({
-        search: (prev) => ({ ...prev, q: next }),
-        replace: true,
-      });
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [query, search.q, navigate]);
+  const [query, setQuery] = useSearchBox(search.q);
 
   const columns = useMemo(
     () => componentColumns(manifest.records, search.kind),
