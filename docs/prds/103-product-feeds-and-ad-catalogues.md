@@ -206,8 +206,13 @@ Detail and sources are in `docs/MARKET.md`. The facts that shape this PRD:
   - Agent tools and audit.
   - Docs and changelog.
 - **Part B: ad spend and return on ad spend from Stripe revenue.**
-- **Part C: Google Merchant Center, Pinterest and TikTok presets** from the same builder, and
-  their conversion events where they have server APIs. Google goes through the Merchant API.
+- **Part C1: Google Merchant Center, Pinterest and TikTok presets** from the same builder:
+  each destination's files, fields, words and rules at the same private address, setup steps
+  for each platform's scheduled fetch, per-destination validation, agent tools and audit. No
+  keys and no calls to the platforms: the store owner pastes the address in.
+- **Part C2: the platforms' server APIs.** Pinterest's Conversions API and TikTok's Events API
+  (events whose ids match the feeds, behind the same consent), and pushing to Google through the
+  Merchant API. Each needs the user's keys.
 
 Needs you: the Meta dataset id, Conversions API access token, catalogue id and (part B) an
 `ads_read` token, set as environment variables on Railway.
@@ -316,4 +321,79 @@ Decisions made while building:
   logs that Meta isn't fully set up at start-up, as designed.
 - Open: the user's Meta setup (Needs you), then part B (Insights and return on ad spend) and part C
   (Google, Pinterest and TikTok presets).
+
+### Part C1 (2026-12-02)
+
+Each platform's spec and setup help was read on 2026-12-02; the sources and what's still
+unconfirmed are in `docs/MARKET.md` under "Google Merchant Center, Pinterest and TikTok".
+
+Where things live:
+
+- **Contracts**: `feeds.ts` gains `feedDestinations`, `feedDestinationLabels`, `feedFormats`
+  (xml, csv, tsv), `feedDestinationFormats`, `feedIdField`, `feedTakesDigital` and
+  `feedTitleLimits`; a feed's input takes `destination` (default `meta`), and its `urls` has one
+  address per format its destination reads.
+- **Database**: no migration. `store_feeds.destination` has been there since 0076; the TSV is
+  stored in the `csv` column and `xml` is null for a destination without XML.
+- **Server**: `modules/feeds/destinations.ts` holds each destination's spec (formats, columns,
+  limits, `needsBrand`, `stopped`, `write`, `check`); `build.ts` builds with the spec's limits
+  and writes XML, CSV and TSV (`feedFiles`); `service.ts` stores and serves them, and keeps
+  pushing to Meta feeds; `routes.ts` serves `/feeds/<id>/<token>.<xml|csv|tsv>`; the request log
+  redacts `.tsv` too; `feed-tools.ts` takes and reports the destination.
+- **Web**: `features/feeds/admin/destinations.tsx` (each platform's name, where its address goes
+  and its setup steps), the destination picker in `list.tsx`, and the destination's words, files,
+  steps and preview columns in `feed.tsx`.
+- **Docs**: handbook 43 and 00, public docs 58 (retitled "Product feeds for Meta, Google,
+  Pinterest and TikTok", same slug), the feature catalogue, the `/features/product-feeds` copy.
+
+Decisions made while building:
+
+- The destination is picked when a feed is made in the admin, which keeps each feed's page about
+  one platform. The API and `update_feed_rules` can change it; the address and token stay, and
+  the next build writes the new files.
+- Files per destination: Meta XML and CSV; Google XML (RSS 2.0 with the `g:` namespace) and TSV;
+  Pinterest CSV with every cell quoted, as its spec asks; TikTok CSV. A format the destination
+  doesn't read answers the same 404 as a wrong token. TSV cells go through the same one-line and
+  formula guards as CSV, with tabs turned into spaces.
+- `buildFeed` makes each row in our own terms (Meta's names) with the destination's limits,
+  asks its `check` for problems and warnings, then writes it with `write`. Ages map to Google's
+  five (teen goes as adult, "all ages" as none) for Google, Pinterest and TikTok.
+- Held back for Google: a missing brand, a brand it refuses ("N/A", "Generic", "No brand", "Does
+  not exist"; the site's name filling an empty brand can be one, so the advice is a real brand),
+  and clothing (a Google category under "Apparel & Accessories" given by name) without a gender,
+  an age group and a colour. A GTIN with a wrong check digit is a warning, not a hold. A product
+  with one variant goes to Google without `item_group_id`.
+  Pinterest takes a row without a brand. TikTok holds a missing brand (required there) and warns
+  when the image address doesn't end in JPG or PNG, since the store's images are WebP.
+- Digital products: never in a Google feed (Google's Shopping ads don't allow digital books or
+  services), left out with that reason and the switch off in the admin. Pinterest and TikTok take
+  opted-in ones, with a warning that neither says whether its catalogue accepts them.
+- Stopped variants: Meta `archived`, TikTok `discontinued` (its availability takes it), Google and
+  Pinterest left out (neither has a status for it), so their next full fetch drops the row;
+  while its siblings go in, the product carries a warning naming the variants left out.
+- Shipping isn't sent to Google: the setup steps say to set it in Merchant Center's shipping
+  settings, which Google takes in place of a feed attribute.
+- Links carry `utm_source=<destination>`.
+- Only Meta feeds push. Making a non-Meta feed with `push`, asking one to push, or sending one
+  again after a hold answers 400. A feed that sends changes can't change destination (409,
+  "Switch sending off first"), so nothing it sent is left in Meta's catalogue unknowingly; a feed
+  leaving Meta drops its push state, and a non-Meta feed reports none (`toFeed`, `feed_health`).
+  Only Meta feeds' batches are read back.
+- TSV cells aren't quoted, so besides `=`, `+`, `-` and `@` a cell starting with `"` gets the
+  leading-space guard (a spreadsheet strips a wrapping quote and would run the formula). CSV and
+  TSV cells drop C0 and C1 control characters, NEL included.
+- `feed_health` adds counts for each destination (feeds, rows, held, left out). Audit details
+  carry the destination; the token never appears.
+
+Open (C2 and later):
+
+- Pinterest's Conversions API, TikTok's Events API and Google's Merchant API push (C2), each with
+  the user's keys.
+- Unconfirmed until a real fetch: whether TikTok and Meta take WebP images; TikTok's XML element
+  names (TikTok gets CSV only); Pinterest's XML namespace (Pinterest gets CSV only) and whether its
+  GTIN column is matched case-insensitively; Pinterest's and TikTok's digital product policy;
+  Google's quoting rules in TSV (cells are kept on one line without tabs, so none is needed);
+  TikTok's names for its update methods.
+- A Google category given as a number isn't recognised as clothing, so its gender, age group
+  and colour check only runs for categories given by name.
 

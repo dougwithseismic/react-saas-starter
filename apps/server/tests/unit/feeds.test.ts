@@ -16,12 +16,19 @@ import {
   csvCell,
   escapeXml,
   type FeedConfig,
+  feedFiles,
   metaPrice,
   noDetails,
   renderTemplate,
   toCsv,
+  toTsv,
   toXml,
+  tsvCell,
 } from "../../src/modules/feeds/build.js";
+import {
+  destinations,
+  gtinChecks,
+} from "../../src/modules/feeds/destinations.js";
 import {
   fbcFrom,
   hashEmail,
@@ -36,7 +43,11 @@ import {
   metaErrorKind,
   missingMetaSettings,
 } from "../../src/modules/feeds/meta.js";
-import { parseCsv, previewRows } from "../../src/modules/feeds/service.js";
+import {
+  parseCsv,
+  parseTsv,
+  previewRows,
+} from "../../src/modules/feeds/service.js";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -138,6 +149,7 @@ function feed(changes: Partial<FeedConfig> = {}): FeedConfig {
   return {
     id: "feed_1",
     name: "Meta: summer",
+    destination: "meta",
     rules: feedRulesSchema.parse({}),
     titleTemplate: "{product}",
     descriptionTemplate: "{description}",
@@ -673,4 +685,371 @@ test("Meta's adapter: nothing without a token, the token never in the address", 
     assert.equal(error.retryable, false);
     return true;
   });
+});
+
+// --- Destinations (part C1) -------------------------------------------------
+
+const channel = {
+  title: "Feed",
+  link: "https://shop.example.com",
+  description: "Alive's products",
+};
+// Google needs both for clothing; the tee is in Apparel & Accessories.
+const dressed = { prod_tee: { gender: "unisex", ageGroup: "teen" } } as const;
+const reasonsOf = (built: ReturnType<typeof buildFeed>, id: string) =>
+  built.report.find((each) => each.productId === id)?.reasons.join(" | ") ?? "";
+const warningsOf = (built: ReturnType<typeof buildFeed>, id: string) =>
+  built.report.find((each) => each.productId === id)?.warnings.join(" | ") ??
+  "";
+
+test("Google: the variant tee in Google's words, as TSV and as XML", () => {
+  const built = buildFeed(
+    feed({
+      destination: "google",
+      titleTemplate: "{product}, {colour}, {size}",
+    }),
+    catalogue([tee()], dressed),
+  );
+  const [bone, ink] = built.rows;
+  assert.ok(bone && ink);
+  assert.deepEqual(bone, {
+    id: "TEE-BONE-M",
+    item_group_id: "prod_tee",
+    title: "Default alive tee, Bone, M",
+    description: "A heavy cotton tee. Care guide",
+    link: "https://shop.example.com/products/default-alive-tee?variant=var_bone_m&utm_source=google&utm_medium=catalog&utm_campaign=meta-summer",
+    image_link: "https://shop.example.com/media/tee/original.webp",
+    additional_image_link: "https://cdn.example.com/back%2C1.webp",
+    availability: "in_stock",
+    // The compare-at price is the price; the selling one, sale_price.
+    price: "30.00 GBP",
+    sale_price: "25.00 GBP",
+    brand: "Alive Goods",
+    identifier_exists: "no",
+    condition: "new",
+    google_product_category: "Apparel & Accessories > Clothing",
+    product_type: "Clothing > Tees",
+    color: "Bone",
+    size: "M",
+    gender: "unisex",
+    // Google's ages stop at adult, which takes teens.
+    age_group: "adult",
+  });
+  assert.equal(ink.availability, "out_of_stock");
+  assert.equal(ink.sale_price, undefined);
+  assert.equal("status" in bone, false, "Google has no status field");
+
+  const files = feedFiles(built.rows, channel, destinations.google);
+  const lines = files.text.split("\r\n").filter(Boolean);
+  assert.equal(lines.length, 3);
+  assert.deepEqual(lines[0]?.split("\t"), [...destinations.google.fields]);
+  const [header = [], first = []] = parseTsv(files.text);
+  assert.equal(first[header.indexOf("price")], "30.00 GBP");
+  assert.equal(first[header.indexOf("availability")], "in_stock");
+  // XML repeats the element per image; TSV keeps them in one cell.
+  assert.ok(files.xml);
+  assert.match(files.xml, /xmlns:g="http:\/\/base.google.com\/ns\/1.0"/);
+  const inkItem = files.xml.split("<item>")[2] ?? "";
+  assert.equal(inkItem.match(/<g:additional_image_link>/g)?.length, 2);
+  assert.equal(
+    parseTsv(files.text)[2]?.[header.indexOf("additional_image_link")],
+    "https://shop.example.com/media/tee/original.webp,https://cdn.example.com/back%2C1.webp",
+  );
+  assert.deepEqual(previewRows(files.text, 5, "\t")[0]?.id, "TEE-BONE-M");
+});
+
+test("Google: what it would refuse is held back, with Google's reason", () => {
+  // Clothing without a gender and an age group.
+  const bare = buildFeed(feed({ destination: "google" }), catalogue([tee()]));
+  assert.equal(bare.counts.held, 1);
+  assert.match(
+    reasonsOf(bare, "prod_tee"),
+    /Google needs a gender, an age group \(newborn to adult\) and a colour for clothing, and this has no gender or age group/,
+  );
+  // A tee with only sizes has no colour, which Google needs for clothing.
+  const sized = buildFeed(
+    feed({ destination: "google" }),
+    catalogue(
+      [
+        tee({
+          options: [{ name: "Size", values: ["M", "L"] }],
+          variants: [
+            { ...teeVariant(0), options: ["M"] },
+            { ...teeVariant(1), options: ["L"] },
+          ],
+        }),
+      ],
+      dressed,
+    ),
+  );
+  assert.equal(sized.counts.held, 1);
+  assert.match(
+    reasonsOf(sized, "prod_tee"),
+    /this has no colour: .*colour as a Colour option on the product/,
+  );
+  // "All ages" isn't one of Google's.
+  const allAges = buildFeed(
+    feed({ destination: "google" }),
+    catalogue([tee()], { prod_tee: { gender: "male", ageGroup: "all ages" } }),
+  );
+  assert.equal(allAges.counts.held, 1);
+  // No brand and no site name; then a brand Google refuses.
+  const noBrand: Catalogue = {
+    ...catalogue([tee()], dressed),
+    siteName: "",
+  };
+  assert.match(
+    reasonsOf(buildFeed(feed({ destination: "google" }), noBrand), "prod_tee"),
+    /Missing brand/,
+  );
+  const generic = buildFeed(
+    feed({ destination: "google" }),
+    catalogue([tee()], { prod_tee: { ...dressed.prod_tee, brand: "Generic" } }),
+  );
+  assert.match(reasonsOf(generic, "prod_tee"), /Google refuses "Generic"/);
+  // The site's name fills an empty brand, so it may be the refused word:
+  // the advice is a real brand, never "leave it empty".
+  const siteNamedNa = buildFeed(feed({ destination: "google" }), {
+    ...catalogue([tee()], dressed),
+    siteName: "NA",
+  });
+  const naReason = reasonsOf(siteNamedNa, "prod_tee");
+  assert.match(
+    naReason,
+    /Google refuses "NA" as a brand: set the product's real brand/,
+  );
+  assert.doesNotMatch(naReason, /empty|site's name/);
+  // An id over Google's 50 characters.
+  const long = buildFeed(
+    feed({ destination: "google" }),
+    catalogue(
+      [tee({ variants: [{ ...teeVariant(0), sku: "S".repeat(51) }] })],
+      dressed,
+    ),
+  );
+  assert.match(reasonsOf(long, "prod_tee"), /over Google's 50 characters/);
+  // A GTIN with the wrong check digit goes, marked down; a right one, quietly.
+  const gtins = buildFeed(
+    feed({ destination: "google" }),
+    catalogue([tee()], {
+      prod_tee: {
+        ...dressed.prod_tee,
+        identifiers: {
+          var_bone_m: { gtin: "5012345678901", mpn: "" },
+          var_ink_l: { gtin: "5012345678900", mpn: "" },
+        },
+      },
+    }),
+  );
+  assert.equal(gtins.counts.rows, 2);
+  assert.match(
+    warningsOf(gtins, "prod_tee"),
+    /GTIN 5012345678901 has the wrong check digit/,
+  );
+  assert.doesNotMatch(warningsOf(gtins, "prod_tee"), /5012345678900/);
+  assert.equal(gtins.rows[0]?.identifier_exists, undefined);
+  for (const good of ["5012345678900", "96385074", "036000291452"])
+    assert.equal(gtinChecks(good), true, good);
+  for (const bad of ["5012345678901", "1234567", "50123456789a0", ""])
+    assert.equal(gtinChecks(bad), false, bad);
+});
+
+test("digital products: never Google's, Pinterest's and TikTok's with a warning", () => {
+  const ebook = tee({
+    id: "prod_ebook",
+    slug: "ebook",
+    title: "Ebook",
+    kind: "digital",
+    trackStock: false,
+    options: [],
+    variants: [
+      { ...teeVariant(1), id: "var_ebook", sku: "EBOOK", options: [] },
+    ],
+    categoryIds: [],
+  });
+  const optedIn = catalogue([ebook], { prod_ebook: { allowDigital: true } });
+  const digital = feedRulesSchema.parse({ digital: true });
+  const google = buildFeed(
+    feed({ destination: "google", rules: digital }),
+    optedIn,
+  );
+  assert.equal(google.rows.length, 0);
+  assert.equal(google.report[0]?.status, "excluded");
+  assert.match(reasonsOf(google, "prod_ebook"), /Google's Shopping policy/);
+  for (const destination of ["pinterest", "tiktok"] as const) {
+    const built = buildFeed(feed({ destination, rules: digital }), optedIn);
+    assert.equal(built.rows.length, 1, destination);
+    assert.match(
+      warningsOf(built, "prod_ebook"),
+      /doesn't say whether its catalogue takes digital products/,
+    );
+  }
+  const meta = buildFeed(feed({ rules: digital }), optedIn);
+  assert.equal(meta.rows.length, 1);
+  assert.doesNotMatch(warningsOf(meta, "prod_ebook"), /Digital/);
+});
+
+test("Pinterest: every cell quoted, its lengths, and no brand still goes", () => {
+  const long = tee({
+    options: [
+      { name: "Colour", values: ["Bone", "Ink"] },
+      { name: "Size", values: ["M", "L"] },
+    ],
+    variants: [{ ...teeVariant(0), options: ["B".repeat(40), "M"] }],
+  });
+  const built = buildFeed(feed({ destination: "pinterest" }), {
+    ...catalogue([long], dressed),
+    siteName: "",
+  });
+  const [row] = built.rows;
+  assert.ok(row);
+  assert.equal(row.availability, "in stock");
+  assert.equal(row.price, "30.00 GBP");
+  assert.equal(row.sale_price, "25.00 GBP");
+  assert.equal(row.age_group, "adult");
+  assert.equal(row.color?.length, 30, "colour cut to Pinterest's 30");
+  assert.equal(row.brand, undefined, "optional on Pinterest: the row goes");
+  assert.equal(row.identifier_exists, undefined, "not a Pinterest field");
+  const files = feedFiles(built.rows, channel, destinations.pinterest);
+  assert.equal(files.xml, null, "CSV only");
+  const [header, line] = files.text.split("\r\n");
+  assert.equal(header?.startsWith('"id","item_group_id","title"'), true);
+  assert.match(line ?? "", /^"TEE-BONE-M","prod_tee",/);
+  const [fields = [], cells = []] = parseCsv(files.text);
+  assert.equal(cells[fields.indexOf("price")], "30.00 GBP");
+  assert.equal(cells[fields.indexOf("brand")], "");
+});
+
+test("TikTok: sku_id, three category levels, discontinued, and its image ask", () => {
+  const archived = tee({
+    id: "prod_old",
+    slug: "old",
+    status: "archived",
+    variants: [{ ...teeVariant(0), id: "var_old", sku: "OLD" }],
+  });
+  const built = buildFeed(
+    feed({ destination: "tiktok" }),
+    catalogue([tee(), archived], {
+      prod_tee: {
+        ...dressed.prod_tee,
+        googleCategory:
+          "Apparel & Accessories > Clothing > Shirts & Tops > T-Shirts",
+      },
+    }),
+  );
+  const bone = built.rows.find((row) => row.sku_id === "TEE-BONE-M");
+  assert.ok(bone);
+  assert.equal("id" in bone, false, "TikTok's id column is sku_id");
+  assert.equal(bone.availability, "in stock");
+  assert.equal(
+    bone.google_product_category,
+    "Apparel & Accessories > Clothing > Shirts & Tops",
+  );
+  assert.equal(bone.age_group, "adult");
+  // An archived product goes as discontinued; TikTok has no status field.
+  const old = built.rows.find((row) => row.sku_id === "OLD");
+  assert.equal(old?.availability, "discontinued");
+  assert.equal("status" in (old ?? {}), false);
+  // The store's images are WebP: a warning, not a hold.
+  assert.match(warningsOf(built, "prod_tee"), /TikTok asks for a JPG or PNG/);
+  const files = feedFiles(built.rows, channel, destinations.tiktok);
+  assert.equal(files.xml, null);
+  assert.match(files.text, /^sku_id,item_group_id,title,/);
+  // No brand: TikTok requires one.
+  const noBrand = buildFeed(feed({ destination: "tiktok" }), {
+    ...catalogue([tee()]),
+    siteName: "",
+  });
+  assert.match(reasonsOf(noBrand, "prod_tee"), /Missing brand/);
+});
+
+test("a stopped variant: Meta archives it, Google and Pinterest leave it out", () => {
+  const off = tee({
+    variants: [teeVariant(0), { ...teeVariant(1), available: false }],
+  });
+  const archived = tee({
+    id: "prod_old",
+    slug: "old",
+    status: "archived",
+    variants: [{ ...teeVariant(0), id: "var_old", sku: "OLD" }],
+  });
+  const meta = buildFeed(feed(), catalogue([off, archived], dressed));
+  assert.deepEqual(
+    meta.rows.map((row) => [row.id, row.status]),
+    [
+      ["TEE-BONE-M", "active"],
+      ["var_ink_l", "archived"],
+      ["OLD", "archived"],
+    ],
+  );
+  for (const destination of ["google", "pinterest"] as const) {
+    const built = buildFeed(
+      feed({ destination }),
+      catalogue([off, archived], dressed),
+    );
+    assert.deepEqual(
+      built.rows.map((row) => row.id),
+      ["TEE-BONE-M"],
+      destination,
+    );
+    assert.match(
+      reasonsOf(built, "prod_old"),
+      /Archived or switched off: left out, so (Google|Pinterest) drops it/,
+    );
+    // Its sibling goes in, so the switched-off one is named, not dropped
+    // without a word.
+    assert.match(
+      warningsOf(built, "prod_tee"),
+      /Switched off, so left out and (Google|Pinterest) drops it at its next fetch: Ink \/ L/,
+    );
+  }
+  assert.doesNotMatch(warningsOf(meta, "prod_tee"), /Switched off/);
+});
+
+test("a TSV cell is never a formula, a leading quote included", () => {
+  // Spreadsheets strip a wrapping quote on import and run what's inside.
+  const sneaky = '"=HYPERLINK(""https://evil.example"",""Open"")"';
+  assert.equal(tsvCell(sneaky), ` ${sneaky}`);
+  for (const formula of ["=1+1", "+44", "-SKU", "@sum"])
+    assert.equal(tsvCell(formula), ` ${formula}`);
+  // Tabs and line breaks become spaces, so a cell can't open with one.
+  assert.equal(tsvCell("\t=1+1"), " =1+1");
+  assert.equal(tsvCell("\r\n=1+1"), " =1+1");
+  assert.equal(tsvCell("Linen tee"), "Linen tee");
+  // C1 controls go too: NEL (U+0085) is a line break to some parsers.
+  assert.equal(tsvCell("Linen\u0085tee\u009f"), "Linentee");
+  assert.equal(csvCell("Linen\u0085tee"), "Linentee");
+  // Written and read back as it was.
+  const built = buildFeed(
+    feed({ destination: "google", titleTemplate: sneaky }),
+    catalogue([tee()], dressed),
+  );
+  const text = toTsv(built.rows, destinations.google);
+  const [header = [], first = []] = parseTsv(text);
+  assert.equal(first[header.indexOf("title")], sneaky);
+  assert.match(text, /\t "=HYPERLINK/);
+  assert.doesNotMatch(text, /\t"=HYPERLINK/);
+});
+
+test("Google leaves out item_group_id for a product with one variant", () => {
+  const single = tee({ variants: [teeVariant(0)] });
+  const google = buildFeed(
+    feed({ destination: "google" }),
+    catalogue([single], dressed),
+  );
+  assert.equal(google.rows[0]?.id, "TEE-BONE-M");
+  assert.equal("item_group_id" in (google.rows[0] ?? {}), false);
+  // Variants keep it; so do the other destinations for one.
+  const variants = buildFeed(
+    feed({ destination: "google" }),
+    catalogue([tee()], dressed),
+  );
+  assert.equal(variants.rows[0]?.item_group_id, "prod_tee");
+  for (const destination of ["meta", "pinterest", "tiktok"] as const)
+    assert.equal(
+      buildFeed(feed({ destination }), catalogue([single], dressed)).rows[0]
+        ?.item_group_id,
+      "prod_tee",
+      destination,
+    );
 });

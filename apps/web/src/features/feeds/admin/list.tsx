@@ -1,11 +1,13 @@
 /*
- * Admin → Store → Feeds (PRD 103, part A): the product feeds Meta fetches,
- * each at its own private address, with what's in, what's held back and
- * when Meta last fetched it; whether Meta's pixel, Conversions API and
- * catalogue are connected; and a new feed.
+ * Admin → Store → Feeds (PRD 103, parts A and C1): the product feeds Meta,
+ * Google Merchant Center, Pinterest and TikTok fetch, each at its own
+ * private address, with what's in, what's held back and when it was last
+ * fetched; whether Meta's pixel, Conversions API and catalogue are
+ * connected; and a new feed for one of them.
  */
 import {
   type Feed,
+  type FeedDestination,
   feedInputSchema,
   feedSchema,
   type MetaStatus,
@@ -21,6 +23,7 @@ import {
   DialogTitle,
   Field,
   Input,
+  RadioCards,
   Table,
   TableBody,
   TableCell,
@@ -39,6 +42,12 @@ import { ListToolbar } from "../../admin/list";
 import { CopyButton } from "../../affiliates/links";
 import { StoreTabs, useReadOnly } from "../../store/admin/shared";
 import { feedsOptions, refreshFeeds } from "../queries";
+import {
+  defaultFeedName,
+  destinationCopy,
+  destinationOptions,
+  mainUrl,
+} from "./destinations";
 
 const when = (iso: string | null) =>
   iso
@@ -82,12 +91,18 @@ function NewFeedDialog({
 }) {
   const id = useId();
   const navigate = useNavigate();
-  const [name, setName] = useState("Meta catalogue");
+  const [destination, setDestination] = useState<FeedDestination>("meta");
+  // The name follows the platform until the admin types their own.
+  const [typed, setTyped] = useState<string | null>(null);
+  const name = typed ?? defaultFeedName[destination];
   const parsed = feedInputSchema.shape.name.safeParse(name);
   const [attempted, setAttempted] = useState(false);
   const create = useMutation({
     mutationFn: () =>
-      post("/api/admin/store/feeds", feedSchema, { name: name.trim() }),
+      post("/api/admin/store/feeds", feedSchema, {
+        name: name.trim(),
+        destination,
+      }),
     onSuccess: (feed) => {
       void refreshFeeds();
       toast.success(`Made ${feed.name}`);
@@ -101,7 +116,7 @@ function NewFeedDialog({
   });
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="w-[min(480px,calc(100%-32px))]">
+      <DialogContent className="max-h-[calc(100dvh-32px)] w-[min(560px,calc(100%-32px))] overflow-y-auto">
         <form
           noValidate
           className="grid gap-4"
@@ -114,23 +129,35 @@ function NewFeedDialog({
           <div className="grid gap-1 pr-8">
             <DialogTitle>New feed</DialogTitle>
             <DialogDescription>
-              Every product on sale, one row per variant, at a private address.
-              Digital products stay out until you opt them in. Choose what goes
-              in once it's made.
+              Every product on sale, one row per variant, at a private address,
+              in the platform's own format and fields. Digital products stay out
+              until you opt them in. Choose what goes in once it's made.
             </DialogDescription>
+          </div>
+          <div className="grid gap-2">
+            <span id={`${id}-where`} className="font-[550] text-foreground">
+              Where it goes
+            </span>
+            <RadioCards
+              aria-labelledby={`${id}-where`}
+              value={destination}
+              onValueChange={(value) =>
+                setDestination(value as FeedDestination)
+              }
+              options={destinationOptions}
+            />
           </div>
           <Field
             label="Name"
             htmlFor={id}
-            hint="For you, and for Meta's links: utm_campaign takes it."
+            hint="For you, and for the links: utm_campaign takes it."
             error={attempted && !parsed.success ? "Give it a name" : null}
           >
             <Input
               id={id}
-              autoFocus
               value={name}
               maxLength={80}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => setTyped(event.target.value)}
             />
           </Field>
           <DialogFooter>
@@ -160,12 +187,12 @@ function EmptyState({
         <Rss className="size-4 text-(--fr-component)" />
       </span>
       <h2 className="font-[550] text-[14px] text-foreground">
-        Put your products in Meta's catalogue
+        Put your products on Meta, Google, Pinterest and TikTok
       </h2>
       <p className="text-muted-foreground leading-[1.6]">
-        A feed lists every product for Facebook and Instagram ads and shops: one
-        row per size and colour, kept up to date. Paste its address into
-        Commerce Manager and Meta fetches it on a schedule.
+        A feed lists every product for a platform's ads and shopping: one row
+        per size and colour, kept up to date. Paste its address into the
+        platform and it fetches it on a schedule.
       </p>
       {canMake && (
         <Button onClick={onNew}>
@@ -188,6 +215,9 @@ function FeedRow({ feed }: { feed: Feed }) {
         >
           {feed.name}
         </Link>
+        <Badge variant="neutral" className="ml-2">
+          {destinationCopy[feed.destination].name}
+        </Badge>
         {feed.push && (
           <Badge variant="tint" className="ml-2">
             Sends changes
@@ -207,7 +237,7 @@ function FeedRow({ feed }: { feed: Feed }) {
       <TableCell className="text-right">
         {!feed.urls.hidden && (
           <CopyButton
-            text={feed.urls.xml}
+            text={mainUrl(feed) ?? ""}
             label="Copy address"
             variant="ghost"
           />
@@ -269,7 +299,7 @@ export default function AdminFeedsPage() {
                 <TableHead className="text-right max-md:hidden">
                   Left out
                 </TableHead>
-                <TableHead className="max-md:hidden">Meta fetched</TableHead>
+                <TableHead className="max-md:hidden">Last fetched</TableHead>
                 <TableHead className="w-32 text-right">
                   <span className="sr-only">Address</span>
                 </TableHead>

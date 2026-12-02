@@ -515,17 +515,17 @@ export const featureCatalogue: CatalogueFeature[] = [
   },
   {
     key: "product-feeds",
-    name: "Product feeds for Meta",
+    name: "Product feeds for ad platforms",
     pitch:
-      "Put the store in Meta's catalogue, with pixel and server events that match its rows.",
+      "Put the store in Meta, Google, Pinterest and TikTok catalogues, with Meta events that match its rows.",
     group: "grow",
     docs: "product-feeds-and-meta",
     clip: "product-feeds",
     page: "/features/product-feeds",
     pages: ["features/product-feeds"],
     points: [
-      "One row per size and colour at a private address, with rows Meta would refuse held back and the reason shown.",
-      "Rules, title templates and custom labels, with the first rows previewed exactly as Meta reads them.",
+      "One row per size and colour at a private address, in each platform's own format, with its setup steps.",
+      "Rules, title templates and custom labels, and rows a platform would refuse held back with the reason.",
       "The pixel only after a yes, and server events with the same ids, so Meta counts each once.",
       "Purchase sent only when Stripe says the order is paid, and price or stock changes sent within minutes.",
     ],

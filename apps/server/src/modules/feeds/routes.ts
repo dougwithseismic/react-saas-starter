@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  type FeedFormat,
   feedCategoriesInputSchema,
   feedCategoriesSchema,
   feedDetailSchema,
@@ -97,7 +98,7 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         responses: {
           200: {
             description:
-              "Every feed, with its private addresses (masked for a viewer), last build and counts; whether Meta's ids are set (never the token), the cookie banner's mode Meta depends on, and whether pushing to Meta's catalogue is available",
+              "Every feed, with its destination, its private addresses (masked for a viewer), last build and counts; whether Meta's ids are set (never the token), the cookie banner's mode Meta depends on, and whether pushing to Meta's catalogue is available",
             content: json(
               z.object({
                 feeds: z.array(feedSchema),
@@ -128,9 +129,10 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         responses: {
           201: {
             description:
-              "A new feed at a new private address, built at once. Digital products stay out until opted in. It sends changes to Meta's catalogue only when `push` is given.",
+              "A new feed for one destination (Meta, Google Merchant Center, Pinterest or TikTok) at a new private address, built at once, in that destination's format and fields. Digital products stay out until opted in, and never go to Google. Only a Meta feed sends changes to Meta's catalogue, and only when `push` is given.",
             content: json(feedSchema),
           },
+          400: errorResponse("Only a Meta feed sends to a catalogue"),
           401: unauthorised,
           403: forbidden,
           409: errorResponse("The store has as many feeds as it can"),
@@ -152,7 +154,7 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         responses: {
           200: {
             description:
-              "A feed's health: every product's place in it (in, held back with why, or left out by a rule), the first rows as Meta sees them, when it was fetched, and whether a build is under way",
+              "A feed's health: every product's place in it (in, held back with its destination's reason, or left out by a rule), the first rows as its destination reads them, when it was fetched, and whether a build is under way",
             content: json(feedDetailSchema),
           },
           401: unauthorised,
@@ -180,12 +182,17 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         },
         responses: {
           200: {
-            description: "Changed and built again",
+            description:
+              "Changed and built again. A new destination keeps the address; a feed leaving Meta drops its catalogue push state.",
             content: json(feedSchema),
           },
+          400: errorResponse("Only a Meta feed sends to a catalogue"),
           401: unauthorised,
           403: forbidden,
           404: errorResponse("No such feed"),
+          409: errorResponse(
+            "Switch sending off first: a feed sending to Meta's catalogue can't change destination",
+          ),
         },
       }),
       async (c) =>
@@ -227,7 +234,7 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         responses: {
           200: {
             description:
-              "A new private address; the old one answers 404 from now on, so paste the new one into Commerce Manager",
+              "A new private address; the old one answers 404 from now on, so paste the new one where the platform fetches it (Commerce Manager, Merchant Center, Pinterest or TikTok)",
             content: json(feedSchema),
           },
           401: unauthorised,
@@ -257,6 +264,7 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
               "Sends to Meta's catalogue again after it stopped: once Meta's refusal is fixed, or with the large archive it held checked and agreed to (that many rows, for the next push). An admin's call only; no agent tool does this.",
             content: json(feedSchema),
           },
+          400: errorResponse("Only a Meta feed sends to a catalogue"),
           401: unauthorised,
           403: forbidden,
           404: errorResponse("No such feed"),
@@ -493,30 +501,34 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
 }
 
 /**
- * The feed files at /feeds/<id>/<token>.xml or .csv, read from the last
- * build. A wrong token, an old one, or no feed answers the same 404.
+ * The feed files at /feeds/<id>/<token>.xml, .csv or .tsv (the ones the
+ * feed's destination reads), read from the last build. A wrong token, an
+ * old one, another format, or no feed answers the same 404.
  */
+const contentTypes: Record<FeedFormat, string> = {
+  xml: "application/xml; charset=utf-8",
+  csv: "text/csv; charset=utf-8",
+  tsv: "text/tab-separated-values; charset=utf-8",
+};
+
 export function feedFileRoutes(feeds: Feeds) {
   return new Hono<AppEnv>().get("/feeds/:feedId/:file", async (c) => {
-    const match = /^([0-9a-f]{32})\.(xml|csv)$/.exec(c.req.param("file"));
-    const body = match
-      ? await feeds.serve(
-          c.req.param("feedId"),
-          match[1] ?? "",
-          match[2] === "csv" ? "csv" : "xml",
-          c.req.header("user-agent") ?? "",
-        )
-      : null;
+    const match = /^([0-9a-f]{32})\.(xml|csv|tsv)$/.exec(c.req.param("file"));
+    const format = match?.[2] as FeedFormat | undefined;
+    const body =
+      match && format
+        ? await feeds.serve(
+            c.req.param("feedId"),
+            match[1] ?? "",
+            format,
+            c.req.header("user-agent") ?? "",
+          )
+        : null;
     c.header("Cache-Control", "no-store");
     c.header("X-Robots-Tag", "noindex, nofollow");
     c.header("Referrer-Policy", "no-referrer");
-    if (body === null) return c.text("Not found", 404);
-    c.header(
-      "Content-Type",
-      match?.[2] === "csv"
-        ? "text/csv; charset=utf-8"
-        : "application/xml; charset=utf-8",
-    );
+    if (body === null || !format) return c.text("Not found", 404);
+    c.header("Content-Type", contentTypes[format]);
     return c.body(body, 200);
   });
 }

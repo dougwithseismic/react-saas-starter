@@ -1,10 +1,12 @@
 /*
- * A feed (Admin → Store → Feeds → a feed, PRD 103 part A): its private
- * addresses, what goes in (rules), how its rows read (templates and custom
- * labels), whether it sends changes straight to Meta's catalogue (and,
- * when sending stopped, why and how to send again), the first rows exactly
- * as Meta reads them, and each product's place: in, held back with the
- * reasons and a way to fix it, or left out by a rule.
+ * A feed (Admin → Store → Feeds → a feed, PRD 103 parts A and C1): its
+ * private addresses and the steps to paste one into its platform (Meta,
+ * Google Merchant Center, Pinterest or TikTok), what goes in (rules), how
+ * its rows read (templates and custom labels), whether a Meta feed sends
+ * changes straight to Meta's catalogue (and, when sending stopped, why and
+ * how to send again), the first rows exactly as its platform reads them,
+ * and each product's place: in, held back with that platform's reasons and
+ * a way to fix it, or left out by a rule.
  */
 import {
   type Feed,
@@ -13,6 +15,8 @@ import {
   type FeedLabel,
   type FeedProductReport,
   type FeedProductStatus,
+  feedDestinationFormats,
+  feedIdField,
   feedInputSchema,
   feedLabelCount,
   feedLabelSourceLabels,
@@ -21,6 +25,8 @@ import {
   feedPlaceholders,
   feedProductStatusLabels,
   feedSchema,
+  feedTakesDigital,
+  feedTitleLimits,
   moneyInput,
   parseMoney,
 } from "@repo/contracts";
@@ -67,6 +73,7 @@ import {
 import { categoryTree } from "../../store/pick-field";
 import { adminCategoriesOptions } from "../../store/queries";
 import { feedOptions, feedsOptions, refreshFeeds } from "../queries";
+import { destinationCopy, SetupSteps } from "./destinations";
 import { GoogleCategories, ProductDialog } from "./details";
 import { MetaConnection } from "./list";
 
@@ -149,6 +156,7 @@ function PushHold({ feed, readOnly }: { feed: Feed; readOnly: boolean }) {
 
 const draftOf = (feed: Feed): FeedData => ({
   name: feed.name,
+  destination: feed.destination,
   rules: feed.rules,
   titleTemplate: feed.titleTemplate,
   descriptionTemplate: feed.descriptionTemplate,
@@ -376,6 +384,8 @@ function FeedForm({
     onError: (error) => setProblem(error.message),
   });
   const tree = categoryTree(categories.data?.categories ?? []);
+  const copy = destinationCopy[feed.destination];
+  const takesDigital = feedTakesDigital(feed.destination);
   return (
     <form
       noValidate
@@ -388,7 +398,7 @@ function FeedForm({
     >
       <SettingsCard
         title="What goes in"
-        description="Every product on sale, unless a rule leaves it out. Drafts never go in; archived products go in as archived, so Meta stops showing them."
+        description={`Every product on sale, unless a rule leaves it out. Drafts never go in; ${copy.stopped}.`}
       >
         <Field label="Name" htmlFor={ids.name} error={issue("name")}>
           <Input
@@ -474,8 +484,8 @@ function FeedForm({
           <label htmlFor={ids.stock} className="grid gap-0.5">
             <span className="text-foreground">Only what's in stock</span>
             <span className="text-muted-foreground">
-              Off: sold-out variants go in as "out of stock", which Meta stops
-              advertising.
+              Off: sold-out variants go in as out of stock, so {copy.name} can
+              stop advertising them.
             </span>
           </label>
           <Switch
@@ -488,15 +498,12 @@ function FeedForm({
         <div className="flex items-start justify-between gap-3">
           <label htmlFor={ids.digital} className="grid gap-0.5">
             <span className="text-foreground">Digital products</span>
-            <span className="text-muted-foreground">
-              Only those opted in on the product: Meta's catalogue ads are for
-              things that ship, and may refuse the rest.
-            </span>
+            <span className="text-muted-foreground">{copy.digital}</span>
           </label>
           <Switch
             id={ids.digital}
-            checked={draft.rules.digital}
-            disabled={readOnly}
+            checked={takesDigital && draft.rules.digital}
+            disabled={readOnly || !takesDigital}
             onCheckedChange={(digital) => setRules({ digital })}
           />
         </div>
@@ -509,7 +516,7 @@ function FeedForm({
         <Field
           label="Title"
           htmlFor={ids.title}
-          hint={`Meta shows up to ${feedLimits.title} characters.`}
+          hint={`${copy.name} takes up to ${feedTitleLimits[feed.destination]} characters.`}
           error={issue("titleTemplate")}
         >
           <Input
@@ -549,7 +556,7 @@ function FeedForm({
 
       <SettingsCard
         title="Custom labels"
-        description="Five columns Meta lets you group products by in product sets and ad reporting."
+        description={`Five columns ${copy.name} lets you group products by, for product sets, campaigns and reports.`}
       >
         {draft.labels.slice(0, feedLabelCount).map((label, index) => (
           <LabelEditor
@@ -574,32 +581,34 @@ function FeedForm({
         )}
       </SettingsCard>
 
-      <SettingsCard
-        title="Meta's catalogue"
-        description="Meta fetches the address on its own schedule. Sending changes as well updates the catalogue within minutes of a price or stock change. One feed at a time sends."
-      >
-        <div className="flex items-start justify-between gap-3">
-          <label htmlFor={ids.push} className="grid gap-0.5">
-            <span className="text-foreground">Send changes to Meta</span>
-            <span className="text-muted-foreground">
-              {catalog
-                ? feed.push && feed.pushHold
-                  ? "Sending waits for you."
-                  : `${feed.pushStatus ?? "Nothing sent yet."}${feed.push && feed.pushRetryAt ? ` Next try: ${when(feed.pushRetryAt)}.` : ""}`
-                : "Needs META_CATALOG_ID and META_CAPI_ACCESS_TOKEN on the server. Until then, set the scheduled feed in Commerce Manager to fetch hourly."}
-            </span>
-          </label>
-          <Switch
-            id={ids.push}
-            checked={draft.push}
-            disabled={readOnly || (!catalog && !draft.push)}
-            onCheckedChange={(push) =>
-              setDraft((current) => ({ ...current, push }))
-            }
-          />
-        </div>
-        {feed.push && <PushHold feed={feed} readOnly={readOnly} />}
-      </SettingsCard>
+      {feed.destination === "meta" && (
+        <SettingsCard
+          title="Meta's catalogue"
+          description="Meta fetches the address on its own schedule. Sending changes as well updates the catalogue within minutes of a price or stock change. One feed at a time sends."
+        >
+          <div className="flex items-start justify-between gap-3">
+            <label htmlFor={ids.push} className="grid gap-0.5">
+              <span className="text-foreground">Send changes to Meta</span>
+              <span className="text-muted-foreground">
+                {catalog
+                  ? feed.push && feed.pushHold
+                    ? "Sending waits for you."
+                    : `${feed.pushStatus ?? "Nothing sent yet."}${feed.push && feed.pushRetryAt ? ` Next try: ${when(feed.pushRetryAt)}.` : ""}`
+                  : "Needs META_CATALOG_ID and META_CAPI_ACCESS_TOKEN on the server. Until then, set the scheduled feed in Commerce Manager to fetch hourly."}
+              </span>
+            </label>
+            <Switch
+              id={ids.push}
+              checked={draft.push}
+              disabled={readOnly || (!catalog && !draft.push)}
+              onCheckedChange={(push) =>
+                setDraft((current) => ({ ...current, push }))
+              }
+            />
+          </div>
+          {feed.push && <PushHold feed={feed} readOnly={readOnly} />}
+        </SettingsCard>
+      )}
 
       {problem && (
         <p role="alert" className="text-[12px] text-destructive">
@@ -630,7 +639,13 @@ function FeedForm({
   );
 }
 
-function Preview({ rows }: { rows: FeedDetail["preview"] }) {
+function Preview({
+  rows,
+  idField,
+}: {
+  rows: FeedDetail["preview"];
+  idField: string;
+}) {
   if (!rows.length)
     return (
       <p className="text-muted-foreground">
@@ -638,7 +653,7 @@ function Preview({ rows }: { rows: FeedDetail["preview"] }) {
       </p>
     );
   const columns = [
-    "id",
+    idField,
     "title",
     "price",
     "sale_price",
@@ -664,7 +679,7 @@ function Preview({ rows }: { rows: FeedDetail["preview"] }) {
         </TableHeader>
         <TableBody>
           {rows.map((row) => (
-            <TableRow key={row.id}>
+            <TableRow key={row[idField]}>
               <TableCell>
                 {row.image_link && (
                   <img
@@ -807,6 +822,8 @@ function Health({
 }
 
 function Addresses({ feed, readOnly }: { feed: Feed; readOnly: boolean }) {
+  const copy = destinationCopy[feed.destination];
+  const formats = feedDestinationFormats[feed.destination];
   const rotate = useMutation({
     mutationFn: () =>
       post(
@@ -815,7 +832,7 @@ function Addresses({ feed, readOnly }: { feed: Feed; readOnly: boolean }) {
       ),
     onSuccess: () => {
       void refreshFeeds();
-      toast.success("New address made. Paste it into Commerce Manager.");
+      toast.success(`New address made. Paste it into ${copy.where}.`);
     },
     onError: (error) => toast.error(error.message),
   });
@@ -825,31 +842,32 @@ function Addresses({ feed, readOnly }: { feed: Feed; readOnly: boolean }) {
       description={
         feed.urls.hidden
           ? "Only admins can see a feed's private address: anyone with it can read the feed."
-          : "Paste one into Commerce Manager → Catalogue → Data sources → Data feed → Scheduled feed. Anyone with the address can read the feed, so keep it private."
+          : `Paste ${formats.length > 1 ? "one" : "it"} into ${copy.where}, as the steps below say. Anyone with the address can read the feed, so keep it private.`
       }
     >
-      {(["xml", "csv"] as const).map((format) => (
+      {formats.map((format) => (
         <div key={format} className="flex items-center gap-2">
           <Input
             readOnly
             aria-label={`${format.toUpperCase()} address`}
-            value={feed.urls[format]}
+            value={feed.urls[format] ?? ""}
             className="font-mono text-[11px]"
             onFocus={(event) => event.target.select()}
           />
           {!feed.urls.hidden && (
             <CopyButton
-              text={feed.urls[format]}
+              text={feed.urls[format] ?? ""}
               label={`Copy ${format.toUpperCase()}`}
             />
           )}
         </div>
       ))}
+      <SetupSteps destination={feed.destination} />
       {!readOnly && (
         <span className="flex justify-end">
           <ConfirmAction
             title="Make a new address?"
-            description="The old address stops working at once. Paste the new one into Commerce Manager, or Meta's next fetch fails."
+            description={`The old address stops working at once. Paste the new one into ${copy.where}, or ${copy.name}'s next fetch fails.`}
             confirmLabel="Make a new address"
             onConfirm={() => rotate.mutate()}
             size="sm"
@@ -887,6 +905,7 @@ export default function AdminFeedPage() {
     onError: (error) => toast.error(error.message),
   });
   const data = query.data;
+  const copy = data && destinationCopy[data.feed.destination];
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-12.75 shrink-0 items-center gap-2 border-border border-b px-2.5">
@@ -898,11 +917,16 @@ export default function AdminFeedPage() {
         <h1 className="truncate font-[550] text-[12px] text-foreground">
           {data?.feed.name ?? "Feed"}
         </h1>
+        {copy && (
+          <Badge variant="neutral" className="shrink-0">
+            {copy.name}
+          </Badge>
+        )}
         <span className="flex-1" />
-        {!readOnly && data && (
+        {!readOnly && data && copy && (
           <ConfirmAction
             title={`Delete ${data.feed.name}?`}
-            description="Its address stops working at once, and Meta's next fetch fails. Products already in Meta's catalogue stay there until you remove them in Commerce Manager."
+            description={`Its address stops working at once, so ${copy.name}'s next fetch fails. Remove the feed in ${copy.where} too: what it already took stays there until you do.`}
             confirmLabel="Delete feed"
             onConfirm={() => destroy.mutate()}
             size="sm"
@@ -916,25 +940,27 @@ export default function AdminFeedPage() {
         <div className="mx-auto grid w-full max-w-200 gap-7.5 px-5 pt-8 pb-20">
           {query.isError ? (
             <QueryError error={query.error} retry={() => query.refetch()} />
-          ) : query.isPending || !data ? (
+          ) : query.isPending || !data || !copy ? (
             <Loading />
           ) : (
             <>
-              {list.data && <MetaConnection status={list.data.meta} />}
+              {list.data && data.feed.destination === "meta" && (
+                <MetaConnection status={list.data.meta} />
+              )}
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <Tile label="Rows in" value={data.feed.rows} />
                 <Tile label="Held back" value={data.feed.held} />
                 <Tile label="Left out" value={data.feed.excluded} />
                 <Tile
-                  label="Meta fetched"
+                  label="Last fetched"
                   value={when(data.feed.lastFetchedAt)}
                   hint={`Built ${when(data.feed.builtAt)}`}
                 />
               </div>
               {data.feed.held > 0 && (
                 <Alert tone="warning" title="Some products are held back">
-                  A row Meta would refuse stays out until it's fixed, so the
-                  rest still go. See why under Products.
+                  A row {copy.name} would refuse stays out until it's fixed, so
+                  the rest still go. See why under Products.
                 </Alert>
               )}
               <Addresses feed={data.feed} readOnly={readOnly} />
@@ -946,13 +972,16 @@ export default function AdminFeedPage() {
               />
               <SettingsCard
                 title="Preview"
-                description={`The first ${feedLimits.preview} rows exactly as Meta reads them.`}
+                description={`The first ${feedLimits.preview} rows exactly as ${copy.name} reads them.`}
               >
-                <Preview rows={data.preview} />
+                <Preview
+                  rows={data.preview}
+                  idField={feedIdField(data.feed.destination)}
+                />
               </SettingsCard>
               <SettingsCard
                 title="Products"
-                description="Every product's place in this feed. Held back: a row Meta would refuse, with why. Left out: a rule, or a draft."
+                description={`Every product's place in this feed. Held back: a row ${copy.name} would refuse, with why. Left out: a rule, or a draft.`}
               >
                 <Health products={data.products} readOnly={readOnly} />
               </SettingsCard>

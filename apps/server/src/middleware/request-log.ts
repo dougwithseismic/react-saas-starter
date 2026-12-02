@@ -7,7 +7,7 @@ import type { Logger } from "../lib/logger.js";
 // (/api/preview/<token>) are logged without it. So is a product feed's
 // (PRD 103): /feeds/<id>/<token>.xml is logged as /feeds/<id>/:token.xml.
 const previewToken = /^(\/api)?\/preview\/[^/]+/;
-const feedToken = /^\/feeds\/([^/]+)\/[^/]*?(\.(xml|csv))?$/;
+const feedToken = /^\/feeds\/([^/]+)\/[^/]*?(\.(xml|csv|tsv))?$/;
 
 /** The path as it's logged: a preview link's or a feed's token left out. */
 export const loggedPath = (path: string) =>

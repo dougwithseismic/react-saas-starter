@@ -1,12 +1,14 @@
 /*
- * Building a feed (PRD 103, part A): the catalogue in, Meta's rows out, one
- * per variant, each checked against Meta's rules. A row that would fail is
- * held back with its reasons and the rest still go; a product a rule leaves
- * out says which. Pure: the service loads the catalogue and keeps the files.
+ * Building a feed (PRD 103, parts A and C1): the catalogue in, the
+ * destination's rows out, one per variant, each checked against its rules
+ * (destinations.ts). A row that would fail is held back with its reasons and
+ * the rest still go; a product a rule leaves out says which. Pure: the
+ * service loads the catalogue and keeps the files.
  */
 import { createHash } from "node:crypto";
 import {
   currencyDecimals,
+  type FeedDestination,
   type FeedLabel,
   type FeedProductDetails,
   type FeedProductReport,
@@ -14,6 +16,7 @@ import {
   type FeedRules,
   feedItemId,
   feedLimits,
+  feedTakesDigital,
   formatPrice,
   plainText,
   productPath,
@@ -21,6 +24,7 @@ import {
   variantInStock,
   variantPrice,
 } from "@repo/contracts";
+import { type DestinationSpec, destinations } from "./destinations.js";
 
 export type CatalogueVariant = {
   id: string;
@@ -70,6 +74,7 @@ export type Catalogue = {
 export type FeedConfig = {
   id: string;
   name: string;
+  destination: FeedDestination;
   rules: FeedRules;
   titleTemplate: string;
   descriptionTemplate: string;
@@ -81,39 +86,7 @@ export type FeedBuild = {
   counts: { rows: number; held: number; excluded: number };
 };
 
-/** Meta's fields, in the order the CSV's columns go. */
-export const metaFields = [
-  "id",
-  "item_group_id",
-  "title",
-  "description",
-  "availability",
-  "condition",
-  "price",
-  "sale_price",
-  "link",
-  "image_link",
-  "additional_image_link",
-  "brand",
-  "google_product_category",
-  "product_type",
-  "color",
-  "size",
-  "material",
-  "pattern",
-  "gender",
-  "age_group",
-  "gtin",
-  "mpn",
-  "identifier_exists",
-  "custom_label_0",
-  "custom_label_1",
-  "custom_label_2",
-  "custom_label_3",
-  "custom_label_4",
-  "status",
-] as const;
-// Option names Meta has fields for.
+// Option names the destinations have fields for.
 const optionFields: Record<string, "color" | "size" | "material" | "pattern"> =
   {
     colour: "color",
@@ -324,9 +297,12 @@ function ruledOut(
   rules: FeedRules,
   details: FeedProductDetails,
   categories: Map<string, CatalogueCategory>,
+  spec: DestinationSpec,
 ) {
   if (product.status === "draft") return "A draft: it isn't on sale yet";
   if (product.kind === "digital") {
+    if (!feedTakesDigital(spec.destination))
+      return "Digital: Google's Shopping policy doesn't allow it, so it never goes in a Google feed";
     if (!details.allowDigital)
       return "Digital: left out of feeds unless you opt it in on the product";
     if (!rules.digital) return "Digital products are off in this feed's rules";
@@ -348,6 +324,10 @@ function ruledOut(
 
 // --- The build ------------------------------------------------------------
 
+/** A variant in words: its options ("Ink / L"), or its SKU. */
+const variantName = (variant: CatalogueVariant) =>
+  variant.options.filter(Boolean).join(" / ") || variant.sku || variant.id;
+
 /** The campaign name a feed's links carry: its name, as an address would. */
 export function campaignOf(feed: { id: string; name: string }) {
   const slug = feed.name
@@ -361,6 +341,8 @@ export function campaignOf(feed: { id: string; name: string }) {
 
 export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
   const { rules } = feed;
+  const spec = destinations[feed.destination];
+  const { limits } = spec;
   const currency = catalogue.currency;
   const campaign = campaignOf(feed);
   type Draft = { productId: string; row: FeedRow; problems: string[] };
@@ -382,17 +364,25 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
       warnings: [],
     };
     reports.set(product.id, report);
-    const out = ruledOut(product, rules, details, catalogue.categories);
+    const out = ruledOut(product, rules, details, catalogue.categories, spec);
     if (out) {
       report.reasons.push(out);
       continue;
     }
+    // Opted in: Pinterest and TikTok publish no rule either way.
+    if (product.kind === "digital" && spec.destination !== "meta")
+      report.warnings.push(
+        `Digital: ${spec.name} doesn't say whether its catalogue takes digital products, so check its diagnostics after its next fetch`,
+      );
     const archived = product.status !== "active";
+    // A destination with no way to say "stopped" drops it at its next fetch.
+    const dropsStopped = spec.stopped === "left out";
     // Variants the price and stock rules keep.
     const kept = product.variants.filter((variant) => {
       const price = variantPrice(product, variant) ?? 0;
       if (rules.minPrice !== null && price < rules.minPrice) return false;
       if (rules.maxPrice !== null && price > rules.maxPrice) return false;
+      if (dropsStopped && (archived || !variant.available)) return false;
       if (
         rules.inStockOnly &&
         (archived || !variant.available || !variantInStock(product, variant))
@@ -402,28 +392,47 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
     });
     if (!kept.length) {
       report.reasons.push(
-        product.variants.length
-          ? rules.inStockOnly
-            ? "Out of stock, or outside the feed's price range"
-            : "Outside the feed's price range"
-          : "It has no variants",
+        !product.variants.length
+          ? "It has no variants"
+          : dropsStopped &&
+              (archived || product.variants.every((each) => !each.available))
+            ? `Archived or switched off: left out, so ${spec.name} drops it at its next fetch`
+            : rules.inStockOnly
+              ? "Out of stock, or outside the feed's price range"
+              : "Outside the feed's price range",
       );
       continue;
     }
+    // Its other variants go in: say which were left out, and why.
+    const switchedOff = dropsStopped
+      ? product.variants.filter((variant) => !variant.available)
+      : [];
+    if (switchedOff.length)
+      report.warnings.push(
+        `Switched off, so left out and ${spec.name} drops it at its next fetch: ${switchedOff.map(variantName).join(", ")}`,
+      );
 
     const firstCategory = product.categoryIds[0];
     const path = firstCategory
       ? trail(catalogue.categories, firstCategory).reverse()
       : [];
     const topCategory = path[0]?.title ?? "";
-    const productType = path.map((category) => category.title).join(" > ");
+    const productType = path
+      .slice(0, limits.typeLevels ?? path.length)
+      .map((category) => category.title)
+      .join(" > ");
     const googleCategory =
       details.googleCategory ||
       inheritedGoogleCategory(catalogue.categories, product.categoryIds);
-    const brand = cut(details.brand || catalogue.siteName, feedLimits.brand);
+    const brand = cut(details.brand || catalogue.siteName, limits.brand);
     const description = plainText(product.description);
     const common: string[] = [];
-    if (!brand) common.push("Missing brand: add one, or the site's name");
+    if (!brand && spec.needsBrand)
+      common.push("Missing brand: add one, or the site's name");
+    if (limits.id && product.id.length > limits.id)
+      common.push(
+        `The product's id is over ${spec.name}'s ${limits.id} characters`,
+      );
     const titleTemplate = details.titleTemplate || feed.titleTemplate;
     const descriptionTemplate =
       details.descriptionTemplate || feed.descriptionTemplate;
@@ -431,20 +440,24 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
     for (const variant of kept) {
       const problems = [...common];
       const id = feedItemId(variant);
+      if (limits.id && id.length > limits.id)
+        problems.push(
+          `Id ${id} is over ${spec.name}'s ${limits.id} characters: shorten the SKU`,
+        );
       const values = templateValues(product, variant, {
         brand,
         category: path.at(-1)?.title ?? "",
         description,
       });
       const fullTitle = renderTemplate(titleTemplate, values) || product.title;
-      const title = cut(fullTitle, feedLimits.title);
+      const title = cut(fullTitle, limits.title);
       if (title !== fullTitle)
         report.warnings.push(
-          `Title cut to ${feedLimits.title} characters: shorten the template`,
+          `Title cut to ${limits.title} characters: shorten the template`,
         );
       const fullDescription =
         renderTemplate(descriptionTemplate, values) || description;
-      const text = cut(fullDescription, feedLimits.description);
+      const text = cut(fullDescription, limits.description);
       if (!text) problems.push("No description");
 
       const selling = variantPrice(product, variant);
@@ -467,7 +480,7 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
       const link = new URL(productPath(product.slug), catalogue.origin);
       if (product.variants.length > 1)
         link.searchParams.set("variant", variant.id);
-      link.searchParams.set("utm_source", "meta");
+      link.searchParams.set("utm_source", spec.destination);
       link.searchParams.set("utm_medium", "catalog");
       link.searchParams.set("utm_campaign", campaign);
 
@@ -478,7 +491,10 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
       const mpn = identifiers?.mpn ?? "";
       const row: FeedRow = {
         id,
-        item_group_id: product.id,
+        // Google's is for variants: a product with one goes without.
+        ...(product.variants.length > 1 || !spec.groupsVariantsOnly
+          ? { item_group_id: product.id }
+          : {}),
         title,
         description: text,
         availability: inStock ? "in stock" : "out of stock",
@@ -495,7 +511,7 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
       if (googleCategory) row.google_product_category = googleCategory;
       if (productType) row.product_type = cut(productType, 750);
       for (const field of ["color", "size", "material", "pattern"] as const)
-        if (values[field]) row[field] = cut(values[field], feedLimits.title);
+        if (values[field]) row[field] = cut(values[field], limits.attribute);
       if (details.gender) row.gender = details.gender;
       if (details.ageGroup) row.age_group = details.ageGroup;
       if (gtin) row.gtin = gtin;
@@ -514,6 +530,11 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
         );
         if (value) row[`custom_label_${index}`] = value;
       });
+      const checked = spec.check?.(row);
+      if (checked) {
+        problems.push(...checked.problems);
+        report.warnings.push(...checked.warnings);
+      }
       drafts.push({ productId: product.id, row, problems });
     }
   }
@@ -547,7 +568,7 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
       continue;
     }
     report.rows += 1;
-    rows.push(draft.row);
+    rows.push(spec.write(draft.row));
   }
   let held = 0;
   let excluded = 0;
@@ -589,16 +610,26 @@ export function escapeXml(text: string) {
     .replaceAll("'", "&apos;");
 }
 
-/** RSS 2.0 with Google's namespace, which Meta reads. */
+type Channel = { title: string; link: string; description: string };
+
+/**
+ * RSS 2.0 with Google's namespace, which Google and Meta read. Google takes
+ * each extra image as its own element; Meta, one list.
+ */
 export function toXml(
   rows: FeedRow[],
-  channel: { title: string; link: string; description: string },
+  channel: Channel,
+  spec: DestinationSpec = destinations.meta,
 ) {
+  const element = (field: string, value: string) =>
+    `<g:${field}>${escapeXml(value)}</g:${field}>`;
   const items = rows.map((row) => {
-    const fields = metaFields
+    const fields = spec.fields
       .filter((field) => row[field])
-      .map(
-        (field) => `<g:${field}>${escapeXml(row[field] ?? "")}</g:${field}>`,
+      .flatMap((field) =>
+        spec.repeatImages && field === "additional_image_link"
+          ? (row[field] ?? "").split(",").map((src) => element(field, src))
+          : [element(field, row[field] ?? "")],
       );
     return `<item>\n${fields.join("\n")}\n</item>`;
   });
@@ -621,20 +652,67 @@ export function toXml(
  * column is guarded, ids, SKUs and MPNs included: any of them can come
  * from what an admin typed.
  */
-export function csvCell(value: string) {
-  let text = value
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
-    .replace(/\s+/g, " ");
-  if (/^[=+\-@]/.test(text)) text = ` ${text}`;
-  return /[",\s]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+export function csvCell(value: string, quote = false) {
+  const text = oneLine(value);
+  return quote || /[",\s]/.test(text)
+    ? `"${text.replaceAll('"', '""')}"`
+    : text;
 }
 
-export function toCsv(rows: FeedRow[]) {
-  const lines = [metaFields.join(",")];
+/**
+ * A cell on one line with no control characters (tabs and line breaks
+ * become spaces; C0 and C1 controls, NEL included, go), never a formula:
+ * a cell that starts like one gets a leading space.
+ */
+function oneLine(value: string, formula = /^[=+\-@]/) {
+  const text = value
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "")
+    .replace(/\s+/g, " ");
+  return formula.test(text) ? ` ${text}` : text;
+}
+
+/**
+ * One TSV cell. Unquoted, so a cell that opens with a double quote is
+ * guarded too: spreadsheets strip a wrapping quote on import and would run
+ * the formula inside ("=HYPERLINK(...)").
+ */
+export const tsvCell = (value: string) => oneLine(value, /^[=+\-@"]/);
+
+export function toCsv(
+  rows: FeedRow[],
+  spec: DestinationSpec = destinations.meta,
+) {
+  const cell = (value: string) => csvCell(value, spec.quoteAll);
+  const lines = [spec.fields.map(cell).join(",")];
   for (const row of rows)
-    lines.push(metaFields.map((field) => csvCell(row[field] ?? "")).join(","));
+    lines.push(spec.fields.map((field) => cell(row[field] ?? "")).join(","));
   return `${lines.join("\r\n")}\r\n`;
+}
+
+/** Tab-separated text, as Google reads it: no tab or line break in a cell. */
+export function toTsv(rows: FeedRow[], spec: DestinationSpec) {
+  const lines = [spec.fields.join("\t")];
+  for (const row of rows)
+    lines.push(
+      spec.fields.map((field) => tsvCell(row[field] ?? "")).join("\t"),
+    );
+  return `${lines.join("\r\n")}\r\n`;
+}
+
+/**
+ * The files a destination reads: the XML where it takes one, and its
+ * delimited text (CSV, or Google's TSV), which the preview reads back.
+ */
+export function feedFiles(
+  rows: FeedRow[],
+  channel: Channel,
+  spec: DestinationSpec,
+) {
+  return {
+    xml: spec.formats.includes("xml") ? toXml(rows, channel, spec) : null,
+    text: spec.formats.includes("tsv") ? toTsv(rows, spec) : toCsv(rows, spec),
+  };
 }
 
 export const hashOf = (text: string) =>

@@ -169,6 +169,10 @@ test("the request log leaves a product feed's token out", () => {
     loggedPath(`/feeds/feed_1/${token}.csv`),
     "/feeds/feed_1/:token.csv",
   );
+  assert.equal(
+    loggedPath(`/feeds/feed_1/${token}.tsv`),
+    "/feeds/feed_1/:token.tsv",
+  );
   assert.equal(loggedPath(`/feeds/feed_1/${token}`), "/feeds/feed_1/:token");
   assert.equal(loggedPath("/feeds"), "/feeds");
   assert.equal(

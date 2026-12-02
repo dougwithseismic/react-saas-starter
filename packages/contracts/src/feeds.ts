@@ -1,9 +1,10 @@
 /*
- * Product feeds and Meta's events (PRD 103, part A). A feed is the store's
- * catalogue as a file an ad platform fetches: one row per variant, checked
- * against the destination's rules, with bad rows held back and their reasons
- * shown. Meta's pixel and Conversions API events use the same ids as the
- * feed, so an ad's catalogue and its conversions match. Meta's keys are
+ * Product feeds and Meta's events (PRD 103, parts A and C1). A feed is the
+ * store's catalogue as a file an ad platform fetches (Meta, Google Merchant
+ * Center, Pinterest or TikTok): one row per variant, checked against the
+ * destination's rules, with bad rows held back and their reasons shown.
+ * Meta's pixel and Conversions API events use the same ids as the feed, so
+ * an ad's catalogue and its conversions match. Meta's keys are
  * environment variables, never stored or shown; the settings here are the
  * test-event code and Limited Data Use.
  */
@@ -37,13 +38,57 @@ export const feedLimits = {
   events: 50,
 } as const;
 
-export const feedDestinations = ["meta"] as const;
+/**
+ * Where a feed goes (PRD 103, part C1 added Google, Pinterest and TikTok).
+ * Each reads the same rows in its own field names and words, checked
+ * against its own rules; only Meta's catalogue takes pushes.
+ */
+export const feedDestinations = [
+  "meta",
+  "google",
+  "pinterest",
+  "tiktok",
+] as const;
 export type FeedDestination = (typeof feedDestinations)[number];
 export const feedDestinationLabels: Record<FeedDestination, string> = {
   meta: "Meta (Facebook and Instagram)",
+  google: "Google Merchant Center",
+  pinterest: "Pinterest",
+  tiktok: "TikTok",
 };
-export const feedFormats = ["xml", "csv"] as const;
+export const feedFormats = ["xml", "csv", "tsv"] as const;
 export type FeedFormat = (typeof feedFormats)[number];
+/**
+ * The files each destination reads, the one to paste first. Google takes
+ * XML or tab-separated text, not CSV; Pinterest's and TikTok's field
+ * tables are for CSV, and how their XML names fields isn't documented.
+ */
+export const feedDestinationFormats: Record<
+  FeedDestination,
+  readonly FeedFormat[]
+> = {
+  meta: ["xml", "csv"],
+  google: ["xml", "tsv"],
+  pinterest: ["csv"],
+  tiktok: ["csv"],
+};
+/** The column a destination keeps a row's id in: TikTok's is sku_id. */
+export const feedIdField = (destination: FeedDestination) =>
+  destination === "tiktok" ? "sku_id" : "id";
+/**
+ * Whether opted-in digital products can go to a destination. Google's
+ * Shopping policy doesn't allow them, so they never go there.
+ */
+export const feedTakesDigital = (destination: FeedDestination) =>
+  destination !== "google";
+/** The characters of a title each destination takes; a longer one is cut. */
+export const feedTitleLimits: Record<FeedDestination, number> = {
+  meta: feedLimits.title,
+  google: 150,
+  pinterest: 500,
+  // TikTok states none: Meta's is kept.
+  tiktok: feedLimits.title,
+};
 
 /** A feed's public address; the token is what keeps it private. */
 export const feedPath = (id: string, token: string, format: FeedFormat) =>
@@ -173,11 +218,16 @@ const feedFields = {
 };
 export const feedInputSchema = z.object({
   name: feedFields.name,
+  /** Which platform reads it: its field names, words and rules. */
+  destination: z.enum(feedDestinations).default("meta"),
   rules: feedRulesSchema.default(feedRulesSchema.parse({})),
   titleTemplate: feedFields.template.default("{product}"),
   descriptionTemplate: feedFields.template.default("{description}"),
   labels: feedFields.labels.default(emptyFeedLabels),
-  /** Sends changed rows straight to Meta's catalogue (one feed at a time). */
+  /**
+   * Sends changed rows straight to Meta's catalogue (one feed at a time,
+   * Meta's feeds only).
+   */
   push: z.boolean().default(false),
 });
 export type FeedInput = z.input<typeof feedInputSchema>;
@@ -185,6 +235,8 @@ export type FeedData = z.output<typeof feedInputSchema>;
 /** Only what's given changes: no defaults fill in what's left out. */
 export const feedUpdateSchema = z.object({
   name: feedFields.name.optional(),
+  /** The address stays: paste it into the new platform. */
+  destination: z.enum(feedDestinations).optional(),
   rules: feedRulesSchema.optional(),
   titleTemplate: feedFields.template.optional(),
   descriptionTemplate: feedFields.template.optional(),
@@ -232,10 +284,16 @@ export const feedSchema = z.object({
   labels: z.array(feedLabelSchema),
   push: z.boolean(),
   /**
-   * The private addresses. For a viewer the token in them is masked
+   * The private addresses, one per file the destination reads
+   * (`feedDestinationFormats`). For a viewer the token in them is masked
    * (`hidden`): only admins can read the feed's address.
    */
-  urls: z.object({ xml: z.string(), csv: z.string(), hidden: z.boolean() }),
+  urls: z.object({
+    xml: z.string().optional(),
+    csv: z.string().optional(),
+    tsv: z.string().optional(),
+    hidden: z.boolean(),
+  }),
   builtAt: z.string().nullable(),
   rows: z.number().int(),
   held: z.number().int(),
@@ -274,7 +332,7 @@ export const feedProductReportSchema = z.object({
 });
 export type FeedProductReport = z.infer<typeof feedProductReportSchema>;
 
-/** A row as the destination sees it: Meta's field names to their text. */
+/** A row as the destination sees it: its field names to their text. */
 export const feedRowSchema = z.record(z.string(), z.string());
 export type FeedRow = z.infer<typeof feedRowSchema>;
 
@@ -316,7 +374,10 @@ export const feedProductDetailsSchema = z.object({
   ageGroup: z.enum(feedAgeGroups).default(""),
   /** Empty uses its category's. */
   googleCategory: z.string().trim().max(feedLimits.googleCategory).default(""),
-  /** A digital product's opt-in: Meta's catalogue ads may refuse it. */
+  /**
+   * A digital product's opt-in, for Meta's, Pinterest's and TikTok's feeds
+   * (never Google's): their catalogue ads may refuse it.
+   */
   allowDigital: z.boolean().default(false),
   /** Templates for this product alone; empty uses the feed's. */
   titleTemplate: z.string().trim().max(feedLimits.template).default(""),

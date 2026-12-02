@@ -473,9 +473,9 @@ not sent for a visitor who isn't tracked.
 **Meta.** Checkout records on the order's attribution whether the buyer could be tracked
 (`tracked`: a marketing yes, which needs the cookie banner on opt-in, and they're neither a
 bot nor staff), and Meta's
-Purchase (PRD 103) goes only for an order that says so. Product feeds for Meta's catalogue, the
-pixel and the Conversions API live in Admin → Store → Feeds: see
-[Product feeds and Meta](product-feeds).
+Purchase (PRD 103) goes only for an order that says so. Product feeds for Meta, Google, Pinterest
+and TikTok, Meta's pixel and the Conversions API live in Admin → Store → Feeds: see
+[Product feeds](product-feeds).
 
 **The web app** (`features/store/cart/`):
 
