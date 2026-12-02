@@ -389,3 +389,14 @@ Part D follows parts B and C. PRD 99 part C sells courses in bundles.
 - **Catalogue.** The store had no feature catalogue entry, so part C adds "Store" (Run group,
   docs `the-store`, clip `store` as a stub recipe, no page of its own while PRD 104 edits the
   feature pages), with the public docs page `docs/public/59-the-store.md`.
+
+### Part C in production (2026-12-02)
+
+Merged as fe30423 (#127) and deployed; production has 80 migrations, the last `0079_store-orders`
+(`store_order_events`, `stock_taken` on order lines). The site patch refreshed `/`, `/features`
+and `/pricing` for the new Store catalogue entry and left `/store/product` alone (it has
+unpublished changes). Read-only checks as an admin: `GET /api/admin/store/orders` 200 with
+zero orders, `GET /api/account/orders` 200, `GET /api/admin/analytics/store` 200 with an empty
+funnel, and `/features` lists the Store. There are no orders in production until the Stripe keys
+in Needs you are set; the shipped, refunded and download-link emails go out once
+`LOOPS_ORDER_TEMPLATE_ID` is set. Part D (bundles) is next.
