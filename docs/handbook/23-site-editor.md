@@ -39,6 +39,8 @@ Admins can:
   and publish them to every page at once: a Google font is copied into the media library, so
   visitors never load anything from Google, and dark mode can follow each visitor's setting.
 - hide a section, or change its spacing, on tablets or phones only.
+- make any layer a reusable component with variants and props, place it on any page, and edit
+  it once to change every copy when it's published (see "Reusable components" below).
 
 Published pages are served as finished HTML with their head tags and structured data, and listed
 in the sitemap and llms files; see [Search engines and assistants](seo-and-crawlers). A page's
@@ -2346,6 +2348,71 @@ Hide, padding and margin top and bottom for the breakpoint in view (stored in th
 site has its own. Hiding then showing again at a smaller breakpoint stores `revert-layer`, so
 the block's own display comes back. `Block` in `kit/ui.tsx` applies both to every section.
 
+**Reusable components (PRD 78, part A).** A component is a row in `site_components` with a
+`draft` the editor writes and a `published` copy only a publish sets, like a page. Each holds a
+`ComponentData`: `tree` (page content with one layer, the main, at ROOT; `ROOT.custom.width`
+keeps the width it was made at, `componentWidth`), `props` and `variants`. The main can't hold
+the header or footer, a split test, a Locked block, an overlay's spot or another component's
+instance (`componentRefusedBlocks`, checked by `componentTreeIssue`). A page holds an instance
+by reference: a `ComponentInstance` block, always a leaf, whose props are `{ component, variant,
+values, overrides }` (`variant` is optional and null means Default; Craft drops a null prop, so
+readers use `variant ?? null`). What an instance shows is built in one order everywhere,
+`resolveInstance`: the main, then its variant's overrides (`variantFor` gives Default for a
+missing variant, and for a draft variant outside the editor), then its prop values (each
+`ComponentProp` fills one layer's setting, `layer` + `prop` path), then its own overrides. An
+override is `{ layer, prop, value }` keyed by the main's layer id, so it survives edits to the
+main; `null` unsets a setting, a path never reaches a prototype (`readPath`), an override whose
+layer is gone is dropped and reported (`dropped`), and one that would break the page's checks
+is refused. Limits are `componentLimits` (200 components, 20 variants, 30 props, 300
+overrides). Variant names follow one rule, `variantNameIssue`, in the editor and the schema.
+
+Visitors never get an instance. `expandInstances` swaps each for the main's layers (the main
+takes the instance's id and place; the others get `instanceLayerId` ids), so the HTML is the
+same as for layers placed by hand and nothing is fetched in the browser. `withLiveComponents`
+wraps the pages service the routes and the renderer use: `site`, `publishedPages` (search, the
+llms files, the sitemap) and `alternateContents` (audiences) come back expanded with the
+published components (`components.live()`, cached 10 s in the process and dropped on publish),
+and a page's `updatedAt` there is the later of its own and its components' publishes, so the
+sitemap's dates move. A split test's variant and a sealed page go through `expandLive`;
+previews (`/api/preview/*`) through `expandDrafts`, with only the drafts of the components they
+show. A component that was never published is left out of a live page until it is.
+
+Routes are `/api/admin/components…` (`modules/components/routes.ts`, `requireAdmin` on all):
+list (with each one's usage, by page and by variant), create, get, patch (the draft, with the
+`updatedAt` it started from as `baseUpdatedAt`; a stale one is a 409, so nobody's edit is
+overwritten), publish (with
+`variants`, the draft variants to go live), versions and restore (the newest 100, in
+`site_component_versions`; a restore writes the draft and keeps draft variants made since), the
+presence beat (`site_component_presence`, the page presence helpers in `pages/presence.ts`), and
+delete, which is Detach all and delete: in one transaction every instance in every page's draft
+and published copy, translation, template, split test variant and audience's content becomes
+plain layers (the draft's look in drafts, the published one's on live copies), then the
+component and its versions go. Every write is audited (`component.created`, `.updated`,
+`.published`, `.version_restored`, and `.deleted` with the instance count and the pages'
+titles); a presence beat isn't. A page's publish takes `components` too (`pagePublishSchema`): they're published in
+the page's transaction (`publishWithin`), each with its own `component.published` row.
+
+In the editor, `PageComponents` (`features/editor/components/page-components.tsx`) makes a
+component from the selection (⌥⌘K: `componentTreeFrom` keeps the layers' ids, and the
+selection is swapped for an instance in one undo step), detaches an instance (⌥⌘B: the same
+layers with fresh ids, one undo step) and opens a main (`?component=<id>&variant=<id>`,
+double-click or Edit component). The components list is a TanStack query (`componentsOptions`)
+and every write puts its answer in the cache (`keepComponent`); the canvas's instances and
+Layers read it from there (`known.ts`), so an instance redraws only when its own component
+changes. `ComponentInstance` (`features/site/component-instance.tsx`) draws the resolved main
+read-only, as one layer. `InstancePanel` (`components/panel.tsx`) sets the variant, the props
+as plain fields and the overrides, each one undo step. Insert → Components (`insert-group.tsx`)
+lists them with live thumbnails drawn by the canvas's own blocks. `ComponentEditor`
+(`component-editor.tsx`) is the page editor over the main's tree: Default edits the main; on a
+variant the canvas is the main with the variant applied and `diffOverrides` turns what changed
+into its overrides (adding, moving or removing a layer there is undone with a note, as is
+anything `structureChanged` finds the main can't hold). Its writes go through one queue with
+the draft's `updatedAt`. Its Publish lists the live pages it changes and the draft variants to
+take live; the page's Publish asks about components with unpublished changes
+(`usePublishWithComponents`: "Publish page and …" or "Page only"). Copying layers that hold
+instances also writes a `plain` copy, expanded with the drafts (`withPlain`); pasting where the
+component is unknown, or into a component's canvas, uses it (`layersForSite`).
+
 ## Where it lives
 
 - `packages/contracts/src/pages.ts`: `basicBlockNames`, `experimentBlockNames`, `pageComponentNames`, `pageLimits`, `isSafeUrl`, `pageContentSchema`, `starterPageContent`, slug and page DTOs.
@@ -2397,6 +2464,22 @@ the block's own display comes back. `Block` in `kit/ui.tsx` applies both to ever
 - Coming soon and maintenance mode (PRD 92): `packages/contracts/src/site-status.ts` (`siteModes`, `siteStatusFolder`, `comingSoonSlug`, `maintenanceSlug`, `modePageSlugs`, `isModePageSlug`, `roleSeesRealSite`, `isLegalSlug`, `siteStatusLimits`, `retryAfterSeconds`, `zonedPickerValue`, `zonedPickerMoment`, `siteTimeLabel`, `siteModeCopy`, `siteStatusInputSchema`, `shownSiteStatusSchema` and the DTOs) and `site-template/pages/site-status.ts`; `packages/db/src/schema/site-status.ts` and `pages.keepOpen`; `apps/server/src/modules/site-status/` (`service.ts`: `createSiteStatus`, `launchDue`, the preview links; `gate.ts`: `siteGate` with its `feed` middleware, `modePageAnswer`, `sitePreviewCookie`; `routes.ts`); `shareCardPath` in `contracts/seo.ts`; the closed branch of the catch-all, `/og/*` and the list headers in `modules/seo/routes.ts`, `card`'s `siteOnly` in `og.ts`, and the renderer's `key` and `mode` (with `siteMode` from `entry-server.tsx`); the health check in `deploy/Caddyfile`; `apps/web/src/features/site-status/` (`queries.ts`, `closed.tsx`, `admin-bar.tsx`, `site-pill.tsx`); `features/admin/site-status.tsx`; `features/site/blocks/site-status.tsx` and `.css`; `PageKeepOpen` in `features/editor/page-settings.tsx`.
 - The store's pages (PRD 93): `storePageSlugs`, `isStorePageSlug`, `storePageAddress` and `SiteStore` in `packages/contracts/src/store.ts`; `site-template/pages/store.ts`; the `store` hook in `modules/pages/routes.ts` and the delete guard in `pages/service.ts`; `apps/web/src/features/store/blocks/` and `pick-field.tsx`; `store` in `features/site/kit/editable.tsx`, `page.tsx` and `live-editor.tsx`; the `store` field and `when` in `kit/fields.tsx`; the Store group in `features/editor/blocks.tsx`; the badge in `features/admin/pages.tsx`.
 - Site styles (PRD 77, part B): `packages/contracts/src/site-styles.ts` (`siteStylesSchema`, `defaultSiteStyles`, `builtInColors`, `templateType`, `textStyleNames`, `resolveSiteStyles`, `stylesEdited`, `siteStylesCss`, `colorRef`, `colorStyleOf`, `textStyleClass`, `linkStyleClass`, `fontStack`, `siteStyleLimits`, `googleFontFamilies`, the state and Google font DTOs); `sectionStyleKeys`, `sectionLayoutIssue` and the `x-`/`l-` id patterns in `layout.ts`; `styles` in `publicSiteSchema` (`seo.ts`); the `site_styles` table in `packages/db/src/schema/pages.ts`; `apps/server/src/modules/site-styles/` (`service.ts`: `createSiteStyles`; `google-fonts.ts`: `createGoogleFonts`, `googleCssUrl`, `parseGoogleCss`; `routes.ts`); `siteInfo` in `modules/seo/sources.ts` and `siteCss` in `modules/seo/renderer.ts` and `apps/web/src/entry-server.tsx`; `apps/web/src/features/site-styles/` (`sheet.tsx`: `SiteStylesSheet`, `SiteStylesContext`, `useSiteStyles`; `draft.tsx`: `DraftSiteStyles`; `queries.ts`: `useSiteStylesDraft`, `addGoogleFont`; `styles-tab.tsx`: `StylesTab`); `useSitePalette`, `useTextStyleOptions` and `SectionLayoutPanel` in `features/editor/layout-panel.tsx`; `editorScheme` in `stores/ui-store.ts`; `Block` in `features/site/kit/ui.tsx`.
+- Reusable components (PRD 78, part A): `packages/contracts/src/components.ts` (the DTOs,
+  `componentTreeIssue`, `variantNameIssue`, `mainLayerOf`, `componentWidth`, `applyOverrides`,
+  `variantFor`, `variantTree`, `resolveInstance`, `instanceIssue`, `instanceLayers`,
+  `expandInstances`, `componentIdsIn`, `countInstances`, `instancesByVariant`,
+  `structureChanged`, `diffOverrides`, `tidyComponent`, `readyVariants`, `publishedCopy`,
+  `layerSettings`, `componentTreeFrom`, `newInstanceProps`, `componentRefusedBlocks`) and
+  `component-instance.ts` (`componentInstanceBlock`, `componentLimits`, the instance's props and
+  overrides);
+  `packages/db/src/schema/components.ts` (`site_components`, `site_component_versions`,
+  `site_component_presence`, migration `0086_components`); `apps/server/src/modules/components/`
+  (`service.ts`: `createComponents`; `live.ts`: `withLiveComponents`, `expandTrees`,
+  `expandLive`, `expandDrafts`; `presence.ts`; `routes.ts`); the `components` publish in
+  `modules/pages/routes.ts`; `apps/web/src/features/editor/components/` (`queries.ts`,
+  `known.ts`, `page-components.tsx`, `panel.tsx`, `insert-group.tsx`, `component-editor.tsx`,
+  `tools.ts`); `withPlain` and `layersForSite` in `features/editor/clipboard.ts`;
+  `ComponentInstance` in `features/site/component-instance.tsx`.
 
 ## Change it
 
@@ -2624,6 +2707,15 @@ handbook 32).
    again doesn't count, and past the last the page is sealed. `curl` the page's HTML with a
    crawler's user agent: the members' part isn't there and no `site_reader` cookie is set.
 
+### Let a component hold a new kind of block
+
+A block a component's main can't hold goes in `refusedBlocks` in
+`packages/contracts/src/components.ts`, with the words for what it is ("a split test"):
+`componentRefusedBlocks` and `componentTreeIssue` follow, so the server refuses it, Insert leaves
+it out on a component's canvas, and the editor says why when Create component is tried on it. A setting an instance can set as a
+prop comes from `layerSettings`: add the block's setting there with its `ComponentPropKind`, and
+a case to `tests/unit/components.test.ts`.
+
 ### Add a rule kind
 
 1. Add its shape to `accessRuleSchema`, a label to `accessRuleKindLabels`, and a branch to
@@ -2751,6 +2843,13 @@ handbook 32).
   schema refuses anything else), and only `fonts.googleapis.com` and `fonts.gstatic.com` are
   ever fetched to copy one. Visitors get `published` styles only; the draft reaches the canvas
   through `DraftSiteStyles`, never the pages API.
+- A page holds a component's instances by reference, never a copy. Visitors only ever get them
+  expanded with the published component (a draft variant shows Default); anything public that
+  hands out a page tree goes through `withLiveComponents` or `expandLive`, and only a preview
+  uses `expandDrafts`. Build what an instance shows with `resolveInstance` (or
+  `instanceLayers`), never a second order.
+- A component is only deleted by Detach all and delete, in one transaction with its detaches,
+  and audited. Only a publish sets `published`; a restore writes the draft.
 
 ## Check it
 
@@ -2782,6 +2881,10 @@ pnpm --filter @repo/web test:e2e tests/e2e/site-nav.spec.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/site-styles.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/site-styles.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/site-styles.spec.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/components.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/components.test.ts
+pnpm --filter @repo/web exec vitest run tests/editor-speed.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/components.spec.ts
 pnpm --filter @repo/web test:e2e tests/e2e/article.spec.ts
 pnpm --filter @repo/web exec vitest run tests/article.test.tsx
 pnpm --filter @repo/server exec tsx --test tests/unit/embeds.test.ts
@@ -3090,5 +3193,19 @@ pnpm --filter @repo/server site:reset
   toolbar; desktop and mobile), and `apps/server/tests/integration/unsafe-links.test.ts` (every
   write of a page tree refusing an unsafe link, a translation taking the page's format, and a
   short field's format change checked).
+- Reusable components (PRD 78, part A): `apps/server/tests/unit/components.test.ts` (the
+  override order, Default, draft variants kept off live pages, orphaned overrides dropped and
+  reported, overrides that would break a page refused, null and prototype paths, expanding a
+  page's instances, detach's fresh ids, the instance block and the main's checks, a layer made
+  a component with its ids, a variant's canvas edits saved as overrides, tidying, the published
+  copy, the props a layer offers, and an agent's instance) and
+  `tests/integration/components.test.ts` (needs `TEST_DATABASE_URL`: visitors 401 and members
+  403, create, an instance by reference, nothing live before a publish, the draft not leaking,
+  a draft variant showing Default live, publishing with the page and its audit rows, usage,
+  the agent tools, versions and restore, presence, a preview showing the draft, and Detach all
+  and delete with its audit). `apps/web/tests/editor-speed.test.ts` covers copying instances
+  with their plain copy. `apps/web/tests/e2e/components.spec.ts`: a selection made a component,
+  a variant added, an instance's prop set, and the live page changing only after the publish;
+  an instance saved without a variant showing Default.
 - By hand: install the template, edit a heading on `/`, publish, and reload signed out. In the
   editor, switch to Phone, change a stack's direction, and check Desktop is unchanged.

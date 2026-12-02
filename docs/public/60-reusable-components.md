@@ -67,7 +67,7 @@ Every publish of a component is kept as a version. Click the clock in the compon
 
 ## Detach and delete
 
-- **Detach** turns an instance back into plain layers on that page, looking exactly as it did. It no longer follows the component. **⌘Z** undoes it.
+- **Detach** (**⌥⌘B**, or **Alt+Ctrl+B** on Windows) turns an instance back into plain layers on that page, looking exactly as it did. It no longer follows the component. **⌘Z** undoes it.
 - **Detach all and delete**, in a component's settings, turns every instance on every page into plain layers, in drafts and on live pages alike, then deletes the component with its variants and history. It tells you how many instances and pages first, and it can't be undone. It's recorded in **Admin → Audit**.
 
 ## Copy and paste

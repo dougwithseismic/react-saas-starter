@@ -162,4 +162,70 @@ type ComponentInstance = {
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+### Part A (2026-12-02)
+
+Shipped as specified, with the details below. See [Site editor](../handbook/23-site-editor.md)
+("Reusable components"), [Agent tools](../handbook/32-agent-tools.md) and the public page
+`docs/public/60-reusable-components.md`.
+
+**The contract, as built** (`packages/contracts/src/components.ts` and `component-instance.ts`).
+The shapes above hold, with these refinements, sent to the lead:
+
+- `ComponentInstance.variant` is optional and defaults to null (Default). Craft.js drops null
+  props when it saves a page, so a saved Default instance has no `variant`; readers use
+  `variant ?? null`.
+- `ComponentVariant` has an optional `note` (up to 200 characters), why it was made, for PRD
+  109's agent variants.
+- `SiteComponent` also has `updatedBy` and `hasUnpublishedChanges`. `ComponentData` (`tree`,
+  `props`, `variants`) is what a draft, a published copy and a version hold.
+- A component's `tree` is page content with one layer, the main, at ROOT. `ROOT.custom.width`
+  keeps the width it was made at (`componentWidth`), so its canvas and thumbnail draw it at that
+  width.
+- `componentRefusedBlocks`: the main can't hold the header or footer, a split test,
+  members-only content, an overlay's spot or another component's instance
+  (`componentTreeIssue`).
+- `componentLimits`: 200 components, 20 variants, 30 props, 300 overrides, 500 layers.
+- `pagePublishSchema` gained `components`, the ids to publish with the page.
+- `variantNameIssue` is the one rule for variant names; `readyVariants` and `publishedCopy`
+  are a publish's two steps.
+- The clipboard's layers (PRD 77) gained `plain`: the same layers with their instances
+  expanded, used where the component isn't known or can't go.
+
+**Decisions made while building.**
+
+- Creating a component names it in a small dialog over the canvas, not in place in Layers. It
+  suggests a name no other component has (the layer's, or "Card 2"), and a taken one is refused
+  with a message in the dialog.
+- "Back to page" is **Done** in the component's top bar, beside its own Publish.
+- Detach has a shortcut, ⌥⌘B, beside ⌥⌘K.
+- Publishing a page asks about components with unpublished changes with two buttons, "Publish
+  page and <component>" and "Page only". With Page only, its instances show the component as
+  last published, and one never published is left out of the live page until it is.
+- Live pages are dated by the later of their own publish and their components', so the sitemap's
+  dates move with a component publish.
+- Restoring a version keeps the draft variants made since, as drafts, so none is lost.
+- An instance's props panel shows the component's own value until the instance sets one; a blue
+  dot resets it.
+- The migration is `0086_components` (`site_components`, `site_component_versions`,
+  `site_component_presence`).
+
+**Known limits, left for later.**
+
+- A page's version snapshots keep instances by reference, so restoring an old page version shows
+  the component as it is now. Detach all and delete detaches drafts, live copies, translations,
+  templates, split tests and audiences, but not old page versions.
+- Translating a page doesn't translate the text inside a component's main.
+- A scheduled page publish doesn't publish the page's components with it.
+- Undoing Create component puts the layers back but leaves the component in the list.
+- Renaming a layer on a variant's canvas isn't saved (a variant holds overrides only).
+- The components clip recipe is written (`apps/web/tests/demos/recipes/build.ts`) but the clip
+  hasn't been recorded yet.
+
+**Tests.** `apps/server/tests/unit/components.test.ts` (override order, orphaned overrides,
+draft variants, expansion, detach, tidying, the agent's instance),
+`apps/server/tests/integration/components.test.ts` (CRUD, publish, the draft not leaking,
+publishing with a page, versions, presence, previews, the agent tools, Detach all and delete with
+its audit, visitors 401 and members 403), `apps/web/tests/editor-speed.test.ts` (copying
+instances with their plain copy) and `apps/web/tests/e2e/components.spec.ts` (make a component
+from a selection, add a variant, set an instance's prop, publish, and see the live page change
+only after the publish).
