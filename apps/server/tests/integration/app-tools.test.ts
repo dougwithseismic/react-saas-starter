@@ -1,19 +1,29 @@
 import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
 import test from "node:test";
-import type { DevelopersOverview } from "@repo/contracts";
+import {
+  type AgentProposal,
+  type DevelopersOverview,
+  entitlementsFor,
+} from "@repo/contracts";
 import { and, createDatabase, eq, gte, inArray, schema } from "@repo/db";
+import { HTTPException } from "hono/http-exception";
+import pino from "pino";
 import { z } from "zod";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
+import type { Logger } from "../../src/lib/logger.js";
 import {
   defineTool as defineStarterTool,
   noInput,
 } from "../../src/modules/agent-tools/registry.js";
 import { createAgentTools } from "../../src/modules/agent-tools/service.js";
 import type { AgentToolServices } from "../../src/modules/agent-tools/tools.js";
-import { createAuth } from "../../src/modules/auth/auth.js";
+import {
+  createAuth,
+  personalTokenHeaders,
+} from "../../src/modules/auth/auth.js";
 import {
   defineApp,
   defineTool,
@@ -24,7 +34,9 @@ import { createAppEvents } from "../../src/modules/hooks/service.js";
 // PRD 105, part C1: agent tools registered in apps/server/src/app/index.ts
 // are listed and called over MCP (cookie, personal access token) and the
 // tools API, with the built-ins' audience checks, settings, input
-// validation, call log, audit and error shape.
+// validation, call log, audit and error shape; they act in an organisation
+// the caller still belongs to, an approved call runs as the person who
+// asked, and a writer past its time limit says its outcome is unknown.
 
 type Rpc = {
   result?: {
@@ -43,11 +55,37 @@ const names = {
   report: "app_probe_report",
   note: "app_probe_note",
   broken: "app_probe_broken",
+  plan: "app_probe_plan",
+  memberNote: "app_probe_member_note",
+  slow: "app_probe_slow",
+  http: "app_probe_http",
+  bigint: "app_probe_bigint",
 };
+const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
+const writes = { readOnlyHint: false, destructiveHint: false } as const;
+
+/** A logger that keeps what it's told. */
+function capture() {
+  const lines: { level: number; msg: string; appTool?: string }[] = [];
+  const logger = pino(
+    {},
+    { write: (line: string) => lines.push(JSON.parse(line)) },
+  ) as unknown as Logger;
+  return { lines, logger };
+}
+
+/** Waits for `check` to hold, for up to five seconds. */
+async function until(check: () => Promise<boolean>, what: string) {
+  for (let tries = 0; tries < 50; tries++) {
+    if (await check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.fail(`Timed out waiting for ${what}`);
+}
 
 test("tools in code are served over MCP with the built-ins' auth", {
   skip: !process.env.TEST_DATABASE_URL,
-  timeout: 60_000,
+  timeout: 120_000,
 }, async () => {
   const env = readEnvironment({
     DATABASE_URL: process.env.TEST_DATABASE_URL,
@@ -64,6 +102,7 @@ test("tools in code are served over MCP with the built-ins' auth", {
   const users: string[] = [];
   const ip = `10.${randomInt(0, 255)}.${randomInt(0, 255)}.${randomInt(1, 254)}`;
   const notes: { text: string; by: string }[] = [];
+  const orgs = [`org_probe_a_${suffix}`, `org_probe_b_${suffix}`];
 
   const definition = defineApp({
     tools: [
@@ -121,6 +160,69 @@ test("tools in code are served over MCP with the built-ins' auth", {
         run() {
           throw new Error(`database password is hunter2 (${suffix})`);
         },
+      }),
+      defineTool({
+        name: names.plan,
+        title: "Plan",
+        description: "The caller's organisation, if its plan has API access.",
+        audience: "user",
+        input: noInput,
+        annotations: readOnly,
+        async run(_input, ctx) {
+          const checked = await ctx.requireEntitlement("apiAccess");
+          return {
+            organizationId: ctx.organizationId,
+            checked: checked.organizationId,
+          };
+        },
+      }),
+      defineTool({
+        name: names.memberNote,
+        title: "Write a member's note",
+        description: "Writes a note for whoever's signed in.",
+        audience: "user",
+        input: z.object({ text: z.string().min(1).max(40) }).strict(),
+        annotations: writes,
+        run({ text }, ctx) {
+          notes.push({ text, by: ctx.user.id });
+          return { saved: text };
+        },
+      }),
+      defineTool({
+        name: names.slow,
+        title: "Slow write",
+        description: "Writes a note after its time limit.",
+        audience: "admin",
+        input: z.object({ text: z.string().min(1).max(40) }).strict(),
+        annotations: writes,
+        timeoutMs: 1_000,
+        async run({ text }, ctx) {
+          await new Promise((resolve) => setTimeout(resolve, 1_300));
+          notes.push({ text, by: ctx.user.id });
+          return { saved: text };
+        },
+      }),
+      defineTool({
+        name: names.http,
+        title: "HTTP refusal",
+        description: "Throws an HTTPException with a 4xx status.",
+        audience: "admin",
+        input: noInput,
+        annotations: readOnly,
+        run() {
+          throw new HTTPException(409, {
+            message: `secret conflict ${suffix}`,
+          });
+        },
+      }),
+      defineTool({
+        name: names.bigint,
+        title: "BigInt",
+        description: "Returns what JSON can't hold.",
+        audience: "admin",
+        input: noInput,
+        annotations: readOnly,
+        run: () => ({ count: 10n }),
       }),
     ],
   });
@@ -438,6 +540,258 @@ test("tools in code are served over MCP with the built-ins' auth", {
     assert.equal(approved.status, 200, await approved.clone().text());
     assert.deepEqual(notes.at(-1), { text: "later", by: admin.id });
 
+    // A buyer's tool waiting for approval runs as the person who asked,
+    // checked again when it's approved; the audit names both.
+    const setMode = async (name: string, mode: string) => {
+      const response = await request(
+        "PATCH",
+        `/api/admin/agent-tools/${name}`,
+        {
+          headers: { cookie: admin.cookie },
+          body: { mode },
+        },
+      );
+      assert.equal(response.status, 200, await response.clone().text());
+    };
+    const propose = async (name: string, input: unknown, key: string) => {
+      const proposed = await callTool(name, input, { token: key });
+      const id = proposed.result?.structuredContent?.proposalId;
+      assert.equal(typeof id, "string", JSON.stringify(proposed));
+      return String(id);
+    };
+    const approve = async (id: string) => {
+      const response = await request(
+        "POST",
+        `/api/admin/agent-tools/proposals/${id}/approve`,
+        { headers: { cookie: admin.cookie, origin: env.APP_ORIGIN } },
+      );
+      assert.equal(response.status, 200, await response.clone().text());
+      return (await response.json()) as AgentProposal;
+    };
+    await setMode(names.memberNote, "approval");
+    let decided = await approve(
+      await propose(names.memberNote, { text: "asked" }, memberToken),
+    );
+    assert.equal(decided.status, "approved");
+    assert.deepEqual(notes.at(-1), { text: "asked", by: member.id });
+    const [asked] = await db
+      .select()
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.action, "agent_tool.called"),
+          eq(schema.auditLog.targetId, names.memberNote),
+          gte(schema.auditLog.createdAt, started),
+        ),
+      );
+    assert.equal(asked?.actorId, member.id);
+    assert.deepEqual(asked?.details.approvedBy, {
+      id: admin.id,
+      email: `app-tools-admin-${suffix}@example.com`,
+    });
+
+    // Someone banned since, or no longer allowed the tool, fails cleanly.
+    const banned = await account("app-tools-banned");
+    const bannedProposal = await propose(
+      names.memberNote,
+      { text: "banned" },
+      banned.key,
+    );
+    await db
+      .update(schema.user)
+      .set({ banned: true })
+      .where(eq(schema.user.id, banned.id));
+    decided = await approve(bannedProposal);
+    assert.equal(decided.status, "failed");
+    assert.deepEqual(decided.error, {
+      code: "FORBIDDEN",
+      message: "The person who asked no longer has access, so it didn't run",
+    });
+    const demoted = await account("app-tools-demoted", "admin");
+    const demotedProposal = await propose(
+      names.note,
+      { text: "demoted" },
+      demoted.key,
+    );
+    await db
+      .update(schema.user)
+      .set({ role: "user" })
+      .where(eq(schema.user.id, demoted.id));
+    decided = await approve(demotedProposal);
+    assert.equal(decided.status, "failed");
+    assert.equal(
+      decided.error?.message,
+      "The person who asked can't use this tool any more (Only admins can use this tool), so it didn't run",
+    );
+    assert.ok(!notes.some((note) => ["banned", "demoted"].includes(note.text)));
+
+    // A writer past its time limit may still finish: its outcome is
+    // unknown, so the agent mustn't retry blindly. It's audited when it
+    // lands, and a proposal records the outcome as unknown, not failed.
+    await setMode(names.slow, "on");
+    const unknown = errorOf(
+      await callTool(names.slow, { text: "slow mcp" }, { token: adminToken }),
+    );
+    assert.equal(unknown?.code, "OUTCOME_UNKNOWN");
+    assert.match(
+      unknown?.message ?? "",
+      /may still finish.*Check before calling it again/,
+    );
+    api = await request("POST", `/api/agent/tools/${names.slow}`, {
+      headers: { cookie: admin.cookie },
+      body: { input: { text: "slow api" } },
+    });
+    assert.equal(api.status, 504);
+    await setMode(names.slow, "approval");
+    decided = await approve(
+      await propose(names.slow, { text: "slow proposal" }, adminToken),
+    );
+    assert.equal(decided.status, "unknown");
+    assert.equal(decided.error?.code, "OUTCOME_UNKNOWN");
+    const slowAudited = () =>
+      db.$count(
+        schema.auditLog,
+        and(
+          eq(schema.auditLog.action, "agent_tool.called"),
+          eq(schema.auditLog.targetId, names.slow),
+          eq(schema.auditLog.actorId, admin.id),
+        ),
+      );
+    await until(
+      async () =>
+        notes.filter((note) => note.text.startsWith("slow ")).length === 3 &&
+        (await slowAudited()) === 3,
+      "the slow writes to land and be audited",
+    );
+
+    // An HTTPException is a throw like any other: no message for the agent.
+    reply = await callTool(names.http, {}, { token: adminToken });
+    assert.deepEqual(errorOf(reply), {
+      code: "INTERNAL_ERROR",
+      message: "The tool could not complete",
+    });
+    assert.ok(!JSON.stringify(reply).includes("secret conflict"));
+    // A result JSON can't hold fails as the tool's call, not as a 500 later.
+    assert.deepEqual(
+      errorOf(await callTool(names.bigint, {}, { token: adminToken })),
+      { code: "INTERNAL_ERROR", message: "The tool could not complete" },
+    );
+    api = await request("POST", `/api/agent/tools/${names.bigint}`, {
+      headers: { cookie: admin.cookie },
+      body: { input: {} },
+    });
+    assert.equal(api.status, 500);
+    assert.equal(
+      ((await api.json()) as { error: { code: string } }).error.code,
+      "INTERNAL_ERROR",
+    );
+    // Each is logged once, by the tool, and not again by the registry.
+    const { lines, logger } = capture();
+    const logging = createAgentTools(
+      db,
+      { appEvents } as unknown as AgentToolServices,
+      { tools: [], logger },
+    );
+    const adminSession = await auth.api.getSession({
+      headers: personalTokenHeaders(adminToken, new Headers()),
+    });
+    for (const name of [names.http, names.bigint, names.broken])
+      assert.equal(
+        (
+          await logging.call(
+            { session: adminSession, headers: new Headers(), ip },
+            name,
+            {},
+            "mcp",
+          )
+        ).ok,
+        false,
+      );
+    const where = "An agent tool in apps/server/src/app/index.ts";
+    assert.deepEqual(
+      lines
+        .filter((line) => line.level >= 50)
+        .map((line) => [line.appTool, line.msg]),
+      [
+        [names.http, `${where} threw`],
+        [names.bigint, `${where} returned a result that can't be sent as JSON`],
+        [names.broken, `${where} threw`],
+      ],
+    );
+
+    // The organisation a tool acts in is one the caller still belongs to.
+    // A token's session has no active one, so it's their first.
+    await db.insert(schema.organization).values(
+      orgs.map((id, index) => ({
+        id,
+        name: `Probe ${index}`,
+        slug: `probe-${index}-${suffix}`,
+      })),
+    );
+    await db.insert(schema.member).values({
+      id: `mem_probe_a_${suffix}`,
+      organizationId: orgs[0] as string,
+      userId: member.id,
+      createdAt: new Date(Date.now() - 60_000),
+    });
+    reply = await callTool(names.whoami, {}, { token: memberToken });
+    assert.equal(reply.result?.structuredContent?.organizationId, orgs[0]);
+    const team = createAgentTools(
+      db,
+      {
+        appEvents,
+        billing: { entitlements: async () => entitlementsFor("team") },
+      } as unknown as AgentToolServices,
+      { tools: [] },
+    );
+    const viaToken = await auth.api.getSession({
+      headers: personalTokenHeaders(memberToken, new Headers()),
+    });
+    assert.equal(viaToken?.session.activeOrganizationId ?? null, null);
+    const plan = async (session: typeof viaToken) =>
+      team.call({ session, headers: new Headers(), ip }, names.plan, {}, "mcp");
+    assert.deepEqual(await plan(viaToken), {
+      ok: true,
+      result: { organizationId: orgs[0], checked: orgs[0] },
+    });
+    // Removed from A elsewhere, A stays active on their other sessions;
+    // the tool gets the organisation they're still in, then none.
+    await db.insert(schema.member).values({
+      id: `mem_probe_b_${suffix}`,
+      organizationId: orgs[1] as string,
+      userId: member.id,
+    });
+    await db
+      .update(schema.session)
+      .set({ activeOrganizationId: orgs[0] })
+      .where(eq(schema.session.userId, member.id));
+    const organizationOf = async () =>
+      (await callTool(names.whoami, {}, { cookie: member.cookie })).result
+        ?.structuredContent?.organizationId;
+    assert.equal(await organizationOf(), orgs[0], "a member of both");
+    await db
+      .delete(schema.member)
+      .where(eq(schema.member.id, `mem_probe_a_${suffix}`));
+    const viaCookie = () =>
+      auth.api.getSession({ headers: new Headers({ cookie: member.cookie }) });
+    const stale = await viaCookie();
+    assert.equal(stale?.session.activeOrganizationId, orgs[0]);
+    assert.equal(await organizationOf(), orgs[1]);
+    assert.deepEqual(await plan(stale), {
+      ok: true,
+      result: { organizationId: orgs[1], checked: orgs[1] },
+    });
+    await db
+      .delete(schema.member)
+      .where(eq(schema.member.id, `mem_probe_b_${suffix}`));
+    assert.equal(await organizationOf(), null);
+    assert.deepEqual(await plan(await viaCookie()), {
+      ok: false,
+      code: "FORBIDDEN",
+      message: "Choose an organisation first",
+      status: 403,
+    });
+
     // Every call is logged, with its outcome and never its input.
     const logged = await db
       .select()
@@ -479,9 +833,14 @@ test("tools in code are served over MCP with the built-ins' auth", {
     assert.deepEqual(
       tools.map((tool) => [tool.name, tool.audience, tool.writes]),
       [
+        [names.bigint, "admin", false],
         [names.broken, "admin", false],
+        [names.http, "admin", false],
+        [names.memberNote, "user", true],
         [names.note, "admin", true],
+        [names.plan, "user", false],
         [names.report, "admin", false],
+        [names.slow, "admin", true],
         [names.whoami, "user", false],
       ],
     );
@@ -514,6 +873,9 @@ test("tools in code are served over MCP with the built-ins' auth", {
     );
   } finally {
     await cleanup();
+    await db
+      .delete(schema.organization)
+      .where(inArray(schema.organization.id, orgs));
     await db
       .delete(schema.agentToolCalls)
       .where(inArray(schema.agentToolCalls.tool, Object.values(names)));

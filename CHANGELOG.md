@@ -11,11 +11,18 @@
   in, or admins) sees and calls it, its input is checked against your zod schema before your
   code runs, calls count against the same limits and are in the call log, and each write that
   goes through is in the audit log. A tool that writes is off until an admin turns it on in
-  Admin → Agents, where it can also wait for approval.
+  Admin → Agents, where it can also wait for approval; an approved call runs as the person who
+  asked, checked again first, and the audit log names who approved it. A tool that writes
+  can't be open to signed-out callers.
+- A tool acts in an organisation the caller still belongs to: their active one while they're a
+  member, otherwise the first they joined, which is what an agent with a personal access token
+  gets.
 - Name yours `app_` and then snake_case. They can never take the name of one of the app's
   tools, and the server won't start if two clash. An error your code throws reaches the agent
   as "The tool could not complete", with the real error in your server's log; throw
-  `ToolError` to tell the agent something.
+  `ToolError` to tell the agent something. A tool that writes and runs past its time limit
+  tells the agent its outcome is unknown, so it checks before trying again; Admin → Agents
+  shows such a proposal as "Outcome unknown".
 - Admin → Developers lists your tools, with who may call each, whether it reads or writes and
   whether it's on. The example file has one for admins, "who signed up this week", switched
   off.

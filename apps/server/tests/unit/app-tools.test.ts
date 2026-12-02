@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appToolPrefix, entitlementsFor } from "@repo/contracts";
+import { HTTPException } from "hono/http-exception";
+import pino from "pino";
 import { z } from "zod";
 import { recentSignUps } from "../../src/app/index.js";
-import { appTools } from "../../src/modules/agent-tools/app-tools.js";
+import type { Logger } from "../../src/lib/logger.js";
 import {
+  appTools,
+  asAgentTool,
+  UnsettledWrite,
+} from "../../src/modules/agent-tools/app-tools.js";
+import {
+  AgentToolFailure,
   createRegistry,
   defineTool as defineStarterTool,
   noInput,
@@ -100,6 +108,15 @@ test("defineApp asks for the app_ prefix, so no tool can shadow the starter's", 
     () => defineApp({ tools: [{ ...echo, run: undefined } as never] }),
     /no function to run/,
   );
+  // A signed-out caller's write couldn't be audited.
+  assert.throws(
+    () =>
+      defineApp({
+        tools: [{ ...echo, audience: "public", annotations: writes }],
+      }),
+    /Tools: "app_echo" writes, so it can't have the "public" audience/,
+  );
+  defineApp({ tools: [{ ...echo, audience: "public" }] });
   const app = defineApp({ tools: [echo] });
   assert.equal(app.tool("app_echo")?.timeoutMs, 30_000);
 });
@@ -180,9 +197,11 @@ test("callAppTool runs a tool as a fake user, with the real checks", async () =>
     () => callAppTool(app, "app_failing", { how: "throw" }, admin),
     /secret detail/,
   );
+  // A writer past its time limit may still finish: no blind retry.
   const slow = await callAppTool(app, "app_failing", { how: "hang" }, admin);
-  assert.equal(!slow.ok && slow.code, "TOOL_ERROR");
-  assert.equal(!slow.ok && slow.status, 503);
+  assert.equal(!slow.ok && slow.code, "OUTCOME_UNKNOWN");
+  assert.equal(!slow.ok && slow.status, 504);
+  assert.match(!slow.ok ? slow.message : "", /Check before calling it again/);
   // Viewers only read.
   const viewer = await callAppTool(
     app,
@@ -204,4 +223,169 @@ test("callAppTool runs a tool as a fake user, with the real checks", async () =>
     message: "Choose an organisation first",
     status: 403,
   });
+});
+
+/** A logger that keeps what it's told. */
+function capture() {
+  const lines: { level: number; msg: string; appTool?: string }[] = [];
+  const logger = pino(
+    {},
+    { write: (line: string) => lines.push(JSON.parse(line)) },
+  ) as unknown as Logger;
+  return { lines, logger };
+}
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("past its time limit, a reader says try again and a writer says the outcome is unknown", async () => {
+  let finish: "succeed" | "fail" = "succeed";
+  const slow = (name: string, annotations: typeof readOnly | typeof writes) =>
+    defineTool({
+      name,
+      title: "Slow",
+      description: "Ends after its time limit.",
+      audience: "user",
+      input: noInput,
+      annotations,
+      timeoutMs: 1_000,
+      async run() {
+        await sleep(1_200);
+        if (finish === "fail") throw new Error("late failure detail");
+        return { done: true };
+      },
+    });
+  const app = defineApp({
+    tools: [slow("app_slow_read", readOnly), slow("app_slow_write", writes)],
+  });
+  const { lines, logger } = capture();
+  const call = (name: string) =>
+    asAgentTool(app.tool(name) as never, { db: {} as never, logger })
+      .handler(
+        {},
+        { session: null as never, headers: new Headers(), auditAlso() {} },
+      )
+      .then(
+        () => assert.fail("it should fail"),
+        (error: unknown) => error,
+      );
+
+  const read = await call("app_slow_read");
+  assert.ok(read instanceof AgentToolFailure);
+  assert.equal(read.code, "TOOL_ERROR");
+  assert.equal(read.status, 503);
+  assert.match(read.message, /try again shortly/);
+
+  // A late success is logged, and `wrote` tells the registry to audit it.
+  const write = await call("app_slow_write");
+  assert.ok(write instanceof UnsettledWrite);
+  assert.equal(write.code, "OUTCOME_UNKNOWN");
+  assert.equal(write.status, 504);
+  assert.match(
+    write.message,
+    /may still finish.*Check before calling it again/,
+  );
+  assert.equal(await write.wrote, true);
+  assert.ok(
+    lines.some(
+      (line) =>
+        line.appTool === "app_slow_write" &&
+        /finished after its time limit/.test(line.msg),
+    ),
+  );
+
+  // A late failure is logged and wrote nothing.
+  finish = "fail";
+  const failed = await call("app_slow_write");
+  assert.ok(failed instanceof UnsettledWrite);
+  assert.equal(await failed.wrote, false);
+  const late = lines.find((line) =>
+    /failed after its time limit/.test(line.msg),
+  );
+  assert.equal(late?.level, 50);
+  assert.match(JSON.stringify(late), /late failure detail/);
+});
+
+test("only a ToolError's message reaches the agent; anything else is INTERNAL_ERROR, logged once", async () => {
+  const thrower = (
+    name: string,
+    run: () => unknown,
+    annotations: typeof readOnly | typeof writes = readOnly,
+  ) =>
+    defineTool({
+      name,
+      title: "Throws",
+      description: "Fails one way or another.",
+      audience: "user",
+      input: noInput,
+      annotations,
+      run,
+    });
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+  const app = defineApp({
+    tools: [
+      thrower("app_http", () => {
+        throw new HTTPException(409, { message: "secret conflict detail" });
+      }),
+      thrower("app_bigint", () => ({ count: 10n })),
+      thrower("app_circular", () => circular),
+      thrower("app_bigint_write", () => ({ count: 10n }), writes),
+      thrower("app_refuse", () => {
+        throw new ToolError("CONFLICT", "Already done");
+      }),
+    ],
+  });
+  const { lines, logger } = capture();
+  const call = (name: string) =>
+    asAgentTool(app.tool(name) as never, { db: {} as never, logger })
+      .handler(
+        {},
+        { session: null as never, headers: new Headers(), auditAlso() {} },
+      )
+      .then(
+        () => assert.fail("it should fail"),
+        (error: unknown) => error,
+      );
+  const generic = { code: "INTERNAL_ERROR", status: 500 };
+  for (const name of ["app_http", "app_bigint", "app_circular"]) {
+    const failure = await call(name);
+    assert.ok(failure instanceof AgentToolFailure, name);
+    assert.deepEqual(
+      { code: failure.code, status: failure.status },
+      generic,
+      name,
+    );
+    assert.equal(failure.message, "The tool could not complete", name);
+    assert.equal(
+      lines.filter((line) => line.appTool === name).length,
+      1,
+      `${name} is logged once`,
+    );
+  }
+  assert.match(
+    lines.find((line) => line.appTool === "app_bigint")?.msg ?? "",
+    /result that can't be sent as JSON/,
+  );
+  // A writer whose result can't be sent still wrote: audited, not retried.
+  const wrote = await call("app_bigint_write");
+  assert.ok(wrote instanceof UnsettledWrite);
+  assert.equal(wrote.code, "INTERNAL_ERROR");
+  assert.equal(wrote.message, "The tool ran, but its result couldn't be sent");
+  assert.equal(await wrote.wrote, true);
+  const refused = await call("app_refuse");
+  assert.ok(refused instanceof ToolError);
+  assert.equal(refused.message, "Already done");
+  assert.equal(
+    lines.filter((line) => line.appTool === "app_refuse").length,
+    0,
+    "a refusal isn't an error",
+  );
+
+  // In a test, callAppTool shows the real error instead.
+  await assert.rejects(
+    () => callAppTool(app, "app_http"),
+    (error: unknown) =>
+      error instanceof HTTPException &&
+      error.message === "secret conflict detail",
+  );
+  await assert.rejects(() => callAppTool(app, "app_bigint"), /BigInt/);
 });

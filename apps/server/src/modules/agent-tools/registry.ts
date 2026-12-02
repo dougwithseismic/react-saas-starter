@@ -81,7 +81,7 @@ export class AgentToolFailure extends Error {
   constructor(
     readonly code: AgentToolErrorCode,
     message: string,
-    readonly status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503,
+    readonly status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503 | 504,
   ) {
     super(message);
     this.name = "AgentToolFailure";

@@ -587,11 +587,35 @@ Decisions where the PRD was silent:
   tool), `ctx.entitlements`, `ctx.requireEntitlement(feature)` (the routes' check, refusing with
   403 `FORBIDDEN` and the same messages) and `ctx.signal`. No email or analytics helpers: a
   tool answers an agent, and side effects of a write belong in the buyer's own code or a hook.
+- **The organisation is one the caller still belongs to.** `ctx.organizationId` is the
+  session's active organisation only while the caller is still a member of it, else the one
+  they joined first (as `get_my_subscription` falls back), else null; `requireEntitlement`
+  checks that one. A member removed from an organisation keeps it active on their other
+  sessions (Better Auth clears only the remover's), and a personal access token's session has
+  no active organisation, so taking it on trust leaked the first and left every token caller
+  without one.
 - **Errors.** `ToolError` (an `AgentToolFailure`) takes `INVALID_INPUT`, `FORBIDDEN`,
-  `NOT_FOUND` or `CONFLICT` and reaches the agent as it is. Anything else is the built-ins'
-  `INTERNAL_ERROR` 500 "The tool could not complete", with the message and stack in the server
-  log only; past the time limit, `TOOL_ERROR` 503. In a test, `callAppTool` rejects with the
-  real error instead, so the buyer sees it.
+  `NOT_FOUND` or `CONFLICT` and reaches the agent as it is. Anything else, an `HTTPException`
+  too, is the built-ins' `INTERNAL_ERROR` 500 "The tool could not complete", logged once (by
+  `runTool`) with its message and stack. A result JSON can't hold (a BigInt, a circular object)
+  fails the same way inside the call, rather than after it was logged as a success. In a test,
+  `callAppTool` rejects with the real error instead, so the buyer sees it.
+- **Past the time limit, a writer's outcome is unknown.** The code can't be stopped, so a tool
+  that writes answers a new code, `OUTCOME_UNKNOWN` (504), telling the agent to check before
+  calling again; one that only reads keeps `TOOL_ERROR` 503 "try again shortly". How it really
+  ends is logged, and a write that lands late is audited then. A proposal that ran past the
+  limit is stored with a new status, `unknown` ("Outcome unknown" in Admin → Agents), not
+  `failed`.
+- **An approved call runs as the person who asked.** With buyer tools a member's writer can wait
+  for approval, and running it as the approving admin gave `ctx.user` and the organisation to
+  the wrong person. So `approve` loads the person who asked, refuses (403, the proposal
+  `failed`) if their account is gone or banned, runs `admit` again (a role they've lost fails it
+  with its reason), and runs the tool as them; the audit entry has them as actor and the admin
+  as `approvedBy`. The starter's own tools still run as the approving admin (PRD 51). The
+  rebuilt caller has no active organisation, as with a token, so a member of several runs in
+  the first they joined.
+- **A tool that writes can't be public.** A write is audited as the person who made it, and a
+  signed-out caller has none, so `defineApp` refuses one at start-up, naming the tool.
 - **Mode lives in Admin → Agents.** Admin → Developers shows whether a tool is on but doesn't
   change it; turning one on stays where the built-ins' are.
 - No migration: settings, the call log and proposals already key on the tool's name.
@@ -599,5 +623,7 @@ Decisions where the PRD was silent:
 Open:
 
 - Part C2: page-editor blocks registered in code.
+- An approved call to a buyer's tool runs in the asker's first organisation, since proposals
+  don't store the one that was active (that needs a column on `agent_tool_proposals`).
 - A buyer's tool that's removed from code leaves its `agent_tool_settings` row (if an admin
   changed it), as a removed built-in would; it's harmless and comes back if the tool does.

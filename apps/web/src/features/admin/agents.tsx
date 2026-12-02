@@ -384,6 +384,8 @@ const proposalStatus: Record<
   declined: { label: "Declined", variant: "neutral" },
   failed: { label: "Failed", variant: "destructive" },
   expired: { label: "Expired", variant: "neutral" },
+  // It ran past its time limit and may have finished (PRD 105, part C1).
+  unknown: { label: "Outcome unknown", variant: "warning" },
 };
 
 /** An input value as one readable line. */

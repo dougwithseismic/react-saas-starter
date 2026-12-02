@@ -175,16 +175,19 @@ export type ToolContext<A extends AgentToolAudience = AgentToolAudience> = {
    * `role`; null only for a public tool called signed out.
    */
   user: A extends "public" ? ToolUser | null : ToolUser;
-  /** The caller's active organisation; null when there's none. */
+  /**
+   * The organisation the caller acts in, as a member: their active one
+   * while they still belong to it, else the one they joined first (a
+   * personal access token has no active one), else null.
+   */
   organizationId: string | null;
   /** An organisation's plan's features and limits right now. */
   entitlements(organizationId: string): Promise<Entitlements>;
   /**
-   * The caller's active organisation and its plan, when they're a member
-   * and the plan has `feature` (from `featureIds` in
-   * packages/contracts/src/billing.ts). Refuses the call otherwise: 401
-   * signed out, 403 with no active organisation, for someone who isn't a
-   * member, or on a plan without it.
+   * `organizationId` and its plan, when the caller is a member and the plan
+   * has `feature` (from `featureIds` in packages/contracts/src/billing.ts).
+   * Refuses the call otherwise: 401 signed out, 403 with no organisation,
+   * for someone who isn't a member, or on a plan without it.
    */
   requireEntitlement(
     feature: Feature,
@@ -215,7 +218,8 @@ export type Tool<
    * Who sees and calls it, checked on the server: "public" (anyone, signed
    * out too), "user" (anyone signed in) or "admin" (whoever opens the
    * admin panel by their role: admins, and viewers for a tool that only
-   * reads).
+   * reads). A tool that writes can't be "public": its calls are audited
+   * as the person who made them.
    */
   audience: A;
   /** A zod object; agents get it as JSON Schema and `run` gets it checked. */
@@ -223,8 +227,10 @@ export type Tool<
   /**
    * `{ readOnlyHint: true, destructiveHint: false }` for a tool that only
    * reads. One that writes (`readOnlyHint: false`) is off until an admin
-   * turns it on in Admin → Agents, can wait for an admin's approval, and
-   * each call that succeeds is in the audit log.
+   * turns it on in Admin → Agents, can wait for an admin's approval (and
+   * then runs as the person who asked), and each call that succeeds is in
+   * the audit log. Past its time limit it answers OUTCOME_UNKNOWN, since
+   * it may still finish.
    */
   annotations: AgentToolAnnotations;
   /** False keeps viewers out of a read that costs money. */
@@ -233,6 +239,7 @@ export type Tool<
   limit?: { limit: number; windowMs: number };
   /** 30 seconds unless set; between 1 second and 5 minutes, like a hook's. */
   timeoutMs?: number;
+  /** Returns what the agent gets: anything JSON can hold. */
   run: (input: z.output<S>, context: ToolContext<A>) => unknown;
 };
 
@@ -253,8 +260,8 @@ const toolErrorStatus = {
 /**
  * Thrown from a tool's `run` to refuse with a reason the agent should see:
  * the code and message reach it as they are. Anything else a tool throws
- * reaches the agent as INTERNAL_ERROR with no message, and the server log
- * gets the error and its stack.
+ * (an HTTPException too) reaches the agent as INTERNAL_ERROR with no
+ * message, and the server log gets the error and its stack.
  */
 export class ToolError extends AgentToolFailure {
   constructor(code: keyof typeof toolErrorStatus, message: string) {
@@ -400,6 +407,11 @@ function registerTool(tool: Tool, seen: Set<string>): RegisteredTool {
     throw new Error(
       `Tools: ${which} needs annotations saying whether it only reads: { readOnlyHint: true, destructiveHint: false }`,
     );
+  // A write is audited as the person who made it; signed out, there's none.
+  if (tool.audience === "public" && !tool.annotations.readOnlyHint)
+    throw new Error(
+      `Tools: ${which} writes, so it can't have the "public" audience: a signed-out caller's change couldn't be audited. Give it audience "user" or "admin", or set readOnlyHint: true if it only reads.`,
+    );
   let objectInput = false;
   try {
     objectInput = inputJsonSchema(tool.input).type === "object";
@@ -436,8 +448,8 @@ function registerTool(tool: Tool, seen: Set<string>): RegisteredTool {
  * Checks a definition once, when the server starts: every hook needs a
  * name (a named function, or `{ name, run }`), unique for its event, since
  * runs are recorded and retried by it; every tool needs a unique app_
- * name, a zod object input and its annotations; timeouts stay between 1
- * second and 5 minutes.
+ * name, a zod object input and its annotations, and one that writes can't
+ * be public; timeouts stay between 1 second and 5 minutes.
  */
 export function defineApp(definition: AppDefinition = {}): App {
   const hooks: RegisteredHook[] = [];

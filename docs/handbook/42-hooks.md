@@ -322,7 +322,9 @@ out here, `requireEntitlement("apiAccess")` included.
 by default, 1 s to 5 minutes, as hooks'). `defineApp` checks each when the file loads: the name
 matches `appToolNameSchema` (`app_` then up to 60 lowercase letters, digits or underscores),
 no two share one, `run` is a function, the audience is `public`, `user` or `admin`, the
-annotations say whether it only reads, `input` is a zod object. No starter tool starts with
+annotations say whether it only reads, `input` is a zod object, and one that writes isn't
+`public` (its error names the tool): a write is audited as the person who made it, and a
+signed-out caller has none. No starter tool starts with
 `app_` (a unit test holds the starter to it), and `createAgentTools` throws at start-up if one
 of the buyer's still has a starter tool's name, so nothing shadows a built-in. `appTools`
 turns each into a registry tool (`asAgentTool`) whose handler runs `run` inside
@@ -330,16 +332,31 @@ turns each into a registry tool (`asAgentTool`) whose handler runs `run` inside
 listed by audience and setting, then the shared rate limits, enabled, audience, viewers
 (`admit` in `registry.ts`, which `callAppTool` uses too), input, approval, the call log
 without input, and a successful write audited as `agent_tool.called`. A tool that writes is
-off until an admin turns it on in Admin → Agents, where Approval works for it too. The
-context: `ctx.user` (the token's or cookie's user, with `role`; null only when a `public` tool
-is called signed out),
-`ctx.organizationId` (the active organisation), `ctx.db`, `ctx.logger`, `ctx.entitlements(id)`,
-`ctx.requireEntitlement(feature)` (the routes' check: an active organisation the caller
-belongs to whose plan has it, else 403 `FORBIDDEN` with the same messages) and `ctx.signal`,
-which fires at the time limit. `ToolError(code, message)` refuses with `INVALID_INPUT` (400),
-`FORBIDDEN` (403), `NOT_FOUND` (404) or `CONFLICT` (409), passed to the agent as it is. Any
-other error reaches the agent as `INTERNAL_ERROR` 500 "The tool could not complete", and its
-message and stack go to the server log only; past the time limit it's `TOOL_ERROR` 503.
+off until an admin turns it on in Admin → Agents, where Approval works for it too: an approved
+call to one of the buyer's tools runs as the person who asked, not the approving admin
+(`approve` in `service.ts` loads them, refuses with 403 `FORBIDDEN` if their account is gone or
+banned, and runs `admit` again, so a role they've lost fails the proposal cleanly), and its
+audit entry has them as the actor with `approvedBy` (the admin's id and email) in its
+details. The starter's own tools still run as the approving admin. The context: `ctx.user`
+(the token's or cookie's user, with `role`; null only when a `public` tool is called signed
+out), `ctx.organizationId` (`callerOrganization` in `app-tools.ts`: the session's active
+organisation only while the caller is still a member of it, else the one they joined first,
+as `get_my_subscription` falls back, else null; a member removed from an organisation keeps it
+active on their other sessions, and a personal access token's session has none, so it's never
+taken on trust), `ctx.db`, `ctx.logger`, `ctx.entitlements(id)`,
+`ctx.requireEntitlement(feature)` (the routes' check on that organisation: the caller belongs
+to it and its plan has the feature, else 403 `FORBIDDEN` with the same messages) and
+`ctx.signal`, which fires at the time limit. `ToolError(code, message)` refuses with
+`INVALID_INPUT` (400), `FORBIDDEN` (403), `NOT_FOUND` (404) or `CONFLICT` (409), passed to the
+agent as it is. Any other error, an `HTTPException` too, reaches the agent as
+`INTERNAL_ERROR` 500 "The tool could not complete": `runTool` logs its message and stack once
+and turns it into an `AgentToolFailure`, so the registry doesn't log it again. A result JSON
+can't hold (a BigInt, a circular object) fails the same way inside `runTool`, before the call
+is logged as a success. Past the time limit a tool that only reads answers `TOOL_ERROR` 503
+"try again shortly"; one that writes answers `OUTCOME_UNKNOWN` 504 (it may still finish, so
+the agent is told to check before calling again), and `attempt.ended` logs how it really ended:
+a late success is logged and, through `UnsettledWrite.wrote`, audited then; a late failure is
+logged. An approved proposal that ran past the limit is stored as `unknown`, not `failed`.
 `overview()` lists the tools for Admin → Developers and `list_hooks` (`appToolSummarySchema`:
 name, title, description, audience, `writes`, `timeoutMs`), and the generated Reference page
 lists them with the starter's.
@@ -529,17 +546,29 @@ pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts tests/e2e/agents.s
   0081 sent once, with the previous release running alongside (see [Webhooks](webhooks)).
 - `tests/unit/app-tools.test.ts`: the example tool refusing a signed-out caller, a member and
   bad input; `defineApp`'s tool checks (the `app_` prefix, duplicates, input, annotations,
-  audience, time limit, `run`); no starter tool named `app_` and a clash throwing; and
-  `callAppTool` as a fake user (a refusal's shape, a throw rejecting, the time limit, a viewer
-  kept off a writer, `requireEntitlement` without an organisation).
+  audience, a public writer, time limit, `run`); no starter tool named `app_` and a clash
+  throwing; `callAppTool` as a fake user (a refusal's shape, a throw rejecting, a writer past
+  its time limit answering `OUTCOME_UNKNOWN`, a viewer kept off a writer, `requireEntitlement`
+  without an organisation); a reader past its limit saying try again and a writer's late
+  success (logged, `wrote` true) and late failure (logged, `wrote` false); and an
+  `HTTPException`, a BigInt and a circular result each answering `INTERNAL_ERROR` with no
+  message, logged once, a writer's unsendable result still counted as written, and a
+  `ToolError` passed on unlogged.
 - `tests/integration/app-tools.test.ts`, against a database: tools listed over MCP by audience
   beside the starter's (none for nobody, the user tool for a member's token, the admin ones
   for a viewer's and an admin's, a writer only once on), called as the token's user, 401
   `UNAUTHORIZED` signed out and 403 `FORBIDDEN` for a member on MCP and REST, a bad token
   refused with 401, zod refusing bad input, a throwing tool answering `INTERNAL_ERROR` without
   its message, a writer off until turned on, kept from viewers, audited once on, and queued
-  then run on approval, every call in the call log without input, Admin → Developers' list,
-  and a clash with a starter tool failing at start-up.
+  then run on approval; a member's proposal run as the member when an admin approves it (the
+  audit's actor, with `approvedBy`), and one from someone banned since or demoted since failing
+  cleanly; a writer past its time limit answering `OUTCOME_UNKNOWN` on MCP and 504 on REST, its
+  late writes audited, and its approved proposal stored as `unknown`; an `HTTPException` and a
+  BigInt result answering `INTERNAL_ERROR` (MCP still 200, REST 500), each logged once; a
+  token's caller acting in their organisation and passing `requireEntitlement`, and a member
+  removed from their active organisation getting their other one, then none, never the old
+  one; every call in the call log without input, Admin → Developers' list, and a clash with a
+  starter tool failing at start-up.
 - `tests/integration/site-status.test.ts`: a save that changes nothing raises no
   `site.status_changed`.
 - `tests/unit/migrations.test.ts`: the migration journal's `when` values strictly increase

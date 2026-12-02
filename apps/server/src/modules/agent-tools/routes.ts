@@ -217,6 +217,9 @@ export function agentToolRoutes(
           429: callResponse("Too many calls; see Retry-After"),
           500: callResponse("The tool failed"),
           503: callResponse("The service the tool needs is unavailable"),
+          504: callResponse(
+            "A tool that writes ran past its time limit; whether it took effect is unknown",
+          ),
         },
       }),
       async (c) => {

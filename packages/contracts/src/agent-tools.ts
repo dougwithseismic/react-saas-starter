@@ -72,6 +72,9 @@ export const agentToolErrorCodes = [
   "RATE_LIMITED",
   "TOOL_ERROR",
   "INTERNAL_ERROR",
+  // A tool that writes ran past its time limit and may still finish: check
+  // before calling it again (PRD 105, part C1).
+  "OUTCOME_UNKNOWN",
 ] as const;
 export const agentToolErrorCodeSchema = z.enum(agentToolErrorCodes);
 export type AgentToolErrorCode = (typeof agentToolErrorCodes)[number];
@@ -192,6 +195,8 @@ export const agentProposalStatuses = [
   "declined",
   "failed",
   "expired",
+  // Approved, but the tool ran past its time limit: it may have finished.
+  "unknown",
 ] as const;
 export const agentProposalStatusSchema = z.enum(agentProposalStatuses);
 export type AgentProposalStatus = (typeof agentProposalStatuses)[number];

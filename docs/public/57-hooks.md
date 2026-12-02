@@ -223,18 +223,19 @@ export default defineApp({ tools: [openTickets] });
 ```
 
 - **Name it `app_` and then snake_case**, like `app_open_tickets`. Your tools can never take the name of one of ours, so an update never changes what yours do. The server won't start if two clash, and says which.
-- **The audience decides who sees and calls it**: `public` for anyone, `user` for anyone signed in, `admin` for admins (and viewers, for a tool that only reads). An agent with a personal access token acts as the person who made it, with their role. Someone signed out gets `UNAUTHORIZED`, someone without the role gets `FORBIDDEN`, and the tool never runs.
+- **The audience decides who sees and calls it**: `public` for anyone, `user` for anyone signed in, `admin` for admins (and viewers, for a tool that only reads). An agent with a personal access token acts as the person who made it, with their role. Someone signed out gets `UNAUTHORIZED`, someone without the role gets `FORBIDDEN`, and the tool never runs. A tool that writes can't be `public`: each write is audited as the person who made it, so the server won't start with one, and says which.
 - **The input is checked first.** An agent that sends something your zod schema refuses gets `INVALID_INPUT` with what was wrong, and your `run` never sees it. Describe each field with `.describe()` so the agent knows what to send.
-- **Say whether it only reads.** A tool with `readOnlyHint: true` is on straight away. One that writes stays off until an admin turns it on in **Admin → Agents**, where they can also have each call wait for their approval. Every call is in the agents' call log, and each write that goes through is in the audit log.
-- **Errors stay yours.** Throw `ToolError` with `INVALID_INPUT`, `FORBIDDEN`, `NOT_FOUND` or `CONFLICT` and a message for the agent. Anything else reaches the agent as "The tool could not complete", with the real error and stack in your server's log. A tool gets 30 seconds unless you set `timeoutMs` (up to 5 minutes); pass `ctx.signal` to `fetch`.
+- **Say whether it only reads.** A tool with `readOnlyHint: true` is on straight away. One that writes stays off until an admin turns it on in **Admin → Agents**, where they can also have each call wait for their approval. An approved call runs as the person who asked, checked again when it's approved: if they've been banned or lost the role since, it fails and doesn't run. Every call is in the agents' call log, and each write that goes through is in the audit log (with who approved it, if anyone did).
+- **Errors stay yours.** Throw `ToolError` with `INVALID_INPUT`, `FORBIDDEN`, `NOT_FOUND` or `CONFLICT` and a message for the agent. Anything else, an `HTTPException` too, reaches the agent as "The tool could not complete", with the real error and stack in your server's log, once. So does a result JSON can't hold, like a BigInt: return plain data.
+- **Mind the time limit.** A tool gets 30 seconds unless you set `timeoutMs` (up to 5 minutes); pass `ctx.signal` to `fetch`. Your code can't be stopped, so past the limit a tool that only reads tells the agent to try again, but one that writes answers `OUTCOME_UNKNOWN`: it may still finish, and the agent is told to check before calling again. Your log says how it ended, and a write that lands late is still audited.
 
 `run` gets the checked input and:
 
 | | |
 | --- | --- |
 | `ctx.user` | Who's calling, with their `role` (null only for a `public` tool called signed out) |
-| `ctx.organizationId` | Their active organisation, or null |
-| `ctx.requireEntitlement(feature)` | Refuses unless their active organisation's plan includes the feature; returns `{ organizationId, entitlements }` |
+| `ctx.organizationId` | The organisation they act in: their active one while they're still a member of it, otherwise the first they joined (a personal access token has no active one), or null |
+| `ctx.requireEntitlement(feature)` | Refuses unless that organisation's plan includes the feature; returns `{ organizationId, entitlements }` |
 | `ctx.db`, `ctx.logger`, `ctx.entitlements(organizationId)`, `ctx.signal` | As a hook's |
 
 **Admin → Developers → Agent tools** lists your tools with who may call each, whether it reads or writes, and whether it's on.
@@ -286,6 +287,6 @@ const asMember = await callAppTool(app, "app_open_tickets", { email: "ada@exampl
 // { ok: false, code: "FORBIDDEN", ... }: a member isn't an admin
 ```
 
-The pretend user is a member unless you say otherwise; `user: null` calls it signed out, and `organizationId` sets their active organisation. An error your tool throws, other than a `ToolError`, fails the test with the real error.
+The pretend user is a member unless you say otherwise; `user: null` calls it signed out, and `organizationId` sets their active organisation (with `db`, it counts only if they're a member of it there, as in the app). An error your tool throws, other than a `ToolError`, fails the test with the real error.
 
 Coding agents can read the events, the hooks, the jobs and their runs through five read-only tools: `list_app_events`, `list_hooks`, `hook_runs`, `list_jobs` and `job_runs`; see [Agents and the API](/docs/agents-and-the-api).

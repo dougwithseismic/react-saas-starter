@@ -391,14 +391,23 @@ a duplicate name or a non-object input. Inputs are served as JSON Schema draft 2
 starter's and `get_proposal`, and throws at start-up if one has a starter tool's name (the
 buyer's start with `app_`, which no starter tool does). `asAgentTool` makes each a registry
 tool whose handler calls the buyer's `run(input, ctx)` within its time limit (30 s unless
-`timeoutMs` says) with `ctx.user` (the session's user with `role`), `ctx.organizationId`,
-`ctx.db`, `ctx.logger`, `ctx.entitlements`, `ctx.requireEntitlement(feature)` and `ctx.signal`.
-Everything else is the registry's: listing by audience and setting, the steps under
-"Calling", approval, logging and the audit entry. A `ToolError` from `run` is an
-`AgentToolFailure` and reaches the agent as it is; anything else becomes `INTERNAL_ERROR` and
-is logged on the server with its stack. `callAppTool(app, name, input, { user })` in
-`modules/hooks/testing.ts` runs one in a test as a fake user through the same audience,
-viewer and input checks (`admit`).
+`timeoutMs` says) with `ctx.user` (the session's user with `role`), `ctx.organizationId`
+(`callerOrganization`: the active organisation only while the caller is still a member of it,
+else the one they joined first, else null; a token's session has none), `ctx.db`,
+`ctx.logger`, `ctx.entitlements`, `ctx.requireEntitlement(feature)` (on that organisation) and
+`ctx.signal`. Everything else is the registry's: listing by audience and setting, the steps
+under "Calling", approval, logging and the audit entry. A `ToolError` from `run` is an
+`AgentToolFailure` and reaches the agent as it is; anything else, an `HTTPException` too,
+becomes `INTERNAL_ERROR` with no message, logged once on the server with its stack (by
+`runTool`, which hands the registry an `AgentToolFailure`, so `outcomeOf` doesn't log it
+again). A result JSON can't hold fails the same way before the call is logged as a success.
+Past its time limit a tool that reads answers `TOOL_ERROR` 503 "try again shortly"; one that
+writes answers `OUTCOME_UNKNOWN` 504, since its code can't be stopped and may still finish: the
+error is an `UnsettledWrite`, whose `wrote` settles true if it does, and `run` audits it then
+(the late finish is logged either way). `defineApp` refuses a tool that writes with the
+`public` audience, since `run` audits a write only with a session.
+`callAppTool(app, name, input, { user })` in `modules/hooks/testing.ts` runs one in a test as
+a fake user through the same audience, viewer and input checks (`admit`).
 
 **Who is calling.** `routes.ts` builds an `AgentCaller` for each request: the Better Auth session
 (looked up only when a `Cookie` header is sent), the headers and the client address.
@@ -436,7 +445,12 @@ approval. `onProposal` raises the `agent.proposed` admin alert (PRD 48). An admi
 Admin → Agents: `approve` marks the row decided first (an `UPDATE … WHERE status = 'pending'`, so
 two admins can't run it twice), re-parses the stored input and runs the handler **as the
 approving admin**, not the agent's user, so it can never do more than the person who said yes.
-The result (or the error, leaving the row `failed`) is stored and the write is audited as usual.
+The buyer's tools (PRD 105, part C1) are the exception: their `run` acts for `ctx.user`, so an
+approved call runs **as the person who asked**, checked again first (`proposer` loads them;
+gone or banned is 403 `FORBIDDEN`, and `admit` runs again, so a role they've lost fails it with
+its reason), with no active organisation, as with a token. Its audit entry names them as the
+actor with `approvedBy` (the admin's id and email). The result (or the error, leaving the row
+`failed`, or `unknown` for `OUTCOME_UNKNOWN`) is stored and the write is audited as usual.
 Declining stores an optional reason (up to 500 characters) and never runs the tool. A pending
 proposal older than 7 days reads as `expired` and can't be decided. `get_proposal` lets an agent
 read the outcome: admins see any proposal, others only their own (anything else is 404).
@@ -462,7 +476,9 @@ Steps 3 and 4 are `admit` in `registry.ts`, which `callAppTool` uses too.
 Then the handler runs. An `AgentToolFailure` thrown by a handler keeps its code and status. An
 `HTTPException` from a service maps to the matching code (400, 401, 403, 404, 409, 429); a 5xx
 becomes `TOOL_ERROR` 503 with a fixed message, and any other error becomes `INTERNAL_ERROR` 500,
-so internals never reach an agent. Every call after the existence check is written to
+so internals never reach an agent. (The buyer's tools never get that far: `runTool` turns
+anything but a `ToolError` into `INTERNAL_ERROR` itself.) `OUTCOME_UNKNOWN` 504 is a buyer's
+tool that writes past its time limit. Every call after the existence check is written to
 `agent_tool_calls` with the tool, user, audience, source (`api` or `mcp`), ok, duration and error
 code. The input is never stored. Rows older than 30 days are pruned, at most once an hour.
 
@@ -675,8 +691,13 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
 - Never log or store tool inputs, except a proposal's, which must be kept to run it later and is
   shown only to admins and pruned after 30 days. The call log keeps the tool, user, outcome and
   timing only; keep it that way, and don't put inputs in log lines from handlers.
-- An approved proposal runs as the approving admin. Don't change it to run as the agent's user:
-  their role may have changed since, and the approver is who is accountable.
+- An approved proposal of a starter tool runs as the approving admin. Don't change it to run as
+  the agent's user: their role may have changed since, and the approver is who is accountable.
+  A buyer's tool runs as the person who asked, but only after `approve` checks them again
+  (still here, not banned, `admit` passing); never run one as them unchecked, and keep
+  `approvedBy` in its audit entry.
+- Never let a buyer's tool that writes be `public`, and never tell an agent to retry one that
+  ran past its time limit: it may still finish.
 - Don't return internal details from a handler error. Throw `AgentToolFailure` with a message
   meant for an agent, or let the service's `HTTPException` be mapped.
 - Tokens come from Better Auth's API key plugin. Don't hand-roll keys or hashing, and don't
@@ -691,9 +712,13 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
   and MCP framing for both revisions.
 - `pnpm --filter @repo/server exec tsx --test tests/unit/app-tools.test.ts` and
   `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/app-tools.test.ts`:
-  the buyer's tools (PRD 105, part C1): the name rule and start-up clash, `callAppTool`, and
-  over MCP and REST the audiences, a bad token, bad input, a throwing tool's error, a writer's
-  modes, the audit entry and the call log.
+  the buyer's tools (PRD 105, part C1): the name rule, a public writer and the start-up clash,
+  `callAppTool`, timeouts (a reader's retry, a writer's `OUTCOME_UNKNOWN` and its late finish
+  logged and audited), errors (`HTTPException`, unsendable results, logged once), and over MCP
+  and REST the audiences, a bad token, bad input, a throwing tool's error, a writer's modes, an
+  approved proposal run as the person who asked (and refused once they're banned or demoted),
+  the organisation a token's caller and a removed member act in, the audit entry and the call
+  log.
 - `pnpm --filter @repo/server exec tsx --test tests/unit/handbook.test.ts`: the handbook tools and
   the reference's tools table.
 - `TEST_DATABASE_URL=<migrated disposable db> pnpm --filter @repo/server exec tsx --test tests/integration/agent-tools.test.ts`:

@@ -5,27 +5,86 @@
  * audience and setting, called after the same checks (rate limits, enabled,
  * audience, viewers, input, approval), logged without input, and a write
  * that succeeds audited. Only what `run` is given differs: the caller as a
- * user, the db, plans, a logger and a deadline, instead of the session.
+ * user, their organisation, the db, plans, a logger and a deadline,
+ * instead of the session.
  */
 import { type Entitlements, entitlementsFor } from "@repo/contracts";
-import type { Database } from "@repo/db";
+import { asc, type Database, eq, schema } from "@repo/db";
 import pino from "pino";
 import type { Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
 import { activeEntitlement, checkFeature } from "../hooks/app-routes.js";
 import type { App, RegisteredTool, ToolContext } from "../hooks/define.js";
-import { attemptTask } from "../hooks/run.js";
+import { attemptTask, describeError, trimStack } from "../hooks/run.js";
 import { type AgentTool, AgentToolFailure, defineTool } from "./registry.js";
 
 export type AppToolKit = {
   db: Database;
   logger?: Logger;
   entitlements?: (organizationId: string) => Promise<Entitlements>;
+  // The organisation the caller acts in; callerOrganization by default.
+  organization?: (session: Session) => Promise<string | null>;
 };
 
 const silent = pino({ enabled: false });
+const where = "An agent tool in apps/server/src/app/index.ts";
 
-/** Runs a tool's `run` within its time limit, as the caller. */
+/**
+ * The organisation a caller acts in: their active one while they're still
+ * a member of it, else the one they joined first (as get_my_subscription
+ * does), else none. A member removed from an organisation keeps it active
+ * on their other sessions, and a token's session has none at all, so the
+ * active one is never taken on trust.
+ */
+export async function callerOrganization(
+  db: Database,
+  session: Session,
+): Promise<string | null> {
+  const memberships = await db
+    .select({ organizationId: schema.member.organizationId })
+    .from(schema.member)
+    .where(eq(schema.member.userId, session.user.id))
+    .orderBy(asc(schema.member.createdAt), asc(schema.member.id));
+  const active = session.session.activeOrganizationId;
+  if (active && memberships.some((each) => each.organizationId === active))
+    return active;
+  return memberships[0]?.organizationId ?? null;
+}
+
+/**
+ * A failure after which the tool's write may still land (it ran past its
+ * time limit) or already did (its result couldn't be sent). `wrote`
+ * settles true once the write has happened, so the registry audits it.
+ */
+export class UnsettledWrite extends AgentToolFailure {
+  constructor(
+    code: AgentToolFailure["code"],
+    message: string,
+    status: AgentToolFailure["status"],
+    readonly wrote: Promise<boolean>,
+  ) {
+    super(code, message, status);
+  }
+}
+
+/**
+ * INTERNAL_ERROR with no detail for the agent; `cause` keeps the real
+ * error for callAppTool, so the buyer's own test shows it.
+ */
+function internal(cause: unknown, message = "The tool could not complete") {
+  return Object.assign(new AgentToolFailure("INTERNAL_ERROR", message, 500), {
+    cause,
+  });
+}
+
+/**
+ * Runs a tool's `run` within its time limit, as the caller. Only a
+ * ToolError (or the starter's own refusal, from requireEntitlement)
+ * reaches the agent with its message; anything else is logged here once
+ * and answers INTERNAL_ERROR. Past the time limit a tool that only reads
+ * says to try again; one that writes says its outcome is unknown, and
+ * how it ends is logged (and audited, when the write lands).
+ */
 async function runTool(
   tool: RegisteredTool,
   input: unknown,
@@ -35,13 +94,21 @@ async function runTool(
   const logger = (kit.logger ?? silent).child({ appTool: tool.name });
   const entitlements =
     kit.entitlements ?? (async () => entitlementsFor("free"));
-  let result: unknown;
+  const resolve =
+    kit.organization ??
+    ((caller: Session) => callerOrganization(kit.db, caller));
+  const organizationId = session ? await resolve(session) : null;
+  const writes = !tool.annotations.readOnlyHint;
+  let finished:
+    | { ok: true; result: unknown }
+    | { ok: false; error: unknown }
+    | undefined;
   const attempt = await attemptTask(async (signal) => {
     const context: ToolContext = {
       db: kit.db,
       logger,
       user: session?.user ?? null,
-      organizationId: session?.session.activeOrganizationId ?? null,
+      organizationId,
       entitlements,
       async requireEntitlement(feature) {
         checkFeature(feature, "requireEntitlement");
@@ -51,9 +118,16 @@ async function runTool(
             "Sign in to use this tool",
             401,
           );
+        // The organisation above, its membership checked again with its plan.
         const checked = await activeEntitlement(
           { db: kit.db, entitlements },
-          session,
+          {
+            ...session,
+            session: {
+              ...session.session,
+              activeOrganizationId: organizationId,
+            },
+          },
           feature,
         );
         if (!checked.ok)
@@ -65,23 +139,81 @@ async function runTool(
       },
       signal,
     };
-    result = await tool.run(input, context);
+    try {
+      finished = { ok: true, result: await tool.run(input, context) };
+    } catch (error) {
+      finished = { ok: false, error };
+      throw error;
+    }
   }, tool.timeoutMs);
-  if (attempt.outcome === "succeeded") return result;
-  if (attempt.outcome === "timed_out")
-    throw new AgentToolFailure(
-      "TOOL_ERROR",
-      `The tool took longer than ${tool.timeoutMs / 1000} s, its time limit; try again shortly`,
-      503,
+
+  if (attempt.outcome === "timed_out") {
+    // The code can't be stopped: say how it ends, and whether it wrote.
+    const wrote = attempt.ended
+      .then(() => {
+        if (finished?.ok) {
+          logger.warn(
+            { timeoutMs: tool.timeoutMs },
+            `${where} finished after its time limit`,
+          );
+          return writes;
+        }
+        logger.error(
+          {
+            timeoutMs: tool.timeoutMs,
+            error: describeError(finished?.error),
+            stack: trimStack(finished?.error),
+          },
+          `${where} failed after its time limit`,
+        );
+        return false;
+      })
+      .catch(() => false);
+    const seconds = tool.timeoutMs / 1000;
+    if (!writes)
+      throw new AgentToolFailure(
+        "TOOL_ERROR",
+        `The tool took longer than ${seconds} s, its time limit; try again shortly`,
+        503,
+      );
+    throw new UnsettledWrite(
+      "OUTCOME_UNKNOWN",
+      `The tool ran past its ${seconds} s time limit and may still finish, so whether it took effect is unknown. Check before calling it again.`,
+      504,
+      wrote,
     );
-  // A refusal reaches the agent as it is; anything else reaches it as
-  // INTERNAL_ERROR with no message, so the log is where the buyer sees why.
-  if (!(attempt.thrown instanceof AgentToolFailure))
+  }
+  if (attempt.outcome !== "succeeded") {
+    if (attempt.thrown instanceof AgentToolFailure) throw attempt.thrown;
     logger.error(
       { error: attempt.error, stack: attempt.stack },
-      "An agent tool in apps/server/src/app/index.ts threw",
+      `${where} threw`,
     );
-  throw attempt.thrown;
+    throw internal(attempt.thrown);
+  }
+
+  const result = finished?.ok ? finished.result : undefined;
+  // What can't become JSON (a BigInt, a circular object) fails here, before
+  // the call is logged as a success, rather than as the response is sent.
+  try {
+    JSON.stringify(result);
+  } catch (error) {
+    logger.error(
+      { error: describeError(error) },
+      `${where} returned a result that can't be sent as JSON`,
+    );
+    if (!writes) throw internal(error);
+    throw Object.assign(
+      new UnsettledWrite(
+        "INTERNAL_ERROR",
+        "The tool ran, but its result couldn't be sent",
+        500,
+        Promise.resolve(true),
+      ),
+      { cause: error },
+    );
+  }
+  return result;
 }
 
 /** One of the buyer's tools as a registry tool. */

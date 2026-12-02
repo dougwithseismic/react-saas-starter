@@ -151,7 +151,11 @@ export async function callAppTool(
     entitlements = async () => entitlementsFor("free"),
   }: {
     user?: Partial<ToolUser> | null;
-    /** The caller's active organisation, for `ctx.requireEntitlement`. */
+    /**
+     * The caller's active organisation. With `db` it counts as in
+     * production, only while the user is a member there (else their first
+     * membership, else none); without `db`, ctx.organizationId is this.
+     */
     organizationId?: string | null;
     /** Your test database, for tools that read or write it. */
     db?: Database;
@@ -166,6 +170,7 @@ export async function callAppTool(
   const tool = asAgentTool(registered, {
     db: db ?? (missingDb as unknown as Database),
     entitlements,
+    organization: db ? undefined : async () => organizationId,
   });
   const session = user === null ? null : testSession(user, organizationId);
   const admitted = admit(tool, session, input);
@@ -178,6 +183,13 @@ export async function callAppTool(
     });
     return { ok: true, result: result ?? null };
   } catch (error) {
+    // What the tool threw itself (the agent gets INTERNAL_ERROR), as it is.
+    if (
+      error instanceof AgentToolFailure &&
+      error.code === "INTERNAL_ERROR" &&
+      error.cause !== undefined
+    )
+      throw error.cause;
     if (error instanceof AgentToolFailure)
       return {
         ok: false,

@@ -11,7 +11,15 @@ import type { Audit } from "./service.js";
 export function auditAgentToolWrites(
   audit: Audit,
 ): NonNullable<AgentToolsOptions["onWrite"]> {
-  return async ({ tool, session, input, source, headers, also }) => {
+  return async ({
+    tool,
+    session,
+    input,
+    source,
+    headers,
+    also,
+    approvedBy,
+  }) => {
     const by = {
       actorId: session.user.id,
       actorEmail: session.user.email,
@@ -24,7 +32,12 @@ export function auditAgentToolWrites(
       targetType: "agent_tool",
       targetId: tool,
       targetLabel: tool,
-      details: { source, input: summarizeBody(input) },
+      details: {
+        source,
+        input: summarizeBody(input),
+        // A call that waited for approval runs as the person who asked.
+        ...(approvedBy && { approvedBy }),
+      },
     });
     for (const entry of also)
       await audit.record({
