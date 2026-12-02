@@ -36,6 +36,11 @@ import { z } from "zod";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AuditAlso, Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
+import {
+  type CallRecord,
+  createMcpAnalytics,
+  type McpAnalytics,
+} from "../mcp-analytics/index.js";
 import { appTools, callerOrganization, UnsettledWrite } from "./app-tools.js";
 import {
   type AgentCaller,
@@ -64,6 +69,8 @@ export type AgentToolsOptions = {
   tools?: AgentTool[];
   // The MCP endpoint's public address, when it has a host of its own.
   mcpUrl?: string;
+  // Where each call is logged (PRD 113); without it, the log alone.
+  analytics?: McpAnalytics;
   // Told about every successful call of a tool that writes, for the audit
   // log. Its failure never fails the call.
   onWrite?: (call: {
@@ -214,6 +221,10 @@ export function createAgentTools(
     ),
   );
   const { agentToolSettings: settings, agentToolCalls: calls } = schema;
+  const analytics =
+    options.analytics ??
+    createMcpAnalytics(db, { logger: options.logger, now });
+  analytics.useTools((name) => registry.get(name) !== undefined);
   let lastPrune = 0;
 
   async function settingsByName() {
@@ -245,37 +256,22 @@ export function createAgentTools(
     if (at - lastPrune < pruneEveryMs) return;
     lastPrune = at;
     const cutoff = new Date(at - agentToolLimits.days * dayMs);
-    await db.delete(calls).where(lt(calls.createdAt, cutoff));
+    // Calls are rolled up by day before they go (PRD 113).
+    await analytics.prune(cutoff);
     // Proposals hold their input, so they go after the same 30 days.
     await db.delete(proposals).where(lt(proposals.createdAt, cutoff));
   }
 
-  // Never stores the input: it may hold personal data.
-  async function record(entry: {
-    tool: string;
-    caller: AgentCaller;
-    source: AgentToolSource;
-    ok: boolean;
-    durationMs: number;
-    errorCode: string | null;
-  }) {
+  // Keeps the input's key names, and the input itself only with full
+  // capture on, redacted (PRD 113).
+  async function record(entry: CallRecord) {
+    await analytics.record(entry);
     try {
-      await db.insert(calls).values({
-        id: randomUUID(),
-        tool: entry.tool,
-        userId: entry.caller.session?.user.id ?? null,
-        audience: audienceOf(entry.caller.session),
-        source: entry.source,
-        ok: entry.ok,
-        durationMs: entry.durationMs,
-        errorCode: entry.errorCode,
-        createdAt: now(),
-      });
       await prune();
     } catch (error) {
       options.logger?.warn(
         { errorName: error instanceof Error ? error.name : "Error" },
-        "Recording an agent tool call failed",
+        "Pruning agent tool calls failed",
       );
     }
   }
@@ -565,6 +561,7 @@ export function createAgentTools(
 
   return {
     registry,
+    analytics,
     // Where agents outside the browser connect (MCP_URL), when it's set.
     mcpUrl: options.mcpUrl ?? null,
 
@@ -588,7 +585,8 @@ export function createAgentTools(
     /**
      * Calls a tool after checking, in order: the rate limits, that it exists
      * and is enabled (404 otherwise, as if it didn't), the caller's audience
-     * (401 signed out, 403 not an admin) and the input. Logged without input.
+     * (401 signed out, 403 not an admin) and the input. Every call past the
+     * rate limits is logged, a tool that doesn't exist too (PRD 113).
      */
     async call(
       caller: AgentCaller,
@@ -609,20 +607,21 @@ export function createAgentTools(
           retryAfter: wait,
         };
 
-      const tool = registry.get(name);
-      if (!tool) return missing;
       const started = performance.now();
+      const tool = registry.get(name);
       const finish = async (outcome: CallOutcome) => {
         await record({
-          tool: tool.name,
+          tool: tool?.name ?? name,
           caller,
           source,
-          ok: outcome.ok,
           durationMs: Math.round(performance.now() - started),
-          errorCode: outcome.ok ? null : outcome.code,
+          outcome,
+          input,
+          toolAudience: tool?.audience ?? null,
         });
         return outcome;
       };
+      if (!tool) return finish(missing);
 
       const [row] = await db
         .select()
@@ -819,14 +818,16 @@ export function createAgentTools(
             organizationId: row.organizationId,
           });
       }
+      // Logged as run from Admin → Agents (PRD 113).
+      const panel = new Headers(runner.headers);
+      panel.set("x-agent-client", "admin");
       if (tool)
         await record({
           tool: tool.name,
-          caller: runner,
+          caller: { ...runner, headers: panel },
           source: "api",
-          ok: outcome.ok,
           durationMs: Math.round(performance.now() - started),
-          errorCode: outcome.ok ? null : outcome.code,
+          outcome,
         });
       await db
         .update(proposals)
@@ -883,6 +884,8 @@ export function createAgentTools(
         ok: call.ok,
         durationMs: call.durationMs,
         errorCode: call.errorCode,
+        harness: call.harness,
+        sessionKey: call.sessionKey,
         createdAt: call.createdAt.toISOString(),
       }));
     },

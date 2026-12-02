@@ -1,0 +1,177 @@
+import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import {
+  mcpAnalyticsSettingsSchema,
+  mcpAnalyticsSettingsUpdateSchema,
+  mcpSessionDetailSchema,
+  mcpSessionListSchema,
+  mcpSessionQuerySchema,
+  mcpToolDetailSchema,
+  mcpUsageQuerySchema,
+  mcpUsageSchema,
+} from "@repo/contracts";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import type { AppEnv } from "../../lib/context.js";
+import {
+  errorResponse,
+  invalidRequest,
+  json,
+  signedIn,
+} from "../../lib/openapi.js";
+import { requireAdmin } from "../../middleware/admin.js";
+import type { Auth } from "../auth/auth.js";
+import type { McpAnalytics } from "./index.js";
+
+const tags = ["MCP analytics"];
+const base = "/admin/mcp-analytics";
+const adminErrors = {
+  401: errorResponse("Sign in to continue"),
+  403: errorResponse("Only admins can open the admin panel"),
+};
+// A name an agent called, which may not be a tool.
+const toolParams = z.object({ name: z.string().min(1).max(100) });
+const sessionParams = z.object({ key: z.string().min(1).max(100) });
+
+/** Agents → Analytics (PRD 113): admins only, checked here. */
+export function mcpAnalyticsRoutes(auth: Auth, analytics: McpAnalytics) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: invalidRequest<AppEnv>(),
+  });
+  app.use(base, requireAdmin(auth));
+  app.use(`${base}/*`, requireAdmin(auth));
+  const { report } = analytics;
+
+  return app
+    .openapi(
+      createRoute({
+        method: "get",
+        path: `${base}/usage`,
+        tags,
+        security: signedIn,
+        request: { query: mcpUsageQuerySchema },
+        responses: {
+          200: {
+            description:
+              "Calls, error rate, latency, agent sessions and callers for a range against the one before, with each tool and each client (harness and version). 24 hours to 30 days read each call; 90 days reads the daily rollups.",
+            content: json(mcpUsageSchema),
+          },
+          400: errorResponse("The query is not valid"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await report.usage(c.req.valid("query")), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: `${base}/tools/{name}`,
+        tags,
+        security: signedIn,
+        request: { params: toolParams, query: mcpUsageQuerySchema },
+        responses: {
+          200: {
+            description:
+              "One tool's errors by type, slowest calls, harnesses and parameter names, over the range's last 30 days at most",
+            content: json(mcpToolDetailSchema),
+          },
+          400: errorResponse("The query is not valid"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await report.tool(c.req.valid("param").name, c.req.valid("query")),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: `${base}/sessions`,
+        tags,
+        security: signedIn,
+        request: { query: mcpSessionQuerySchema },
+        responses: {
+          200: {
+            description:
+              "Recent agent sessions, newest first: the client's conversation, or calls by one caller from one harness less than 30 minutes apart",
+            content: json(mcpSessionListSchema),
+          },
+          400: errorResponse("The query is not valid"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await report.sessions(c.req.valid("query")), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: `${base}/sessions/{key}`,
+        tags,
+        security: signedIn,
+        request: { params: sessionParams },
+        responses: {
+          200: {
+            description: "One agent session's calls, in order",
+            content: json(mcpSessionDetailSchema),
+          },
+          404: errorResponse("No such session in the last 30 days"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const detail = await report.session(c.req.valid("param").key);
+        if (!detail)
+          throw new HTTPException(404, { message: "No such session" });
+        return c.json(detail, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: `${base}/settings`,
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Whether arguments are captured and whether calls go to PostHog",
+            content: json(mcpAnalyticsSettingsSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await analytics.settings(), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "patch",
+        path: `${base}/settings`,
+        tags,
+        security: signedIn,
+        request: {
+          body: {
+            required: true,
+            content: json(mcpAnalyticsSettingsUpdateSchema),
+          },
+        },
+        responses: {
+          200: {
+            description:
+              "Turns full capture (redacted arguments and responses, never for admin tools) or sending to PostHog on or off. Audited.",
+            content: json(mcpAnalyticsSettingsSchema),
+          },
+          400: errorResponse("The change is not valid"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await analytics.updateSettings(
+            c.req.valid("json"),
+            c.get("session").user.id,
+          ),
+          200,
+        ),
+    );
+}

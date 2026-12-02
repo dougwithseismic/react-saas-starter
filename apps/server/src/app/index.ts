@@ -6,10 +6,11 @@
  * and can say no. A job runs on a cron schedule, once across all your
  * servers. A route is your own API endpoint under /api/app. A tool is one
  * your AI agents (Claude, Cursor) call over MCP, beside the starter's.
+ * Analytics' beforeSend checks what MCP analytics sends to PostHog.
  * Admin → Developers shows every run and every tool.
  *
  * The examples below are switched off. To switch one on, add it to
- * `hooks`, `guards`, `jobs`, `routes` or `tools` at the bottom (the
+ * `hooks`, `guards`, `jobs`, `routes`, `tools` or `analytics` at the bottom (the
  * comments there show how), set the environment variable it reads, and
  * restart the server. Try one with
  *   pnpm hooks:fire user.signed_up
@@ -32,6 +33,7 @@ import {
   type Hook,
   type Job,
   json,
+  type PostHogEvent,
   requireEntitlement,
 } from "../modules/hooks/index.js";
 
@@ -179,6 +181,18 @@ export const recentSignUps = defineTool({
   },
 });
 
+/**
+ * What MCP analytics sends to PostHog, when POSTHOG_PROJECT_KEY is set:
+ * keeps the recent sign-ups tool's calls to yourself, and never sends a
+ * call's arguments. Return the event or null to drop it; one that throws
+ * or takes longer than 50 ms drops the event, never the agent's call.
+ */
+export function keepAnalyticsPrivate(event: PostHogEvent) {
+  if (event.properties.$mcp_tool_name === "app_recent_sign_ups") return null;
+  delete event.properties.$mcp_parameters;
+  return event;
+}
+
 export default defineApp({
   hooks: {
     // "user.signed_up": [welcomeEmail],
@@ -197,4 +211,7 @@ export default defineApp({
   tools: [
     // recentSignUps,
   ],
+  analytics: {
+    // beforeSend: keepAnalyticsPrivate,
+  },
 });

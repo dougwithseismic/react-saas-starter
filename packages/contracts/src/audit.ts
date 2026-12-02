@@ -237,6 +237,7 @@ export const auditActions = {
   "agent_tool.called": "Ran a write tool",
   "agent_proposal.approved": "Approved an agent's proposal",
   "agent_proposal.declined": "Declined an agent's proposal",
+  "mcp_analytics.settings_updated": "Changed the MCP analytics settings",
   "enquiry.status_changed": "Changed an enquiry's status",
   "subscriber.deleted": "Deleted a subscriber",
   "download.created": "Created a download",

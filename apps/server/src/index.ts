@@ -49,6 +49,7 @@ import {
   signHookFileLinks,
 } from "./modules/forms/files.js";
 import { createAppEvents } from "./modules/hooks/service.js";
+import { mcpAnalyticsFromEnv } from "./modules/mcp-analytics/index.js";
 import { mediaStorageStatus, storageFromEnv } from "./modules/media/storage.js";
 import { createNewsletter } from "./modules/newsletter/index.js";
 import { prunePreviewLinks } from "./modules/pages/preview-links.js";
@@ -216,6 +217,11 @@ const feeds = feedsFor(db, env, meta, {
     feedSettings.current().then((saved) => saved.name || env.APP_NAME),
   logger,
 });
+// MCP analytics (PRD 113): its PostHog queue is flushed on shutdown.
+const mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
+  logger,
+  beforeSend: buyerApp.analytics.beforeSend,
+});
 const auth = createAuth(db, env, analytics, logger, [], {
   seats: billing.seats,
   appEvents,
@@ -243,6 +249,7 @@ const app = createApp(
   appEvents,
   meta,
   feeds,
+  mcpAnalytics,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -743,7 +750,11 @@ async function shutdown() {
     // flush, inside the 10 s below; a hook that doesn't finish is claimed
     // again once its lease runs out, and a job has its signal aborted and
     // a second more to record that it was cut off.
-    await Promise.all([appEvents.drain(7_000), analytics.shutdown()]);
+    await Promise.all([
+      appEvents.drain(7_000),
+      analytics.shutdown(),
+      mcpAnalytics.posthog.shutdown(),
+    ]);
     await pool.end();
     process.exit(0);
   });

@@ -90,6 +90,7 @@ export * from "./inline-markdown.js";
 export * from "./languages.js";
 export * from "./layout.js";
 export * from "./markdown.js";
+export * from "./mcp-analytics.js";
 export * from "./media.js";
 export * from "./members-home.js";
 export * from "./members-site.js";

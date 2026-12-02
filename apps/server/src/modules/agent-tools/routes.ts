@@ -162,7 +162,10 @@ export function agentToolRoutes(
     const reply = await handleMcp(await c.req.text(), c.req.raw.headers, {
       signedIn: who.session !== null,
       list: () => agentTools.list(who),
-      call: (name, input) => agentTools.call(who, name, input, "mcp"),
+      call: (name, input, request) =>
+        agentTools.call({ ...who, request }, name, input, "mcp"),
+      listed: (request, tools) =>
+        agentTools.analytics.listed({ ...who, request }, request, tools),
     });
     if (!reply.body) return c.body(null, 202);
     return c.json(reply.body, reply.status);
@@ -299,7 +302,7 @@ export function agentToolRoutes(
         responses: {
           200: {
             description:
-              "The most recent tool calls, newest first: tool, user, audience, transport, success, duration and error code. Inputs are never stored.",
+              "The most recent tool calls, newest first: tool, user, audience, transport, success, duration, error code, harness and agent session. Only the names of a call's inputs are kept unless full capture is on (Agents → Analytics).",
             content: json(agentToolCallLogSchema),
           },
           400: errorResponse("The query is not valid"),

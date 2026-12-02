@@ -360,7 +360,8 @@ test("agent tools list, call, authorise, log and expose MCP", {
       403,
     );
 
-    // Every call to a known tool is logged, never with its input.
+    // Every call is logged with its input's key names only (PRD 113: the
+    // input itself only with full capture on, which is off by default).
     const rows = await db
       .select()
       .from(schema.agentToolCalls)
@@ -368,18 +369,13 @@ test("agent tools list, call, authorise, log and expose MCP", {
     assert.ok(rows.length >= 15);
     for (const row of rows) {
       assert.ok(!JSON.stringify(row).includes(marker), "no input is stored");
-      assert.deepEqual(Object.keys(row).sort(), [
-        "audience",
-        "createdAt",
-        "durationMs",
-        "errorCode",
-        "id",
-        "ok",
-        "source",
-        "tool",
-        "userId",
-      ]);
+      assert.equal(row.arguments, null);
+      assert.equal(row.response, null);
     }
+    assert.ok(
+      rows.some((row) => row.argKeys?.includes("experimentId")),
+      "key names are kept",
+    );
     const lookup = rows.find(
       (row) => row.tool === "get_experiment_results" && row.userId === admin.id,
     );
@@ -387,7 +383,11 @@ test("agent tools list, call, authorise, log and expose MCP", {
     assert.equal(lookup?.errorCode, "NOT_FOUND");
     assert.equal(lookup?.audience, "admin");
     assert.ok(rows.some((row) => row.source === "mcp" && row.ok));
-    assert.ok(!rows.some((row) => row.tool === "no_such_tool"));
+    // A name no tool has is logged too, as an unknown tool.
+    assert.equal(
+      rows.find((row) => row.tool === "no_such_tool")?.errorType,
+      "unknown_tool",
+    );
 
     response = await request("GET", "/api/admin/agent-tools", {
       cookie: admin.cookie,

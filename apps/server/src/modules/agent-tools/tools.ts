@@ -92,6 +92,8 @@ import type { Forms } from "../forms/service.js";
 import type { Glossary } from "../glossary/service.js";
 import type { Handbook } from "../handbook/service.js";
 import type { AppEvents } from "../hooks/service.js";
+import type { McpAnalytics } from "../mcp-analytics/index.js";
+import { mcpAnalyticsTools } from "../mcp-analytics/tools.js";
 import type { Media } from "../media/service.js";
 import type { Newsletter } from "../newsletter/index.js";
 import type { Overlays } from "../overlays/service.js";
@@ -191,6 +193,8 @@ export type AgentToolServices = {
   storeOrders?: Pick<OrderAdmin, "summary">;
   // The design map (PRD 107): the manifest and the site's pages, read-only.
   design?: Design;
+  // MCP usage (PRD 113): the Analytics tab's numbers, read-only.
+  mcpAnalytics?: McpAnalytics;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1698,5 +1702,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...storeTools({ store: services.store, orders: services.storeOrders }),
     // The design map (PRD 107).
     ...designTools({ design: services.design }),
+    // MCP usage (PRD 113).
+    ...mcpAnalyticsTools({ mcpAnalytics: services.mcpAnalytics }),
   ];
 }

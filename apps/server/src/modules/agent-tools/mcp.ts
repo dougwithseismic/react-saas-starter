@@ -6,6 +6,7 @@
  * use. Framing lives here, apart from the routes, so it can be unit-tested.
  */
 import type { AgentToolDescriptor } from "@repo/contracts";
+import type { McpRequestInfo } from "../mcp-analytics/client.js";
 import type { CallOutcome } from "./service.js";
 
 export const modernVersion = "2026-07-28";
@@ -15,6 +16,7 @@ const metaKey = {
   version: "io.modelcontextprotocol/protocolVersion",
   capabilities: "io.modelcontextprotocol/clientCapabilities",
   serverInfo: "io.modelcontextprotocol/serverInfo",
+  clientInfo: "io.modelcontextprotocol/clientInfo",
 } as const;
 export const serverInfo = {
   name: "react-saas-starter",
@@ -40,8 +42,15 @@ export type McpReply = {
   body: Record<string, unknown> | null;
 };
 export type McpHandlers = {
-  list(): Promise<AgentToolDescriptor[]>;
-  call(name: string, input: unknown): Promise<CallOutcome>;
+  list(request: McpRequestInfo): Promise<AgentToolDescriptor[]>;
+  call(
+    name: string,
+    input: unknown,
+    request: McpRequestInfo,
+  ): Promise<CallOutcome>;
+  // Told about each initialize, server/discover and tools/list, with the
+  // names listed, for MCP analytics (PRD 113).
+  listed?(request: McpRequestInfo, tools?: string[]): Promise<void>;
   // Lets clients cache a signed-out listing across callers.
   signedIn: boolean;
 };
@@ -202,6 +211,20 @@ export async function handleMcp(
         "Mcp-Name doesn't match the tool name",
       );
   }
+  // What the request says about its client (PRD 113): initialize carries
+  // it in params, the current revision in _meta.
+  const request: McpRequestInfo = {
+    method,
+    protocolVersion:
+      method === "initialize"
+        ? typeof params.protocolVersion === "string"
+          ? params.protocolVersion
+          : null
+        : headerVersion,
+    clientInfo:
+      method === "initialize" ? params.clientInfo : meta?.[metaKey.clientInfo],
+    meta: meta ?? null,
+  };
   const complete = modern ? { resultType: "complete" } : {};
   const ok = (result: Record<string, unknown>): McpReply => ({
     status: 200,
@@ -210,6 +233,7 @@ export async function handleMcp(
 
   switch (method) {
     case "initialize": {
+      await handlers.listed?.(request);
       const requested = params.protocolVersion;
       return ok({
         protocolVersion:
@@ -224,6 +248,7 @@ export async function handleMcp(
     case "ping":
       return ok({});
     case "server/discover":
+      await handlers.listed?.(request);
       return ok({
         supportedVersions,
         capabilities: { tools: { listChanged: false } },
@@ -233,7 +258,11 @@ export async function handleMcp(
         _meta: { [metaKey.serverInfo]: serverInfo },
       });
     case "tools/list": {
-      const tools = (await handlers.list()).map(tool);
+      const tools = (await handlers.list(request)).map(tool);
+      await handlers.listed?.(
+        request,
+        tools.map((entry) => entry.name),
+      );
       return ok(
         modern
           ? {
@@ -260,7 +289,11 @@ export async function handleMcp(
           rpcErrors.invalidParams,
           "params.arguments must be an object",
         );
-      const outcome = await handlers.call(params.name, params.arguments ?? {});
+      const outcome = await handlers.call(
+        params.name,
+        params.arguments ?? {},
+        request,
+      );
       if (!outcome.ok && outcome.missing)
         return error(
           200,
