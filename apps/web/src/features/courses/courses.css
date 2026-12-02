@@ -1022,6 +1022,48 @@
     height: 20px;
   }
 
+  /* Timed lessons and quizzes (part B1) */
+  .co-rail-opens {
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .co-lesson-opens {
+    color: var(--muted);
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .co-opens {
+    font-weight: 600;
+  }
+  .co-sealed[data-waiting] .co-sealed-mark {
+    background: #fff;
+    border: 1px solid var(--stroke);
+    color: var(--ink);
+  }
+  .co-quiz {
+    display: grid;
+    gap: 12px;
+    margin-top: 32px;
+    margin-bottom: 32px;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-m);
+    padding: 32px;
+    background: #fff;
+  }
+  .co-quiz-passed {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .co-quiz-passed svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin-top: 2px;
+    color: var(--primary);
+  }
+
   /* --- Tablet and phone ---------------------------------------------------- */
   @media (max-width: 991px) {
     .co-player[data-rail] .co-player-grid,
@@ -1118,6 +1160,14 @@
     }
     .co-sealed {
       padding: 32px 20px;
+    }
+    .co-quiz {
+      padding: 24px 20px;
+    }
+    .co-lesson-row .co-lesson-opens {
+      grid-column: 2 / -1;
+      grid-row: 2;
+      white-space: normal;
     }
     .co-done-box {
       padding: 40px 20px 24px;

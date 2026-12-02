@@ -14,6 +14,10 @@
  * saved every ten seconds and on leaving, and picked up on return; 90%
  * watched marks the lesson complete. Every write shows at once and is
  * retried. The next lesson's page is fetched while the browser is idle.
+ *
+ * Part B1: a lesson on a timer shows when it opens, here and in the
+ * syllabus (the server sends none of it until then); a lesson completed by
+ * its quiz has the quiz under it instead of Mark complete.
  */
 import {
   type CourseProgress,
@@ -23,6 +27,7 @@ import {
   type PublicCourse,
   positionEverySeconds,
   progressWords,
+  type QuizResult,
   type SiteCourse,
   watchedShare,
 } from "@repo/contracts";
@@ -35,6 +40,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleCheck,
+  Clock,
   ListOrdered,
   Lock,
   PlayCircle,
@@ -49,8 +55,15 @@ import {
   useState,
 } from "react";
 import { siteOptions } from "../site/queries";
+import { LessonQuiz } from "./lesson-quiz";
 import { clock, useCourseProgress } from "./offer";
-import { courseProgressKey, saveOnLeave, useLessonWrites } from "./queries";
+import {
+  courseProgressKey,
+  courseProgressOptions,
+  saveOnLeave,
+  useLessonWrites,
+} from "./queries";
+import { opensLabel } from "./release";
 import "./courses.css";
 
 type Lesson = ReturnType<typeof courseLessons>[number];
@@ -137,6 +150,12 @@ function Player({
     module?.lessons.findIndex((one) => one.id === lesson.id) ?? 0;
   // What a learner may do here: tick it, keep their place.
   const tracks = signedIn && !sealed;
+  // A quiz lesson is done by passing its quiz, never by a tick (part B1).
+  const quizFormId =
+    lesson.completeWhen === "quiz" ? (lesson.quizFormId ?? null) : null;
+  const marks = tracks && !quizFormId;
+  // Lessons on a timer that haven't opened for them yet, with when.
+  const opensAt = state?.opensAt ?? {};
   const [sheet, setSheet] = useState(false);
   const [rail, setRail] = useState(true);
   const [finished, setFinished] = useState(false);
@@ -155,7 +174,7 @@ function Player({
 
   const setComplete = useCallback(
     async (on: boolean) => {
-      if (!tracks) return;
+      if (!marks) return;
       setProblem(null);
       const before = client.getQueryData<CourseProgress>(
         courseProgressKey(course.slug),
@@ -175,7 +194,28 @@ function Player({
         setProblem("That didn't save. Check your connection and try again.");
       }
     },
-    [tracks, client, course, lesson.id, writes],
+    [marks, client, course, lesson.id, writes],
+  );
+
+  // A quiz passed completes the lesson on the server: read progress again.
+  const quizScored = useCallback(
+    async (result: QuizResult) => {
+      if (!result.passed) return;
+      const before = client.getQueryData<CourseProgress>(
+        courseProgressKey(course.slug),
+      );
+      try {
+        const after = await client.fetchQuery({
+          ...courseProgressOptions(course.slug),
+          staleTime: 0,
+        });
+        if (after.completedAt && !before?.completedAt) setFinished(true);
+        else setSaid("Quiz passed. Lesson done.");
+      } catch {
+        // The tick shows on the next read.
+      }
+    },
+    [client, course.slug],
   );
 
   // The video's place: picked up on return, saved as it plays and on leaving.
@@ -241,6 +281,7 @@ function Player({
       if (
         !marked &&
         !completeRef.current &&
+        !quizFormId &&
         Number.isFinite(video.duration) &&
         video.duration > 0 &&
         video.currentTime / video.duration >= watchedShare
@@ -275,7 +316,7 @@ function Player({
       window.removeEventListener("pagehide", leave);
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [tracks, client, course.slug, lesson.id, writes, setComplete]);
+  }, [tracks, client, course.slug, lesson.id, writes, setComplete, quizFormId]);
 
   // The next lesson loads while the browser has nothing else to do.
   const prefetch = useCallback(
@@ -306,7 +347,7 @@ function Player({
       if (event.defaultPrevented || typing(event.target)) return;
       if (event.key === "ArrowLeft" && prev) go(prev.path);
       else if (event.key === "ArrowRight" && next) go(next.path);
-      else if (event.key.toLowerCase() === "m" && tracks)
+      else if (event.key.toLowerCase() === "m" && marks)
         void setComplete(!completeRef.current);
       else if (event.key.toLowerCase() === "s") {
         if (window.matchMedia("(min-width: 992px)").matches)
@@ -317,7 +358,7 @@ function Player({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [prev, next, tracks, go, setComplete]);
+  }, [prev, next, marks, go, setComplete]);
 
   // The phone's bar hides while scrolling down and comes back going up.
   const [barHidden, setBarHidden] = useState(false);
@@ -381,7 +422,12 @@ function Player({
             <div className="co-frame-actions">
               <NavLink lesson={prev} dir="prev" onPrefetch={prefetch} />
               <NavLink lesson={next} dir="next" onPrefetch={prefetch} />
-              {tracks && markButton("co-mark")}
+              {marks && markButton("co-mark")}
+              {tracks && quizFormId && complete && (
+                <span className="co-mark" data-done="">
+                  <CircleCheck aria-hidden="true" /> Completed
+                </span>
+              )}
             </div>
           </div>
           {enrol && (
@@ -405,9 +451,16 @@ function Player({
           <div ref={lessonBox} className="co-lesson">
             {children}
           </div>
+          {quizFormId && !sealed && (
+            <LessonQuiz
+              formId={quizFormId}
+              signedIn={signedIn}
+              onScored={(result) => void quizScored(result)}
+            />
+          )}
           <div className="co-after">
             {/* Done, it stays here to undo: on a phone, the only place. */}
-            {tracks && (
+            {marks && (
               <div className="co-after-mark">
                 {complete
                   ? markButton("co-mark")
@@ -422,7 +475,12 @@ function Player({
                 onMouseEnter={() => prefetch(next.path)}
                 onFocus={() => prefetch(next.path)}
               >
-                <span className="t-sm co-muted">Next lesson</span>
+                <span className="t-sm co-muted">
+                  Next lesson
+                  {next.id in opensAt
+                    ? ` · ${opensLabel(opensAt[next.id] ?? null)}`
+                    : ""}
+                </span>
                 <span className="t-h6">{next.title}</span>
                 <ArrowRight aria-hidden="true" className="co-next-arrow" />
               </Go>
@@ -451,6 +509,7 @@ function Player({
               current={lesson.id}
               done={done}
               open={open}
+              opensAt={opensAt}
               onPrefetch={prefetch}
             />
           </div>
@@ -477,7 +536,7 @@ function Player({
           <Go href={enrolHref} className="co-bar-main" data-accent="">
             Enrol to keep going
           </Go>
-        ) : tracks && !complete ? (
+        ) : marks && !complete ? (
           <button
             type="button"
             className="co-bar-main"
@@ -516,6 +575,7 @@ function Player({
           current={lesson.id}
           done={done}
           open={open}
+          opensAt={opensAt}
           onPrefetch={prefetch}
           onPick={() => setSheet(false)}
         />
@@ -598,6 +658,7 @@ function Syllabus({
   current,
   done,
   open,
+  opensAt,
   onPrefetch,
   onPick,
 }: {
@@ -605,6 +666,8 @@ function Syllabus({
   current: string;
   done: Set<string>;
   open: boolean;
+  /** Lessons on a timer not open to them yet (part B1), with when. */
+  opensAt: Record<string, string | null>;
   onPrefetch: (path: string) => void;
   onPick?: () => void;
 }) {
@@ -630,9 +693,12 @@ function Syllabus({
                 number += 1;
                 const here = lesson.id === current;
                 const ticked = done.has(lesson.id);
-                const playable = open || lesson.preview;
+                const waiting = lesson.id in opensAt;
+                const playable = (open || lesson.preview) && !waiting;
                 const mark = ticked ? (
                   <CircleCheck aria-label="Done" />
+                ) : waiting ? (
+                  <Clock aria-label="Not open yet" />
                 ) : playable ? (
                   <PlayCircle aria-hidden="true" />
                 ) : (
@@ -653,6 +719,11 @@ function Syllabus({
                       <span className="co-rail-name">
                         <span className="co-muted">{number}.</span>{" "}
                         {lesson.title}
+                        {waiting && (
+                          <span className="co-rail-opens">
+                            {opensLabel(opensAt[lesson.id] ?? null)}
+                          </span>
+                        )}
                       </span>
                       {lesson.minutes ? (
                         <span className="co-rail-minutes">

@@ -22,6 +22,7 @@ import {
   formSubmitResultSchema,
   okSchema,
   publicFormSchema,
+  quizStandingSchema,
   type SubmissionBulk,
   type SubmissionListQuery,
   type SubmissionWrite,
@@ -45,6 +46,22 @@ export const publicFormOptions = (form: string) =>
     queryFn: ({ signal }) =>
       api(`/api/forms/${encodeURIComponent(form)}`, publicFormSchema, signal),
     staleTime: 60_000,
+    retry: false,
+  });
+
+/**
+ * Where the signed-in person stands with a quiz (PRD 99, part B1): their
+ * tries and whether they've passed. Never the answers.
+ */
+export const quizStandingOptions = (form: string) =>
+  queryOptions({
+    queryKey: ["quiz-standing", form],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/forms/${encodeURIComponent(form)}/quiz`,
+        quizStandingSchema,
+        signal,
+      ),
     retry: false,
   });
 

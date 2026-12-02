@@ -725,6 +725,75 @@
   .pg-gate-submit {
     margin-top: 28px;
   }
+  /* A quiz's mark (PRD 99, part B1). */
+  .fm-quiz-intro {
+    margin-bottom: 20px;
+  }
+  .fm-quiz {
+    display: grid;
+    gap: 24px;
+  }
+  .fm-quiz-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .fm-quiz-mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    background: var(--fm-track);
+    color: var(--fm-ink);
+  }
+  .fm-quiz[data-passed] .fm-quiz-mark {
+    background: var(--fm-mark);
+    color: var(--fm-mark-ink);
+  }
+  .fm-quiz-mark > svg {
+    width: 20px;
+    height: 20px;
+  }
+  .fm-quiz-score {
+    display: grid;
+    min-width: 0;
+    gap: 4px;
+  }
+  .fm-quiz-list {
+    display: grid;
+    gap: 0;
+    border-top: 1px solid var(--fm-line);
+  }
+  .fm-quiz-list > li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--fm-line);
+  }
+  .fm-quiz-tick {
+    flex: none;
+    padding-top: 3px;
+    color: var(--fm-error);
+  }
+  .fm-quiz-list > li[data-correct] .fm-quiz-tick {
+    color: var(--fm-ink);
+  }
+  .fm-quiz-tick > svg {
+    width: 18px;
+    height: 18px;
+  }
+  .fm-quiz-q {
+    display: grid;
+    min-width: 0;
+    gap: 4px;
+    overflow-wrap: anywhere;
+  }
+  .fm-quiz .fm-actions {
+    margin-top: 0;
+  }
   @media (prefers-reduced-motion: reduce) {
     .fm-step-in,
     .fm-track > span,

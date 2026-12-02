@@ -4,27 +4,33 @@
  * whether it's a free preview and how long it takes. Its title is the
  * page's title, above. Who can open it comes from the course, so the
  * page's own password and access settings aren't offered.
+ *
+ * Part B1 adds when it opens (its own rule, or its module's) and how it's
+ * completed (its tick, or passing a quiz).
  */
-import { courseLimits } from "@repo/contracts";
-import { Feedback, Input, PanelSection, Switch } from "@repo/ui";
+import { courseLimits, type LessonUpdate, releaseWords } from "@repo/contracts";
+import { Button, Feedback, Input, PanelSection, Switch } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { queryClient } from "../../../lib/query-client";
 import { adminCourses, lessonPageOptions } from "../queries";
+import { CompletionDialog, ReleaseDialog } from "./timing";
 
 export function LessonSettings({ pageId }: { pageId: string }) {
   const ids = { preview: useId(), minutes: useId() };
   const found = useQuery(lessonPageOptions(pageId));
   const lesson = found.data?.lesson;
   const [minutes, setMinutes] = useState("");
+  const [timing, setTiming] = useState(false);
+  const [completing, setCompleting] = useState(false);
   useEffect(
     () => setMinutes(lesson?.minutes?.toString() ?? ""),
     [lesson?.minutes],
   );
   const save = useMutation({
-    mutationFn: (input: { preview?: boolean; minutes?: number | null }) => {
+    mutationFn: (input: LessonUpdate) => {
       if (!found.data) throw new Error("This page isn't a lesson");
       return adminCourses.updateLesson(
         found.data.course.id,
@@ -101,6 +107,34 @@ export function LessonSettings({ pageId }: { pageId: string }) {
             }}
           />
         </span>
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-label">Opens</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 min-w-0 truncate px-1.5"
+            disabled={save.isPending || lesson?.preview}
+            onClick={() => setTiming(true)}
+          >
+            {lesson?.preview
+              ? "Any time"
+              : lesson?.release
+                ? releaseWords(lesson.release)
+                : "With its module"}
+          </Button>
+        </span>
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-label">Completed by</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 min-w-0 truncate px-1.5"
+            disabled={save.isPending}
+            onClick={() => setCompleting(true)}
+          >
+            {lesson?.completeWhen === "quiz" ? "Passing a quiz" : "Its tick"}
+          </Button>
+        </span>
         <p className="text-(--fr-text-muted) leading-[1.5]">
           {lesson?.preview
             ? "Anyone can open this lesson, signed in or not."
@@ -109,6 +143,28 @@ export function LessonSettings({ pageId }: { pageId: string }) {
         </p>
         <Feedback error={save.error?.message} />
       </div>
+      <ReleaseDialog
+        open={timing}
+        of="lesson"
+        name={lesson?.title ?? "this lesson"}
+        rule={lesson?.release}
+        busy={save.isPending}
+        onClose={() => setTiming(false)}
+        onSave={(release) =>
+          save.mutate({ release }, { onSuccess: () => setTiming(false) })
+        }
+      />
+      <CompletionDialog
+        open={completing}
+        name={lesson?.title ?? "this lesson"}
+        completeWhen={lesson?.completeWhen}
+        quizFormId={lesson?.quizFormId}
+        busy={save.isPending}
+        onClose={() => setCompleting(false)}
+        onSave={(input) =>
+          save.mutate(input, { onSuccess: () => setCompleting(false) })
+        }
+      />
     </PanelSection>
   );
 }
