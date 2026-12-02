@@ -12,6 +12,7 @@ import {
   experimentTemplateIdSchema,
   hookRunStatuses,
   jobRunStatuses,
+  mcpRangeSchema,
   mediaKinds,
   mediaLimits,
   monthSchema,
@@ -79,6 +80,23 @@ export const adminListSearch = z.object({
   selected: z.string().max(200).optional().catch(undefined),
 });
 export type AdminListSearch = z.infer<typeof adminListSearch>;
+
+// Agents → Analytics (PRD 113): the view (Overview unless set), the range
+// (7 days unless set), the harness it's filtered to, the tool in the drawer
+// (or, on Sessions, the tool sessions called), the open session and the
+// Tools table's order (most calls unless set).
+export const agentAnalyticsViews = ["tools", "clients", "sessions"] as const;
+export const mcpToolSorts = ["errors", "p95", "name"] as const;
+export type McpToolSort = (typeof mcpToolSorts)[number];
+export const agentAnalyticsSearch = z.object({
+  view: z.enum(agentAnalyticsViews).optional().catch(undefined),
+  range: mcpRangeSchema.optional().catch(undefined),
+  harness: z.string().max(120).optional().catch(undefined),
+  tool: z.string().max(100).optional().catch(undefined),
+  session: z.string().max(100).optional().catch(undefined),
+  sort: z.enum(mcpToolSorts).optional().catch(undefined),
+});
+export type AgentAnalyticsSearch = z.infer<typeof agentAnalyticsSearch>;
 
 // A page's history (PRD 81, part A), in Admin → Pages and the editor: open,
 // the version shown, what it's compared with (the draft, unless "live") and

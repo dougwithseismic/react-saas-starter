@@ -160,6 +160,8 @@ async function agentApi(page: BrowserPage) {
             ok: true,
             durationMs: 12,
             errorCode: null,
+            harness: "Claude Code",
+            sessionKey: "d:e2e",
             createdAt: now,
           },
         ],

@@ -38,12 +38,11 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Check, Copy, Play, Sparkles } from "lucide-react";
+import { Check, Play, Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
 import { post } from "../../lib/api";
-import { useWebMcp } from "../agent-tools/provider";
 import {
   adminAgentToolsOptions,
   agentProposalsOptions,
@@ -53,6 +52,7 @@ import {
   callAgentTool,
 } from "../agent-tools/queries";
 import { count, shortDay } from "../experiments/queries";
+import { AgentsTabs, Connection } from "./agents-shared";
 import { EmptyRow, Fact, Inspector, ListToolbar, SelectableRow } from "./list";
 import { overviewOptions, pageEditsKey, pageEditsOptions } from "./queries";
 
@@ -156,95 +156,6 @@ function Metrics() {
   );
 }
 
-function CopyField({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <code className="truncate rounded-sm bg-(--fr-input) px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-        {value}
-      </code>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={label}
-        onClick={() =>
-          void navigator.clipboard?.writeText(value).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          })
-        }
-      >
-        {copied ? <Check /> : <Copy />}
-      </Button>
-    </span>
-  );
-}
-
-function Connection({
-  mcpPath,
-  mcpUrl,
-}: {
-  mcpPath: string;
-  mcpUrl: string | null;
-}) {
-  const webMcp = useWebMcp();
-  const endpoint = mcpUrl ?? `${window.location.origin}${mcpPath}`;
-  return (
-    <section
-      aria-label="Connection"
-      className="grid gap-3 rounded-(--fr-radius) border border-border p-3"
-    >
-      <h2 className="font-[550] text-foreground">Connect an agent</h2>
-      <div className="grid grid-cols-2 gap-5 max-lg:grid-cols-1">
-        <div className="grid content-start gap-1.5">
-          <span className="text-(--fr-text-muted)">MCP endpoint</span>
-          <CopyField value={endpoint} label="Copy the MCP endpoint" />
-          <p className="text-muted-foreground leading-[1.6]">
-            Streamable HTTP, JSON responses, no sessions. Callers act as the
-            signed-in session they send; without one they get public tools.
-          </p>
-        </div>
-        <div className="grid content-start gap-1.5">
-          <span className="text-(--fr-text-muted)">WebMCP in this browser</span>
-          {webMcp.source ? (
-            <>
-              <span className="flex items-center gap-2 text-foreground">
-                <span className="size-1.5 rounded-full bg-tint" />
-                Available
-                <code className="font-mono text-[11px] text-muted-foreground">
-                  {webMcp.source === "document"
-                    ? "document.modelContext"
-                    : "navigator.modelContext (older)"}
-                </code>
-              </span>
-              <span className="text-(--fr-text-muted)">
-                Registered now ({webMcp.registered.length})
-              </span>
-              <ul
-                className="flex flex-wrap gap-1"
-                aria-label="Tools registered in this browser"
-              >
-                {webMcp.registered.map((name) => (
-                  <li key={name}>
-                    <Badge variant="neutral" className="font-mono">
-                      {name}
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="text-muted-foreground leading-[1.6]">
-              Not available. Browsers with WebMCP (such as Chrome with the
-              origin trial) register the tools on every page automatically.
-            </p>
-          )}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function RecentCalls() {
   const calls = useQuery(agentToolCallsOptions);
   return (
@@ -252,7 +163,8 @@ function RecentCalls() {
       <div className="flex items-center gap-2.5 px-5 py-2.5">
         <h2 className="font-[550] text-foreground">Recent calls</h2>
         <span className="text-(--fr-text-muted)">
-          Inputs are never stored · kept {agentToolLimits.days} days
+          Argument names only, unless full capture is on · kept{" "}
+          {agentToolLimits.days} days
         </span>
       </div>
       {calls.isError ? (
@@ -266,7 +178,7 @@ function RecentCalls() {
               <TableHead>When</TableHead>
               <TableHead>Tool</TableHead>
               <TableHead className="max-md:hidden">Caller</TableHead>
-              <TableHead className="max-lg:hidden">Via</TableHead>
+              <TableHead className="max-lg:hidden">Client</TableHead>
               <TableHead>Result</TableHead>
               <TableHead className="text-right">Time</TableHead>
             </TableRow>
@@ -291,7 +203,19 @@ function RecentCalls() {
                   )}
                 </TableCell>
                 <TableCell className="max-lg:hidden">
-                  {call.source === "mcp" ? "MCP" : "Browser / API"}
+                  {call.sessionKey ? (
+                    <Link
+                      to="/admin/agents/analytics"
+                      search={{ view: "sessions", session: call.sessionKey }}
+                      className="underline-offset-2 hover:underline"
+                    >
+                      {call.harness ?? "Unknown"}
+                    </Link>
+                  ) : call.source === "mcp" ? (
+                    "MCP"
+                  ) : (
+                    "Browser / API"
+                  )}
                 </TableCell>
                 <TableCell>
                   {call.ok ? (
@@ -744,7 +668,7 @@ function Runner({ tool }: { tool: AdminAgentTool }) {
   const [parseError, setParseError] = useState<string | null>(null);
   const run = useMutation({
     mutationFn: (value: Record<string, unknown>) =>
-      callAgentTool(tool.name, value),
+      callAgentTool(tool.name, value, undefined, "admin"),
     onSettled: () => queryClient.invalidateQueries({ queryKey: agentToolsKey }),
   });
   const result: AgentToolCallResult | undefined = run.data;
@@ -929,7 +853,10 @@ export default function AdminAgentsPage() {
               search: (prev) => ({ ...prev, q: q || undefined }),
             })
           }
-        />
+          titleOnPhones={false}
+        >
+          <AgentsTabs current="/admin/agents" />
+        </ListToolbar>
         <div className="min-h-0 flex-1 overflow-auto">
           {list.isError ? (
             <div className="p-5">

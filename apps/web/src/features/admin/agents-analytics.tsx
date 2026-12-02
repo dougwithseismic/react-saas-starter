@@ -1,0 +1,1223 @@
+/*
+ * Admin → Agents → Analytics (PRD 113): what agents do with this app's MCP
+ * server. Overview (calls, error rate, p95, sessions and callers against the
+ * range before), Tools (a table and a drawer per tool), Clients (harness and
+ * version) and Sessions (a timeline per agent session), over 24 hours to 90
+ * days. The view, range, filter, sort and open drawer are in the URL. The
+ * server checks the admin and works out every number; get_mcp_usage gives
+ * agents the same ones.
+ */
+import {
+  isReadOnly,
+  type McpAnalyticsSettings,
+  type McpCall,
+  type McpClientUsage,
+  type McpRange,
+  type McpSession,
+  type McpToolUsage,
+  type McpTotals,
+  type McpUsage,
+  mcpAnalyticsLimits,
+  mcpAnalyticsSettingsSchema,
+  mcpErrorTypeLabels,
+  mcpRangeInfo,
+  mcpRanges,
+} from "@repo/contracts";
+import {
+  Badge,
+  Button,
+  ChartLegend,
+  Feedback,
+  Segmented,
+  SegmentedItem,
+  Sparkline,
+  Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TrendChart,
+} from "@repo/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { X } from "lucide-react";
+import type { ReactNode } from "react";
+import { Loading, QueryError } from "../../components/query-state";
+import { post } from "../../lib/api";
+import {
+  adminAgentToolsOptions,
+  mcpAnalyticsSettingsOptions,
+  mcpSessionOptions,
+  mcpSessionsOptions,
+  mcpToolOptions,
+  mcpUsageOptions,
+} from "../agent-tools/queries";
+import { sessionOptions } from "../auth/queries";
+import {
+  count,
+  percent,
+  shortDay,
+  signedPercent,
+} from "../experiments/queries";
+import { AgentsTabs, Connection } from "./agents-shared";
+import {
+  EmptyRow,
+  Fact,
+  Inspector,
+  ListToolbar,
+  SelectableRow,
+  Tile,
+} from "./list";
+import type { AgentAnalyticsSearch, McpToolSort } from "./search";
+
+type Query = { range: McpRange; harness?: string };
+type Navigate = (
+  change: (prev: AgentAnalyticsSearch) => AgentAnalyticsSearch,
+) => void;
+
+/** 840 ms, 1.24 s, 12.5 s; a dash for nothing. */
+export function duration(value: number | null) {
+  if (value === null) return "—";
+  if (value < 1000) return `${count(value)} ms`;
+  return `${(value / 1000).toFixed(value < 10_000 ? 2 : 1)} s`;
+}
+const rate = (errors: number, calls: number) =>
+  calls ? percent(errors / calls) : "—";
+const timeFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const when = (value: string | null) =>
+  value ? timeFormat.format(new Date(value)) : "—";
+const hourFormat = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+});
+/** A bucket's label: its hour, or its (UTC) day. */
+const bucketLabel = (at: string, bucket: McpUsage["bucket"]) =>
+  bucket === "hour"
+    ? hourFormat.format(new Date(at))
+    : shortDay(at.slice(0, 10));
+
+/** How a figure moved against the range before: "+12.5% on the 7 days before". */
+function change(
+  current: number | null,
+  previous: number | null,
+  range: McpRange,
+  points = false,
+) {
+  const before = `the ${mcpRangeInfo[range].label} before`;
+  if (current === null || previous === null) return `None in ${before}`;
+  if (previous === 0 && !points)
+    return current === 0 ? `None in ${before} either` : `None in ${before}`;
+  const moved = points ? current - previous : (current - previous) / previous;
+  // Under a tenth of a point (or percent) reads as no change.
+  if (Math.abs(moved) < 0.0005) return `Same as ${before}`;
+  if (points)
+    return `${moved > 0 ? "+" : "−"}${(Math.abs(moved) * 100).toFixed(1)} pts on ${before}`;
+  return `${signedPercent(moved)} on ${before}`;
+}
+
+function ErrorTypeBadge({ type }: { type: McpCall["errorType"] }) {
+  if (!type) return <Badge variant="tint">OK</Badge>;
+  return (
+    <Badge variant={type === "timeout" ? "warning" : "destructive"}>
+      {mcpErrorTypeLabels[type]}
+    </Badge>
+  );
+}
+
+// ----------------------------------------------------------------- Overview
+
+function Totals({ usage }: { usage: McpUsage }) {
+  const { totals, previous, range } = usage;
+  const labels = usage.series.map((point) =>
+    bucketLabel(point.at, usage.bucket),
+  );
+  const errorRate = (value: McpTotals) =>
+    value.calls ? value.errorRate : null;
+  return (
+    <div className="grid grid-cols-5 gap-2.5 max-xl:grid-cols-3 max-sm:grid-cols-2">
+      <Tile
+        label="Calls"
+        value={count(totals.calls)}
+        hint={change(totals.calls, previous.calls, range)}
+      >
+        <Sparkline
+          label={`Tool calls, ${mcpRangeInfo[range].label}`}
+          values={usage.series.map((point) => point.calls)}
+          labels={labels}
+        />
+      </Tile>
+      <Tile
+        label="Error rate"
+        value={rate(totals.errors, totals.calls)}
+        hint={change(errorRate(totals), errorRate(previous), range, true)}
+      >
+        <Sparkline
+          label={`Failed calls, ${mcpRangeInfo[range].label}`}
+          values={usage.series.map((point) => point.errors)}
+          labels={labels}
+          neutral
+        />
+      </Tile>
+      <Tile
+        label="p95 latency"
+        value={duration(totals.p95Ms)}
+        hint={change(totals.p95Ms, previous.p95Ms, range)}
+      />
+      <Tile
+        label="Agent sessions"
+        value={count(totals.sessions)}
+        hint={change(totals.sessions, previous.sessions, range)}
+      />
+      <Tile
+        label="Callers"
+        value={count(totals.callers)}
+        hint={change(totals.callers, previous.callers, range)}
+      />
+    </div>
+  );
+}
+
+function Trend({ usage }: { usage: McpUsage }) {
+  const points = (pick: (point: McpUsage["series"][number]) => number) =>
+    usage.series.map((point) => ({
+      x: bucketLabel(point.at, usage.bucket),
+      y: pick(point),
+    }));
+  const series = [
+    {
+      id: "calls",
+      name: "Calls",
+      index: 0,
+      points: points((point) => point.calls),
+    },
+    {
+      id: "errors",
+      name: "Errors",
+      index: 1,
+      points: points((point) => point.errors),
+    },
+  ];
+  return (
+    <div className="grid gap-2.5">
+      <ChartLegend items={series} />
+      <TrendChart
+        label={`Tool calls and errors each ${usage.bucket}, ${mcpRangeInfo[usage.range].label}`}
+        series={series}
+        format={count}
+        height={200}
+      />
+    </div>
+  );
+}
+
+function Overview({
+  usage,
+  navigate,
+}: {
+  usage: McpUsage;
+  navigate: Navigate;
+}) {
+  return (
+    <div className="grid gap-6 p-5">
+      <Totals usage={usage} />
+      <Trend usage={usage} />
+      <div className="grid grid-cols-2 gap-6 max-lg:grid-cols-1">
+        <section
+          aria-label="Busiest tools"
+          className="grid content-start gap-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-[550] text-foreground">Busiest tools</h2>
+            <Button
+              variant="ghost"
+              onClick={() =>
+                navigate((prev) => ({
+                  ...prev,
+                  view: "tools",
+                  tool: undefined,
+                }))
+              }
+            >
+              All {count(usage.tools.length)}
+            </Button>
+          </div>
+          <ToolsTable
+            tools={usage.tools.slice(0, 5)}
+            compact
+            onSelect={(tool) =>
+              navigate((prev) => ({ ...prev, view: "tools", tool }))
+            }
+          />
+        </section>
+        <section aria-label="Top clients" className="grid content-start gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-[550] text-foreground">Clients</h2>
+            <Button
+              variant="ghost"
+              onClick={() =>
+                navigate((prev) => ({
+                  ...prev,
+                  view: "clients",
+                  tool: undefined,
+                }))
+              }
+            >
+              All {count(usage.clients.length)}
+            </Button>
+          </div>
+          <ClientsTable
+            clients={usage.clients.slice(0, 5)}
+            compact
+            onSelect={(harness) => navigate((prev) => ({ ...prev, harness }))}
+          />
+        </section>
+      </div>
+      {usage.fromRollups && (
+        <p className="text-(--fr-text-muted) leading-[1.6]">
+          Older than {mcpAnalyticsLimits.rawDays} days, calls are kept as daily
+          totals, so 90 days' percentiles are within about a tenth, and a tool's
+          drawer and sessions reach back {mcpAnalyticsLimits.rawDays} days.
+        </p>
+      )}
+    </div>
+  );
+}
+
+// -------------------------------------------------------------------- Tools
+
+const sorters: Record<
+  McpToolSort | "calls",
+  (a: McpToolUsage, b: McpToolUsage) => number
+> = {
+  calls: (a, b) => b.calls - a.calls,
+  errors: (a, b) => b.errorRate - a.errorRate || b.errors - a.errors,
+  p95: (a, b) => (b.p95Ms ?? -1) - (a.p95Ms ?? -1),
+  name: (a, b) => a.tool.localeCompare(b.tool),
+};
+const sortCopy: Record<McpToolSort | "calls", string> = {
+  calls: "Calls",
+  errors: "Error rate",
+  p95: "p95",
+  name: "Name",
+};
+
+function ToolsTable({
+  tools,
+  selected,
+  compact,
+  onSelect,
+}: {
+  tools: McpToolUsage[];
+  selected?: string;
+  compact?: boolean;
+  onSelect: (tool: string) => void;
+}) {
+  const wide = compact ? "hidden" : "";
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Tool</TableHead>
+          <TableHead className="text-right">Calls</TableHead>
+          <TableHead className="text-right">Errors</TableHead>
+          <TableHead className={`text-right max-md:hidden ${wide}`}>
+            p50
+          </TableHead>
+          <TableHead className="text-right">p95</TableHead>
+          <TableHead className={`max-xl:hidden ${wide}`}>Top harness</TableHead>
+          <TableHead className={`max-lg:hidden ${wide}`}>Last error</TableHead>
+          <TableHead className={`w-24 max-md:hidden ${wide}`}>Trend</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {tools.length === 0 && (
+          <EmptyRow columns={8}>No calls in this range.</EmptyRow>
+        )}
+        {tools.map((tool) => (
+          <SelectableRow
+            key={tool.tool}
+            selected={selected === tool.tool}
+            onSelect={() => onSelect(tool.tool)}
+          >
+            <TableCell className="max-w-[220px] max-sm:max-w-[150px]">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <code className="truncate font-mono text-[11px] text-foreground">
+                  {tool.tool}
+                </code>
+                {!tool.known && <Badge variant="outline">Not a tool</Badge>}
+              </span>
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {count(tool.calls)}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {tool.errors ? rate(tool.errors, tool.calls) : "—"}
+            </TableCell>
+            <TableCell
+              className={`text-right tabular-nums max-md:hidden ${wide}`}
+            >
+              {duration(tool.p50Ms)}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {duration(tool.p95Ms)}
+            </TableCell>
+            <TableCell className={`max-xl:hidden ${wide}`}>
+              {tool.topHarness ?? "—"}
+            </TableCell>
+            <TableCell
+              className={`max-w-[260px] truncate max-lg:hidden ${wide}`}
+            >
+              {tool.lastError ? (
+                <span title={tool.lastError.message ?? undefined}>
+                  {mcpErrorTypeLabels[tool.lastError.type]} ·{" "}
+                  <span className="text-(--fr-text-muted)">
+                    {when(tool.lastError.at)}
+                  </span>
+                </span>
+              ) : (
+                <span className="text-(--fr-text-muted)">None</span>
+              )}
+            </TableCell>
+            <TableCell className={`max-md:hidden ${wide}`}>
+              <Sparkline
+                label={`${tool.tool}'s calls over the range`}
+                values={tool.series}
+                height={20}
+              />
+            </TableCell>
+          </SelectableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function Tools({
+  usage,
+  search,
+  navigate,
+}: {
+  usage: McpUsage;
+  search: AgentAnalyticsSearch;
+  navigate: Navigate;
+}) {
+  const sort = search.sort ?? "calls";
+  const tools = [...usage.tools].sort(
+    (a, b) => sorters[sort](a, b) || a.tool.localeCompare(b.tool),
+  );
+  return (
+    <section aria-label="Tools">
+      <div className="flex flex-wrap items-center gap-2.5 px-5 py-2.5">
+        <span className="text-(--fr-text-muted)">Sort by</span>
+        <Segmented
+          type="single"
+          aria-label="Sort tools by"
+          value={sort}
+          className="w-auto"
+          onValueChange={(value) =>
+            value &&
+            navigate((prev) => ({
+              ...prev,
+              sort: value === "calls" ? undefined : (value as McpToolSort),
+            }))
+          }
+        >
+          {(Object.keys(sortCopy) as (keyof typeof sortCopy)[]).map((key) => (
+            <SegmentedItem
+              key={key}
+              value={key}
+              className="whitespace-nowrap px-2.5"
+            >
+              {sortCopy[key]}
+            </SegmentedItem>
+          ))}
+        </Segmented>
+      </div>
+      <ToolsTable
+        tools={tools}
+        selected={search.tool}
+        onSelect={(tool) => navigate((prev) => ({ ...prev, tool }))}
+      />
+    </section>
+  );
+}
+
+function List({
+  label,
+  items,
+  empty,
+}: {
+  label: string;
+  items: { key: string; label: ReactNode; value: ReactNode }[];
+  empty: string;
+}) {
+  return (
+    <section aria-label={label} className="grid gap-1 px-2.5 pb-3">
+      <h3 className="px-2.5 pt-2 text-label">{label}</h3>
+      {items.length === 0 ? (
+        <p className="px-2.5 text-(--fr-text-muted)">{empty}</p>
+      ) : (
+        <ul className="grid">
+          {items.map((item) => (
+            <li
+              key={item.key}
+              className="flex min-h-8 items-center justify-between gap-2.5 px-2.5"
+            >
+              <span className="min-w-0 truncate text-foreground">
+                {item.label}
+              </span>
+              <span className="shrink-0 text-(--fr-text-muted) tabular-nums">
+                {item.value}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Captured({ call }: { call: McpCall }) {
+  return (
+    <div className="grid gap-1 rounded-(--fr-radius) bg-(--fr-input) p-2.5">
+      <span className="text-(--fr-text-muted)">
+        {when(call.at)} · {call.harness ?? "Unknown"}
+      </span>
+      <pre className="overflow-x-auto font-mono text-[11px] text-foreground whitespace-pre-wrap break-all">
+        {call.arguments}
+      </pre>
+      {call.response && (
+        <pre className="overflow-x-auto font-mono text-[11px] text-muted-foreground whitespace-pre-wrap break-all">
+          {call.response}
+        </pre>
+      )}
+    </div>
+  );
+}
+
+function ToolDrawer({
+  name,
+  query,
+  navigate,
+}: {
+  name: string;
+  query: Query;
+  navigate: Navigate;
+}) {
+  const detail = useQuery(mcpToolOptions(name, query));
+  const data = detail.data;
+  return (
+    <Inspector
+      title={<code className="font-mono">{name}</code>}
+      onClose={() => navigate((prev) => ({ ...prev, tool: undefined }))}
+      className="w-90 max-sm:w-full"
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {detail.isError ? (
+          <div className="p-2.5">
+            <QueryError error={detail.error} retry={() => detail.refetch()} />
+          </div>
+        ) : !data ? (
+          <div className="p-2.5">
+            <Loading />
+          </div>
+        ) : (
+          <>
+            <Fact label="Calls">
+              <span className="tabular-nums">{count(data.calls)}</span>{" "}
+              <span className="text-(--fr-text-muted)">
+                in {data.days === 1 ? "24 hours" : `${data.days} days`}
+              </span>
+            </Fact>
+            {!data.known && (
+              <p className="px-2.5 pb-2 text-(--fr-text-muted) leading-[1.6]">
+                No tool has this name: agents asked for it anyway. It may be a
+                tool they expected to find.
+              </p>
+            )}
+            <div className="px-2.5 pb-2">
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  navigate((prev) => ({ ...prev, view: "sessions" }))
+                }
+              >
+                Sessions that called it
+              </Button>
+            </div>
+            <section aria-label="Errors" className="grid gap-1 px-2.5 pb-3">
+              <h3 className="px-2.5 pt-2 text-label">Errors by type</h3>
+              {data.errors.length === 0 ? (
+                <p className="px-2.5 text-(--fr-text-muted)">None.</p>
+              ) : (
+                data.errors.map((error) => (
+                  <div key={error.type} className="grid gap-0.5 px-2.5 py-1.5">
+                    <span className="flex items-center justify-between gap-2">
+                      <ErrorTypeBadge type={error.type} />
+                      <span className="text-(--fr-text-muted) tabular-nums">
+                        {count(error.count)} · {when(error.lastAt)}
+                      </span>
+                    </span>
+                    {error.lastMessage && (
+                      <span className="text-muted-foreground leading-[1.5] break-words">
+                        {error.lastMessage}
+                      </span>
+                    )}
+                  </div>
+                ))
+              )}
+            </section>
+            <List
+              label="Slowest calls"
+              empty="No calls."
+              items={data.slowest.map((call) => ({
+                key: call.id,
+                label: (
+                  <span className="flex items-center gap-1.5">
+                    {call.errorType && <ErrorTypeBadge type={call.errorType} />}
+                    <span>{call.harness ?? "Unknown"}</span>
+                    <span className="text-(--fr-text-muted)">
+                      {when(call.at)}
+                    </span>
+                  </span>
+                ),
+                value: duration(call.durationMs),
+              }))}
+            />
+            <List
+              label="Harnesses"
+              empty="No calls."
+              items={data.harnesses.map((row) => ({
+                key: row.harness,
+                label: row.harness,
+                value: count(row.calls),
+              }))}
+            />
+            <List
+              label="Parameters sent"
+              empty="No call sent any."
+              items={data.parameters.map((row) => ({
+                key: row.key,
+                label: <code className="font-mono text-[11px]">{row.key}</code>,
+                value: count(row.calls),
+              }))}
+            />
+            {data.samples.length > 0 && (
+              <section
+                aria-label="Captured calls"
+                className="grid gap-2 px-5 pb-5"
+              >
+                <h3 className="pt-2 text-label">Captured calls</h3>
+                {data.samples.map((call) => (
+                  <Captured key={call.id} call={call} />
+                ))}
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    </Inspector>
+  );
+}
+
+// ------------------------------------------------------------------ Clients
+
+function ClientsTable({
+  clients,
+  compact,
+  onSelect,
+}: {
+  clients: McpClientUsage[];
+  compact?: boolean;
+  onSelect: (harness: string) => void;
+}) {
+  const wide = compact ? "hidden" : "";
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Harness</TableHead>
+          <TableHead className="max-sm:hidden">Version</TableHead>
+          <TableHead className="text-right">Calls</TableHead>
+          <TableHead className="text-right">Errors</TableHead>
+          <TableHead className={`text-right max-md:hidden ${wide}`}>
+            p95
+          </TableHead>
+          <TableHead className={`text-right max-lg:hidden ${wide}`}>
+            Listings
+          </TableHead>
+          <TableHead className={`max-xl:hidden ${wide}`}>
+            Fails most on
+          </TableHead>
+          <TableHead className={`max-md:hidden ${wide}`}>Last seen</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {clients.length === 0 && (
+          <EmptyRow columns={8}>No clients in this range.</EmptyRow>
+        )}
+        {clients.map((client) => (
+          <SelectableRow
+            key={`${client.harness}\n${client.clientVersion ?? ""}`}
+            selected={false}
+            onSelect={() => onSelect(client.harness)}
+          >
+            <TableCell className="max-w-[200px] truncate text-foreground">
+              {client.harness}
+            </TableCell>
+            <TableCell className="font-mono text-[11px] max-sm:hidden">
+              {client.clientVersion ?? "—"}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {count(client.calls)}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {client.errors ? rate(client.errors, client.calls) : "—"}
+            </TableCell>
+            <TableCell
+              className={`text-right tabular-nums max-md:hidden ${wide}`}
+            >
+              {duration(client.p95Ms)}
+            </TableCell>
+            <TableCell
+              className={`text-right tabular-nums max-lg:hidden ${wide}`}
+            >
+              {count(client.lists)}
+            </TableCell>
+            <TableCell className={`max-xl:hidden ${wide}`}>
+              {client.failingTool ? (
+                <span>
+                  <code className="font-mono text-[11px]">
+                    {client.failingTool.tool}
+                  </code>{" "}
+                  <span className="text-(--fr-text-muted) tabular-nums">
+                    ({count(client.failingTool.errors)})
+                  </span>
+                </span>
+              ) : (
+                <span className="text-(--fr-text-muted)">—</span>
+              )}
+            </TableCell>
+            <TableCell className={`tabular-nums max-md:hidden ${wide}`}>
+              {when(client.lastSeen)}
+            </TableCell>
+          </SelectableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+// ----------------------------------------------------------------- Sessions
+
+const lengthOf = (session: McpSession) => {
+  const seconds = Math.round(
+    (Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 1000,
+  );
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 60
+    ? `${minutes} min`
+    : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+};
+const callerOf = (session: McpSession) =>
+  session.user ? session.user.email : "Visitor";
+
+function Sessions({
+  query,
+  search,
+  navigate,
+}: {
+  query: Query;
+  search: AgentAnalyticsSearch;
+  navigate: Navigate;
+}) {
+  const sessions = useQuery(
+    mcpSessionsOptions({ ...query, tool: search.tool }),
+  );
+  if (sessions.isError)
+    return (
+      <div className="p-5">
+        <QueryError error={sessions.error} retry={() => sessions.refetch()} />
+      </div>
+    );
+  if (!sessions.data)
+    return (
+      <div className="p-5">
+        <Loading />
+      </div>
+    );
+  return (
+    <section
+      aria-label="Sessions"
+      aria-busy={sessions.isPlaceholderData}
+      className={sessions.isPlaceholderData ? "opacity-60" : undefined}
+    >
+      <div className="flex flex-wrap items-center gap-2.5 px-5 py-2.5">
+        <span className="text-(--fr-text-muted)">
+          The latest {mcpAnalyticsLimits.sessionsPageSize}: the client's own
+          conversation, or one caller's calls from one harness less than 30
+          minutes apart
+          {sessions.data.days < mcpRangeInfo[query.range].buckets &&
+          query.range === "90d"
+            ? ` (last ${sessions.data.days} days)`
+            : ""}
+          .
+        </span>
+        {search.tool && (
+          <Badge variant="neutral" className="gap-1">
+            Called <code className="font-mono">{search.tool}</code>
+            <button
+              type="button"
+              aria-label="Show every session"
+              className="inline-flex"
+              onClick={() => navigate((prev) => ({ ...prev, tool: undefined }))}
+            >
+              <X className="size-3" />
+            </button>
+          </Badge>
+        )}
+      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Started</TableHead>
+            <TableHead>Harness</TableHead>
+            <TableHead className="max-md:hidden">Caller</TableHead>
+            <TableHead className="text-right">Calls</TableHead>
+            <TableHead className="text-right max-sm:hidden">Errors</TableHead>
+            <TableHead className="max-lg:hidden">Tools</TableHead>
+            <TableHead className="text-right max-md:hidden">Length</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {sessions.data.sessions.length === 0 && (
+            <EmptyRow columns={7}>No agent sessions in this range.</EmptyRow>
+          )}
+          {sessions.data.sessions.map((session) => (
+            <SelectableRow
+              key={session.key}
+              selected={search.session === session.key}
+              onSelect={() =>
+                navigate((prev) => ({ ...prev, session: session.key }))
+              }
+            >
+              <TableCell className="tabular-nums">
+                {when(session.startedAt)}
+              </TableCell>
+              <TableCell className="max-w-[180px] truncate">
+                {session.harness ?? "Unknown"}
+                {session.clientVersion && (
+                  <span className="text-(--fr-text-muted)">
+                    {" "}
+                    {session.clientVersion}
+                  </span>
+                )}
+              </TableCell>
+              <TableCell className="max-w-[220px] truncate max-md:hidden">
+                {callerOf(session)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {count(session.calls)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums max-sm:hidden">
+                {session.errors ? count(session.errors) : "—"}
+              </TableCell>
+              <TableCell className="max-w-[280px] truncate font-mono text-[11px] max-lg:hidden">
+                {session.tools.join(", ")}
+              </TableCell>
+              <TableCell className="text-right tabular-nums max-md:hidden">
+                {lengthOf(session)}
+              </TableCell>
+            </SelectableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </section>
+  );
+}
+
+function SessionDrawer({
+  sessionKey,
+  navigate,
+}: {
+  sessionKey: string;
+  navigate: Navigate;
+}) {
+  const detail = useQuery(mcpSessionOptions(sessionKey));
+  const data = detail.data;
+  const close = () => navigate((prev) => ({ ...prev, session: undefined }));
+  const slowest = Math.max(1, ...(data?.calls.map((c) => c.durationMs) ?? []));
+  const start = data ? Date.parse(data.session.startedAt) : 0;
+  return (
+    <Inspector
+      title="Agent session"
+      onClose={close}
+      className="w-90 max-sm:w-full"
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {detail.isError ? (
+          <div className="p-2.5">
+            <QueryError error={detail.error} retry={() => detail.refetch()} />
+          </div>
+        ) : !data ? (
+          <div className="p-2.5">
+            <Loading />
+          </div>
+        ) : (
+          <>
+            <Fact label="Harness">
+              {data.session.harness ?? "Unknown"}
+              {data.session.clientVersion && ` ${data.session.clientVersion}`}
+            </Fact>
+            <Fact label="Caller">{callerOf(data.session)}</Fact>
+            <Fact label="Started">{when(data.session.startedAt)}</Fact>
+            <Fact label="Length">{lengthOf(data.session)}</Fact>
+            <Fact label="Grouped by">
+              {data.session.explicit
+                ? "The client's conversation"
+                : "Calls under 30 minutes apart"}
+            </Fact>
+            <section aria-label="Calls" className="grid gap-1 px-2.5 pt-2 pb-5">
+              <h3 className="px-2.5 text-label">
+                {count(data.session.calls)}{" "}
+                {data.session.calls === 1 ? "call" : "calls"}
+                {data.calls.length < data.session.calls &&
+                  ` (the first ${data.calls.length})`}
+              </h3>
+              <ol className="grid">
+                {data.calls.map((call) => {
+                  const offset = Math.round(
+                    (Date.parse(call.at) - start) / 1000,
+                  );
+                  return (
+                    <li
+                      key={call.id}
+                      className="grid gap-1 border-border border-b px-2.5 py-2 last:border-b-0"
+                    >
+                      <span className="flex items-center justify-between gap-2">
+                        <code className="min-w-0 truncate font-mono text-[11px] text-foreground">
+                          {call.tool}
+                        </code>
+                        <span className="shrink-0 text-(--fr-text-muted) tabular-nums">
+                          +{Math.floor(offset / 60)}:
+                          {String(offset % 60).padStart(2, "0")}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-2">
+                        <span
+                          aria-hidden
+                          className="h-1.5 min-w-1 rounded-full"
+                          style={{
+                            width: `${Math.max(2, (call.durationMs / slowest) * 100)}%`,
+                            background: call.ok
+                              ? "var(--fr-tint)"
+                              : "var(--color-destructive, #e5484d)",
+                          }}
+                        />
+                        <span className="shrink-0 text-(--fr-text-muted) tabular-nums">
+                          {duration(call.durationMs)}
+                        </span>
+                      </span>
+                      {!call.ok && (
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <ErrorTypeBadge type={call.errorType} />
+                          {call.errorMessage && (
+                            <span className="text-muted-foreground break-words">
+                              {call.errorMessage}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      {call.argKeys.length > 0 && (
+                        <span className="truncate font-mono text-[11px] text-(--fr-text-muted)">
+                          {call.argKeys.join(", ")}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          </>
+        )}
+      </div>
+    </Inspector>
+  );
+}
+
+// ----------------------------------------------------------------- Settings
+
+function Settings() {
+  const queryClient = useQueryClient();
+  const settings = useQuery(mcpAnalyticsSettingsOptions);
+  const session = useQuery(sessionOptions);
+  const readOnly = isReadOnly(session.data?.user.role);
+  const save = useMutation({
+    mutationFn: (change: Partial<McpAnalyticsSettings>) =>
+      post(
+        "/api/admin/mcp-analytics/settings",
+        mcpAnalyticsSettingsSchema,
+        change,
+        "PATCH",
+      ),
+    onSuccess: (saved) =>
+      queryClient.setQueryData(mcpAnalyticsSettingsOptions.queryKey, saved),
+  });
+  const data = settings.data;
+  if (!data) return null;
+  const row = (
+    label: string,
+    checked: boolean,
+    disabled: boolean,
+    onChange: (value: boolean) => void,
+    help: ReactNode,
+  ) => (
+    <div className="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-1">
+      <span className="font-[550] text-foreground">{label}</span>
+      <Switch
+        aria-label={label}
+        checked={checked}
+        disabled={disabled || readOnly || save.isPending}
+        onCheckedChange={onChange}
+      />
+      <p className="col-span-2 text-(--fr-text-muted) leading-[1.6]">{help}</p>
+    </div>
+  );
+  return (
+    <section
+      aria-label="Analytics settings"
+      className="grid gap-4 border-border border-t p-5"
+    >
+      <h2 className="font-[550] text-foreground">Settings</h2>
+      {row(
+        "Keep arguments and responses",
+        data.captureArguments,
+        false,
+        (captureArguments) => save.mutate({ captureArguments }),
+        <>
+          Off: only the names of the arguments agents send are kept. On: each
+          call's arguments and response are kept too, for{" "}
+          {mcpAnalyticsLimits.rawDays} days, cut to 2 KB, with tokens,
+          passwords, emails and phone numbers taken out. Never for admin tools.
+        </>,
+      )}
+      {row(
+        "Send MCP events to PostHog",
+        data.posthogConfigured && data.sendToPostHog,
+        !data.posthogConfigured,
+        (sendToPostHog) => save.mutate({ sendToPostHog }),
+        data.posthogConfigured ? (
+          <>
+            Each call, listing and handshake goes to PostHog's MCP Analytics as
+            $mcp_* events, under the user's id or a hashed caller key, never an
+            email. Arguments go only when they're kept here.
+          </>
+        ) : (
+          <>
+            Set POSTHOG_PROJECT_KEY to send them; until then no MCP data leaves
+            the server.
+          </>
+        ),
+      )}
+      <Feedback error={save.error?.message} />
+    </section>
+  );
+}
+
+// --------------------------------------------------------------------- Page
+
+export default function AdminAgentAnalyticsPage() {
+  const search = useSearch({ from: "/admin/agents/analytics" });
+  const navigateTo = useNavigate({ from: "/admin/agents/analytics" });
+  const navigate: Navigate = (change) =>
+    void navigateTo({ search: (prev) => change(prev) });
+  const view = search.view ?? "overview";
+  const query: Query = { range: search.range ?? "7d", harness: search.harness };
+  const usage = useQuery(mcpUsageOptions(query));
+  const data = usage.data;
+  // Nothing at all in the range, unfiltered: say how to connect an agent.
+  const empty =
+    !search.harness && data?.totals.calls === 0 && data.clients.length === 0;
+  const harnesses = [
+    ...new Set([
+      ...(data?.harnesses ?? []),
+      ...(search.harness ? [search.harness] : []),
+    ]),
+  ];
+  return (
+    <div className="flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <ListToolbar title="Agents" titleOnPhones={false}>
+          <AgentsTabs current="/admin/agents/analytics" />
+        </ListToolbar>
+        <div className="min-h-0 flex-1 overflow-auto">
+          <div className="flex flex-wrap items-center gap-2 px-5 pt-5">
+            <Segmented
+              type="single"
+              aria-label="View"
+              value={view}
+              className="w-auto"
+              onValueChange={(value) =>
+                value &&
+                navigate((prev) => ({
+                  ...prev,
+                  view:
+                    value === "tools" ||
+                    value === "clients" ||
+                    value === "sessions"
+                      ? value
+                      : undefined,
+                  tool: undefined,
+                  session: undefined,
+                }))
+              }
+            >
+              <SegmentedItem
+                value="overview"
+                className="whitespace-nowrap px-2.5"
+              >
+                Overview
+              </SegmentedItem>
+              <SegmentedItem value="tools" className="whitespace-nowrap px-2.5">
+                Tools
+              </SegmentedItem>
+              <SegmentedItem
+                value="clients"
+                className="whitespace-nowrap px-2.5"
+              >
+                Clients
+              </SegmentedItem>
+              <SegmentedItem
+                value="sessions"
+                className="whitespace-nowrap px-2.5"
+              >
+                Sessions
+              </SegmentedItem>
+            </Segmented>
+            <Segmented
+              type="single"
+              aria-label="Range"
+              value={query.range}
+              className="w-auto"
+              onValueChange={(value) =>
+                value &&
+                navigate((prev) => ({
+                  ...prev,
+                  range: value === "7d" ? undefined : (value as McpRange),
+                }))
+              }
+            >
+              {mcpRanges.map((range) => (
+                <SegmentedItem
+                  key={range}
+                  value={range}
+                  className="whitespace-nowrap px-2.5"
+                >
+                  {range}
+                </SegmentedItem>
+              ))}
+            </Segmented>
+            <select
+              aria-label="Harness"
+              className="w-auto min-w-36 max-w-56"
+              value={search.harness ?? ""}
+              onChange={(event) =>
+                navigate((prev) => ({
+                  ...prev,
+                  harness: event.target.value || undefined,
+                }))
+              }
+            >
+              <option value="">Every harness</option>
+              {harnesses.map((harness) => (
+                <option key={harness} value={harness}>
+                  {harness}
+                </option>
+              ))}
+            </select>
+          </div>
+          {usage.isError ? (
+            <div className="p-5">
+              <QueryError error={usage.error} retry={() => usage.refetch()} />
+            </div>
+          ) : !data ? (
+            <div className="p-5">
+              <Loading />
+            </div>
+          ) : empty ? (
+            <EmptyState range={query.range} />
+          ) : view === "sessions" ? (
+            <Sessions query={query} search={search} navigate={navigate} />
+          ) : (
+            <div
+              aria-busy={usage.isPlaceholderData}
+              className={
+                usage.isPlaceholderData
+                  ? "opacity-60 transition-opacity"
+                  : "transition-opacity"
+              }
+            >
+              {view === "tools" ? (
+                <Tools usage={data} search={search} navigate={navigate} />
+              ) : view === "clients" ? (
+                <section aria-label="Clients" className="pt-2.5">
+                  <ClientsTable
+                    clients={data.clients}
+                    onSelect={(harness) =>
+                      navigate((prev) => ({ ...prev, harness }))
+                    }
+                  />
+                </section>
+              ) : (
+                <Overview usage={data} navigate={navigate} />
+              )}
+            </div>
+          )}
+          {view === "overview" && <Settings />}
+        </div>
+      </div>
+      {view === "tools" && search.tool && (
+        <ToolDrawer name={search.tool} query={query} navigate={navigate} />
+      )}
+      {search.session && (
+        <SessionDrawer sessionKey={search.session} navigate={navigate} />
+      )}
+    </div>
+  );
+}
+
+function EmptyState({ range }: { range: McpRange }) {
+  const connection = useQuery(adminAgentToolsOptions).data;
+  return (
+    <div className="grid gap-4 p-5">
+      <div className="grid gap-1">
+        <h2 className="font-[550] text-foreground">
+          No agent has called in the last {mcpRangeInfo[range].label}
+        </h2>
+        <p className="text-muted-foreground leading-[1.6]">
+          Connect Claude Code, Cursor or any MCP client to this app's endpoint
+          and each call shows here: which tools agents use, how fast they
+          answer, which fail and in which client. Every call is logged as it
+          happens; nothing here is made up.{" "}
+          <Link to="/admin/agents" className="underline underline-offset-2">
+            See the tools
+          </Link>
+          .
+        </p>
+      </div>
+      {connection ? (
+        <Connection mcpPath={connection.mcpPath} mcpUrl={connection.mcpUrl} />
+      ) : (
+        <Loading />
+      )}
+    </div>
+  );
+}

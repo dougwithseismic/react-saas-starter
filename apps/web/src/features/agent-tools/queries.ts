@@ -6,8 +6,14 @@ import {
   agentToolCallResultSchema,
   agentToolListSchema,
   agentToolStatsSchema,
+  type McpRange,
+  mcpAnalyticsSettingsSchema,
+  mcpSessionDetailSchema,
+  mcpSessionListSchema,
+  mcpToolDetailSchema,
+  mcpUsageSchema,
 } from "@repo/contracts";
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 
 export const agentToolsKey = ["agent-tools"] as const;
@@ -52,14 +58,90 @@ export const agentToolStatsOptions = queryOptions({
     api("/api/admin/agent-tools/stats", agentToolStatsSchema, signal),
 });
 
+// Agents → Analytics (PRD 113). A new range or filter keeps the last
+// numbers on screen until the new ones arrive, so nothing jumps.
+export const mcpAnalyticsKey = [...agentToolsKey, "analytics"] as const;
+type McpQuery = { range: McpRange; harness?: string };
+const queryString = (query: Record<string, string | undefined>) =>
+  new URLSearchParams(
+    Object.entries(query).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    ),
+  ).toString();
+export const mcpUsageOptions = (query: McpQuery) =>
+  queryOptions({
+    queryKey: [...mcpAnalyticsKey, "usage", query.range, query.harness ?? null],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/mcp-analytics/usage?${queryString(query)}`,
+        mcpUsageSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+  });
+export const mcpToolOptions = (name: string, query: McpQuery) =>
+  queryOptions({
+    queryKey: [
+      ...mcpAnalyticsKey,
+      "tool",
+      name,
+      query.range,
+      query.harness ?? null,
+    ],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/mcp-analytics/tools/${encodeURIComponent(name)}?${queryString(query)}`,
+        mcpToolDetailSchema,
+        signal,
+      ),
+  });
+export const mcpSessionsOptions = (query: McpQuery & { tool?: string }) =>
+  queryOptions({
+    queryKey: [
+      ...mcpAnalyticsKey,
+      "sessions",
+      query.range,
+      query.harness ?? null,
+      query.tool ?? null,
+    ],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/mcp-analytics/sessions?${queryString(query)}`,
+        mcpSessionListSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+  });
+export const mcpSessionOptions = (key: string) =>
+  queryOptions({
+    queryKey: [...mcpAnalyticsKey, "session", key],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/mcp-analytics/sessions/${encodeURIComponent(key)}`,
+        mcpSessionDetailSchema,
+        signal,
+      ),
+  });
+export const mcpAnalyticsSettingsOptions = queryOptions({
+  queryKey: [...mcpAnalyticsKey, "settings"],
+  queryFn: ({ signal }) =>
+    api(
+      "/api/admin/mcp-analytics/settings",
+      mcpAnalyticsSettingsSchema,
+      signal,
+    ),
+});
+
 /**
  * Calls a tool on the server as the signed-in user. Failures come back as
- * { ok: false, error } rather than throwing, so agents can read them.
+ * { ok: false, error } rather than throwing, so agents can read them. The
+ * call log names the client: the site's WebMCP tools, or Admin → Agents.
  */
 export async function callAgentTool(
   name: string,
   input: Record<string, unknown>,
   signal?: AbortSignal,
+  client: "webmcp" | "admin" = "webmcp",
 ): Promise<AgentToolCallResult> {
   try {
     const response = await fetch(
@@ -70,6 +152,7 @@ export async function callAgentTool(
         headers: {
           Accept: "application/json",
           "Content-Type": "application/json",
+          "X-Agent-Client": client,
         },
         body: JSON.stringify({ input }),
         signal,

@@ -49,6 +49,9 @@ const NewExperimentPage = lazy(
   () => import("../features/admin/experiment-new"),
 );
 const AdminAgentsPage = lazy(() => import("../features/admin/agents"));
+const AdminAgentAnalyticsPage = lazy(
+  () => import("../features/admin/agents-analytics"),
+);
 const AdminAnalyticsPage = lazy(() => import("../features/admin/analytics"));
 const AdminAuditPage = lazy(() => import("../features/admin/audit"));
 const AdminSetupPage = lazy(() => import("../features/admin/setup"));
@@ -237,6 +240,7 @@ import { ImpersonationBanner } from "../features/admin/impersonation-banner";
 import {
   adminListSearch,
   affiliateAdminSearch,
+  agentAnalyticsSearch,
   auditSearch,
   automationsSearch,
   compareSearch,
@@ -1177,6 +1181,13 @@ const adminAgents = createRoute({
   component: AdminAgentsPage,
   validateSearch: (search) => adminListSearch.parse(search),
 });
+// Agents → Analytics (PRD 113)
+const adminAgentAnalytics = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "agents/analytics",
+  component: AdminAgentAnalyticsPage,
+  validateSearch: (search) => agentAnalyticsSearch.parse(search),
+});
 const adminSetup = createRoute({
   getParentRoute: () => adminRoute,
   path: "setup",
@@ -1723,6 +1734,7 @@ const routeTree = root.addChildren([
     adminDocs,
     adminDocsPage,
     adminAgents,
+    adminAgentAnalytics,
     adminAudit,
     adminSetup,
     adminAlerts,
