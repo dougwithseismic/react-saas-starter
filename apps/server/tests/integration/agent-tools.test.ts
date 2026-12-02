@@ -7,6 +7,7 @@ import { z } from "zod";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
+import { pruneAgentTools } from "../../src/modules/agent-tools/prune.js";
 import { defineTool } from "../../src/modules/agent-tools/registry.js";
 import { createAgentTools } from "../../src/modules/agent-tools/service.js";
 import type { AgentToolServices } from "../../src/modules/agent-tools/tools.js";
@@ -521,6 +522,13 @@ test("tool calls are rate-limited per user and address, and old calls pruned", {
       "api",
     );
     assert.equal(!third.ok && third.code, "RATE_LIMITED");
+    // The server's hourly upkeep prunes; a call never does.
+    assert.equal(
+      await db.$count(schema.agentToolCalls, eq(schema.agentToolCalls.id, old)),
+      1,
+      "calls don't prune",
+    );
+    await pruneAgentTools(db, agentTools.analytics, new Date());
     const remaining = await db
       .select({ id: schema.agentToolCalls.id })
       .from(schema.agentToolCalls)
@@ -552,6 +560,9 @@ test("tool calls are rate-limited per user and address, and old calls pruned", {
     await db
       .delete(schema.agentToolCalls)
       .where(eq(schema.agentToolCalls.tool, name));
+    await db
+      .delete(schema.mcpUsageDaily)
+      .where(eq(schema.mcpUsageDaily.tool, name));
     await pool.end();
   }
 });

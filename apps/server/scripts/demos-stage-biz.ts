@@ -1069,7 +1069,7 @@ async function agentProposal(db: Database, adminId: string, now: Date) {
  * conversation), Cursor and VS Code, visitors' agents reading the public
  * tools, and a client nobody knows. Cursor 2.3 keeps asking for a
  * create_page tool that doesn't exist. Finished days are rolled up, as the
- * server does each night.
+ * server's hourly upkeep does.
  */
 async function mcpUsage(db: Database, adminId: string, now: Date) {
   const random = generator(113);
@@ -1206,7 +1206,9 @@ async function mcpUsage(db: Database, adminId: string, now: Date) {
       ],
       set: { count: sql`${schema.mcpListCounts.count} + excluded.count` },
     });
-  await rollUp(db, now);
+  // Every seeded day again, not just the last two: a second seed changes
+  // days already rolled up.
+  await rollUp(db, now, { from: new Date(now.getTime() - 20 * 86_400_000) });
 }
 
 /**
