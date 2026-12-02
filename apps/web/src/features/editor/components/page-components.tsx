@@ -20,6 +20,7 @@ import {
   newInstanceProps,
   type PageContent,
   type SiteComponent,
+  tidyComponent,
 } from "@repo/contracts";
 import {
   Button,
@@ -42,6 +43,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { plural } from "../../experiments/queries";
 import { listOf } from "../../organisations/invite";
 import {
   ComponentInstance,
@@ -622,6 +624,11 @@ type Waiting = {
   changes: boolean;
   /** The draft variants this page's instances show, by name. */
   variants: string[];
+  /**
+   * Its props and variant settings for layers that were removed, which
+   * publishing it drops, as the component's own Publish says.
+   */
+  dropped: number;
 };
 
 /** What's waiting about one component, for the list. */
@@ -671,6 +678,7 @@ export function usePublishWithComponents(content: () => PageContent) {
           live: component.publishedAt !== null,
           changes: component.hasUnpublishedChanges,
           variants,
+          dropped: tidyComponent(component).dropped,
         },
       ];
     });
@@ -705,6 +713,18 @@ export function usePublishWithComponents(content: () => PageContent) {
         }. Page only keeps their live copies as they are${
           unpublished > 0 ? ", and leaves off any never published" : ""
         }${drafts.length > 0 ? ", and shows Default for draft variants" : ""}.`;
+  // A scheduled publish keeps them (nobody sees it happen), so it's said
+  // only of one clicked now.
+  const dropping = waiting.filter((each) => each.dropped > 0);
+  const dropped = dropping.reduce((total, each) => total + each.dropped, 0);
+  const drops =
+    dropped === 0 || scheduling
+      ? ""
+      : ` ${plural(dropped, "prop or variant setting", "props or variant settings")}${
+          one ? "" : ` (${listOf(dropping.map((each) => each.name))})`
+        } ${dropped === 1 ? "is" : "are"} for a layer that was removed, and ${
+          dropped === 1 ? "goes" : "go"
+        } if ${one ? "it's" : "they're"} published with it.`;
   const dialog = (
     <Dialog
       open={asking !== null}
@@ -720,6 +740,7 @@ export function usePublishWithComponents(content: () => PageContent) {
           <DialogDescription>
             {summary}
             {consequence}
+            {drops}
             {scheduling &&
               " What you choose is kept with the schedule and done when it's published, with the components as they are then."}
           </DialogDescription>

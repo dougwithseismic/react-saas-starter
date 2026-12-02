@@ -1710,10 +1710,18 @@ function ExposeProps() {
     );
   const expose = (setting: ExposableSetting, index: number) => {
     if (component.props.length >= componentLimits.props) {
+      // Props of removed layers count until a publish drops them (an undo
+      // brings them back till then), so say so when they're why it's full.
+      const waiting = component.props.length - activeProps(component).length;
       toast.error(
         `A component can have up to ${componentLimits.props} props.`,
         {
           id: "component",
+          ...(waiting > 0
+            ? {
+                description: `${plural(waiting, "prop")} ${waiting === 1 ? "belongs" : "belong"} to layers that were removed; publish to drop ${waiting === 1 ? "it" : "them"}.`,
+              }
+            : {}),
         },
       );
       return;

@@ -158,7 +158,7 @@ async function stubSite(page: BrowserPage, start: PageContent, live = start) {
     title: "Pricing",
     description: "",
     status: "published",
-    hasUnpublishedChanges: false,
+    hasUnpublishedChanges: start !== live,
     publishedAt: now,
     updatedAt: now,
     updatedBy: "user_e2e",
@@ -643,4 +643,67 @@ test("Detach all and delete opens the page at its zoom, never drawing it at 100%
   );
   expect(await canvas.evaluate((frame) => frame.style.zoom)).toBe(fitted);
   expect(await drawn()).not.toContain("1");
+});
+
+test("publishing a page says what its component's publish drops", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "One run of the publish prompt is enough",
+  );
+  const tree: PageContent = {
+    ROOT: node("Page", {}, null, ["main"]),
+    main: node("Stack", {}, "ROOT", ["figure"], "Stat"),
+    figure: node("Text", { text: "12", tag: "p" }, "main", [], "Value"),
+  } as PageContent;
+  const value = {
+    key: "value",
+    label: "Value",
+    kind: "text" as const,
+    layer: "figure",
+    prop: "text",
+  };
+  // The page has an instance its live copy hasn't, and the component a
+  // prop for a layer since removed from its main.
+  const site = await stubSite(
+    page,
+    pricing({
+      stat: node(
+        componentInstanceBlock,
+        { component: "component_stat", values: {}, overrides: [] },
+        "hero",
+      ),
+    }),
+    pricing(),
+  );
+  site.seed({
+    id: "component_stat",
+    name: "Stat card",
+    tree,
+    props: [
+      value,
+      { ...value, key: "caption", label: "Caption", layer: "caption" },
+    ],
+    variants: [],
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    publishedAt: now,
+    hasUnpublishedChanges: true,
+    published: { tree, props: [value], variants: [] },
+  });
+
+  await page.goto("/admin/pages/page_pricing/edit");
+  const canvas = page.locator(".page-editor-frame");
+  await expect(canvas.getByText("12", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  const ask = page.getByRole("dialog", { name: "Publish Stat card too?" });
+  await expect(ask).toContainText(
+    "1 prop or variant setting is for a layer that was removed, and goes if it's published with it.",
+  );
+  await ask.getByRole("button", { name: "Page only" }).click();
+  await expect(ask).toBeHidden();
+  await expect
+    .poll(() => site.sent.find((each) => each.path === "publish")?.body)
+    .toEqual({});
 });
