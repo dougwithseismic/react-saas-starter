@@ -1,11 +1,13 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
 import {
   type ComponentData,
+  type ComponentVariantPatch,
   componentIdsIn,
   componentInstanceBlock,
   expandInstances,
   type PageComponentName,
   type PageContent,
+  patchVariants,
   type SiteComponent,
 } from "@repo/contracts";
 import { stubShell } from "./shell";
@@ -275,14 +277,29 @@ async function stubSite(page: BrowserPage, start: PageContent, live = start) {
       });
     if (route.request().method() === "GET")
       return route.fulfill({ json: shown(component) });
-    const { baseUpdatedAt: _, ...change } = route
-      .request()
-      .postDataJSON() as Partial<SiteComponent> & { baseUpdatedAt?: string };
-    sent.push({ path: "update", body: change });
+    const {
+      baseUpdatedAt: _,
+      variant,
+      ...change
+    } = route.request().postDataJSON() as Partial<SiteComponent> & {
+      baseUpdatedAt?: string;
+      variant?: ComponentVariantPatch;
+    };
+    sent.push({ path: "update", body: { ...change, variant } });
+    // One variant's change, applied as the server applies it.
+    const variants = variant
+      ? patchVariants(component.variants, variant)
+      : undefined;
+    if (variants === null)
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: "CONFLICT", message: "Deleted elsewhere" } },
+      });
     return route.fulfill({
       json: keep({
         ...component,
         ...change,
+        ...(variants ? { variants } : {}),
         updatedAt: stamp(),
         hasUnpublishedChanges: true,
       }),

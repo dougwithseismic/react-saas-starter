@@ -317,10 +317,70 @@ export const componentCreateSchema = z.object({
 export type ComponentCreate = z.input<typeof componentCreateSchema>;
 
 /**
+ * One variant's change, by id, so an edit to it leaves the others as the
+ * server has them (a publish may have made one ready since the editor
+ * loaded the draft): the fields given replace its own, `index` moves it
+ * there, and `remove` deletes it. A variant the draft doesn't have is added
+ * at the end, and needs its name, overrides and `draft`.
+ */
+export const componentVariantPatchSchema = z.strictObject({
+  id: componentVariantSchema.shape.id,
+  name: componentVariantSchema.shape.name.optional(),
+  overrides: componentVariantSchema.shape.overrides.optional(),
+  draft: z.boolean().optional(),
+  note: componentVariantSchema.shape.note,
+  index: z.number().int().min(0).max(componentLimits.variants).optional(),
+  remove: z.literal(true).optional(),
+});
+export type ComponentVariantPatch = z.infer<typeof componentVariantPatchSchema>;
+
+/**
+ * `variants` with one variant's change made (`componentVariantPatchSchema`),
+ * or null when it names a variant they don't have and isn't a whole one to
+ * add: deleted elsewhere.
+ */
+export function patchVariants(
+  variants: readonly ComponentVariant[],
+  { id, index, remove, ...fields }: ComponentVariantPatch,
+): ComponentVariant[] | null {
+  if (remove) return variants.filter((variant) => variant.id !== id);
+  const given = Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => value !== undefined),
+  ) as Partial<ComponentVariant>;
+  let next: ComponentVariant[];
+  if (variants.some((variant) => variant.id === id))
+    next = variants.map((variant) =>
+      variant.id === id ? { ...variant, ...given } : variant,
+    );
+  else if (
+    given.name !== undefined &&
+    given.overrides !== undefined &&
+    given.draft !== undefined
+  )
+    next = [
+      ...variants,
+      {
+        id,
+        name: given.name,
+        overrides: given.overrides,
+        draft: given.draft,
+        ...(given.note !== undefined ? { note: given.note } : {}),
+      },
+    ];
+  else return null;
+  if (index === undefined) return next;
+  const from = next.findIndex((variant) => variant.id === id);
+  const [moved] = next.splice(from, 1);
+  if (moved) next.splice(Math.min(index, next.length), 0, moved);
+  return next;
+}
+
+/**
  * A change to a component's draft. Props and variant overrides whose layer
  * is gone stay in the draft, so an undo brings them back; a publish drops
- * them. `baseUpdatedAt` works as a page's does: a draft changed since is
- * refused with CONFLICT.
+ * them. `variant` changes one variant and leaves the rest as they are
+ * (`variants` replaces them all). `baseUpdatedAt` works as a page's does:
+ * a draft changed since, by a save or a publish, is refused with CONFLICT.
  */
 export const componentUpdateSchema = z
   .object({
@@ -328,12 +388,17 @@ export const componentUpdateSchema = z
     tree: componentTreeSchema,
     props: z.array(componentPropSchema).max(componentLimits.props),
     variants: z.array(componentVariantSchema).max(componentLimits.variants),
+    variant: componentVariantPatchSchema,
   })
   .partial()
   .extend({ baseUpdatedAt: z.string().datetime({ offset: true }).optional() })
   .refine(
     ({ baseUpdatedAt: _, ...change }) => Object.keys(change).length > 0,
     "Nothing to change",
+  )
+  .refine(
+    ({ variants, variant }) => !(variants && variant),
+    "Send all the variants or one variant's change, not both",
   );
 export type ComponentUpdate = z.infer<typeof componentUpdateSchema>;
 

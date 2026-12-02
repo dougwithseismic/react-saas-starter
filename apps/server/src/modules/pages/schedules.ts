@@ -293,12 +293,17 @@ export function createPageSchedules(
                   : [];
                 const publishing = new Set(ready.map((row) => row.id));
                 await assertFormsLive(tx, content, publishing);
+                // Nobody sees this publish happen, so props and overrides
+                // whose layer is gone stay in the draft (an undo in the
+                // editor can still bring them back); a publish someone
+                // clicks drops them and says so.
                 if (components && publishing.size)
                   shared.push(
                     ...(await components.publishWithin(
                       tx,
                       actor.id,
                       partsShownOn(content, publishing),
+                      { tidy: false },
                     )),
                   );
               },

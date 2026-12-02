@@ -115,6 +115,12 @@ const experiments = createExperiments(db, {
   appOrigin: env.APP_ORIGIN,
 });
 const attribution = createAttribution(db, { logger });
+// The components a publish was scheduled with (PRD 78), and the hourly
+// purge of deleted ones nothing holds any more, below.
+const scheduledComponents = createComponents(db, {
+  logger,
+  audit: createAudit(db, { logger }),
+});
 // Scheduled page publishes and unpublishes (PRD 81, part B), run below; the
 // app clears its rendered pages after each that changes something.
 const pageSchedules = createPageSchedules(db, {
@@ -122,8 +128,7 @@ const pageSchedules = createPageSchedules(db, {
   pages: createPages(db, {
     onPublished: (...args) => appEvents.pagePublished(...args),
   }),
-  // The components a publish was scheduled with (PRD 78).
-  components: createComponents(db, { logger }),
+  components: scheduledComponents,
   audit: createAudit(db, { logger }),
   logger,
 });
@@ -492,7 +497,10 @@ webhookPruning.unref();
 // Page versions beyond the newest 100 per page (PRD 81, part A). The prune
 // claims its week in job_runs, so checking hourly runs it once a week on
 // one replica. Preview links that stopped opening a month ago (part B) go
-// too; deleting them is the same on every replica.
+// too; deleting them is the same on every replica. So do components
+// deleted a week ago that nothing holds any more (PRD 78), once pruning
+// has let go of the last page version holding one; each is locked as it
+// goes, so two replicas purge each once.
 async function prunePageHistory() {
   try {
     const pruned = await prunePageVersions(db);
@@ -510,6 +518,16 @@ async function prunePageHistory() {
     logger.warn(
       { errorName: error instanceof Error ? error.name : "Error" },
       "Pruning closed preview links failed; the next run retries",
+    );
+  }
+  try {
+    const purged = await scheduledComponents.purge();
+    if (purged.length)
+      logger.info({ purged: purged.length }, "Purged deleted components");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Purging deleted components failed; the next run retries",
     );
   }
 }

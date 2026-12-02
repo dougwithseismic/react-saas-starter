@@ -761,14 +761,18 @@ export function pageRoutes(
                         message:
                           "A component to publish with it isn't on it any more. Reload, then publish again.",
                       });
-                    // A form inside a component it shows is on it too.
-                    const [drafts, live] =
+                    // A form inside a component it shows is on it too. Read
+                    // in the transaction: as it sees them, and on its
+                    // connection, not more of the pool's while it holds
+                    // the page.
+                    const drafts =
                       components && used.size
-                        ? await Promise.all([
-                            components.drafts(used),
-                            components.live(),
-                          ])
-                        : [new Map(), new Map()];
+                        ? await components.drafts(used, tx)
+                        : new Map();
+                    const live =
+                      components && used.size
+                        ? await components.live(tx)
+                        : new Map();
                     const onIt = formIdsIn([
                       content,
                       ...[...used].flatMap((id) =>

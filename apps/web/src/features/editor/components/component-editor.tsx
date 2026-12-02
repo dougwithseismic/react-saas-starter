@@ -26,6 +26,7 @@ import {
   type ComponentProp,
   type ComponentUpdate,
   type ComponentVariant,
+  type ComponentVariantPatch,
   componentLimits,
   componentRefusedBlocks,
   componentTreeIssue,
@@ -390,25 +391,24 @@ function ComponentCanvas({
         return;
       }
       await writes.write((now) => {
-        if (!now.variants.some((each) => each.id === shownId))
+        const shown = now.variants.find((each) => each.id === shownId);
+        if (!shown)
           throw new Error(
             "This variant was deleted elsewhere. Open Default to go on.",
           );
         const base = normalised(variantTree(now, null));
-        // Settings of a layer Default no longer has stay until a publish,
-        // so undoing its delete brings them back.
+        // Only this variant's overrides go: the others (and whether each
+        // is a draft) stay as the server has them. Settings of a layer
+        // Default no longer has stay until a publish, so undoing its
+        // delete brings them back.
         return {
-          variants: now.variants.map((each) =>
-            each.id === shownId
-              ? {
-                  ...each,
-                  overrides: [
-                    ...diffOverrides(base, tree),
-                    ...each.overrides.filter((one) => !base[one.layer]),
-                  ],
-                }
-              : each,
-          ),
+          variant: {
+            id: shown.id,
+            overrides: [
+              ...diffOverrides(base, tree),
+              ...shown.overrides.filter((one) => !base[one.layer]),
+            ],
+          },
         };
       });
     },
@@ -639,16 +639,14 @@ function VariantsBar() {
     try {
       await writes.write((now) => {
         const taken = [{ name: "Default" }, ...now.variants];
+        const copied = from && now.variants.find((each) => each.id === from.id);
         return {
-          variants: [
-            ...now.variants,
-            {
-              id,
-              name: freeName(from ? `${from.name} copy` : "Variant", taken),
-              overrides: from?.overrides ?? [],
-              draft: from?.draft ?? false,
-            },
-          ],
+          variant: {
+            id,
+            name: freeName(from ? `${from.name} copy` : "Variant", taken),
+            overrides: copied?.overrides ?? from?.overrides ?? [],
+            draft: copied?.draft ?? from?.draft ?? false,
+          },
         };
       });
     } catch (cause) {
@@ -658,19 +656,25 @@ function VariantsBar() {
     open(id);
     setRenaming(id);
   };
+  // One variant's change at a time, so it never rewrites another's (a
+  // publish elsewhere may have made one ready since this tab loaded).
   const change = (
-    update: (variants: ComponentVariant[]) => ComponentVariant[],
+    patch: (now: SiteComponent) => ComponentVariantPatch | null,
   ) =>
-    writes.write((now) => ({ variants: update(now.variants) })).catch(failed);
+    writes
+      .write((now) => {
+        const variant = patch(now);
+        if (!variant)
+          throw new Error(
+            "This variant was deleted elsewhere. Reload to see the component as it is.",
+          );
+        return { variant };
+      })
+      .catch(failed);
   const move = (id: string, by: -1 | 1) =>
-    change((list) => {
-      const from = list.findIndex((each) => each.id === id);
-      const to = from + by;
-      if (from < 0 || to < 0 || to >= list.length) return list;
-      const next = [...list];
-      const [moved] = next.splice(from, 1);
-      if (moved) next.splice(to, 0, moved);
-      return next;
+    change((now) => {
+      const from = now.variants.findIndex((each) => each.id === id);
+      return from < 0 ? null : { id, index: Math.max(0, from + by) };
     });
 
   const shownId = variant?.id ?? null;
@@ -700,13 +704,7 @@ function VariantsBar() {
               onDone={(name) => {
                 setRenaming(null);
                 if (name !== null && name.trim() !== each.name)
-                  void change((list) =>
-                    list.map((item) =>
-                      item.id === each.id
-                        ? { ...item, name: name.trim() }
-                        : item,
-                    ),
-                  );
+                  void change(() => ({ id: each.id, name: name.trim() }));
               }}
             />
           ) : (
@@ -744,14 +742,9 @@ function VariantsBar() {
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
+                    // What the label says, whatever the server has now.
                     onSelect={() =>
-                      void change((list) =>
-                        list.map((item) =>
-                          item.id === each.id
-                            ? { ...item, draft: !item.draft }
-                            : item,
-                        ),
-                      )
+                      void change(() => ({ id: each.id, draft: !each.draft }))
                     }
                   >
                     <Eye />
@@ -798,7 +791,7 @@ function VariantsBar() {
             await chrome.save().catch(() => undefined);
             open(null);
           }
-          await change((list) => list.filter((item) => item.id !== gone.id));
+          await change(() => ({ id: gone.id, remove: true }));
         }}
       />
     </div>

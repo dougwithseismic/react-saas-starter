@@ -293,11 +293,24 @@ export function createOverlays(
     settings ? (await settings.current()).overlayRules.order : [];
   /**
    * The pages, parts and other overlays whose draft or live copy link to
-   * it. Inside a rename they're locked until it's done, so a save at the
-   * same moment waits for it and then meets its new updatedAt.
+   * it, by title. Inside a rename they're locked until it's done (with the
+   * overlay itself, all by id: see `rename`), so a save at the same moment
+   * waits for it and then meets its new updatedAt.
    */
   const linking = async (id: string, name: string, tx?: Tx) => {
-    const query = (tx ?? db)
+    const links = linksTo(name, pages.content, pages.published);
+    const locked = tx
+      ? (
+          await tx
+            .select({ id: pages.id })
+            .from(pages)
+            .where(or(eq(pages.id, id), links))
+            .orderBy(asc(pages.id))
+            .for("update")
+        ).map((row) => row.id)
+      : null;
+    if (locked?.length === 0) return [];
+    const rows = await (tx ?? db)
       .select({
         id: pages.id,
         slug: pages.slug,
@@ -307,10 +320,14 @@ export function createOverlays(
       })
       .from(pages)
       .where(
-        and(ne(pages.id, id), linksTo(name, pages.content, pages.published)),
+        and(
+          ne(pages.id, id),
+          links,
+          locked ? inArray(pages.id, locked) : undefined,
+        ),
       )
       .orderBy(asc(pages.title));
-    return (tx ? await query.for("update") : await query).filter((page) =>
+    return rows.filter((page) =>
       overlayNamesIn([page.content, page.published?.content]).has(name),
     );
   };
@@ -318,10 +335,39 @@ export function createOverlays(
    * What visitors see with no publish step that links to it: page tests'
    * variants (whatever the test's status, so an applied winner can't bring
    * the old name back) and the content audiences are shown (PRD 49).
-   * Locked inside a rename, as above.
+   * Locked inside a rename, by id, then read in the order they're listed.
    */
   const linkingElsewhere = async (id: string, name: string, tx?: Tx) => {
     const { experiments, experimentVariants: variants, pageRules } = schema;
+    const variantLinks = and(
+      ne(experiments.pageId, id),
+      linksTo(name, variants.content, variants.base),
+    );
+    const ruleLinks = and(
+      ne(pageRules.pageId, id),
+      linksTo(name, pageRules.content),
+    );
+    const lockedVariants = tx
+      ? (
+          await tx
+            .select({ id: variants.id })
+            .from(variants)
+            .innerJoin(experiments, eq(experiments.id, variants.experimentId))
+            .where(variantLinks)
+            .orderBy(asc(variants.id))
+            .for("update", { of: variants })
+        ).map((row) => row.id)
+      : null;
+    const lockedRules = tx
+      ? (
+          await tx
+            .select({ id: pageRules.id })
+            .from(pageRules)
+            .where(ruleLinks)
+            .orderBy(asc(pageRules.id))
+            .for("update")
+        ).map((row) => row.id)
+      : null;
     const variantQuery = (tx ?? db)
       .select({
         id: variants.id,
@@ -336,8 +382,8 @@ export function createOverlays(
       .innerJoin(pages, eq(pages.id, experiments.pageId))
       .where(
         and(
-          ne(experiments.pageId, id),
-          linksTo(name, variants.content, variants.base),
+          variantLinks,
+          lockedVariants ? inArray(variants.id, lockedVariants) : undefined,
         ),
       )
       .orderBy(asc(pages.title), asc(experiments.name), asc(variants.position));
@@ -353,12 +399,17 @@ export function createOverlays(
       })
       .from(pageRules)
       .innerJoin(pages, eq(pages.id, pageRules.pageId))
-      .where(and(ne(pageRules.pageId, id), linksTo(name, pageRules.content)))
+      .where(
+        and(
+          ruleLinks,
+          lockedRules ? inArray(pageRules.id, lockedRules) : undefined,
+        ),
+      )
       .orderBy(asc(pages.title), asc(pageRules.segment), asc(pageRules.value));
     const [variantRows, ruleRows] = tx
       ? [
-          await variantQuery.for("update", { of: variants }),
-          await ruleQuery.for("update", { of: pageRules }),
+          lockedVariants?.length ? await variantQuery : [],
+          lockedRules?.length ? await ruleQuery : [],
         ]
       : await Promise.all([variantQuery, ruleQuery]);
     const links = (...trees: unknown[]) => overlayNamesIn(trees).has(name);
@@ -546,6 +597,12 @@ export function createOverlays(
       const slug = `overlays/${to}`;
       const result = await db
         .transaction(async (tx) => {
+          // Rows are locked in the one order a component delete takes them
+          // in too, so the two never wait on each other in a circle: pages
+          // by id (this overlay's and every one linking to it), then
+          // translations, then components (site_components by id), then
+          // split tests' variants and audiences by id.
+          const linked = await linking(id, from, tx);
           const [clash] = await tx
             .select({ id: pages.id })
             .from(pages)
@@ -559,7 +616,7 @@ export function createOverlays(
           const edited = { updatedBy: actorId, updatedAt: at };
           const rewritten: { id: string; title: string }[] = [];
           const publish: { id: string; title: string }[] = [];
-          for (const page of await linking(id, from, tx)) {
+          for (const page of linked) {
             const draft = overlayRelinked(page.content, from, to);
             if (draft.changed) {
               await tx
@@ -589,6 +646,10 @@ export function createOverlays(
                 schema.pageTranslations.published,
               ),
             )
+            .orderBy(
+              asc(schema.pageTranslations.pageId),
+              asc(schema.pageTranslations.language),
+            )
             .for("update", { of: schema.pageTranslations });
           for (const copy of copies) {
             const label = `${copy.title} (${siteLanguage(copy.language)?.name ?? copy.language})`;
@@ -608,24 +669,6 @@ export function createOverlays(
             if (overlayNamesIn([copy.published?.content]).has(from))
               publish.push({ id: copy.pageId, title: label });
           }
-          // Tests' variants and audiences' content: visitors see them with
-          // no publish step, so they follow now rather than keep a link
-          // that no longer opens anything.
-          const elsewhere = await linkingElsewhere(id, from, tx);
-          for (const variant of elsewhere.variants)
-            await tx
-              .update(schema.experimentVariants)
-              .set({
-                content: overlayRelinked(variant.content, from, to).content,
-                base: overlayRelinked(variant.base, from, to).content,
-                updatedAt: at,
-              })
-              .where(eq(schema.experimentVariants.id, variant.id));
-          for (const rule of elsewhere.rules)
-            await tx
-              .update(schema.pageRules)
-              .set({ content: overlayRelinked(rule.content, from, to).content })
-              .where(eq(schema.pageRules.id, rule.id));
           // Components (PRD 78): every instance shows its main's links, so
           // the published copy follows at once, on every live page, and the
           // draft as an edit by `actorId`, so an editor opened before it is
@@ -664,6 +707,24 @@ export function createOverlays(
                 title: `${component.name} (component)`,
               });
           }
+          // Tests' variants and audiences' content: visitors see them with
+          // no publish step, so they follow now rather than keep a link
+          // that no longer opens anything.
+          const elsewhere = await linkingElsewhere(id, from, tx);
+          for (const variant of elsewhere.variants)
+            await tx
+              .update(schema.experimentVariants)
+              .set({
+                content: overlayRelinked(variant.content, from, to).content,
+                base: overlayRelinked(variant.base, from, to).content,
+                updatedAt: at,
+              })
+              .where(eq(schema.experimentVariants.id, variant.id));
+          for (const rule of elsewhere.rules)
+            await tx
+              .update(schema.pageRules)
+              .set({ content: overlayRelinked(rule.content, from, to).content })
+              .where(eq(schema.pageRules.id, rule.id));
           return {
             rewritten,
             publish,

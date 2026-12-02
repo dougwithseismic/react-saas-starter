@@ -8,6 +8,7 @@ import {
   componentDataSchema,
   componentTreeFrom,
   componentTreeIssue,
+  componentUpdateSchema,
   diffOverrides,
   expandInstances,
   importPageInputSchema,
@@ -17,6 +18,7 @@ import {
   type PageContent,
   pageContentSchema,
   pageTextFields,
+  patchVariants,
   publishedCopy,
   readPath,
   readyVariants,
@@ -562,4 +564,71 @@ test("an instance's words are fields of the page, and a translation writes them 
   const shown = expandInstances(copy, parts, { drafts: false });
   assert.equal(shown["inst--title"]?.props.text, "Équipe");
   assert.equal(shown["inst--cta"]?.props.label, "Acheter");
+});
+
+test("a variant's change touches that variant only, and a deleted one isn't brought back half-made", () => {
+  const loud = {
+    id: "loud",
+    name: "Loud",
+    draft: false,
+    overrides: [{ layer: "cta", prop: "label", value: "Now!" }],
+  };
+  const quiet = { id: "quiet", name: "Quiet", draft: true, overrides: [] };
+  const both = [loud, quiet];
+  // An edit on Quiet's canvas leaves Loud as a publish just made it.
+  const edited = patchVariants(both, {
+    id: "quiet",
+    overrides: [{ layer: "cta", prop: "label", value: "Later" }],
+  });
+  assert.deepEqual(edited?.[0], loud);
+  assert.deepEqual(edited?.[1], {
+    ...quiet,
+    overrides: [{ layer: "cta", prop: "label", value: "Later" }],
+  });
+  assert.deepEqual(
+    patchVariants(both, { id: "quiet", draft: false })?.map((v) => v.draft),
+    [false, false],
+  );
+  assert.deepEqual(
+    patchVariants(both, { id: "loud", name: "Shout" })?.map((v) => v.name),
+    ["Shout", "Quiet"],
+  );
+  // Moved, clamped to the end; removed; removing one already gone is a
+  // no-op.
+  assert.deepEqual(
+    patchVariants(both, { id: "loud", index: 9 })?.map((v) => v.id),
+    ["quiet", "loud"],
+  );
+  assert.deepEqual(
+    patchVariants(both, { id: "quiet", index: 0 })?.map((v) => v.id),
+    ["quiet", "loud"],
+  );
+  assert.deepEqual(patchVariants(both, { id: "loud", remove: true }), [quiet]);
+  assert.deepEqual(patchVariants(both, { id: "gone", remove: true }), both);
+  // A new one needs all of it; part of one that was deleted elsewhere is
+  // refused, rather than coming back as a variant with no name.
+  assert.deepEqual(
+    patchVariants(both, {
+      id: "bold",
+      name: "Bold",
+      overrides: [],
+      draft: true,
+      index: 1,
+    })?.map((v) => v.id),
+    ["loud", "bold", "quiet"],
+  );
+  assert.equal(patchVariants(both, { id: "gone", draft: false }), null);
+  // The schema takes a whole list or one variant's change, not both.
+  assert.equal(
+    componentUpdateSchema.safeParse({ variant: { id: "loud", draft: true } })
+      .success,
+    true,
+  );
+  assert.equal(
+    componentUpdateSchema.safeParse({
+      variants: both,
+      variant: { id: "loud", draft: true },
+    }).success,
+    false,
+  );
 });

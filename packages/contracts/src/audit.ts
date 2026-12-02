@@ -73,6 +73,8 @@ export const auditActions = {
   "component.published": "Published a component",
   "component.deleted": "Detached a component's instances and deleted it",
   "component.version_restored": "Restored a component version to the draft",
+  // A deleted one nothing holds any more, gone for good with its versions.
+  "component.purged": "Purged a deleted component and its versions",
   // Preview links and scheduling (PRD 81, part B). A scheduled publish is
   // recorded as page.published, as the admin who scheduled it.
   "page.preview_link_created": "Made a preview link",

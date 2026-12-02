@@ -31,6 +31,7 @@ import {
   type PageContent,
   pageHasAddress,
   pagePath,
+  patchVariants,
   publishedCopy,
   readyVariants,
   type SiteComponent,
@@ -47,6 +48,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   ne,
   schema,
   sql,
@@ -55,6 +57,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
+import type { Audit } from "../audit/service.js";
 import { componentIdsInTrees } from "./live.js";
 import { dataOf } from "./settle.js";
 
@@ -65,6 +68,7 @@ const {
   pages,
   pageTranslations,
   pageTemplates,
+  pageVersions,
   experiments,
   experimentVariants,
   pageRules,
@@ -72,9 +76,25 @@ const {
 } = schema;
 type Row = typeof components.$inferSelect;
 type Executor = Database | Transaction;
+type Usage = {
+  pages: Map<string, ComponentUsage[]>;
+  elsewhere: Map<string, ComponentElsewhere>;
+};
 
 /** How long a server keeps the published components before reading them again. */
 const ttl = 10_000;
+
+/**
+ * How long a deleted component's row stays once nothing holds it, so an
+ * editor tab left open over a weekend still meets it (settle.ts).
+ */
+const purgeAfter = 7 * 24 * 60 * 60 * 1000;
+
+/** The audit log's actor for the purge of deleted components. */
+export const componentCleanupActor = {
+  actorId: "component-cleanup",
+  actorEmail: "Component cleanup",
+} as const;
 
 /** A published component as live pages render it, with when it went live. */
 export type LiveComponent = ComponentData & { publishedAt: Date };
@@ -95,6 +115,8 @@ export const partsShownOn = (
 
 const notFound = () =>
   new HTTPException(404, { message: "That component doesn't exist" });
+/** A delete's scans missed a page or translation that now holds it. */
+class HoldersMoved extends Error {}
 const nameTaken = (name: string) =>
   new HTTPException(409, {
     message: `There's a component called ${name} already. Pick another name.`,
@@ -159,12 +181,24 @@ export function createComponents(
   {
     now = () => new Date(),
     logger,
-  }: { now?: () => Date; logger?: Pick<Logger, "error"> } = {},
+    audit,
+  }: {
+    now?: () => Date;
+    logger?: Pick<Logger, "error">;
+    /** Records each purge of a deleted component. */
+    audit?: Pick<Audit, "record">;
+  } = {},
 ) {
   let liveCache: { at: number; value: Promise<LiveComponents> } | null = null;
-  /** Live pages read the components again; call it once a change commits. */
+  let usageCache: { at: number; value: Promise<Usage> } | null = null;
+  /**
+   * Live pages read the components again, and the list reads where each is
+   * used again; call it once a change commits (the app does after every
+   * admin write and every scheduled run).
+   */
   const forget = () => {
     liveCache = null;
+    usageCache = null;
   };
 
   async function namesOf(ids: (string | null)[]) {
@@ -214,14 +248,27 @@ export function createComponents(
   }
 
   /**
+   * Where each component shows, kept like `live()` (ten seconds, and
+   * forgotten on a write), so the list doesn't scan every page, split test,
+   * audience and template each time it's asked for.
+   */
+  function usage(): Promise<Usage> {
+    if (!usageCache || Date.now() - usageCache.at > ttl) {
+      const value = scanUsage();
+      const current = { at: Date.now(), value };
+      value.catch(() => {
+        if (usageCache === current) usageCache = null;
+      });
+      usageCache = current;
+    }
+    return usageCache.value;
+  }
+  /**
    * Where each component shows: the pages whose draft or published copy
    * holds an instance, and the split tests, audiences and templates that
    * do.
    */
-  async function usage(): Promise<{
-    pages: Map<string, ComponentUsage[]>;
-    elsewhere: Map<string, ComponentElsewhere>;
-  }> {
+  async function scanUsage(): Promise<Usage> {
     const [rows, copies, variants, rules, templates] = await Promise.all([
       db
         .select({
@@ -329,18 +376,47 @@ export function createComponents(
     return { pages: byComponent, elsewhere };
   }
 
+  /** Published components, read through `executor`. */
+  async function readLive(executor: Executor): Promise<LiveComponents> {
+    const rows = await executor
+      .select({
+        id: components.id,
+        published: components.published,
+        publishedAt: components.publishedAt,
+      })
+      .from(components)
+      .where(isNotNull(components.published));
+    return new Map(
+      rows.flatMap((row) => {
+        const data = dataOf(row.published);
+        if (!data)
+          logger?.error(
+            { componentId: row.id },
+            "A published component doesn't parse, so live pages leave its instances out",
+          );
+        return data && row.publishedAt
+          ? [[row.id, { ...data, publishedAt: row.publishedAt }] as const]
+          : [];
+      }),
+    );
+  }
+
   /**
    * Publishes components' drafts inside `tx`, in id order (so two publishes
    * sharing components can't deadlock): each one's published copy, with the
    * draft variants named in its part made ready, and a version. Props and
    * overrides whose layer is gone are dropped from the draft here, not on
-   * saves, so an undo in the editor brings them back. The caller forgets
-   * the live components once `tx` commits.
+   * saves, so an undo in the editor brings them back; `tidy: false` (a
+   * scheduled publish, which nobody watches) keeps them. A draft this
+   * changes moves on (`updatedAt`, `updatedBy`), so an editor open on it
+   * gets the "changed elsewhere" prompt rather than saving its old copy
+   * over it. The caller forgets the live components once `tx` commits.
    */
   async function publishWithin(
     tx: Transaction,
     actorId: string,
     parts: readonly ComponentPart[],
+    { tidy = true }: { tidy?: boolean } = {},
   ) {
     const wanted = new Map<string, Set<string>>();
     for (const part of parts)
@@ -351,12 +427,16 @@ export function createComponents(
     const done: { id: string; name: string }[] = [];
     for (const id of [...wanted.keys()].sort()) {
       const row = await find(id, tx, true);
-      const { data: tidied } = tidyComponent(
-        readyVariants(row.draft as ComponentData, [...(wanted.get(id) ?? [])]),
-      );
+      const readied = readyVariants(row.draft as ComponentData, [
+        ...(wanted.get(id) ?? []),
+      ]);
+      const { data: tidied, dropped } = tidy
+        ? tidyComponent(readied)
+        : { data: readied, dropped: 0 };
       const draft = checked(tidied, `${row.name} can't be published`);
       const copy = publishedCopy(draft);
       const at = now();
+      const moved = readied !== row.draft || dropped > 0;
       await tx
         .update(components)
         .set({
@@ -364,6 +444,7 @@ export function createComponents(
           published: copy,
           publishedAt: at,
           publishedBy: actorId,
+          ...(moved ? { updatedAt: at, updatedBy: actorId } : {}),
         })
         .where(eq(components.id, id));
       const [newest] = await tx
@@ -394,6 +475,201 @@ export function createComponents(
       done.push({ id, name: row.name });
     }
     return done;
+  }
+
+  /**
+   * Detach all and delete, inside `tx`. Rows are locked in the one order
+   * every write that meets components takes them in (overlay rename too),
+   * so two of them never wait on each other in a circle: pages by id, then
+   * translations, then the component (site_components by id), then split
+   * tests' variants and audiences by id.
+   */
+  async function removeWithin(
+    tx: Transaction,
+    actorId: string,
+    id: string,
+  ): Promise<ComponentDeleted> {
+    const holding = {
+      pages: holdsComponent(id, pages.content, pages.published),
+      copies: holdsComponent(
+        id,
+        pageTranslations.content,
+        pageTranslations.published,
+      ),
+    };
+    const pageRows = await tx
+      .select()
+      .from(pages)
+      .where(holding.pages)
+      .orderBy(pages.id)
+      .for("update");
+    const copies = await tx
+      .select()
+      .from(pageTranslations)
+      .where(holding.copies)
+      .orderBy(pageTranslations.pageId, pageTranslations.language)
+      .for("update");
+    const row = await find(id, tx, true);
+    // A save that put an instance on another page or translation committed
+    // between those scans and this lock: start again, with it locked too.
+    // From here on, a save that adds one waits for the delete (settleDeleted
+    // reads the component FOR SHARE) and then turns it into plain layers.
+    const lockedPages = new Set(pageRows.map((page) => page.id));
+    const lockedCopies = new Set(
+      copies.map((copy) => `${copy.pageId}:${copy.language}`),
+    );
+    const pagesNow = await tx
+      .select({ id: pages.id })
+      .from(pages)
+      .where(holding.pages);
+    const copiesNow = await tx
+      .select({
+        pageId: pageTranslations.pageId,
+        language: pageTranslations.language,
+      })
+      .from(pageTranslations)
+      .where(holding.copies);
+    if (
+      pagesNow.some((page) => !lockedPages.has(page.id)) ||
+      copiesNow.some(
+        (copy) => !lockedCopies.has(`${copy.pageId}:${copy.language}`),
+      )
+    )
+      throw new HoldersMoved();
+    const draft = new Map([[id, row.draft as ComponentData]]);
+    const published = dataOf(row.published);
+    const live = new Map(published ? [[id, published]] : []);
+    const only = new Set([id]);
+    const at = now();
+    let instances = 0;
+    const detach = <T>(tree: T, from: Map<string, ComponentData>): T => {
+      if (!tree || countInstances(tree as PageContent, id) === 0) return tree;
+      return expandInstances(tree as PageContent, from, {
+        drafts: from === draft,
+        only,
+      }) as T;
+    };
+    // A page's or translation's change: the draft moves on as an edit,
+    // the live copy as it was published. Null when neither held one.
+    const detachCopy = <P extends { content: Record<string, unknown> }>(copy: {
+      content: Record<string, unknown>;
+      published: P | null;
+    }) => {
+      const content = detach(copy.content, draft);
+      const was = copy.published;
+      const shown = was ? detach(was.content, live) : undefined;
+      const draftMoved = content !== copy.content;
+      const liveMoved = !!was && shown !== was.content;
+      if (!draftMoved && !liveMoved) return null;
+      return {
+        ...(draftMoved ? { content, updatedBy: actorId, updatedAt: at } : {}),
+        ...(was && shown && liveMoved
+          ? { published: { ...was, content: shown } }
+          : {}),
+      };
+    };
+    const touched = new Map<string, string>();
+    for (const page of pageRows) {
+      instances += countInstances(page.content as PageContent, id);
+      const change = detachCopy(page);
+      if (!change) continue;
+      touched.set(page.id, page.title);
+      await tx.update(pages).set(change).where(eq(pages.id, page.id));
+    }
+    for (const copy of copies) {
+      const change = detachCopy(copy);
+      if (!change) continue;
+      await tx
+        .update(pageTranslations)
+        .set(change)
+        .where(
+          and(
+            eq(pageTranslations.pageId, copy.pageId),
+            eq(pageTranslations.language, copy.language),
+          ),
+        );
+    }
+    const elsewhere = { ...nothingElsewhere };
+    for (const template of await tx
+      .select({ id: pageTemplates.id, content: pageTemplates.content })
+      .from(pageTemplates)
+      .where(holdsComponent(id, pageTemplates.content))
+      .orderBy(pageTemplates.id)
+      .for("update")) {
+      const content = detach(template.content, draft);
+      if (content === template.content) continue;
+      elsewhere.templates += 1;
+      await tx
+        .update(pageTemplates)
+        .set({ content })
+        .where(eq(pageTemplates.id, template.id));
+    }
+    // A draft test's variants are drafts, with the draft's look; a test
+    // that has run shows visitors the live one. Its base is the page it
+    // was copied from, detached the same way, so its edits still show.
+    const tests = new Map<string, keyof ComponentElsewhere>();
+    for (const variant of await tx
+      .select({
+        id: experimentVariants.id,
+        experimentId: experimentVariants.experimentId,
+        status: experiments.status,
+        content: experimentVariants.content,
+        base: experimentVariants.base,
+      })
+      .from(experimentVariants)
+      .innerJoin(
+        experiments,
+        eq(experiments.id, experimentVariants.experimentId),
+      )
+      .where(
+        holdsComponent(id, experimentVariants.content, experimentVariants.base),
+      )
+      .orderBy(experimentVariants.id)
+      .for("update", { of: experimentVariants })) {
+      const from = variant.status === "draft" ? draft : live;
+      const content = detach(variant.content, from);
+      const base = detach(variant.base, from);
+      if (content === variant.content && base === variant.base) continue;
+      tests.set(variant.experimentId, testKind(variant.status));
+      await tx
+        .update(experimentVariants)
+        .set({ content, base, updatedAt: at })
+        .where(eq(experimentVariants.id, variant.id));
+    }
+    for (const kind of tests.values()) elsewhere[kind] += 1;
+    // An audience sees its content once the page is published; until
+    // then it's a draft too.
+    for (const rule of await tx
+      .select({
+        id: pageRules.id,
+        content: pageRules.content,
+        live: sql<boolean>`${pages.publishedAt} is not null`,
+      })
+      .from(pageRules)
+      .innerJoin(pages, eq(pages.id, pageRules.pageId))
+      .where(holdsComponent(id, pageRules.content))
+      .orderBy(pageRules.id)
+      .for("update", { of: pageRules })) {
+      const content = detach(rule.content, rule.live ? live : draft);
+      if (content === rule.content) continue;
+      elsewhere.audiences += 1;
+      await tx
+        .update(pageRules)
+        .set({ content })
+        .where(eq(pageRules.id, rule.id));
+    }
+    await tx
+      .update(components)
+      .set({ deletedAt: at, deletedBy: actorId })
+      .where(eq(components.id, id));
+    await tx.delete(presence).where(eq(presence.componentId, id));
+    return {
+      pages: [...touched]
+        .map(([pageId, title]) => ({ id: pageId, title }))
+        .sort((a, b) => a.title.localeCompare(b.title)),
+      instances,
+      elsewhere,
+    };
   }
 
   return {
@@ -471,7 +747,7 @@ export function createComponents(
     async update(
       actorId: string,
       id: string,
-      { baseUpdatedAt, name, ...change }: ComponentUpdate,
+      { baseUpdatedAt, name, variant, ...change }: ComponentUpdate,
     ) {
       const row = await withNameCheck(name ?? "", () =>
         db.transaction(async (tx) => {
@@ -486,8 +762,19 @@ export function createComponents(
               cause: { code: "CONFLICT" },
             });
           if (name !== undefined) await checkName(tx, name, id);
+          const base = before.draft as ComponentData;
+          // One variant's change, made to the variants as they are now.
+          const variants = variant
+            ? patchVariants(base.variants, variant)
+            : change.variants;
+          if (variants === null)
+            throw new HTTPException(409, {
+              message:
+                "This variant was deleted elsewhere. Reload to see the component as it is.",
+              cause: { code: "CONFLICT" },
+            });
           const draft = checked(
-            { ...(before.draft as ComponentData), ...change },
+            { ...base, ...change, ...(variants ? { variants } : {}) },
             "That change can't be saved",
           );
           const [saved] = await tx
@@ -539,168 +826,22 @@ export function createComponents(
      * editor open on one gets the usual "changed elsewhere" prompt.
      */
     async remove(actorId: string, id: string): Promise<ComponentDeleted> {
-      const deleted = await db.transaction(async (tx) => {
-        // Pages and translations first, then the component: the order a
-        // page publish locks them in.
-        const pageRows = await tx
-          .select()
-          .from(pages)
-          .where(holdsComponent(id, pages.content, pages.published))
-          .orderBy(pages.id)
-          .for("update");
-        const copies = await tx
-          .select()
-          .from(pageTranslations)
-          .where(
-            holdsComponent(
-              id,
-              pageTranslations.content,
-              pageTranslations.published,
-            ),
-          )
-          .orderBy(pageTranslations.pageId, pageTranslations.language)
-          .for("update");
-        const row = await find(id, tx, true);
-        const draft = new Map([[id, row.draft as ComponentData]]);
-        const published = dataOf(row.published);
-        const live = new Map(published ? [[id, published]] : []);
-        const only = new Set([id]);
-        const at = now();
-        let instances = 0;
-        const detach = <T>(tree: T, from: Map<string, ComponentData>): T => {
-          if (!tree || countInstances(tree as PageContent, id) === 0)
-            return tree;
-          return expandInstances(tree as PageContent, from, {
-            drafts: from === draft,
-            only,
-          }) as T;
-        };
-        // A page's or translation's change: the draft moves on as an edit,
-        // the live copy as it was published. Null when neither held one.
-        const detachCopy = <
-          P extends { content: Record<string, unknown> },
-        >(copy: {
-          content: Record<string, unknown>;
-          published: P | null;
-        }) => {
-          const content = detach(copy.content, draft);
-          const was = copy.published;
-          const shown = was ? detach(was.content, live) : undefined;
-          const draftMoved = content !== copy.content;
-          const liveMoved = !!was && shown !== was.content;
-          if (!draftMoved && !liveMoved) return null;
-          return {
-            ...(draftMoved
-              ? { content, updatedBy: actorId, updatedAt: at }
-              : {}),
-            ...(was && shown && liveMoved
-              ? { published: { ...was, content: shown } }
-              : {}),
-          };
-        };
-        const touched = new Map<string, string>();
-        for (const page of pageRows) {
-          instances += countInstances(page.content as PageContent, id);
-          const change = detachCopy(page);
-          if (!change) continue;
-          touched.set(page.id, page.title);
-          await tx.update(pages).set(change).where(eq(pages.id, page.id));
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          const deleted = await db.transaction((tx) =>
+            removeWithin(tx, actorId, id),
+          );
+          forget();
+          return deleted;
+        } catch (error) {
+          if (!(error instanceof HoldersMoved)) throw error;
+          if (attempt >= 3)
+            throw new HTTPException(409, {
+              message:
+                "Pages using it kept changing while it was being deleted. Try again.",
+            });
         }
-        for (const copy of copies) {
-          const change = detachCopy(copy);
-          if (!change) continue;
-          await tx
-            .update(pageTranslations)
-            .set(change)
-            .where(
-              and(
-                eq(pageTranslations.pageId, copy.pageId),
-                eq(pageTranslations.language, copy.language),
-              ),
-            );
-        }
-        const elsewhere = { ...nothingElsewhere };
-        for (const template of await tx
-          .select({ id: pageTemplates.id, content: pageTemplates.content })
-          .from(pageTemplates)
-          .where(holdsComponent(id, pageTemplates.content))) {
-          const content = detach(template.content, draft);
-          if (content === template.content) continue;
-          elsewhere.templates += 1;
-          await tx
-            .update(pageTemplates)
-            .set({ content })
-            .where(eq(pageTemplates.id, template.id));
-        }
-        // A draft test's variants are drafts, with the draft's look; a test
-        // that has run shows visitors the live one. Its base is the page it
-        // was copied from, detached the same way, so its edits still show.
-        const tests = new Map<string, keyof ComponentElsewhere>();
-        for (const variant of await tx
-          .select({
-            id: experimentVariants.id,
-            experimentId: experimentVariants.experimentId,
-            status: experiments.status,
-            content: experimentVariants.content,
-            base: experimentVariants.base,
-          })
-          .from(experimentVariants)
-          .innerJoin(
-            experiments,
-            eq(experiments.id, experimentVariants.experimentId),
-          )
-          .where(
-            holdsComponent(
-              id,
-              experimentVariants.content,
-              experimentVariants.base,
-            ),
-          )) {
-          const from = variant.status === "draft" ? draft : live;
-          const content = detach(variant.content, from);
-          const base = detach(variant.base, from);
-          if (content === variant.content && base === variant.base) continue;
-          tests.set(variant.experimentId, testKind(variant.status));
-          await tx
-            .update(experimentVariants)
-            .set({ content, base, updatedAt: at })
-            .where(eq(experimentVariants.id, variant.id));
-        }
-        for (const kind of tests.values()) elsewhere[kind] += 1;
-        // An audience sees its content once the page is published; until
-        // then it's a draft too.
-        for (const rule of await tx
-          .select({
-            id: pageRules.id,
-            content: pageRules.content,
-            live: sql<boolean>`${pages.publishedAt} is not null`,
-          })
-          .from(pageRules)
-          .innerJoin(pages, eq(pages.id, pageRules.pageId))
-          .where(holdsComponent(id, pageRules.content))) {
-          const content = detach(rule.content, rule.live ? live : draft);
-          if (content === rule.content) continue;
-          elsewhere.audiences += 1;
-          await tx
-            .update(pageRules)
-            .set({ content })
-            .where(eq(pageRules.id, rule.id));
-        }
-        await tx
-          .update(components)
-          .set({ deletedAt: at, deletedBy: actorId })
-          .where(eq(components.id, id));
-        await tx.delete(presence).where(eq(presence.componentId, id));
-        return {
-          pages: [...touched]
-            .map(([pageId, title]) => ({ id: pageId, title }))
-            .sort((a, b) => a.title.localeCompare(b.title)),
-          instances,
-          elsewhere,
-        };
-      });
-      forget();
-      return deleted;
+      }
     },
 
     async versions(
@@ -803,32 +944,11 @@ export function createComponents(
      * deleted one's last published copy is here too, for an instance still
      * on a live copy somewhere.
      */
-    live(): Promise<LiveComponents> {
+    live(tx?: Transaction): Promise<LiveComponents> {
+      // Inside a transaction, as it sees them, and not kept.
+      if (tx) return readLive(tx);
       if (!liveCache || Date.now() - liveCache.at > ttl) {
-        const value = db
-          .select({
-            id: components.id,
-            published: components.published,
-            publishedAt: components.publishedAt,
-          })
-          .from(components)
-          .where(isNotNull(components.published))
-          .then(
-            (rows) =>
-              new Map(
-                rows.flatMap((row) => {
-                  const data = dataOf(row.published);
-                  if (!data)
-                    logger?.error(
-                      { componentId: row.id },
-                      "A published component doesn't parse, so live pages leave its instances out",
-                    );
-                  return data && row.publishedAt
-                    ? [[row.id, { ...data, publishedAt: row.publishedAt }]]
-                    : [];
-                }),
-              ),
-          );
+        const value = readLive(db);
         const current = { at: Date.now(), value };
         value.catch(() => {
           if (liveCache === current) liveCache = null;
@@ -839,14 +959,125 @@ export function createComponents(
     },
 
     /**
+     * Deletes for good, with its versions, each component deleted over a
+     * week ago that no row holds an instance of any more: no page or
+     * translation (draft or published), page version, template, split
+     * test variant or audience. Each is locked, checked and deleted in its
+     * own transaction and audited as the cleanup; at most `limit` a run.
+     */
+    async purge(limit = 50): Promise<{ id: string; name: string }[]> {
+      const before = new Date(now().getTime() - purgeAfter);
+      const candidates = await db
+        .select({ id: components.id, name: components.name })
+        .from(components)
+        .where(
+          and(
+            isNotNull(components.deletedAt),
+            lt(components.deletedAt, before),
+          ),
+        )
+        .orderBy(components.id)
+        .limit(limit);
+      const purged: { id: string; name: string }[] = [];
+      for (const candidate of candidates) {
+        const gone = await db.transaction(async (tx) => {
+          // The row first: a save that meets one of its instances reads it
+          // FOR SHARE (settle.ts), so it waits for this, then finds no row
+          // and drops the instance as a deleted component's.
+          const [row] = await tx
+            .select({ id: components.id })
+            .from(components)
+            .where(
+              and(
+                eq(components.id, candidate.id),
+                isNotNull(components.deletedAt),
+              ),
+            )
+            .for("update");
+          if (!row) return false;
+          const id = candidate.id;
+          const holders = [
+            () =>
+              tx
+                .select({ id: pages.id })
+                .from(pages)
+                .where(holdsComponent(id, pages.content, pages.published))
+                .limit(1),
+            () =>
+              tx
+                .select({ id: pageTranslations.pageId })
+                .from(pageTranslations)
+                .where(
+                  holdsComponent(
+                    id,
+                    pageTranslations.content,
+                    pageTranslations.published,
+                  ),
+                )
+                .limit(1),
+            () =>
+              tx
+                .select({ id: pageVersions.id })
+                .from(pageVersions)
+                .where(holdsComponent(id, pageVersions.snapshot))
+                .limit(1),
+            () =>
+              tx
+                .select({ id: pageTemplates.id })
+                .from(pageTemplates)
+                .where(holdsComponent(id, pageTemplates.content))
+                .limit(1),
+            () =>
+              tx
+                .select({ id: experimentVariants.id })
+                .from(experimentVariants)
+                .where(
+                  holdsComponent(
+                    id,
+                    experimentVariants.content,
+                    experimentVariants.base,
+                  ),
+                )
+                .limit(1),
+            () =>
+              tx
+                .select({ id: pageRules.id })
+                .from(pageRules)
+                .where(holdsComponent(id, pageRules.content))
+                .limit(1),
+          ];
+          for (const holder of holders)
+            if ((await holder()).length > 0) return false;
+          // Its versions and presence go with it (ON DELETE CASCADE).
+          await tx.delete(components).where(eq(components.id, id));
+          return true;
+        });
+        if (!gone) continue;
+        purged.push(candidate);
+        await audit?.record({
+          ...componentCleanupActor,
+          action: "component.purged",
+          targetType: "component",
+          targetId: candidate.id,
+          targetLabel: candidate.name,
+        });
+      }
+      if (purged.length) forget();
+      return purged;
+    },
+
+    /**
      * Components' drafts with their names, for previews of a page's draft
      * and its words to translate. A deleted one's is its last published
      * copy, as an instance of it becomes.
      */
-    async drafts(ids?: Iterable<string>): Promise<Map<string, NamedComponent>> {
+    async drafts(
+      ids?: Iterable<string>,
+      executor: Executor = db,
+    ): Promise<Map<string, NamedComponent>> {
       const wanted = ids ? [...ids] : undefined;
       if (wanted?.length === 0) return new Map();
-      const rows = await db
+      const rows = await executor
         .select({
           id: components.id,
           name: components.name,
