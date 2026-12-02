@@ -25,9 +25,20 @@ function watchErrors(page: BrowserPage) {
   return errors;
 }
 
-/** Signed out until the demo signs in; counts the sign-ins. */
-async function demoApi(page: BrowserPage, signedIn = false) {
-  const state = { session: signedIn, signIns: 0 };
+const member = {
+  ...demo,
+  id: "user_member",
+  name: "Sam Okafor",
+  email: "sam@example.com",
+  role: "user",
+};
+
+/**
+ * Signed out until the demo signs in (or signed in as `as`); counts the
+ * sign-ins and sign-outs.
+ */
+async function demoApi(page: BrowserPage, as: typeof demo | null = null) {
+  const state = { session: as !== null, user: as ?? demo, signIns: 0, outs: 0 };
   await stubShell(page);
   await page.route("**/api/auth/get-session*", (route) =>
     state.session
@@ -41,11 +52,16 @@ async function demoApi(page: BrowserPage, signedIn = false) {
               createdAt: now,
               updatedAt: now,
             },
-            user: demo,
+            user: state.user,
           },
         })
       : route.fulfill({ contentType: "application/json", body: "null" }),
   );
+  await page.route("**/api/auth/sign-out", (route) => {
+    state.outs++;
+    state.session = false;
+    return route.fulfill({ json: { success: true } });
+  });
   await page.route("**/api/demo-account", (route) =>
     route.fulfill({
       json: { account: { email: demo.email, password: "look-around" } },
@@ -54,6 +70,7 @@ async function demoApi(page: BrowserPage, signedIn = false) {
   await page.route("**/api/auth/sign-in/email", (route) => {
     state.signIns++;
     state.session = true;
+    state.user = demo;
     return route.fulfill({
       json: { redirect: false, token: "token_demo", user: demo },
     });
@@ -89,14 +106,34 @@ test("Try it opens the screen in the read-only demo in one click, and a change t
   expect(errors).toEqual([]);
 });
 
-test("someone already signed in goes straight to the screen, keeping their own session", async ({
+test("the demo or an admin already signed in goes straight to the screen, keeping their own session", async ({
   page,
 }) => {
   const errors = watchErrors(page);
-  const state = await demoApi(page, true);
+  const state = await demoApi(page, demo);
   await page.goto("/sign-in?demo=1&redirect=%2Faccount");
   await expect(page).toHaveURL(/\/account$/);
   expect(state.signIns).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test("someone else signed in is asked first, and signing out opens the demo", async ({
+  page,
+}) => {
+  const errors = watchErrors(page);
+  const state = await demoApi(page, member);
+  await page.goto("/sign-in?demo=1&redirect=%2Faccount");
+  const offer = page.getByRole("status", { name: "Demo account" });
+  await expect(offer).toContainText(`You're signed in as ${member.email}.`);
+  // Not sent to a screen that isn't theirs, nor swapped for the demo.
+  await expect(page).toHaveURL(/\/sign-in\?demo=1/);
+  expect(state.signIns).toBe(0);
+  await offer
+    .getByRole("button", { name: "Sign out and open the demo" })
+    .click();
+  await expect(page).toHaveURL(/\/account$/);
+  expect(state.outs).toBe(1);
+  expect(state.signIns).toBe(1);
   expect(errors).toEqual([]);
 });
 

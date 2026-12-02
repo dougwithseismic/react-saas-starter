@@ -1,5 +1,6 @@
 import {
   demoAccountResponseSchema,
+  opensAdmin,
   signUpRefusedCode,
   ssoEmailOutsideDomainCode,
   ssoRequiredCode,
@@ -297,16 +298,26 @@ function DemoAccount({
   const account = demo.data?.account;
   // A feature page's Try it (PRD 106) signs into the demo by itself, once,
   // and only when nobody is signed in here: it never swaps someone's own
-  // session for the demo's. Someone signed in goes straight to the screen.
+  // session for the demo's. An admin or a viewer goes straight to the
+  // screen; anyone else signed in is asked first, as the screen isn't
+  // theirs to open.
   const auto = readSearch().demo;
   const session = useQuery({ ...sessionOptions, enabled: auto });
   const navigate = useNavigate();
+  const reset = useResetAuthState();
+  const signOut = useMutation({
+    mutationFn: async () => unwrap(await authClient.signOut()),
+    // This address opens the demo by itself once nobody is signed in.
+    onSuccess: () => reset(),
+  });
   const started = useRef(false);
   const onUseRef = useRef(onUse);
   onUseRef.current = onUse;
+  const signedInAs = auto ? session.data?.user : undefined;
   useEffect(() => {
     if (!auto || started.current || failed || !session.isSuccess) return;
     if (session.data) {
+      if (!opensAdmin(session.data.user.role)) return;
       started.current = true;
       void navigate({ href: safeRedirect(readSearch().redirect) });
     } else if (account) {
@@ -315,6 +326,27 @@ function DemoAccount({
     }
   }, [auto, failed, session.isSuccess, session.data, account, navigate]);
   if (!account) return null;
+  if (signedInAs && !opensAdmin(signedInAs.role))
+    return (
+      <Alert
+        tone="promo"
+        title={`You're signed in as ${signedInAs.email}.`}
+        aria-label="Demo account"
+        action={
+          <Button
+            size="sm"
+            variant="tinted"
+            disabled={signOut.isPending}
+            onClick={() => signOut.mutate()}
+          >
+            Sign out and open the demo
+          </Button>
+        }
+      >
+        The demo signs in as its own account. Sign out to open it; you can sign
+        back in after.
+      </Alert>
+    );
   // A link from "Take the tour" on the site asks for the tour by name.
   const touring = !!readSearch().tour;
   const opening = auto && busy;

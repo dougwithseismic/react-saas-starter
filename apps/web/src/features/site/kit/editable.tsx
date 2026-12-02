@@ -12,6 +12,7 @@ import {
   inlineMarkdownFormat,
   inlineMarkdownPlain,
   isMarkdownFormat,
+  isSitePath,
   type NavMode,
   overlayNameFromHref,
   type PageAlternate,
@@ -533,11 +534,14 @@ export function SiteLink({
   const enabled = useEditing();
   const router = useRouter();
   const external = /^https?:\/\//i.test(href);
+  // The app's own screens aren't for search engines to follow: a feature
+  // page's Try it signs in to the demo (PRD 106).
+  const screen = isInternal(href) && !isSitePath(href.split(/[?#]/)[0] ?? href);
   return (
     <a
       href={href || undefined}
       target={external ? "_blank" : undefined}
-      rel={external ? "noreferrer" : undefined}
+      rel={external ? "noreferrer" : screen ? "nofollow" : undefined}
       // It opens an overlay (PRD 79, part C).
       aria-haspopup={overlayNameFromHref(href) ? "dialog" : undefined}
       {...rest}
