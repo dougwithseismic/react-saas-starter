@@ -1222,6 +1222,37 @@ const featureCopy: Record<string, FeatureCopy> = {
     },
     related: ["ab-tests", "automations", "webhooks"],
   },
+  "mcp-analytics": {
+    pitch:
+      "See which agents call your MCP server, how each tool holds up, and what each session did.",
+    pages: [],
+    points: [
+      "Calls, error rates, speed and sessions, from the last day to the last 90, against the period before.",
+      "Each agent named, like Claude Code, Cursor or VS Code, and never guessed.",
+      "Calls to tools that don't exist, or that the caller may not use, show what agents looked for.",
+      "Ask for the same numbers over MCP, or send them to PostHog as well.",
+    ],
+    steps: [
+      {
+        title: "Agents call as usual",
+        text: "Each call is logged with the agent behind it, how long it took and how it ended. Only the names of its inputs are kept.",
+      },
+      {
+        title: "Read the numbers",
+        text: "Admin → Agents → Analytics shows each tool and each agent, and every session's calls in order.",
+      },
+      {
+        title: "Ask, or send them on",
+        text: "An admin's agent can ask for the same numbers, and with PostHog set up the calls go there too.",
+      },
+    ],
+    tryIt: {
+      label: "Open Admin → Agents → Analytics",
+      href: "/admin/agents/analytics",
+      demo: true,
+    },
+    related: ["agents", "analytics", "hooks"],
+  },
   automations: {
     pitch:
       "A weekly report, publish notices and a weekly audit of the whole site.",

@@ -1,4 +1,5 @@
 import {
+  Activity,
   BarChart3,
   Bell,
   BookA,
@@ -134,6 +135,8 @@ export const featureIcons = {
   graduation: GraduationCap,
   // Reusable components (PRD 78)
   component: Component,
+  // MCP analytics (PRD 113)
+  activity: Activity,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

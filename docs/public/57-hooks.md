@@ -240,6 +240,28 @@ export default defineApp({ tools: [openTickets] });
 
 **Admin → Developers → Agent tools** lists your tools with who may call each, whether it reads or writes, and whether it's on.
 
+## What goes to PostHog
+
+With PostHog set up and sending turned on, [MCP analytics](/docs/mcp-analytics) sends each agent's tool call to PostHog too. `analytics.beforeSend` sees each event before it leaves, so you can take out a property or keep an event back:
+
+```ts
+export default defineApp({
+  analytics: {
+    beforeSend(event) {
+      if (event.properties.$mcp_tool_name === "app_open_tickets") return null;
+      delete event.properties.$mcp_parameters;
+      return event;
+    },
+  },
+});
+```
+
+- **Return the event, changed or not, or `null` to drop it.** It may be `async`.
+- **It has 50 ms.** One that throws, takes longer or returns something else drops the event, and says so once in your server's log. The event is never sent as it was, so a check that fails can't let through what it was meant to remove.
+- **It never touches the call.** The call is in your own log before `beforeSend` runs, and sending happens in the background, so the agent never waits for it.
+
+The event has `event` (like `$mcp_tool_call`), `distinctId` (the person's id, or a hashed key for someone signed out, never an email) and PostHog's `$mcp_*` properties.
+
 ## Try it on your machine
 
 Run an event's hooks against your local database, in the foreground:

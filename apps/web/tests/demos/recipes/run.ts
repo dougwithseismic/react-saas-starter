@@ -382,6 +382,53 @@ export const runRecipes: Recipe[] = [
     },
   },
   {
+    feature: "mcp-analytics",
+    title: "MCP analytics",
+    alt: "Admin → Agents → Analytics: three weeks of agent calls against the week before, a tool's errors and slowest calls, the agents that call, and one agent session's calls in order.",
+    docs: "mcp-analytics",
+    as: "admin",
+    async run(d) {
+      const { page } = d;
+      const busiest = page.getByRole("region", { name: "Busiest tools" });
+      await d.open("/admin/agents/analytics", busiest.getByRole("row").nth(1));
+      d.caption("See which agents call your MCP server, and how it goes.");
+      await d.hold(2400);
+      d.caption("Calls, errors, speed and sessions, against the week before.");
+      await d.point(page.getByText("Error rate", { exact: true }).first());
+      d.poster();
+      await d.hold(2000);
+      const view = page.getByRole("radiogroup", { name: "View" });
+      d.caption("Every tool: how often it's called, fails and runs slowly.");
+      await d.click(view.getByRole("radio", { name: "Tools" }));
+      const tools = page.getByRole("region", { name: "Tools", exact: true });
+      const tool = tools.getByText("propose_page_edit", { exact: true });
+      await d.waitFor(tool);
+      await d.hold(1400);
+      await d.click(tool);
+      const drawer = page.getByRole("complementary", { name: "Details" });
+      await d.waitFor(drawer.getByText("Slowest calls"));
+      d.caption("Open one for its errors, its slowest calls and who calls it.");
+      await d.hold(2600);
+      d.caption("Each agent is named from what it sends, never guessed.");
+      await d.click(view.getByRole("radio", { name: "Clients" }));
+      const clients = page.getByRole("region", {
+        name: "Clients",
+        exact: true,
+      });
+      await d.waitFor(clients.getByText("Claude Code").first());
+      await d.point(clients.getByText("Other (acme-agent)").first());
+      await d.hold(2000);
+      d.caption("And each session's calls, in order.");
+      await d.click(view.getByRole("radio", { name: "Sessions" }));
+      const sessions = page.getByRole("region", { name: "Sessions" });
+      const session = sessions.getByText("Claude Code").first();
+      await d.waitFor(session);
+      await d.click(session);
+      await d.waitFor(drawer.getByText("Grouped by"));
+      await d.hold(2600);
+    },
+  },
+  {
     feature: "automations",
     title: "Automations",
     alt: "Admin → Automations: the weekly report turned on with its schedule, where it goes and the numbers it would send, then the site audit's settings. This server has no channels set up, so it says nothing will be sent.",

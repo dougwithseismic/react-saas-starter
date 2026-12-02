@@ -15,7 +15,7 @@ Agents can use your app through tools instead of scraping pages. A remote agent,
 | --- | --- |
 | Anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | Any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| Admins | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_audit`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, and three tools that read your internal handbook |
+| Admins | `get_admin_overview`, `get_experiments_dashboard`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_audit`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `get_mcp_usage`, and three tools that read your internal handbook |
 
 Audiences nest: a signed-in user also gets the public tools, and an admin gets all of them. Viewers get the admin tools that read, never the ones that write.
 
@@ -64,9 +64,10 @@ At Admin → Agents an admin can:
 - switch each tool on or off; a disabled tool is never listed and answers as if it didn't exist;
 - reword a tool's description for agents, up to 1,000 characters, or clear it to restore the original;
 - see each tool's calls and errors over 30 days, with daily sparklines, and read the recent call log;
+- see which agents call, how each tool holds up and what each session did, under **Analytics** (see [MCP analytics](/docs/mcp-analytics));
 - run a tool as themselves, with a form built from its inputs.
 
-Calls are limited to 60 a minute per signed-in user and 120 per address. The log keeps the tool, user, audience, source, result, duration and error code for 30 days. Inputs are never stored. Errors come back with a code and message, never server internals.
+Calls are limited to 60 a minute per signed-in user and 120 per address. The log keeps the tool, user, audience, source, result, duration, error and the agent that called for 30 days. It keeps the names of a call's inputs, not their values, unless an admin turns on keeping them in full ([MCP analytics](/docs/mcp-analytics#keep-arguments-and-responses)). Errors come back with a code and message, never server internals.
 
 ## The API reference
 
