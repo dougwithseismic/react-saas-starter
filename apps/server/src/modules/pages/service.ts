@@ -4,6 +4,8 @@ import {
   anyPageSlugSchema,
   asksForEmail,
   backendPath,
+  communitySettingsSchema,
+  defaultCommunitySettings,
   defaultSiteLanguages,
   everyoneViewer,
   type FolderAccess,
@@ -14,6 +16,7 @@ import {
   type ImportRedirect,
   importOldPath,
   inFolder,
+  isCommunityPageSlug,
   isCoursePageSlug,
   isMembersHomePageSlug,
   isModePageSlug,
@@ -598,6 +601,28 @@ export function createPages(
       message: `/${first} is where the ${siteLanguage(first)?.name ?? first} pages live. Choose another address.`,
     });
   }
+  // Every address under the community's (PRD 102) shows the community, so
+  // a page there would never be seen. /community itself is reserved like
+  // the app's other addresses; this covers one an admin moved it to.
+  async function checkCommunityBase(slug: string | undefined) {
+    if (!slug || isCommunityPageSlug(slug) || !pageHasAddress(slug)) return;
+    const [row] = await db
+      .select({ path: schema.communitySettings.path })
+      .from(schema.communitySettings)
+      .where(eq(schema.communitySettings.id, "community"));
+    const { path: base } =
+      communitySettingsSchema.safeParse(row ?? {}).data ??
+      defaultCommunitySettings;
+    const path = pagePath(slug);
+    if (path !== base && !path.startsWith(`${base}/`)) return;
+    throw new HTTPException(409, {
+      message: `${base} is the community's address (Site settings → Community), so a page can't live there or under it. Choose another address.`,
+    });
+  }
+  async function checkAddress(slug: string | undefined) {
+    await checkLanguagePrefix(slug);
+    await checkCommunityBase(slug);
+  }
   async function find(id: string) {
     const [row] = await db.select().from(pages).where(eq(pages.id, id));
     if (!row) throw notFound();
@@ -667,7 +692,7 @@ export function createPages(
       >;
     } = {},
   ) {
-    await checkLanguagePrefix(input.slug);
+    await checkAddress(input.slug);
     const at = now();
     const [row] = await withSlugCheck(() =>
       db.transaction(async (tx) => {
@@ -850,6 +875,11 @@ export function createPages(
         throw new HTTPException(400, {
           message: "Members' home can't be deleted. Edit it instead.",
         });
+      // The community's page shows every address under it (PRD 102).
+      if (found && isCommunityPageSlug(found.slug))
+        throw new HTTPException(400, {
+          message: "The community's page can't be deleted. Edit it instead.",
+        });
       const [row] = await tx
         .delete(pages)
         .where(eq(pages.id, id))
@@ -928,7 +958,7 @@ export function createPages(
       { baseUpdatedAt, ...input }: PageUpdate,
       { byPerson = false }: { byPerson?: boolean } = {},
     ) {
-      await checkLanguagePrefix(input.slug);
+      await checkAddress(input.slug);
       let moved = false;
       const [row] = await withSlugCheck(() =>
         db.transaction(async (tx) => {
@@ -1210,7 +1240,7 @@ export function createPages(
         throw new HTTPException(400, {
           message: `${pagePath(kept)} is kept for the header, footer, not-found page and overlays.`,
         });
-      for (const slug of slugs) await checkLanguagePrefix(slug);
+      for (const slug of slugs) await checkAddress(slug);
       const rows = await withSlugCheck(() =>
         db.transaction(async (tx) => {
           const before = await tx

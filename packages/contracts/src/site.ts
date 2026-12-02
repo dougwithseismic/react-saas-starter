@@ -106,6 +106,8 @@ export const siteBlockNames = [
   "MembersOrders",
   "MembersEmail",
   "MembersOffers",
+  // The community (PRD 102, part A1)
+  "Community",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 
@@ -216,6 +218,9 @@ export const reservedPaths = [
   "feeds",
   // Members (PRD 101): members' home's system page, and later profiles.
   "members",
+  // The community (PRD 102): its home, spaces and threads, and its system
+  // page. An owner can move it elsewhere in Site settings → Community.
+  "community",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */

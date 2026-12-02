@@ -1,0 +1,127 @@
+/*
+ * The header's bell (PRD 102, part A1): the nav's round button with an
+ * unread count, and the list under it, in the site's colours. Loaded with
+ * the nav block.
+ */
+@layer components {
+  .nav-bell-root {
+    position: relative;
+    display: inline-flex;
+  }
+  .nav-bell {
+    position: relative;
+  }
+  .nav-bell-count {
+    position: absolute;
+    top: -2px;
+    right: -4px;
+    display: grid;
+    place-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--primary, #ff5600);
+    color: #fff;
+    font: 600 11px / 1 var(--font-body, sans-serif);
+    font-variant-numeric: tabular-nums;
+  }
+  .cm-bell-panel {
+    position: absolute;
+    top: calc(100% + 10px);
+    z-index: 60;
+    display: grid;
+    width: min(360px, calc(100vw - 16px));
+    max-height: min(480px, calc(100dvh - 120px));
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--stroke, #cecece);
+    border-radius: 12px;
+    background: var(--page, #fff);
+    color: var(--dark-text, #000000b3);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.12);
+    text-align: left;
+    font: 400 14px / 1.45 var(--font-body, sans-serif);
+  }
+  .cm-bell-head {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--stroke, #cecece);
+    background: var(--page, #fff);
+  }
+  .site .cm-bell-heading {
+    margin: 0;
+    color: var(--neutral, #111);
+    font-weight: 600;
+  }
+  .cm-bell-all {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--neutral, #111);
+    font: inherit;
+    font-size: 13px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .site .cm-bell-empty {
+    margin: 0;
+    padding: 16px 14px;
+    color: var(--dark-text, #000000b3);
+  }
+  .cm-bell-list {
+    margin: 0;
+    padding: 4px 0;
+    list-style: none;
+  }
+  .site .cm-bell-item {
+    display: grid;
+    gap: 2px;
+    padding: 10px 14px 10px 24px;
+    position: relative;
+    color: inherit;
+  }
+  .cm-bell-item:hover,
+  .cm-bell-item:focus-visible {
+    background: var(--card, #f5f5f5);
+  }
+  .cm-bell-item[data-unread]::before {
+    content: "";
+    position: absolute;
+    top: 17px;
+    left: 10px;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--primary, #ff5600);
+  }
+  .cm-bell-line {
+    color: var(--neutral, #111);
+    font-weight: 600;
+  }
+  .cm-bell-title,
+  .cm-bell-excerpt {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cm-bell-excerpt,
+  .cm-bell-when {
+    font-size: 13px;
+    color: var(--grey, #878787);
+  }
+  .cm-bell-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}

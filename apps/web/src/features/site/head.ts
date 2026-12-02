@@ -64,7 +64,9 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
       page.noindex ||
       !!store?.preview ||
       !!data.course?.preview ||
-      !!post?.preview,
+      !!post?.preview ||
+      // The community is members' own (PRD 102).
+      !!data.community,
     siteName: site?.name,
     // The page's own share image, else the site's, else a generated card.
     image: shown?.image || page.shareImage || site?.shareImage || undefined,

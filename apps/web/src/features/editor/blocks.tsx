@@ -12,6 +12,7 @@ import {
   sitePartBlockNames,
 } from "@repo/contracts";
 import type { ReactElement } from "react";
+import { communityBlockNames } from "../community";
 import { SplitTest } from "../experiments/split-test";
 import { membersBlockNames } from "../members";
 import { newsletterBlockNames } from "../newsletter/blocks";
@@ -240,7 +241,8 @@ export const insertGroups: [string, string[]][] = [
       (name) =>
         !(storeBlockNames as readonly string[]).includes(name) &&
         !(newsletterBlockNames as readonly string[]).includes(name) &&
-        !(membersBlockNames as readonly string[]).includes(name),
+        !(membersBlockNames as readonly string[]).includes(name) &&
+        !(communityBlockNames as readonly string[]).includes(name),
     ),
   ],
   // The store's catalogue (PRD 93)
@@ -249,6 +251,8 @@ export const insertGroups: [string, string[]][] = [
   ["Newsletter", [...newsletterBlockNames]],
   // Members' home: the member's own courses, orders and plan (PRD 101)
   ["Members' home", [...membersBlockNames]],
+  // The community's home, spaces and threads (PRD 102)
+  ["Community", [...communityBlockNames]],
   ["Testing", ["SplitTest"]],
   ["Members", ["Locked", "PaywallWhy", "PaywallPlans", "PaywallSignIn"]],
 ];

@@ -1,0 +1,265 @@
+import { sql } from "drizzle-orm";
+import {
+  type AnyPgColumn,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import { user } from "./auth.js";
+
+const at = (name: string) => timestamp(name, { withTimezone: true });
+
+// The community (PRD 102, part A1). Shapes are in
+// packages/contracts/src/community.ts; the server parses them on the way in.
+
+// The community's own settings: one row, its address. Absent until an
+// admin saves one, when the default (/community) applies.
+export const communitySettings = pgTable("community_settings", {
+  id: text("id").primaryKey(),
+  path: text("path").notNull(),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// A heading spaces are listed under, in order.
+export const communityGroups = pgTable("community_groups", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  position: integer("position").notNull().default(0),
+  createdAt: at("created_at").defaultNow().notNull(),
+});
+
+// A space: discussion, announcements or a course's. `access` is a
+// spaceAccessSchema rule; one this build can't read opens for staff only.
+export const communitySpaces = pgTable(
+  "community_spaces",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    emoji: text("emoji").notNull().default(""),
+    description: text("description").notNull().default(""),
+    type: text("type").notNull(),
+    access: jsonb("access").notNull(),
+    groupId: text("group_id").references(() => communityGroups.id, {
+      onDelete: "set null",
+    }),
+    position: integer("position").notNull().default(0),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [index("community_spaces_group_idx").on(t.groupId, t.position)],
+);
+
+// Posts and their replies, one level deep: a reply has `parent_id`. Both
+// keep their space, so every read filters on it. Nothing is deleted:
+// `deleted_at` hides it from members, and a moderator can restore it for
+// 30 days. An author whose account goes stays as "Former member".
+export const communityPosts = pgTable(
+  "community_posts",
+  {
+    id: text("id").primaryKey(),
+    spaceId: text("space_id")
+      .notNull()
+      .references(() => communitySpaces.id, { onDelete: "restrict" }),
+    parentId: text("parent_id").references(
+      (): AnyPgColumn => communityPosts.id,
+      {
+        onDelete: "cascade",
+      },
+    ),
+    // The reply a reply quotes, in the same thread.
+    quoteId: text("quote_id").references((): AnyPgColumn => communityPosts.id, {
+      onDelete: "set null",
+    }),
+    authorId: text("author_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull().default(""),
+    // Markdown, as the rich text editor writes it.
+    body: text("body").notNull(),
+    // { url, site, title, description }, read once when posted.
+    link: jsonb("link"),
+    question: boolean("question").notNull().default(false),
+    // The reply marked as the answer, on a question (the service checks
+    // it is one of this thread's).
+    answerId: text("answer_id").references(
+      (): AnyPgColumn => communityPosts.id,
+      { onDelete: "set null" },
+    ),
+    pinnedAt: at("pinned_at"),
+    closedAt: at("closed_at"),
+    hiddenAt: at("hidden_at"),
+    hiddenBy: text("hidden_by"),
+    deletedAt: at("deleted_at"),
+    deletedBy: text("deleted_by"),
+    // Set by an edit after the first 15 minutes: the "edited" mark.
+    editedAt: at("edited_at"),
+    // The last reply, or the post itself: the feed's order.
+    activityAt: at("activity_at").defaultNow().notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("community_posts_feed_idx")
+      .on(t.spaceId, t.activityAt)
+      .where(sql`${t.parentId} is null`),
+    index("community_posts_thread_idx").on(t.parentId, t.createdAt),
+    index("community_posts_author_idx").on(t.authorId),
+    index("community_posts_search_idx").using(
+      "gin",
+      sql`to_tsvector('simple', ${t.title} || ' ' || ${t.body})`,
+    ),
+  ],
+);
+
+// What a post or reply said before each edit.
+export const communityPostVersions = pgTable(
+  "community_post_versions",
+  {
+    id: text("id").primaryKey(),
+    postId: text("post_id")
+      .notNull()
+      .references(() => communityPosts.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    link: jsonb("link"),
+    // When the next edit replaced it.
+    replacedAt: at("replaced_at").defaultNow().notNull(),
+  },
+  (t) => [index("community_post_versions_post_idx").on(t.postId)],
+);
+
+// One person's reaction of one kind to a post or reply: counts are rows.
+export const communityReactions = pgTable(
+  "community_reactions",
+  {
+    postId: text("post_id")
+      .notNull()
+      .references(() => communityPosts.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    reaction: text("reaction").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.userId, t.reaction] }),
+    index("community_reactions_user_idx").on(t.userId),
+  ],
+);
+
+// Who a post or reply mentions, kept so an edit notifies only new ones.
+export const communityMentions = pgTable(
+  "community_mentions",
+  {
+    postId: text("post_id")
+      .notNull()
+      .references(() => communityPosts.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.userId] }),
+    // A member's account being deleted cascades here.
+    index("community_mentions_user_idx").on(t.userId),
+  ],
+);
+
+// Moderators: of one space, or of every space when `space_id` is null.
+export const communityModerators = pgTable(
+  "community_moderators",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    spaceId: text("space_id").references(() => communitySpaces.id, {
+      onDelete: "cascade",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("community_moderators_space_idx")
+      .on(t.userId, t.spaceId)
+      .where(sql`${t.spaceId} is not null`),
+    uniqueIndex("community_moderators_all_idx")
+      .on(t.userId)
+      .where(sql`${t.spaceId} is null`),
+  ],
+);
+
+// When someone last opened a thread: newer activity is unread.
+export const communityReads = pgTable(
+  "community_reads",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    postId: text("post_id")
+      .notNull()
+      .references(() => communityPosts.id, { onDelete: "cascade" }),
+    readAt: at("read_at").defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.postId] })],
+);
+
+// Someone's visits: the first (nothing older is unread), the one going on
+// and the one before it, for "new since your last visit". A visit ends
+// after 30 minutes away.
+export const communityVisits = pgTable("community_visits", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  firstAt: at("first_at").defaultNow().notNull(),
+  seenAt: at("seen_at").defaultNow().notNull(),
+  previousAt: at("previous_at"),
+});
+
+// What the bell shows: a reply, a mention, or reactions to a post grouped
+// while unread (`group_key`). Part A2 sends the same rows by email and in
+// the digest, marking `emailed_at`. Visibility is checked again when read,
+// so a post that's hidden or a space that's locked since drops out.
+export const communityNotifications = pgTable(
+  "community_notifications",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    // The post or reply it's about, and its thread's post.
+    postId: text("post_id")
+      .notNull()
+      .references(() => communityPosts.id, { onDelete: "cascade" }),
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => communityPosts.id, { onDelete: "cascade" }),
+    // Who did it last, and everyone who did, for grouped reactions.
+    actorId: text("actor_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    actors: jsonb("actors").$type<string[]>().notNull().default([]),
+    groupKey: text("group_key"),
+    readAt: at("read_at"),
+    emailedAt: at("emailed_at"),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("community_notifications_user_idx").on(t.userId, t.updatedAt),
+    // The mention budget and the once-a-minute check read by who did it;
+    // an account being deleted sets these to null.
+    index("community_notifications_actor_idx").on(t.actorId, t.createdAt),
+    uniqueIndex("community_notifications_group_idx")
+      .on(t.userId, t.groupKey)
+      .where(sql`${t.readAt} is null`),
+  ],
+);

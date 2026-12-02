@@ -2,6 +2,40 @@
 
 ## 2026-12-02
 
+### A community for your members: spaces, posts, threads and moderators (PRD 102, part A1) · New
+- Your members get a community at `/community`, in your site's design. It opens on a feed of
+  recent posts from every space they can read, with the spaces beside it (in a drawer on a
+  phone). You can move it to another address in Admin → Site settings → Community; pages can't
+  then be made at that address or under it. Members' home links to it once a member can read a
+  space.
+- In Admin → Community, make spaces, group them and put them in order. A space is for
+  discussion, for announcements (only you and your moderators post; members reply), or for the
+  students of one of your courses. Choose who can read each one: everyone signed in, any paid
+  plan, some plans or a feature, with the same rules as members-only pages. A space someone
+  can't read still shows in their list, locked, and says what opens it. Its posts never reach
+  them.
+- Members post with the formatted text editor, with images and an optional link preview. They
+  reply to a post and quote a reply, @mention people who can read the space, and react with
+  👍 ❤️ 🎉 💡 😂. Anyone can see who reacted. Ask a question, and its author or a moderator marks
+  one reply as the answer.
+- Unread posts are marked, each space shows how many, and the feed says how many are new since
+  your last visit. Search finds posts and replies in the spaces you can read.
+- Edits are free for 15 minutes, then the post says "edited". Earlier versions are kept, for
+  the author and moderators to read. A deleted post can be restored by a moderator for 30 days.
+- A bell in your site's header tells members about replies to them, mentions, and reactions to
+  their posts, grouped as "Ana and 4 others reacted to your post". It checks every minute and
+  whenever they come back to the tab. To keep it calm, one member's mentions reach at most 40
+  people in 10 minutes, and nobody hears about the same person more than once a minute.
+- Name moderators in Admin → Community, for one space or for all of them (admins moderate
+  every space already). They can hide, delete, restore, pin, close and move posts in their
+  spaces, and nowhere else. Every action and every refusal is in the audit log.
+- Every count is real, and nothing is invented: a new community's feed says there are no posts
+  yet. The demo account can read the community but not post, reply or react.
+- The site patch adds the Community page to your site. Design its heading and intro in the
+  editor.
+- Try it: in Admin → Community, add a space for everyone signed in, then open `/community` and
+  start the first post.
+
 ### Members' home: each member's own page on your site (PRD 101, part A1) · New
 - Members who sign in from your site now land on their own page at /home, in your site's look:
   where to pick up their course (the lesson and the minute in its video), their courses with

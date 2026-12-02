@@ -61,6 +61,7 @@ import { type Billing, createBilling } from "./modules/billing/service.js";
 import { changelogRoutes } from "./modules/changelog/routes.js";
 import { changelogFeedRoutes } from "./modules/changelog/rss.js";
 import { createChangelog } from "./modules/changelog/service.js";
+import { isCommunityUpload } from "./modules/community/routes.js";
 import { courseOpens } from "./modules/courses/routes.js";
 import { courseOrderGrants, createCourses } from "./modules/courses/service.js";
 import { courseSources } from "./modules/courses/sources.js";
@@ -328,10 +329,12 @@ export function createApp(
         413,
       ),
   });
-  // Uploads to the media library and to forms' file fields carry their
-  // own, larger limits.
+  // Uploads to the media library, to forms' file fields and community posts'
+  // images carry their own, larger limits.
   app.use("*", (c, next) =>
-    isUpload(c.req.method, c.req.path) || isFormUpload(c.req.method, c.req.path)
+    isUpload(c.req.method, c.req.path) ||
+    isFormUpload(c.req.method, c.req.path) ||
+    isCommunityUpload(c.req.method, c.req.path)
       ? next()
       : smallBodies(c, next),
   );

@@ -1,8 +1,9 @@
 {
   "commits": 139,
-  "point": 39,
+  "point": 40,
   "earlier": [
     "about",
+    "account/members-home",
     "alternatives",
     "blog",
     "blog/affiliate-program-built-in",
@@ -99,6 +100,7 @@
     "blog/one-admin-panel": 1,
     "blog/pages-without-a-deploy": 1,
     "changelog": 4,
+    "community/home": 40,
     "compare/starter-vs-building-it-yourself": 10,
     "contact": 1,
     "courses/course": 30,
@@ -220,6 +222,7 @@
       "cb47e6edee80b88b"
     ],
     "changelog": ["164dabfa67362e18", "9e2dfaa497596f3b"],
+    "community/home": ["53cdeb36c65b48b4"],
     "compare/starter-vs-building-it-yourself": [
       "2a8d1ee5972c1256",
       "a23f6756aeb3a6ce",
@@ -240,6 +243,7 @@
     "customers/this-site": [
       "066c68afc5b3f973",
       "17dfa3edfa873682",
+      "22b488a38f7804b3",
       "2d7f0104e5e45895",
       "2fb307c846d80b5f",
       "405f157a947cded4",
@@ -427,6 +431,7 @@
       "a56779af40e446bc",
       "a6250056cb30c6f6",
       "ab40df5298ff3c31",
+      "b91045d83ddf5018",
       "ba5b69f9ceacefef",
       "c02781676a9cca70",
       "ca53f4ef85fed255",
@@ -601,6 +606,9 @@
       "164dabfa67362e18": 19,
       "9e2dfaa497596f3b": 4
     },
+    "community/home": {
+      "53cdeb36c65b48b4": 40
+    },
     "compare/starter-vs-building-it-yourself": {
       "2a8d1ee5972c1256": 19,
       "a23f6756aeb3a6ce": 23,
@@ -625,6 +633,7 @@
     "customers/this-site": {
       "066c68afc5b3f973": 23,
       "17dfa3edfa873682": 31,
+      "22b488a38f7804b3": 40,
       "2d7f0104e5e45895": 38,
       "2fb307c846d80b5f": 11,
       "405f157a947cded4": 39,
@@ -885,6 +894,7 @@
       "a56779af40e446bc": 20,
       "a6250056cb30c6f6": 14,
       "ab40df5298ff3c31": 9,
+      "b91045d83ddf5018": 40,
       "ba5b69f9ceacefef": 38,
       "c02781676a9cca70": 32,
       "ca53f4ef85fed255": 27,

@@ -38,7 +38,9 @@ are free or free with an email, the newsletter and up to three products. A signe
 Sign in button that comes back to it.
 
 The welcome has **Open the app** for members who use the product too (the block's switch hides
-it). Staff, meaning accounts with the `admin` or `viewer` role (the read-only demo is a viewer),
+it), and **Community** once the member can read one of the community's spaces (PRD 102), at
+the community's current address. The browser asks the community for it after the page loads,
+so it never links to an empty or locked community. Staff, meaning accounts with the `admin` or `viewer` role (the read-only demo is a viewer),
 always open the app after signing in, whatever the landing choice. That includes SSO, Google,
 GitHub and emailed-link sign-ins. Other product users who sign in from a site page land where
 the owner chose, like members. The codebase has no clean way to tell a product user from a site

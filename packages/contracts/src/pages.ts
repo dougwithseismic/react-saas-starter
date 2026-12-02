@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isCommunityPageSlug, siteCommunitySchema } from "./community.js";
 import {
   coursePageSlugs,
   isCoursePageSlug,
@@ -615,7 +616,8 @@ export function pageHasAddress(slug: string) {
     !isStorePageSlug(slug) &&
     !isCoursePageSlug(slug) &&
     !isNewsletterPageSlug(slug) &&
-    !isMembersHomePageSlug(slug)
+    !isMembersHomePageSlug(slug) &&
+    !isCommunityPageSlug(slug)
   );
 }
 
@@ -922,6 +924,9 @@ export const sitePageSchema = z.object({
   course: siteCourseSchema.optional(),
   // On a newsletter page (PRD 100): the archive, or the post it shows.
   newsletter: siteNewsletterSchema.optional(),
+  // On a community address (PRD 102): the community's base address and
+  // what this one shows. Its posts are asked for apart, per member.
+  community: siteCommunitySchema.optional(),
   // Members-only content (PRD 94): the page or a block on it is locked,
   // whoever's looking (for its structured data). Left out when not.
   paywalled: z.boolean().optional(),

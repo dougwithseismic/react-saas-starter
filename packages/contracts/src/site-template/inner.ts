@@ -8,6 +8,7 @@ import { aboutPage } from "./pages/about.js";
 import { articleGuidePages } from "./pages/articles.js";
 import { blogPage, postPages } from "./pages/blog.js";
 import { changelogPage } from "./pages/changelog.js";
+import { communityPage } from "./pages/community.js";
 import {
   alternativesPage,
   comparisonPage,
@@ -73,4 +74,6 @@ export const innerPages: TemplatePage[] = [
   newsletterArchivePage,
   // Members' home (PRD 101, part A).
   membersHomePage,
+  // The community system page (PRD 102, part A1).
+  communityPage,
 ];

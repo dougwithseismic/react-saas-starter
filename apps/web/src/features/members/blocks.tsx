@@ -13,9 +13,11 @@ import {
   membersHomeEmpty,
   newsletterPath,
 } from "@repo/contracts";
+import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { ArrowRight, CircleCheck, FileDown, Mail, Play } from "lucide-react";
 import { useHydrated } from "../../lib/ssr";
+import { overviewOptions } from "../community/queries";
 import { clock } from "../courses/offer";
 import { EText, SiteLink } from "../site/kit/editable";
 import { MediaImg } from "../site/kit/media";
@@ -39,6 +41,18 @@ type WelcomeProps = {
 };
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+
+/**
+ * The community (PRD 102), at whatever address it has, once the member can
+ * read one of its spaces: never a link to an empty or locked community.
+ * Asked in the browser, like the community's own block.
+ */
+function CommunityLink() {
+  const hydrated = useHydrated();
+  const overview = useQuery({ ...overviewOptions, enabled: hydrated });
+  if (!overview.data?.spaces.some((space) => space.open)) return null;
+  return <SiteLink href={overview.data.path}>Community</SiteLink>;
+}
 
 function SignedOut({ path }: { path: string }) {
   const back = encodeURIComponent(path);
@@ -101,6 +115,7 @@ function MembersWelcomeView({ appLink = true }: WelcomeProps) {
           <p className="t-sm co-muted mh-email">{home.member.email}</p>
         </div>
         <nav className="mh-welcome-links" aria-label="Your account">
+          <CommunityLink />
           <SiteLink href="/account">Account</SiteLink>
           {appLink && <SiteLink href="/dashboard">Open the app</SiteLink>}
         </nav>

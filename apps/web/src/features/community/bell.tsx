@@ -1,0 +1,216 @@
+/*
+ * The header's bell (PRD 102, part A1): for a signed-in member who can read
+ * a space, how many replies, mentions and reactions they haven't seen, read
+ * again every minute and when the tab comes back. Opening it lists them;
+ * following one marks it read. Not in the editor.
+ */
+import {
+  type CommunityNotification,
+  communityNotificationSentence,
+  isReadOnly,
+} from "@repo/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter, useRouterState } from "@tanstack/react-router";
+import { Bell } from "lucide-react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
+import { useHydrated } from "../../lib/ssr";
+import { sessionOptions } from "../auth/queries";
+import { useEditing } from "../site/kit/editable";
+import {
+  communityKey,
+  notificationCountOptions,
+  notificationsOptions,
+  problemOf,
+  readNotifications,
+} from "./queries";
+import { useFitted, When } from "./time";
+import "./bell.css";
+
+function Item({
+  notification,
+  onOpen,
+}: {
+  notification: CommunityNotification;
+  onOpen: (notification: CommunityNotification) => void;
+}) {
+  return (
+    <a
+      href={notification.href}
+      className="cm-bell-item"
+      data-unread={notification.read ? undefined : true}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+        event.preventDefault();
+        onOpen(notification);
+      }}
+    >
+      <span className="cm-bell-line">
+        {communityNotificationSentence(notification)}
+        {!notification.read && <span className="cm-bell-sr">, unread</span>}
+      </span>
+      <span className="cm-bell-title">{notification.title}</span>
+      {notification.excerpt && (
+        <span className="cm-bell-excerpt">{notification.excerpt}</span>
+      )}
+      <span className="cm-bell-when">
+        <When at={notification.at} />
+      </span>
+    </a>
+  );
+}
+
+function Panel({
+  id,
+  anchor,
+  readOnly,
+  onClose,
+}: {
+  id: string;
+  anchor: RefObject<HTMLElement | null>;
+  readOnly: boolean;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const client = useQueryClient();
+  const panel = useRef<HTMLDivElement>(null);
+  const list = useQuery(notificationsOptions);
+  // Under the button, right-aligned, kept inside the window.
+  const shift = useFitted(true, anchor, panel, "end");
+  useEffect(() => {
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent) {
+        if (event.key === "Escape") {
+          onClose();
+          anchor.current?.focus();
+        }
+        return;
+      }
+      const target = event.target as Node;
+      if (!panel.current?.contains(target) && !anchor.current?.contains(target))
+        onClose();
+    };
+    document.addEventListener("keydown", close);
+    document.addEventListener("pointerdown", close);
+    return () => {
+      document.removeEventListener("keydown", close);
+      document.removeEventListener("pointerdown", close);
+    };
+  }, [anchor, onClose]);
+  const markRead = useMutation({
+    mutationFn: (ids?: string[]) => readNotifications(ids),
+    onSettled: () =>
+      client.invalidateQueries({
+        queryKey: [...communityKey, "notifications"],
+      }),
+  });
+  const open = (notification: CommunityNotification) => {
+    if (!notification.read && !readOnly) markRead.mutate([notification.id]);
+    onClose();
+    void router.navigate({ href: notification.href });
+  };
+  const unread = list.data?.unread ?? 0;
+  return (
+    <div
+      ref={panel}
+      id={id}
+      role="dialog"
+      aria-label="Notifications"
+      className="cm-bell-panel"
+      style={
+        shift === null ? { left: 0, visibility: "hidden" } : { left: shift }
+      }
+    >
+      <div className="cm-bell-head">
+        <p className="cm-bell-heading">Notifications</p>
+        {unread > 0 && !readOnly && (
+          <button
+            type="button"
+            className="cm-bell-all"
+            disabled={markRead.isPending}
+            onClick={() => markRead.mutate(undefined)}
+          >
+            Mark all read
+          </button>
+        )}
+      </div>
+      {list.isPending ? (
+        <p className="cm-bell-empty">Loading…</p>
+      ) : list.isError ? (
+        <p className="cm-bell-empty" role="alert">
+          {problemOf(list.error)}
+        </p>
+      ) : list.data.notifications.length === 0 ? (
+        <p className="cm-bell-empty">
+          Nothing yet. Replies to you, mentions and reactions to your posts show
+          here.
+        </p>
+      ) : (
+        <ul className="cm-bell-list">
+          {list.data.notifications.map((notification) => (
+            <li key={notification.id}>
+              <Item notification={notification} onOpen={open} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function NavBellButton() {
+  const editing = useEditing();
+  // Only in the browser: the server render doesn't know who's reading.
+  const hydrated = useHydrated();
+  const session = useQuery({
+    ...sessionOptions,
+    enabled: !editing && hydrated,
+  });
+  const user = hydrated ? session.data?.user : undefined;
+  const readOnly = isReadOnly((user as { role?: string } | undefined)?.role);
+  const count = useQuery({
+    ...notificationCountOptions,
+    enabled: !editing && !!user,
+  });
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  // A new page closes the list.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on a new address
+  useEffect(() => setOpen(false), [pathname]);
+  if (editing || !user || !count.data?.active) return null;
+  const unread = count.data.unread;
+  return (
+    <span className="nav-bell-root">
+      <button
+        ref={button}
+        type="button"
+        className="nav-search nav-bell"
+        aria-label={
+          unread > 0
+            ? `Notifications, ${unread} unread`
+            : "Notifications, none unread"
+        }
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen((was) => !was)}
+      >
+        <Bell size={20} aria-hidden="true" />
+        {unread > 0 && (
+          <span className="nav-bell-count" aria-hidden="true">
+            {unread > 99 ? "99+" : unread}
+          </span>
+        )}
+      </button>
+      {open && (
+        <Panel
+          id={id}
+          anchor={button}
+          readOnly={readOnly}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </span>
+  );
+}

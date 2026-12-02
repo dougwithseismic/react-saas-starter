@@ -1,0 +1,306 @@
+/*
+ * The community's remote data (PRD 102, part A1): what a member can read,
+ * the feeds, a thread, search and the bell, and the writes that change
+ * them. Everything is read with the member's own session, so nothing here
+ * is rendered on the server: the block waits for the browser.
+ */
+import {
+  adminCommunitySchema,
+  type CommunityLayout,
+  type CommunityPostEdit,
+  type CommunityPostInput,
+  type CommunityReplyInput,
+  type CommunitySettings,
+  communityFeedSchema,
+  communityHistorySchema,
+  communityImageSchema,
+  communityMentionCandidatesSchema,
+  communityNotificationCountSchema,
+  communityNotificationsSchema,
+  communityOverviewSchema,
+  communityReactorsSchema,
+  communitySearchSchema,
+  communitySettingsSchema,
+  communityThreadSchema,
+  type ReactionKey,
+  reactionCountSchema,
+  type SpaceInput,
+} from "@repo/contracts";
+import {
+  infiniteQueryOptions,
+  type QueryClient,
+  queryOptions,
+} from "@tanstack/react-query";
+import { z } from "zod";
+import { api, post, remove } from "../../lib/api";
+import { ApiError } from "../../lib/auth-client";
+import { adminKey } from "../admin/queries";
+import { queryString } from "../store/queries";
+
+export const communityKey = ["community"] as const;
+const base = "/api/community";
+const postApi = (id: string) => `${base}/posts/${encodeURIComponent(id)}`;
+const ok = z.object({ ok: z.literal(true) });
+
+export const overviewOptions = queryOptions({
+  queryKey: [...communityKey, "overview"],
+  queryFn: ({ signal }) => api(base, communityOverviewSchema, signal),
+  staleTime: 15_000,
+});
+
+export const feedOptions = (space: string | null) =>
+  infiniteQueryOptions({
+    queryKey: [...communityKey, "feed", space],
+    queryFn: ({ signal, pageParam }) =>
+      api(
+        `${base}/feed${queryString({ space, cursor: pageParam })}`,
+        communityFeedSchema,
+        signal,
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next ?? undefined,
+    staleTime: 15_000,
+    retry: (count, error) =>
+      !(error instanceof ApiError && error.status < 500) && count < 2,
+  });
+
+export const threadOptions = (postId: string) =>
+  queryOptions({
+    queryKey: [...communityKey, "thread", postId],
+    queryFn: ({ signal }) =>
+      api(postApi(postId), communityThreadSchema, signal),
+    retry: (count, error) =>
+      !(error instanceof ApiError && error.status < 500) && count < 2,
+  });
+
+export const searchOptions = (q: string) =>
+  queryOptions({
+    queryKey: [...communityKey, "search", q],
+    queryFn: ({ signal }) =>
+      api(`${base}/search${queryString({ q })}`, communitySearchSchema, signal),
+    enabled: q.trim().length > 0,
+  });
+
+export const reactorsOptions = (postId: string) =>
+  queryOptions({
+    queryKey: [...communityKey, "reactors", postId],
+    queryFn: ({ signal }) =>
+      api(`${postApi(postId)}/reactions`, communityReactorsSchema, signal),
+  });
+
+export const historyOptions = (postId: string) =>
+  queryOptions({
+    queryKey: [...communityKey, "history", postId],
+    queryFn: ({ signal }) =>
+      api(`${postApi(postId)}/history`, communityHistorySchema, signal),
+  });
+
+/** The bell's number: polled, and again whenever the tab comes back. */
+export const notificationCountOptions = queryOptions({
+  queryKey: [...communityKey, "notifications", "count"],
+  queryFn: ({ signal }) =>
+    api(
+      `${base}/notifications/count`,
+      communityNotificationCountSchema,
+      signal,
+    ),
+  refetchInterval: 60_000,
+  refetchOnWindowFocus: true,
+  retry: false,
+});
+
+export const notificationsOptions = queryOptions({
+  queryKey: [...communityKey, "notifications", "list"],
+  queryFn: ({ signal }) =>
+    api(`${base}/notifications`, communityNotificationsSchema, signal),
+  retry: false,
+});
+
+export const adminCommunityOptions = queryOptions({
+  queryKey: [...adminKey, "community"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/community", adminCommunitySchema, signal),
+});
+
+/** Everything the community shows, read again after a change. */
+export function refreshCommunity(client: QueryClient) {
+  return client.invalidateQueries({ queryKey: communityKey });
+}
+
+/* Writes --------------------------------------------------------------- */
+
+export const visitCommunity = () => post(`${base}/visit`, ok);
+export const markThreadRead = (postId: string) =>
+  post(`${postApi(postId)}/read`, ok);
+
+export const createPost = (
+  space: string,
+  input: Required<Omit<CommunityPostInput, "link">> & { link: string | null },
+) =>
+  post(
+    `${base}/spaces/${encodeURIComponent(space)}/posts`,
+    z.object({ id: z.string(), space: z.string() }),
+    input,
+  );
+
+export const editPost = (postId: string, input: CommunityPostEdit) =>
+  post(
+    postApi(postId),
+    z.object({ id: z.string(), editedAt: z.string().nullable() }),
+    input,
+    "PATCH",
+  );
+
+export const replyTo = (postId: string, input: Required<CommunityReplyInput>) =>
+  post(
+    `${postApi(postId)}/replies`,
+    z.object({ id: z.string(), postId: z.string() }),
+    input,
+  );
+
+export const react = (postId: string, key: ReactionKey, on: boolean) => {
+  const path = `${postApi(postId)}/reactions/${key}`;
+  const counts = z.array(reactionCountSchema);
+  return on ? post(path, counts, {}, "PUT") : remove(path, counts);
+};
+
+export type ModerationAction =
+  | "hide"
+  | "unhide"
+  | "delete"
+  | "restore"
+  | "pin"
+  | "unpin"
+  | "close"
+  | "reopen";
+
+export function moderate(postId: string, action: ModerationAction) {
+  const path = postApi(postId);
+  switch (action) {
+    case "delete":
+      return remove(path, ok);
+    case "restore":
+      return post(`${path}/restore`, ok);
+    case "hide":
+      return post(`${path}/hide`, ok);
+    case "unhide":
+      return remove(`${path}/hide`, ok);
+    case "pin":
+      return post(`${path}/pin`, ok);
+    case "unpin":
+      return remove(`${path}/pin`, ok);
+    case "close":
+      return post(`${path}/close`, ok);
+    case "reopen":
+      return remove(`${path}/close`, ok);
+  }
+}
+
+export const movePost = (postId: string, spaceId: string) =>
+  post(`${postApi(postId)}/move`, z.object({ space: z.string() }), {
+    spaceId,
+  });
+
+export const setAnswer = (postId: string, replyId: string | null) => {
+  const answer = z.object({ answerId: z.string().nullable() });
+  return replyId
+    ? post(`${postApi(postId)}/answer`, answer, { replyId }, "PUT")
+    : remove(`${postApi(postId)}/answer`, answer);
+};
+
+export const readNotifications = (ids?: string[]) =>
+  post(`${base}/notifications/read`, ok, ids ? { ids } : {});
+
+export const searchMembers = (space: string, q: string, signal: AbortSignal) =>
+  api(
+    `${base}/members${queryString({ space, q })}`,
+    communityMentionCandidatesSchema,
+    signal,
+  );
+
+/* Admin → Community ------------------------------------------------------- */
+
+const adminBase = "/api/admin/community";
+const made = z.object({ id: z.string() });
+const one = (kind: string, id: string) =>
+  `${adminBase}/${kind}/${encodeURIComponent(id)}`;
+
+export const adminCommunity = {
+  saveSpace: (id: string | null, input: SpaceInput) =>
+    id
+      ? post(one("spaces", id), made, input, "PATCH")
+      : post(`${adminBase}/spaces`, made, input),
+  deleteSpace: (id: string) => remove(one("spaces", id), ok),
+  saveGroup: (id: string | null, name: string) =>
+    id
+      ? post(one("groups", id), made, { name }, "PATCH")
+      : post(`${adminBase}/groups`, made, { name }),
+  deleteGroup: (id: string) => remove(one("groups", id), ok),
+  saveLayout: (layout: CommunityLayout) =>
+    post(`${adminBase}/layout`, ok, layout, "PUT"),
+  addModerator: (email: string, spaceId: string | null) =>
+    post(`${adminBase}/moderators`, made, { email, spaceId }),
+  removeModerator: (id: string) => remove(one("moderators", id), ok),
+  saveSettings: (settings: CommunitySettings) =>
+    post(`${adminBase}/settings`, communitySettingsSchema, settings, "PUT"),
+  addPage: () =>
+    post(`${adminBase}/page`, z.object({ added: z.array(z.string()) })),
+};
+
+/** Uploads an image for a post, with progress (fetch can't report it). */
+export function uploadCommunityImage(
+  file: File,
+  {
+    onProgress,
+    signal,
+  }: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
+) {
+  return new Promise<z.infer<typeof communityImageSchema>>(
+    (resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${base}/images${queryString({ filename: file.name })}`);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader("Accept", "application/json");
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress?.(event.loaded / event.total);
+      };
+      xhr.onload = () => {
+        let body: unknown = null;
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {}
+        if (xhr.status >= 200 && xhr.status < 300) {
+          const parsed = communityImageSchema.safeParse(body);
+          if (parsed.success) return resolve(parsed.data);
+        }
+        const message = (body as { error?: { message?: string } } | null)?.error
+          ?.message;
+        reject(
+          new ApiError(
+            message ?? `${file.name} couldn't be uploaded. Try again.`,
+            xhr.status,
+          ),
+        );
+      };
+      xhr.onerror = () =>
+        reject(
+          new ApiError(
+            "The image didn't reach the server. Check your connection and try again.",
+            0,
+          ),
+        );
+      xhr.onabort = () =>
+        reject(new DOMException("The upload was cancelled", "AbortError"));
+      signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+      xhr.send(file);
+    },
+  );
+}
+
+/** A request's error as one sentence for the screen. */
+export function problemOf(error: unknown) {
+  return error instanceof Error && error.message
+    ? error.message
+    : "That didn't work. Check your connection and try again.";
+}

@@ -58,6 +58,17 @@ address shows what it did before. The pages list badges it Members and it can't 
 Install site template or the site patch adds it to a site installed before PRD 101. See
 [Members' home](members-home).
 
+**The community's page (PRD 102).** Every address under the community's base (`/community`
+until Site settings → Community moves it) shows one system page, Community (`community/home`),
+designed in the editor with the Community block's heading and intro. The pages API asks the
+community hook even for an address a page could have, since the base can be moved to one (after
+members' home, which is asked first). Site settings refuses a base that a page has, or has pages
+under, and the pages service refuses to make, rename or move a page to the base or under it
+("/talk is the community's address…"), duplicates included. The page response carries the base
+and what the address shows, never posts: the block reads those in the browser with the member's
+session. The pages list badges it Community, and it can't be deleted. The site patch adds it to
+a site installed before template point 40. See [Community](community).
+
 ## How it works
 
 **Storage.** One `pages` table (`packages/db/src/schema/pages.ts`, migration

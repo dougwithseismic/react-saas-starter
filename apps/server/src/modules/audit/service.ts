@@ -7,6 +7,7 @@ import {
   type AutomationRecipe,
   auditActionLabel,
   automationRecipes,
+  communityExcerpt,
   toCsv,
   type WorkspaceAuditEntry,
   type WorkspaceAuditQuery,
@@ -329,6 +330,81 @@ export function createAudit(
           .from(schema.storeFeeds)
           .where(eq(schema.storeFeeds.id, id));
         return row ? { label: row.name, state: { push: row.push } } : null;
+      }
+      // The community (PRD 102): a post by its title or first words, a
+      // space or group by its name, a moderator by their email and where.
+      case "community_post": {
+        const [row] = await db
+          .select({
+            title: schema.communityPosts.title,
+            body: schema.communityPosts.body,
+            spaceId: schema.communityPosts.spaceId,
+            parentId: schema.communityPosts.parentId,
+            hiddenAt: schema.communityPosts.hiddenAt,
+            deletedAt: schema.communityPosts.deletedAt,
+            pinnedAt: schema.communityPosts.pinnedAt,
+            closedAt: schema.communityPosts.closedAt,
+          })
+          .from(schema.communityPosts)
+          .where(eq(schema.communityPosts.id, id));
+        return row
+          ? {
+              label: row.title || communityExcerpt(row.body, 80),
+              state: {
+                spaceId: row.spaceId,
+                reply: !!row.parentId,
+                hidden: !!row.hiddenAt,
+                deleted: !!row.deletedAt,
+                pinned: !!row.pinnedAt,
+                closed: !!row.closedAt,
+              },
+            }
+          : null;
+      }
+      case "community_space": {
+        const [row] = await db
+          .select({
+            name: schema.communitySpaces.name,
+            slug: schema.communitySpaces.slug,
+            type: schema.communitySpaces.type,
+            access: schema.communitySpaces.access,
+          })
+          .from(schema.communitySpaces)
+          .where(eq(schema.communitySpaces.id, id));
+        return row
+          ? {
+              label: row.name,
+              state: { slug: row.slug, type: row.type, access: row.access },
+            }
+          : null;
+      }
+      case "community_group": {
+        const [row] = await db
+          .select({ name: schema.communityGroups.name })
+          .from(schema.communityGroups)
+          .where(eq(schema.communityGroups.id, id));
+        return row ? { label: row.name, state: {} } : null;
+      }
+      case "community_moderator": {
+        const [row] = await db
+          .select({
+            email: user.email,
+            spaceId: schema.communityModerators.spaceId,
+            space: schema.communitySpaces.name,
+          })
+          .from(schema.communityModerators)
+          .innerJoin(user, eq(user.id, schema.communityModerators.userId))
+          .leftJoin(
+            schema.communitySpaces,
+            eq(schema.communitySpaces.id, schema.communityModerators.spaceId),
+          )
+          .where(eq(schema.communityModerators.id, id));
+        return row
+          ? {
+              label: `${row.email} in ${row.space ?? "every space"}`,
+              state: { spaceId: row.spaceId },
+            }
+          : null;
       }
       default:
         return null;
