@@ -21,6 +21,7 @@ import {
   type VersionSnapshot,
   versionFieldLabels,
   versionFieldValue,
+  versionSide,
 } from "@repo/contracts";
 import {
   Badge,
@@ -43,8 +44,8 @@ import {
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, History, RotateCcw } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { ArrowLeft, GitCompareArrows, History, RotateCcw } from "lucide-react";
 import {
   type KeyboardEvent,
   lazy,
@@ -58,6 +59,7 @@ import { QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { relativeTime } from "../account/shared";
+import { comparePath } from "../design/compare/search";
 import { layerIcon, layerLabel } from "../editor/icons";
 import { viewports } from "../editor/viewports";
 import { plural } from "../experiments/queries";
@@ -506,6 +508,26 @@ function HistoryBody({
                   </SegmentedItem>
                 ))}
               </Segmented>
+              {/* Compare (PRD 110): the two drawn live, full window, as a
+                  slider or an overlay too. */}
+              <Tooltip
+                content={`Compare version ${selected.number} with ${targetName}`}
+              >
+                <Button asChild variant="secondary">
+                  <Link
+                    to={comparePath}
+                    search={{
+                      page: pageId,
+                      before: versionSide(selected.id),
+                      after: against,
+                      width: device.width,
+                    }}
+                  >
+                    <GitCompareArrows />
+                    Compare
+                  </Link>
+                </Button>
+              </Tooltip>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button variant="secondary" className="xl:hidden">

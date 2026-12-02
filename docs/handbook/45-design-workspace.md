@@ -1,6 +1,6 @@
 ---
 title: Design workspace
-summary: Admin → Design draws every app route, site block and UI kit component on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the workshop draws any UI kit component or site block alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents.
+summary: Admin → Design draws every app route, site block and UI kit component on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the workshop draws any UI kit component or site block alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws a site page's draft, live copy or saved versions live in two same-origin frames, side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL.
 area: Platform
 order: 45
 ---
@@ -99,6 +99,27 @@ Tokens buttons.
 
 **The code dock** shows the component's source, read-only, scrolled to the line it's declared at.
 It's only there on your own machine in development: press **Source** in the toolbar.
+
+**Compare** (PRD 110, part A) draws two sides of a site page live, at
+`/admin/design/compare?page=<id>`. Open it from the page editor's top bar (**Compare**: the draft
+against what's live) or from a page's History (the version picked against the draft, the live
+page or another version).
+
+- Each side is the draft, the live page or a saved version. A menu picks each one, and a button
+  swaps them.
+- **Side by side** draws both in their own frames, scrolling together. **Slider** draws the after
+  side over the before side, cut where the handle is: drag it, or move it with the arrow keys
+  (Shift for 10%), Home and End. **Overlay** draws the after side over the before at an opacity
+  you pick, and **Difference** blends the two so what's unchanged goes black.
+- Widths are 390, 768 and 1280 px, or any width from 240 to 2560 typed in. Both sides always
+  draw at the same width and in the same colour scheme (Dark shows only when the site has a dark
+  mode). Switching modes, widths or the scheme keeps both frames where they're scrolled to.
+- `1`, `2` and `3` switch modes, `[` and `]` step the width, and `D` turns Difference on (opening
+  the overlay) and off. They work from inside a frame too, but not while you type in a field.
+- Everything is in the URL: the page, both sides, the mode, the width, the scheme, the slider's
+  place, the opacity and Difference. A reload or a shared link opens the same view.
+- On a phone (under 640 px) it opens on the slider at 390 px, with the handle low on the screen,
+  and the page never scrolls sideways.
 
 PRD 107 part C adds the whole-product Map (pages, layouts and components joined by "renders" and
 "links to" edges), feature components and the local-only developer extras. Saving props as
@@ -448,6 +469,75 @@ package's `src` folder. It refuses `..`, absolute paths, hidden files and `node_
 resolves the real path again, so a symlink can't lead out. A file over 512 KB answers 413. The
 dock only reads: the browser never writes a file.
 
+### Compare
+
+**The server** (`apps/server/src/modules/compare/`). `GET /api/admin/compare/pages/{pageId}/{side}`
+returns one side, as `comparePageSideDataSchema` (`packages/contracts/src/compare.ts`) describes:
+
+- `draft`: the page's draft (`draftOf`, shared with preview links) between the header's and
+  footer's drafts, in the draft site styles, as a preview link opens it.
+- `live`: what visitors see, between the published header and footer, in the published styles.
+  404 when the page isn't published.
+- `v.<versionId>`: a saved version (PRD 81) between today's published header and footer, in
+  today's published styles. A version keeps only its page. `versions.get(pageId, versionId)`
+  checks the version belongs to the page, so another page's version is 404.
+
+Each side carries the library images it uses (`media.siteManifest`) and the glossary terms its
+page mentions, so it draws as the site does. The page row, the version, the styles and the header
+and footer are read at once. The route sits behind `requireAdmin` and answers with
+`cache-control: private, no-store`. A side that isn't `draft`, `live` or `v.` plus up to 64 word
+characters is 400 before anything is read.
+
+**The address** (`compare/search.ts`). `designCompareSearch` validates every value: the page id
+against `^[\w-]{1,100}$`, the sides with `comparePageSideSchema`, and the mode, width and scheme as
+enums or a bounded integer. Anything else falls back to the default (`.catch(undefined)`), so a
+bad link opens a working view. Only those ids and enums reach the page. `resolveCompare`
+(`compare/state.ts`) fills the defaults (live against the draft; side by side at 1280, or the
+slider at 390 on a phone), and the view writes them into the URL once, so a shared link opens the
+same view on any screen.
+
+**The frames.** Each side is an iframe of `/admin/design/compare/frame?page=…&side=…&state=…` on
+the app's own origin, behind the admin gate and `requireSession` like the workshop's frame. The
+root route draws it bare and untracked. `compare/frame.tsx` fetches its side and draws the header,
+page and footer through the site's own `Content`, with the site styles, media and glossary
+contexts, and split tests on their first variant. It follows no links, and forms don't send (the
+Form block runs its preview, as on a preview link). It tells the view `ready` (two animation
+frames after drawing) or `error` by `postMessage`, and the view sends the scheme back as a `view`
+message, so switching it doesn't reload the frame. Both directions check `event.origin` and
+`event.source`, and post only to the app's own origin. The two frames fill the view, so they
+always draw and take no place from `useFramePlace`, like a component view's kept frames, but each
+waits for a `frameLoads` turn and gives it back once it says `ready` or `error`. They carry
+`lendsSession`, so neither asks the server for the session. A frame that never answers keeps its
+spinner rather than stopping at `tooLong`: it's the whole view, and a slow machine still draws it.
+
+**The view** (`compare/view.tsx`) is full window, like the page editor. A frame's address is set
+once: changing a side keys a new frame, and the mode, width and scheme change only its box. So
+each frame keeps its scroll, and switching modes keeps the place on the page.
+
+- `stageLayout` places the boxes: two columns 16 px apart side by side, one box for the slider
+  and the overlay. A frame wider than its room shrinks to fit (`transform: scale`), and is always
+  as tall as its room, so it scrolls inside.
+- Scrolling together: the view listens to each frame's window (same origin) and moves the other
+  to match, clamped to its length. `scrollLink` recognises the scroll that move causes, so the
+  two never feed back. A frame drawn later opens where the other is.
+- The slider cuts the after box with `clip-path: inset(0 0 0 <split>%)`. The handle takes the
+  pointer (the frames stop taking it while it's dragged) and the keyboard, as a `slider`.
+- The overlay sets the after box's opacity, or `mix-blend-mode: difference` with Difference on.
+  The stage is `isolate`, so the blend takes in only the two frames.
+- URL changes replace the history entry and skip the app's view transition, which would hold the
+  pointer for every step. A key works out its change from the URL as it is now (a functional
+  `search` update), so keys pressed quickly each count. The slider and the opacity move at once
+  and write the URL 250 ms after they settle (Safari allows 100 history writes in 30 s).
+- Shortcuts come from the view's window and from each frame's, and skip fields (`typingIn`; the
+  opacity range keeps them). `[` and `]` work with AltGr or Option held, as European keyboards
+  need.
+
+**Entry points.** The page editor's top bar has **Compare** (`EditorCompare` in
+`features/editor/editor.tsx`; not for a variant, a translation or an overlay). It saves, then
+opens `before=live&after=draft`. It's off, with a tooltip, until the page is published. History
+(`features/admin/page-history.tsx`) links the selected version against what it's being compared
+with, at the device width the history shows (1440, 810 or 390).
+
 ## Where it lives
 
 - `packages/contracts/src/design.ts`: the kinds and their labels, the record, manifest and page
@@ -492,8 +582,17 @@ dock only reads: the browser never writes a file.
   forced pseudo-classes.
 - `packages/ui/src/workshops.ts` (`@repo/ui/workshops`) and
   `packages/ui/src/components/*.workshop.tsx`: the UI kit's workshops.
-- `apps/web/src/app/router.tsx` (`adminDesign`, `adminDesignComponent`, `designFrame`) and
-  `apps/web/src/features/admin/nav.ts` (Design, under Site).
+- Compare:
+  - `packages/contracts/src/compare.ts`: the side ids (`comparePageSideSchema`, `versionSide`,
+    `versionIdOf`) and a side's data;
+  - `apps/server/src/modules/compare/`: `service.ts` (one side) and `routes.ts` (the admin
+    route), mounted in `apps/server/src/routes/index.ts`;
+  - `apps/web/src/features/design/compare/`: `search.ts` (the addresses and messages),
+    `state.ts` (defaults, shortcuts, the stage, the slider and scrolling, all pure), `queries.ts`,
+    `view.tsx` and `frame.tsx`.
+- `apps/web/src/app/router.tsx` (`adminDesign`, `adminDesignComponent`, `designFrame`,
+  `designCompare`, `designCompareFrame`) and `apps/web/src/features/admin/nav.ts` (Design, under
+  Site).
 
 ## Change it
 
@@ -545,6 +644,18 @@ Add it to `actionsFor` in `page-map.tsx`, as a link to a real route (a URL keeps
 and only when it works: PRD 109's agent actions join the menu when they ship. Its label is its
 key, so keep labels unique.
 
+### Compare another kind of pair
+
+Part A compares a site page's sides. A component's baseline and variants (PRD 109) are another
+kind of pair:
+
+1. Add the pair's side ids to `packages/contracts/src/compare.ts`, next to
+   `comparePageSideSchema`, and a route in `modules/compare/routes.ts` that checks the
+   permissions of what's compared.
+2. Add its record id to `designCompareSearch` beside `page`, and its states to `compareStates`.
+3. Draw a side in a frame of its own, or teach `compare/frame.tsx` the new kind. The view's
+   modes, widths, slider, scroll sync and shortcuts don't change.
+
 ### Add a page to the router
 
 Nothing to do: the next build (or the dev server's next check) adds the route's record. If the
@@ -574,7 +685,11 @@ mistakes there.
   admin audience. Hiding the nav item isn't access control. The workshop's view and frame are
   admin routes behind the admin gate. A member who opens a frame's address directly gets "Admins
   only". The manifest, the drafts and the site's draft styles they draw from come from
-  `requireAdmin` routes.
+  `requireAdmin` routes. Compare's view and frame sit behind the same gate, and its sides come
+  from a `requireAdmin` route: a member who opens a compare link gets "Admins only", and the API
+  answers 403.
+- **Compare draws the URL's ids, never its text.** Only validated ids and enums come from its
+  address. A frame's messages are checked by origin and window, both ways.
 - **Previews only look.** A preview's frame is `inert`, and its links and forms do nothing. An app
   screen that acts when opened stays out of App screens (`unscreened`). The draft route only
   reads.
@@ -582,7 +697,9 @@ mistakes there.
   itself with `useOnScreen`, draws only with a place from `useFramePlace`, loads in a
   `frameLoads` turn (passing whether it can be seen) and stops at `tooLong` (`frames.ts`), so a
   long list never boots dozens of copies of the app at once, and never in a frame. Spread
-  `lendsSession` on its iframe too, so it never asks the server for the session.
+  `lendsSession` on its iframe too, so it never asks the server for the session. Compare's two
+  frames are the exception that fills the view: they take a turn and lend the session, but no place
+  and no `tooLong`.
 - **Ids from the address are only the page's own.** `instanceContent` looks a node up with
   `Object.hasOwn`, so `?node=constructor` or `__proto__` finds nothing.
 - **The workshop draws what's in the bundle.** Workshop files ship with the admin's code, like the
@@ -599,8 +716,9 @@ mistakes there.
 pnpm design:manifest      # writes apps/server/dist/design-manifest.json and prints the counts
 pnpm --filter @repo/server exec tsx --test tests/unit/design-manifest.test.ts tests/unit/design-source.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/design.test.ts
-pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/design-frames.test.tsx tests/workshop.test.tsx tests/workshop-live.test.tsx
-pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts
+TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/compare.test.ts
+pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/design-frames.test.tsx tests/workshop.test.tsx tests/workshop-live.test.tsx tests/design-compare.test.ts
+pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts tests/e2e/design-compare.spec.ts
 ```
 
 - `tests/unit/design-source.test.ts` covers the code dock's route:
@@ -679,4 +797,19 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
   - a site colour that shows live and saves to the draft styles;
   - the demo account, which can try a colour but gets no Save;
   - the code dock at the declared line, read-only.
+- `tests/integration/compare.test.ts`: 401 signed out, 403 for a member, and 200 for the demo
+  account and an admin, on every kind of side. The draft draws with the header's draft and the
+  draft styles, and live and a version with the published ones. Nothing is live on an
+  unpublished page, and another page's version, a missing version or page, and a malformed side
+  are refused.
+- `tests/design-compare.test.ts`: the URL's parsing and its fallbacks, the defaults on a phone and
+  a desktop, width steps, shortcuts (modifiers, AltGr brackets, fields), the stage's layout, the
+  slider's maths and the scroll link's echo check.
+- `tests/e2e/design-compare.spec.ts`:
+  - from the editor's Compare button: side by side scrolled together, then the slider and the
+    overlay keeping the scroll, the handle by keyboard and by drag, the opacity, and Difference,
+    where only the changed heading stays lit and the draft against itself is all black;
+  - the keyboard, from the view and from inside a frame, and a typed width that switches nothing;
+  - a version from History, and the swap;
+  - on a phone: the slider at 390 px, the handle in thumb's reach, and no sideways scroll.
 - `pnpm build` writes `apps/server/dist/design-manifest.json`. Open Admin → Design to see it.

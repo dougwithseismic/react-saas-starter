@@ -69,8 +69,11 @@ function linkOf(row: {
   };
 }
 
-/** A draft as the preview shows it: never indexed, its last save as its time. */
-function draftOf(row: typeof pages.$inferSelect): PublicPage {
+/**
+ * A draft as the preview shows it: never indexed, its last save as its
+ * time. Compare (PRD 110) draws a draft the same way.
+ */
+export function draftOf(row: typeof pages.$inferSelect): PublicPage {
   return {
     slug: row.slug,
     title: row.title,

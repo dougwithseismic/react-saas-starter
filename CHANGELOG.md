@@ -2,6 +2,27 @@
 
 ## 2026-12-02
 
+### Compare a page's draft with what's live, side by side, as a slider or as an overlay (PRD 110, part A) · New
+- A new **Compare** button in the page editor's top bar shows your draft beside the page visitors
+  see now. Both are the real page, drawn live at the same width, so you can scroll, hover and
+  watch animations. Side by side, they scroll together.
+- **Slider** lays the draft over the live page with a handle you drag, or move with the arrow
+  keys, to wipe between them. **Overlay** puts one over the other at the opacity you pick.
+  **Difference** turns everything that didn't change black, so only your changes show.
+- Pick 390, 768 or 1280 px, or type any width. Switch to dark when your site has a dark mode.
+  Either side can be the draft, the live page or any saved version, and one button swaps them.
+- In a page's **History**, Compare opens the version you picked against the draft, the live page
+  or another version.
+- Keys: `1`, `2` and `3` switch modes, `[` and `]` change the width, and `D` turns Difference on
+  and off.
+- What you're looking at stays in the address, so a reload or a shared link opens the same
+  pair, mode, width and slider position, for anyone else who can edit pages. The read-only demo
+  account can look too.
+- On a phone it opens on the slider at 390 px, with the handle near the bottom of the screen in
+  reach of your thumb.
+- Try it: open a published page in the editor, change a heading, press Compare, then press `3`
+  and `D`. Only the heading you changed stays lit.
+
 ### See every page live, with its components attached (PRD 107, part B) · New
 - **Admin → Design → Pages** is now your pages table, with its folders, search and states, and a
   small live preview of every page's draft on each row, so unpublished changes show. Switch to
