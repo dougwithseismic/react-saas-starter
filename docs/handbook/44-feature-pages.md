@@ -64,6 +64,13 @@ edits each in place, and the site patch adds a new feature's page to a live site
 `FeatureHero`, `FeaturePoints` and `DemoLibrary` (`apps/web/src/features/site/blocks/feature-page.tsx`),
 with the use-case pages' `DemoSteps` and `SolutionCards`; see [Site editor](site-editor) for each.
 
+On `/features` each card has its own anchor (`/features#webhooks`). The router scrolls to it as
+soon as the page renders, often before the web fonts arrive, and the cards above get shorter
+when the fonts land. Safari's scroll anchoring can then leave the card under the header. So
+`FeatureSections` scrolls to the card again once `document.fonts.ready` resolves
+(`useLandAfterFonts` in `blocks/features.tsx`). It doesn't if the visitor has already scrolled,
+tapped or pressed a key.
+
 The header's Features menu isn't stored: the template's Features entry has `features: true`, and
 `SiteNav` reads the live features from the catalogue as it renders (`featureColumns` in
 `blocks/nav.tsx`). A feature that ships joins the menu without an edit to the header.

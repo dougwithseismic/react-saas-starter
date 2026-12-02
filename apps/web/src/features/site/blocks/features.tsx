@@ -18,7 +18,7 @@
  */
 import { blockListLimits, clipOptions } from "@repo/contracts";
 import { ArrowUpRight, Check } from "lucide-react";
-import type { CSSProperties } from "react";
+import { type CSSProperties, useEffect } from "react";
 import { type Tone as Pastel, tones } from "../kit/brand";
 import {
   ELink,
@@ -350,6 +350,44 @@ export type FeatureSectionsProps = {
   items?: FeatureSectionsItem[];
 };
 
+/** What ends the wait for fonts: the visitor moving the page themselves. */
+const ownMoves = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+
+/**
+ * A link to a card (/features#webhooks) lands below the header. The router
+ * scrolls to it as soon as the page renders, often before the web fonts
+ * arrive; when they do, the cards above reflow shorter, and Safari's scroll
+ * anchoring can leave the card under the header. So once the fonts the
+ * page asked for are in, the card lands again, unless the visitor has
+ * moved the page by then.
+ */
+function useLandAfterFonts(keys: string[], editing: boolean) {
+  const wanted = keys.join(" ");
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (editing || !id || !wanted.split(" ").includes(id)) return;
+    let moved = false;
+    const stop = () => {
+      moved = true;
+      for (const type of ownMoves) removeEventListener(type, stop);
+    };
+    for (const type of ownMoves)
+      addEventListener(type, stop, { passive: true });
+    // After a frame the page's fonts have been asked for, so `ready` waits
+    // for them.
+    const frame = requestAnimationFrame(() => {
+      void document.fonts.ready.then(() => {
+        if (!moved) document.getElementById(id)?.scrollIntoView();
+        stop();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      stop();
+    };
+  }, [wanted, editing]);
+}
+
 function FeatureSectionsView({
   anchor,
   kicker,
@@ -359,6 +397,10 @@ function FeatureSectionsView({
   const editing = useEditing();
   const dark = tone === "dark";
   const named = items.filter((item) => item.key && item.name);
+  useLandAfterFonts(
+    named.map((item) => item.key ?? ""),
+    editing,
+  );
   return (
     <Section
       id={anchor}
