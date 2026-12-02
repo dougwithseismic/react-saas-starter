@@ -33,6 +33,7 @@ import { z } from "zod";
 import { analytics } from "../../lib/analytics";
 import { api } from "../../lib/api";
 import { ApiError, authClient, unwrap } from "../../lib/auth-client";
+import { landingAfterSignIn, signInCallback } from "../members/landing";
 import { parseTourParam } from "../tour/steps";
 import { friendlyAuthError } from "./errors";
 import { useResetAuthState } from "./hooks";
@@ -71,7 +72,10 @@ function LastUsed() {
   );
 }
 
-/** After sign-in: a fresh cache, other tabs told, then where they were going. */
+/**
+ * After sign-in: a fresh cache, other tabs told, then where they were going
+ * (a member signing in from the site lands where the owner chose, PRD 101).
+ */
 function useSignedIn() {
   const navigate = useNavigate();
   const reset = useResetAuthState();
@@ -85,7 +89,7 @@ function useSignedIn() {
     const destination = new URL(
       options.demo && !search.redirect
         ? "/admin"
-        : safeRedirect(search.redirect),
+        : await landingAfterSignIn(search.redirect),
       window.location.origin,
     );
     if (options.demo && (search.tour || !search.redirect))
@@ -103,13 +107,15 @@ function QuickSignIn({ mode }: { mode: "sign-in" | "sign-up" }) {
   const signedIn = useSignedIn();
   const [error, setError] = useState<string | null>(null);
   const last = authClient.getLastUsedLoginMethod();
-  const callbackURL = `${window.location.origin}${safeRedirect(readSearch().redirect)}`;
   const social = useMutation({
     mutationFn: async (provider: Provider) =>
       unwrap(
         await authClient.signIn.social({
           provider,
-          callbackURL,
+          callbackURL: signInCallback(
+            window.location.origin,
+            readSearch().redirect,
+          ),
           newUserCallbackURL: newUserCallback(
             window.location.origin,
             readSearch().redirect,
@@ -346,7 +352,10 @@ function SignIn() {
       unwrap(
         await authClient.signIn.magicLink({
           email,
-          callbackURL: `${window.location.origin}${safeRedirect(readSearch().redirect)}`,
+          callbackURL: signInCallback(
+            window.location.origin,
+            readSearch().redirect,
+          ),
           newUserCallbackURL: newUserCallback(
             window.location.origin,
             readSearch().redirect,
@@ -364,7 +373,10 @@ function SignIn() {
       unwrap(
         await authClient.signIn.sso({
           email,
-          callbackURL: `${window.location.origin}${safeRedirect(readSearch().redirect)}`,
+          callbackURL: signInCallback(
+            window.location.origin,
+            readSearch().redirect,
+          ),
           newUserCallbackURL: newUserCallback(
             window.location.origin,
             readSearch().redirect,

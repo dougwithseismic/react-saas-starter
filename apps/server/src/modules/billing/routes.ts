@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  billingPortalInputSchema,
   billingRedirectSchema,
   billingSummarySchema,
   checkoutInputSchema,
@@ -8,6 +9,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { emptyBodyAsJson } from "../../lib/openapi.js";
 import { authenticated } from "../../middleware/authenticated.js";
 import type { Auth } from "../auth/auth.js";
 import type { Billing } from "./service.js";
@@ -132,7 +134,13 @@ export function billingRoutes(auth: Auth, billing: Billing) {
         path: "/organizations/{organizationId}/billing/portal",
         tags: ["Billing"],
         security,
-        request: { params },
+        middleware: [emptyBodyAsJson] as const,
+        // Optional (PRD 101): members' home comes back to itself, and its
+        // Cancel membership opens Stripe's cancel step.
+        request: {
+          params,
+          body: { required: false, content: json(billingPortalInputSchema) },
+        },
         responses: {
           200: {
             description: "Stripe Customer Portal URL",
@@ -140,7 +148,8 @@ export function billingRoutes(auth: Auth, billing: Billing) {
           },
           ...errors,
           409: {
-            description: "No billing account yet",
+            description:
+              "No billing account yet, or nothing to cancel with `flow: cancel`",
             content: json(errorResponseSchema),
           },
         },
@@ -149,6 +158,7 @@ export function billingRoutes(auth: Auth, billing: Billing) {
         const url = await billing.openPortal(
           c.req.valid("param").organizationId,
           c.get("session").user.id,
+          c.req.valid("json") ?? {},
         );
         return c.json({ url }, 200);
       },

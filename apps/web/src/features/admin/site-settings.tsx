@@ -53,6 +53,7 @@ import { CountryCard } from "./site-country";
 import { FilesCard } from "./site-files";
 import { HeadersCard } from "./site-headers";
 import { LanguagesCard } from "./site-languages";
+import { MembersHomeCard } from "./site-members";
 import { RedirectsCard, RenamedPagesCard } from "./site-redirects";
 import { SiteStatusCards } from "./site-status";
 
@@ -521,6 +522,7 @@ const parts: Record<(typeof siteSettingsPages)[number]["to"], ReactNode> = {
   "/admin/site/headers": <HeadersCard />,
   "/admin/site/files": <FilesCard />,
   "/admin/site/status": <SiteStatusCards />,
+  "/admin/site/members": <MembersHomeCard />,
 };
 
 export default function AdminSiteSettingsPage() {

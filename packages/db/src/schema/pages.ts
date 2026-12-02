@@ -373,6 +373,12 @@ export const siteSettings = pgTable("site_settings", {
     .$type<{ reads: number }>()
     .default({ reads: 3 })
     .notNull(),
+  // Members' home (PRD 101): its address, and where members land after
+  // signing in from the site (home, the app, or the page they came from).
+  membersHome: jsonb("members_home")
+    .$type<{ path: string; landing: "home" | "app" | "back" }>()
+    .default({ path: "/home", landing: "home" })
+    .notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),

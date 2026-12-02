@@ -912,6 +912,12 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/site/country",
     action: "site.country_updated",
   },
+  // Members' home (PRD 101): its address and where members land.
+  {
+    method: "PUT",
+    path: "/api/admin/site/members-home",
+    action: "site.members_home_updated",
+  },
   // Site styles (PRD 77, part B): the draft's counts, and the Google
   // family copied into the library.
   {

@@ -32,6 +32,11 @@ export interface BillingGateway {
   createPortal(input: {
     customerId: string;
     returnUrl: string;
+    /**
+     * A subscription's id: the portal opens on Stripe's own step to cancel
+     * it (PRD 101), and comes back to returnUrl after.
+     */
+    cancelSubscription?: string;
   }): Promise<string>;
   listInvoices(customerId: string): Promise<Invoice[]>;
   // The invoice a payment intent paid, or null for a payment that wasn't
@@ -132,10 +137,22 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
       if (!session.url) throw new Error("Checkout session has no URL");
       return session.url;
     },
-    async createPortal({ customerId, returnUrl }) {
+    async createPortal({ customerId, returnUrl, cancelSubscription }) {
       const session = await stripe.billingPortal.sessions.create({
         customer: customerId,
         return_url: returnUrl,
+        ...(cancelSubscription
+          ? {
+              flow_data: {
+                type: "subscription_cancel",
+                subscription_cancel: { subscription: cancelSubscription },
+                after_completion: {
+                  type: "redirect",
+                  redirect: { return_url: returnUrl },
+                },
+              },
+            }
+          : {}),
       });
       return session.url;
     },

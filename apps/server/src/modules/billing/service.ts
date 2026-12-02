@@ -1,4 +1,5 @@
 import {
+  type BillingPortalInput,
   type BillingSubscription,
   type BillingSummary,
   entitlementsFor,
@@ -351,7 +352,14 @@ export function createBilling(
       });
       return url;
     },
-    async openPortal(organizationId: string, userId: string) {
+    async openPortal(
+      organizationId: string,
+      userId: string,
+      // Members' home (PRD 101): the site page to come back to, and
+      // Stripe's cancel step for the open subscription. Stripe's webhook
+      // still records whatever the member changes there.
+      options: BillingPortalInput = {},
+    ) {
       const stripeGateway = live();
       await manager(organizationId, userId);
       const customer = await customerId(organizationId);
@@ -360,10 +368,24 @@ export function createBilling(
           message: "There is no billing account yet. Choose a plan first.",
         });
       refuseSample(customer);
+      let cancelSubscription: string | undefined;
+      if (options.flow === "cancel") {
+        const { open } = await organizationSubscriptions(db, organizationId);
+        if (!open || open.cancelAtPeriodEnd || open.cancelAt)
+          throw new HTTPException(409, {
+            message: open
+              ? "This membership is already set to end."
+              : "There's no membership to cancel.",
+          });
+        cancelSubscription = open.id;
+      }
       return stripeCall(() =>
         stripeGateway.createPortal({
           customerId: customer,
-          returnUrl: billingUrl(organizationId),
+          returnUrl: options.returnPath
+            ? `${env.APP_ORIGIN}${options.returnPath}`
+            : billingUrl(organizationId),
+          ...(cancelSubscription ? { cancelSubscription } : {}),
         }),
       );
     },

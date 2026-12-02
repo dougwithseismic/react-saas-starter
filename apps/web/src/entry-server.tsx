@@ -154,7 +154,10 @@ export async function render(input: RenderInput): Promise<RenderResult> {
             (query) =>
               (query.state.data as { paywalled?: boolean } | undefined)
                 ?.paywalled === true,
-          ),
+          ) ||
+        // Members' home (PRD 101) is each member's own.
+        queryClient.getQueryCache().findAll({ queryKey: ["members-home"] })
+          .length > 0,
     };
   });
 }

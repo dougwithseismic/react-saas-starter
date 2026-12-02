@@ -119,7 +119,7 @@ still resolve, so losing the keys doesn't drop paying organisations to Free.
 | --- | --- | --- |
 | `GET /api/organizations/{organizationId}/billing` | any member | plan, entitlements, subscription, `canManage`, `purchasable`, `seats` |
 | `POST .../billing/checkout` `{ plan, language? }` | owner, admin | a Stripe Checkout URL; 409 if a subscription is open |
-| `POST .../billing/portal` | owner, admin | a Customer Portal URL; 409 with no Stripe customer yet |
+| `POST .../billing/portal` `{ returnPath?, flow? }` | owner, admin | a Customer Portal URL; 409 with no Stripe customer yet. Optional (PRD 101): `returnPath`, a site page to come back to instead of the Billing tab, and `flow: "cancel"`, Stripe's cancel step for the open subscription (409 with none, or one already ending). [Members' home](members-home) uses both |
 | `GET .../billing/invoices` | owner, admin | recent invoices from Stripe |
 | `POST /api/billing/webhook` | Stripe | signed events |
 

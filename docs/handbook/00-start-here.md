@@ -72,6 +72,7 @@ Product
 - [Courses](courses): Admin → Courses' modules and lessons, each lesson a page made in the editor, sealed on the server for visitors the course doesn't open for or until its timer opens it, with the player, progress, quizzes, cohorts, the Students tab, course emails, certificates of completion, the Analytics tab's completion funnel and revenue, and the sample course and its lesson clips.
 - [Newsletter](newsletter): Admin → Newsletter's posts, published to `/newsletter` and emailed to confirmed subscribers from your own domain, with paid posts behind a paywall break, one-click unsubscribe and honest results.
 - [Feature pages and demos](feature-pages): the feature catalogue's page per feature, the header's Features menu, the home bands and `/demos`, and the test that names what a shipped feature lacks.
+- [Members' home](members-home): each signed-in member's own page at `/home`, designed in the editor and rendered on the server for them: where to pick up, their courses, downloads, membership with Manage billing and a two-step cancel, orders and email choices; and where a sign-in from the site lands.
 
 Operate
 

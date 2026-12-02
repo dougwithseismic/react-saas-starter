@@ -91,6 +91,7 @@ export function pageRoutes(
     store,
     course,
     newsletter,
+    members,
     viewer,
     meter,
     reader,
@@ -149,6 +150,9 @@ export function pageRoutes(
       signedIn?: boolean;
       paywalls?: SitePaywall[];
     } | null>;
+    // Members' home's address (PRD 101): its system page. Null for any
+    // other address. Asked first: "/home" is otherwise the home page's slug.
+    members?: (path: string) => Promise<{ slug: string; path: string } | null>;
     // Who's looking, for members-only content (PRD 94), with whether a
     // lock asks for an email. Without it, every visitor is seen as signed
     // out.
@@ -199,7 +203,9 @@ export function pageRoutes(
         }),
         async (c) => {
           const { path } = c.req.valid("query");
-          const address = await pages.address(path);
+          // Members' home (PRD 101): each member's own, kept by no one.
+          const home = (await members?.(path)) ?? null;
+          const address = home ? null : await pages.address(path);
           // While the site isn't live (PRD 92), every answer differs by
           // visitor and changes when it goes live, so none is kept. Most
           // visitors get its coming soon or maintenance page instead, at
@@ -231,18 +237,20 @@ export function pageRoutes(
           // A product's or category's address (PRD 93): the store's system
           // page, with what it shows. A draft only an admin sees is kept by
           // no one.
-          const shop = address ? null : ((await store?.(path, c)) ?? null);
+          const shop =
+            address || home ? null : ((await store?.(path, c)) ?? null);
           // A course's address, or a lesson's course (PRD 99): a draft
           // course is a preview for staff, kept by no one.
-          const learn = shop
-            ? null
-            : ((await course?.(path, c, address?.slug ?? null)) ?? null);
+          const learn =
+            shop || home
+              ? null
+              : ((await course?.(path, c, address?.slug ?? null)) ?? null);
           // The newsletter's archive or a post (PRD 100), the same way.
           const letter =
-            address || shop || learn
+            address || shop || learn || home
               ? null
               : ((await newsletter?.(path, c)) ?? null);
-          const system = shop ?? (address ? null : learn) ?? letter;
+          const system = home ?? shop ?? (address ? null : learn) ?? letter;
           // No page can have this address (the coming soon and maintenance
           // pages among them: no address reaches site-status/).
           const at = system ? { slug: system.slug, language: null } : address;
@@ -254,6 +262,7 @@ export function pageRoutes(
           // kept: not by the browser, not by anything between.
           let gated =
             view.kind !== "live" ||
+            !!home ||
             !!shop?.private ||
             !!learn?.private ||
             !!letter?.private;
@@ -269,38 +278,40 @@ export function pageRoutes(
             }),
             site.publicSite(),
           ]);
-          const page = shop
-            ? { ...shown, store: shop.store, path: shop.path }
-            : learn
-              ? {
-                  ...shown,
-                  course: learn.course,
-                  ...(address ? {} : { path: learn.path }),
-                }
-              : letter
+          const page = home
+            ? { ...shown, path: home.path }
+            : shop
+              ? { ...shown, store: shop.store, path: shop.path }
+              : learn
                 ? {
                     ...shown,
-                    newsletter: letter.newsletter,
-                    path: letter.path,
-                    // A post's paid part, sealed: the page's own locks and
-                    // the post's break vary by visitor alike.
-                    ...(letter.paywalled
-                      ? {
-                          paywalled: true,
-                          signedIn: letter.signedIn ?? shown.signedIn,
-                          paywalls: [
-                            ...(shown.paywalls ?? []),
-                            ...(letter.paywalls ?? []).filter(
-                              (paywall) =>
-                                !shown.paywalls?.some(
-                                  (known) => known.id === paywall.id,
-                                ),
-                            ),
-                          ],
-                        }
-                      : {}),
+                    course: learn.course,
+                    ...(address ? {} : { path: learn.path }),
                   }
-                : shown;
+                : letter
+                  ? {
+                      ...shown,
+                      newsletter: letter.newsletter,
+                      path: letter.path,
+                      // A post's paid part, sealed: the page's own locks and
+                      // the post's break vary by visitor alike.
+                      ...(letter.paywalled
+                        ? {
+                            paywalled: true,
+                            signedIn: letter.signedIn ?? shown.signedIn,
+                            paywalls: [
+                              ...(shown.paywalls ?? []),
+                              ...(letter.paywalls ?? []).filter(
+                                (paywall) =>
+                                  !shown.paywalls?.some(
+                                    (known) => known.id === paywall.id,
+                                  ),
+                              ),
+                            ],
+                          }
+                        : {}),
+                    }
+                  : shown;
           const [assets, mentioned] = await Promise.all([
             media ? media(page) : {},
             // A translation links no terms yet: the terms are in the
@@ -327,7 +338,7 @@ export function pageRoutes(
                 ? "public, max-age=0, must-revalidate"
                 : "public, max-age=60",
           );
-          if (shop?.private || learn?.private || letter?.private)
+          if (home || shop?.private || learn?.private || letter?.private)
             c.header("X-Robots-Tag", "noindex");
           return c.json(
             {

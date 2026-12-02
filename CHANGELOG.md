@@ -2,6 +2,27 @@
 
 ## 2026-12-02
 
+### Members' home: each member's own page on your site (PRD 101, part A1) · New
+- Members who sign in from your site now land on their own page at /home, in your site's look:
+  where to pick up their course (the lesson and the minute in its video), their courses with
+  progress and the ones their plan includes, their downloads with fresh links, their
+  membership, their orders with receipts and tracking, and their newsletter choices. Each
+  section shows only when it has something in it.
+- Manage billing opens Stripe's portal and comes back to members' home. Cancel membership asks
+  first, then opens Stripe's own cancel step. Members who haven't subscribed see the plans they
+  can buy.
+- Someone with nothing yet sees where to start: your free courses, the newsletter and your
+  products. Someone signed out is asked to sign in and comes back to it.
+- On a phone it reads like an app, with the big Continue card first.
+- Design it once in Admin → Pages → Members' home with its own blocks. In Admin → Site settings
+  → Members' home, change its address and choose where sign-ins from the site land: members'
+  home, the app, or back on the page they came from. A sign-in from a locked lesson, a paywall
+  or the cart still goes back there. Your admins and the demo account always open the app, and
+  signing in from the app opens the app, as before.
+- Sites made before today add the page with Install site template in Admin → Pages (or the
+  site patch). Until it's published, sign-ins open the app and /home still shows your home page.
+- Try it: sign in from your site's footer.
+
 ### An approved agent tool runs in the workspace it was asked from (PRD 105, part C1) · Fixed
 - When one of your own agent tools waited for approval, an approved call ran in the first
   organisation the person who asked had joined, not the one they were working in when they
