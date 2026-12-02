@@ -11,7 +11,7 @@ Admin → Store sells from the site itself. You add products and categories; eac
 
 ## Start from the sample products
 
-A store with nothing in it starts with twelve sample products in five categories, led by the Fit for Business guide in three editions. Between them they show every state a shop has: a bundle with a "was" price, a sold-out size, a sold-out product, low stock and a draft. So you can see how each one looks before you add your own.
+A store with nothing in it starts with twelve sample products in five categories, led by the book Fit for Business in three editions. Between them they show every state a shop has: a bundle with a "was" price, a sold-out size, a sold-out product, low stock and a draft. So you can see how each one looks before you add your own.
 
 Admin → Store marks each sample you haven't changed **Sample**. Choose **Remove sample products** to delete them. A sample you've changed is yours: it loses the badge and stays. Once removed, the samples don't come back.
 
