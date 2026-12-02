@@ -168,6 +168,11 @@ Each PR ships:
     - a place in the OpenAPI document.
   - Outbound webhooks and automations read the same outbox, so there's one delivery log.
   - Replaying an event from the outbox.
+- Part B ships in two PRs (2026-12-02):
+  - **B1:** scheduled jobs with Run now and a run log, the buyer's routes under `/api/app/*`
+    with the helpers and the OpenAPI document, and replaying an event from the outbox.
+  - **B2:** outbound webhooks and automations reading the same outbox, so there's one delivery
+    log. It changes how existing deliveries work, so it goes on its own.
 - **Part C: blocks and tools in code.**
   - Page-editor blocks registered in code: a React component plus a zod props schema appears in
     the insert menu, with a generated props panel, and renders on the server like the built-in
