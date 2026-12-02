@@ -1565,7 +1565,11 @@ write one prop by path, like `"cards.2.title"`:
     Every button has a label. The block keeps its size and place while it's edited. While it's
     edited it's a textbox to a screen reader, named for what it is ("Text", "Heading 1"), and a
     heading's is one line (`aria-multiline="false"`): it's a heading again when it closes. ⌘S
-    passes the words on and saves the page. Until the canvas's editors have loaded (or if they
+    passes the words on and saves the page. ⌘A (Ctrl+A off a Mac) selects the whole text, here
+    and in the article editor (`SelectAllKey` in `components/rich-text/select-all.ts`): TipTap
+    takes its Mac keys, where Ctrl+A goes to the line's start, from an iPhone's user agent, so a
+    phone emulated on Linux (the mobile e2e project in CI) typed before the words instead of over
+    them. Until the canvas's editors have loaded (or if they
     can't), a formatted Text isn't typed into as plain text, which would show its Markdown: a
     double-click puts the cursor in the panel's Text field, which says it's written as Markdown
     there. Once a word

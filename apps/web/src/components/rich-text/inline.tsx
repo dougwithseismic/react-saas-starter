@@ -31,6 +31,7 @@ import { savesPage } from "./commands";
 import type { RichTextProviders } from "./index";
 import { type InlineValue, inlineDoc, inlineValue } from "./inline-convert";
 import { LinkPopover, type LinkState, linkRangeAt } from "./link";
+import { SelectAllKey } from "./select-all";
 import { type SelectionMark, SelectionMenu } from "./toolbar";
 import "./rich-text.css";
 
@@ -214,6 +215,7 @@ export function InlineTextEditor(props: InlineTextEditorProps) {
           shouldAutoLink: () => false,
         }),
         keys,
+        SelectAllKey,
       ],
       content: inlineDoc(value, markdown),
       editorProps: {

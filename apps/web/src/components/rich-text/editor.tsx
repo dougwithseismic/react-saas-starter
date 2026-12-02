@@ -55,6 +55,7 @@ import {
   looksLikeMarkdown,
   pastedSlice,
 } from "./paste";
+import { SelectAllKey } from "./select-all";
 import { slashCommands } from "./slash";
 import { SelectionMenu, Toolbar } from "./toolbar";
 import { insertVideo, setVideoPreview } from "./video";
@@ -301,6 +302,7 @@ export default function RichTextEditorChunk({
               ? "Type / to add a heading, list, table or image"
               : "",
       }),
+      SelectAllKey,
       slashCommands(
         () => actionsRef.current,
         () => ({
