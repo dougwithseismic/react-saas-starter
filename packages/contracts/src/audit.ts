@@ -314,6 +314,30 @@ export const auditActions = {
     "Sent a product feed's changes to Meta again after it stopped",
   "store.meta_settings_updated": "Changed Meta's event settings",
   "store.meta_resumed": "Sent Meta's waiting events again after a pause",
+  // The community (PRD 102, part A1): Admin → Community, and what
+  // moderators do to posts and replies.
+  "community.space_created": "Added a community space",
+  "community.space_updated": "Changed a community space",
+  "community.space_deleted": "Deleted a community space",
+  "community.group_created": "Added a group of community spaces",
+  "community.group_updated": "Renamed a group of community spaces",
+  "community.group_deleted": "Deleted a group of community spaces",
+  "community.layout_updated": "Reordered the community's spaces",
+  "community.moderator_added": "Made someone a community moderator",
+  "community.moderator_removed": "Removed a community moderator",
+  "community.settings_updated": "Changed the community's address",
+  "community.page_added": "Added the community's page",
+  "community.post_hidden": "Hid a community post",
+  "community.post_unhidden": "Showed a hidden community post again",
+  "community.post_deleted": "Deleted a community post",
+  "community.post_restored": "Restored a deleted community post",
+  "community.post_pinned": "Pinned a community post",
+  "community.post_unpinned": "Unpinned a community post",
+  "community.post_closed": "Closed a community post to replies",
+  "community.post_reopened": "Reopened a community post to replies",
+  "community.post_moved": "Moved a community post to another space",
+  "community.moderation_refused":
+    "Was refused a moderation action outside their spaces",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -374,6 +398,11 @@ export const auditTargetTypes = [
   "suppression",
   // Product feeds (PRD 103).
   "feed",
+  // The community (PRD 102).
+  "community_space",
+  "community_group",
+  "community_post",
+  "community_moderator",
   "request",
   // Hooks (PRD 105): a run, an event by its name (or by its id in the
   // outbox, for a replay), and a scheduled job by its name.

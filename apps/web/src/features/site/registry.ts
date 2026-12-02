@@ -5,6 +5,7 @@
  */
 import type { UserComponent } from "@craftjs/core";
 import { AnswerCards } from "../answers/block";
+import { communityBlocks } from "../community";
 import { courseBlocks } from "../courses/blocks";
 import { GlossaryBlock } from "../glossary/block";
 import { membersBlocks } from "../members";
@@ -79,4 +80,6 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   ...newsletterBlocks,
   // Members' home (PRD 101, part A)
   ...membersBlocks,
+  // The community (PRD 102, part A1)
+  ...communityBlocks,
 };

@@ -1,0 +1,929 @@
+/*
+ * The Community block (PRD 102, part A1) in the template's language: Tanker
+ * titles over grey text, whitesmoke cards on the 8-12px corners, pill
+ * reactions and labels, and the spaces in a column beside the feed that
+ * becomes a drawer below the page's 810px breakpoint. The rich text editor
+ * inside a composer takes the site's colours rather than the admin's.
+ */
+@layer components {
+  .cm-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .cm-section {
+    background: var(--page);
+  }
+  .cm-root {
+    display: grid;
+    gap: 32px;
+    min-width: 0;
+  }
+  .cm-head {
+    display: grid;
+    gap: 12px;
+    max-width: 760px;
+  }
+  .site .cm-head h1 {
+    color: var(--neutral);
+  }
+  .cm-intro {
+    color: var(--dark-text);
+  }
+  .site .cm-muted {
+    color: var(--grey);
+  }
+  .site .cm-small {
+    font-size: 14px;
+  }
+  .site .cm-strong {
+    color: var(--neutral);
+    font-weight: 600;
+  }
+  .site .cm-problem {
+    margin: 0;
+    color: #b42318;
+    font-size: 14px;
+  }
+  .site .cm-note {
+    margin: 0;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--dark-text);
+    font-size: 14px;
+  }
+  .site .cm-fresh {
+    margin: 0;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--leaf);
+    color: var(--neutral);
+    font-weight: 600;
+  }
+
+  /* --- Layout: the spaces beside the view ------------------------------ */
+  .cm-layout {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 40px;
+    align-items: start;
+  }
+  .cm-aside {
+    position: sticky;
+    top: calc(var(--nav-space, 118px) - 40px);
+    min-width: 0;
+  }
+  .cm-main {
+    display: grid;
+    gap: 20px;
+    min-width: 0;
+  }
+  .cm-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  /* --- The spaces ------------------------------------------------------ */
+  .cm-spaces {
+    display: grid;
+    gap: 16px;
+  }
+  .cm-spaces ul {
+    display: grid;
+    gap: 2px;
+  }
+  .site .cm-space {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    color: var(--neutral);
+    font-size: 15px;
+  }
+  .site .cm-space:hover {
+    background: var(--card);
+  }
+  .site .cm-space[aria-current="page"] {
+    background: var(--card);
+    font-weight: 600;
+  }
+  .site .cm-space[data-locked] {
+    color: var(--grey);
+  }
+  .cm-space-emoji {
+    flex: none;
+    width: 22px;
+    text-align: center;
+  }
+  .cm-space-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cm-space-lock {
+    flex: none;
+  }
+  .cm-count {
+    flex: none;
+    min-width: 22px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--neutral);
+    color: var(--off-white);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .site .cm-group-name {
+    margin: 0 0 4px;
+    padding: 0 10px;
+    color: var(--grey);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  /* The drawer, on phones. */
+  .cm-drawer {
+    margin: 0;
+    padding: 0;
+    width: min(320px, 86vw);
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    background: var(--page);
+    color: var(--dark-text);
+    box-shadow: 8px 0 32px rgb(0 0 0 / 0.16);
+  }
+  .cm-drawer::backdrop {
+    background: rgb(0 0 0 / 0.36);
+  }
+  .cm-drawer-inner {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+  }
+  .cm-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* --- Buttons and fields ---------------------------------------------- */
+  .site .cm-tool {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--stroke);
+    border-radius: 8px;
+    background: var(--page);
+    color: var(--neutral);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .site .cm-tool:hover {
+    background: var(--card);
+  }
+  .site .cm-drawer-open {
+    display: none;
+  }
+  .site .cm-icon-button {
+    display: inline-grid;
+    flex: none;
+    place-content: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--neutral);
+    cursor: pointer;
+  }
+  .site .cm-icon-button:hover {
+    background: var(--card);
+  }
+  .site .cm-link-button {
+    display: inline;
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--neutral);
+    font: inherit;
+    font-size: 14px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .site .cm-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    padding: 4px 6px;
+    border-radius: 6px;
+    background: none;
+    color: var(--dark-text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .site .cm-action:hover:not(:disabled) {
+    background: var(--card);
+    color: var(--neutral);
+  }
+  .site .cm-action[data-tone="danger"] {
+    color: #b42318;
+  }
+  .cm-action:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .cm-confirm {
+    margin: 0;
+    border: 0;
+    padding: 0;
+    min-inline-size: 0;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .site .cm-input {
+    width: 100%;
+    min-width: 0;
+    height: 42px;
+    padding: 0 12px;
+    border: 1px solid var(--stroke);
+    border-radius: 8px;
+    background: var(--field);
+    color: var(--neutral);
+    font: inherit;
+    font-size: 15px;
+  }
+  .site .cm-input:focus {
+    outline: 2px solid var(--neutral);
+    outline-offset: 1px;
+  }
+  .cm-search-wrap {
+    flex: 1;
+    min-width: 0;
+  }
+  .cm-search {
+    position: relative;
+  }
+  .cm-search-icon {
+    position: absolute;
+    top: 50%;
+    left: 12px;
+    translate: 0 -50%;
+    color: var(--grey);
+    pointer-events: none;
+  }
+  .site .cm-search input {
+    width: 100%;
+    min-width: 0;
+    height: 40px;
+    padding: 0 12px 0 36px;
+    border: 1px solid var(--stroke);
+    border-radius: 8px;
+    background: var(--field);
+    color: var(--neutral);
+    font: inherit;
+    font-size: 15px;
+  }
+
+  /* --- Lists and cards ------------------------------------------------- */
+  .cm-list {
+    display: grid;
+    gap: 12px;
+  }
+  .cm-card,
+  .cm-post {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    padding: 20px;
+    border-radius: 12px;
+    background: var(--card);
+  }
+  .cm-card[data-unread] {
+    box-shadow: inset 3px 0 0 var(--primary);
+  }
+  .cm-card[data-removed],
+  .cm-post[data-removed],
+  .cm-reply[data-removed] {
+    outline: 1px dashed var(--stroke);
+    background: var(--page);
+  }
+  .cm-skeleton {
+    min-height: 120px;
+    background: linear-gradient(90deg, var(--card), var(--page), var(--card));
+    background-size: 200% 100%;
+    animation: cm-shimmer 1.4s ease-in-out infinite;
+    border-radius: 12px;
+  }
+  .cm-skeleton-tall {
+    min-height: 320px;
+  }
+  .cm-skeleton-aside {
+    min-height: 240px;
+  }
+  @keyframes cm-shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cm-skeleton {
+      animation: none;
+    }
+  }
+  .cm-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .site .cm-meta-text {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    color: var(--grey);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .cm-author {
+    color: var(--neutral);
+    font-weight: 600;
+  }
+  .site .cm-space-link {
+    color: var(--dark-text);
+  }
+  .site .cm-space-link:hover {
+    text-decoration: underline;
+  }
+  .cm-avatar {
+    display: inline-grid;
+    flex: none;
+    place-content: center;
+    border-radius: 999px;
+    background: var(--sky);
+    color: var(--neutral);
+    font-size: 12px;
+    font-weight: 600;
+    object-fit: cover;
+  }
+  .cm-badge {
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--neutral);
+    color: var(--off-white);
+    font-size: 11px;
+    font-weight: 600;
+    vertical-align: 1px;
+  }
+  .cm-badge[data-role="moderator"] {
+    background: var(--lilac);
+    color: var(--neutral);
+  }
+  .cm-unread-dot {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    background: var(--primary);
+  }
+  .cm-flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .cm-flags:empty {
+    display: none;
+  }
+  .cm-flag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--page);
+    color: var(--neutral);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .cm-flag[data-tone="good"] {
+    background: var(--mint);
+  }
+  .cm-flag[data-tone="new"] {
+    background: var(--leaf);
+  }
+  .cm-flag[data-tone="removed"] {
+    background: #fee4e2;
+    color: #b42318;
+  }
+  .site .cm-card-title {
+    margin: 0;
+    color: var(--neutral);
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .site .cm-card-link:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  .site .cm-excerpt {
+    display: -webkit-box;
+    margin: 0;
+    overflow: hidden;
+    color: var(--dark-text);
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+  }
+  .cm-card-image {
+    width: 100%;
+    max-height: 280px;
+    border-radius: 8px;
+    object-fit: cover;
+  }
+  .cm-card-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    min-width: 0;
+  }
+  .site .cm-replies {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--dark-text);
+    font-size: 14px;
+  }
+  .site .cm-replies:hover {
+    color: var(--neutral);
+  }
+  .cm-more {
+    display: flex;
+    justify-content: center;
+  }
+  .site .cm-empty,
+  .site .cm-gate {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+    padding: 28px 24px;
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--dark-text);
+  }
+  .cm-empty p,
+  .cm-gate p {
+    margin: 0;
+  }
+  .cm-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  .cm-gate .cm-actions {
+    justify-content: flex-start;
+  }
+  .cm-new {
+    justify-self: start;
+  }
+
+  /* --- Reactions and popovers ------------------------------------------ */
+  .cm-reactions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .site .cm-reaction {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--stroke);
+    border-radius: 999px;
+    background: var(--page);
+    color: var(--neutral);
+    font: inherit;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .site .cm-reaction[aria-pressed="true"] {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 10%, var(--page));
+  }
+  .cm-reaction:disabled {
+    cursor: default;
+  }
+  .cm-pop-root {
+    position: relative;
+    display: inline-flex;
+  }
+  .cm-pop {
+    position: absolute;
+    top: calc(100% + 6px);
+    z-index: 30;
+    display: grid;
+    gap: 8px;
+    width: max-content;
+    min-width: 180px;
+    max-width: min(320px, calc(100vw - 16px));
+    padding: 10px;
+    border: 1px solid var(--stroke);
+    border-radius: 10px;
+    background: var(--page);
+    color: var(--dark-text);
+    box-shadow: 0 10px 28px rgb(0 0 0 / 0.12);
+    font-size: 14px;
+  }
+  .cm-picker {
+    display: flex;
+    gap: 4px;
+  }
+  .site .cm-picker button {
+    display: grid;
+    place-content: center;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    font-size: 22px;
+    cursor: pointer;
+  }
+  .site .cm-picker button:hover {
+    background: var(--card);
+  }
+  .cm-reactors {
+    display: grid;
+    gap: 6px;
+  }
+  .cm-reactors li {
+    display: flex;
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+  .cm-people {
+    display: grid;
+    gap: 2px;
+    max-height: 240px;
+    overflow: auto;
+  }
+  .site .cm-people button {
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--neutral);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .site .cm-people button:hover {
+    background: var(--card);
+  }
+
+  /* --- Posts' text ----------------------------------------------------- */
+  .site .cm-prose {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .site .cm-prose h3 {
+    font-size: 20px;
+  }
+  .site .cm-prose h4 {
+    color: var(--neutral);
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .cm-prose img {
+    border-radius: 8px;
+  }
+  .cm-table {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .cm-mention {
+    padding: 0 4px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    color: var(--neutral);
+    font-weight: 600;
+  }
+
+  /* --- A thread -------------------------------------------------------- */
+  .cm-thread {
+    display: grid;
+    gap: 24px;
+    min-width: 0;
+  }
+  .cm-crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    color: var(--grey);
+    font-size: 14px;
+  }
+  .site .cm-crumbs a:hover {
+    color: var(--neutral);
+    text-decoration: underline;
+  }
+  .cm-post {
+    gap: 14px;
+    padding: 24px;
+  }
+  .site .cm-post-title {
+    margin: 0;
+    color: var(--neutral);
+    font-family: var(--font-display);
+    font-size: clamp(26px, 4cqi, 36px);
+    font-weight: 400;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  .site .cm-space-head {
+    display: grid;
+    gap: 6px;
+  }
+  .site .cm-space-head p {
+    margin: 0;
+  }
+  .site .cm-space-title {
+    margin: 0;
+    color: var(--neutral);
+    font-family: var(--font-display);
+    font-size: clamp(28px, 4cqi, 40px);
+    font-weight: 400;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+  .cm-edited {
+    font-style: italic;
+  }
+  .site .cm-removed {
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #fee4e2;
+    color: #912018;
+    font-size: 14px;
+  }
+  .site .cm-link-card {
+    display: grid;
+    gap: 2px;
+    padding: 12px 14px;
+    border: 1px solid var(--stroke);
+    border-radius: 8px;
+    background: var(--page);
+    color: var(--dark-text);
+    overflow-wrap: anywhere;
+  }
+  .site .cm-link-card:hover {
+    border-color: var(--neutral);
+  }
+  .site .cm-answer-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--neutral);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .site .cm-answer-note a {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .site .cm-section-title {
+    margin: 0;
+    color: var(--neutral);
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 400;
+  }
+  .cm-replies-section {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+  }
+  .cm-reply-list {
+    display: grid;
+    gap: 10px;
+  }
+  .cm-reply {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    padding: 16px 18px;
+    border-radius: 12px;
+    background: var(--card);
+    scroll-margin-top: var(--nav-space, 118px);
+  }
+  .cm-reply[data-answer] {
+    box-shadow: inset 3px 0 0 var(--leaf);
+    background: color-mix(in srgb, var(--mint) 40%, var(--card));
+  }
+  .cm-reply[data-unread] {
+    box-shadow: inset 3px 0 0 var(--primary);
+  }
+  .site .cm-quote {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 8px 12px;
+    border-left: 3px solid var(--stroke);
+    background: var(--page);
+    border-radius: 0 8px 8px 0;
+    color: var(--dark-text);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .cm-actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+  }
+  .cm-history summary {
+    padding: 4px 6px;
+    color: var(--dark-text);
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .cm-history[open] {
+    flex-basis: 100%;
+  }
+  .cm-history ol {
+    display: grid;
+    gap: 12px;
+    margin-top: 8px;
+    padding: 12px;
+    border-radius: 8px;
+    background: var(--page);
+  }
+
+  /* --- Composers ------------------------------------------------------- */
+  .cm-composer {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid var(--stroke);
+    border-radius: 12px;
+    background: var(--page);
+  }
+  .cm-field {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .site .cm-field label {
+    color: var(--neutral);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .cm-inline {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .site .cm-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    color: var(--dark-text);
+    font-size: 14px;
+  }
+  .site .cm-check input {
+    margin-top: 3px;
+    accent-color: var(--neutral);
+  }
+  .site .cm-quoting {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--dark-text);
+    font-size: 14px;
+  }
+  .cm-body-field {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .cm-tools {
+    display: flex;
+    gap: 6px;
+  }
+  .site .cm-tools .cm-tool {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  /* The rich text editor is the admin's: here it takes the site's colours,
+     whatever the member's own light or dark setting. */
+  .cm-composer {
+    --fr-input: var(--field);
+    --fr-input-text: var(--neutral);
+    --fr-input-border-active: var(--stroke);
+    --fr-input-placeholder: var(--grey);
+    --fr-panel: var(--page);
+    --fr-panel-divider: color-mix(in srgb, var(--stroke) 60%, transparent);
+    --fr-title: var(--neutral);
+    --fr-text: var(--dark-text);
+    --fr-text-muted: var(--grey);
+    --fr-button: color-mix(in srgb, var(--neutral) 6%, transparent);
+    --fr-button-hover: color-mix(in srgb, var(--neutral) 10%, transparent);
+    --fr-button-text: var(--neutral);
+    --fr-popover: var(--page);
+    --fr-menu: var(--page);
+    --fr-menu-active: var(--card);
+    --fr-menu-text: var(--neutral);
+    --fr-tint: var(--neutral);
+    --fr-tint-dimmed: color-mix(in srgb, var(--neutral) 10%, transparent);
+    --input: var(--field);
+    --foreground: var(--neutral);
+    --background: var(--page);
+    --border: var(--stroke);
+    --popover: var(--page);
+    --popover-foreground: var(--neutral);
+    --accent: var(--card);
+    --accent-foreground: var(--neutral);
+    --muted-foreground: var(--dark-text);
+    --secondary-foreground: var(--neutral);
+  }
+  .cm-composer .rich-text {
+    border-color: var(--stroke);
+  }
+
+  /* --- Phones and narrow pages ----------------------------------------- */
+  @container page (max-width: 809.98px) {
+    .cm-layout {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+    }
+    .cm-aside {
+      display: none;
+    }
+    .site .cm-drawer-open {
+      display: inline-flex;
+    }
+    .cm-root {
+      gap: 24px;
+    }
+  }
+  @container page (max-width: 479.98px) {
+    .cm-card,
+    .cm-post {
+      padding: 16px;
+    }
+    .cm-reply {
+      padding: 14px;
+    }
+    .cm-composer {
+      padding: 14px;
+    }
+    .site .cm-empty,
+    .site .cm-gate {
+      padding: 20px 16px;
+    }
+    .site .cm-tool {
+      padding: 0 12px;
+    }
+  }
+}

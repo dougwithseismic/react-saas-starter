@@ -21,6 +21,7 @@ import {
   LockKeyhole,
   type LucideIcon,
   MessageCircleQuestion,
+  MessagesSquare,
   Newspaper,
   PanelsTopLeft,
   ScrollText,
@@ -71,6 +72,13 @@ export const adminGroups = [
         to: "/admin/courses",
         label: "Courses",
         icon: GraduationCap,
+        count: null,
+      },
+      // Community (PRD 102)
+      {
+        to: "/admin/community",
+        label: "Community",
+        icon: MessagesSquare,
         count: null,
       },
       {
@@ -236,4 +244,6 @@ export const siteSettingsPages = [
   { to: "/admin/site/status", label: "Site status", hash: "status" },
   // Members' home (PRD 101): its address and where members land.
   { to: "/admin/site/members", label: "Members' home", hash: "members-home" },
+  // The community's address (PRD 102)
+  { to: "/admin/site/community", label: "Community", hash: null },
 ] as const;

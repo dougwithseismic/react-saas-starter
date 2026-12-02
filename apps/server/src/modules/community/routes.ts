@@ -1,0 +1,1154 @@
+import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
+import {
+  adminCommunitySchema,
+  type CommunityView,
+  communityFeedQuerySchema,
+  communityFeedSchema,
+  communityGroupInputSchema,
+  communityHistorySchema,
+  communityImageSchema,
+  communityLayoutSchema,
+  communityMentionCandidatesSchema,
+  communityModeratorInputSchema,
+  communityMoveSchema,
+  communityNotificationCountSchema,
+  communityNotificationsReadSchema,
+  communityNotificationsSchema,
+  communityOverviewSchema,
+  communityPageSlug,
+  communityPostEditSchema,
+  communityPostInputSchema,
+  communityReactorsSchema,
+  communityReplyInputSchema,
+  communitySearchQuerySchema,
+  communitySearchSchema,
+  communitySettingsSchema,
+  communityThreadSchema,
+  mediaFilenameSchema,
+  mediaLimits,
+  reactionCountSchema,
+  reactionKeySchema,
+  spaceInputSchema,
+  spaceSlugSchema,
+} from "@repo/contracts";
+import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
+import type { AppEnv } from "../../lib/context.js";
+import {
+  errorResponse,
+  invalidRequest,
+  json,
+  signedIn,
+} from "../../lib/openapi.js";
+import { requestSession } from "../../lib/request-session.js";
+import { requireAdmin } from "../../middleware/admin.js";
+import { fixedWindow } from "../../middleware/rate-limit.js";
+import type { Audit } from "../audit/service.js";
+import type { Auth } from "../auth/auth.js";
+import { readUpload } from "../media/routes.js";
+import type { Media } from "../media/service.js";
+import { sniff } from "../media/sniff.js";
+import type { Pages } from "../pages/service.js";
+import {
+  type Community,
+  type CommunityModerationAction,
+  CommunityRefusal,
+  type CommunityScope,
+} from "./service.js";
+
+const tags = ["Community"];
+const adminErrors = {
+  401: errorResponse("Sign in to continue"),
+  403: errorResponse("Only admins can open the admin panel"),
+};
+const memberErrors = {
+  401: errorResponse("Sign in to continue"),
+  403: errorResponse(
+    "This account can't do that here: a read-only account, a locked space, or not a moderator of it",
+  ),
+  404: errorResponse("Not here, or in a space this account can't read"),
+};
+const postParams = z.object({ postId: z.string().min(1).max(100) });
+const reactionParams = postParams.extend({ reaction: reactionKeySchema });
+const spaceParams = z.object({ spaceId: z.string().min(1).max(100) });
+const groupParams = z.object({ groupId: z.string().min(1).max(100) });
+const moderatorParams = z.object({ moderatorId: z.string().min(1).max(100) });
+const slugParams = z.object({ slug: z.string().min(1).max(60) });
+const ok = z.object({ ok: z.literal(true) });
+const created = z.object({ id: z.string() });
+const binary = {
+  "application/octet-stream": {
+    schema: { type: "string" as const, format: "binary" },
+  },
+};
+// The images a post can carry: no SVG, which can carry scripts.
+const postImages = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+  "image/gif",
+]);
+
+/**
+ * The pages API's hook: what a community address shows (its home, a space,
+ * a thread), on the community's system page. Null for any other address.
+ * The page itself is the same for everyone; what's in it is read by the
+ * block with the visitor's own session.
+ */
+export function communityPages(community: Pick<Community, "pageAt">) {
+  return (
+    path: string,
+  ): Promise<{
+    slug: string;
+    path: string;
+    community: { path: string; at: CommunityView };
+  } | null> => community.pageAt(path);
+}
+
+/** Whether a request is an image for a post, which reads its own body. */
+export const isCommunityUpload = (method: string, path: string) =>
+  method === "POST" && path === "/api/community/images";
+
+export function communityRoutes(
+  auth: Auth,
+  community: Community,
+  {
+    audit,
+    media,
+    pages,
+  }: {
+    audit: Pick<Audit, "record">;
+    media: Pick<Media, "upload" | "assertWritable">;
+    pages: Pick<Pages, "installTemplate">;
+  },
+) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: invalidRequest<AppEnv>(),
+  });
+  app.use("/admin/community", requireAdmin(auth));
+  app.use("/admin/community/*", requireAdmin(auth));
+  // What the community says differs by member, so nothing keeps it.
+  for (const path of ["/community", "/community/*"])
+    app.use(path, async (c, next) => {
+      await next();
+      c.header("Cache-Control", "private, no-store");
+      c.header("X-Robots-Tag", "noindex");
+    });
+
+  // Each member's writes, in memory per server: enough for a busy
+  // conversation, not for a script.
+  const budgets = {
+    post: fixedWindow({ limit: 20, windowMs: 10 * 60_000 }),
+    reply: fixedWindow({ limit: 60, windowMs: 10 * 60_000 }),
+    react: fixedWindow({ limit: 300, windowMs: 10 * 60_000 }),
+    image: fixedWindow({ limit: 30, windowMs: 10 * 60_000 }),
+    moderate: fixedWindow({ limit: 200, windowMs: 10 * 60_000 }),
+  };
+  function spend(
+    c: Context<AppEnv>,
+    budget: keyof typeof budgets,
+    userId: string,
+  ) {
+    const taken = budgets[budget].take(userId);
+    if (taken.ok) return;
+    c.header("Retry-After", String(taken.retryAfter));
+    throw new HTTPException(429, {
+      message: "That's a lot at once. Wait a few minutes and try again.",
+    });
+  }
+
+  /** Who's asking, and what they can read. */
+  async function scopeOf(c: Context<AppEnv>) {
+    const session = await requestSession(c, auth);
+    return community.scopeFor(
+      session
+        ? {
+            id: session.user.id,
+            name: session.user.name,
+            email: session.user.email,
+            role: session.user.role ?? "user",
+          }
+        : null,
+    );
+  }
+  async function member(c: Context<AppEnv>) {
+    const scope = await scopeOf(c);
+    if (!scope.person)
+      throw new HTTPException(401, { message: "Sign in to continue" });
+    return { scope, person: scope.person };
+  }
+
+  /**
+   * Runs a moderation action. One refused (a member, or a moderator of
+   * another space) is recorded in the audit log, then answered 403.
+   */
+  async function moderated<T>(
+    c: Context<AppEnv>,
+    run: (scope: CommunityScope) => Promise<T>,
+  ): Promise<T> {
+    const { scope, person } = await member(c);
+    spend(c, "moderate", person.id);
+    try {
+      return await run(scope);
+    } catch (error) {
+      if (!(error instanceof CommunityRefusal)) throw error;
+      await audit.record({
+        actorId: person.id,
+        actorEmail: person.email,
+        action: "community.moderation_refused",
+        targetType: "community_post",
+        targetId: error.details.postId,
+        details: {
+          ...error.details,
+          moderatesElsewhere: community.moderatesAnywhere(scope),
+        },
+        ipAddress: c.req.header(CLIENT_IP_HEADER) ?? null,
+        userAgent: c.req.header("user-agent")?.slice(0, 500) ?? null,
+        requestId: c.get("requestId") ?? null,
+      });
+      throw new HTTPException(403, { message: error.message });
+    }
+  }
+
+  const moderation = (
+    method: "post" | "delete",
+    verb: string,
+    action: CommunityModerationAction,
+    description: string,
+  ) =>
+    createRoute({
+      method,
+      path: `/community/posts/{postId}/${verb}`,
+      tags,
+      security: signedIn,
+      request: { params: postParams },
+      responses: {
+        200: { description, content: json(ok) },
+        ...memberErrors,
+        ...(action === "restore"
+          ? { 410: errorResponse("Deleted more than 30 days ago") }
+          : {}),
+      },
+    });
+  const moderate =
+    (action: CommunityModerationAction) => async (c: Context<AppEnv>) => {
+      const postId = c.req.param("postId") ?? "";
+      await moderated(c, (scope) => community.moderate(scope, postId, action));
+      return c.json({ ok: true as const }, 200);
+    };
+
+  const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
+    c.get("session").user.id;
+
+  return (
+    app
+      /* Reading ------------------------------------------------------- */
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/community",
+          tags,
+          responses: {
+            200: {
+              description:
+                "The community's spaces as this visitor sees them: which open, what unlocks the rest, unread counts and what's new since their last visit. Signed out, every space is locked.",
+              content: json(communityOverviewSchema),
+            },
+          },
+        }),
+        async (c) => {
+          const scope = await scopeOf(c);
+          return c.json(await community.overview(scope), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/community/visit",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                'Notes a visit. One after 30 minutes away starts a new one, which moves "new since your last visit" on.',
+              content: json(ok),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const { scope } = await member(c);
+          await community.visit(scope);
+          return c.json({ ok: true as const }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/community/feed",
+          tags,
+          request: { query: communityFeedQuerySchema },
+          responses: {
+            200: {
+              description:
+                "Recent posts, by latest activity: from every space this member can read, or from one (with its pinned posts first). A space they can't read is 403 with what unlocks it.",
+              content: json(communityFeedSchema),
+            },
+            ...memberErrors,
+            400: errorResponse("A page of posts that can't be found"),
+          },
+        }),
+        async (c) => {
+          const scope = await scopeOf(c);
+          return c.json(await community.feed(scope, c.req.valid("query")), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/community/search",
+          tags,
+          request: { query: communitySearchQuerySchema },
+          responses: {
+            200: {
+              description:
+                "Posts and replies matching the words, from the spaces this member can read.",
+              content: json(communitySearchSchema),
+            },
+          },
+        }),
+        async (c) => {
+          const scope = await scopeOf(c);
+          return c.json(
+            await community.search(scope, c.req.valid("query").q),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/community/members",
+          tags,
+          security: signedIn,
+          request: {
+            query: z.object({
+              space: spaceSlugSchema,
+              q: z.string().trim().min(1).max(60),
+            }),
+          },
+          responses: {
+            200: {
+              description:
+                "Up to eight people to @mention in a space: those who can read it and have posted, moderators and admins. Names only.",
+              content: json(communityMentionCandidatesSchema),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const { scope } = await member(c);
+          const { space, q } = c.req.valid("query");
+          return c.json(await community.mentionable(scope, space, q), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/community/posts/{postId}",
+          tags,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description:
+                "A post with its replies, what this member can do and why they can't reply. A post in a space they can't read is 404.",
+              content: json(communityThreadSchema),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const scope = await scopeOf(c);
+          return c.json(
+            await community.thread(scope, c.req.valid("param").postId),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/community/posts/{postId}/reactions",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description: "Who reacted to a post or reply, by reaction.",
+              content: json(communityReactorsSchema),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const { scope } = await member(c);
+          return c.json(
+            await community.reactors(scope, c.req.valid("param").postId),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/community/posts/{postId}/history",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description:
+                "What a post or reply said before each edit: for its author and moderators.",
+              content: json(communityHistorySchema),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const { scope } = await member(c);
+          return c.json(
+            await community.history(scope, c.req.valid("param").postId),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/community/posts/{postId}/read",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description: "Marks a thread read up to now.",
+              content: json(ok),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const { scope } = await member(c);
+          await community.read(scope, c.req.valid("param").postId);
+          return c.json({ ok: true as const }, 200);
+        },
+      )
+
+      /* Writing ------------------------------------------------------- */
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/community/spaces/{slug}/posts",
+          tags,
+          security: signedIn,
+          request: {
+            params: slugParams,
+            body: { required: true, content: json(communityPostInputSchema) },
+          },
+          responses: {
+            201: {
+              description:
+                "Posts in a space. Members it mentions who can read the space are told in the bell, once each.",
+              content: json(z.object({ id: z.string(), space: z.string() })),
+            },
+            ...memberErrors,
+            400: errorResponse(
+              "A title is needed here, or the body can't be posted",
+            ),
+            429: errorResponse("Too many posts at once"),
+          },
+        }),
+        async (c) => {
+          const { scope, person } = await member(c);
+          spend(c, "post", person.id);
+          const made = await community.createPost(
+            scope,
+            c.req.valid("param").slug,
+            c.req.valid("json"),
+          );
+          return c.json(made, 201);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "patch",
+          path: "/community/posts/{postId}",
+          tags,
+          security: signedIn,
+          request: {
+            params: postParams,
+            body: { required: true, content: json(communityPostEditSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Edits your own post or reply. The version before is kept; after the first 15 minutes it shows as edited.",
+              content: json(
+                z.object({ id: z.string(), editedAt: z.string().nullable() }),
+              ),
+            },
+            ...memberErrors,
+            409: errorResponse("A moderator removed it"),
+          },
+        }),
+        async (c) => {
+          const { scope, person } = await member(c);
+          spend(c, "reply", person.id);
+          return c.json(
+            await community.edit(
+              scope,
+              c.req.valid("param").postId,
+              c.req.valid("json"),
+            ),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/community/posts/{postId}/replies",
+          tags,
+          security: signedIn,
+          request: {
+            params: postParams,
+            body: { required: true, content: json(communityReplyInputSchema) },
+          },
+          responses: {
+            201: {
+              description:
+                "Replies to a post, quoting one of its replies or not. Its author, the quoted reply's author and anyone mentioned are told in the bell.",
+              content: json(z.object({ id: z.string(), postId: z.string() })),
+            },
+            ...memberErrors,
+            409: errorResponse("The post is closed or was removed"),
+            429: errorResponse("Too many replies at once"),
+          },
+        }),
+        async (c) => {
+          const { scope, person } = await member(c);
+          spend(c, "reply", person.id);
+          const made = await community.reply(
+            scope,
+            c.req.valid("param").postId,
+            c.req.valid("json"),
+          );
+          return c.json(made, 201);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/community/posts/{postId}/reactions/{reaction}",
+          tags,
+          security: signedIn,
+          request: { params: reactionParams },
+          responses: {
+            200: {
+              description:
+                "Adds this member's reaction (once per kind: again changes nothing), returning the counts.",
+              content: json(z.array(reactionCountSchema)),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const { scope, person } = await member(c);
+          spend(c, "react", person.id);
+          const { postId, reaction } = c.req.valid("param");
+          return c.json(
+            await community.react(scope, postId, reaction, true),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/community/posts/{postId}/reactions/{reaction}",
+          tags,
+          security: signedIn,
+          request: { params: reactionParams },
+          responses: {
+            200: {
+              description: "Takes this member's reaction back.",
+              content: json(z.array(reactionCountSchema)),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const { scope, person } = await member(c);
+          spend(c, "react", person.id);
+          const { postId, reaction } = c.req.valid("param");
+          return c.json(
+            await community.react(scope, postId, reaction, false),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/community/posts/{postId}/answer",
+          tags,
+          security: signedIn,
+          request: {
+            params: postParams,
+            body: {
+              required: true,
+              content: json(
+                z.strictObject({ replyId: z.string().min(1).max(100) }),
+              ),
+            },
+          },
+          responses: {
+            200: {
+              description:
+                "Marks a reply as a question's answer: by whoever asked, or a moderator.",
+              content: json(z.object({ answerId: z.string().nullable() })),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const { scope } = await member(c);
+          return c.json(
+            await community.setAnswer(
+              scope,
+              c.req.valid("param").postId,
+              c.req.valid("json").replyId,
+            ),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/community/posts/{postId}/answer",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description: "Unmarks a question's answer.",
+              content: json(z.object({ answerId: z.string().nullable() })),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const { scope } = await member(c);
+          return c.json(
+            await community.setAnswer(scope, c.req.valid("param").postId, null),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/community/images",
+          tags,
+          security: signedIn,
+          request: {
+            query: z.object({ filename: mediaFilenameSchema }),
+            body: { required: true, content: binary },
+          },
+          responses: {
+            201: {
+              description:
+                "Uploads an image for a post (JPEG, PNG, WebP, AVIF or GIF), sent as the body, into the media library's Community folder.",
+              content: json(communityImageSchema),
+            },
+            ...memberErrors,
+            411: errorResponse("Send the image's Content-Length"),
+            413: errorResponse("Larger than an image can be"),
+            415: errorResponse("Not an image a post can carry"),
+            429: errorResponse("Too many images at once"),
+          },
+        }),
+        async (c) => {
+          const { scope, person } = await member(c);
+          if (scope.readOnly || !scope.spaces.some((space) => space.canPost))
+            throw new HTTPException(403, {
+              message: "This account can't post in the community",
+            });
+          spend(c, "image", person.id);
+          // Before reading a byte, so nothing is buffered just to be refused.
+          media.assertWritable();
+          const length = Number(c.req.header("content-length"));
+          if (!Number.isSafeInteger(length))
+            throw new HTTPException(411, {
+              message: "Send the image's Content-Length",
+            });
+          if (length > mediaLimits.bytes.image)
+            throw new HTTPException(413, {
+              message: "That image is too large for a post",
+            });
+          const bytes = await readUpload(c.req.raw);
+          const type = sniff(bytes);
+          if (!type.ok || !postImages.has(type.mime))
+            throw new HTTPException(415, {
+              message: "Add a JPEG, PNG, WebP, AVIF or GIF image",
+            });
+          const asset = await media.upload(
+            person.id,
+            { filename: c.req.valid("query").filename, folder: "Community" },
+            bytes,
+          );
+          return c.json({ src: asset.url, alt: "" }, 201);
+        },
+      )
+
+      /* Moderation ---------------------------------------------------- */
+      .openapi(
+        moderation(
+          "post",
+          "hide",
+          "hide",
+          "Hides a post or reply from members: a moderator of its space.",
+        ),
+        moderate("hide"),
+      )
+      .openapi(
+        moderation("delete", "hide", "unhide", "Shows a hidden post again."),
+        moderate("unhide"),
+      )
+      .openapi(
+        moderation(
+          "post",
+          "restore",
+          "restore",
+          "Restores a deleted post or reply, within 30 days: a moderator.",
+        ),
+        moderate("restore"),
+      )
+      .openapi(
+        moderation("post", "pin", "pin", "Pins a post to its space's top."),
+        moderate("pin"),
+      )
+      .openapi(
+        moderation("delete", "pin", "unpin", "Unpins a post."),
+        moderate("unpin"),
+      )
+      .openapi(
+        moderation("post", "close", "close", "Closes a post to new replies."),
+        moderate("close"),
+      )
+      .openapi(
+        moderation("delete", "close", "reopen", "Reopens a post to replies."),
+        moderate("reopen"),
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/community/posts/{postId}",
+          tags,
+          security: signedIn,
+          request: { params: postParams },
+          responses: {
+            200: {
+              description:
+                "Deletes a post or reply: its author, or a moderator. Moderators can restore it for 30 days.",
+              content: json(ok),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const postId = c.req.valid("param").postId;
+          const { asModerator } = await moderated(c, (scope) =>
+            community.moderate(scope, postId, "delete"),
+          );
+          // An author deleting their own isn't moderation.
+          if (!asModerator) c.set("auditSkip", true);
+          return c.json({ ok: true as const }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/community/posts/{postId}/move",
+          tags,
+          security: signedIn,
+          request: {
+            params: postParams,
+            body: { required: true, content: json(communityMoveSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Moves a post and its replies to another space: a moderator of both.",
+              content: json(z.object({ space: z.string() })),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const postId = c.req.valid("param").postId;
+          const { spaceId } = c.req.valid("json");
+          return c.json(
+            await moderated(c, (scope) =>
+              community.move(scope, postId, spaceId),
+            ),
+            200,
+          );
+        },
+      )
+
+      /* The bell ------------------------------------------------------ */
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/community/notifications",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "Replies, mentions and grouped reactions for this member, newest first, from spaces they can still read.",
+              content: json(communityNotificationsSchema),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const { scope } = await member(c);
+          return c.json(await community.notifications(scope), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/community/notifications/count",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "How many of this member's notifications are unread.",
+              content: json(communityNotificationCountSchema),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const { scope } = await member(c);
+          return c.json(await community.unreadCount(scope), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/community/notifications/read",
+          tags,
+          security: signedIn,
+          request: {
+            body: {
+              required: true,
+              content: json(communityNotificationsReadSchema),
+            },
+          },
+          responses: {
+            200: {
+              description: "Marks these notifications read, or all of them.",
+              content: json(ok),
+            },
+            ...memberErrors,
+          },
+        }),
+        async (c) => {
+          const { scope } = await member(c);
+          await community.readNotifications(scope, c.req.valid("json").ids);
+          return c.json({ ok: true as const }, 200);
+        },
+      )
+
+      /* Admin → Community --------------------------------------------- */
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/community",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "The community's address, groups, spaces (with who can read each), moderators and whether its page is on the site.",
+              content: json(adminCommunitySchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => c.json(await community.admin(), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/community/spaces",
+          tags,
+          security: signedIn,
+          request: {
+            body: { required: true, content: json(spaceInputSchema) },
+          },
+          responses: {
+            201: { description: "Adds a space.", content: json(created) },
+            ...adminErrors,
+            400: errorResponse("A course or group that doesn't exist"),
+            409: errorResponse("Another space has that address"),
+          },
+        }),
+        async (c) =>
+          c.json(await community.saveSpace(null, c.req.valid("json")), 201),
+      )
+      .openapi(
+        createRoute({
+          method: "patch",
+          path: "/admin/community/spaces/{spaceId}",
+          tags,
+          security: signedIn,
+          request: {
+            params: spaceParams,
+            body: { required: true, content: json(spaceInputSchema) },
+          },
+          responses: {
+            200: { description: "Changes a space.", content: json(created) },
+            ...adminErrors,
+            404: errorResponse("No space has that id"),
+            409: errorResponse("Another space has that address"),
+          },
+        }),
+        async (c) =>
+          c.json(
+            await community.saveSpace(
+              c.req.valid("param").spaceId,
+              c.req.valid("json"),
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/community/spaces/{spaceId}",
+          tags,
+          security: signedIn,
+          request: { params: spaceParams },
+          responses: {
+            200: {
+              description: "Deletes a space that has no posts.",
+              content: json(ok),
+            },
+            ...adminErrors,
+            404: errorResponse("No space has that id"),
+            409: errorResponse("The space has posts"),
+          },
+        }),
+        async (c) => {
+          await community.deleteSpace(c.req.valid("param").spaceId);
+          return c.json({ ok: true as const }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/community/groups",
+          tags,
+          security: signedIn,
+          request: {
+            body: { required: true, content: json(communityGroupInputSchema) },
+          },
+          responses: {
+            201: {
+              description: "Adds a group to list spaces under.",
+              content: json(created),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await community.saveGroup(null, c.req.valid("json").name),
+            201,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "patch",
+          path: "/admin/community/groups/{groupId}",
+          tags,
+          security: signedIn,
+          request: {
+            params: groupParams,
+            body: { required: true, content: json(communityGroupInputSchema) },
+          },
+          responses: {
+            200: { description: "Renames a group.", content: json(created) },
+            ...adminErrors,
+            404: errorResponse("No group has that id"),
+          },
+        }),
+        async (c) =>
+          c.json(
+            await community.saveGroup(
+              c.req.valid("param").groupId,
+              c.req.valid("json").name,
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/community/groups/{groupId}",
+          tags,
+          security: signedIn,
+          request: { params: groupParams },
+          responses: {
+            200: {
+              description:
+                "Deletes a group. Its spaces stay, listed without a group.",
+              content: json(ok),
+            },
+            ...adminErrors,
+            404: errorResponse("No group has that id"),
+          },
+        }),
+        async (c) => {
+          await community.deleteGroup(c.req.valid("param").groupId);
+          return c.json({ ok: true as const }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/community/layout",
+          tags,
+          security: signedIn,
+          request: {
+            body: { required: true, content: json(communityLayoutSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Orders the groups, and the spaces and the group each is in.",
+              content: json(ok),
+            },
+            ...adminErrors,
+            409: errorResponse("The spaces changed meanwhile"),
+          },
+        }),
+        async (c) => {
+          await community.saveLayout(c.req.valid("json"));
+          return c.json({ ok: true as const }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/community/moderators",
+          tags,
+          security: signedIn,
+          request: {
+            body: {
+              required: true,
+              content: json(communityModeratorInputSchema),
+            },
+          },
+          responses: {
+            201: {
+              description:
+                "Makes an account a moderator of one space, or of every space.",
+              content: json(created),
+            },
+            ...adminErrors,
+            404: errorResponse("No account has that email"),
+            409: errorResponse(
+              "Already a moderator there, an admin, or a read-only account",
+            ),
+          },
+        }),
+        async (c) => {
+          const { email, spaceId } = c.req.valid("json");
+          return c.json(await community.addModerator(email, spaceId), 201);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/community/moderators/{moderatorId}",
+          tags,
+          security: signedIn,
+          request: { params: moderatorParams },
+          responses: {
+            200: { description: "Removes a moderator.", content: json(ok) },
+            ...adminErrors,
+            404: errorResponse("No moderator has that id"),
+          },
+        }),
+        async (c) => {
+          await community.removeModerator(c.req.valid("param").moderatorId);
+          return c.json({ ok: true as const }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/community/settings",
+          tags,
+          security: signedIn,
+          request: {
+            body: { required: true, content: json(communitySettingsSchema) },
+          },
+          responses: {
+            200: {
+              description: "Saves the community's address.",
+              content: json(communitySettingsSchema),
+            },
+            ...adminErrors,
+            409: errorResponse("A page has that address, or one under it"),
+          },
+        }),
+        async (c) =>
+          c.json(await community.saveSettings(c.req.valid("json")), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/community/page",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "Adds the community's page from the site template, published, unless the site has it.",
+              content: json(z.object({ added: z.array(z.string()) })),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { created: added } = await pages.installTemplate(actor(c), {
+            only: [communityPageSlug],
+          });
+          c.set("auditDetails", { added });
+          return c.json({ added }, 200);
+        },
+      )
+  );
+}

@@ -1,0 +1,255 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  type AccessViewer,
+  communityAddress,
+  communityBodyProblem,
+  communityExcerpt,
+  communityHref,
+  communityMentions,
+  communityNotificationSentence,
+  communityPathSchema,
+  communityPostInputSchema,
+  mentionedMemberId,
+  mentionMarkdown,
+  spaceAccessSchema,
+  spaceLockText,
+  spaceOpens,
+  spaceSlugSchema,
+} from "@repo/contracts";
+import {
+  createLinkPreviewer,
+  plainPreview,
+  previewFromHtml,
+} from "../../src/modules/community/link-preview.js";
+
+// The community's rules that need no database (PRD 102, part A1): its
+// addresses, who a space opens for and what unlocks it, mentions, what a
+// body may hold, the bell's sentences and link previews.
+
+const post = "0b5c2f4e-8a1d-4c3b-9e7f-1a2b3c4d5e6f";
+
+test("community addresses: home, a space and a thread under the base", () => {
+  assert.deepEqual(communityAddress("/community", "/community"), {
+    view: "home",
+  });
+  assert.deepEqual(communityAddress("/community", "/community/"), {
+    view: "home",
+  });
+  assert.deepEqual(communityAddress("/community", "/community/general?q=x"), {
+    view: "space",
+    space: "general",
+  });
+  assert.deepEqual(
+    communityAddress("/community", `/community/general/${post}#reply-1`),
+    { view: "post", space: "general", post },
+  );
+  // Moved to two parts in Site settings.
+  assert.deepEqual(communityAddress("/club/talk", "/club/talk/wins"), {
+    view: "space",
+    space: "wins",
+  });
+  // Anything else isn't the community's.
+  assert.equal(communityAddress("/community", "/communityx"), null);
+  assert.equal(communityAddress("/community", "/blog/community"), null);
+  assert.equal(communityAddress("/community", "/community/general/1"), null);
+  assert.equal(
+    communityAddress("/community", `/community/general/${post}/more`),
+    null,
+  );
+  assert.equal(communityAddress("/community", "/community/Bad_Slug"), null);
+  assert.equal(
+    communityHref.post("/community", "general", post, "r1"),
+    `/community/general/${post}#reply-r1`,
+  );
+});
+
+test("the community's address is one or two parts the app doesn't use", () => {
+  const parse = (value: string) => communityPathSchema.safeParse(value);
+  assert.equal(parse("community").data, "/community");
+  assert.equal(parse("/Club/Talk/").data, "/club/talk");
+  // Reserved, except its own default.
+  assert.equal(parse("/community").success, true);
+  assert.equal(parse("/admin").success, false);
+  assert.equal(parse("/feeds/x").success, false);
+  assert.equal(parse("/a/b/c").success, false);
+  assert.equal(parse("/two--hyphens").success, false);
+  // Spaces can't take the addresses later parts use.
+  assert.equal(spaceSlugSchema.safeParse("members").success, false);
+  assert.equal(spaceSlugSchema.safeParse("Wins").data, "wins");
+});
+
+test("who a space opens for, and what unlocks it", () => {
+  const out: AccessViewer = { signedIn: false, plans: [], staff: false };
+  const free: AccessViewer = { signedIn: true, plans: ["free"], staff: false };
+  const pro: AccessViewer = { signedIn: true, plans: ["pro"], staff: false };
+  const team: AccessViewer = { signedIn: true, plans: ["team"], staff: false };
+  const staff: AccessViewer = { signedIn: true, plans: [], staff: true };
+
+  // Nobody signed out, ever: not even a space for everyone signed in.
+  assert.equal(spaceOpens({ signedIn: true }, out), false);
+  assert.equal(spaceOpens({ signedIn: true }, free), true);
+  assert.equal(spaceOpens({ paid: true }, free), false);
+  assert.equal(spaceOpens({ paid: true }, pro), true);
+  assert.equal(spaceOpens({ plans: ["team"] }, pro), false);
+  assert.equal(spaceOpens({ plans: ["team"] }, team), true);
+  assert.equal(spaceOpens({ feature: "auditLog" }, pro), false);
+  assert.equal(spaceOpens({ feature: "auditLog" }, team), true);
+  // Staff and the space's moderators always; a rule this build can't read
+  // opens for no one else.
+  assert.equal(spaceOpens({ plans: ["team"] }, staff), true);
+  assert.equal(
+    spaceOpens({ plans: ["team"] }, free, { moderator: true }),
+    true,
+  );
+  assert.equal(spaceOpens(null, pro), false);
+
+  // A course space: enrolled, in a course that still opens for them.
+  const course = { id: "c1", title: "Launch it", opens: true };
+  const enrolled: AccessViewer = {
+    ...free,
+    courseClocks: {
+      c1: {
+        enrolledAt: new Date(0).toISOString(),
+        cohortStartsAt: null,
+        done: [],
+      },
+    },
+  };
+  assert.equal(spaceOpens({ course: "c1" }, free, { course }), false);
+  assert.equal(spaceOpens({ course: "c1" }, enrolled, { course }), true);
+  assert.equal(
+    spaceOpens({ course: "c1" }, enrolled, {
+      course: { ...course, opens: false },
+    }),
+    false,
+  );
+  assert.equal(spaceOpens({ course: "c1" }, enrolled, { course: null }), false);
+
+  assert.equal(
+    spaceLockText({ signedIn: true }, { signedIn: false }),
+    "Sign in to read this space.",
+  );
+  assert.match(spaceLockText({ plans: ["team"] }, { signedIn: true }), /Team/);
+  assert.equal(
+    spaceLockText(
+      { course: "c1" },
+      { signedIn: true, courseTitle: "Launch it" },
+    ),
+    "For students of Launch it. Start the course to join in.",
+  );
+  // "Free with your email" is for pages: everyone here is signed in.
+  assert.equal(spaceAccessSchema.safeParse({ email: true }).success, false);
+  assert.equal(spaceAccessSchema.safeParse({ course: "c1" }).success, true);
+});
+
+test("mentions are links to a member, each counted once", () => {
+  const ana = mentionMarkdown({ id: "u_ana", name: "Ana [admin]" });
+  assert.equal(ana, "[@Ana admin](#member-u_ana)");
+  assert.equal(mentionedMemberId("#member-u_ana"), "u_ana");
+  assert.equal(mentionedMemberId("#member-"), null);
+  assert.equal(mentionedMemberId("/members/u_ana"), null);
+  assert.deepEqual(
+    communityMentions(
+      `Thanks ${ana} and [@Bo](#member-u_bo), again ${ana}. [docs](/docs)`,
+    ),
+    ["u_ana", "u_bo"],
+  );
+  // Mentions in code aren't mentions.
+  assert.deepEqual(communityMentions("`[@Ana](#member-u_ana)`"), []);
+});
+
+test("what a body may hold, and how it reads in a card", () => {
+  assert.equal(
+    communityBodyProblem("Hello **there**, see [docs](/docs)."),
+    null,
+  );
+  assert.equal(
+    communityBodyProblem("![chart](https://example.com/chart.png)"),
+    null,
+  );
+  assert.notEqual(communityBodyProblem("[x](javascript:alert(1))"), null);
+  assert.notEqual(communityBodyProblem("![x](http://example.com/a.png)"), null);
+  assert.equal(
+    communityPostInputSchema.safeParse({ body: "   " }).success,
+    false,
+  );
+  assert.equal(
+    communityPostInputSchema.safeParse({
+      body: "Hi",
+      link: "http://example.com",
+    }).success,
+    false,
+  );
+  assert.equal(
+    communityExcerpt("# Title\n\nFirst *line*.\n\nSecond line.", 18),
+    "Title First line.…",
+  );
+});
+
+test("the bell's sentences name who did it and how many others", () => {
+  assert.equal(
+    communityNotificationSentence({
+      kind: "mention",
+      actors: ["Ana"],
+      count: 1,
+    }),
+    "Ana mentioned you",
+  );
+  assert.equal(
+    communityNotificationSentence({
+      kind: "reaction",
+      actors: ["Ana", "Bo"],
+      count: 2,
+    }),
+    "Ana and Bo reacted to your post",
+  );
+  assert.equal(
+    communityNotificationSentence({
+      kind: "reaction",
+      actors: ["Ana", "Bo", "Cy"],
+      count: 5,
+    }),
+    "Ana and 4 others reacted to your post",
+  );
+  assert.equal(
+    communityNotificationSentence({ kind: "reply", actors: [], count: 1 }),
+    "Someone replied to you",
+  );
+});
+
+test("a link preview reads Open Graph first, and refuses private addresses", async () => {
+  const html = `<html><head>
+    <title>Plain title</title>
+    <meta property="og:title" content="Ship it &amp; see">
+    <meta name="description" content="  The   long
+      description ">
+    <meta property="og:site_name" content="Example">
+  </head></html>`;
+  assert.deepEqual(previewFromHtml("https://www.example.com/a", html), {
+    url: "https://www.example.com/a",
+    site: "Example",
+    title: "Ship it & see",
+    description: "The long description",
+  });
+  assert.deepEqual(
+    previewFromHtml("https://www.example.com/a", "<title>Only</title>"),
+    {
+      url: "https://www.example.com/a",
+      site: "example.com",
+      title: "Only",
+      description: null,
+    },
+  );
+  // A member can't make the server read its own network: the guard refuses
+  // before any connection, and the preview is just the address.
+  const preview = createLinkPreviewer();
+  assert.deepEqual(
+    await preview("https://127.0.0.1/admin"),
+    plainPreview("https://127.0.0.1/admin"),
+  );
+  assert.deepEqual(
+    await preview("https://[::1]/"),
+    plainPreview("https://[::1]/"),
+  );
+});

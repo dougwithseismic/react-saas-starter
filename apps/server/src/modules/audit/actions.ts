@@ -1607,6 +1607,100 @@ export const auditRules: AuditRule[] = [
     action: "download.deleted",
     target: { type: "download", param: "downloadId" },
   },
+  // The community (PRD 102, part A1): Admin → Community.
+  {
+    method: "POST",
+    path: "/api/admin/community/spaces",
+    action: "community.space_created",
+    target: { type: "community_space", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/community/spaces/{spaceId}",
+    action: "community.space_updated",
+    target: { type: "community_space", param: "spaceId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/community/spaces/{spaceId}",
+    action: "community.space_deleted",
+    target: { type: "community_space", param: "spaceId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/community/groups",
+    action: "community.group_created",
+    target: { type: "community_group", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/community/groups/{groupId}",
+    action: "community.group_updated",
+    target: { type: "community_group", param: "groupId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/community/groups/{groupId}",
+    action: "community.group_deleted",
+    target: { type: "community_group", param: "groupId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/community/layout",
+    action: "community.layout_updated",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/community/moderators",
+    action: "community.moderator_added",
+    target: { type: "community_moderator", response: "id" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/community/moderators/{moderatorId}",
+    action: "community.moderator_removed",
+    target: { type: "community_moderator", param: "moderatorId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/community/settings",
+    action: "community.settings_updated",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/community/page",
+    action: "community.page_added",
+  },
+  // What moderators do to posts and replies, whoever they are. An author
+  // deleting their own post isn't moderation, and its route skips this.
+  // A refusal is recorded by the routes themselves (it answers 403).
+  ...(
+    [
+      ["POST", "hide", "community.post_hidden"],
+      ["DELETE", "hide", "community.post_unhidden"],
+      ["POST", "restore", "community.post_restored"],
+      ["POST", "pin", "community.post_pinned"],
+      ["DELETE", "pin", "community.post_unpinned"],
+      ["POST", "close", "community.post_closed"],
+      ["DELETE", "close", "community.post_reopened"],
+      ["POST", "move", "community.post_moved"],
+    ] as const
+  ).map(
+    ([method, verb, action]): AuditRule => ({
+      method,
+      path: `/api/community/posts/{postId}/${verb}`,
+      action,
+      target: { type: "community_post", param: "postId" },
+      everyone: true,
+    }),
+  ),
+  {
+    method: "DELETE",
+    path: "/api/community/posts/{postId}",
+    action: "community.post_deleted",
+    target: { type: "community_post", param: "postId" },
+    everyone: true,
+  },
 ];
 
 // Writes that change nothing worth recording, even while impersonating:

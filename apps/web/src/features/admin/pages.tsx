@@ -1,6 +1,7 @@
 import {
   comingSoonSlug,
   foldersOver,
+  isCommunityPageSlug,
   isGlossaryAddress,
   isMembersHomePageSlug,
   isModePageSlug,
@@ -509,11 +510,12 @@ function PageInspector({
             </>
           )}
           {/* The coming soon and maintenance pages (PRD 92), the
-              newsletter's (PRD 100) and members' home (PRD 101) are
-              edited, never deleted. */}
+              newsletter's (PRD 100), members' home (PRD 101) and the
+              community's (PRD 102) are edited, never deleted. */}
           {!isModePageSlug(page.slug) &&
             !isNewsletterPageSlug(page.slug) &&
-            !members && (
+            !members &&
+            !isCommunityPageSlug(page.slug) && (
               <ConfirmAction
                 title={`Delete "${page.title}"?`}
                 description={() =>
@@ -861,6 +863,8 @@ export default function AdminPagesPage() {
                           <Badge variant="label">Newsletter</Badge>
                         ) : isMembersHomePageSlug(page.slug) ? (
                           <Badge variant="label">Members</Badge>
+                        ) : isCommunityPageSlug(page.slug) ? (
+                          <Badge variant="label">Community</Badge>
                         ) : (
                           pagePath(page.slug)
                         )}

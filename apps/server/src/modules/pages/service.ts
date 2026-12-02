@@ -14,6 +14,7 @@ import {
   type ImportRedirect,
   importOldPath,
   inFolder,
+  isCommunityPageSlug,
   isCoursePageSlug,
   isMembersHomePageSlug,
   isModePageSlug,
@@ -849,6 +850,11 @@ export function createPages(
       if (found && isMembersHomePageSlug(found.slug))
         throw new HTTPException(400, {
           message: "Members' home can't be deleted. Edit it instead.",
+        });
+      // The community's page shows every address under it (PRD 102).
+      if (found && isCommunityPageSlug(found.slug))
+        throw new HTTPException(400, {
+          message: "The community's page can't be deleted. Edit it instead.",
         });
       const [row] = await tx
         .delete(pages)

@@ -77,6 +77,10 @@ const AdminStoreProductPage = lazy(
 );
 // Courses (PRD 99, part A)
 const AdminCoursesPage = lazy(() => import("../features/courses/admin/list"));
+// Community (PRD 102, part A1)
+const AdminCommunityPage = lazy(
+  () => import("../features/community/admin/page"),
+);
 const AdminCoursePage = lazy(() => import("../features/courses/admin/course"));
 const AdminStoreCategoriesPage = lazy(
   () => import("../features/store/admin/categories"),
@@ -1079,6 +1083,12 @@ const adminSiteMembers = createRoute({
   path: "site/members",
   component: AdminSiteSettingsPage,
 });
+// The community's address (PRD 102, part A1).
+const adminSiteCommunity = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "site/community",
+  component: AdminSiteSettingsPage,
+});
 const adminAnalytics = createRoute({
   getParentRoute: () => adminRoute,
   path: "analytics",
@@ -1295,6 +1305,12 @@ const adminCourse = createRoute({
   path: "courses/$courseId",
   component: AdminCoursePage,
   validateSearch: (search) => adminCourseSearch.parse(search),
+});
+// Community (PRD 102, part A1): spaces, groups and moderators.
+const adminCommunity = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "community",
+  component: AdminCommunityPage,
 });
 // Newsletter (PRD 100, part A): posts, sending, and a post in the editor.
 const adminNewsletter = createRoute({
@@ -1620,6 +1636,7 @@ const routeTree = root.addChildren([
     adminSiteFiles,
     adminSiteStatus,
     adminSiteMembers,
+    adminSiteCommunity,
     adminAnswers,
     adminGlossary,
     adminAudience,
@@ -1641,6 +1658,7 @@ const routeTree = root.addChildren([
     adminNewsletter,
     adminNewsletterSending,
     adminNewsletterPost,
+    adminCommunity,
   ]),
   pageEditor,
   formEditor,

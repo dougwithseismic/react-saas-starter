@@ -44,6 +44,7 @@ import {
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { formatDate } from "../billing/copy";
+import { CommunityAddressCard } from "../community/admin/address";
 import { MediaPicker } from "../media/picker";
 import { siteSettingsPages } from "./nav";
 import { siteSettingsOptions } from "./queries";
@@ -523,6 +524,7 @@ const parts: Record<(typeof siteSettingsPages)[number]["to"], ReactNode> = {
   "/admin/site/files": <FilesCard />,
   "/admin/site/status": <SiteStatusCards />,
   "/admin/site/members": <MembersHomeCard />,
+  "/admin/site/community": <CommunityAddressCard />,
 };
 
 export default function AdminSiteSettingsPage() {

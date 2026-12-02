@@ -50,6 +50,14 @@ import {
 import { missingStoreCheckoutSettings } from "../modules/billing/config.js";
 import { billingRoutes } from "../modules/billing/routes.js";
 import type { Billing } from "../modules/billing/service.js";
+import {
+  communityPages,
+  communityRoutes,
+} from "../modules/community/routes.js";
+import {
+  type Community,
+  createCommunity,
+} from "../modules/community/service.js";
 import { consentGate } from "../modules/consent/gate.js";
 import { consentRoutes } from "../modules/consent/routes.js";
 import { coursePages, courseRoutes } from "../modules/courses/routes.js";
@@ -302,6 +310,7 @@ export function apiRoutes(
         logger: createLogger(env),
       }),
     }),
+    community = createCommunity(db),
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -368,6 +377,8 @@ export function apiRoutes(
     readers?: Readers;
     // Admin → Design (PRD 107): the design manifest and the site's pages.
     design?: Design;
+    // The community (PRD 102); tests give one with their own link previews.
+    community?: Community;
   } = {},
 ) {
   const gate =
@@ -593,6 +604,7 @@ export function apiRoutes(
           paywalls.lockCheck(c, access),
         ),
         members: membersHomePages(siteSettings, () => membersHomeReady(db)),
+        community: communityPages(community),
         viewer: (c, needs) => viewers.of(c, needs),
         meter: (c, target) => readers.meter(c, target, { use: true }),
         reader: (c) => readers.holds(c),
@@ -641,6 +653,7 @@ export function apiRoutes(
       }),
     )
     .route("/api", newsletterRoutes(auth, newsletter, { pages, audience, env }))
+    .route("/api", communityRoutes(auth, community, { audit, media, pages }))
     .route(
       "/",
       newsletterFeedRoutes(newsletter.posts, {

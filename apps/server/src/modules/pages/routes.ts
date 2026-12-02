@@ -19,6 +19,7 @@ import {
   pageSchema,
   pageUnlockSchema,
   pageUpdateSchema,
+  type SiteCommunity,
   type SiteCourse,
   type SiteNewsletter,
   type SitePage,
@@ -92,6 +93,7 @@ export function pageRoutes(
     course,
     newsletter,
     members,
+    community,
     viewer,
     meter,
     reader,
@@ -153,6 +155,13 @@ export function pageRoutes(
     // Members' home's address (PRD 101): its system page. Null for any
     // other address. Asked first: "/home" is otherwise the home page's slug.
     members?: (path: string) => Promise<{ slug: string; path: string } | null>;
+    // The community's addresses (PRD 102): its system page and what the
+    // address shows. Null for any other address.
+    community?: (path: string) => Promise<{
+      slug: string;
+      community: SiteCommunity;
+      path: string;
+    } | null>;
     // Who's looking, for members-only content (PRD 94), with whether a
     // lock asks for an email. Without it, every visitor is seen as signed
     // out.
@@ -250,7 +259,16 @@ export function pageRoutes(
             address || shop || learn || home
               ? null
               : ((await newsletter?.(path, c)) ?? null);
-          const system = home ?? shop ?? (address ? null : learn) ?? letter;
+          // The community (PRD 102): one page for every address under it,
+          // whose posts the block reads with the member's own session. An
+          // owner can move it to an address a page could have (no page has
+          // it: Site settings checks), so it's asked even then.
+          const talk =
+            home || shop || learn || letter
+              ? null
+              : ((await community?.(path)) ?? null);
+          const system =
+            home ?? shop ?? (address ? null : learn) ?? letter ?? talk;
           // No page can have this address (the coming soon and maintenance
           // pages among them: no address reaches site-status/).
           const at = system ? { slug: system.slug, language: null } : address;
@@ -265,7 +283,8 @@ export function pageRoutes(
             !!home ||
             !!shop?.private ||
             !!learn?.private ||
-            !!letter?.private;
+            !!letter?.private ||
+            !!talk;
           const [shown, info] = await Promise.all([
             pages.site(at.slug, {
               language: at.language,
@@ -311,7 +330,9 @@ export function pageRoutes(
                           }
                         : {}),
                     }
-                  : shown;
+                  : talk
+                    ? { ...shown, community: talk.community, path: talk.path }
+                    : shown;
           const [assets, mentioned] = await Promise.all([
             media ? media(page) : {},
             // A translation links no terms yet: the terms are in the
@@ -338,7 +359,13 @@ export function pageRoutes(
                 ? "public, max-age=0, must-revalidate"
                 : "public, max-age=60",
           );
-          if (home || shop?.private || learn?.private || letter?.private)
+          if (
+            home ||
+            shop?.private ||
+            learn?.private ||
+            letter?.private ||
+            talk
+          )
             c.header("X-Robots-Tag", "noindex");
           return c.json(
             {
