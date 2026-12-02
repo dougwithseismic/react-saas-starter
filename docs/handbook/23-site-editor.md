@@ -2187,10 +2187,17 @@ aren't in the page, a field whose Markdown link or image addresses differ from t
 that already has `componentLimits.overrides` overrides (400 naming the fields, rather than
 keeping the main's words unseen), and answers 409 `CONFLICT` when the translation changed since
 `baseUpdatedAt`. A person's save of a translation (`PATCH .../translations/{language}`) takes
-`baseUpdatedAt` too, checked under the row lock as a page's: the translation editor sends the
-draft's `updatedAt` it last loaded or saved (`heldDraft` in `translation-save.ts`), so a save
-from a tab opened before an agent's translation gets the conflict prompt and Reload instead of
-writing over it; requests without it save as before. It never publishes, and it's off until an admin turns
+`baseUpdatedAt` too, checked under the row lock as a page's, and so does its publish
+(`POST .../publish`, `pageTranslationPublishSchema`). The translation editor sends the draft its
+canvas came from (`heldDraft` in `translation-save.ts`) with every write: the canvas's autosave,
+the title and description, and Publish. That base moves only with the tab's own saves, which
+the server checked: never with a publish's answer or a draft someone else saved. So a tab
+opened before an agent's translation can't save over it, change its title over it or publish it
+unseen: the write gets a 409, the editor fetches the newer draft and offers it (or loads it,
+with no unsaved edits). The tab's writes go one at a time, each checked against the draft the
+one before made. Requests without a base save and publish as before. A translation's publish
+locks its row, settles deleted components' instances and writes the draft back (moving its
+`updatedAt`) only when that changed it, in one transaction. The agent tool never publishes, and it's off until an admin turns
 it on (or to Approval) in Admin → Agents. On a translation, the Style panel (nothing selected)
 shows "Translate with an agent": the tool's mode, a prompt to copy and the `claude mcp add`
 command. The editor reloads to pick up an agent's draft when it has no unsaved edits of its own
@@ -2422,9 +2429,15 @@ once the component is deleted), and delete. Names are unique among components no
   keeps the layers' ids), brings them back. `activeProps` lists the ones that apply; the panel
   and the editor show only those. A publish tidies the rest (`tidyComponent`), and the publish
   dialog says how many settings it drops.
-- **Publishing** checks the data as a save does (`checked`) and, with a page's publish, locks
-  the components in id order (`publishWithin`), so two publishes never deadlock. When a page's
-  publish changes a draft (variants it shows made ready, settings for removed layers dropped),
+- **Publishing** checks the data as a save does (`checked`). A page's publish (and a scheduled
+  one) passes the components it publishes to `pages.publish` (`components`), and `settleDeleted`
+  locks every component the page holds or publishes in one pass, in id order: `FOR UPDATE` the
+  ones it publishes, `FOR SHARE` the ones it only shows, one statement per run of the same mode.
+  So it never holds a component `FOR SHARE` and then asks for `FOR UPDATE` (two publishes of one
+  component would wait on each other for good), and every transaction takes components in the
+  same order. `publishWithin` then finds them already locked. A component's own Publish locks
+  the component before the forms it publishes, the order a page's publish takes them in. When a
+  page's publish changes a draft (variants it shows made ready, settings for removed layers dropped),
   the draft's `updatedAt` and `updatedBy` move, so the component's canvas open from before gets
   the 409 instead of saving the old draft back. A scheduled publish doesn't tidy (nobody sees it
   happen, and an undo on the canvas can still bring them back); one clicked does, and the page's
@@ -2436,11 +2449,15 @@ once the component is deleted), and delete. Names are unique among components no
 - **Delete is Detach all and delete, and keeps the row.** In one transaction it locks the pages
   and translations that hold an instance, then the component (`FOR UPDATE`), then templates,
   split-test variants and audiences, each in id order: one lock order for every write that
-  meets components (pages by id, translations, `site_components` by id, then the rest), which
-  overlay rename and page publish follow too, so none deadlock. Holders that appear between the
-  scan and the locks make it start again (three tries, then a 409 "Try again"). A save racing it
-  reads the component `FOR SHARE` in `settleDeleted`, so it waits for the delete and then sees
-  it, or the delete waits for the save and then detaches what it saved. It turns
+  meets components (pages by id, translations, `site_components` by id, then the rest). Overlay
+  rename, page and scheduled publish, translation publish and a split test's variants save take
+  their locks in that order, and none strengthens a lock it already holds (a split test's save
+  settles its variants, locking the components, before it deletes the old variant rows). A
+  deadlock Postgres finds anyway isn't retried: the request fails with a 500 and can be sent
+  again. Holders that appear between the scan and the locks make the delete start again (three
+  tries, then a 409 "Try again"). A save racing it locks the component in `settleDeleted`, so it
+  waits for the delete and then sees it, or the delete waits for the save and then detaches what
+  it saved. It turns
   every instance in their drafts and published copies into plain layers (the draft's look in
   drafts, the published one's on live copies) and moves their `updatedAt` and `updatedBy` when
   the draft changed, so an editor opened before the delete gets the conflict prompt instead of
@@ -2451,9 +2468,13 @@ once the component is deleted), and delete. Names are unique among components no
   for any copy still holding an instance. The answer and the `component.deleted` audit row
   list the pages, the instance count and `elsewhere`. A week after the delete, once no page or
   translation (draft or published), page version, template, split-test variant or audience holds
-  an instance of it, the hourly prune in `index.ts` deletes the row for good with its versions
-  and presence (`components.purge`, each locked and checked again in its own transaction),
-  audited as `component.purged` by "Component cleanup".
+  an instance of it, and no save has met one of its instances for a week, the hourly prune in
+  `index.ts` deletes the row for good with its versions and presence (`components.purge`, each
+  locked and checked again in its own transaction), audited as `component.purged` by "Component
+  cleanup". A run takes an advisory lock (`pg_try_advisory_xact_lock(78, …)`), so one runs at a
+  time across replicas and another skips (`null`). It looks at ten at most, those never looked
+  at first, oldest deleted first; one still held gets `purge_checked_at` and is left a day before
+  it's looked at again, so the same ones aren't scanned every hour and the rest get their turn.
 - **Anything that meets an instance of a deleted component later expands it.** `settleDeleted`
   (`components/settle.ts`) turns those instances into plain layers from the last published copy
   (the draft, if it was never published), so nothing renders blank and the instance never comes
@@ -2461,8 +2482,13 @@ once the component is deleted), and delete. Names are unique among components no
   tab's autosave without `baseUpdatedAt`) and publish (a scheduled one too), a translation's
   save, agent save and publish, and a split test's variant save. A page version read for the
   history preview is settled too (`versions.get`), so the preview shows what restoring it gives.
-  An instance of a component that has been purged (no row at all) has nothing to become, so it's
-  dropped there.
+  A save that meets one (`savedBy`) notes its user in `site_component_presence` (tab `save`);
+  those rows stay until the purge, which waits a week after the last, since an editor tab may
+  still hold the instance. A save holding an instance of a component purged since (no row at
+  all: an editor tab left open over a week) is refused with a 409 `CONFLICT` that asks for a
+  reload, rather than dropping the instance and the layers the server had kept for it; the
+  editor shows its "changed elsewhere" prompt. A publish or a version preview drops such an
+  instance (stored content can't hold one: the purge waits for every holder).
 
 Every write is audited (`component.created`, `.updated`, `.published`, `.version_restored`,
 `.deleted` with the instance count, the pages' titles and `elsewhere`, and `.purged` for the

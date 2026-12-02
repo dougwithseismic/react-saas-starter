@@ -52,7 +52,7 @@
   component can't go, it arrives as plain layers.
 - Translations translate the words in a component's copies, in that language only. If an agent
   translates a page while you have its translation open, you're asked to reload rather than
-  saving over its words.
+  saving over or publishing its words.
 - Agents can list and read your components, and place one, with a variant and its props, on a
   page they draft.
 - Try it: in the page editor, select a card, press ⌥⌘K, name it, then Edit component, add a

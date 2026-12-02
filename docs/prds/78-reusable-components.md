@@ -262,6 +262,25 @@ calls on them:
   a person's translation save takes `baseUpdatedAt` (409 when an agent saved since).
 - `isUniqueViolation` lives in the server's lib.
 
+**After the third review (2026-12-03).** No high findings; the 2 medium and 4 low ones fixed:
+
+- Two publishes of the same component no longer deadlock. Settling locks every component a
+  write's content holds, and those it publishes with the page, in one pass by id, `FOR UPDATE`
+  where it publishes and `FOR SHARE` elsewhere, so no transaction strengthens a lock it already
+  holds. A scheduled publish takes the same path.
+- `setVariants` settles the variants it's given (locking their components) before it deletes
+  the old rows, keeping the lock order.
+- A translation's editor checks every write against the draft its canvas came from: a publish
+  or a title save no longer moves it on, and its writes go one after another. Publishing a
+  translation reads and writes the draft in one transaction with the row lock, and takes
+  `baseUpdatedAt`.
+- The purge takes ten candidates a run, oldest first, on one replica (a Postgres advisory
+  lock); one still held is marked (`purge_checked_at`) and not looked at again for a day. A
+  component a save met in the last week (a presence row from the save) is kept.
+- A save whose content has an instance of a purged component is refused with a 409 asking for a
+  reload, never dropping its layers.
+- The list's usage scan is forgotten after an agent tool's page write too.
+
 **Known limits, left for later.**
 
 - The components clip recipe is written (`apps/web/tests/demos/recipes/build.ts`) but the clip
@@ -279,7 +298,8 @@ scheduled components, translated instances, the name race, presence after delete
 the site refuses), `apps/server/tests/integration/component-writes.test.ts` (a page publish
 readying a variant then a stale save, one variant's patch beside another's, the list's counts
 after a page save, a delete racing a save, a full instance's translation, a stale translation
-save, and the purge), `apps/web/tests/editor-speed.test.ts` (copying
+save, the purge, concurrent publishes, a translation's publish base and a purged instance's
+save), `apps/web/tests/translation-save.test.tsx` (the translation editor's draft base), `apps/web/tests/editor-speed.test.ts` (copying
 instances with their plain copy) and `apps/web/tests/e2e/components.spec.ts` (make a component
 from a selection, add a variant, set an instance's prop, publish, and see the live page change
 only after the publish; no frame at 100% after Detach all and delete; the publish prompt's
