@@ -509,7 +509,9 @@ export function createFeeds(
     force?: boolean;
   } = {}) {
     const rows = await db
-      .select(summary)
+      // The settings' time exactly as stored (to the microsecond, which a
+      // Date drops), for the write's check that they haven't changed.
+      .select({ ...summary, version: sql<string>`${feeds.updatedAt}::text` })
       .from(feeds)
       .where(only ? eq(feeds.id, only) : undefined)
       .orderBy(asc(feeds.createdAt));
@@ -566,6 +568,13 @@ export function createFeeds(
       // build (or a push cut short) leaves it for the schedule.
       const willPush = pushing(feed) && pushOn;
       const sourceStamp = willPush ? null : stampOf(stamp, feed);
+      // Written only while the feed still has the settings this build read:
+      // a build that started before an admin's change never overwrites the
+      // newer build that change makes, nor pushes rows from the old rules.
+      const unchanged = and(
+        eq(feeds.id, feed.id),
+        sql`${feeds.updatedAt} = ${feed.version}::timestamptz`,
+      );
       if (hash === feed.buildHash) {
         // Nothing changed: only an hour-old build moves its time on.
         const values = {
@@ -573,9 +582,9 @@ export function createFeeds(
           ...(fresh(feed) ? {} : { builtAt: at }),
         };
         if (Object.keys(values).length)
-          await db.update(feeds).set(values).where(eq(feeds.id, feed.id));
+          await db.update(feeds).set(values).where(unchanged);
       } else {
-        await db
+        const written = await db
           .update(feeds)
           .set({
             builtAt: at,
@@ -589,14 +598,21 @@ export function createFeeds(
             report: built.report,
             sourceStamp,
           })
-          .where(eq(feeds.id, feed.id));
+          .where(unchanged)
+          .returning({ id: feeds.id });
+        if (!written.length) continue;
       }
       if (willPush && lease) {
+        const [current] = await db
+          .select({ id: feeds.id })
+          .from(feeds)
+          .where(unchanged);
+        if (!current) continue;
         if (pushes(feed)) await push(feed, built.rows, at, lease);
         await db
           .update(feeds)
           .set({ sourceStamp: stampOf(stamp, feed) })
-          .where(eq(feeds.id, feed.id));
+          .where(unchanged);
       }
     }
   }

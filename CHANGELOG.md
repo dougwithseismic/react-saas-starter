@@ -2,6 +2,12 @@
 
 ## 2026-12-02
 
+### A feed shows the settings you just saved (PRD 103) · Fixed
+- Saving a feed's rules while it was rebuilding in the background could leave its preview, product
+  report and files on the old rules until the next hourly build. The newer build now always wins,
+  and changes sent to Meta's catalogue come from the settings you saved.
+- Try it: Admin → Store → Feeds, change a feed's rules and save.
+
 ### Free reads, free with your email and early access for members-only content, and locked answers (PRD 94, part B) · New
 - Let visitors read some locked pages before they subscribe. Tick Free reads on a lock and
   choose how many a visitor gets a month in Admin → Paywalls (3 to start with). A page read on a
