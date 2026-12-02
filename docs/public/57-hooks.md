@@ -96,6 +96,10 @@ Only admins see payloads and errors, retry runs and send tests. Viewers see the 
 
 Each hook gets a new run, marked **Replay**, and runs like any other (retried if it fails). The event's first runs stay as they were. Only your hooks run: webhooks aren't sent again. Inside the hook, `ctx.event.replay` is `true`, and `ctx.email.send` sends again rather than skipping the email the first run sent. Only admins can replay, and each replay is in the audit log.
 
+Whatever the hooks do happens again, so **Replay** asks first. It names the hooks that will run and says that emails go out again and other services are called again. Some events happen only once for the same thing: `payment.first` once per organisation, `order.paid` once per order. Their hooks may count on running once, and the question says plainly that a replay runs them again anyway.
+
+An event's replays run one at a time: a second is refused while the last one's runs are still running or retrying. An event can be replayed 20 times.
+
 ## Guards: say no before it happens
 
 A guard runs before something is saved and can turn it away. There are two:
@@ -139,10 +143,15 @@ The schedule has five fields (minute, hour, day of month, month, day of week) an
 
 - **Once, however many servers.** With more than one server running, each due time runs on one of them only.
 - **Failures wait for the next time.** A job that throws or runs past its time limit (30 seconds unless you set `timeoutMs`, up to 5 minutes) is logged with its error and runs again at its next due time, not sooner.
+- **A time limit stops the waiting, not your code.** A job past its time limit is marked **Timed out**, but code that ignores `ctx.signal` keeps going. Until it ends, the job stays held and its run shows **Still going**, so neither its schedule nor **Run now** starts a second copy. The hold lasts at most a minute past the time limit. Code still going after that can overlap the job's next run, so pass the signal to `fetch` and stop when it fires.
+- **Still going at its next due time.** A job still running when it falls due again runs once more, late, as soon as it finishes. If several due times passed meanwhile, that's still one run.
 - **Missed while everything was down.** If every server was down when a job fell due, it runs once when the first one starts, however many times it was missed, then carries on with its schedule.
-- **A new job waits for its first time.** Adding a job doesn't run it straight away; **Run now** does.
+- **Cut off by a deploy.** When a server shuts down, a job still running gets 7 seconds to finish. Then `ctx.signal` fires and the run is marked **Failed**. That due time isn't run again: the job runs at its next one.
+- **A new job waits for its first time.** Adding a job doesn't run it straight away; **Run now** does. A job you remove and later add back with the same schedule is different. The database still has the due time it was waiting for, so if that time has passed, it runs at once.
+- **Daylight saving.** In a time zone with daylight saving, a daily time the clocks skip (01:30 in London when they go forward) runs when the gap ends, at 02:00. A time that happens twice when they go back runs once, the first time. Hourly and every-few-minutes schedules keep real time, so an hourly job still runs every 60 minutes. With UTC, the default, none of this happens.
+- **Changing a schedule during a deploy.** Each server runs the schedule in its own code. While old and new servers run side by side, a server whose schedule isn't the one in the database leaves the job alone, and Admin → Developers shows a warning instead of the next run. A server that starts with a new schedule writes it to the database straight away, starting from its next due time. A server already running writes its own schedule back once the other has been there for 5 minutes, so a server restarted mid-deploy can't stop a job for good. `pnpm jobs:run` never changes a schedule.
 
-**Admin → Developers → Jobs** shows each job's schedule in plain words ("At 03:00 (UTC)"), when it runs next, its last run and how many failed in the last 7 days. **Job runs** lists the latest runs with how long each took and, for admins, the error and stack of a failed one. **Run now** runs a job once straight away, marked **Manual**, without changing its schedule; a job that's already running isn't started twice. Only admins can run a job now; viewers see the jobs and runs.
+**Admin → Developers → Jobs** shows each job's schedule in plain words ("At 03:00 (UTC)"), when it runs next (or a warning while the database has another server's schedule), its last run and how many failed in the last 7 days. **Job runs** lists the latest runs with how long each took and, for admins, the error and stack of a failed one. **Run now** runs a job once straight away, marked **Manual**, without changing its schedule. A job that's already running, or still going past its time limit, isn't started twice. Only admins can run a job now; viewers see the jobs and runs.
 
 ## Routes: your own API
 
@@ -169,15 +178,19 @@ export const notes: AppRoutes = (routes) =>
 export default defineApp({ routes: [notes] });
 ```
 
+Routes take the signed-in person's session cookie, so call them from your own web app. Personal access tokens are for [MCP](/docs/agents-and-the-api) only: a request with one counts as signed out. That includes `requireEntitlement("apiAccess")` above, which checks the plan of whoever is signed in.
+
 Three helpers decide who may call a route, all checked on the server:
 
 | | |
 | --- | --- |
 | `requireUser` | Signed in. `c.var.user` is who |
-| `requireAdmin` | Someone who opens the admin panel, by their role; viewers only for reads |
+| `requireAdmin` | Someone who opens the admin panel, by their role; viewers only for reads. Changes follow the admin panel's rules: they need a passkey sign-in in the last 15 minutes (unless `ADMIN_PASSKEY_STEP_UP=off`), and each one is in the audit log |
 | `requireEntitlement(feature)` | A member of their active organisation, whose plan includes the feature (`apiAccess`, `prioritySupport`, `auditLog`). `c.var.organizationId` and `c.var.entitlements` say which and what |
 
-Someone signed out gets 401; someone without the role, the organisation or the plan gets 403 (`UPGRADE_REQUIRED` for the plan). Every route can use `c.var.db` and `c.var.logger`.
+Someone signed out gets 401; someone without the role, the organisation or the plan gets 403 (`UPGRADE_REQUIRED` for the plan, `PASSKEY_REQUIRED` or `PASSKEY_SETUP_REQUIRED` for an admin's change without a recent passkey). Every route can use `c.var.db` and `c.var.logger`.
+
+For a route anyone can call, `rateLimit({ limit: 20, windowMs: 60_000 })` in `middleware` caps how often one address may call it, and answers 429 past that. Each server keeps its own count.
 
 ## Try it on your machine
 

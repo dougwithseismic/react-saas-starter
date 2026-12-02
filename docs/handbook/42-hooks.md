@@ -44,15 +44,20 @@ Admins and viewers open Admin → Developers (`/admin/developers`, in the Settin
   in the last 7 days and the latest refusals.
 - **Jobs** (`developers-jobs.tsx`): each job's name, cron, the schedule in plain words ("At
   03:00 (UTC)", from cronstrue), when it next falls due, its time limit, its last run (manual or
-  not) and its failures in the last 7 days (a link to them). Admins get **Run now**. With no
-  jobs, the card shows an example and `pnpm jobs:run`.
+  not) and its failures in the last 7 days (a link to them). While the database has another
+  server's schedule (`scheduleMismatch`), a warning names it in place of the next run. Admins
+  get **Run now**. With no jobs, the card shows an example and `pnpm jobs:run`.
 - **Job runs**: the latest 50, filtered by job and status in the address
   (`?job=nightlyCleanup&jobStatus=failed`), each with its due time, duration and, for admins,
-  its error and stack.
+  its error and stack. A run past its time limit whose code hasn't ended yet shows "Still
+  going" (`stillGoing`).
 - **Events**: the outbox, the latest 50 events newest first, hooked or not, filtered by event
   (`?outbox=user.signed_up`), with their runs by status and how many replays. Admins get
-  **Replay** on an event that has hooks now, and **Replay event** in a run's dialog. Replay runs
-  are marked "Replay" in the runs list and the dialog.
+  **Replay** on an event that has hooks now, and **Replay event** in a run's dialog. Both ask
+  first in an alert dialog that names the hooks registered for the event and says emails and
+  other side effects happen again; for a keyed event (`once`: `payment.first`, `order.paid`) it
+  says plainly that the hooks may count on running once and a replay runs them anyway. Replay
+  runs are marked "Replay" in the runs list and the dialog.
 
 Viewers see everything but payloads, errors, stacks and guard input (the API leaves them out),
 and no buttons.
@@ -189,9 +194,20 @@ limits. Each job has one `app_jobs` row (name, cron, time zone, `next_due_at`, a
 and a `lease_until`). Every server looks every 15 seconds (`jobLimits.checkEveryMs`, the
 interval in `index.ts`) and once when it starts:
 
-- The first look writes each job's row if it's missing, with its next due time after now, so a
-  new job doesn't run at once. A row whose cron or time zone changed starts again from now; a
-  matching row keeps its `next_due_at`.
+- Each look inserts the row of a job that has none, with its next due time after now, so a new
+  job doesn't run at once. It never overwrites a row: a matching row keeps its `next_due_at`, so
+  a job removed and later added back with the same cron runs at once if its old due time has
+  passed.
+- A row whose cron or time zone isn't this server's is another server's (an older or newer
+  deploy). This server doesn't claim it, logs a warning once, and the admin overview returns
+  `scheduleMismatch` with `nextRunAt: null`. It writes its own schedule back (`heal`, with
+  `next_due_at` from now and a warning) when the row's `updated_at`, which is when the schedule
+  was last written (claims don't touch it), is before this server started or at least
+  `jobLimits.scheduleHealMs` (5 minutes) old. The update matches the cron, time zone and
+  `updated_at` it read, so two servers don't trade writes in one look. A new server takes the
+  schedule at once; an old one left running in a rolling deploy takes it back every 5 minutes
+  until it stops, and a server restarted mid-deploy can't stop the job for good. `pnpm jobs:run`
+  only inserts a missing row.
 - Runs still `running` whose lease ran out (their server stopped) are marked failed, "The
   server stopped before it finished".
 - A job is due when `next_due_at <= now` and its lease is free. Claiming it is one conditional
@@ -200,13 +216,23 @@ interval in `index.ts`) and once when it starts:
   database's clock). Only one server's update matches; the others find nothing. The same
   transaction logs the run in `app_job_runs` for the latest due time at or before now, and a
   partial unique index on `(job, due_at) where not manual` makes it once per due time even if
-  two servers' clocks disagree.
+  two servers' clocks disagree: a server whose run insert conflicts releases the lease it just
+  took (by its token), so the job isn't held for nothing.
 
 Because the next due time is worked out from now, due times missed while every server was down
 make **one** run when the first server starts (for the latest of them), not one each, and the
-schedule carries on from there. A job that throws or times out is logged (`failed` or
-`timed_out`, the error and a trimmed stack) and runs again at its next due time, never sooner:
-there's no retry. A run has the hooks' deadlines (`attemptTask`, 30 seconds by default) and its
+schedule carries on from there. For the same reason a job still running when it falls due
+again runs once more, late, after it ends (the look skips it while its lease is held). A job
+that throws or times out is logged (`failed` or `timed_out`, the error and a trimmed stack) and
+runs again at its next due time, never sooner: there's no retry.
+
+A time out stops the waiting, not the code. The run is written back as `timed_out` at once, but
+it keeps its `lease_until` and the job keeps its lease until the job's own promise settles
+(`attemptTask`'s `ended`); then both are cleared. Meanwhile the run's `stillGoing` is true, the
+looks skip the job and Run now answers 409. The lease's expiry (the time limit plus a minute) is
+the backstop: code still going after that can overlap the next run. The 15-second sweep only
+fails runs still `running` (a partial index on `(job, lease_until) where status = 'running'`
+keeps it cheap), so a held `timed_out` run isn't touched. A run has the hooks' deadlines (`attemptTask`, 30 seconds by default) and its
 context has `db`, `logger`, `email.send` (with an `Idempotency-Key` from the run, template and
 address), `track`, `entitlements`, `signal` and `job` (`name`, `runId`, `dueAt`, `manual`). The
 result is written back only while the run is still `running`, and the lease is released only
@@ -216,25 +242,44 @@ while it holds this run's token.
 never runs twice at once (409 while it's running), and logs a run marked `manual` with
 `due_at` = now. It's admin-only, audited (`job.run_now`, target `app_job`) and needs the passkey
 step-up. On shutdown the server stops looking and refuses Run now, and `drain(7_000)` waits for
-jobs as for hooks; a job cut off is marked failed once its lease runs out and runs at its next
-due time. With no jobs, the looks do nothing and write nothing.
+jobs as for hooks. When the 7 seconds end it aborts a running job's signal ("The server shut down
+before the job finished") and waits up to a second more for it to record that. A job that ignores
+the signal is marked failed by another server once its lease runs out. Either way its due time
+isn't run again: it runs at its next one. With no jobs, the looks do nothing and write nothing.
+
+Schedules run in croner. In a zone with daylight saving, a daily time the clocks skip runs when
+the gap ends (`30 1 * * *` in Europe/London runs at 02:00 BST in March), a daily time repeated in
+October runs once, at its first occurrence, and hourly or `*/N` minute schedules keep real-time
+spacing (an hourly job runs at 01:00 local twice in October). UTC, the default, has none of
+this.
 
 **Routes** (`modules/hooks/app-routes.ts`). With `routes` in the definition, `app.ts` mounts an
 `OpenAPIHono` at `/api/app` (with none, nothing is mounted and `/api/app/*` is a 404 as before).
 Each entry is `(routes) => routes.openapi(appRoute({ ... }), handler)`. `appRoute` is
 `createRoute` with the "App" tag; with a helper in `middleware` it also marks the route as
-needing a session and lists 401 and 403. Every route under the mount is forced under "App" in
+needing a session and lists 401 and 403, and with `rateLimit` it lists 429. Every route under
+the mount is forced under "App" in
 `/openapi.json`. Input is checked by the route's zod schemas before the handler runs (400 with
 the usual `invalidRequest` body). Every handler can read `c.var.db` and `c.var.logger`. The
-helpers, all checked on the server through Better Auth's session (`requestSession`):
+helpers, all checked on the server through Better Auth's session (`requestSession`), which
+reads the session cookie only. Personal access tokens are for MCP: a request with one is signed
+out here, `requireEntitlement("apiAccess")` included.
 
 - `requireUser`: 401 signed out; sets `c.var.user` and `c.var.session`.
 - `requireAdmin`: `opensAdmin(role)` as the admin panel checks it, viewers for GET and HEAD
-  only; 403 otherwise.
+  only; 403 otherwise. A change (any other method) gets the admin routes' passkey step-up
+  through the same `stepUpRefusal` (`middleware/admin-security.ts`), so it answers 403
+  `PASSKEY_REQUIRED` or `PASSKEY_SETUP_REQUIRED` unless `ADMIN_PASSKEY_STEP_UP` is off. It sets
+  `adminRoute` on the context, and the audit middleware, which already planned an
+  `admin.request` for an admin's change under `/api/app`, writes it (method, path, a summary of
+  the body) once the handler answers below 400. A route without `requireAdmin` writes none.
 - `requireEntitlement(feature)`: a feature from `featureIds` (an unknown one throws when the
   file loads). 403 with no active organisation, for someone who isn't a member of it, and with
   code `UPGRADE_REQUIRED` when the plan, as billing reads it now (`billing.entitlements`),
   lacks it. Sets `c.var.organizationId` and `c.var.entitlements` too.
+- `rateLimit({ limit, windowMs })`: the starter's limiter per client address
+  (`middleware/rate-limit.ts`), in this server's memory; 429 with `Retry-After` past it. Each
+  call counts on its own, so call it once per route.
 
 **Replay** (`replay` in `service.ts`). Any event in the outbox (30 days) can be replayed, not
 only one with a failed run: a new `hook_runs` row per hook registered for its name now, marked
@@ -243,8 +288,11 @@ replays are tried once). The event's first runs aren't touched; a partial unique
 `(event_id, hook) where not replay` keeps first runs once per hook and lets replays repeat. A
 replay's hooks get `ctx.event.replay = true`, and their email idempotency key includes the run,
 so a replay sends again. Only hooks run: webhooks, automations and the rest of the app never see
-a replay. 404 for an event that's gone, 400 when no hook runs on it now. Admin-only, audited
-(`hook.replayed`, target `app_event`) and behind the step-up.
+a replay. 404 for an event that's gone, 400 when no hook runs on it now. The event row is locked
+(`FOR UPDATE`) while its replays are counted, and it answers 409 while a replay of it is still
+pending (running or retrying) or once a hook has `hookLimits.replaysPerEvent` (20) replays of
+it. Run detail and outbox rows carry `once` (the event has a key), for the dialog's warning.
+Admin-only, audited (`hook.replayed`, target `app_event`) and behind the step-up.
 
 **Admin access.** `/api/admin/developers/*` sits behind `requireAdmin`: 401 signed out, 403 for
 anyone without an admin-panel role, and viewers can only read. Payloads, errors, stacks and guard
@@ -259,7 +307,8 @@ step-up like every admin write.
 - `packages/db/src/schema/hooks.ts`: `app_events`, `hook_runs`, `hook_attempts`, `guard_runs`
   (migration `0074_hooks`), and `0075_hooks-payment-first-backfill.sql`, a custom migration.
   Keep it after the schema migration if that one is regenerated. Part B1 adds `app_jobs`,
-  `app_job_runs` and `hook_runs.replay` (migration `0076_app-jobs.sql`).
+  `app_job_runs`, `hook_runs.replay`, `hook_runs_event_idx` and the partial
+  `app_job_runs_running_idx` (migration `0076_app-jobs.sql`).
 - `apps/server/src/app/index.ts`: the buyer's file, with the examples.
 - `apps/server/src/modules/hooks/`: `define.ts` (`defineApp`, the `Hook`, `Guard`, `Job` and
   `AppRoutes` types, cron checks), `service.ts` (outbox, worker, guards, listeners, replay, the
@@ -313,8 +362,12 @@ action. Never move the action out of its owner to run a guard.
   lease; Run now takes the lease too. Never retry a failed job before its next due time.
 - A replay writes only new `hook_runs` rows. It never touches the first runs and never reaches
   webhooks or automations.
+- A job past its time limit keeps its lease until its code ends; never free it early.
+- A server only inserts a missing `app_jobs` row; only `heal` rewrites one, and only under its
+  rule. `pnpm jobs:run` never rewrites.
 - The buyer's routes guard themselves with the helpers, which check the session, role, membership
-  and plan on the server. Nothing outside `apps/server/src/app/` imports from it except through
+  and plan on the server. `requireAdmin` reuses the admin routes' step-up and audit entry; never
+  give it its own. Nothing outside `apps/server/src/app/` imports from it except through
   its `index.ts`.
 - Billing events come only from Stripe's webhook, and the listeners stay read-only.
 - Guards stay inside Better Auth's and the organisation plugin's own hooks. A broken guard
@@ -346,15 +399,24 @@ pnpm --filter @repo/web test:e2e tests/e2e/developers.spec.ts
 - `tests/integration/hooks-jobs.test.ts`, against a database: two servers on one clock running a
   due job once with one run logged, a new job not running at once, a throwing job logged and run
   again only at its next due time, a whole missed hour making one run, a dead server's run
-  marked failed, a time limit, who may read and run jobs (403 for members, viewers read only and
-  without errors), Run now marked manual without moving the schedule, its audit entry and its
-  409 while running, `requireEntitlement` refusing without an organisation, for a stranger and
-  on Free (`UPGRADE_REQUIRED`) and running with typed input on Pro, `requireUser` and
-  `requireAdmin`, the "App" tag in `/openapi.json`, a replay making new runs marked replay with
-  the first untouched, no webhook and no request sent, and its audit entry, shutdown waiting for
-  a running job; and with no jobs or routes, nothing written and nothing mounted.
+  marked failed, two servers on different clocks (the second's run conflicts and it releases
+  the lease), a run still going at its next due time running once, late, after it ends, a time
+  limit holding the job (`stillGoing`, Run now 409) until the code ends, a mismatched schedule
+  (not run, `scheduleMismatch`, healed after 5 minutes or at once by a newer server, never by
+  Run now), who may read and run jobs (403 for members, viewers read only and without errors),
+  Run now marked manual without moving the schedule, its audit entry and its 409 while running,
+  `requireEntitlement` refusing without an organisation, for a stranger and on Free
+  (`UPGRADE_REQUIRED`) and running with typed input on Pro, `requireUser`, `requireAdmin` (an
+  admin without a recent passkey refused, then audited as `admin.request`), `rateLimit`'s 429,
+  the "App" tag in `/openapi.json` and the document byte for byte the same without routes, a
+  replay making new runs marked replay with the first untouched, no webhook and no request
+  sent, its audit entry, its 409 while pending and at 20, shutdown waiting for a running job and
+  cutting one off; and with no jobs or routes, nothing written and nothing mounted.
+- `tests/unit/migrations.test.ts`: the migration journal's `when` values strictly increase
+  (Drizzle skips a migration older than the last applied).
 - `tests/integration/store-checkout.test.ts`: a paid order raises `order.paid` once however often
   Stripe replays it, and each refund that changes the amount raises one `order.refunded`.
 - `apps/web/tests/e2e/developers.spec.ts`: the page on desktop and mobile with the API stubbed,
-  including a viewer's view, Run now, the job log (nothing past the right edge at 390 px),
-  Replay from the outbox and from a run.
+  including a viewer's view, Run now, the job log (nothing past the right edge at 390 px), a
+  mismatched schedule and a run still going, Replay from the outbox and from a run through its
+  confirmation, and the plain warning for an event raised once.

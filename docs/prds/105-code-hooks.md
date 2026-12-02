@@ -288,9 +288,10 @@ Where things live:
   and `replay` on a hook run. Audit actions `hook.replayed` and `job.run_now`, and the target
   type `app_job`, in `audit.ts`.
 - **Database**: migration `0076_app-jobs.sql`: `app_jobs` (one row per job: the next due time and
-  the lease), `app_job_runs` (the run log, unique per job and due time for scheduled runs) and
-  `hook_runs.replay`. The unique `(event_id, hook)` constraint became a unique index for runs
-  that aren't replays.
+  the lease), `app_job_runs` (the run log, unique per job and due time for scheduled runs, with
+  a partial index on running runs for the sweep) and `hook_runs.replay`. The unique
+  `(event_id, hook)` constraint became a unique index for runs that aren't replays, with a plain
+  `hook_runs_event_idx` on `event_id` beside it.
 - **Server**: `modules/hooks/jobs.ts` (claiming, running, the run log, Run now);
   `modules/hooks/app-routes.ts` (`appRoute`, `requireUser`, `requireAdmin`,
   `requireEntitlement`, mounting at `/api/app`); `define.ts` checks `jobs` and `routes`;
@@ -314,24 +315,53 @@ Decisions made while building:
   time keeps two servers whose clocks disagree from running one due time twice.
 - Scheduling uses the app's clock (injectable, so the tests move time on); leases use the
   database's, as the hooks' do.
-- A job's row is written once per process at its first check. A new job first falls due at
-  its next time, not at once. A changed schedule starts again from now. A server whose schedule
-  for a job differs from the row's doesn't claim it, so an older server in a rolling deploy
-  can't run the old schedule.
+- A job's row is only ever inserted when it's missing, at a server's first check or by
+  `pnpm jobs:run`. A new job first falls due at its next time, not at once; a job removed and
+  added back with the same cron keeps its old due time, so it runs at once if that has passed.
+- A server whose schedule for a job differs from the row's doesn't claim it, logs a warning,
+  and Admin → Developers shows the row's schedule (`scheduleMismatch`) instead of a next run
+  worked out from code. It writes its own schedule back, starting from its next due time, when
+  the row was written before it started or at least 5 minutes ago (`app_jobs.updated_at` is
+  when the schedule was written; claims don't touch it). The trade-off: while an old and a new
+  server overlap, they take turns every 5 minutes and the job runs only on the turns that match
+  the row. In exchange no server, old or restarted mid-deploy, can stop a job for good, and the
+  CLI never changes a schedule. The write matches what it read (cron, time zone and
+  `updated_at` to the millisecond), so two servers don't trade writes in one check.
 - A failed or timed-out run isn't retried: the job runs at its next due time. A run whose
   server stopped mid-run is marked failed ("The server stopped before it finished") once its
-  lease runs out.
+  lease runs out. A job still running at its next due time runs once more, late, after it ends.
+- A time out stops the waiting, not the code: the run is written back as `timed_out` at once,
+  but it and the job keep their leases until the job's own promise settles (`attemptTask`'s
+  `ended`). Meanwhile the run shows "Still going" and Run now answers 409. The lease's expiry
+  (the time limit plus a minute) is the backstop; code still going after that can overlap the
+  next run, which the docs say. Whether a lease is held is read on the database's clock, like
+  the lease itself.
 - Run now takes the same lease without moving the schedule, so a job never runs twice at once
   (409 while it's running, or while the server is shutting down). Its run is marked manual and
   isn't bound by the per-due-time index. `pnpm jobs:run` is Run now in the foreground.
 - Jobs get the hooks' context (`db`, `logger`, `email`, `track`, `entitlements`, `signal`) and
   `ctx.job`; an email's idempotency key is the run's. The time limits are the hooks'.
-- Shutdown stops claiming jobs and waits for running ones within the hooks' 7 seconds.
+- Shutdown stops claiming jobs and waits for running ones within the hooks' 7 seconds. Then
+  it aborts a running job's signal ("The server shut down before the job finished") and gives
+  it a second to record that; its due time isn't run again.
+- Schedules use croner's daylight-saving rules: a skipped daily time runs when the gap ends, a
+  repeated one runs once, and hourly or minute steps keep real-time spacing. The public docs
+  say so; UTC, the default, has none of it.
 - Routes mount only when there are some, so with none `/api/app` answers 404 and the OpenAPI
   document is unchanged. Every route the buyer adds is tagged "App", whatever its own tags say.
   `appRoute` lists 401 and 403 and the session requirement when one of the helpers guards the
-  route.
-- `requireAdmin` is the admin panel's rule: admins, and viewers for reads. `requireEntitlement`
+  route, and 429 with `rateLimit`. A test compares the document byte for byte with and without
+  routes, `/api/app` paths aside.
+- Routes take the session cookie only (`requestSession`); personal access tokens stay MCP's.
+  The docs and the example route say so wherever `requireEntitlement("apiAccess")` appears.
+- `rateLimit({ limit, windowMs })` is the starter's own limiter per client address, in each
+  server's memory.
+- `requireAdmin` is the admin panel's rule: admins, and viewers for reads. A change (any
+  method but GET and HEAD) gets the admin routes' passkey step-up through the same
+  `stepUpRefusal` (so `ADMIN_PASSKEY_STEP_UP` applies), and once the handler succeeds the audit
+  middleware writes `admin.request` with the method, path and body summary. The middleware plans
+  that entry for any admin change under `/api/app` but writes it only if `requireAdmin` marked
+  the request (`adminRoute`). `requireEntitlement`
   reads the session's active organisation, checks membership, then the plan as billing reads
   it, and answers 403 with `UPGRADE_REQUIRED` when the plan lacks the feature.
 - Replay adds a run marked `replay` for each hook registered for the event now, through the
@@ -339,6 +369,14 @@ Decisions made while building:
   never reaches webhook delivery. A replayed run's email idempotency key includes the run, so
   a replay sends again. An event with no hook registered answers 400. Only admins replay or run
   a job now (the Developers routes' viewer rule), and both are in the audit log.
+- Replays are limited: 409 while a replay of the event is still pending, and 409 once a hook
+  has 20 replays of it (`hookLimits.replaysPerEvent`), counted under a lock on the event row.
+  Replay asks first in a dialog naming the hooks and saying emails and other side effects
+  happen again; for a keyed event (`payment.first`, `order.paid`, `once` in the DTOs) it says
+  plainly that the hooks may count on running once and a replay runs them anyway.
+- A unit test checks that the migration journal's `when` values strictly increase, since
+  Drizzle skips a migration older than the last one applied. The migration is regenerated
+  after main's, never renamed.
 - Job runs are kept 30 days with the hook runs, in the same daily prune.
 - The example file gains `weeklySignUps` (a Monday job) and `hello` (a route needing
   `apiAccess`), both switched off.
