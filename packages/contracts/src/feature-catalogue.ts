@@ -1067,6 +1067,7 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Purchase sent only when Stripe says the order is paid, and price or stock changes sent within minutes.",
     ],
     icon: "rss",
+    lead: true,
     short: "Your store in Meta's catalogue",
     steps: [
       {
@@ -1183,6 +1184,7 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Opens and clicks counted honestly, with machine opens shown apart.",
     ],
     icon: "newsletter",
+    lead: true,
     short: "Posts on your site and by email",
     steps: [
       {
