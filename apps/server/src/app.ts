@@ -63,6 +63,9 @@ import { changelogFeedRoutes } from "./modules/changelog/rss.js";
 import { createChangelog } from "./modules/changelog/service.js";
 import { isCommunityUpload } from "./modules/community/routes.js";
 import { isCourseImportUpload } from "./modules/courses/import-routes.js";
+import { withLiveComponents } from "./modules/components/live.js";
+import { componentPresencePaths } from "./modules/components/routes.js";
+import { createComponents } from "./modules/components/service.js";
 import { courseOpens } from "./modules/courses/routes.js";
 import { courseOrderGrants, createCourses } from "./modules/courses/service.js";
 import { courseSources } from "./modules/courses/sources.js";
@@ -402,10 +405,16 @@ export function createApp(
   // minute; past that they're sent the shared, locked render, and the
   // browser asks for their own after it loads.
   const personalRenders = fixedWindow({ limit: 30, windowMs: 60_000 });
-  const pages = createPages(db, {
-    languages: () => siteSettings.current(),
-    onPublished: appEvents.pagePublished,
-  });
+  // Reusable components (PRD 78): every public answer from pages has their
+  // instances expanded into plain layers.
+  const components = createComponents(db);
+  const pages = withLiveComponents(
+    createPages(db, {
+      languages: () => siteSettings.current(),
+      onPublished: appEvents.pagePublished,
+    }),
+    components,
+  );
   const published = publishedPages(pages);
   const answers = createAnswers(db, {
     languages: () => siteSettings.current(),
@@ -513,7 +522,9 @@ export function createApp(
   // Admin screens and the agent tools are where pages and tests change.
   app.use("/api/admin/*", (c, next) =>
     // Comments and presence (PRD 83) change nothing visitors see.
-    commentPaths.test(c.req.path) ? next() : clearRendered(c, next),
+    commentPaths.test(c.req.path) || componentPresencePaths.test(c.req.path)
+      ? next()
+      : clearRendered(c, next),
   );
   app.use("/api/mcp", clearRendered);
   // An agent locking a page or an answer, or changing the free reads
@@ -616,6 +627,7 @@ export function createApp(
       handbook,
       events,
       audit,
+      components,
       pages,
       siteSettings,
       siteStyles,

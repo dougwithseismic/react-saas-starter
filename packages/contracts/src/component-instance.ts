@@ -53,7 +53,9 @@ export const componentOverrideSchema = z.strictObject({
   prop: z
     .string()
     .refine(isOverridePath, "An override names a prop by its path"),
-  value: z.unknown().refine((value) => value !== undefined, "Give a value"),
+  value: z
+    .unknown()
+    .refine((value): boolean => value !== undefined, "Give a value"),
 });
 export type ComponentOverride = { layer: string; prop: string; value: unknown };
 

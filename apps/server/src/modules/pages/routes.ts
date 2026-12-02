@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   type AccessViewer,
+  componentIdsIn,
   formIdsIn,
   homeSlug,
   importRedirectSchema,
@@ -44,6 +45,7 @@ import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
+import type { Components } from "../components/service.js";
 import type { Forms } from "../forms/service.js";
 import type { SiteInfo } from "../seo/sources.js";
 import { modePageAnswer, type SiteGate } from "../site-status/gate.js";
@@ -89,6 +91,7 @@ export function pageRoutes(
     access,
     templates,
     forms,
+    components,
     siteGate,
     store,
     course,
@@ -111,6 +114,8 @@ export function pageRoutes(
     templates: Pick<PageTemplates, "draft">;
     // Draft forms that publish with a page or overlay (PRD 88, part A).
     forms?: Pick<Forms, "publishWithin">;
+    // Components whose changes publish with a page (PRD 78).
+    components?: Pick<Components, "publishWithin">;
     // Coming soon and maintenance mode (PRD 92): what this visitor sees
     // while the site isn't live.
     siteGate?: Pick<SiteGate, "viewOf">;
@@ -723,11 +728,15 @@ export function pageRoutes(
           responses: {
             200: {
               description:
-                "Visitors now see the draft as it is. `forms` names draft forms on it to publish in the same transaction: all of them go live with it, or nothing does.",
+                "Visitors now see the draft as it is. `forms` names draft forms on it, and `components` components its instances use, to publish in the same transaction: all of them go live with it, or nothing does.",
               content: json(pageSchema),
             },
-            400: errorResponse("A form named in `forms` isn't on the page"),
-            404: errorResponse("No such page, or a form in `forms` is gone"),
+            400: errorResponse(
+              "A form named in `forms`, or a component in `components`, isn't on the page",
+            ),
+            404: errorResponse(
+              "No such page, or a form or component named is gone",
+            ),
             409: errorResponse(
               "A case study on the page or a form's screen isn't approved by its client yet",
             ),
@@ -736,34 +745,62 @@ export function pageRoutes(
         }),
         async (c) => {
           const { pageId } = c.req.valid("param");
-          const wanted = c.req.valid("json")?.forms ?? [];
+          const body = c.req.valid("json");
+          const wanted = body?.forms ?? [];
+          const parts = body?.components ?? [];
           const published: { id: string; name: string }[] = [];
+          const shared: { id: string; name: string }[] = [];
           const page = await pages.publish(actor(c), pageId, {
             cleared: (schedule) => noteCleared(c, [schedule]),
-            alongside: wanted.length
-              ? async (tx, content) => {
-                  const onIt = formIdsIn([content]);
-                  if (!forms || wanted.some((id) => !onIt.has(id)))
-                    throw new HTTPException(400, {
-                      message:
-                        "A form to publish with it isn't on it any more. Reload, then publish again.",
-                    });
-                  published.push(...(await forms.publishWithin(tx, wanted)));
-                }
-              : undefined,
+            alongside:
+              wanted.length || parts.length
+                ? async (tx, content) => {
+                    const onIt = formIdsIn([content]);
+                    if (wanted.some((id) => !forms || !onIt.has(id)))
+                      throw new HTTPException(400, {
+                        message:
+                          "A form to publish with it isn't on it any more. Reload, then publish again.",
+                      });
+                    const used = componentIdsIn(content);
+                    if (parts.some((id) => !components || !used.has(id)))
+                      throw new HTTPException(400, {
+                        message:
+                          "A component to publish with it isn't on it any more. Reload, then publish again.",
+                      });
+                    if (forms && wanted.length)
+                      published.push(
+                        ...(await forms.publishWithin(tx, wanted)),
+                      );
+                    if (components && parts.length)
+                      shared.push(
+                        ...(await components.publishWithin(
+                          tx,
+                          actor(c),
+                          parts,
+                        )),
+                      );
+                  }
+                : undefined,
           });
-          // Each form's own entry, as its Publish would have written.
-          if (published.length)
-            c.set(
-              "auditAlso",
-              published.map((form) => ({
+          // Each form's and component's own entry, as its Publish would
+          // have written.
+          if (published.length || shared.length)
+            c.set("auditAlso", [
+              ...published.map((form) => ({
                 action: "form.published" as const,
                 targetType: "form" as const,
                 targetId: form.id,
                 targetLabel: form.name,
                 details: { with: pageId },
               })),
-            );
+              ...shared.map((part) => ({
+                action: "component.published" as const,
+                targetType: "component" as const,
+                targetId: part.id,
+                targetLabel: part.name,
+                details: { with: pageId },
+              })),
+            ]);
           return c.json(page, 200);
         },
       )

@@ -657,10 +657,13 @@ export type PageBulk = z.infer<typeof pageBulkSchema>;
 
 /**
  * A page's or overlay's publish (PRD 88, part A): the draft forms on it to
- * publish in the same go. All of them go live with it, or nothing does.
+ * publish in the same go, and the components (PRD 78) its instances use
+ * whose changes should go live with it. All of them go live with it, or
+ * nothing does.
  */
 export const pagePublishSchema = z.strictObject({
   forms: z.array(z.string().min(1).max(200)).max(20).optional(),
+  components: z.array(z.string().min(1).max(200)).max(50).optional(),
 });
 export type PagePublish = z.infer<typeof pagePublishSchema>;
 export const pageBulkResultSchema = z.object({

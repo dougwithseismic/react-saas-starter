@@ -260,7 +260,10 @@ export type ComponentUpdate = z.infer<typeof componentUpdateSchema>;
 
 /** A component's publish: its draft variants to publish with it, by id. */
 export const componentPublishSchema = z.strictObject({
-  variants: z.array(z.string().min(1).max(100)).max(componentLimits.variants),
+  variants: z
+    .array(z.string().min(1).max(100))
+    .max(componentLimits.variants)
+    .optional(),
 });
 export type ComponentPublish = z.infer<typeof componentPublishSchema>;
 

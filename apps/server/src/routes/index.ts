@@ -60,6 +60,17 @@ import {
 } from "../modules/community/service.js";
 import { compareRoutes } from "../modules/compare/routes.js";
 import { createCompare } from "../modules/compare/service.js";
+import {
+  expandDrafts,
+  expandLive,
+  withLiveComponents,
+} from "../modules/components/live.js";
+import { createComponentPresence } from "../modules/components/presence.js";
+import { componentRoutes } from "../modules/components/routes.js";
+import {
+  type Components,
+  createComponents,
+} from "../modules/components/service.js";
 import { consentGate } from "../modules/consent/gate.js";
 import { consentRoutes } from "../modules/consent/routes.js";
 import { courseImportRoutes } from "../modules/courses/import-routes.js";
@@ -238,7 +249,11 @@ export function apiRoutes(
   {
     siteSettings = createSiteSettings(db),
     siteStyles = createSiteStyles(db),
-    pages = createPages(db, { languages: () => siteSettings.current() }),
+    components = createComponents(db),
+    pages = withLiveComponents(
+      createPages(db, { languages: () => siteSettings.current() }),
+      components,
+    ),
     handbook,
     events = createEventStore(db),
     audit = createAudit(db),
@@ -336,6 +351,8 @@ export function apiRoutes(
     }),
     community = createCommunity(db),
   }: {
+    // Reusable components (PRD 78); `pages` expands their instances.
+    components?: Components;
     pages?: Pages;
     handbook?: Handbook;
     events?: EventStore;
@@ -597,7 +614,13 @@ export function apiRoutes(
         undefined,
         countryHeader,
         access,
-        (c, slug, content) => paywalls.seal(c, { slug }, content),
+        async (c, slug, content) => {
+          const sealed = await paywalls.seal(c, { slug }, content);
+          return {
+            ...sealed,
+            content: await expandLive(sealed.content, components),
+          };
+        },
       ),
     )
     .route(
@@ -630,6 +653,7 @@ export function apiRoutes(
         access,
         templates: pageTemplates,
         forms,
+        components,
         siteGate: gate,
         store: storePages(store, auth),
         course: coursePages(courses, auth, {
@@ -713,6 +737,10 @@ export function apiRoutes(
       }),
     )
     .route("/api", siteStylesRoutes(auth, siteStyles, googleFonts))
+    .route(
+      "/api",
+      componentRoutes(auth, components, createComponentPresence(db)),
+    )
     .route("/api", pageTemplateRoutes(auth, pageTemplates))
     .route("/api", pageVersionRoutes(auth, pageVersions))
     .route(
@@ -732,7 +760,9 @@ export function apiRoutes(
       "/api",
       previewRoutes(auth, createPreviewLinks(db), {
         media: (site) => media.siteManifest(site),
-        seal: (c, preview) => paywalls.sealPreview(c, preview),
+        // A preview shows the components' drafts too (PRD 78).
+        seal: async (c, preview) =>
+          expandDrafts(await paywalls.sealPreview(c, preview), components),
         terms: (content) => glossary.termsFor({ pages: [content] }),
       }),
     )
@@ -782,8 +812,13 @@ export function apiRoutes(
         undefined,
         countryHeader,
         opportunities,
-        (c, experimentId, content) =>
-          paywalls.sealVariant(c, experimentId, content),
+        async (c, experimentId, content) => {
+          const sealed = await paywalls.sealVariant(c, experimentId, content);
+          return {
+            ...sealed,
+            content: await expandLive(sealed.content, components),
+          };
+        },
       ),
     )
     .route(

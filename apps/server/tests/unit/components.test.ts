@@ -27,17 +27,18 @@ const node = (
   props: Record<string, unknown>,
   parent: string | null,
   nodes: string[] = [],
-) => ({
-  type: { resolvedName },
-  isCanvas: nodes.length > 0 || resolvedName === "Page",
-  props,
-  displayName: resolvedName,
-  custom: {},
-  hidden: false,
-  nodes,
-  linkedNodes: {},
-  parent,
-});
+): PageContent[string] =>
+  ({
+    type: { resolvedName },
+    isCanvas: nodes.length > 0 || resolvedName === "Page",
+    props,
+    displayName: resolvedName,
+    custom: {},
+    hidden: false,
+    nodes,
+    linkedNodes: {},
+    parent,
+  }) as PageContent[string];
 
 const card = (): ComponentData => ({
   tree: {

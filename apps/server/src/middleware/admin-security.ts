@@ -25,6 +25,8 @@ const notAdminChanges = [
   // The page editor's heartbeat and unread marks (PRD 83) change nothing.
   /^\/api\/admin\/pages\/[^/]+\/presence(\/[^/]+)?$/,
   /^\/api\/admin\/pages\/[^/]+\/comments\/read$/,
+  // A component's soft lock (PRD 78), as a page's.
+  /^\/api\/admin\/components\/[^/]+\/presence(\/[^/]+)?$/,
 ];
 // Passkey management an admin needs a recent passkey for, so a stolen session
 // can't swap in its own passkey. An admin's first passkey is the exception:

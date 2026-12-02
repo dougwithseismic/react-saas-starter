@@ -67,6 +67,12 @@ export const auditActions = {
   "page.template_deleted": "Deleted a page template",
   // Page versions (PRD 81, part A).
   "page.version_restored": "Restored a page version to the draft",
+  // Reusable components (PRD 78). Deleting one detaches its instances first.
+  "component.created": "Created a component",
+  "component.updated": "Edited a component",
+  "component.published": "Published a component",
+  "component.deleted": "Detached a component's instances and deleted it",
+  "component.version_restored": "Restored a component version to the draft",
   // Preview links and scheduling (PRD 81, part B). A scheduled publish is
   // recorded as page.published, as the admin who scheduled it.
   "page.preview_link_created": "Made a preview link",
@@ -368,6 +374,8 @@ export const auditTargetTypes = [
   "invitation",
   "session",
   "page",
+  // Reusable components (PRD 78).
+  "component",
   "experiment",
   "affiliate",
   "affiliate_flag",
