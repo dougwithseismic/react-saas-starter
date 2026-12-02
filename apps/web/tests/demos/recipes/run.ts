@@ -488,14 +488,14 @@ export const runRecipes: Recipe[] = [
         page.getByRole("heading", { name: "Developers", exact: true }),
       );
       d.caption(
-        "Hooks run your own code when things happen: a sign-up, a payment, a form answer.",
+        "Hooks run your own code when something happens, such as a sign-up.",
       );
-      await d.hold(1400);
+      await d.hold(2800);
       await d.point(page.getByText('"user.signed_up": ['));
       d.caption(
-        "Register a function for an event in one file. It runs after the change is saved, and is retried if it fails.",
+        "Register a function for an event in one file. Failed runs are retried.",
       );
-      await d.hold(1800);
+      await d.hold(2900);
       await d.point(page.getByText("pnpm hooks:fire user.signed_up"));
       d.caption("Fire an event at your local database to watch it run.");
       await d.hold(1400);
@@ -504,21 +504,19 @@ export const runRecipes: Recipe[] = [
         page.getByRole("list", { name: "Events" }).getByText("payment.first"),
       );
       d.poster();
-      d.caption(
-        "Every event you can hook, with when it's sent. The ones marked can go to a webhook too.",
-      );
-      await d.hold(1800);
+      d.caption("Every event you can hook, and when each one is sent.");
+      await d.hold(2000);
       await d.scrollTo(page.getByRole("list", { name: "Guards" }));
       d.caption(
-        "Guards run before a sign-up or a new organisation, and can turn it away with your message.",
+        "Guards run before a sign-up or a new organisation, and can turn it away.",
       );
       await d.point(page.getByRole("listitem", { name: "Before sign-up" }));
-      await d.hold(1800);
+      await d.hold(2900);
       d.caption(
         "Each run lands here, with every attempt, its error and Retry now.",
       );
       await d.point(page.getByText("No runs yet"));
-      await d.hold(1600);
+      await d.hold(2600);
     },
   },
   {

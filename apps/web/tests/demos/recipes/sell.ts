@@ -89,12 +89,10 @@ export const sellRecipes: Recipe[] = [
       await d.waitFor(page.getByRole("heading", { name: "Addresses" }));
       d.caption("A private address to paste into Commerce Manager.");
       await d.point(page.getByLabel("XML address"));
-      await d.hold(1300);
+      await d.hold(1000);
       const preview = page.getByRole("heading", { name: "Preview" });
       await d.scrollTo(preview, "start");
-      d.caption(
-        "The first rows exactly as Meta reads them, with the ids the pixel sends.",
-      );
+      d.caption("The first rows as Meta reads them, with the pixel's ids.");
       await d.hold(1800);
       const products = page.getByRole("heading", { name: "Products" });
       await d.scrollTo(products, "start");
@@ -103,23 +101,23 @@ export const sellRecipes: Recipe[] = [
       );
       await d.point(page.getByRole("radio", { name: /Held back/ }));
       d.poster();
-      await d.hold(1800);
+      await d.hold(1500);
       const title = page.getByLabel("Title", { exact: true });
       await d.scrollTo(title);
       d.caption("Templates write each row's title from its options.");
-      await d.type(title, "{product}, {colour}, {size}", { clear: true });
-      await d.hold(600);
+      await d.type(title, "{product}, {colour}", { clear: true });
+      await d.hold(300);
       // A later take finds it saved already.
       const save = page.getByRole("button", { name: "Save and build" });
       if (await save.isEnabled()) await d.click(save);
-      await d.hold(1400);
+      await d.hold(900);
       d.caption(
         "The pixel waits for a yes, and the server sends the same events with the same ids.",
       );
       await d.click(page.getByRole("link", { name: "All feeds" }));
       await d.click(page.getByRole("link", { name: "Meta's events" }));
       await d.waitFor(page.getByRole("heading", { name: "Connection" }));
-      await d.hold(2200);
+      await d.hold(1600);
     },
   },
   {
