@@ -388,7 +388,7 @@ teardown in `docs/MARKET.md` ("Design workspaces").
 - [ ] PRD 109 — Explore: your agent generates variants of any component next to the baseline (design
   tasks, presets incl. match a screenshot and show all states, `get_component_context` and
   `save_component_variants`; block variants are data, code variants are files the agent writes)
-- [ ] PRD 110 — Compare: before and after side by side, as a slider or an overlay with Difference
+- [~] PRD 110 (part A building since 2026-12-02, autopilot builder: ports 8560/8561, test DBs starter_gate_110a/starter_dev_110a, branch `autopilot/110a-compare`, no migration expected; components baseline against variant waits for PRD 109) — Compare: before and after side by side, as a slider or an overlay with Difference
   (components, page draft vs published, versions, experiments, agent proposals)
 - [ ] PRD 111 — Annotate: pin notes on any component, queue them and "Fix with agent" (PRD 83
   threads with component targets, the Annotations panel with On screen, the Inbox)
