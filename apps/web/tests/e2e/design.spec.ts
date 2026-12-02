@@ -15,7 +15,12 @@ const errors = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page }) => {
   const seen: string[] = [];
   errors.set(page, seen);
-  page.on("pageerror", (error) => seen.push(error.message));
+  page.on("pageerror", (error) => {
+    // WebKit reports a fetch cut short, by a navigation or a live card's
+    // frame going away, as an access-control failure; it isn't one.
+    if (!error.message.endsWith("due to access control checks."))
+      seen.push(error.message);
+  });
 });
 test.afterEach(async ({ page }) => {
   expect(errors.get(page) ?? []).toEqual([]);
