@@ -2,6 +2,11 @@
 
 ## 2026-12-02
 
+### The community's search and post fields look right again · Fixed
+- The search icon no longer sits on top of what you type in the community's search, and the
+  title, link and space fields in a new post have their borders back.
+- Try it: open `/community` and search.
+
 ### The community starts with sample spaces and a welcome post (PRD 102, part A1 follow-up) · Improved
 - A community with no spaces now gets three to start with: Announcements, where only you and
   your moderators post and members reply, Introductions and Questions. Everyone signed in can

@@ -422,9 +422,19 @@ test("a member posts, another replies and mentions them, and the first one's bel
   ).toBeVisible();
   await expect(bell(page)).toHaveAccessibleName("Notifications, none unread");
   expect(await overflowsSideways(page)).toBe(false);
+  // The section's bare-controls reset leaves the community's fields alone:
+  // the search text starts clear of its icon, and fields keep their border.
+  const search = page.getByRole("searchbox", { name: "Search the community" });
+  expect(
+    await search.evaluate((field) => getComputedStyle(field).paddingLeft),
+  ).toBe("36px");
   await page.getByRole("button", { name: "New post" }).click();
   const composer = page.getByRole("form", { name: "New post" });
-  await composer.getByLabel("Title (optional)").fill("Launch week notes");
+  const title = composer.getByLabel("Title (optional)");
+  expect(
+    await title.evaluate((field) => getComputedStyle(field).borderTopWidth),
+  ).toBe("1px");
+  await title.fill("Launch week notes");
   await composer.getByRole("textbox", { name: "Post" }).click();
   await page.keyboard.type("Shipping on Friday. Anyone else?");
   expect(await overflowsSideways(page)).toBe(false);
