@@ -108,14 +108,26 @@ helpers are in `packages/contracts/src/admin.ts`.
 
 **Read-only accounts.** `readOnlyAccounts(auth)` in `apps/server/src/middleware/read-only.ts`
 runs on every `/api/*` write (anything but GET, HEAD and OPTIONS) that carries a cookie. If the
-session's role is `viewer` it answers 403 with `readOnlyMessage` ("This is a read-only demo, so
-you can look around but not change anything"), for the app's own routes and Better Auth's alike,
+session's role is `viewer` it answers 403 with `readOnlyMessage` ("This account is read-only, so
+you can look around but not change anything", worded for the shared demo and a reports-only
+viewer alike), for the app's own routes and Better Auth's alike,
 so a viewer can't rename themselves, change the password, delete the account or create an
 organisation. Better Auth paths get `{ code: "READ_ONLY", message }` so its client shows the
 message. A few writes that store nothing are let through: sign-in, sign-out, choosing the active
 organisation, experiment assignment and goals (viewers count as admins there, so nothing is
-recorded), and agent tool calls, which refuse write tools for viewers themselves. A demo account
-for a public site:
+recorded), and agent tool calls, which refuse write tools for viewers themselves.
+
+A viewer is still a visitor on the public site (PRD 106): after a feature page's Try it signs them
+into the demo, they can send a form, join the newsletter, give an email for a members' read or a
+download, fill a basket and check out, unlock a page and answer the cookie banner. Those public
+visitor writes (`visitorWrites` in `read-only.ts`, `isVisitorWrite`) pass the guard as a signed-out
+visitor's: the guard sets the request's cached session to none (`c.set("requestSession", null)`),
+so the route, the audit log and everything after it see nobody, and nothing lands on the shared
+account (no account email on an answer, no basket or unlock kept against it). None of them reaches
+admin data. What only an account does stays refused: a course's progress, the community, the
+account's own email settings, a paywall's checkout. This was chosen over opening the demo without
+signing in, which can't work: the admin screens need a session, and a sign-in is the browser's.
+Tested in `apps/server/tests/integration/read-only.test.ts`. A demo account for a public site:
 
 ```sql
 UPDATE "user" SET role = 'viewer' WHERE email = 'demo@example.com';
@@ -212,9 +224,12 @@ wrote masks it itself (`list_form_submissions`, `list_affiliate_applications`,
 **One click into the demo (PRD 106).** A feature page's Try it for an admin screen links to
 `/sign-in?demo=1&redirect=<screen>` (`featureTryHref` in `packages/contracts/src/feature-catalogue.ts`).
 With `demo=1` the sign-in page signs into the demo account by itself, once, and opens the screen,
-so nobody types a password. It does that only when nobody is signed in in that browser: someone
-already signed in goes straight to the screen with their own account, so a link can never swap a
-person's session for the demo's. If the sign-in fails (the demo isn't set up, or Better Auth's
+so nobody types a password. It does that only when nobody is signed in in that browser, so a link
+can never swap a person's session for the demo's: an admin or a viewer already signed in goes
+straight to the screen with their own account, and anyone else signed in is told "You're signed in
+as …" with "Sign out and open the demo", which signs out and lets the page open the demo. The
+links are `rel="nofollow"` (the site's `SiteLink` marks every link to the app's own screens), and
+robots.txt disallows each app path with a query too (`Disallow: /sign-in?`). If the sign-in fails (the demo isn't set up, or Better Auth's
 sign-in rate limit, 3 tries in 10 seconds from one IP address, says wait) it stops and shows the form with
 the error, and the "Open the demo" button still works. The demo stays read-only: every write gets
 the 403 above.

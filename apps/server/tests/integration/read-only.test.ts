@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readOnlyMessage } from "@repo/contracts";
+import { formTemplate, readOnlyMessage } from "@repo/contracts";
 import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { createForms } from "../../src/modules/forms/service.js";
 
 test("viewers see the admin panel but can't change anything", {
   skip: !process.env.TEST_DATABASE_URL,
@@ -23,6 +24,7 @@ test("viewers see the admin panel but can't change anything", {
   const app = createApp(db, auth, env);
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   const users: string[] = [];
+  const formIds: string[] = [];
 
   async function call(
     method: string,
@@ -235,6 +237,59 @@ test("viewers see the admin panel but can't change anything", {
       ),
     );
 
+    // Back on the public site after Try it (PRD 106), a viewer is a
+    // visitor like any other: they send a form, fill a basket and give an
+    // email for a read, as someone signed out, so nothing lands on the
+    // shared account. What only an account does stays refused.
+    const forms = createForms(db);
+    const base = formTemplate("feedback").definition();
+    const form = await forms.create({ name: `Viewer ${suffix}` }, null, base);
+    formIds.push(form.id);
+    await forms.publish(form.id);
+    const sent = await status(
+      await call("POST", `/api/forms/${form.slug}/submissions`, viewer.cookie, {
+        answers: { score: 9, love: "The demo" },
+        page: "/features/forms",
+        elapsedMs: 6000,
+        nickname: "",
+      }),
+      200,
+    );
+    assert.equal(sent.ok, true);
+    const [answer] = await db
+      .select()
+      .from(schema.formSubmissions)
+      .where(eq(schema.formSubmissions.formId, form.id));
+    assert.ok(answer);
+    assert.equal(answer.status, "new");
+    assert.equal(answer.userId, null, "kept as a signed-out visitor's");
+    assert.equal(
+      (answer.context as { userEmail: string | null }).userEmail,
+      null,
+    );
+    for (const [path, body] of [
+      ["/api/store/cart/items", { variantId: "missing", quantity: 1 }],
+      ["/api/site/paywall-email", { email: "x", path: "/" }],
+      ["/api/audience/subscribe", { email: "x" }],
+    ] as const) {
+      const response = await call("POST", path, viewer.cookie, body);
+      const answer = await response.json().catch(() => ({}));
+      assert.notEqual(response.status, 403, path);
+      assert.notEqual(answer?.error?.message, readOnlyMessage, path);
+    }
+    for (const [path, body] of [
+      ["/api/courses/zero-to-one-growth/join", {}],
+      ["/api/community/visit", {}],
+      ["/api/members/home/email/unsubscribe", {}],
+      ["/api/site/paywall-checkout", { path: "/", plan: "pro" }],
+    ] as const) {
+      const refused = await status(
+        await call("POST", path, viewer.cookie, body),
+        403,
+      );
+      assert.equal(refused.error.message, readOnlyMessage, path);
+    }
+
     // Members and admins are unaffected, and a viewer can still sign out.
     await status(
       await call("POST", "/api/auth/update-user", member.cookie, {
@@ -244,6 +299,8 @@ test("viewers see the admin panel but can't change anything", {
     );
     await status(await call("POST", "/api/auth/sign-out", viewer.cookie), 200);
   } finally {
+    if (formIds.length)
+      await db.delete(schema.forms).where(inArray(schema.forms.id, formIds));
     if (users.length)
       await db.delete(schema.user).where(inArray(schema.user.id, users));
     await pool.end();

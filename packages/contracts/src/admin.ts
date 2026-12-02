@@ -31,8 +31,9 @@ export function readsWhole(
   return isSampleData(id) || (Boolean(id) && id === user?.id);
 }
 
+// Said to the shared demo and to someone who only reads the reports alike.
 export const readOnlyMessage =
-  "This is a read-only demo, so you can look around but not change anything";
+  "This account is read-only, so you can look around but not change anything";
 
 /**
  * Every CSV export, by whether it carries people (PRD 114). A file is read
