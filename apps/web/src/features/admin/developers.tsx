@@ -1,8 +1,9 @@
 /*
- * Admin → Developers (PRD 105): the hooks, guards and jobs written in
- * apps/server/src/app/index.ts, and how each run went, and the delivery log:
- * every event the app raised and what read it (the hooks, the webhooks in
- * Admin → Integrations and the automations, part B2). The code is the
+ * Admin → Developers (PRD 105): the hooks, guards, jobs and agent tools
+ * written in apps/server/src/app/index.ts, and how each run went, and the
+ * delivery log: every event the app raised and what read it (the hooks,
+ * the webhooks in Admin → Integrations and the automations, part B2). The
+ * agent tools (part C1) are in developers-tools.tsx. The code is the
  * developer's, so nothing here edits it: admins send a test event, retry a
  * failed run, replay an event or run a job now; viewers read it all but
  * payloads, errors and answers. The open run or event and the lists'
@@ -70,6 +71,7 @@ import { post } from "../../lib/api";
 import { relativeTime } from "../account/shared";
 import { sessionOptions } from "../auth/queries";
 import { JobsSection } from "./developers-jobs";
+import { ToolsCard } from "./developers-tools";
 import {
   adminKey,
   developersOptions,
@@ -1327,7 +1329,7 @@ export default function AdminDevelopersPage() {
     <div className="flex-1 overflow-y-auto">
       <SettingsPage
         title="Developers"
-        description="Run your own code when things happen or on a schedule: a welcome email on sign-up, a Slack message on a first payment, a rule for who may sign up, a nightly clean-up. Hooks, guards and jobs live in your code; every run shows here, and the delivery log shows what read each event."
+        description="Run your own code when things happen or on a schedule, or give your AI agents tools of your own: a welcome email on sign-up, a Slack message on a first payment, a rule for who may sign up, a nightly clean-up, a report an agent can read. Hooks, guards, jobs and tools live in your code; every run shows here, and the delivery log shows what read each event."
       >
         {overview.isPending ? (
           <Loading />
@@ -1339,6 +1341,7 @@ export default function AdminDevelopersPage() {
             <RunsCard overview={overview.data} />
             <GuardsCard overview={overview.data} />
             <JobsSection readOnly={readOnly} />
+            <ToolsCard tools={overview.data.tools} />
             <DeliveryLogCard overview={overview.data} readOnly={readOnly} />
           </>
         )}

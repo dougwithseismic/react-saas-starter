@@ -179,6 +179,10 @@ Each PR ships:
     blocks.
   - Agent tools registered in code, served over MCP and WebMCP with the same auth as the
     built-in tools.
+- Part C ships in two PRs (2026-12-02):
+  - **C1:** agent tools registered in code (`defineTool` under `tools`), served over MCP and
+    WebMCP with the built-ins' auth, listed in Admin → Developers, with a test helper.
+  - **C2:** page-editor blocks registered in code, later.
 
 ## Implementation Notes
 
@@ -547,3 +551,53 @@ deploy-overlap edges didn't arise. The site patch refreshed `/features` and `/fe
 events into the outbox. Read-only checks: Admin → Developers' delivery log lists them, and an
 event's detail answers 200 with no payload for a viewer. Rolling back past 0081 isn't safe (see
 handbook 35). Part C (blocks and tools in code) is next.
+
+### Part C1 (2026-12-02)
+
+What shipped:
+
+- `defineTool({ name, title, description, audience, input, annotations, run })` in
+  `modules/hooks/define.ts`, listed under `tools` in `defineApp`. It's the built-ins' shape and
+  naming with `run(input, ctx)` in place of `handler`, plus the built-ins' optional `viewers`
+  and `limit`, and `timeoutMs` (30 s by default, 1 s to 5 minutes, as hooks').
+- `createAgentTools` adds them to the one registry after the built-ins (`app-tools.ts`), so
+  listing, settings, rate limits, audience, viewers, input, approval, the call log and the audit
+  entry are the built-ins' own code. The audience and input checks moved into `admit` in
+  `registry.ts` so the test helper runs the same ones.
+- Admin → Developers → Agent tools (`developers-tools.tsx`): each tool's title, name,
+  description, audience, Reads or Writes, time limit and mode from Admin → Agents' list (a link
+  opens the tool there). `list_hooks` and the generated Reference page list them too.
+- The example file gains `recentSignUps` (`app_recent_sign_ups`, read-only, admins), switched
+  off.
+- `callAppTool(app, name, input, { user, organizationId, db, entitlements })` in
+  `modules/hooks/testing.ts`.
+
+Decisions where the PRD was silent:
+
+- **Names start with `app_`.** `appToolNameSchema` (`app_` then up to 60 lowercase letters,
+  digits or underscores) keeps a buyer's tool from ever shadowing a built-in, today or after an
+  update. A unit test fails if a starter tool takes the prefix, and `createAgentTools` still
+  throws at start-up on an exact clash, naming the tool.
+- **"Token scopes" are the token's user's role.** PRD 46 tokens carry no scopes: a token acts
+  as its user with their role. So the audience is the scope: 401 `UNAUTHORIZED` signed out (no
+  token over MCP is an anonymous caller, as for the built-ins), 403 `FORBIDDEN` for a member
+  calling an admin tool and for a viewer calling a writer. A bad token is 401 before any tool.
+- **The context is a hook's, with the caller.** `ctx.user` (with `role`; null only for a
+  public tool called signed out), `ctx.organizationId`, `ctx.db`, `ctx.logger` (tagged with the
+  tool), `ctx.entitlements`, `ctx.requireEntitlement(feature)` (the routes' check, refusing with
+  403 `FORBIDDEN` and the same messages) and `ctx.signal`. No email or analytics helpers: a
+  tool answers an agent, and side effects of a write belong in the buyer's own code or a hook.
+- **Errors.** `ToolError` (an `AgentToolFailure`) takes `INVALID_INPUT`, `FORBIDDEN`,
+  `NOT_FOUND` or `CONFLICT` and reaches the agent as it is. Anything else is the built-ins'
+  `INTERNAL_ERROR` 500 "The tool could not complete", with the message and stack in the server
+  log only; past the time limit, `TOOL_ERROR` 503. In a test, `callAppTool` rejects with the
+  real error instead, so the buyer sees it.
+- **Mode lives in Admin → Agents.** Admin → Developers shows whether a tool is on but doesn't
+  change it; turning one on stays where the built-ins' are.
+- No migration: settings, the call log and proposals already key on the tool's name.
+
+Open:
+
+- Part C2: page-editor blocks registered in code.
+- A buyer's tool that's removed from code leaves its `agent_tool_settings` row (if an admin
+  changed it), as a removed built-in would; it's harmless and comes back if the tool does.

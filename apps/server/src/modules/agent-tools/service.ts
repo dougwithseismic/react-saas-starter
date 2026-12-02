@@ -15,7 +15,6 @@ import {
   agentToolSourceSchema,
   isReadOnly,
   isSampleData,
-  readOnlyMessage,
   sampleDataCopy,
 } from "@repo/contracts";
 import {
@@ -36,23 +35,26 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AuditAlso, Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
+import { appTools } from "./app-tools.js";
 import {
   type AgentCaller,
   type AgentTool,
   AgentToolFailure,
   type AgentToolRegistry,
+  admit,
   audienceOf,
   type CallLimits,
   canUse,
   createRegistry,
   defineTool,
   describe,
+  viewersMay,
   windowCounter,
 } from "./registry.js";
 import { type AgentToolServices, startingTools } from "./tools.js";
 
 export type AgentToolsOptions = {
-  logger?: Pick<Logger, "warn" | "error">;
+  logger?: Logger;
   now?: () => Date;
   // Per signed-in user and per address; a call counts against both.
   userLimit?: CallLimits;
@@ -171,9 +173,27 @@ export function createAgentTools(
       };
     },
   });
-  const registry: AgentToolRegistry = createRegistry([
+  const builtIn = [
     ...(options.tools ?? startingTools(services)),
     getProposalTool,
+  ];
+  const registry: AgentToolRegistry = createRegistry([
+    ...builtIn,
+    // The buyer's own tools, from apps/server/src/app (PRD 105, part C1).
+    ...(services.appEvents
+      ? appTools(
+          services.appEvents.app,
+          {
+            db,
+            logger: options.logger,
+            entitlements: services.billing
+              ? (organizationId) =>
+                  services.billing.entitlements(organizationId)
+              : undefined,
+          },
+          builtIn,
+        )
+      : []),
   ]);
   const userCounter = windowCounter(options.userLimit ?? defaultUserLimit, () =>
     now().getTime(),
@@ -189,8 +209,6 @@ export function createAgentTools(
         : [],
     ),
   );
-  const viewersMay = (tool: AgentTool) =>
-    tool.viewers ?? tool.annotations.readOnlyHint;
   const { agentToolSettings: settings, agentToolCalls: calls } = schema;
   let lastPrune = 0;
 
@@ -523,27 +541,8 @@ export function createAgentTools(
         .where(eq(settings.name, tool.name))
         .limit(1);
       if (!isEnabled(tool, row)) return finish(missing);
-      const audience = audienceOf(caller.session);
-      if (!canUse(audience, tool.audience))
-        return finish(
-          audience === "public"
-            ? failure("UNAUTHORIZED", "Sign in to use this tool", 401)
-            : failure("FORBIDDEN", "Only admins can use this tool", 403),
-        );
-      if (isReadOnly(caller.session?.user.role) && !viewersMay(tool))
-        return finish(failure("FORBIDDEN", readOnlyMessage, 403));
-      const parsed = tool.input.safeParse(input ?? {});
-      if (!parsed.success) {
-        const issue = parsed.error.issues[0];
-        const where = issue?.path.length ? `${issue.path.join(".")}: ` : "";
-        return finish(
-          failure(
-            "INVALID_INPUT",
-            `${where}${issue?.message ?? "Check the input"}`,
-            400,
-          ),
-        );
-      }
+      const admitted = admit(tool, caller.session, input);
+      if (!admitted.ok) return finish(admitted);
       const toolWait =
         userId === undefined ? null : toolCounters.get(tool.name)?.take(userId);
       if (toolWait != null)
@@ -557,9 +556,9 @@ export function createAgentTools(
       if (modeOf(tool, row) === "approval")
         return finish({
           ok: true,
-          result: await propose(tool, parsed.data, caller.session, source),
+          result: await propose(tool, admitted.input, caller.session, source),
         });
-      return finish(await run(tool, parsed.data, caller, source));
+      return finish(await run(tool, admitted.input, caller, source));
     },
 
     /** Every tool with its setting and its calls over the last 30 days. */

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { agentToolAudienceSchema } from "./agent-tools.js";
 import { planIdSchema } from "./billing.js";
 import { enrolmentSources } from "./courses.js";
 import { siteModeSchema } from "./site-status.js";
@@ -825,6 +826,33 @@ export const guardRunSchema = z.object({
 });
 export type GuardRun = z.infer<typeof guardRunSchema>;
 
+/* Agent tools in code (part C1) ------------------------------------------ */
+
+/**
+ * Every agent tool in apps/server/src/app/index.ts starts with this and
+ * none of the starter's ever does, so a tool of yours can't shadow or
+ * replace one of the starter's, now or after an update.
+ */
+export const appToolPrefix = "app_";
+export const appToolNameSchema = z
+  .string()
+  .regex(
+    /^app_[a-z0-9_]{1,60}$/,
+    "Name it app_ and then snake_case, like app_weekly_sign_ups",
+  );
+
+/** A tool registered in code, as Admin → Developers lists it. */
+export const appToolSummarySchema = z.object({
+  name: z.string(),
+  title: z.string(),
+  description: z.string(),
+  audience: agentToolAudienceSchema,
+  /** False for a tool marked read-only (`readOnlyHint`). */
+  writes: z.boolean(),
+  timeoutMs: z.number().int(),
+});
+export type AppToolSummary = z.infer<typeof appToolSummarySchema>;
+
 export const developersOverviewSchema = z.object({
   events: z.array(
     z.object({
@@ -847,6 +875,8 @@ export const developersOverviewSchema = z.object({
       recent: z.array(guardRunSchema),
     }),
   ),
+  /** The agent tools in code (part C1), by name. */
+  tools: z.array(appToolSummarySchema),
 });
 export type DevelopersOverview = z.infer<typeof developersOverviewSchema>;
 

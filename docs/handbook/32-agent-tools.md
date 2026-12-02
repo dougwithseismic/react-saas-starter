@@ -24,6 +24,12 @@ Audiences nest: a user also gets the public tools, an admin gets all of them. Th
 [Reference](reference) page lists every tool in this build with its audience and whether it
 reads or writes.
 
+The buyer's own tools (PRD 105, part C1) are listed beside these. A tool made with
+`defineTool` and added to `tools` in `apps/server/src/app/index.ts` is named `app_` and then
+snake_case, picks one of the three audiences, and goes through this registry with the same
+checks, settings, call log and audit as the starter's (see "Tools in the buyer's code" below
+and [Hooks, guards, jobs, app routes and agent tools](hooks)).
+
 Tools that read are on by default. Tools that write (`decide_affiliate_application`,
 `create_experiment`, `set_experiment_status`, `show_variant_to_audience`,
 `save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article`,
@@ -225,7 +231,8 @@ run with every attempt. `list_jobs` (part B1) returns the scheduled jobs with th
 zone, schedule in plain words, next due time, last run and failures; `job_runs` lists recent job
 runs (filtered by `job` and `status`), each with its due time, whether it was manual, how long it
 took and, for admins, its error and stack. Viewers get them too, without payloads, errors, stacks
-or guard input, as in Admin → Developers. See [Hooks and guards](hooks).
+or guard input, as in Admin → Developers. `list_hooks` also returns the tools in code (name,
+title, audience, `writes`, time limit). See [Hooks and guards](hooks).
 
 The feed tools (PRD 103, parts A and C1, `modules/agent-tools/feed-tools.ts`) call the feeds
 service, as Admin → Store → Feeds does. `feed_health` (`{ feed? }`) returns every feed's
@@ -379,6 +386,20 @@ the list. `createRegistry` checks it once at start-up and throws on a name that 
 a duplicate name or a non-object input. Inputs are served as JSON Schema draft 2020-12 through
 `z.toJSONSchema`.
 
+**Tools in the buyer's code** (PRD 105, part C1; `app-tools.ts`). `createAgentTools` adds the
+`tools` from `apps/server/src/app/index.ts` (through `services.appEvents.app`) after the
+starter's and `get_proposal`, and throws at start-up if one has a starter tool's name (the
+buyer's start with `app_`, which no starter tool does). `asAgentTool` makes each a registry
+tool whose handler calls the buyer's `run(input, ctx)` within its time limit (30 s unless
+`timeoutMs` says) with `ctx.user` (the session's user with `role`), `ctx.organizationId`,
+`ctx.db`, `ctx.logger`, `ctx.entitlements`, `ctx.requireEntitlement(feature)` and `ctx.signal`.
+Everything else is the registry's: listing by audience and setting, the steps under
+"Calling", approval, logging and the audit entry. A `ToolError` from `run` is an
+`AgentToolFailure` and reaches the agent as it is; anything else becomes `INTERNAL_ERROR` and
+is logged on the server with its stack. `callAppTool(app, name, input, { user })` in
+`modules/hooks/testing.ts` runs one in a test as a fake user through the same audience,
+viewer and input checks (`admit`).
+
 **Who is calling.** `routes.ts` builds an `AgentCaller` for each request: the Better Auth session
 (looked up only when a `Cookie` header is sent), the headers and the client address.
 `audienceOf` turns the session into an audience: no session is `public`, `admin` and `viewer`
@@ -433,8 +454,10 @@ with any description override applied. Disabled tools are never listed.
 2. The tool exists and is enabled. A disabled tool answers 404 `NOT_FOUND`, the same as a missing
    one.
 3. The audience: 401 `UNAUTHORIZED` when signed out, 403 `FORBIDDEN` for a non-admin calling an
-   admin tool.
+   admin tool, and for a viewer calling a tool that writes (or one with `viewers: false`).
 4. The input against the Zod schema: 400 `INVALID_INPUT` with the first issue's path.
+
+Steps 3 and 4 are `admit` in `registry.ts`, which `callAppTool` uses too.
 
 Then the handler runs. An `AgentToolFailure` thrown by a handler keeps its code and status. An
 `HTTPException` from a service maps to the matching code (400, 401, 403, 404, 409, 429); a 5xx
@@ -527,6 +550,10 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
 - `apps/server/src/modules/agent-tools/registry.ts`: `defineTool`, `noInput`, `audienceOf`,
   `canUse`, `AgentToolFailure`, `createRegistry`, JSON Schema output.
 - `apps/server/src/modules/agent-tools/tools.ts`: `AgentToolServices` and `startingTools`.
+- `apps/server/src/modules/agent-tools/app-tools.ts`: the tools in
+  `apps/server/src/app/index.ts` as registry tools, and the start-up clash check. `defineTool`
+  for the buyer, `ToolError` and `callAppTool` are in `modules/hooks/` (`define.ts`,
+  `testing.ts`).
 - `apps/server/src/modules/agent-tools/service.ts`: `createAgentTools`; list, call, rate limits,
   settings, call log, stats, pruning.
 - `apps/server/src/modules/agent-tools/routes.ts`: REST, `/api/mcp` and the admin routes; Origin
@@ -639,6 +666,10 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
   tool that takes an id must reach a service method that checks the caller owns or belongs to it
   (as `billing.summary(organizationId, userId)` does).
 - Handlers call module services. Never import `@repo/db` or query the database in `tools.ts`.
+  The buyer's tools in `apps/server/src/app/` are the buyer's code and get `ctx.db`, as their
+  hooks and jobs do.
+- The buyer's tools join this registry; never give them a list, route or check of their own.
+  Never name a starter tool `app_…`.
 - `readOnlyHint` must be true only for tools that change nothing. It decides whether a tool is on
   by default and whether browsers ask the visitor before running it.
 - Never log or store tool inputs, except a proposal's, which must be kept to run it later and is
@@ -658,6 +689,11 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
 - `pnpm --filter @repo/server exec tsx --test tests/unit/agent-tools.test.ts`: JSON Schema
   output, registry refusals, starting tools and default-off writers, audiences, the window counter
   and MCP framing for both revisions.
+- `pnpm --filter @repo/server exec tsx --test tests/unit/app-tools.test.ts` and
+  `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/app-tools.test.ts`:
+  the buyer's tools (PRD 105, part C1): the name rule and start-up clash, `callAppTool`, and
+  over MCP and REST the audiences, a bad token, bad input, a throwing tool's error, a writer's
+  modes, the audit entry and the call log.
 - `pnpm --filter @repo/server exec tsx --test tests/unit/handbook.test.ts`: the handbook tools and
   the reference's tools table.
 - `TEST_DATABASE_URL=<migrated disposable db> pnpm --filter @repo/server exec tsx --test tests/integration/agent-tools.test.ts`:
@@ -672,7 +708,8 @@ handbook through `services.handbook`, created in `apps/server/src/app.ts` and pa
   Tokens with the API stubbed: make, copy the command, revoke, and expiry labels.
 - `pnpm --filter @repo/web exec playwright test tests/e2e/agents.spec.ts`: Admin → Agents with
   the API stubbed, and a fake `document.modelContext` that checks tools register, re-register
-  when a writer is enabled, and call the API when executed.
+  when a writer is enabled, and call the API when executed, an `app_` tool from the buyer's
+  code included.
 - By hand, with `pnpm dev` running:
   `curl -s localhost:4301/api/agent/tools` lists the public tools, and
   `curl -s -X POST localhost:4301/api/mcp -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`

@@ -131,6 +131,59 @@ export function rateLimit(options: { limit: number; windowMs: number }) {
 }
 
 /**
+ * The session's active organisation and its plan, when the person is a
+ * member and the plan has `feature`; why not otherwise. Shared by
+ * `requireEntitlement` and agent tools' `ctx.requireEntitlement`.
+ */
+export async function activeEntitlement(
+  kit: Pick<Kit, "db" | "entitlements">,
+  session: Session,
+  feature: Feature,
+): Promise<
+  | { ok: true; organizationId: string; entitlements: Entitlements }
+  | { ok: false; message: string; upgrade: boolean }
+> {
+  const organizationId = session.session.activeOrganizationId;
+  if (!organizationId)
+    return {
+      ok: false,
+      message: "Choose an organisation first",
+      upgrade: false,
+    };
+  const [member] = await kit.db
+    .select({ id: schema.member.id })
+    .from(schema.member)
+    .where(
+      and(
+        eq(schema.member.organizationId, organizationId),
+        eq(schema.member.userId, session.user.id),
+      ),
+    );
+  if (!member)
+    return {
+      ok: false,
+      message: "You're not a member of this organisation",
+      upgrade: false,
+    };
+  const entitlements = await kit.entitlements(organizationId);
+  if (!hasFeature(entitlements, feature))
+    return {
+      ok: false,
+      message: `This organisation's plan doesn't include ${feature}`,
+      upgrade: true,
+    };
+  return { ok: true, organizationId, entitlements };
+}
+
+/** Refuses a feature that isn't one of the plans', when it's written. */
+export function checkFeature(feature: Feature, where: string) {
+  if (!featureIds.includes(feature))
+    throw new Error(
+      `${where}: "${feature}" isn't one of the plans' features (${featureIds.join(", ")})`,
+    );
+}
+
+/**
  * A member of their active organisation, on a plan with `feature` (from
  * `featureIds` in packages/contracts/src/billing.ts), as billing reads it
  * now: `c.var.organizationId` and `c.var.entitlements` too. 401 signed out;
@@ -138,10 +191,7 @@ export function rateLimit(options: { limit: number; windowMs: number }) {
  * (with the code UPGRADE_REQUIRED) on a plan without it.
  */
 export function requireEntitlement(feature: Feature) {
-  if (!featureIds.includes(feature))
-    throw new Error(
-      `requireEntitlement: "${feature}" isn't one of the plans' features (${featureIds.join(", ")})`,
-    );
+  checkFeature(feature, "requireEntitlement");
   return guard(
     createMiddleware<{
       Variables: SignedIn["Variables"] & {
@@ -150,35 +200,16 @@ export function requireEntitlement(feature: Feature) {
       };
     }>(async (c, next) => {
       const session = await sessionOf(c);
-      const kit = kitOf(c);
-      const organizationId = session.session.activeOrganizationId;
-      if (!organizationId)
+      const checked = await activeEntitlement(kitOf(c), session, feature);
+      if (!checked.ok)
         throw new HTTPException(403, {
-          message: "Choose an organisation first",
-        });
-      const [member] = await kit.db
-        .select({ id: schema.member.id })
-        .from(schema.member)
-        .where(
-          and(
-            eq(schema.member.organizationId, organizationId),
-            eq(schema.member.userId, session.user.id),
-          ),
-        );
-      if (!member)
-        throw new HTTPException(403, {
-          message: "You're not a member of this organisation",
-        });
-      const entitlements = await kit.entitlements(organizationId);
-      if (!hasFeature(entitlements, feature))
-        throw new HTTPException(403, {
-          message: `This organisation's plan doesn't include ${feature}`,
-          cause: { code: upgradeRequiredCode },
+          message: checked.message,
+          ...(checked.upgrade ? { cause: { code: upgradeRequiredCode } } : {}),
         });
       c.set("user", session.user);
       c.set("session", session);
-      c.set("organizationId", organizationId);
-      c.set("entitlements", entitlements);
+      c.set("organizationId", checked.organizationId);
+      c.set("entitlements", checked.entitlements);
       await next();
     }),
   );

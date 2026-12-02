@@ -77,7 +77,7 @@ export function hookTools({
       name: "list_hooks",
       title: "List hooks and guards",
       description:
-        "The hooks registered in code, by event (each one's name, timeout, last run and failures in the last 7 days), and the guards (beforeSignUp, beforeOrganizationCreate): whether one is registered and its recent refusals and failures. Events with no hook are left out.",
+        "The hooks registered in code, by event (each one's name, timeout, last run and failures in the last 7 days), and the guards (beforeSignUp, beforeOrganizationCreate): whether one is registered and its recent refusals and failures. Events with no hook are left out. Also the agent tools registered in code under `tools` (name, audience, whether it writes): a tool that writes isn't listed to agents until an admin turns it on in Admin → Agents.",
       audience: "admin",
       input: noInput,
       annotations: readOnly,
@@ -86,6 +86,7 @@ export function hookTools({
         return {
           hooks: overview.events.flatMap((event) => event.hooks),
           guards: overview.guards,
+          tools: overview.tools,
           admin: "/admin/developers",
         };
       },

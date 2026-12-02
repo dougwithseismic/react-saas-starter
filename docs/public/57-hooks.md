@@ -1,6 +1,6 @@
 ---
 title: "Hooks: run your code when things happen"
-summary: Register your own typed functions for sign-ups, payments, form answers and 20 more events in one file. They run after the change is saved, are retried for about a day, and every run is in Admin → Developers' delivery log beside your webhooks. Guards can turn away a sign-up or a new organisation, jobs run your code on a schedule, routes add your own API, and any event can be replayed to your hooks and integrations.
+summary: Register your own typed functions for sign-ups, payments, form answers and 20 more events in one file. They run after the change is saved, are retried for about a day, and every run is in Admin → Developers' delivery log beside your webhooks. Guards can turn away a sign-up or a new organisation, jobs run your code on a schedule, routes add your own API, tools give your AI agents your own tools beside ours, and any event can be replayed to your hooks and integrations.
 section: Operate
 updated: 2026-12-02
 ---
@@ -29,7 +29,7 @@ export default defineApp({
 
 The event's name autocompletes, and the payload is typed from it, so `user.email` is checked as you write. Restart the server, sign up, and the run shows in **Admin → Developers**.
 
-The example file ships with six real examples, each switched off: a welcome email on sign-up, a Slack message on the first payment, tagging whoever sends a form in Loops, a guard that lets only listed email domains sign up, a Monday job that posts last week's sign-ups to Slack, and a small API route for plans with API access. Uncomment one at the bottom of the file and set the environment variable it names.
+The example file ships with seven real examples, each switched off: a welcome email on sign-up, a Slack message on the first payment, tagging whoever sends a form in Loops, a guard that lets only listed email domains sign up, a Monday job that posts last week's sign-ups to Slack, a small API route for plans with API access, and an agent tool that tells an admin's agent who signed up this week. Uncomment one at the bottom of the file and set the environment variable it names.
 
 Give each hook a name: a named function as above, or `{ name: "crm", timeoutMs: 10_000, run }`. The name is how Admin → Developers lists it and how a retry finds it again.
 
@@ -197,6 +197,48 @@ Someone signed out gets 401; someone without the role, the organisation or the p
 
 For a route anyone can call, `rateLimit({ limit: 20, windowMs: 60_000 })` in `middleware` caps how often one address may call it, and answers 429 past that. Each server keeps its own count.
 
+## Tools: your own tools for AI agents
+
+Give the agents you connect (Claude, Cursor, or the browser's own agent) tools of your own, beside the app's. An agent connected over [MCP](/docs/agents-and-the-api) with a personal access token, or using WebMCP in the browser, sees them in its list and calls them like any other:
+
+```ts
+import { z } from "zod";
+import { defineApp, defineTool, ToolError } from "../modules/hooks/index.js";
+
+export const openTickets = defineTool({
+  name: "app_open_tickets",
+  title: "List open tickets",
+  description: "The support tickets still open for a customer, newest first.",
+  audience: "admin",
+  input: z.object({ email: z.email() }).strict(),
+  annotations: { readOnlyHint: true, destructiveHint: false },
+  async run({ email }, ctx) {
+    const tickets = await findOpenTickets(ctx.db, email);
+    if (!tickets) throw new ToolError("NOT_FOUND", "No customer has that email");
+    return { tickets };
+  },
+});
+
+export default defineApp({ tools: [openTickets] });
+```
+
+- **Name it `app_` and then snake_case**, like `app_open_tickets`. Your tools can never take the name of one of ours, so an update never changes what yours do. The server won't start if two clash, and says which.
+- **The audience decides who sees and calls it**: `public` for anyone, `user` for anyone signed in, `admin` for admins (and viewers, for a tool that only reads). An agent with a personal access token acts as the person who made it, with their role. Someone signed out gets `UNAUTHORIZED`, someone without the role gets `FORBIDDEN`, and the tool never runs.
+- **The input is checked first.** An agent that sends something your zod schema refuses gets `INVALID_INPUT` with what was wrong, and your `run` never sees it. Describe each field with `.describe()` so the agent knows what to send.
+- **Say whether it only reads.** A tool with `readOnlyHint: true` is on straight away. One that writes stays off until an admin turns it on in **Admin → Agents**, where they can also have each call wait for their approval. Every call is in the agents' call log, and each write that goes through is in the audit log.
+- **Errors stay yours.** Throw `ToolError` with `INVALID_INPUT`, `FORBIDDEN`, `NOT_FOUND` or `CONFLICT` and a message for the agent. Anything else reaches the agent as "The tool could not complete", with the real error and stack in your server's log. A tool gets 30 seconds unless you set `timeoutMs` (up to 5 minutes); pass `ctx.signal` to `fetch`.
+
+`run` gets the checked input and:
+
+| | |
+| --- | --- |
+| `ctx.user` | Who's calling, with their `role` (null only for a `public` tool called signed out) |
+| `ctx.organizationId` | Their active organisation, or null |
+| `ctx.requireEntitlement(feature)` | Refuses unless their active organisation's plan includes the feature; returns `{ organizationId, entitlements }` |
+| `ctx.db`, `ctx.logger`, `ctx.entitlements(organizationId)`, `ctx.signal` | As a hook's |
+
+**Admin → Developers → Agent tools** lists your tools with who may call each, whether it reads or writes, and whether it's on.
+
 ## Try it on your machine
 
 Run an event's hooks against your local database, in the foreground:
@@ -227,4 +269,23 @@ const fired = await fireAppEvent(app, "user.signed_up", {
 // fired.emails, fired.tracked and fired.results say what happened.
 ```
 
-Pass `{ db }` for a hook that reads the database. Coding agents can read the events, the hooks, the jobs and their runs through five read-only tools: `list_app_events`, `list_hooks`, `hook_runs`, `list_jobs` and `job_runs`; see [Agents and the API](/docs/agents-and-the-api).
+Pass `{ db }` for a hook that reads the database.
+
+`callAppTool` calls one of your tools the same way, as a pretend user, with the same checks an agent's call gets:
+
+```ts
+import { callAppTool } from "../modules/hooks/index.js";
+import app from "./index.js";
+
+const asAdmin = await callAppTool(app, "app_open_tickets", { email: "ada@example.com" }, {
+  user: { role: "admin" },
+  db,
+});
+// { ok: true, result } or { ok: false, code, message, status }
+const asMember = await callAppTool(app, "app_open_tickets", { email: "ada@example.com" });
+// { ok: false, code: "FORBIDDEN", ... }: a member isn't an admin
+```
+
+The pretend user is a member unless you say otherwise; `user: null` calls it signed out, and `organizationId` sets their active organisation. An error your tool throws, other than a `ToolError`, fails the test with the real error.
+
+Coding agents can read the events, the hooks, the jobs and their runs through five read-only tools: `list_app_events`, `list_hooks`, `hook_runs`, `list_jobs` and `job_runs`; see [Agents and the API](/docs/agents-and-the-api).

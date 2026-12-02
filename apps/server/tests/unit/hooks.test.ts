@@ -76,6 +76,7 @@ test("the example file ships with every example switched off", () => {
   assert.deepEqual(appDefinition.guards, {});
   assert.equal(appDefinition.jobs.length, 0);
   assert.equal(appDefinition.routes.length, 0);
+  assert.equal(appDefinition.tools.length, 0);
 });
 
 test("defineApp names every hook and checks timeouts", () => {

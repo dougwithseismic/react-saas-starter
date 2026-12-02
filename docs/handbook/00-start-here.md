@@ -46,7 +46,7 @@ Platform
 - [Auth and organisations](auth-and-organisations): Better Auth sessions, organisations, members, invitations and the app-wide `role`.
 - [Email](email): Loops transactional templates for reset, verification, sign-in links, invitations and audience emails.
 - [Analytics](analytics): PostHog in the browser and on the server.
-- [Hooks and guards](hooks): the buyer's own code in `apps/server/src/app`, run on the app's events through an outbox with retries, guards before sign-up and new organisations, scheduled jobs, the buyer's own routes under `/api/app`, replaying an event, and Admin → Developers.
+- [Hooks and guards](hooks): the buyer's own code in `apps/server/src/app`, run on the app's events through an outbox with retries, guards before sign-up and new organisations, scheduled jobs, the buyer's own routes under `/api/app`, the buyer's own agent tools beside the starter's, replaying an event, and Admin → Developers.
 
 Product
 
@@ -75,7 +75,7 @@ Operate
 
 - [Deployment](deployment): Railway, Docker Compose, Caddy and migrations.
 - [Testing and gates](testing): `pnpm verify`, integration tests, Playwright and hooks.
-- [Agent tools](agent-tools): tools that let agents drive the app.
+- [Agent tools](agent-tools): tools that let agents drive the app, the buyer's own included.
 - [Running the content roadmap](content-roadmap): where each step of the content roadmap lives in Admin, and the monthly Search Console and assistant checks.
 
 Reference

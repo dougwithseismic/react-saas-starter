@@ -4,13 +4,20 @@
  * once at startup. Registration is explicit: an event's hooks are listed
  * under its name, and the payload type comes from the event's schema; a
  * job is listed under its name with its schedule; routes are functions
- * that add OpenAPI routes under /api/app.
+ * that add OpenAPI routes under /api/app; tools (part C1) are agent tools
+ * served over MCP and WebMCP beside the starter's.
  */
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import {
+  type AgentToolAnnotations,
+  type AgentToolAudience,
+  type AgentToolErrorCode,
   type AppEventName,
   type AppEventPayload,
+  agentToolAudiences,
+  appToolNameSchema,
   type Entitlements,
+  type Feature,
   type GuardName,
   hookLimits,
   isAppEventName,
@@ -19,7 +26,10 @@ import {
 import type { Database } from "@repo/db";
 import { Cron } from "croner";
 import cronstrue from "cronstrue";
+import type { z } from "zod";
+import type { Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
+import { AgentToolFailure, inputJsonSchema } from "../agent-tools/registry.js";
 
 export type HookLogger = Pick<Logger, "debug" | "info" | "warn" | "error">;
 
@@ -152,6 +162,107 @@ export type Job = {
 // biome-ignore lint/suspicious/noExplicitAny: each function adds its own routes' types
 export type AppRoutes = (routes: OpenAPIHono<any>) => unknown;
 
+/** Who called a tool: the signed-in person, with their `role`. */
+export type ToolUser = Session["user"];
+
+/** What every agent tool's `run` is given alongside its checked input. */
+export type ToolContext<A extends AgentToolAudience = AgentToolAudience> = {
+  db: Database;
+  /** Tagged with the tool. */
+  logger: HookLogger;
+  /**
+   * Who called it, by their session or personal access token, with their
+   * `role`; null only for a public tool called signed out.
+   */
+  user: A extends "public" ? ToolUser | null : ToolUser;
+  /** The caller's active organisation; null when there's none. */
+  organizationId: string | null;
+  /** An organisation's plan's features and limits right now. */
+  entitlements(organizationId: string): Promise<Entitlements>;
+  /**
+   * The caller's active organisation and its plan, when they're a member
+   * and the plan has `feature` (from `featureIds` in
+   * packages/contracts/src/billing.ts). Refuses the call otherwise: 401
+   * signed out, 403 with no active organisation, for someone who isn't a
+   * member, or on a plan without it.
+   */
+  requireEntitlement(
+    feature: Feature,
+  ): Promise<{ organizationId: string; entitlements: Entitlements }>;
+  /** Aborted when the tool's time is up; pass it to fetch. */
+  signal: AbortSignal;
+};
+
+/**
+ * An agent tool: listed and called over MCP (the endpoint and personal
+ * access tokens) and WebMCP, beside the starter's own tools, with the same
+ * checks, limits, call log and audit.
+ */
+export type Tool<
+  S extends z.ZodType = z.ZodType,
+  A extends AgentToolAudience = AgentToolAudience,
+> = {
+  /**
+   * What agents call it: `app_` and then snake_case, up to 64 characters
+   * (`app_weekly_sign_ups`). The starter's tools never start with `app_`,
+   * so yours can't shadow one.
+   */
+  name: string;
+  title: string;
+  /** What it does and when to use it: the agent reads this to choose. */
+  description: string;
+  /**
+   * Who sees and calls it, checked on the server: "public" (anyone, signed
+   * out too), "user" (anyone signed in) or "admin" (whoever opens the
+   * admin panel by their role: admins, and viewers for a tool that only
+   * reads).
+   */
+  audience: A;
+  /** A zod object; agents get it as JSON Schema and `run` gets it checked. */
+  input: S;
+  /**
+   * `{ readOnlyHint: true, destructiveHint: false }` for a tool that only
+   * reads. One that writes (`readOnlyHint: false`) is off until an admin
+   * turns it on in Admin → Agents, can wait for an admin's approval, and
+   * each call that succeeds is in the audit log.
+   */
+  annotations: AgentToolAnnotations;
+  /** False keeps viewers out of a read that costs money. */
+  viewers?: boolean;
+  /** Calls per signed-in user, on top of the limits every tool shares. */
+  limit?: { limit: number; windowMs: number };
+  /** 30 seconds unless set; between 1 second and 5 minutes, like a hook's. */
+  timeoutMs?: number;
+  run: (input: z.output<S>, context: ToolContext<A>) => unknown;
+};
+
+/** Declares a tool with its input and its context typed. */
+export function defineTool<S extends z.ZodType, A extends AgentToolAudience>(
+  tool: Tool<S, A>,
+): Tool {
+  return tool as unknown as Tool;
+}
+
+const toolErrorStatus = {
+  INVALID_INPUT: 400,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+} as const satisfies Partial<Record<AgentToolErrorCode, number>>;
+
+/**
+ * Thrown from a tool's `run` to refuse with a reason the agent should see:
+ * the code and message reach it as they are. Anything else a tool throws
+ * reaches the agent as INTERNAL_ERROR with no message, and the server log
+ * gets the error and its stack.
+ */
+export class ToolError extends AgentToolFailure {
+  constructor(code: keyof typeof toolErrorStatus, message: string) {
+    super(code, message, toolErrorStatus[code]);
+    this.name = "ToolError";
+  }
+}
+
 export type AppDefinition = {
   hooks?: { [N in AppEventName]?: Hook<N>[] };
   guards?: { [G in GuardName]?: Guard<G> };
@@ -159,6 +270,8 @@ export type AppDefinition = {
   jobs?: Record<string, Job>;
   /** Your API routes, mounted under /api/app. */
   routes?: AppRoutes[];
+  /** Your agent tools, made with `defineTool`. */
+  tools?: Tool[];
 };
 
 export type RegisteredHook = {
@@ -182,6 +295,8 @@ export type RegisteredJob = {
   latestBy(at: Date): Date | null;
 };
 
+export type RegisteredTool = Tool & { timeoutMs: number };
+
 /** A checked definition: every hook named, timed and looked up by event. */
 export type App = {
   hooks: RegisteredHook[];
@@ -191,6 +306,8 @@ export type App = {
   jobs: RegisteredJob[];
   job(name: string): RegisteredJob | undefined;
   routes: AppRoutes[];
+  tools: RegisteredTool[];
+  tool(name: string): RegisteredTool | undefined;
 };
 
 const hookName = /^[A-Za-z_$][\w$.:-]{0,99}$/;
@@ -256,11 +373,71 @@ function registerJob(name: string, job: Job): RegisteredJob {
   };
 }
 
+/** Checks one agent tool, as the registry checks the starter's. */
+function registerTool(tool: Tool, seen: Set<string>): RegisteredTool {
+  const name = typeof tool?.name === "string" ? tool.name : "";
+  const which = name ? `"${name}"` : "a tool";
+  if (!appToolNameSchema.safeParse(name).success)
+    throw new Error(
+      `Tools: name each tool app_ and then snake_case, up to 64 characters, like app_weekly_sign_ups (${name ? `"${name}" isn't` : "one has no name"}). The app_ prefix keeps your tools apart from the starter's.`,
+    );
+  if (seen.has(name)) throw new Error(`Tools: two tools are named "${name}"`);
+  seen.add(name);
+  if (typeof tool.run !== "function")
+    throw new Error(`Tools: ${which} has no function to run`);
+  if (!tool.title?.trim() || !tool.description?.trim())
+    throw new Error(
+      `Tools: ${which} needs a title and a description (the agent reads them to choose a tool)`,
+    );
+  if (!agentToolAudiences.includes(tool.audience))
+    throw new Error(
+      `Tools: ${which} needs an audience: ${agentToolAudiences.map((each) => `"${each}"`).join(", ")}`,
+    );
+  if (
+    typeof tool.annotations?.readOnlyHint !== "boolean" ||
+    typeof tool.annotations.destructiveHint !== "boolean"
+  )
+    throw new Error(
+      `Tools: ${which} needs annotations saying whether it only reads: { readOnlyHint: true, destructiveHint: false }`,
+    );
+  let objectInput = false;
+  try {
+    objectInput = inputJsonSchema(tool.input).type === "object";
+  } catch {}
+  if (!objectInput)
+    throw new Error(
+      `Tools: ${which} needs a zod object as its input, like z.object({}).strict()`,
+    );
+  const timeoutMs = tool.timeoutMs ?? hookLimits.defaultTimeoutMs;
+  if (
+    !Number.isInteger(timeoutMs) ||
+    timeoutMs < hookLimits.minTimeoutMs ||
+    timeoutMs > hookLimits.maxTimeoutMs
+  )
+    throw new Error(
+      `Tools: ${which} needs a timeoutMs between ${hookLimits.minTimeoutMs} and ${hookLimits.maxTimeoutMs}`,
+    );
+  if (
+    tool.limit &&
+    !(
+      Number.isInteger(tool.limit.limit) &&
+      tool.limit.limit > 0 &&
+      Number.isInteger(tool.limit.windowMs) &&
+      tool.limit.windowMs > 0
+    )
+  )
+    throw new Error(
+      `Tools: ${which} needs a limit of whole calls per whole milliseconds, like { limit: 10, windowMs: 60_000 }`,
+    );
+  return { ...tool, timeoutMs };
+}
+
 /**
  * Checks a definition once, when the server starts: every hook needs a
  * name (a named function, or `{ name, run }`), unique for its event, since
- * runs are recorded and retried by it; timeouts stay between 1 second and
- * 5 minutes.
+ * runs are recorded and retried by it; every tool needs a unique app_
+ * name, a zod object input and its annotations; timeouts stay between 1
+ * second and 5 minutes.
  */
 export function defineApp(definition: AppDefinition = {}): App {
   const hooks: RegisteredHook[] = [];
@@ -308,6 +485,13 @@ export function defineApp(definition: AppDefinition = {}): App {
     throw new Error(
       "Routes: list functions that add routes, as in routes: [hello]",
     );
+  const listed = definition.tools ?? [];
+  if (!Array.isArray(listed))
+    throw new Error(
+      "Tools: list tools made with defineTool, as in tools: [signUpsThisWeek]",
+    );
+  const seenTools = new Set<string>();
+  const tools = listed.map((tool) => registerTool(tool, seenTools));
   return {
     hooks,
     find: (event, name) =>
@@ -317,8 +501,10 @@ export function defineApp(definition: AppDefinition = {}): App {
     jobs,
     job: (name) => jobs.find((job) => job.name === name),
     routes: [...routes],
+    tools,
+    tool: (name) => tools.find((tool) => tool.name === name),
   };
 }
 
-/** No hooks, guards, jobs or routes: the app as it ships. */
+/** No hooks, guards, jobs, routes or tools: the app as it ships. */
 export const emptyApp = defineApp();

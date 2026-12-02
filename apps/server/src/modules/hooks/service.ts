@@ -1153,6 +1153,16 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
             .slice(0, 5)
             .map((row) => guardDto(row, full)),
         })),
+        tools: app.tools
+          .map((tool) => ({
+            name: tool.name,
+            title: tool.title,
+            description: tool.description,
+            audience: tool.audience,
+            writes: !tool.annotations.readOnlyHint,
+            timeoutMs: tool.timeoutMs,
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
       };
     },
 
