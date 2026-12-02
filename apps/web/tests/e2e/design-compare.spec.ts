@@ -257,7 +257,24 @@ async function ready(page: BrowserPage) {
   await expect(box(page, "after")).toHaveAttribute("data-status", "ready");
 }
 
-/** One pixel of a screenshot, decoded in the page. */
+/** What the pair draws, inside the edges of the frames' box. */
+async function framed(page: BrowserPage) {
+  const area = await box(page, "after").boundingBox();
+  if (!area) throw new Error("No frame");
+  return page.screenshot({
+    clip: {
+      x: area.x + 2,
+      y: area.y + 2,
+      width: area.width - 4,
+      height: area.height - 4,
+    },
+  });
+}
+
+/**
+ * A screenshot decoded in the page: its top-left pixel's colour, and how
+ * many of its pixels aren't near black.
+ */
 async function pixels(page: BrowserPage, png: Buffer) {
   return page.evaluate(async (data) => {
     const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
@@ -386,10 +403,7 @@ test("the editor's Compare button opens the draft against what's live, side by s
   // At the top, the headings differ and the rest is the same.
   await live?.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await expect.poll(() => scrollOf(page, "after")).toBe(0);
-  const changed = await pixels(
-    page,
-    await page.locator("main#main-content").screenshot(),
-  );
+  const changed = await pixels(page, await framed(page));
   expect(changed.corner).toEqual([0, 0, 0]);
   expect(changed.lit).toBeGreaterThan(0);
   // The draft against itself is black throughout.
@@ -397,10 +411,7 @@ test("the editor's Compare button opens the draft against what's live, side by s
   await page.getByRole("option", { name: "Draft" }).click();
   await expect(page).toHaveURL(/before=draft/);
   await ready(page);
-  const same = await pixels(
-    page,
-    await page.locator("main#main-content").screenshot(),
-  );
+  const same = await pixels(page, await framed(page));
   expect(same.lit).toBe(0);
 });
 

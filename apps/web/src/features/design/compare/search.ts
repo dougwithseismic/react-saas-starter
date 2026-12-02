@@ -1,4 +1,5 @@
 import { comparePageSideSchema } from "@repo/contracts";
+import { defaultStringifySearch } from "@tanstack/react-router";
 import { z } from "zod";
 
 /*
@@ -70,6 +71,11 @@ export const compareFrameSearch = z.object({
   state: z.enum(compareStates).optional().catch(undefined),
 });
 export type CompareFrameSearch = z.infer<typeof compareFrameSearch>;
+
+/** A frame's src, written the way the router writes its URLs. */
+export function compareFrameSrc(search: CompareFrameSearch) {
+  return `${compareFramePath}${defaultStringifySearch(search)}`;
+}
 
 /* What the frames and the view tell each other ------------------------ */
 

@@ -73,7 +73,7 @@ import {
   type CompareSearch,
   type CompareState,
   type CompareViewMessage,
-  compareFramePath,
+  compareFrameSrc,
   comparePath,
   compareWidthRange,
   compareWidths,
@@ -286,14 +286,7 @@ function SideFrame({
   onLoad: (index: 0 | 1, frame: HTMLIFrameElement) => void;
   onReady: (index: 0 | 1) => void;
 }) {
-  const router = useRouter();
-  const [src] = useState(
-    () =>
-      router.buildLocation({
-        to: compareFramePath,
-        search: { page, side, state },
-      }).href,
-  );
+  const [src] = useState(() => compareFrameSrc({ page, side, state }));
   const frame = useRef<HTMLIFrameElement | null>(null);
   const [status, setStatus] = useState<FrameStatus>("loading");
   const ready = useRef(onReady);
