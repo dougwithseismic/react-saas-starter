@@ -495,3 +495,15 @@ in Needs you are set; the shipped, refunded and download-link emails go out once
   bundles in product feeds, A/B tests of a bundle's page, and members' home (PRD 101) listing
   grants. `removeSampleCourse` (no caller today) would hit the bundle's reference to the sample
   course; whoever wires it should take the course out of bundles first.
+
+### Part D1 in production (2026-12-02)
+
+Merged as 9ca3f98c (#137) and deployed; production now ends at migration `0084_store-bundles`.
+The site patch changed no pages (51 up to date, `/store/product` left alone with its unpublished
+changes) and added the sample bundle "The Fit for Business bundle" as a draft, because some of the
+samples it holds had been edited. Read-only checks as the demo viewer: Admin → Store lists it
+(`kind: bundle`, draft, 3900), its detail answers 200 with its items (the Fit for Business guide),
+`/api/admin/store/bundle-items` answers 200, and `/shop` answers 200. It stays a draft until an
+admin publishes it. CI's first run failed on two mobile flakes outside this part (a WebKit
+cancelled session fetch in page-folders, and sso.spec); the re-run passed. Part D2 (plan items and
+the fair upgrade price) is next.

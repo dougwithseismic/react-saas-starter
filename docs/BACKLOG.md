@@ -293,7 +293,7 @@ a cut."
   - Part C: Google Merchant Center (Merchant API), Pinterest and TikTok presets.
   - (User ask 2026-12-01; right after PRD 93 part B, ahead of the creator wave. Needs you: Meta
     dataset id, Conversions API token, catalogue id, and `ads_read` for part B.)
-- [~] PRD 93 part D — Bundles: one checkout grants several products, courses or plans. (part D1 — bundles of products, variants, courses and downloads, granted on Stripe's paid webhook and revoked on refund, no plan items — building since 2026-12-02, autopilot builder: ports 8420/8421, test DBs starter_gate_93d/starter_dev_93d, branch `autopilot/93d1-bundles`, migration regenerated at merge; part D2 — plan items ("N months" and "starts the subscription") and the fair upgrade price — next)
+- [~] PRD 93 part D — Bundles: one checkout grants several products, courses or plans. (part D1 LIVE 2026-12-02 9ca3f98c (#137, migration 0084_store-bundles; site patch added the sample Fit for Business bundle as a draft): bundles of products, variants, courses and downloads, granted on Stripe's paid webhook and revoked on refund, no plan items; part D2 — plan items ("N months" and "starts the subscription") and the fair upgrade price — next)
   - A plan in a bundle either starts the subscription or grants N months.
   - "If bought separately" is always computed from real prices.
   - Grants are given only on Stripe's paid webhook, and refunds revoke them.
