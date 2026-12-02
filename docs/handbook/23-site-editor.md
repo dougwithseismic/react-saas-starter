@@ -49,6 +49,15 @@ signup). Admin → Newsletter adds them from the template, the pages list badges
 they can't be deleted. The paid part of a post is sealed on the server like a Locked block. See
 [Newsletter](newsletter).
 
+**Members' home (PRD 101).** Members' home (`account/members-home`) is a system page too, at the
+address Site settings → Members' home gives it (`/home` by default), designed once with the
+editor's Members' home blocks and rendered on the server for each signed-in member, never cached
+or indexed. Its slug sits under `account/`, which no page could ever take, so it never takes over
+one of the site's own pages. It takes its address only once it's published; until then the
+address shows what it did before. The pages list badges it Members and it can't be deleted.
+Install site template or the site patch adds it to a site installed before PRD 101. See
+[Members' home](members-home).
+
 ## How it works
 
 **Storage.** One `pages` table (`packages/db/src/schema/pages.ts`, migration

@@ -2,6 +2,7 @@ import {
   comingSoonSlug,
   foldersOver,
   isGlossaryAddress,
+  isMembersHomePageSlug,
   isModePageSlug,
   isNewsletterPageSlug,
   isPreviewablePage,
@@ -84,6 +85,7 @@ import { formatDate } from "../billing/copy";
 import { PageOpenBy } from "../editor/comments/presence";
 import { PageAudiences } from "../experiments/audience-rules";
 import { count, plural } from "../experiments/queries";
+import { membersLandingOptions } from "../members/queries";
 import { AccessDialog, accessWords } from "../paywalls/access";
 import { lockedPagesOptions } from "../paywalls/queries";
 import {
@@ -318,6 +320,10 @@ function PageInspector({
   const done = () => void queryClient.invalidateQueries({ queryKey: adminKey });
   const addressed = pageHasAddress(page.slug);
   const protection = pageProtection(page);
+  // Members' home answers at the address Site settings gives it (PRD 101).
+  const members = isMembersHomePageSlug(page.slug);
+  const membersHome = useQuery({ ...membersLandingOptions, enabled: members });
+  const membersPath = membersHome.data?.path ?? "/home";
   const publish = useMutation({
     mutationFn: (action: "publish" | "unpublish") =>
       post(`${path}/${action}`, pageSchema),
@@ -372,7 +378,9 @@ function PageInspector({
                   ? `Every post, at ${newsletterPath}/…`
                   : page.slug === newsletterPageSlugs.archive
                     ? newsletterPath
-                    : pagePath(page.slug)}
+                    : members
+                      ? `${membersPath}, for each signed-in member`
+                      : pagePath(page.slug)}
         </Fact>
         <Fact label="Status">
           <PageStatus page={page} />
@@ -448,7 +456,9 @@ function PageInspector({
                       href={
                         page.slug === newsletterPageSlugs.archive
                           ? newsletterPath
-                          : pagePath(page.slug)
+                          : members
+                            ? membersPath
+                            : pagePath(page.slug)
                       }
                       target="_blank"
                       rel="noreferrer"
@@ -498,21 +508,24 @@ function PageInspector({
               </Button>
             </>
           )}
-          {/* The coming soon and maintenance pages (PRD 92) and the
-              newsletter's (PRD 100) are edited, never deleted. */}
-          {!isModePageSlug(page.slug) && !isNewsletterPageSlug(page.slug) && (
-            <ConfirmAction
-              title={`Delete "${page.title}"?`}
-              description={() =>
-                `The page and its draft are removed. Visitors get a not found page.${deleteWarning([page.id], site)}`
-              }
-              confirmLabel="Delete page"
-              disabled={destroy.isPending}
-              onConfirm={() => destroy.mutate()}
-            >
-              Delete
-            </ConfirmAction>
-          )}
+          {/* The coming soon and maintenance pages (PRD 92), the
+              newsletter's (PRD 100) and members' home (PRD 101) are
+              edited, never deleted. */}
+          {!isModePageSlug(page.slug) &&
+            !isNewsletterPageSlug(page.slug) &&
+            !members && (
+              <ConfirmAction
+                title={`Delete "${page.title}"?`}
+                description={() =>
+                  `The page and its draft are removed. Visitors get a not found page.${deleteWarning([page.id], site)}`
+                }
+                confirmLabel="Delete page"
+                disabled={destroy.isPending}
+                onConfirm={() => destroy.mutate()}
+              >
+                Delete
+              </ConfirmAction>
+            )}
           <Feedback
             error={
               publish.error?.message ??
@@ -846,6 +859,8 @@ export default function AdminPagesPage() {
                           <Badge variant="label">Store</Badge>
                         ) : isNewsletterPageSlug(page.slug) ? (
                           <Badge variant="label">Newsletter</Badge>
+                        ) : isMembersHomePageSlug(page.slug) ? (
+                          <Badge variant="label">Members</Badge>
                         ) : (
                           pagePath(page.slug)
                         )}

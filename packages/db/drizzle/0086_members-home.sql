@@ -1,0 +1,1 @@
+ALTER TABLE "site_settings" ADD COLUMN "members_home" jsonb DEFAULT '{"path":"/home","landing":"home"}'::jsonb NOT NULL;

@@ -258,6 +258,20 @@ export const checkoutInputSchema = z.object({
   // Stripe Checkout opens in it. Unknown codes leave Stripe to choose.
   language: z.string().max(20).optional(),
 });
+/**
+ * Optional with the portal (PRD 101): the site page to come back to
+ * (members' home), and `cancel`, which opens Stripe's own cancel step for
+ * the open subscription. Without a body it returns to the Billing tab.
+ */
+export const billingPortalInputSchema = z.strictObject({
+  returnPath: z
+    .string()
+    .max(300)
+    .regex(/^\/(?!\/)[^\s\\]*$/, "Choose a page of the site")
+    .optional(),
+  flow: z.enum(["manage", "cancel"]).optional(),
+});
+export type BillingPortalInput = z.infer<typeof billingPortalInputSchema>;
 export const billingRedirectSchema = z.object({ url: z.url() });
 export const invoiceSchema = z.object({
   id: z.string(),

@@ -15,6 +15,7 @@ import {
   importOldPath,
   inFolder,
   isCoursePageSlug,
+  isMembersHomePageSlug,
   isModePageSlug,
   isNewsletterPageSlug,
   isOverlaySlug,
@@ -843,6 +844,11 @@ export function createPages(
         throw new HTTPException(400, {
           message:
             "The newsletter's Post and Archive pages can't be deleted. Edit them instead.",
+        });
+      // Members' home is every member's own page (PRD 101).
+      if (found && isMembersHomePageSlug(found.slug))
+        throw new HTTPException(400, {
+          message: "Members' home can't be deleted. Edit it instead.",
         });
       const [row] = await tx
         .delete(pages)

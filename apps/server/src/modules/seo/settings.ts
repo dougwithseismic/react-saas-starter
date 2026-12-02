@@ -4,12 +4,15 @@
  * row. Empty fields fall back to the defaults (see `siteInfo` in sources.ts).
  */
 import {
+  defaultMembersHome,
   defaultOverlaySiteRules,
   defaultSiteConsent,
   defaultSiteLanguages,
   isTimeZone,
+  type MembersHomeSettings,
   type OverlaySiteRulesInput,
   overlaySiteRulesInputSchema,
+  readMembersHome,
   type SiteCodeInput,
   type SiteConsentInput,
   type SiteCountryInput,
@@ -51,6 +54,8 @@ export type StoredSettings = SiteSettingsInput &
     timeZone: string;
     /** Overlays' quiet time and priority order (PRD 88, part B). */
     overlayRules: OverlaySiteRulesInput & { order: string[] };
+    /** Members' home's address and the landing choice (PRD 101). */
+    membersHome: MembersHomeSettings;
     updatedAt: Date | null;
   };
 
@@ -93,6 +98,7 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
         consent: defaultSiteConsent,
         headers: [],
         overlayRules: defaultOverlayRules(),
+        membersHome: defaultMembersHome,
         updatedAt: null,
       };
     return {
@@ -118,6 +124,8 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
       // A zone the runtime no longer knows reads as UTC.
       timeZone: isTimeZone(row.timeZone) ? row.timeZone : "UTC",
       overlayRules: overlayRulesOf(row.overlayRules),
+      // A value a later build refuses reads as the default.
+      membersHome: readMembersHome(row.membersHome),
       updatedAt: row.updatedAt,
     };
   }
@@ -208,6 +216,16 @@ export function createSiteSettings(db: Database, ttl = 10_000) {
         updatedBy: actorId,
         updatedAt: new Date(),
       };
+      await db
+        .insert(table)
+        .values({ id: rowId, ...values })
+        .onConflictDoUpdate({ target: table.id, set: values });
+      last = null;
+      return this.current();
+    },
+    /** Members' home (PRD 101); the other settings are left alone. */
+    async saveMembersHome(actorId: string, membersHome: MembersHomeSettings) {
+      const values = { membersHome, updatedBy: actorId, updatedAt: new Date() };
       await db
         .insert(table)
         .values({ id: rowId, ...values })

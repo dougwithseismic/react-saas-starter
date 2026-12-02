@@ -1,0 +1,591 @@
+/*
+ * Members' home (PRD 101, part A) in the template's language: Tanker
+ * headings, Inter for what you read, 8px and 16px corners, hairline rows
+ * and the orange accent only where something can be done. Phone first: a
+ * tight, app-like column with the Continue card big at the top; from 768px
+ * the Continue card sits side by side and the lists get room to breathe.
+ * Every row's text can shrink, so nothing runs off a 390px screen.
+ */
+@layer components {
+  .mh-section {
+    background: var(--page);
+  }
+  .mh-pad {
+    padding-block: 16px;
+  }
+  .mh-welcome .mh-pad {
+    padding-top: 32px;
+  }
+  .mh-heading {
+    margin-bottom: 12px;
+    color: var(--ink);
+  }
+  .mh-note {
+    margin-bottom: 16px;
+    border: 1px dashed var(--stroke);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    background: var(--field);
+    color: var(--disable);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .mh-num {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* --- Welcome ------------------------------------------------------------- */
+  .mh-welcome-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px 24px;
+  }
+  .mh-welcome-text {
+    min-width: 0;
+  }
+  .mh-hello {
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .mh-email {
+    overflow-wrap: anywhere;
+  }
+  .mh-welcome-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    font-size: 15px;
+  }
+  .mh-welcome-links a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .mh-empty-line {
+    margin-top: 12px;
+  }
+  .mh-signed-out {
+    display: grid;
+    gap: 12px;
+    max-width: 40rem;
+    padding-block: 24px;
+  }
+  .mh-editor-preview {
+    margin-top: 24px;
+    border-top: 1px solid var(--line-soft);
+    padding-top: 16px;
+  }
+  .mh-skeleton {
+    height: 72px;
+    border-radius: var(--radius-m);
+    background: linear-gradient(90deg, var(--card), var(--field), var(--card));
+  }
+  .mh-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 4px;
+  }
+  .mh-actions .site-btn,
+  .site-btn.mh-btn,
+  .site-btn.mh-btn-sm {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+  }
+  .site-btn.mh-btn {
+    padding-inline: 24px;
+  }
+  .site-btn.mh-btn-sm {
+    flex: none;
+    padding: 4px 14px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .site-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .mh-text-btn {
+    margin-top: 12px;
+    padding: 4px 0;
+    color: var(--disable);
+    font-size: 15px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .mh-text-btn:hover {
+    color: var(--ink);
+  }
+
+  /* --- Continue: the big card ---------------------------------------------- */
+  .mh-continue {
+    display: grid;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+    background: var(--neutral);
+    color: var(--off-white);
+  }
+  .mh-continue-cover {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 9;
+    background: var(--secondary);
+  }
+  .mh-continue-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.85;
+  }
+  .mh-play {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+  }
+  .mh-play svg {
+    box-sizing: content-box;
+    padding: 16px;
+    border-radius: 999px;
+    background: var(--primary);
+    color: var(--off-white);
+    fill: currentColor;
+  }
+  .mh-continue-body {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    padding: 20px;
+  }
+  .mh-kicker {
+    color: var(--light-text);
+  }
+  .mh-continue-title {
+    color: var(--off-white);
+    overflow-wrap: anywhere;
+  }
+  .mh-continue-lesson {
+    color: var(--off-white);
+    overflow-wrap: anywhere;
+  }
+  .site-btn.mh-continue-btn {
+    justify-self: stretch;
+    margin-top: 8px;
+    white-space: normal;
+  }
+
+  /* --- Progress ------------------------------------------------------------ */
+  .mh-progress {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .mh-progress-bar {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 48px;
+    max-width: 240px;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--card);
+  }
+  .mh-progress-bar > span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: inherit;
+    background: var(--primary);
+  }
+  .mh-progress-text {
+    flex: none;
+    color: var(--disable);
+    font-variant-numeric: tabular-nums;
+  }
+  /* On the dark Continue card. */
+  .mh-continue .mh-progress-text {
+    color: var(--light-text);
+  }
+  .mh-continue .mh-progress-bar {
+    background: #ffffff26;
+  }
+
+  /* --- Lists: courses, downloads, orders ----------------------------------- */
+  .mh-group + .mh-group {
+    margin-top: 24px;
+  }
+  .mh-list {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--line-soft);
+    list-style: none;
+  }
+  .mh-list > li {
+    min-width: 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .mh-course {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding-block: 12px;
+  }
+  .mh-course-cover {
+    display: block;
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--card);
+    aspect-ratio: 4 / 3;
+  }
+  .mh-course-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .mh-course-main {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  .mh-course-title {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--ink);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+  .mh-course-go {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--primary);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .mh-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-block: 12px;
+  }
+  .mh-row-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius);
+    background: var(--card);
+    color: var(--ink);
+  }
+  .mh-row-main {
+    display: grid;
+    flex: 1 1 auto;
+    gap: 2px;
+    min-width: 0;
+    text-align: left;
+  }
+  .mh-row-title {
+    color: var(--ink);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  /* --- Orders -------------------------------------------------------------- */
+  .mh-order-head {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding-block: 12px;
+  }
+  .mh-order-thumb {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--card);
+    color: var(--ink);
+  }
+  .mh-order-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .mh-order-chip {
+    background: var(--card);
+  }
+  .mh-order-caret {
+    color: var(--disable);
+    transition: transform 0.3s var(--ease-out-quad);
+  }
+  .mh-order[data-open] .mh-order-caret {
+    transform: rotate(180deg);
+  }
+  .mh-order-panel {
+    padding: 0 0 16px;
+  }
+  .mh-receipt {
+    display: grid;
+    gap: 12px;
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    background: var(--field);
+  }
+  .mh-receipt-items {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .mh-receipt-items li,
+  .mh-receipt-sums > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+  }
+  .mh-receipt-items li > span:first-child {
+    overflow-wrap: anywhere;
+  }
+  .mh-receipt-sums {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    border-top: 1px solid var(--line-soft);
+    padding-top: 10px;
+  }
+  .mh-receipt-sums dd {
+    margin: 0;
+  }
+  .mh-receipt-total {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .mh-tracking {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+  .mh-tracking a,
+  .mh-receipt a {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* --- Cards: membership and email ----------------------------------------- */
+  .mh-card {
+    display: grid;
+    gap: 14px;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-m);
+    padding: 16px;
+    background: var(--page);
+  }
+  .mh-membership-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .mh-org {
+    overflow-wrap: anywhere;
+  }
+  .mh-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    background: var(--rose);
+    color: #7a1f1f;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .mh-alert svg {
+    flex: none;
+    margin-top: 3px;
+  }
+  .mh-includes {
+    display: grid;
+    gap: 6px;
+  }
+  .mh-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .mh-tags .co-chip {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mh-confirm {
+    display: grid;
+    gap: 10px;
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    background: var(--field);
+  }
+  .mh-topics,
+  .mh-subscribe {
+    display: grid;
+    gap: 12px;
+  }
+  .mh-fieldset {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    border: 0;
+    padding: 0;
+  }
+  .mh-fieldset legend {
+    margin-bottom: 6px;
+  }
+  .mh-choice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  /*
+   * The site's sections start every control bare and full width
+   * (.site .pages-block :where(input, …) in pages.css); a radio or checkbox
+   * here is its own small size, or its label wraps a letter to a line.
+   */
+  .mh-choice input,
+  .site .mh-choice input[type] {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--primary);
+  }
+  .mh-topic-list {
+    display: grid;
+    gap: 4px;
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    background: var(--field);
+  }
+  .mh-saved {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* --- What the site offers ------------------------------------------------ */
+  .mh-intro {
+    margin-bottom: 16px;
+  }
+  .mh-offers-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .mh-offers-grid > li {
+    display: flex;
+    min-width: 0;
+  }
+  .mh-offer {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    width: 100%;
+    color: var(--ink);
+  }
+  .mh-offer-cover {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    border-radius: var(--radius-m);
+    background: var(--card);
+    aspect-ratio: 16 / 9;
+  }
+  .mh-offer-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .mh-offer-chip {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+  }
+  .mh-offer-tile .mh-offer-icon {
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-m);
+    background: var(--peach);
+    aspect-ratio: 16 / 9;
+  }
+
+  @media (min-width: 480px) {
+    .mh-offers-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 768px) {
+    .mh-pad {
+      padding-block: 24px;
+    }
+    .mh-welcome .mh-pad {
+      padding-top: 56px;
+    }
+    .mh-continue {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    }
+    .mh-continue-cover {
+      aspect-ratio: auto;
+      min-height: 100%;
+    }
+    .mh-continue-body {
+      align-content: center;
+      padding: 32px;
+    }
+    .site-btn.mh-continue-btn {
+      justify-self: start;
+    }
+    .mh-course {
+      grid-template-columns: 96px minmax(0, 1fr) auto;
+      gap: 16px;
+    }
+    .mh-card {
+      padding: 24px;
+    }
+    .mh-offers-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  /* A reading column on wide screens, centred like the site's sections. */
+  @media (min-width: 992px) {
+    .mh-section {
+      --container: 960px;
+    }
+  }
+}

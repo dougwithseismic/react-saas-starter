@@ -92,6 +92,11 @@ import { type AppEvents, createAppEvents } from "../modules/hooks/service.js";
 import { mediaRoutes } from "../modules/media/routes.js";
 import { createMedia, type Media } from "../modules/media/service.js";
 import { storageFromEnv } from "../modules/media/storage.js";
+import { membersHomePages, membersRoutes } from "../modules/members/routes.js";
+import {
+  createMembersHome,
+  membersHomeReady,
+} from "../modules/members/service.js";
 import {
   createNewsletter,
   type Newsletter,
@@ -494,6 +499,20 @@ export function apiRoutes(
     onFulfilled: appEvents.orderFulfilled,
     onCancelled: appEvents.orderCancelled,
   });
+  // Members' home (PRD 101): each member's own page, read from the parts
+  // that own each thing.
+  const membersHome = createMembersHome(db, {
+    courses,
+    orders: storeOrders,
+    store,
+    billing,
+    posts: newsletter.posts,
+    audience,
+    settings: siteSettings,
+    paywalls,
+    origin: env.APP_ORIGIN,
+    secret: env.BETTER_AUTH_SECRET,
+  });
   return new OpenAPIHono<AppEnv>()
     .use("/api/*", tracking)
     .route("/api", consentRoutes(consent, env.NODE_ENV === "production"))
@@ -573,6 +592,7 @@ export function apiRoutes(
         newsletter: newsletterPages(newsletter.posts, auth, (c, access) =>
           paywalls.lockCheck(c, access),
         ),
+        members: membersHomePages(siteSettings, () => membersHomeReady(db)),
         viewer: (c, needs) => viewers.of(c, needs),
         meter: (c, target) => readers.meter(c, target, { use: true }),
         reader: (c) => readers.holds(c),
@@ -603,6 +623,7 @@ export function apiRoutes(
     )
     .route("/api", storeRoutes(auth, store, pages))
     .route("/api", orderRoutes(auth, storeOrders))
+    .route("/api", membersRoutes(auth, membersHome, viewers, siteSettings))
     .route(
       "/api",
       courseRoutes(auth, courses, pages, viewers, env.BETTER_AUTH_SECRET, {

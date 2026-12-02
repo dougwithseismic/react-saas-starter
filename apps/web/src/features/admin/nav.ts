@@ -234,4 +234,6 @@ export const siteSettingsPages = [
   { to: "/admin/site/headers", label: "Response headers", hash: "headers" },
   { to: "/admin/site/files", label: "Files", hash: "files" },
   { to: "/admin/site/status", label: "Site status", hash: "status" },
+  // Members' home (PRD 101): its address and where members land.
+  { to: "/admin/site/members", label: "Members' home", hash: "members-home" },
 ] as const;

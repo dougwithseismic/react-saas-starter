@@ -8,6 +8,7 @@ import { embedIssue, embedLimits } from "./embeds.js";
 import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { linkTermSchema } from "./link-term.js";
 import { mediaManifestSchema } from "./media.js";
+import { isMembersHomePageSlug } from "./members-site.js";
 import {
   isNewsletterPageSlug,
   siteNewsletterSchema,
@@ -613,7 +614,8 @@ export function pageHasAddress(slug: string) {
     !isModePageSlug(slug) &&
     !isStorePageSlug(slug) &&
     !isCoursePageSlug(slug) &&
-    !isNewsletterPageSlug(slug)
+    !isNewsletterPageSlug(slug) &&
+    !isMembersHomePageSlug(slug)
   );
 }
 

@@ -264,6 +264,7 @@ import {
   dashboardSearch,
   onboardingSearch,
   redirectSearch,
+  signInDoneSearch,
 } from "../features/auth/search";
 import { StepUpDialog } from "../features/auth/step-up-dialog";
 import { billingSearch } from "../features/billing/search";
@@ -287,6 +288,12 @@ import {
   adminGlossarySearch,
   glossarySearch,
 } from "../features/glossary/search";
+import {
+  landingAfterSignIn,
+  noteNavigation,
+  signInDonePath,
+} from "../features/members/landing";
+import { membersLandingOptions } from "../features/members/queries";
 import {
   newsletterPostSearch,
   newsletterPostsSearch,
@@ -776,6 +783,10 @@ const authRoutes = (
     path: `/${mode}`,
     component: () => <AuthForm mode={mode} />,
     validateSearch: (search) => authSearch.parse(search),
+    // Where a sign-in from the site lands (PRD 101), ready before it's done.
+    loader: () => {
+      if (isBrowser) void queryClient.prefetchQuery(membersLandingOptions);
+    },
   }),
 );
 const twoFactor = createRoute({
@@ -791,6 +802,25 @@ onTwoFactorRequired(() => {
     to: "/two-factor",
     search: { redirect: redirect ?? undefined },
   });
+});
+// A social, magic-link or SSO sign-in from the site comes back here, so
+// where it lands is decided once it's known who signed in (PRD 101).
+const signInDone = createRoute({
+  getParentRoute: () => root,
+  path: signInDonePath,
+  validateSearch: (search) => signInDoneSearch.parse(search),
+  beforeLoad: async ({ search }) => {
+    if (!isBrowser) return;
+    const destination = new URL(
+      await landingAfterSignIn(null, search.from ?? null),
+      window.location.origin,
+    );
+    throw redirect({
+      to: destination.pathname,
+      search: Object.fromEntries(destination.searchParams),
+      replace: true,
+    });
+  },
 });
 async function requireSession(location: { href: string }) {
   let session: Awaited<ReturnType<typeof authClient.getSession>>["data"] = null;
@@ -1041,6 +1071,12 @@ const adminSiteFiles = createRoute({
 const adminSiteStatus = createRoute({
   getParentRoute: () => adminRoute,
   path: "site/status",
+  component: AdminSiteSettingsPage,
+});
+// Members' home (PRD 101).
+const adminSiteMembers = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "site/members",
   component: AdminSiteSettingsPage,
 });
 const adminAnalytics = createRoute({
@@ -1506,6 +1542,7 @@ if (isBrowser) {
 }
 const routeTree = root.addChildren([
   publicRoute.addChildren([...authRoutes, twoFactor]),
+  signInDone,
   onboarding,
   designSystem,
   siteHome,
@@ -1582,6 +1619,7 @@ const routeTree = root.addChildren([
     adminSiteHeaders,
     adminSiteFiles,
     adminSiteStatus,
+    adminSiteMembers,
     adminAnswers,
     adminGlossary,
     adminAudience,
@@ -1650,6 +1688,10 @@ if (isBrowser) {
   watchArrivals(router.history);
   router.subscribe("onResolved", ({ toLocation }) =>
     reportVisit(toLocation.pathname),
+  );
+  // The site page a sign-in starts from (PRD 101).
+  router.subscribe("onResolved", ({ fromLocation, toLocation }) =>
+    noteNavigation(fromLocation, toLocation),
   );
   // A paywall counts as shown once per page view (PRD 94).
   router.subscribe("onBeforeNavigate", ({ pathChanged }) => {

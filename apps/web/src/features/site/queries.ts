@@ -23,6 +23,7 @@ import {
 } from "../experiments/runtime";
 import { formIdsIn, publicFormOptions } from "../forms/api";
 import { glossaryIndexOptions } from "../glossary/queries";
+import { prefetchMembersHome } from "../members/queries";
 import { prefetchNewsletter } from "../newsletter/blocks/data";
 import {
   hasMeteredSeal,
@@ -199,6 +200,8 @@ export async function loadSite(
   await Promise.all([
     ...prefetchStore(content, data?.store, search),
     ...prefetchNewsletter(content, data?.newsletter, search),
+    // The member's own home (PRD 101), drawn for them.
+    ...prefetchMembersHome(data?.page?.slug, content, preload),
     ...formIdsIn(content).map((id) =>
       queryClient.ensureQueryData(publicFormOptions(id)).catch(() => undefined),
     ),

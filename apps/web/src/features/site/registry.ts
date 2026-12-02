@@ -7,6 +7,7 @@ import type { UserComponent } from "@craftjs/core";
 import { AnswerCards } from "../answers/block";
 import { courseBlocks } from "../courses/blocks";
 import { GlossaryBlock } from "../glossary/block";
+import { membersBlocks } from "../members";
 import { newsletterBlocks } from "../newsletter/blocks";
 import { storeBlocks } from "../store/blocks";
 import { Article } from "./blocks/article";
@@ -76,4 +77,6 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   ...courseBlocks,
   // The newsletter's post and archive (PRD 100, part A)
   ...newsletterBlocks,
+  // Members' home (PRD 101, part A)
+  ...membersBlocks,
 };

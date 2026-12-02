@@ -5,10 +5,10 @@ import { ArrowLeft, KeyRound, Smartphone } from "lucide-react";
 import { useId, useState } from "react";
 import { analytics } from "../../lib/analytics";
 import { authClient, unwrap } from "../../lib/auth-client";
+import { landingAfterSignIn } from "../members/landing";
 import { friendlyAuthError } from "./errors";
 import { useResetAuthState } from "./hooks";
 import { AuthLayout } from "./layout";
-import { safeRedirect } from "./queries";
 
 /**
  * The second step of a password sign-in for accounts with two-factor on. The
@@ -40,8 +40,9 @@ export function TwoFactorPage({ redirect }: { redirect?: string }) {
         method: mode === "totp" ? "two-factor" : "backup-code",
       });
       await reset();
+      // A member signing in from the site lands where the owner chose.
       const destination = new URL(
-        safeRedirect(redirect),
+        await landingAfterSignIn(redirect),
         window.location.origin,
       );
       await navigate({

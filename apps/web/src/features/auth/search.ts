@@ -20,6 +20,12 @@ export const redirectSearch = z.object({
   redirect: z.string().max(2000).optional().catch(undefined),
 });
 
+// Where a social, magic-link or SSO sign-in comes back to (PRD 101): the
+// site page it started from, checked before use.
+export const signInDoneSearch = z.object({
+  from: z.string().max(2000).optional().catch(undefined),
+});
+
 // The onboarding step is in the URL so refresh and Back keep the place.
 export const onboardingSteps = [
   "about",

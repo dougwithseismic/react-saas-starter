@@ -1,6 +1,7 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import {
   answersFeedPath,
+  atMembersHome,
   changelogFeedPath,
   newsletterAddress,
   newsletterFeedPath,
@@ -100,6 +101,7 @@ import { type AppEvents, createAppEvents } from "./modules/hooks/service.js";
 import { isMediaFile, isUpload } from "./modules/media/routes.js";
 import { createMedia } from "./modules/media/service.js";
 import { storageFromEnv } from "./modules/media/storage.js";
+import { membersHomeReady } from "./modules/members/service.js";
 import {
   createNewsletter,
   type Newsletter,
@@ -717,6 +719,18 @@ export function createApp(
       // browser without (its cookie set on this answer). So is a locked one
       // for a browser holding a reader's cookies, an address given.
       personal: async (path, c, { coded = false } = {}) => {
+        // Members' home (PRD 101) is each member's own page: always theirs.
+        // Signed out, everyone gets the same sign-in prompt. Until its page
+        // is ready, the address shows what it did before (at /home, the
+        // home page).
+        if (
+          atMembersHome((await siteSettings.current()).membersHome, path) &&
+          (await membersHomeReady(db))
+        ) {
+          if (!c.req.header("cookie")) return false;
+          const session = await requestSession(c, auth);
+          return session !== null && personalRenders.take(session.user.id).ok;
+        }
         let metered = false;
         // A newsletter post with a part below its break (PRD 100).
         const post = newsletterAddress(path);

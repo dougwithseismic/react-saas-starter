@@ -97,6 +97,15 @@ export const siteBlockNames = [
   "NewsletterPost",
   "NewsletterArchive",
   "NewsletterSignup",
+  // Members' home (PRD 101, part A)
+  "MembersWelcome",
+  "MembersContinue",
+  "MembersCourses",
+  "MembersDownloads",
+  "MembersMembership",
+  "MembersOrders",
+  "MembersEmail",
+  "MembersOffers",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 
@@ -205,6 +214,8 @@ export const reservedPaths = [
   "l",
   // Product feeds (PRD 103): the files ad platforms fetch.
   "feeds",
+  // Members (PRD 101): members' home's system page, and later profiles.
+  "members",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */
