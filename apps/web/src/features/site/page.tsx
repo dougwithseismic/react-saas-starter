@@ -402,7 +402,12 @@ export default function SiteView(): ReactNode {
   // Nor the coming soon or maintenance page shown instead of the page
   // (PRD 92): it's edited from Admin → Pages.
   const showing = data.siteStatus?.mode ?? null;
+  // Only once hydrated, like the preview bar and the status pill: the
+  // server renders a page without the session, and the session can arrive
+  // before the page's own Suspense boundary hydrates, so an admin's tools
+  // there would be markup the server never sent (React's #418).
   const tools =
+    hydrated &&
     admin &&
     !previewFromSearch(search) &&
     !translated &&
