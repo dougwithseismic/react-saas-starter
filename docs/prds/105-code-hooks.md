@@ -536,3 +536,14 @@ Open notes:
   the cursor moves past that time.
 - **`site.status_changed`'s `from`** is read before the save, outside a transaction, so two
   saves at once can both report the same `from`.
+
+### Part B2 in production (2026-12-02)
+
+Merged as 424ac44 (#130) and deployed; production has 82 migrations, the last
+`0081_deliveries-on-outbox` (`webhook_deliveries.app_event_id` and `replay`, the GIN index
+`automation_runs_event_ids_idx`). There were no webhook deliveries in flight at the switch, so the
+deploy-overlap edges didn't arise. The site patch refreshed `/features` and `/features/hooks`
+("23 events, from sign-ups to finished courses") and, as designed, raised two `page.published`
+events into the outbox. Read-only checks: Admin → Developers' delivery log lists them, and an
+event's detail answers 200 with no payload for a viewer. Rolling back past 0081 isn't safe (see
+handbook 35). Part C (blocks and tools in code) is next.
