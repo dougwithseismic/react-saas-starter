@@ -185,6 +185,14 @@ closed until an admin sets its access, and `add_lesson` adds a lesson at the end
 folder with the lesson's title over an empty article, which the agent then writes with the page
 tools. Agents draft: publishing a course or a lesson stays with an admin. See [Courses](courses).
 
+The hook tools (PRD 105, `modules/agent-tools/hook-tools.ts`) are read-only, for a coding agent
+debugging the buyer's hooks. `list_app_events` returns every event with its "sent when", whether
+webhooks offer it and its sample payload. `list_hooks` returns the hooks registered in
+`apps/server/src/app/index.ts` by event, with their time limit, last run and failures, and the
+guards. `hook_runs` lists recent runs (filtered by `event` and `status`) or, given `runId`, one
+run with every attempt. Viewers get them too, without payloads, errors or guard input, as in
+Admin → Developers. See [Hooks and guards](hooks).
+
 The content tools (PRD 59) let an agent research and write answers and articles; nothing they
 write is published. `list_answers` (`{ filter?: all|drafts|published|agent|stale, q?, limit? }`)
 lists the library with each answer's staleness and marker, every topic with its counts, and the

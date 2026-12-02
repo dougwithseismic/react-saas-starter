@@ -12,6 +12,7 @@ export * from "./courses.js";
 export * from "./experiments.js";
 export * from "./forms.js";
 export * from "./glossary.js";
+export * from "./hooks.js";
 export * from "./media.js";
 export * from "./newsletter.js";
 export * from "./organizations.js";

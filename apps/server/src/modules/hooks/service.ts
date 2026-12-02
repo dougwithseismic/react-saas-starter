@@ -1,0 +1,1200 @@
+/*
+ * The app's events and the buyer's hooks (PRD 105). Each event is written
+ * to the app_events outbox (in the same transaction as the change where
+ * the module has one, straight after it commits otherwise), with a run for
+ * every hook registered for it. A worker claims due runs with FOR UPDATE
+ * SKIP LOCKED and a lease, runs each hook with a deadline, records every
+ * attempt and retries on the webhooks' schedule. Guards run inline and can
+ * say no; a guard that throws or takes too long refuses. Nothing here ever
+ * throws into the work that raised the event.
+ */
+import { createHash, randomUUID } from "node:crypto";
+import {
+  type AppEventName,
+  type AppEventPayload,
+  analyticsEventDefinition,
+  appEventNames,
+  appEvents as catalogue,
+  customEventProperties,
+  type DevelopersOverview,
+  type Entitlements,
+  entitlementsFor,
+  eventProperties,
+  type GuardName,
+  type GuardRun,
+  guardInfo,
+  guardNames,
+  type HookAttempt,
+  type HookRun,
+  type HookRunDetail,
+  type HookRunQuery,
+  type HookRunStatus,
+  hookLimits,
+  isWebhookEvent,
+  parseAppEventPayload,
+  signUpRefusedCode,
+} from "@repo/contracts";
+import {
+  and,
+  asc,
+  count,
+  type Database,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  notLike,
+  or,
+  schema,
+  sql,
+} from "@repo/db";
+import { APIError } from "better-auth/api";
+import { HTTPException } from "hono/http-exception";
+import pino from "pino";
+import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
+import type { Logger } from "../../lib/logger.js";
+import type { EventStore } from "../analytics/store.js";
+import type {
+  BillingHookContext,
+  BillingHooks,
+  BillingTransaction,
+  InvoicePaid,
+} from "../billing/hooks.js";
+import {
+  type App,
+  emptyApp,
+  type Guard,
+  type GuardInput,
+  type GuardResult,
+  type HookContext,
+  type RegisteredHook,
+} from "./define.js";
+import {
+  type ApprovedAffiliate,
+  type CourseMoment,
+  coursePayload,
+  type FinishedExperiment,
+  firstPaymentKey,
+  type PaidOrder,
+  payloads,
+  type ReceivedEnquiry,
+  type RefundedOrder,
+  type SignedUpUser,
+  type SubmittedForm,
+} from "./payloads.js";
+import { attemptTask, type Outcome } from "./run.js";
+
+const {
+  appEvents: events,
+  hookRuns: runs,
+  hookAttempts: attempts,
+  guardRuns,
+} = schema;
+type RunRow = typeof runs.$inferSelect;
+type Runner = Database | BillingTransaction;
+type Person = { id: string; email: string; name: string };
+
+/** Runs going at once per process, each on its own. */
+const batch = 10;
+const pruneJob = "hooks.prune";
+const day = 24 * 60 * 60_000;
+const prefixed = (prefix: string) =>
+  `${prefix}_${randomUUID().replaceAll("-", "")}`;
+const iso = (value: Date | null) => value?.toISOString() ?? null;
+const notFound = () =>
+  new HTTPException(404, { message: "That hook run doesn't exist" });
+
+export type AppEventsOptions = {
+  /** The buyer's hooks and guards, from apps/server/src/app/index.ts. */
+  app?: App;
+  logger?: Logger;
+  now?: () => Date;
+  /**
+   * Loops, for hooks' `email.send`, given the hook's signal and a key that's
+   * the same on every attempt, so a retry doesn't send it twice.
+   */
+  email?: (
+    template: string,
+    to: string,
+    data: Record<string, string | number | boolean>,
+    options?: { signal?: AbortSignal; idempotencyKey?: string },
+  ) => Promise<void>;
+  /**
+   * Changes a stored payload as each run starts: form files' links are
+   * signed here, as webhooks sign them when each is sent, so the stored
+   * payload (which Admin → Developers shows) never holds a working link.
+   */
+  beforeRun?: (name: AppEventName, payload: unknown) => unknown;
+  /** First-party analytics, for hooks' `track`. */
+  events?: Pick<EventStore, "enqueue">;
+  /** Billing's entitlements, for hooks' `entitlements`. */
+  entitlements?: (organizationId: string) => Promise<Entitlements>;
+  /** The visitor's country, from the header named in Site settings. */
+  country?: (headers: Headers) => Promise<string | null>;
+};
+
+export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
+  const app = options.app ?? emptyApp;
+  const logger = options.logger ?? pino({ enabled: false });
+  const now = options.now ?? (() => new Date());
+  // A claim outlasts the slowest hook's deadline by a minute, on the
+  // database's clock, so no other worker takes a run that's still going.
+  const leaseSeconds =
+    Math.ceil(
+      Math.max(
+        hookLimits.defaultTimeoutMs,
+        ...app.hooks.map((hook) => hook.timeoutMs),
+      ) / 1000,
+    ) + 60;
+  const lease = sql.raw(`now() + interval '${leaseSeconds} seconds'`);
+  const claimable = sql`(${runs.leaseUntil} is null or ${runs.leaseUntil} < now())`;
+  const sendEmail =
+    options.email ??
+    (async () => {
+      throw new Error("Email isn't set up: add LOOPS_API_KEY");
+    });
+  const entitlements =
+    options.entitlements ?? (async () => entitlementsFor("free"));
+
+  function failed(what: string, error: unknown) {
+    logger.warn(
+      { what, errorName: error instanceof Error ? error.name : "Error" },
+      "Hooks: something failed; the next run retries",
+    );
+  }
+
+  /* Raising ------------------------------------------------------------ */
+
+  /** Writes the event, and a run for each hook registered for it. */
+  async function insert<N extends AppEventName>(
+    runner: Runner,
+    name: N,
+    payload: AppEventPayload<N>,
+    {
+      key,
+      test = false,
+      claimToken = null,
+    }: { key?: string; test?: boolean; claimToken?: string | null } = {},
+  ) {
+    if (!parseAppEventPayload(name, payload).success)
+      logger.warn({ event: name }, "Hooks: a payload doesn't match its schema");
+    const at = now();
+    const id = prefixed("aev");
+    // An event with a key happens once: a second one is dropped here.
+    const [event] = await runner
+      .insert(events)
+      .values({ id, name, key: key ?? null, payload, test, occurredAt: at })
+      .onConflictDoNothing({ target: events.key })
+      .returning({ id: events.id });
+    if (!event) return { eventId: null, runs: 0, rows: [] };
+    const hooks = app.forEvent(name);
+    const rows = hooks.length
+      ? await runner
+          .insert(runs)
+          .values(
+            hooks.map((hook) => ({
+              id: prefixed("hkr"),
+              eventId: id,
+              eventName: name,
+              hook: hook.name,
+              test,
+              nextAttemptAt: at,
+              createdAt: at,
+              // Claimed as it's written, for a caller that runs it itself.
+              ...(claimToken ? { claimToken, leaseUntil: lease } : {}),
+            })),
+          )
+          .returning()
+      : [];
+    return { eventId: id, runs: rows.length, rows };
+  }
+
+  /** Raises an event after its change has committed. Never throws. */
+  async function raise<N extends AppEventName>(
+    name: N,
+    payload: AppEventPayload<N>,
+    key?: string,
+  ) {
+    try {
+      // One transaction, so an event is never saved without its runs.
+      const { eventId, runs: queued } = await db.transaction((tx) =>
+        insert(tx, name, payload, { key }),
+      );
+      if (queued) kick();
+      return eventId;
+    } catch (error) {
+      failed(name, error);
+      return null;
+    }
+  }
+
+  /**
+   * Raises events inside the caller's transaction, in a savepoint so it
+   * can never fail it: they're saved only if the change is. The worker is
+   * nudged after the commit when the caller says when that is, a moment
+   * later otherwise (and the server's 30-second nudge catches the rest).
+   */
+  async function within(
+    tx: Runner,
+    what: string,
+    work: (savepoint: Runner) => Promise<number>,
+    context?: BillingHookContext,
+  ) {
+    try {
+      const queued = await tx.transaction(work);
+      if (!queued) return;
+      if (context) context.afterCommit(kick);
+      else setTimeout(kick, 1_000).unref();
+    } catch (error) {
+      failed(what, error);
+    }
+  }
+
+  /**
+   * Whether webhooks marked an earlier invoice as this organisation's first
+   * payment: an older server, between the backfill and this code, writes
+   * only that marker. Webhooks' listener marks this invoice too, earlier in
+   * the same transaction, so it doesn't count.
+   */
+  async function paidBefore(runner: Runner, paid: InvoicePaid) {
+    const [marker] = await runner
+      .select({ key: schema.webhookEvents.key })
+      .from(schema.webhookEvents)
+      .where(
+        and(
+          eq(schema.webhookEvents.key, firstPaymentKey(paid.organizationId)),
+          sql`${schema.webhookEvents.payload} -> 'data' -> 'invoice' ->> 'id' is distinct from ${paid.invoiceId}`,
+        ),
+      );
+    return Boolean(marker);
+  }
+
+  async function organizationName(runner: Runner, id: string) {
+    const [row] = await runner
+      .select({ name: schema.organization.name })
+      .from(schema.organization)
+      .where(eq(schema.organization.id, id));
+    return row?.name ?? null;
+  }
+
+  /* The worker --------------------------------------------------------- */
+
+  // Up to `batch` runs go at once per process, each on its own, so a slow
+  // hook holds one place rather than the rest. One claim at a time; a nudge
+  // while claiming claims again, and each run that ends makes room.
+  let claiming: Promise<void> | null = null;
+  let again = false;
+  let stopped = false;
+  const active = new Set<Promise<void>>();
+  const retries = new Set<Promise<void>>();
+  function kick() {
+    if (stopped) return;
+    if (claiming) {
+      again = true;
+      return;
+    }
+    claiming = (async () => {
+      do {
+        again = false;
+        const room = batch - active.size;
+        if (room <= 0) break;
+        try {
+          const { token, rows } = await claim(
+            lte(runs.nextAttemptAt, now()),
+            room,
+          );
+          for (const row of rows) {
+            const run: Promise<void> = attempt(row, token, false)
+              .then(
+                () => {},
+                (error) => failed("attempt", error),
+              )
+              .finally(() => {
+                active.delete(run);
+                kick();
+              });
+            active.add(run);
+          }
+          // Every place filled: more may be waiting.
+          if (rows.length === room) again = true;
+        } catch (error) {
+          failed("work", error);
+        }
+      } while (again && !stopped);
+    })().finally(() => {
+      claiming = null;
+      if (again) kick();
+    });
+  }
+
+  /** Claims the runs due by `at`, skipping rows another worker holds. */
+  async function claim(
+    where: ReturnType<typeof and>,
+    limit = batch,
+  ): Promise<{ token: string; rows: RunRow[] }> {
+    const token = randomUUID();
+    const due = db
+      .select({ id: runs.id })
+      .from(runs)
+      .where(and(eq(runs.status, "pending"), claimable, where))
+      .orderBy(asc(runs.nextAttemptAt))
+      .limit(limit)
+      .for("update", { skipLocked: true });
+    const rows = await db
+      .update(runs)
+      .set({ claimToken: token, leaseUntil: lease })
+      .where(inArray(runs.id, due))
+      .returning();
+    return { token, rows };
+  }
+
+  function contextFor(
+    hook: RegisteredHook,
+    event: typeof events.$inferSelect,
+    attempt: number,
+    signal: AbortSignal,
+  ): HookContext {
+    return {
+      db,
+      logger: logger.child({
+        hook: hook.name,
+        event: event.name,
+        eventId: event.id,
+        attempt,
+      }),
+      email: {
+        send: (template, to, data = {}) =>
+          sendEmail(template, to, data, {
+            signal,
+            idempotencyKey: createHash("sha256")
+              .update(`${event.id}\n${hook.name}\n${template}\n${to}`)
+              .digest("hex"),
+          }),
+      },
+      track,
+      entitlements,
+      event: {
+        id: event.id,
+        name: event.name as AppEventName,
+        occurredAt: event.occurredAt,
+        attempt,
+        test: event.test,
+      },
+      signal,
+    };
+  }
+
+  /**
+   * Runs one claimed run's hook and records the attempt. A scheduled
+   * attempt counts towards the retry budget and moves the schedule on;
+   * Retry now only records what happened (and a success ends the run).
+   */
+  async function attempt(row: RunRow, token: string, manual: boolean) {
+    const held = and(eq(runs.id, row.id), eq(runs.claimToken, token));
+    const release = { claimToken: null, leaseUntil: null };
+    const [event] = await db
+      .select()
+      .from(events)
+      .where(eq(events.id, row.eventId));
+    if (!event) return null;
+    const [{ tried = 0 } = {}] = await db
+      .select({ tried: count() })
+      .from(attempts)
+      .where(eq(attempts.runId, row.id));
+    const hook = app.find(row.eventName, row.hook);
+    const result: Outcome = hook
+      ? await attemptTask(
+          (signal) =>
+            hook.run(
+              (options.beforeRun?.(event.name as AppEventName, event.payload) ??
+                event.payload) as AppEventPayload<AppEventName>,
+              contextFor(hook, event, tried + 1, signal),
+            ),
+          hook.timeoutMs,
+        )
+      : {
+          outcome: "failed",
+          durationMs: 0,
+          error:
+            "This server doesn't have this hook in apps/server/src/app/index.ts; it's tried again on the usual schedule",
+          stack: null,
+        };
+    const done = now();
+    // Written back only while the claim is still ours, so no one else has
+    // added an attempt since `tried` was counted.
+    const saved = await db.transaction(async (tx) => {
+      const [current] = await tx
+        .select({ attempts: runs.attempts, status: runs.status })
+        .from(runs)
+        .where(held)
+        .for("update");
+      if (!current) return null;
+      await tx.insert(attempts).values({
+        id: prefixed("hka"),
+        runId: row.id,
+        attempt: tried + 1,
+        manual,
+        outcome: result.outcome,
+        durationMs: result.durationMs,
+        error: result.error,
+        stack: result.stack,
+        createdAt: done,
+      });
+      const scheduled = manual ? current.attempts : current.attempts + 1;
+      if (result.outcome === "succeeded") {
+        await tx
+          .update(runs)
+          .set({
+            status: "succeeded",
+            attempts: scheduled,
+            nextAttemptAt: null,
+            lastError: null,
+            finishedAt: done,
+            ...release,
+          })
+          .where(held);
+        return { scheduled, gaveUp: false };
+      }
+      if (manual) {
+        await tx
+          .update(runs)
+          .set({ lastError: result.error, ...release })
+          .where(held);
+        return { scheduled, gaveUp: false };
+      }
+      // A test is tried once. A hook this server doesn't have waits like
+      // any failure: in a rolling deploy, a newer server may have it.
+      const gaveUp = row.test || scheduled >= hookLimits.attempts;
+      const wait =
+        hookLimits.retryDelaysMs[scheduled - 1] ??
+        hookLimits.retryDelaysMs.at(-1) ??
+        0;
+      await tx
+        .update(runs)
+        .set({
+          status: gaveUp ? "failed" : "pending",
+          attempts: scheduled,
+          nextAttemptAt: gaveUp ? null : new Date(done.getTime() + wait),
+          lastError: result.error,
+          finishedAt: gaveUp ? done : null,
+          ...release,
+        })
+        .where(held);
+      return { scheduled, gaveUp };
+    });
+    const tags = { hook: row.hook, event: row.eventName, runId: row.id };
+    if (!saved)
+      logger.warn(
+        tags,
+        "A hook outlived its claim; its result wasn't recorded",
+      );
+    else if (result.outcome !== "succeeded")
+      logger.warn(
+        { ...tags, attempt: saved.scheduled, outcome: result.outcome },
+        saved.gaveUp
+          ? "A hook failed and gave up; Admin → Developers can retry it"
+          : manual
+            ? "A hook failed on Retry now"
+            : "A hook failed; it will be retried",
+      );
+    return result;
+  }
+
+  async function runAll(token: string, rows: RunRow[]) {
+    await Promise.all(
+      rows.map((row) =>
+        attempt(row, token, false).catch((error) => failed("attempt", error)),
+      ),
+    );
+  }
+
+  /* Hooks' context ----------------------------------------------------- */
+
+  function track(
+    name: string,
+    properties: Record<string, unknown> = {},
+    userId: string | null = null,
+  ) {
+    const event = name.slice(0, 80);
+    void options.events?.enqueue([
+      {
+        name: event,
+        source: "server",
+        visitorId: null,
+        userId,
+        sessionId: null,
+        path: null,
+        referrer: null,
+        properties: analyticsEventDefinition(event)
+          ? eventProperties(event, properties)
+          : customEventProperties(properties),
+        occurredAt: now(),
+      },
+    ]);
+  }
+
+  /* Guards ------------------------------------------------------------- */
+
+  /**
+   * Runs a guard with its 5-second deadline. A no, a throw or a timeout is
+   * recorded for Admin → Developers; a throw or a timeout refuses with a
+   * plain message, since a broken gate stays shut.
+   */
+  async function guard<G extends GuardName>(
+    name: G,
+    read: () => GuardInput[G] | Promise<GuardInput[G]>,
+  ): Promise<GuardResult> {
+    const run = app.guards[name] as Guard<G> | undefined;
+    if (!run) return { allow: true };
+    const log = logger.child({ guard: name });
+    let verdict: GuardResult | undefined;
+    let input: GuardInput[G] | undefined;
+    // Reading the input (a country lookup) counts towards the deadline.
+    const result = await attemptTask(async (signal) => {
+      input = await read();
+      const answer = await run(input, { db, logger: log, signal });
+      if (answer?.allow === true) verdict = { allow: true };
+      else if (
+        answer?.allow === false &&
+        typeof answer.message === "string" &&
+        answer.message.trim()
+      )
+        verdict = {
+          allow: false,
+          message: answer.message.trim().slice(0, hookLimits.guardMessage),
+        };
+      else
+        throw new Error(
+          "It returned neither { allow: true } nor { allow: false, message }",
+        );
+    }, hookLimits.guardTimeoutMs);
+    if (verdict?.allow) return verdict;
+    const refusal = verdict ?? {
+      allow: false as const,
+      message: guardInfo[name].paused,
+    };
+    if (!verdict)
+      log.error(
+        { outcome: result.outcome, error: result.error },
+        "A guard failed, so it refused",
+      );
+    // Recorded on its own connection: a refused sign-up rolls back.
+    const { ip: _ip, ...kept } = (input ?? {}) as Record<string, unknown>;
+    await db
+      .insert(guardRuns)
+      .values({
+        id: prefixed("grd"),
+        guard: name,
+        outcome: verdict ? "refused" : "failed",
+        message: refusal.message,
+        error: result.error,
+        stack: result.stack,
+        input: input ? kept : null,
+        durationMs: result.durationMs,
+        createdAt: now(),
+      })
+      .catch((error) => failed("guard_runs", error));
+    return refusal;
+  }
+
+  /* Admin → Developers ------------------------------------------------- */
+
+  const isRunning = (row: RunRow) =>
+    row.claimToken !== null &&
+    row.leaseUntil !== null &&
+    row.leaseUntil.getTime() > now().getTime();
+
+  function runDto(row: RunRow): HookRun {
+    return {
+      id: row.id,
+      eventId: row.eventId,
+      event: row.eventName as AppEventName,
+      hook: row.hook,
+      status: row.status as HookRunStatus,
+      test: row.test,
+      running: isRunning(row),
+      attemptCount: row.attempts,
+      nextAttemptAt: row.status === "pending" ? iso(row.nextAttemptAt) : null,
+      finishedAt: iso(row.finishedAt),
+      createdAt: row.createdAt.toISOString(),
+    };
+  }
+
+  function guardDto(
+    row: typeof guardRuns.$inferSelect,
+    full: boolean,
+  ): GuardRun {
+    return {
+      id: row.id,
+      guard: row.guard as GuardName,
+      outcome: row.outcome as GuardRun["outcome"],
+      message: row.message,
+      error: full ? row.error : null,
+      input: full ? (row.input as Record<string, unknown> | null) : null,
+      durationMs: row.durationMs,
+      createdAt: row.createdAt.toISOString(),
+    };
+  }
+
+  /** Why Retry now can't run, or null when it can. */
+  function retryRefusal(row: RunRow, manual: number) {
+    if (row.status === "succeeded") return "This run already succeeded";
+    if (!app.find(row.eventName, row.hook))
+      return "This server doesn't have this hook in apps/server/src/app/index.ts, so it can't run it";
+    if (manual >= hookLimits.manualRetries)
+      return `This run has been retried ${hookLimits.manualRetries} times, the most it allows`;
+    return null;
+  }
+
+  /** Saves a test event; there's always one, since it has no key. */
+  async function insertTest<N extends AppEventName>(
+    name: N,
+    payload: AppEventPayload<N>,
+    claimToken?: string,
+  ) {
+    const saved = await db.transaction((tx) =>
+      insert(tx, name, payload, { test: true, claimToken }),
+    );
+    if (!saved.eventId) throw new Error("Saving a test event returned nothing");
+    return { eventId: saved.eventId, rows: saved.rows };
+  }
+
+  const appEvents = {
+    raise,
+    /** Runs what's due now, in the background. */
+    kick,
+
+    /**
+     * Claims one batch of due runs and waits for them (tests; the server
+     * uses `kick`). Failures wait and try again.
+     */
+    async work() {
+      // Due by the schedule, which the app's clock wrote; the lease that
+      // keeps two workers or replicas apart is on the database's clock.
+      const { token, rows } = await claim(lte(runs.nextAttemptAt, now()));
+      await runAll(token, rows);
+      return { due: rows.length };
+    },
+
+    /**
+     * Raises an event as a test and runs its hooks now, in the foreground
+     * (`pnpm hooks:fire`), returning each run as it ended. The runs are
+     * claimed as they're written, so a server's worker on the same
+     * database can't take them first.
+     */
+    async fire<N extends AppEventName>(name: N, payload: AppEventPayload<N>) {
+      const token = randomUUID();
+      const { eventId, rows: claimed } = await insertTest(name, payload, token);
+      await runAll(token, claimed);
+      const ended = await Promise.all(
+        claimed.map((row) => appEvents.run(row.id, true)),
+      );
+      return { eventId, runs: ended };
+    },
+
+    /** Waits for the worker and any Retry now still going (tests). */
+    async settled() {
+      while (claiming || active.size || retries.size)
+        await Promise.allSettled([claiming, ...active, ...retries]);
+    },
+
+    /**
+     * Claims nothing more and waits for what's running, for at most
+     * `limitMs` (shutdown). A hook still going is claimed again once its
+     * lease runs out.
+     */
+    async drain(limitMs?: number) {
+      stopped = true;
+      const settled = appEvents.settled();
+      if (limitMs === undefined) return settled;
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([
+        settled,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, limitMs);
+        }),
+      ]);
+      clearTimeout(timer);
+    },
+
+    /**
+     * Once a day (claimed in job_runs, so one replica does it): finished
+     * runs older than the retention go, with their attempts, then events
+     * nothing points at, and old guard records. The "first payment" markers
+     * are never deleted: they are how it stays first.
+     */
+    async prune(at = now()) {
+      const today = new Date(at);
+      today.setUTCHours(0, 0, 0, 0);
+      const claimed = await db
+        .insert(schema.jobRuns)
+        .values({ name: pruneJob, lastRunAt: at })
+        .onConflictDoUpdate({
+          target: schema.jobRuns.name,
+          set: { lastRunAt: at },
+          setWhere: sql`${schema.jobRuns.lastRunAt} < ${today.toISOString()}`,
+        })
+        .returning({ name: schema.jobRuns.name });
+      if (!claimed.length) return null;
+      const cutoff = new Date(at.getTime() - hookLimits.retentionDays * day);
+      const gone = await db
+        .delete(runs)
+        .where(and(ne(runs.status, "pending"), lte(runs.createdAt, cutoff)));
+      const orphans = await db
+        .delete(events)
+        .where(
+          and(
+            or(isNull(events.key), notLike(events.key, firstPaymentKey("%"))),
+            lte(events.occurredAt, cutoff),
+            sql`not exists (select 1 from ${runs} where ${runs.eventId} = ${events.id})`,
+          ),
+        );
+      const guarded = await db
+        .delete(guardRuns)
+        .where(lte(guardRuns.createdAt, cutoff));
+      return {
+        runs: gone.rowCount ?? 0,
+        events: orphans.rowCount ?? 0,
+        guards: guarded.rowCount ?? 0,
+      };
+    },
+
+    /** Every event with the hooks registered for it, and the guards. */
+    async overview(full: boolean): Promise<DevelopersOverview> {
+      const since = new Date(
+        now().getTime() - hookLimits.failureWindowDays * day,
+      );
+      const [last, failures, guardCounts, recent] = await Promise.all([
+        db
+          .selectDistinctOn([runs.eventName, runs.hook], {
+            event: runs.eventName,
+            hook: runs.hook,
+            id: runs.id,
+            status: runs.status,
+            createdAt: runs.createdAt,
+            finishedAt: runs.finishedAt,
+          })
+          .from(runs)
+          .orderBy(runs.eventName, runs.hook, desc(runs.createdAt)),
+        db
+          .select({ event: runs.eventName, hook: runs.hook, total: count() })
+          .from(runs)
+          .where(
+            and(
+              eq(runs.status, "failed"),
+              eq(runs.test, false),
+              gte(runs.finishedAt, since),
+            ),
+          )
+          .groupBy(runs.eventName, runs.hook),
+        db
+          .select({
+            guard: guardRuns.guard,
+            outcome: guardRuns.outcome,
+            total: count(),
+          })
+          .from(guardRuns)
+          .where(gte(guardRuns.createdAt, since))
+          .groupBy(guardRuns.guard, guardRuns.outcome),
+        db
+          .select()
+          .from(guardRuns)
+          .orderBy(desc(guardRuns.createdAt))
+          .limit(20),
+      ]);
+      const id = (event: string, hook: string) => `${event}\u0000${hook}`;
+      const lastRun = new Map(
+        last.map((row) => [id(row.event, row.hook), row]),
+      );
+      const failed = new Map(
+        failures.map((row) => [id(row.event, row.hook), row.total]),
+      );
+      const guardTotal = (guard: string, outcome: string) =>
+        guardCounts.find(
+          (row) => row.guard === guard && row.outcome === outcome,
+        )?.total ?? 0;
+      return {
+        events: appEventNames.map((name) => ({
+          name,
+          label: catalogue[name].label,
+          sentWhen: catalogue[name].sentWhen,
+          webhook: isWebhookEvent(name),
+          hooks: app.forEvent(name).map((hook) => {
+            const row = lastRun.get(id(name, hook.name));
+            return {
+              event: name,
+              name: hook.name,
+              timeoutMs: hook.timeoutMs,
+              lastRun: row
+                ? {
+                    id: row.id,
+                    status: row.status as HookRunStatus,
+                    at: (row.finishedAt ?? row.createdAt).toISOString(),
+                  }
+                : null,
+              failures: failed.get(id(name, hook.name)) ?? 0,
+            };
+          }),
+        })),
+        guards: guardNames.map((name) => ({
+          name,
+          label: guardInfo[name].label,
+          input: guardInfo[name].input,
+          registered: Boolean(app.guards[name]),
+          timeoutMs: hookLimits.guardTimeoutMs,
+          refusals: guardTotal(name, "refused"),
+          failures: guardTotal(name, "failed"),
+          recent: recent
+            .filter((row) => row.guard === name)
+            .slice(0, 5)
+            .map((row) => guardDto(row, full)),
+        })),
+      };
+    },
+
+    /** The latest runs, newest first. */
+    async runs(query: HookRunQuery = {}) {
+      const rows = await db
+        .select()
+        .from(runs)
+        .where(
+          and(
+            query.event ? eq(runs.eventName, query.event) : undefined,
+            query.hook ? eq(runs.hook, query.hook) : undefined,
+            query.status ? eq(runs.status, query.status) : undefined,
+          ),
+        )
+        .orderBy(desc(runs.createdAt), desc(runs.id))
+        .limit(hookLimits.recentRuns);
+      return { runs: rows.map(runDto) };
+    },
+
+    /** One run with every attempt; viewers see no payload or errors. */
+    async run(id: string, full: boolean): Promise<HookRunDetail> {
+      const [row] = await db.select().from(runs).where(eq(runs.id, id));
+      if (!row) throw notFound();
+      const [[event], tries] = await Promise.all([
+        db.select().from(events).where(eq(events.id, row.eventId)),
+        db
+          .select()
+          .from(attempts)
+          .where(eq(attempts.runId, id))
+          .orderBy(asc(attempts.attempt)),
+      ]);
+      if (!event) throw notFound();
+      const manual = tries.filter((each) => each.manual).length;
+      return {
+        ...runDto(row),
+        payload: full ? (event.payload as Record<string, unknown>) : null,
+        occurredAt: event.occurredAt.toISOString(),
+        attempts: tries.map(
+          (each): HookAttempt => ({
+            id: each.id,
+            attempt: each.attempt,
+            manual: each.manual,
+            outcome: each.outcome as HookAttempt["outcome"],
+            durationMs: each.durationMs,
+            error: full ? each.error : null,
+            stack: full ? each.stack : null,
+            createdAt: each.createdAt.toISOString(),
+          }),
+        ),
+        canRetry: !isRunning(row) && !retryRefusal(row, manual),
+      };
+    },
+
+    /**
+     * Retry now: claims the run and runs its hook again in the background,
+     * whatever its schedule. A success ends the run; a failure leaves it as
+     * it was. The run comes back marked running.
+     */
+    async retry(id: string) {
+      const [row] = await db.select().from(runs).where(eq(runs.id, id));
+      if (!row) throw notFound();
+      const [{ manual = 0 } = {}] = await db
+        .select({ manual: count() })
+        .from(attempts)
+        .where(and(eq(attempts.runId, id), eq(attempts.manual, true)));
+      const refusal = retryRefusal(row, manual);
+      if (refusal) throw new HTTPException(409, { message: refusal });
+      const token = randomUUID();
+      const [claimed] = await db
+        .update(runs)
+        .set({ claimToken: token, leaseUntil: lease })
+        .where(and(eq(runs.id, id), ne(runs.status, "succeeded"), claimable))
+        .returning();
+      if (!claimed)
+        throw new HTTPException(409, {
+          message: "This run is going right now; try again in a moment",
+        });
+      const work: Promise<void> = attempt(claimed, token, true).then(
+        () => {},
+        (error) => failed("retry", error),
+      );
+      retries.add(work);
+      void work.finally(() => retries.delete(work));
+      return appEvents.run(id, true);
+    },
+
+    /**
+     * Send a test event: the event's sample payload, raised as a test, so
+     * each of its hooks runs once (no retries) in the background.
+     */
+    async sendTest(name: AppEventName) {
+      if (!app.forEvent(name).length)
+        throw new HTTPException(400, {
+          message: `No hook runs on ${name} yet: register one in apps/server/src/app/index.ts`,
+        });
+      const { eventId, rows } = await insertTest(name, catalogue[name].sample);
+      kick();
+      return { eventId, runs: rows.map(runDto) };
+    },
+
+    /** Raises an event as a test, for the worker to run (tests). */
+    async raiseTest<N extends AppEventName>(
+      name: N,
+      payload: AppEventPayload<N>,
+    ) {
+      return (await insertTest(name, payload)).eventId;
+    },
+
+    /* Guards, at Better Auth's own hooks ------------------------------- */
+
+    /** Better Auth's `user.create.before`: the beforeSignUp guard. */
+    async beforeSignUp(
+      user: { email: string; name: string },
+      headers: Headers | undefined,
+    ) {
+      if (!app.guards.beforeSignUp) return;
+      const verdict = await guard("beforeSignUp", async () => ({
+        email: user.email,
+        name: user.name,
+        ip: headers?.get(CLIENT_IP_HEADER) ?? null,
+        country:
+          headers && options.country
+            ? await options.country(headers).catch(() => null)
+            : null,
+      }));
+      // 400, not 403: with email verification required, Better Auth answers
+      // a 403 at sign-up as an existing account, hiding the message.
+      if (!verdict.allow)
+        throw new APIError("BAD_REQUEST", {
+          code: signUpRefusedCode,
+          message: verdict.message,
+        });
+    },
+
+    /** The organisation plugin's `beforeCreateOrganization`. */
+    async beforeOrganizationCreate(name: string, userId: string) {
+      const verdict = await guard("beforeOrganizationCreate", () => ({
+        name,
+        userId,
+      }));
+      if (!verdict.allow)
+        throw new APIError("FORBIDDEN", { message: verdict.message });
+    },
+
+    /* Listeners: one line where each thing happens --------------------- */
+
+    userSignedUp: (user: SignedUpUser) =>
+      raise("user.signed_up", payloads.signedUp(user)),
+    emailVerified: (user: Person) =>
+      raise("user.email_verified", payloads.emailVerified(user, now())),
+    organizationCreated: ({
+      organization,
+      user,
+    }: {
+      organization: { id: string; name: string; slug: string; createdAt: Date };
+      user: Person;
+    }) =>
+      raise(
+        "organization.created",
+        payloads.organizationCreated(organization, user),
+      ),
+    memberJoined: (joined: {
+      invitation: { id: string };
+      member: { id: string; role: string };
+      user: Person;
+      organization: { id: string; name: string };
+    }) =>
+      raise(
+        "member.joined",
+        payloads.memberJoined({
+          ...joined,
+          invitationId: joined.invitation.id,
+        }),
+      ),
+    experimentFinished: (experiment: FinishedExperiment) =>
+      raise("experiment.finished", payloads.experimentFinished(experiment)),
+    enquiryReceived: (enquiry: ReceivedEnquiry) =>
+      raise("enquiry.received", payloads.enquiryReceived(enquiry)),
+    affiliateApproved: (affiliate: ApprovedAffiliate) =>
+      raise("affiliate.approved", payloads.affiliateApproved(affiliate)),
+    formSubmitted: (submitted: SubmittedForm) =>
+      raise(
+        "form.submitted",
+        payloads.formSubmitted(submitted),
+        `form.submitted:${submitted.submission.id}`,
+      ),
+    /** Pages' publish, inside its transaction. */
+    pagePublished: (
+      tx: Runner,
+      page: {
+        id: string;
+        slug: string;
+        title: string;
+        publishedAt: Date | null;
+      },
+      actorId: string,
+    ) =>
+      within(tx, "page.published", async (savepoint) => {
+        const payload = payloads.pagePublished(
+          { ...page, publishedAt: page.publishedAt ?? now() },
+          actorId,
+        );
+        return (await insert(savepoint, "page.published", payload)).runs;
+      }),
+    /** The store's order writer, inside Stripe's webhook transaction. */
+    orderPaid: (tx: Runner, paid: PaidOrder, context: BillingHookContext) =>
+      within(
+        tx,
+        "order.paid",
+        async (savepoint) =>
+          (
+            await insert(savepoint, "order.paid", payloads.orderPaid(paid), {
+              key: `order.paid:${paid.order.id}`,
+            })
+          ).runs,
+        context,
+      ),
+    orderRefunded: (
+      tx: Runner,
+      refunded: RefundedOrder,
+      context: BillingHookContext,
+    ) =>
+      within(
+        tx,
+        "order.refunded",
+        async (savepoint) =>
+          (
+            await insert(
+              savepoint,
+              "order.refunded",
+              payloads.orderRefunded(refunded),
+            )
+          ).runs,
+        context,
+      ),
+    /** Courses' analytics moments, with the course and person read. */
+    async courseMoment(
+      moment: CourseMoment,
+      userId: string,
+      properties: Record<string, string>,
+    ) {
+      try {
+        const [[course], [user]] = await Promise.all([
+          db
+            .select({
+              id: schema.courses.id,
+              slug: schema.courses.slug,
+              title: schema.courses.title,
+            })
+            .from(schema.courses)
+            .where(eq(schema.courses.id, properties.course ?? "")),
+          db
+            .select({
+              id: schema.user.id,
+              email: schema.user.email,
+              name: schema.user.name,
+            })
+            .from(schema.user)
+            .where(eq(schema.user.id, userId)),
+        ]);
+        if (!course || !user) return null;
+        const { event, payload } = coursePayload(
+          moment,
+          course,
+          user,
+          properties,
+        );
+        return await raise(event, payload as AppEventPayload<typeof event>);
+      } catch (error) {
+        failed(moment, error);
+        return null;
+      }
+    },
+
+    /**
+     * Billing's listeners, inside the Stripe webhook's transaction: they
+     * happen once per Stripe event and only if it's saved.
+     */
+    hooks: {
+      invoicePaid: [
+        async (paid, tx, context) =>
+          within(
+            tx,
+            "invoice.paid",
+            async (savepoint) => {
+              const name = await organizationName(
+                savepoint,
+                paid.organizationId,
+              );
+              const invoice = await insert(
+                savepoint,
+                "invoice.paid",
+                payloads.invoicePaid(paid, name),
+              );
+              // The first invoice with money in it, once per organisation.
+              const first =
+                paid.amountPaid > 0 && !(await paidBefore(savepoint, paid))
+                  ? await insert(
+                      savepoint,
+                      "payment.first",
+                      payloads.paymentFirst(paid, name),
+                      { key: firstPaymentKey(paid.organizationId) },
+                    )
+                  : { runs: 0 };
+              return invoice.runs + first.runs;
+            },
+            context,
+          ),
+      ],
+      invoicePaymentFailed: [
+        async (failure, tx, context) =>
+          within(
+            tx,
+            "payment.failed",
+            async (savepoint) =>
+              (
+                await insert(
+                  savepoint,
+                  "payment.failed",
+                  payloads.paymentFailed(failure),
+                )
+              ).runs,
+            context,
+          ),
+      ],
+      planChanged: [
+        async (changed, tx, context) =>
+          within(
+            tx,
+            "subscription",
+            async (savepoint) => {
+              const { event, payload } = payloads.planChanged(
+                changed,
+                await organizationName(savepoint, changed.organizationId),
+              );
+              return (await insert(savepoint, event, payload)).runs;
+            },
+            context,
+          ),
+      ],
+    } satisfies BillingHooks,
+  };
+  return appEvents;
+}
+export type AppEvents = ReturnType<typeof createAppEvents>;

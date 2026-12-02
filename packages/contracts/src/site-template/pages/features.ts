@@ -68,6 +68,15 @@ const extras: Record<string, { icons: string[]; points: [string, string][] }> =
         ["shield", "One role check on the server"],
       ],
     },
+    "features/hooks": {
+      icons: ["code", "zap", "shield", "terminal", "dashboard"],
+      points: [
+        ["code", "Your code in your own folder"],
+        ["database", "Saved before it runs"],
+        ["lock", "A broken gate stays shut"],
+        ["terminal", "Run on your machine first"],
+      ],
+    },
     "features/page-editor": {
       icons: ["pen", "dashboard", "layers", "zap", "globe"],
       points: [
@@ -371,6 +380,38 @@ const details: Detail[] = [
         "Add the DNS records it lists, then check them",
         "Write a post and send a test to yourself",
         "Publish it to the site and your subscribers",
+      ],
+    },
+  },
+  {
+    slug: "features/hooks",
+    title: "Hooks",
+    description:
+      "Your own functions, run when someone signs up, pays or sends a form, with retries and a run log.",
+    lead: "Write a typed function, register it for an event in one file, and it runs every time that thing happens: a sign-up, a first payment, a form answer, a finished lesson. It runs after the change is saved, it's retried for about a day if it fails, and every run is in the admin panel.",
+    included: {
+      paragraphs: [
+        "Your hooks live in a folder of their own that starter updates never touch, so you pull new releases without merge conflicts in your code. Event names autocomplete and each payload is typed from its schema.",
+        "An event is saved in the same transaction as the change that raised it, so a sign-up that fails or a payment that rolls back never runs a hook. Each run gets the event's id to make it safe to repeat.",
+      ],
+      checks: [
+        "20 events, from sign-ups to finished courses",
+        "Retries for about a day, then Retry now",
+        "Guards before sign-up and new organisations",
+        "Every run with its error and payload",
+        "A test event from the admin panel",
+      ],
+    },
+    how: {
+      paragraphs: [
+        "A guard runs before a sign-up or a new organisation and can turn it away with a message the person sees. If a guard throws or takes longer than 5 seconds, the answer is no: a broken gate stays shut.",
+        "Fire an event at your local database from the terminal, or call the test helper from your own tests, to watch a hook run before you deploy it.",
+      ],
+      steps: [
+        "Open the hooks file in the server's app folder",
+        "Register a function for user.signed_up",
+        "Fire it locally with pnpm hooks:fire",
+        "Sign up and open Admin, Developers",
       ],
     },
   },

@@ -152,6 +152,9 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "schedule_post",
     "post_results",
     "newsletter_health",
+    "list_app_events",
+    "list_hooks",
+    "hook_runs",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all

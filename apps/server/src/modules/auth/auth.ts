@@ -27,6 +27,7 @@ import { attributionPlugin } from "../analytics/plugin.js";
 import type { Seats } from "../billing/seats.js";
 import { experimentPlugin } from "../experiments/plugin.js";
 import { createExperiments } from "../experiments/service.js";
+import type { AppEvents } from "../hooks/service.js";
 import { createOrganizationPlugin } from "../organizations/plugin.js";
 import { trustsPrivateIdps } from "../sso/domain.js";
 import {
@@ -81,9 +82,11 @@ export function createAuth(
   // Billing's seats (PRD 63), so member changes reach Stripe through
   // billing's gateway. Without them changes are recorded and nothing is sent.
   // onSignUp: a new account, for outbound webhooks (PRD 67). Must not throw.
+  // appEvents: the buyer's guards and hooks (PRD 105).
   options: {
     seats?: Seats;
     onSignUp?: (user: SignedUpUser) => void;
+    appEvents?: AppEvents;
   } = {},
 ) {
   const sendEmail = createEmailSender(env);
@@ -148,6 +151,8 @@ export function createAuth(
           url,
           name: user.name,
         }),
+      afterEmailVerification: async (user) =>
+        void options.appEvents?.emailVerified(user),
     },
     user: {
       // Checks every user made, linked or signed in from provider details;
@@ -184,10 +189,21 @@ export function createAuth(
     databaseHooks: {
       user: {
         create: {
+          // The buyer's beforeSignUp guard (PRD 105), inside Better Auth's
+          // own sign-up: a no refuses with its message and saves nothing.
+          // An admin adding someone isn't a sign-up.
+          before: async (user, context) => {
+            if (context?.path === "/admin/create-user") return;
+            await options.appEvents?.beforeSignUp(
+              user,
+              context?.request?.headers ?? context?.headers,
+            );
+          },
           after: async (user) => {
             analytics.identify(user.id);
             analytics.capture("account.created", user.id);
             options.onSignUp?.(user);
+            void options.appEvents?.userSignedUp(user);
           },
         },
         update: {
@@ -241,7 +257,14 @@ export function createAuth(
       },
     },
     plugins: [
-      createOrganizationPlugin(db, env, sendEmail, analytics, options.seats),
+      createOrganizationPlugin(
+        db,
+        env,
+        sendEmail,
+        analytics,
+        options.seats,
+        options.appEvents,
+      ),
       affiliatePlugin(referrals, logger),
       experimentPlugin(
         createExperiments(db, { appOrigin: env.APP_ORIGIN }),

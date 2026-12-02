@@ -24,6 +24,7 @@ import { missingBillingSettings, planPrices } from "./config.js";
 import type { BillingHooks } from "./hooks.js";
 import {
   hadSubscription,
+  organizationEntitlements,
   organizationSubscriptions,
   type SubscriptionRow,
 } from "./queries.js";
@@ -238,11 +239,8 @@ export function createBilling(
     seats,
     // The store checkout's Stripe calls (PRD 93); null while billing is off.
     storeGateway,
-    // The plan rules for an organisation, for gating features in other modules.
-    async entitlements(organizationId: string) {
-      const { current } = await organizationSubscriptions(db, organizationId);
-      return entitlementsFor(resolvePlan(current));
-    },
+    entitlements: (organizationId: string) =>
+      organizationEntitlements(db, organizationId),
     async summary(
       organizationId: string,
       userId: string,

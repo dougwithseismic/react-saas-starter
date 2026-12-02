@@ -357,6 +357,7 @@ export function createPages(
     languages = async () => defaultSiteLanguages,
     now = () => new Date(),
     lessons = createLessonLocks(db),
+    onPublished,
   }: {
     /**
      * Site settings: the languages (PRD 54), and the custom code every live
@@ -377,6 +378,17 @@ export function createPages(
      * own, for every answer that seals.
      */
     lessons?: LessonLocks;
+    /** The app's `page.published` event (PRD 105), inside the publish. */
+    onPublished?: (
+      tx: Transaction,
+      page: {
+        id: string;
+        slug: string;
+        title: string;
+        publishedAt: Date | null;
+      },
+      actorId: string,
+    ) => Promise<unknown>;
   } = {},
 ) {
   const { pages, pageRedirects, pageTranslations, pageFolderPasswords } =
@@ -759,6 +771,7 @@ export function createPages(
       if (!row) throw notFound();
       await recordVersion(tx, current, copy.published, { actorId, at });
       await clearSchedule(tx, id, "publish", cleared);
+      await onPublished?.(tx, row, actorId);
       return row;
     };
     return within ? within.transaction(work) : db.transaction(work);

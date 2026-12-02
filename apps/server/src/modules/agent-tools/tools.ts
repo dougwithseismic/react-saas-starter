@@ -83,6 +83,7 @@ import type { Experiments } from "../experiments/service.js";
 import type { Forms } from "../forms/service.js";
 import type { Glossary } from "../glossary/service.js";
 import type { Handbook } from "../handbook/service.js";
+import type { AppEvents } from "../hooks/service.js";
 import type { Media } from "../media/service.js";
 import type { Newsletter } from "../newsletter/index.js";
 import type { Overlays } from "../overlays/service.js";
@@ -94,6 +95,7 @@ import type { PageRules } from "../personalisation/service.js";
 import type { SiteStatusService } from "../site-status/service.js";
 import { courseTools } from "./course-tools.js";
 import { glossaryTools } from "./glossary-tools.js";
+import { hookTools } from "./hook-tools.js";
 import { refusedLinks } from "./links.js";
 import { newsletterTools } from "./newsletter-tools.js";
 import { overlayTools } from "./overlay-tools.js";
@@ -150,6 +152,8 @@ export type AgentToolServices = {
   // The newsletter (PRD 100): agents draft posts, ask for a send an admin
   // confirms, and read results and sending health.
   newsletter?: Pick<Newsletter, "posts" | "sending">;
+  // Hooks (PRD 105): read the events, the hooks and their runs.
+  appEvents?: AppEvents;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1634,5 +1638,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     // Courses (PRD 99).
     ...courseTools({ courses: services.courses }),
     ...newsletterTools({ newsletter: services.newsletter, checkLinks }),
+    // Hooks (PRD 105).
+    ...hookTools({ appEvents: services.appEvents }),
   ];
 }

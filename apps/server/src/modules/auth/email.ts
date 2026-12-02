@@ -82,6 +82,42 @@ export function emailConfigured(
 export function affiliateEmailConfigured(env: Environment) {
   return emailConfigured(env, "affiliate");
 }
+/** Posts one Loops transactional email; throws if Loops refuses it. */
+async function postTransactional(
+  apiKey: string,
+  transport: typeof fetch,
+  body: {
+    transactionalId: string;
+    email: string;
+    dataVariables: Record<string, string | number | boolean>;
+  },
+  { signal, idempotencyKey }: TemplateEmailOptions = {},
+) {
+  const timeout = AbortSignal.timeout(10_000);
+  const response = await transport(
+    "https://app.loops.so/api/v1/transactional",
+    {
+      method: "POST",
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        "content-type": "application/json",
+        // Loops sends a key's email once, however often it's posted.
+        ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
+      },
+      body: JSON.stringify({ ...body, addToAudience: false }),
+    },
+  );
+  if (!response.ok) throw new Error("Email provider rejected request");
+  const result: unknown = await response.json();
+  if (
+    typeof result !== "object" ||
+    result === null ||
+    !("success" in result) ||
+    result.success !== true
+  )
+    throw new Error("Email provider rejected request");
+}
 export function createEmailSender(
   env: Environment,
   transport: typeof fetch = fetch,
@@ -95,50 +131,60 @@ export function createEmailSender(
           "Email delivery is not configured. Contact your administrator.",
       });
     try {
-      const response = await transport(
-        "https://app.loops.so/api/v1/transactional",
-        {
-          method: "POST",
-          signal: AbortSignal.timeout(10_000),
-          headers: {
-            authorization: `Bearer ${env.LOOPS_API_KEY}`,
-            "content-type": "application/json",
-          },
-          body: JSON.stringify({
-            transactionalId,
-            email: message.email,
-            addToAudience: false,
-            dataVariables: {
-              url: message.url,
-              name: message.name,
-              ...(message.organizationName
-                ? { organizationName: message.organizationName }
-                : {}),
-              ...(message.subject ? { subject: message.subject } : {}),
-              ...(message.body ? { body: message.body } : {}),
-              ...(message.unsubscribeUrl
-                ? { unsubscribeUrl: message.unsubscribeUrl }
-                : {}),
-              ...(message.title ? { title: message.title } : {}),
-              ...(message.replyTo ? { replyTo: message.replyTo } : {}),
-              ...(message.html ? { html: message.html } : {}),
-            },
-          }),
+      await postTransactional(env.LOOPS_API_KEY, transport, {
+        transactionalId,
+        email: message.email,
+        dataVariables: {
+          url: message.url,
+          name: message.name,
+          ...(message.organizationName
+            ? { organizationName: message.organizationName }
+            : {}),
+          ...(message.subject ? { subject: message.subject } : {}),
+          ...(message.body ? { body: message.body } : {}),
+          ...(message.unsubscribeUrl
+            ? { unsubscribeUrl: message.unsubscribeUrl }
+            : {}),
+          ...(message.title ? { title: message.title } : {}),
+          ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+          ...(message.html ? { html: message.html } : {}),
         },
-      );
-      if (!response.ok) throw new Error("Email provider rejected request");
-      const result: unknown = await response.json();
-      if (
-        typeof result !== "object" ||
-        result === null ||
-        !("success" in result) ||
-        result.success !== true
-      )
-        throw new Error("Email provider rejected request");
+      });
     } catch {
       throw new APIError("SERVICE_UNAVAILABLE", {
         message: "Email delivery failed. Please try again later.",
       });
     }
+  };
+}
+type TemplateEmailOptions = {
+  /** Stops the request (a hook's deadline). */
+  signal?: AbortSignal;
+  /** The same on every retry of one email, up to 100 characters. */
+  idempotencyKey?: string;
+};
+/**
+ * Any Loops transactional email, by its template id, with the template's
+ * data variables: `email.send` in the buyer's hooks (PRD 105). Throws when
+ * Loops isn't set up or refuses it, so the hook's run is retried.
+ */
+export function createTemplateEmail(
+  env: Environment,
+  transport: typeof fetch = fetch,
+) {
+  return async (
+    template: string,
+    to: string,
+    data: Record<string, string | number | boolean> = {},
+    options: TemplateEmailOptions = {},
+  ) => {
+    if (!env.LOOPS_API_KEY)
+      throw new Error("Email isn't set up: add LOOPS_API_KEY");
+    await postTransactional(
+      env.LOOPS_API_KEY,
+      transport,
+      { transactionalId: template, email: to, dataVariables: data },
+      options,
+    );
   };
 }

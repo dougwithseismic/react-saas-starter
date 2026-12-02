@@ -8,7 +8,7 @@ import type {
   CheckoutSession,
   PublicOrder,
 } from "@repo/contracts";
-import { createDatabase, eq, inArray, like, schema } from "@repo/db";
+import { createDatabase, eq, inArray, like, schema, sql } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import type { Logger } from "../../src/lib/logger.js";
@@ -21,6 +21,8 @@ import type {
   StoreSessionInput,
 } from "../../src/modules/billing/stripe.js";
 import { createExperiments } from "../../src/modules/experiments/service.js";
+import { defineApp } from "../../src/modules/hooks/index.js";
+import { createAppEvents } from "../../src/modules/hooks/service.js";
 import { createCart } from "../../src/modules/store/cart.js";
 import { createCheckout } from "../../src/modules/store/checkout.js";
 import { storeOrderHooks } from "../../src/modules/store/orders.js";
@@ -149,6 +151,30 @@ test("the store's cart and checkout: stock, holds, webhook, refunds and discount
     },
   } as unknown as Pick<Logger, "info" | "warn">;
   const experiments = createExperiments(db);
+  // The app's order events (PRD 105), raised by the order writer.
+  const ordered: { event: string; payload: Record<string, unknown> }[] = [];
+  const appEvents = createAppEvents(db, {
+    app: defineApp({
+      hooks: {
+        "order.paid": [
+          async function recordPaid(payload) {
+            ordered.push({ event: "order.paid", payload });
+          },
+        ],
+        "order.refunded": [
+          async function recordRefund(payload) {
+            ordered.push({ event: "order.refunded", payload });
+          },
+        ],
+      },
+    }),
+  });
+  const orderEvents = async (orderId: string) => {
+    await appEvents.settled();
+    return ordered.filter(
+      (each) => (each.payload.order as { id: string }).id === orderId,
+    );
+  };
   const billing = createBilling(db, env, {
     gateway,
     storeGateway,
@@ -169,6 +195,8 @@ test("the store's cart and checkout: stock, holds, webhook, refunds and discount
       emailReady: true,
       experiments,
       logger,
+      onPaid: appEvents.orderPaid,
+      onRefunded: appEvents.orderRefunded,
     }),
   });
   const analytics = { capture() {}, identify() {}, async shutdown() {} };
@@ -643,6 +671,19 @@ test("the store's cart and checkout: stock, holds, webhook, refunds and discount
         metadata: { storeOrderId: second.orderId },
       }),
     );
+    // Hooks on order.paid ran once, with what was bought.
+    const paidEvents = await orderEvents(second.orderId);
+    assert.deepEqual(
+      paidEvents.map((each) => each.event),
+      ["order.paid"],
+    );
+    const paidPayload = paidEvents[0]?.payload as {
+      order: PublicOrder;
+      customer: { userId: string | null };
+    };
+    assert.equal(paidPayload.order.total, 5650);
+    assert.equal(paidPayload.order.items[0]?.quantity, 2);
+    assert.equal(paidPayload.order.shippingAddress?.city, "Leeds");
     assert.equal(await stockOf(tee), 0);
     assert.equal((await orderRow(second.orderId)).status, "paid");
     assert.equal(emails.length, 1, "one confirmation");
@@ -675,6 +716,33 @@ test("the store's cart and checkout: stock, holds, webhook, refunds and discount
     );
     await deliver(refund(`evt_ref2_${suffix}`, 5650, true));
     assert.equal((await orderRow(second.orderId)).status, "refunded");
+    // order.refunded each time what came back changed; a replay adds none.
+    await deliver(refund(`evt_ref2_${suffix}`, 5650, true));
+    const refunded = (await orderEvents(second.orderId))
+      .filter((each) => each.event === "order.refunded")
+      .map((each) => each.payload.refund as Record<string, unknown>);
+    assert.deepEqual(
+      refunded.map(({ refundedAt, ...rest }) => ({
+        ...rest,
+        dated: typeof refundedAt === "string",
+      })),
+      [
+        {
+          reason: "refund",
+          amountRefunded: 1000,
+          amountDisputed: 0,
+          fullyRefunded: false,
+          dated: true,
+        },
+        {
+          reason: "refund",
+          amountRefunded: 5650,
+          amountDisputed: 0,
+          fullyRefunded: true,
+          dated: true,
+        },
+      ],
+    );
 
     // --- A bank debit: processing, then failed -----------------------------
     const signedIn = await signup("buyer");
@@ -1434,6 +1502,7 @@ test("the store's cart and checkout: stock, holds, webhook, refunds and discount
     );
     assert.equal(untouched.variants[0]?.stock, 8);
   } finally {
+    await appEvents.settled();
     await db
       .delete(schema.experiments)
       .where(eq(schema.experiments.id, experimentId));
@@ -1451,10 +1520,19 @@ test("the store's cart and checkout: stock, holds, webhook, refunds and discount
       .from(schema.storeOrderItems)
       .where(inArray(schema.storeOrderItems.variantId, variantIds));
     const orderIds = [...new Set(items.map((item) => item.orderId))];
-    if (orderIds.length)
+    if (orderIds.length) {
+      await db
+        .delete(schema.appEvents)
+        .where(
+          inArray(
+            sql`${schema.appEvents.payload} -> 'order' ->> 'id'`,
+            orderIds,
+          ),
+        );
       await db
         .delete(schema.storeOrders)
         .where(inArray(schema.storeOrders.id, orderIds));
+    }
     await db
       .delete(schema.storeCartItems)
       .where(inArray(schema.storeCartItems.variantId, variantIds));

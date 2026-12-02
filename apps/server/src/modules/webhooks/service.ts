@@ -7,6 +7,7 @@
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import {
+  hookLimits,
   type WebhookAttempt,
   type WebhookDelivery,
   type WebhookDeliveryStatus,
@@ -42,6 +43,14 @@ import type {
   BillingHooks,
   BillingTransaction,
 } from "../billing/hooks.js";
+import {
+  type ApprovedAffiliate,
+  type FinishedExperiment,
+  payloads,
+  type ReceivedEnquiry,
+  type SignedUpUser,
+  type SubmittedForm,
+} from "../hooks/payloads.js";
 import { type Lookup, resolveTarget, WebhookAddressError } from "./address.js";
 import { sendWebhook, signatureHeader } from "./send.js";
 
@@ -55,17 +64,9 @@ const {
 /**
  * The wait after each failed scheduled attempt: 1 min, 5 min, 30 min, 2 h,
  * 5 h, 8 h, 10 h. The eighth attempt, about 26 hours after the first, is
- * the last.
+ * the last. Hooks retry on the same schedule, which lives in contracts.
  */
-export const webhookBackoff = [
-  60_000,
-  5 * 60_000,
-  30 * 60_000,
-  2 * 60 * 60_000,
-  5 * 60 * 60_000,
-  8 * 60 * 60_000,
-  10 * 60 * 60_000,
-];
+export const webhookBackoff: readonly number[] = hookLimits.retryDelaysMs;
 /**
  * How long a claimed delivery is held (on the database's clock) before
  * another run may take it. An attempt is bounded by its 10-second deadline,
@@ -130,71 +131,15 @@ function submissionHeader(payload: WebhookPayload): Record<string, string> {
     : {};
 }
 
-/** The people and records each event carries, as documented. */
-export type SignedUpUser = {
-  id: string;
-  email: string;
-  name: string;
-  emailVerified: boolean;
-  createdAt: Date;
-};
-export type FinishedExperiment = {
-  id: string;
-  name: string;
-  kind: string;
-  pageId: string;
-  pageSlug: string;
-  pageTitle: string;
-  visitors: number;
-  conversions: number;
-  startedAt: string | null;
-  endedAt: string | null;
-  winnerVariantId: string | null;
-  variants: { id: string; key: string; name: string }[];
-};
-export type ReceivedEnquiry = {
-  id: string;
-  name: string;
-  email: string;
-  company: string | null;
-  website: string | null;
-  topic: string | null;
-  message: string;
-  page: string | null;
-  createdAt: Date;
-};
-/** A form's submission, as `form.submitted` carries it (see the handbook). */
-export type SubmittedForm = {
-  form: { id: string; name: string; slug: string };
-  submission: {
-    id: string;
-    answers: Record<string, unknown>;
-    fields: {
-      key: string;
-      label: string;
-      type: string;
-      value: string;
-      // File upload fields: each file, with a link that works for a week
-      // (null as stored; signed when sent, see `beforeSend`).
-      files?: { id: string; name: string; url: string | null }[];
-    }[];
-    context: Record<string, unknown>;
-    createdAt: Date;
-  };
-};
-const formData = ({ form, submission }: SubmittedForm) => ({
-  form,
-  submission: { ...submission, createdAt: submission.createdAt.toISOString() },
-});
-export type ApprovedAffiliate = {
-  id: string;
-  userId: string | null;
-  name: string | null;
-  email: string | null;
-  code: string | null;
-  groupId: string | null;
-  approvedAt: Date;
-};
+// The people and records each event carries, and the payloads built from
+// them, are shared with the app's hooks (PRD 105).
+export type {
+  ApprovedAffiliate,
+  FinishedExperiment,
+  ReceivedEnquiry,
+  SignedUpUser,
+  SubmittedForm,
+} from "../hooks/payloads.js";
 
 export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
   const logger = options.logger ?? quiet;
@@ -890,17 +835,18 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
      */
     async sampleForm(id: string, submitted: SubmittedForm) {
       await findEndpoint(id);
-      return sendNow(id, "form.submitted", {
-        ...formData(submitted),
-        test: true,
-      });
+      return sendNow(
+        id,
+        "form.submitted",
+        payloads.formSubmitted(submitted, true),
+      );
     },
 
     /** Forms' listener (PRD 74): once per submission; spam never comes here. */
     formSubmitted(submitted: SubmittedForm) {
       return emit(
         "form.submitted",
-        { ...formData(submitted), test: false },
+        payloads.formSubmitted(submitted),
         `form.submitted:${submitted.submission.id}`,
         submitted.form.id,
       );
@@ -1012,56 +958,22 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
     // docs/handbook/35-webhooks.md; add fields, never rename or remove.
 
     userSignedUp(user: SignedUpUser) {
-      return emit("user.signed_up", {
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          emailVerified: user.emailVerified,
-          createdAt: new Date(user.createdAt).toISOString(),
-        },
-      });
+      return emit("user.signed_up", payloads.signedUp(user));
     },
 
     experimentFinished(experiment: FinishedExperiment) {
-      const winner =
-        experiment.variants.find(
-          (variant) => variant.id === experiment.winnerVariantId,
-        ) ?? null;
-      return emit("experiment.finished", {
-        experiment: {
-          id: experiment.id,
-          name: experiment.name,
-          kind: experiment.kind,
-          page: {
-            id: experiment.pageId,
-            slug: experiment.pageSlug,
-            title: experiment.pageTitle,
-          },
-          visitors: experiment.visitors,
-          conversions: experiment.conversions,
-          startedAt: experiment.startedAt,
-          endedAt: experiment.endedAt,
-          winner: winner
-            ? { id: winner.id, key: winner.key, name: winner.name }
-            : null,
-        },
-      });
+      return emit(
+        "experiment.finished",
+        payloads.experimentFinished(experiment),
+      );
     },
 
     enquiryReceived(enquiry: ReceivedEnquiry) {
-      return emit("enquiry.received", {
-        enquiry: { ...enquiry, createdAt: enquiry.createdAt.toISOString() },
-      });
+      return emit("enquiry.received", payloads.enquiryReceived(enquiry));
     },
 
     affiliateApproved(affiliate: ApprovedAffiliate) {
-      return emit("affiliate.approved", {
-        affiliate: {
-          ...affiliate,
-          approvedAt: affiliate.approvedAt.toISOString(),
-        },
-      });
+      return emit("affiliate.approved", payloads.affiliateApproved(affiliate));
     },
 
     /**
@@ -1084,20 +996,7 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
               return queue(
                 savepoint,
                 "payment.first",
-                {
-                  organization: {
-                    id: paid.organizationId,
-                    name: organization?.name ?? null,
-                  },
-                  invoice: {
-                    id: paid.invoiceId,
-                    amount: paid.amountPaid,
-                    tax: paid.tax,
-                    currency: paid.currency,
-                    plan: paid.plan,
-                    paidAt: paid.paidAt.toISOString(),
-                  },
-                },
+                payloads.paymentFirst(paid, organization?.name ?? null),
                 { key: `payment.first:${paid.organizationId}` },
               );
             });

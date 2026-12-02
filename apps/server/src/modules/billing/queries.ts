@@ -1,4 +1,9 @@
-import { isEntitled, isOpen } from "@repo/contracts";
+import {
+  entitlementsFor,
+  isEntitled,
+  isOpen,
+  resolvePlan,
+} from "@repo/contracts";
 import {
   and,
   type Database,
@@ -26,6 +31,15 @@ export async function organizationSubscriptions(
     .orderBy(desc(schema.subscriptions.createdAt));
   const current = rows.find((row) => isEntitled(row.status)) ?? rows[0] ?? null;
   return { rows, current, open: rows.find((row) => isOpen(row.status)) };
+}
+
+/** The plan rules for an organisation, for gating features in other modules. */
+export async function organizationEntitlements(
+  db: Database,
+  organizationId: string,
+) {
+  const { current } = await organizationSubscriptions(db, organizationId);
+  return entitlementsFor(resolvePlan(current));
 }
 
 /**

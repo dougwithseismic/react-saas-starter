@@ -1,5 +1,6 @@
 import {
   demoAccountResponseSchema,
+  signUpRefusedCode,
   ssoEmailOutsideDomainCode,
   ssoRequiredCode,
   ssoRequiredMessage,
@@ -459,6 +460,11 @@ function SignIn() {
       {linkCallbackError &&
         (linkCallbackError === ssoRequiredCode ? (
           <Alert tone="danger">{ssoRequiredMessage}</Alert>
+        ) : linkCallbackError === signUpRefusedCode ? (
+          <Alert tone="danger">
+            That account can't sign up here. If you think it should, get in
+            touch with us.
+          </Alert>
         ) : linkCallbackError === ssoEmailOutsideDomainCode ? (
           <Alert tone="danger">
             Your identity provider signed you in with an email outside your

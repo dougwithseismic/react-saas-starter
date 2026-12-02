@@ -8,6 +8,7 @@ import type { createEmailSender } from "../auth/email.js";
 import { missingBillingSettings, planPrices } from "../billing/config.js";
 import { organizationSubscriptions } from "../billing/queries.js";
 import { createSeats, type SeatCheck, type Seats } from "../billing/seats.js";
+import type { AppEvents } from "../hooks/service.js";
 import { storageFromEnv } from "../media/storage.js";
 import {
   inServiceLogoWrite,
@@ -45,6 +46,8 @@ export function createOrganizationPlugin(
     gateway: null,
     prices: planPrices(env),
   }),
+  // The buyer's guard and hooks (PRD 105).
+  appEvents?: AppEvents,
 ) {
   const secret = env.BETTER_AUTH_SECRET;
   const logoStorage = () => storageFromEnv(env).storage;
@@ -53,8 +56,12 @@ export function createOrganizationPlugin(
     // authorised organisation deletion from removing its final owner.
     organizationHooks: {
       // A new organisation starts with its initials; the logo comes after.
-      beforeCreateOrganization: async ({ organization }) => {
+      beforeCreateOrganization: async ({ organization, user }) => {
         if (organization.logo) throw logoNotUploaded();
+        await appEvents?.beforeOrganizationCreate(
+          organization.name ?? "",
+          user.id,
+        );
       },
       // Clearing the logo is anyone's who may update; setting one is the
       // logo service's alone, with a file in the organisation's own folder.
@@ -71,6 +78,7 @@ export function createOrganizationPlugin(
         analytics.capture("organization.created", user.id, {
           organizationId: organization.id,
         });
+        void appEvents?.organizationCreated({ organization, user });
       },
       afterUpdateOrganization: async ({ organization, user }) => {
         if (!organization) return;
@@ -134,11 +142,13 @@ export function createOrganizationPlugin(
           organizationId: invitation.organizationId,
         });
       },
-      afterAcceptInvitation: async ({ invitation, user }) => {
+      afterAcceptInvitation: async (accepted) => {
+        const { invitation, user } = accepted;
         analytics.capture("organization.invitation_accepted", user.id, {
           organizationId: invitation.organizationId,
         });
         await seats.memberChanged(invitation.organizationId, "member_added");
+        void appEvents?.memberJoined(accepted);
       },
       afterCancelInvitation: async ({ invitation, cancelledBy }) => {
         analytics.capture("organization.invitation_cancelled", cancelledBy.id, {

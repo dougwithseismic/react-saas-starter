@@ -2,6 +2,33 @@
 
 ## 2026-12-01
 
+### Run your own code when things happen: hooks and guards (PRD 105, part A) · New
+- Write a typed function, register it for an event in `apps/server/src/app/index.ts`, and it runs
+  every time that thing happens: a sign-up, a verified email, a new organisation or member, a
+  subscription starting, changing or ending, a first payment, a paid or failed invoice, a store
+  order paid or refunded, a form answer, an enquiry, an approved affiliate, a finished test, a published page, or a course
+  started, a lesson finished or a course completed. 20 events, each with a typed payload.
+- Hooks run after the change is saved, in the background, so a slow or failing hook never holds
+  up a sign-up or a checkout, and a change that rolls back runs nothing. A hook that throws is
+  retried for about a day on the same schedule as webhooks. With more than one server, each hook
+  runs once per event at a time.
+- Guards can say no before something happens: `beforeSignUp` gets the email, name, IP and country
+  and can refuse with your own message; `beforeOrganizationCreate` does the same for a new
+  organisation. A guard that throws or takes longer than 5 seconds refuses with a plain message,
+  because a broken gate stays shut.
+- Admin → Developers lists every hook by event with its time limit, last run and failures, every
+  run with each attempt's error and the payload, **Retry now** for a failed run and **Send a test
+  event** for each event. Guards show their refusals. Viewers can look but see no payloads or
+  errors.
+- The folder is yours: starter updates only ever change its example file, which ships four
+  examples switched off (a welcome email, a Slack message on the first payment, tagging a form's
+  sender, and sign-ups from listed domains only).
+- `pnpm hooks:fire <event>` runs an event's hooks against your local database, `fireAppEvent`
+  runs them in your own tests, and agents can read the events, hooks and runs.
+- Webhooks are unchanged: they send the same six events in the same format.
+- Try it: switch on the welcome email example, run `pnpm hooks:fire user.signed_up`, then open
+  Admin → Developers.
+
 ### A newsletter on your own domain: write, publish and send (PRD 100, part A) · New
 - Admin → Newsletter writes posts in the formatted text editor, with a cover, authors, topics,
   the email's subject and preview line, and how the post looks in search. Publish now or

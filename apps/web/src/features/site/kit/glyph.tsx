@@ -29,6 +29,7 @@ import {
   MousePointerClick,
   Newspaper,
   PenTool,
+  Plug,
   Rocket,
   Scale,
   Search,
@@ -118,6 +119,8 @@ export const featureIcons = {
   glossary: BookA,
   // The newsletter (PRD 100)
   newsletter: Newspaper,
+  // Hooks (PRD 105)
+  plug: Plug,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

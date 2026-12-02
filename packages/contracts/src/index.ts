@@ -47,6 +47,7 @@ export * from "./alerts.js";
 export * from "./analytics.js";
 export * from "./answer-translations.js";
 export * from "./answers.js";
+export * from "./app-events.js";
 export * from "./audience.js";
 export * from "./audit.js";
 export * from "./auth.js";

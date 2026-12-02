@@ -522,14 +522,23 @@ export function linkedFiles(value: unknown) {
   }));
 }
 
+type LinkEnv = { BETTER_AUTH_SECRET: string; APP_ORIGIN: string };
+const linkOptions = (env: LinkEnv): LinkOptions => ({
+  secret: env.BETTER_AUTH_SECRET,
+  origin: env.APP_ORIGIN,
+});
+
 /** The webhooks' `beforeSend`: signs form files' links as each is sent. */
-export const signFileLinks =
-  (env: { BETTER_AUTH_SECRET: string; APP_ORIGIN: string }) =>
-  (payload: WebhookPayload) =>
-    withFileLinks(payload, {
-      secret: env.BETTER_AUTH_SECRET,
-      origin: env.APP_ORIGIN,
-    });
+export const signFileLinks = (env: LinkEnv) => (payload: WebhookPayload) =>
+  withFileLinks(payload, linkOptions(env));
+
+/** The same for the app's hooks (PRD 105), as each run starts. */
+export const signHookFileLinks =
+  (env: LinkEnv) =>
+  (name: string, payload: unknown): unknown =>
+    name === "form.submitted"
+      ? withSignedFiles(payload as WebhookPayload["data"], linkOptions(env))
+      : payload;
 
 /**
  * Signs a `form.submitted` payload's file links as it's sent, so each
@@ -541,28 +550,32 @@ export function withFileLinks(
   link: LinkOptions,
 ): WebhookPayload {
   if (payload.type !== "form.submitted") return payload;
-  const submission = payload.data.submission as
-    | SubmittedForm["submission"]
-    | undefined;
-  if (!submission?.fields?.some((field) => field.files?.length)) return payload;
+  const data = withSignedFiles(payload.data, link);
+  return data === payload.data ? payload : { ...payload, data };
+}
+
+/** A `form.submitted` event's data with its files' links signed. */
+function withSignedFiles(
+  data: WebhookPayload["data"],
+  link: LinkOptions,
+): WebhookPayload["data"] {
+  const submission = data.submission as SubmittedForm["submission"] | undefined;
+  if (!submission?.fields?.some((field) => field.files?.length)) return data;
   return {
-    ...payload,
-    data: {
-      ...payload.data,
-      submission: {
-        ...submission,
-        fields: submission.fields.map((field) =>
-          field.files
-            ? {
-                ...field,
-                files: field.files.map((file) => ({
-                  ...file,
-                  url: formFileLink(link, file),
-                })),
-              }
-            : field,
-        ),
-      },
+    ...data,
+    submission: {
+      ...submission,
+      fields: submission.fields.map((field) =>
+        field.files
+          ? {
+              ...field,
+              files: field.files.map((file) => ({
+                ...file,
+                url: formFileLink(link, file),
+              })),
+            }
+          : field,
+      ),
     },
   };
 }

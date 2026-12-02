@@ -75,11 +75,13 @@ import {
 import {
   createDestinations,
   type Destinations,
+  submittedForm,
 } from "./modules/forms/destinations.js";
 import {
   createFormFiles,
   isFormUpload,
   signFileLinks,
+  signHookFileLinks,
 } from "./modules/forms/files.js";
 import { createForms, type Forms } from "./modules/forms/service.js";
 import { glossarySource } from "./modules/glossary/seo.js";
@@ -88,6 +90,7 @@ import { glossaryLinkSources } from "./modules/glossary/sources.js";
 import { referenceMarkdown } from "./modules/handbook/reference.js";
 import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
+import { type AppEvents, createAppEvents } from "./modules/hooks/service.js";
 import { isMediaFile, isUpload } from "./modules/media/routes.js";
 import { createMedia } from "./modules/media/service.js";
 import { storageFromEnv } from "./modules/media/storage.js";
@@ -204,6 +207,10 @@ export function createApp(
   // The newsletter (PRD 100). The server's sends from its ticker; without
   // one, the app makes its own, which nothing ticks.
   givenNewsletter?: Newsletter,
+  // The buyer's hooks and guards (PRD 105). The server's runs the code in
+  // apps/server/src/app/ and is shared with createAuth; without one, the
+  // app makes its own with none, and events still reach the outbox.
+  givenAppEvents?: AppEvents,
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -215,6 +222,19 @@ export function createApp(
   affiliates.onApproved(webhooks.affiliateApproved);
   forms.onSubmitted(destinations.submitted);
   forms.onRemoved(webhooks.formRemoved);
+  // The buyer's hooks (PRD 105) hear the same, and the events below.
+  const appEvents: AppEvents =
+    givenAppEvents ??
+    createAppEvents(db, {
+      logger,
+      events,
+      beforeRun: signHookFileLinks(env),
+      entitlements: (organizationId) => billing.entitlements(organizationId),
+    });
+  experiments.onFinished(appEvents.experimentFinished);
+  audience.onEnquiry(appEvents.enquiryReceived);
+  affiliates.onApproved(appEvents.affiliateApproved);
+  forms.onSubmitted((event) => appEvents.formSubmitted(submittedForm(event)));
   const audit = createAudit(db, { logger });
   const billing =
     givenBilling ??
@@ -236,7 +256,10 @@ export function createApp(
           emailReady: emailConfigured(env, "order"),
           experiments,
           logger,
+          onPaid: appEvents.orderPaid,
+          onRefunded: appEvents.orderRefunded,
         }),
+        appEvents.hooks,
       ),
     });
   const app = new OpenAPIHono<AppEnv>();
@@ -337,7 +360,10 @@ export function createApp(
   // minute; past that they're sent the shared, locked render, and the
   // browser asks for their own after it loads.
   const personalRenders = fixedWindow({ limit: 30, windowMs: 60_000 });
-  const pages = createPages(db, { languages: () => siteSettings.current() });
+  const pages = createPages(db, {
+    languages: () => siteSettings.current(),
+    onPublished: appEvents.pagePublished,
+  });
   const published = publishedPages(pages);
   const answers = createAnswers(db, {
     languages: () => siteSettings.current(),
@@ -356,6 +382,7 @@ export function createApp(
     lessons: pages.lessons,
     events,
     subscribe: (input) => audience.subscribe(input),
+    onMoment: appEvents.courseMoment,
   });
   // A course's old address follows its new one, as a page's does.
   const redirects = publishedRedirects([pages, answers, glossary, courses]);
@@ -526,6 +553,7 @@ export function createApp(
       store,
       courses,
       newsletter,
+      appEvents,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));

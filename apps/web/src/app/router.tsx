@@ -57,6 +57,7 @@ const AdminAutomationsPage = lazy(
   () => import("../features/admin/automations"),
 );
 const AdminMediaPage = lazy(() => import("../features/media/library"));
+const AdminDevelopersPage = lazy(() => import("../features/admin/developers"));
 const AdminIntegrationsPage = lazy(
   () => import("../features/admin/integrations"),
 );
@@ -201,6 +202,7 @@ import {
   auditSearch,
   automationsSearch,
   compareSearch,
+  developersSearch,
   docsSearch,
   experimentListSearch,
   experimentSearch,
@@ -1066,6 +1068,13 @@ const adminIntegrations = createRoute({
   component: AdminIntegrationsPage,
   validateSearch: (search) => integrationsSearch.parse(search),
 });
+// Hooks and guards in code (PRD 105)
+const adminDevelopers = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "developers",
+  component: AdminDevelopersPage,
+  validateSearch: (search) => developersSearch.parse(search),
+});
 const adminAudit = createRoute({
   getParentRoute: () => adminRoute,
   path: "audit",
@@ -1447,6 +1456,7 @@ const routeTree = root.addChildren([
     adminAlerts,
     adminAutomations,
     adminIntegrations,
+    adminDevelopers,
     adminSite,
     adminSiteCode,
     adminSiteCookies,
