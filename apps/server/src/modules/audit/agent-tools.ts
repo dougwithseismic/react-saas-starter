@@ -19,6 +19,7 @@ export function auditAgentToolWrites(
     headers,
     also,
     approvedBy,
+    organizationId,
   }) => {
     const by = {
       actorId: session.user.id,
@@ -38,6 +39,8 @@ export function auditAgentToolWrites(
         // A call that waited for approval runs as the person who asked.
         ...(approvedBy && { approvedBy }),
       },
+      // The organisation a buyer's tool acted in.
+      organizationId: organizationId ?? null,
     });
     for (const entry of also)
       await audit.record({

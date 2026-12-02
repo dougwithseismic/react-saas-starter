@@ -611,20 +611,28 @@ Decisions where the PRD was silent:
   the wrong person. So `approve` loads the person who asked, refuses (403, the proposal
   `failed`) if their account is gone or banned, runs `admit` again (a role they've lost fails it
   with its reason), and runs the tool as them; the audit entry has them as actor and the admin
-  as `approvedBy`. The starter's own tools still run as the approving admin (PRD 51). The
-  rebuilt caller has no active organisation, as with a token, so a member of several runs in
-  the first they joined.
+  as `approvedBy`. The starter's own tools still run as the approving admin (PRD 51).
+- **An approved call runs in the organisation it was asked from.** At first the rebuilt caller
+  had no active organisation, so a member of several ran in the first they joined, not the one
+  they asked from. A proposal of a buyer's tool now keeps the organisation it was asked from
+  (as a direct call resolves it) and the asker's address and browser, in three columns on
+  `agent_tool_proposals` (migration 0085: the table had no free JSON column, and `input` and
+  `result` are shown to agents and admins). `approve` checks the asker is still a member of
+  that organisation (403 `FORBIDDEN`, the proposal `failed`, if not; it never falls back to
+  another) and runs the tool in it. The audit entry carries the organisation, and the address
+  and browser kept, never the approving admin's; the approval's own entry records the outcome,
+  so a refused run is logged too. Proposals made before 0085 have no organisation and run with
+  none.
 - **A tool that writes can't be public.** A write is audited as the person who made it, and a
   signed-out caller has none, so `defineApp` refuses one at start-up, naming the tool.
 - **Mode lives in Admin → Agents.** Admin → Developers shows whether a tool is on but doesn't
   change it; turning one on stays where the built-ins' are.
-- No migration: settings, the call log and proposals already key on the tool's name.
+- No migration for the tools themselves: settings, the call log and proposals already key on
+  the tool's name. Migration 0085 adds where a proposal was asked from (above).
 
 Open:
 
 - Part C2: page-editor blocks registered in code.
-- An approved call to a buyer's tool runs in the asker's first organisation, since proposals
-  don't store the one that was active (that needs a column on `agent_tool_proposals`).
 - A buyer's tool that's removed from code leaves its `agent_tool_settings` row (if an admin
   changed it), as a removed built-in would; it's harmless and comes back if the tool does.
 

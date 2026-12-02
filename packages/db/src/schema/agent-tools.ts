@@ -53,8 +53,9 @@ export const agentToolCalls = pgTable(
 );
 
 // A call to a tool in approval mode (PRD 51), stored with its input until an
-// admin approves (the tool then runs as them) or declines it. Pending rows
-// older than 7 days read as expired.
+// admin approves or declines it. A starter tool then runs as the admin; a
+// buyer's own tool (PRD 105, part C1) runs as the person who asked. Pending
+// rows older than 7 days read as expired.
 export const agentToolProposals = pgTable(
   "agent_tool_proposals",
   {
@@ -65,6 +66,14 @@ export const agentToolProposals = pgTable(
       onDelete: "set null",
     }),
     source: text("source").notNull(),
+    // Where a buyer's tool was asked from, as it runs as the person who
+    // asked: the organisation they acted in (none when they had none) and
+    // their address and browser, for the audit entry. Empty for the
+    // starter's tools. No foreign key, as in the audit log: an organisation
+    // deleted before approval refuses the run rather than reading as none.
+    organizationId: text("organization_id"),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
     // pending, approved, declined, failed or unknown (ran past its limit).
     status: text("status").notNull(),
     result: jsonb("result"),

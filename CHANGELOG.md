@@ -2,6 +2,16 @@
 
 ## 2026-12-02
 
+### An approved agent tool runs in the workspace it was asked from (PRD 105, part C1) · Fixed
+- When one of your own agent tools waited for approval, an approved call ran in the first
+  organisation the person who asked had joined, not the one they were working in when they
+  asked. It now runs in the one they asked from, and if they've left it by the time an admin
+  approves, it doesn't run: the proposal shows why, and the audit log records it.
+- The audit log entry for an approved call now shows that organisation, and the address and
+  browser the call was asked from.
+- Try it: in Admin → Agents set one of your tools to Approval, have a member of two
+  organisations call it from the second, approve it, and check its entry in the audit log.
+
 ### A page, a menu entry and a demo for every feature (PRD 104, part A) · New
 - Every live feature has its own page at `/features/<name>`: what it promises, its demo clip,
   what it does, how it works with a Try it button, three features that go with it and the docs.

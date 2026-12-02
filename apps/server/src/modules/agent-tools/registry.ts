@@ -29,6 +29,12 @@ export type AgentToolContext<A extends AgentToolAudience> = {
    * with an overlay), recorded with it once the call succeeds.
    */
   auditAlso: (entry: AuditAlso) => void;
+  /**
+   * The organisation a buyer's own tool acts in, settled by the registry
+   * (an approved proposal's, else the caller's) so its audit entry names
+   * it too. The starter's tools don't read it.
+   */
+  organizationId?: string | null;
 };
 
 export type AgentTool<

@@ -387,7 +387,7 @@ export function agentToolRoutes(
         responses: {
           200: {
             description:
-              "Runs the tool as you with the input the agent sent. The proposal comes back approved with the tool's result, or failed with its error.",
+              "Runs the tool with the input the agent sent: a starter tool as you, one of your app's own tools as the person who asked, in the organisation they asked from (refused if they've since lost access or left it). The proposal comes back approved with the tool's result, or failed with its error.",
             content: json(agentProposalSchema),
           },
           404: errorResponse("No such proposal"),
@@ -398,14 +398,17 @@ export function agentToolRoutes(
       async (c) => {
         const session = c.get("session");
         const headers = c.req.raw.headers;
-        return c.json(
-          await agentTools.approve(c.req.valid("param").proposalId, {
-            session,
-            headers,
-            ip: headers.get(CLIENT_IP_HEADER) ?? "unknown",
-          }),
-          200,
+        const proposal = await agentTools.approve(
+          c.req.valid("param").proposalId,
+          { session, headers, ip: headers.get(CLIENT_IP_HEADER) ?? "unknown" },
         );
+        // The approval's entry says how it went: a run that was refused
+        // (the person who asked lost access) or failed is in the log too.
+        c.set("auditDetails", {
+          status: proposal.status,
+          ...(proposal.error && { errorCode: proposal.error.code }),
+        });
+        return c.json(proposal, 200);
       },
     )
     .openapi(
