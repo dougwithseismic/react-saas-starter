@@ -5,7 +5,9 @@
  * 1060px column. The body renders with the answers' renderer (no raw HTML),
  * on the server like every block. Two or more headings add "On this page":
  * beside the text on wide screens, folded above it below 992px. Library
- * videos (`::video` lines, PRD 97 part B) play as the docs play them.
+ * videos (`::video` lines, PRD 97 part B) play as the docs play them. With
+ * its title and lead turned off it carries on from the Article above it,
+ * with no hero: the part of a guide behind a lock, say (PRD 106).
  *
  * In the editor a double-click on the body opens it in place (PRD 97 part
  * B): the rich text editor in the page's own styles, the cursor where the
@@ -57,6 +59,8 @@ export type ArticleProps = {
   contents?: boolean;
   /** "N min read" by the kicker; on unless turned off. */
   readingTime?: boolean;
+  /** The hero with the title and lead; on unless turned off. */
+  hero?: boolean;
 };
 
 const markdownPath = "markdown";
@@ -66,6 +70,7 @@ function ArticleView({
   markdown = "",
   contents = true,
   readingTime = true,
+  hero = true,
 }: ArticleProps) {
   const editing = useEditing();
   const { id, selected } = useNode((node) => ({
@@ -123,39 +128,41 @@ function ArticleView({
 
   return (
     <Section className="bg-white">
-      <header className="pages-hero">
-        <div className="site-wrap">
-          <div className="mk-hero-wrap site-appear site-appear-grow">
-            {(editing || kicker || (readingTime && body)) && (
-              <p className="mk-crumbs">
-                <EText path="kicker" placeholder="Kicker" />
-                {(editing || kicker) && readingTime && body && (
-                  <span aria-hidden="true" className="mk-crumbs-dot" />
-                )}
-                {readingTime && body && <span>{minutes} min read</span>}
-              </p>
-            )}
-            <div className="mk-hero-title">
+      {hero && (
+        <header className="pages-hero">
+          <div className="site-wrap">
+            <div className="mk-hero-wrap site-appear site-appear-grow">
+              {(editing || kicker || (readingTime && body)) && (
+                <p className="mk-crumbs">
+                  <EText path="kicker" placeholder="Kicker" />
+                  {(editing || kicker) && readingTime && body && (
+                    <span aria-hidden="true" className="mk-crumbs-dot" />
+                  )}
+                  {readingTime && body && <span>{minutes} min read</span>}
+                </p>
+              )}
+              <div className="mk-hero-title">
+                <EText
+                  path="title"
+                  as="h1"
+                  multiline
+                  placeholder="Title"
+                  className="t-hero"
+                />
+                <HeroBadge />
+              </div>
               <EText
-                path="title"
-                as="h1"
+                path="lead"
+                as="p"
                 multiline
-                placeholder="Title"
-                className="t-hero"
+                placeholder="A sentence or two that sets the article up"
+                className="t-lg mk-hero-text"
               />
-              <HeroBadge />
             </div>
-            <EText
-              path="lead"
-              as="p"
-              multiline
-              placeholder="A sentence or two that sets the article up"
-              className="t-lg mk-hero-text"
-            />
           </div>
-        </div>
-      </header>
-      <div className="mk-section">
+        </header>
+      )}
+      <div className={hero ? "mk-section" : "mk-section mk-section-after"}>
         <div className="site-wrap">
           {/* In the editor, links (the body's and "On this page") stay put. */}
           <div
@@ -249,6 +256,12 @@ export const Article = defineBlock(ArticleView, {
     { type: "text", key: "kicker", label: "Kicker" },
     { type: "text", key: "title", label: "Title", multiline: true },
     { type: "text", key: "lead", label: "Lead", multiline: true },
+    {
+      type: "toggle",
+      key: "hero",
+      label: "Title and lead",
+      fallback: true,
+    },
     { type: "toggle", key: "contents", label: "On this page", fallback: true },
     {
       type: "toggle",

@@ -15,6 +15,7 @@ import { storeBlocks } from "../store/blocks";
 import { Article } from "./blocks/article";
 import { EmailSignup, GatedDownload } from "./blocks/audience";
 import { BookCall } from "./blocks/book-call";
+import { BuiltWith } from "./blocks/built-with";
 import { Alternatives, Comparison } from "./blocks/compare";
 import { DemoLibrary, FeatureHero, FeaturePoints } from "./blocks/feature-page";
 import { FeatureBand, FeatureClip, FeatureSections } from "./blocks/features";
@@ -84,4 +85,6 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   ...membersBlocks,
   // The community (PRD 102, part A1)
   ...communityBlocks,
+  // "Built with Overlays →" (PRD 106)
+  BuiltWith: BuiltWith as UserComponent<never>,
 };
