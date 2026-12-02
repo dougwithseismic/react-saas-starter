@@ -356,8 +356,11 @@ Reusable components (PRD 78, part A) add `component.created`, `component.updated
 `component.version_restored` (with the version's number as `version`) and `component.deleted` (target
 `component`). A page's publish that takes components live with it records a
 `component.published` for each, labelled with its name and with `with` (the page's id) in the
-details. `component.deleted` is Detach all and delete, with `instances` (how many became plain
-layers) and `pages` (the titles of the pages it touched). A component's presence beat isn't recorded.
+details; a scheduled publish that does the same records them as the scheduler's, with `with`
+and `scheduled: true`. `component.deleted` is Detach all and delete, with `instances` (how many
+became plain layers), `pages` (the titles of the pages it touched) and `elsewhere` (the split
+tests, audiences and templates detached too). The component's row and versions are kept, marked
+deleted. A component's presence beat isn't recorded.
 Its routes are `/api/admin/components…`, behind `requireAdmin`: visitors get 401 and members
 403 (see [Site editor](site-editor)).
 

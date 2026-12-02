@@ -32,7 +32,8 @@
 - Edit it once and every copy follows. Edit component opens it on its own canvas; changes reach
   visitors when you publish it, and its Publish tells you how many live pages it updates. When
   you publish a page that uses a component with unpublished changes, you choose whether to
-  publish the component too.
+  publish the component too. Scheduling a page asks the same, and does it when the page goes
+  live.
 - Variants such as Primary and Secondary: add, rename, duplicate, reorder and delete them from
   the bar over the component's canvas. Keep one as a draft and live pages show Default in its
   place until you publish it.
@@ -40,11 +41,15 @@
   plain fields, and can change any other setting of a layer inside. Those changes survive edits
   to the component.
 - Detach (⌥⌘B) turns one copy back into plain layers. Detach all and delete does it on every
-  page, drafts and live alike, says how many copies and pages first, and is in Admin → Audit.
+  page, drafts and live alike, and in split tests, audiences and templates, says how many copies
+  and pages first, and is in Admin → Audit. Anyone with the page open is asked to reload, and an
+  old version you restore later brings the layers back, never a blank space.
+- Remove a layer from a component and ⌘Z: its props and its variants' changes come back too.
 - Every publish of a component is kept with restore, and you see who else has it open, as with
   pages. Live pages get plain HTML, so nothing extra loads for visitors.
 - Copy a component on one page and paste it on another: it stays a component. Pasted where the
   component can't go, it arrives as plain layers.
+- Translations translate the words in a component's copies, in that language only.
 - Agents can list and read your components, and place one, with a variant and its props, on a
   page they draft.
 - Try it: in the page editor, select a card, press ⌥⌘K, name it, then Edit component, add a

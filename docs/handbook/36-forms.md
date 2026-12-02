@@ -21,7 +21,7 @@ visitors saw it, started it and sent it.
 | Build | the Screens switcher (Form, Thank you, Error, Closed), each a page-editor canvas; Form holds the steps and fields, with any block between them, and the selected field's or step's settings on the right |
 | Submissions | the inbox: filter, search, star, archive, mark spam, bulk actions, the detail drawer and CSV export |
 | Results | views, starts, sends, conversion, where people stop between steps, each day, and sources |
-| Settings | slug, button words, what happens after sending (the Thank you screen or a page), quiz mode (right answers, explanations, pass mark and tries), the daily cap and where the form is used |
+| Settings | slug, button words, what happens after sending (the Thank you screen or a page), quiz mode (right answers, explanations, pass mark and tries), the daily cap and where the form is used (the form detail's `pages`: pages whose Form block shows it, then pages holding a reusable component whose draft or published main shows it, as "<page> (in <component>)", a deleted component left out; PRD 78) |
 | Connect | where answers go next: email the team, Slack, an auto-reply, the newsletter and the form's webhooks, each with a test send |
 
 The three fixed forms (signup, contact and download, see [Audience](audience)) still exist. This

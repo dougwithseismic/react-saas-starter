@@ -101,8 +101,8 @@ description, head code, share image and the two search settings), the address it
 published it and when, numbered per page. `publish` locks the page row, copies the draft and calls
 `recordVersion` in the same transaction, so numbers never clash; installing the template records
 each new page's first version. The header, footer and not-found page are versioned like any
-page. Translations aren't, and styles and components have no versions yet (there are none to
-version).
+page. Translations aren't, and styles have no versions yet; reusable components keep their own
+(see "Reusable components" below).
 
 - A page that was live before history began gets version 1 from its live copy (by nobody, at its
   last publish) the next time it's published, so the old copy can always be restored. Publishing a
@@ -199,7 +199,11 @@ again moves it.
 - `set` checks `scheduleProblem` (contracts; the dialog runs the same check before sending): at
   least a minute ahead, within a year, an unpublish of a page that isn't live only after a
   scheduled publish, and a publish of a draft page before its scheduled unpublish. Scheduling
-  again clears an earlier failure and its error count.
+  again clears an earlier failure and its error count. A publish can carry `components` (PRD
+  78): reusable components on the page to publish with it when it runs, the answer to the same
+  question the editor's Publish asks (400 for one not on the page; moved without `components`,
+  it keeps the ones it had). The runner publishes those still on the page and not deleted in
+  the page's transaction, audited as `component.published` with `scheduled: true`.
 - `run()` (every minute from `index.ts`, up to 50 per check) takes the oldest due one with `for
   update of page_schedules, pages skip locked` in a transaction held until it's done, so one
   server runs it however many check, and a page being saved or deleted is skipped that minute.
@@ -946,8 +950,9 @@ a New overlay link.
 `POST /api/admin/overlays` (`overlayCreateSchema`: a `starter` from `overlayStarters`, an
 optional `title`, numbered when taken by `overlayTitleFor`, and an optional `formId`; audited
 as `overlay.created`), `GET /api/admin/overlays/{pageId}/preview` (the draft as a
-`SiteOverlay`) and `GET /api/admin/overlays/{pageId}/checks` (`overlayChecksSchema`: whether a
-published page links to it, its targets with no page any more, and its Form blocks' forms with
+`SiteOverlay`, its components' instances expanded with their drafts by `expandDrafts`) and
+`GET /api/admin/overlays/{pageId}/checks` (`overlayChecksSchema`: whether a published page
+links to it, its targets with no page any more, and its Form blocks' forms with
 their status), all behind `requireAdmin` (viewers read, only admins write). Part B adds
 `GET`/`PUT /api/admin/overlays/rules` (`overlaySiteRulesInputSchema`: quiet time `off`, `visit`
 or `minutes` with `minutes` 1–1440; audited as `overlay.rules_updated`) and
@@ -998,8 +1003,11 @@ priority order. The card's Results link, its Pause/Resume button and the menu
   409 for a stale `baseUpdatedAt` rather than saving the old name back). The answer lists those
   that are live, which keep the old link until published. Page tests' variants (`content` and
   `base`, whatever the test's status) and audiences' content (`page_rules.content`) have no
-  publish step, so they're rewritten in the same transaction and listed as `relinked`
-  (`overlay.renamed`, 409 when the name is taken);
+  publish step, so they're rewritten in the same transaction and listed as `relinked`. So are
+  reusable components (PRD 78, a deleted one left out): an instance shows its main's links, so
+  the published copy is rewritten at once and the draft as an edit (`updatedAt` and `updatedBy`
+  move, so a component editor opened before it gets the 409), each listed in `rewritten` as
+  "<name> (component)" (`overlay.renamed`, 409 when the name is taken);
 - `POST .../test` (Test it): wraps the root's layers in one SplitTest
   (`wrapChildrenInSplitTest` in `packages/contracts/src/section-tests.ts`; the teaser canvas stays
   put) with a draft experiment of two arms whose goal is `overlay_converted` for this overlay
@@ -1235,7 +1243,8 @@ to), `window.site.overlays.open("<name>")` and a `site:open-overlay` event with
 from the first paint: a request made before the runtime is up waits in `summonOverlay` and makes
 the page load the runtime (`useOverlaysWanted`), even on a page that carries none. An overlay
 the page doesn't carry is fetched once by name from `GET /api/site/overlays/{name}` (published
-only, `public, max-age=60`, 404 for a draft or none, through TanStack Query
+only, its components' instances expanded by `expandLive` like a page's, `public, max-age=60`,
+404 for a draft or none, through TanStack Query
 `["site", "overlay", name]`); an unknown name does nothing. The address is tidied after
 (the hash dropped). When one opened by its address closes, focus goes to the first link to it
 a visitor can reach (`linkTo`: not inert, hidden, `aria-hidden` or `tabindex="-1"`, and
@@ -2133,7 +2142,10 @@ the top bar. An overlay translates the same way (PRD 88, part C): its editor has
 menu too, and a translation is drawn on the stage with the original's settings and edits only its
 words and layers (the teaser's too, through the canvas's Overlay/Teaser switcher); the Overlay
 tab isn't offered, since settings belong to the overlay. A French page carries the French
-overlay (see *Paused, teasers and languages* above).
+overlay (see *Paused, teasers and languages* above). A reusable component's instance is
+translated in the translation's copy (PRD 78): its text props as its values and the main's other
+words as its overrides, in the instance panel or by an agent, so the main stays shared and each
+language keeps its own words (see "Reusable components" below).
 
 **Opening at a block.** `?node=<Craft node id>` on `/admin/pages/{id}/edit` (with `?language=` or
 without) opens the editor at that block: once the canvas has drawn it, the editor selects it,
@@ -2378,19 +2390,71 @@ previews (`/api/preview/*`) through `expandDrafts`, with only the drafts of the 
 show. A component that was never published is left out of a live page until it is.
 
 Routes are `/api/admin/components…` (`modules/components/routes.ts`, `requireAdmin` on all):
-list (with each one's usage, by page and by variant), create, get, patch (the draft, with the
-`updatedAt` it started from as `baseUpdatedAt`; a stale one is a 409, so nobody's edit is
-overwritten), publish (with
-`variants`, the draft variants to go live), versions and restore (the newest 100, in
-`site_component_versions`; a restore writes the draft and keeps draft variants made since), the
-presence beat (`site_component_presence`, the page presence helpers in `pages/presence.ts`), and
-delete, which is Detach all and delete: in one transaction every instance in every page's draft
-and published copy, translation, template, split test variant and audience's content becomes
-plain layers (the draft's look in drafts, the published one's on live copies), then the
-component and its versions go. Every write is audited (`component.created`, `.updated`,
-`.published`, `.version_restored`, and `.deleted` with the instance count and the pages'
-titles); a presence beat isn't. A page's publish takes `components` too (`pagePublishSchema`): they're published in
-the page's transaction (`publishWithin`), each with its own `component.published` row.
+list (with each one's usage, by page and by variant, and `elsewhere`: the started and draft split
+tests, audiences and templates holding it), create, get, patch (the draft, with the `updatedAt`
+it started from as `baseUpdatedAt`; a stale one is a 409, so nobody's edit is overwritten),
+publish (with `variants`, the draft variants to go live, and `forms`, draft forms inside it to
+publish with it), versions and restore (the newest 100, in `site_component_versions`), the
+presence beat (`site_component_presence`, the page presence helpers in `pages/presence.ts`; 404
+once the component is deleted), and delete. Names are unique among components not deleted
+(a partial unique index on `lower(name)`; two creates racing for one name get 201 and 409).
+
+- **Draft saves keep what an undo needs.** A patch never drops props or variant overrides
+  whose layer is gone from the main: an undo, or a cut and paste on the main's own canvas (which
+  keeps the layers' ids), brings them back. `activeProps` lists the ones that apply; the panel
+  and the editor show only those. A publish tidies the rest (`tidyComponent`), and the publish
+  dialog says how many settings it drops.
+- **Publishing** checks the data as a save does (`checked`) and, with a page's publish, locks
+  the components in id order (`publishWithin`), so two publishes never deadlock. The live cache
+  is forgotten after the transaction commits.
+- **Restore** writes the version into the draft and keeps draft variants made since; one named
+  like a restored variant is renamed ("Dark 2", `freeName`), and a restore that would pass the
+  variant limit is refused (400) rather than drop any.
+- **Delete is Detach all and delete, and keeps the row.** In one transaction it locks the pages
+  and translations that hold an instance (pages, then translations, then the component), turns
+  every instance in their drafts and published copies into plain layers (the draft's look in
+  drafts, the published one's on live copies) and moves their `updatedAt` and `updatedBy` when
+  the draft changed, so an editor opened before the delete gets the conflict prompt instead of
+  saving the instance back. Templates, split-test variants (`content` and `base`; a draft test's
+  with the component's draft) and audiences' content (a draft page's with the draft) are
+  detached too. The row stays with `deleted_at` and `deleted_by` set, with its versions: it's
+  left out of the list, get, Insert and usage, and its last published copy stays in `live()`
+  for any copy still holding an instance. The answer and the `component.deleted` audit row
+  list the pages, the instance count and `elsewhere`.
+- **Anything that meets an instance of a deleted component later expands it.** `settleDeleted`
+  (`components/settle.ts`) turns those instances into plain layers from the last published copy
+  (the draft, if it was never published), so nothing renders blank and the instance never comes
+  back: a page's create (from a template or a copy), save (an old version restored, a stale
+  tab's autosave without `baseUpdatedAt`) and publish (a scheduled one too), a translation's
+  save, agent save and publish, and a split test's variant save.
+
+Every write is audited (`component.created`, `.updated`, `.published`, `.version_restored`, and
+`.deleted` with the instance count, the pages' titles and `elsewhere`); a presence beat isn't. A
+page's publish takes `components` too (`pagePublishSchema`): they're published in the page's
+transaction (`publishWithin`), each with its own `component.published` row. A scheduled publish
+does the same when it runs: Schedule asks the same question as Publish, and the answer is kept in
+`page_schedules.components` (only components on the page; moving the schedule without
+`components` keeps them). The runner publishes the ones still on the page and not deleted, with
+the draft variants their instances show, in the page's transaction, audited as
+`component.published` with `{ with: <pageId>, scheduled: true }`.
+
+A page translation translates the words its instances show (PRD 54's `get_page_text` and
+`save_page_translation`, via `pageTextFields` and `setInstanceText`): a text prop's words are the
+instance's value (`<instance>:values.<key>`) and the main's other words become the instance's
+overrides in the translation's copy (`<instance>--<layer>:<path>`), so each language has its
+own words and the main stays shared. In the editor, a translation's instance panel edits the
+same values and overrides.
+
+Previews show what a publish would put live: preview links (`expandDrafts`) and the overlay
+preview use the components' drafts, but a draft variant shows as Default, as visitors would see
+it. The editor, the component's canvas and PRD 108's workshop still show draft variants. A
+page's Publish offers to publish the components it uses with their draft variants (that's how a
+draft variant goes live), so a preview can differ from what Publish page and … would make live
+when the page shows a draft variant.
+
+A restored page version holds instances, not copies: they show as each component is now, and a
+deleted component's come back as plain layers. The History dialog's Restore tooltip and toast
+say so.
 
 In the editor, `PageComponents` (`features/editor/components/page-components.tsx`) makes a
 component from the selection (⌥⌘K: `componentTreeFrom` keeps the layers' ids, and the
@@ -2407,12 +2471,20 @@ lists them with live thumbnails drawn by the canvas's own blocks. `ComponentEdit
 (`component-editor.tsx`) is the page editor over the main's tree: Default edits the main; on a
 variant the canvas is the main with the variant applied and `diffOverrides` turns what changed
 into its overrides (adding, moving or removing a layer there is undone with a note, as is
-anything `structureChanged` finds the main can't hold). Its writes go through one queue with
-the draft's `updatedAt`. Its Publish lists the live pages it changes and the draft variants to
-take live; the page's Publish asks about components with unpublished changes
-(`usePublishWithComponents`: "Publish page and …" or "Page only"). Copying layers that hold
-instances also writes a `plain` copy, expanded with the drafts (`withPlain`); pasting where the
-component is unknown, or into a component's canvas, uses it (`layersForSite`).
+anything `structureChanged` finds the main can't hold; renaming or locking a layer there is
+refused with a toast saying to do it on Default, `fixed` in `useLayerToolsFor`). Its writes go
+through one queue with the draft's `updatedAt`. Its Publish lists the live pages it changes,
+where else it is (`elsewhereWords`), the draft variants to take live and the draft forms in it
+to publish too; the page's Publish and Schedule ask about components with unpublished changes
+or draft variants the page shows (`usePublishWithComponents`: "Publish page and …" or "Page
+only", counting distinct pages), and the publish checks include forms inside them. A split
+test's variant editor opens a component the same way (`variantEditorSearch`), and Back returns
+to the variant. Making a component that then fails to save ungroups the selection again; if an
+undo takes a made component's last instance off the page, a toast offers Delete component
+(`MadeWatch`). Insert → Components draws a thumbnail only once it's near the viewport.
+Copying layers that hold instances also writes a `plain` copy, expanded with the drafts
+(`withPlain`); pasting where the component is unknown, or into a component's canvas, uses it
+(`layersForSite`); a paste into the same main keeps the layers' ids (`remapLayers`).
 
 ## Where it lives
 
@@ -2469,14 +2541,17 @@ component is unknown, or into a component's canvas, uses it (`layersForSite`).
   `componentTreeIssue`, `variantNameIssue`, `mainLayerOf`, `componentWidth`, `applyOverrides`,
   `variantFor`, `variantTree`, `resolveInstance`, `instanceIssue`, `instanceLayers`,
   `expandInstances`, `componentIdsIn`, `countInstances`, `instancesByVariant`,
-  `structureChanged`, `diffOverrides`, `tidyComponent`, `readyVariants`, `publishedCopy`,
-  `layerSettings`, `componentTreeFrom`, `newInstanceProps`, `componentRefusedBlocks`) and
+  `structureChanged`, `diffOverrides`, `tidyComponent`, `activeProps`, `valueFits`,
+  `readyVariants`, `publishedCopy`, `layerSettings`, `componentTreeFrom`, `newInstanceProps`,
+  `componentRefusedBlocks`, `pageTextFields`, `setInstanceText`) and
   `component-instance.ts` (`componentInstanceBlock`, `componentLimits`, the instance's props and
   overrides);
   `packages/db/src/schema/components.ts` (`site_components`, `site_component_versions`,
-  `site_component_presence`, migration `0087_components`); `apps/server/src/modules/components/`
-  (`service.ts`: `createComponents`; `live.ts`: `withLiveComponents`, `expandTrees`,
-  `expandLive`, `expandDrafts`; `presence.ts`; `routes.ts`); the `components` publish in
+  `site_component_presence`, `page_schedules.components`, migration `0087_components`);
+  `apps/server/src/modules/components/` (`service.ts`: `createComponents`; `live.ts`:
+  `withLiveComponents`, `expandTrees`, `expandLive`, `expandDrafts`, `componentIdsInTrees`;
+  `settle.ts`: `settleDeleted`; `presence.ts`; `routes.ts`); the scheduled components in
+  `modules/pages/schedules.ts`; instance text in `modules/pages/translations.ts`; the `components` publish in
   `modules/pages/routes.ts`; `apps/web/src/features/editor/components/` (`queries.ts`,
   `known.ts`, `page-components.tsx`, `panel.tsx`, `insert-group.tsx`, `component-editor.tsx`,
   `tools.ts`); `withPlain` and `layersForSite` in `features/editor/clipboard.ts`;

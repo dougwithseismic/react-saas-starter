@@ -162,7 +162,10 @@ each library asset the page, header and footer point at, the variants of its run
 and its audiences' content (which replace it in the browser), its overlays, and the published
 screens of the forms it shows (a form's Thank you, Error and Closed screens), with `width`, `height`, `alt`,
 `focus`, `placeholder`, `color`, `src` and `srcset` (`media.siteManifest()` finds ids with
-`mediaIdsIn`). A video's entry also has `video`: its `sources` (the WebM first, then the MP4), its
+`mediaIdsIn`). The page, its parts and overlays come with reusable components' instances expanded
+already (PRD 78); `siteManifest` expands those in the tests' variants and audiences' content with
+the published components (`expandTrees` with `components.live()`, passed in as `components`)
+before it looks, so their images get sizes too. A video's entry also has `video`: its `sources` (the WebM first, then the MP4), its
 poster's `url`, its captions' address and `uploadedAt`; the poster gets an entry of its own, so
 it shows with `srcset` like any image. Only public companions are included. The site page puts it in `MediaContext` (`features/site/kit/media.tsx`), and
 `useMediaImage` turns an address into the `<img>` attributes. The Image layer, section images
@@ -186,7 +189,9 @@ as "<title> (product)", linking to `/admin/store/products/<id>`) and categories 
 `/admin/store/categories?category=<id>`), and agents' tool calls
 waiting for approval (within their expiry), videos it's the poster, captions or other format of
 (`media`), and public docs whose `::video` lines play it (`doc`, from `publicDocs.videoUses()`,
-passed in as `docVideos`; a failure there is logged and left out). Delete answers 409 `MEDIA_IN_USE` naming them, and
+passed in as `docVideos`; a failure there is logged and left out), and reusable components (PRD 78:
+a component's draft and published copy, as "<name> (component)", linking to the editor of a page
+it's placed on, else `/admin/pages`; a deleted one is left out). Delete answers 409 `MEDIA_IN_USE` naming them, and
 the panel lists the same places under Used on. Not searched: profile pictures and organisation
 logos (set by their owners), the audit log, analytics, alerts, and a translation's copy of its
 source answer. The search matches `/media/<id>` and, since PRD 97 part B, `media:<id>`, so a

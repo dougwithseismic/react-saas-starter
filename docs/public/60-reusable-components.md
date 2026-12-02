@@ -47,7 +47,7 @@ The component saves as you go, like a page. If someone else is editing it, you'l
 
 A variant is a named version of a component: Primary and Secondary, or Default and Highlighted. **Default** is the component as you made it; every other variant is Default plus its own changes.
 
-- Click **Add variant** in the bar and name it. While a variant is selected, what you change is saved to that variant, not to Default.
+- Click **Add variant** in the bar and name it. While a variant is selected, what you change is saved to that variant, not to Default. A variant changes settings only: add, move, remove, rename or lock layers on Default.
 - Open a variant's menu (the arrow beside its name) to rename, duplicate, move or delete it, or to mark it as a draft. Live pages show Default in place of a draft variant until you tick it when you publish the component.
 - Deleting a variant tells you how many instances show it. They show Default instead.
 - The bar says how many instances show the variant you're on.
@@ -63,12 +63,19 @@ When you publish a page that uses a component with unpublished changes, you're a
 - **Publish page and [component]** puts both live, so every live page that uses the component changes.
 - **Page only** publishes just the page. Its instances keep showing the component as last published. If the component has never been published, the page leaves it out until it is.
 
+**Schedule** asks the same question, and does what you chose when the page goes live.
+
+If the component holds a form that isn't published yet, its Publish lets you publish the form with it. If you removed a layer that a prop or a variant changed, those settings wait in the draft (so **⌘Z** can bring the layer back) and go when you publish; the publish says how many.
+
+A preview link shows the page as publishing would: components as they are in the editor, but a draft variant as Default.
+
 Every publish of a component is kept as a version. Click the clock in the component's top bar to see them, and **Restore** one to the component's draft; publish to make it live.
 
 ## Detach and delete
 
 - **Detach** (**⌥⌘B**, or **Alt+Ctrl+B** on Windows) turns an instance back into plain layers on that page, looking exactly as it did. It no longer follows the component. **⌘Z** undoes it.
-- **Detach all and delete**, in a component's settings, turns every instance on every page into plain layers, in drafts and on live pages alike, then deletes the component with its variants and history. It tells you how many instances and pages first, and it can't be undone. It's recorded in **Admin → Audit**.
+- **Detach all and delete**, in a component's settings, turns every instance on every page into plain layers, in drafts and on live pages alike, and in split tests, audiences and page templates too, then deletes the component. It tells you how many instances and pages first, and it can't be undone. It's recorded in **Admin → Audit**.
+- Anyone with the page open at the time is asked to reload before they save, so the instance isn't put back. An instance of a deleted component that turns up later, in an old version you restore or a page scheduled before the delete, arrives as plain layers looking as the component last did when published.
 
 ## Copy and paste
 
@@ -84,3 +91,5 @@ Agents connected through [MCP](/docs/agents-and-the-api) can list your component
 - Live pages show instances as plain HTML, the same as layers placed by hand: nothing extra loads in visitors' browsers.
 - Only admins can make, change, publish or delete components, as with pages.
 - A page's history keeps its instances by reference, so restoring an old version shows the component as it is now.
+- A translation translates an instance's words in that language only: when you edit the translation, set its text **Props**, or add an **Override** for any other words in the component. Translating agents get all of them. The component itself stays the same in every language.
+- In a split test's variant, **Edit component** opens the component and **Back to the variant** returns you to the test.

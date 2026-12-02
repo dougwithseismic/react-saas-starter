@@ -209,15 +209,36 @@ The shapes above hold, with these refinements, sent to the lead:
 - The migration is `0087_components` (`site_components`, `site_component_versions`,
   `site_component_presence`).
 
+**After review (2026-12-02).** The review found 3 high, 10 medium and 15 low issues; the lead's
+calls on them:
+
+- Deleting a component keeps its row (`deleted_at`, `deleted_by`) and versions, hidden from
+  lists and Insert. Detach all and delete locks the pages and translations it rewrites and moves
+  their `updatedAt`, so an editor opened before it gets the conflict prompt. Anything that meets
+  an instance of a deleted component later (a page version restored, a scheduled publish, a
+  split-test variant, a template, a stale tab's save) expands it to plain layers from the last
+  published copy (`settleDeleted`); it never renders blank.
+- Draft saves keep props and overrides whose layer is gone, so an undo or a cut and paste on the
+  main (which keeps layer ids) brings them back; a publish tidies them.
+- Scheduling asks the same "publish these components too?" question; the answer is stored with
+  the schedule (`page_schedules.components`) and done when it runs.
+- Translation: an instance's text props are translated as its values, and the main's other words
+  as overrides in the translation's copy, using the existing translations model
+  (`pageTextFields`, `setInstanceText`). The main has no per-language copy of its own.
+- Previews show what a publish would put live: component drafts, but a draft variant as Default.
+  The editor and the workshop still show draft variants. A page's Publish offers the components
+  it uses with the draft variants it shows, so a preview of a page showing a draft variant
+  differs from what "Publish page and …" would make live. That's the cost of keeping previews
+  honest about the page alone.
+- Renaming or locking a layer on a variant's canvas is refused with a toast.
+- Restoring a page version shows each component as it is now; the History dialog says so.
+- Undoing Create component offers Delete component in a toast once the last instance is gone.
+- The zoom flash after detach-all is cosmetic and stays. Usage is still worked out per request
+  in JavaScript; one SQL query can replace it when sites grow. Insert thumbnails now draw only
+  near the viewport.
+
 **Known limits, left for later.**
 
-- A page's version snapshots keep instances by reference, so restoring an old page version shows
-  the component as it is now. Detach all and delete detaches drafts, live copies, translations,
-  templates, split tests and audiences, but not old page versions.
-- Translating a page doesn't translate the text inside a component's main.
-- A scheduled page publish doesn't publish the page's components with it.
-- Undoing Create component puts the layers back but leaves the component in the list.
-- Renaming a layer on a variant's canvas isn't saved (a variant holds overrides only).
 - The components clip recipe is written (`apps/web/tests/demos/recipes/build.ts`) but the clip
   hasn't been recorded yet.
 
@@ -225,7 +246,11 @@ The shapes above hold, with these refinements, sent to the lead:
 draft variants, expansion, detach, tidying, the agent's instance),
 `apps/server/tests/integration/components.test.ts` (CRUD, publish, the draft not leaking,
 publishing with a page, versions, presence, previews, the agent tools, Detach all and delete with
-its audit, visitors 401 and members 403), `apps/web/tests/editor-speed.test.ts` (copying
+its audit, visitors 401 and members 403),
+`apps/server/tests/integration/component-safety.test.ts` (a stale editor after a delete, an old
+version restored and a scheduled publish after a delete, undo keeping props and overrides,
+restore clashes and limits, draft previews, split tests, audiences and templates on delete,
+scheduled components, translated instances, the name race and presence after delete), `apps/web/tests/editor-speed.test.ts` (copying
 instances with their plain copy) and `apps/web/tests/e2e/components.spec.ts` (make a component
 from a selection, add a variant, set an instance's prop, publish, and see the live page change
 only after the publish).

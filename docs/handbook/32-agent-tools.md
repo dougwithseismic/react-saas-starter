@@ -94,7 +94,11 @@ marks around their words, and that asterisks in other fields are plain text. Wit
 site's languages, the translation's status and `baseUpdatedAt` (null before there is one), short
 instructions, and the page's text as `fields`: `key` (`<node id>:<prop path>`, or `@title` and
 `@description`), `label`, `text` in the default language and `translated`, the current
-translation where it differs. `save_page_translation` (`{ pageId, language, fields: [{ key, text
+translation where it differs. A reusable component's instance (PRD 78) gives the words it shows:
+a text prop's as `<instance>:values.<key>` and the main's other words as
+`<instance>--<layer>:<path>`, labelled with the component's name; `save_page_translation` writes
+them into the translation's copy as the instance's value and overrides, so the main stays shared
+(`pageTextFields`, `setInstanceText`). `save_page_translation` (`{ pageId, language, fields: [{ key, text
 }], baseUpdatedAt }`) writes those keys into the translation's draft (creating it from the page's
 draft when there is none) and never publishes. It answers 400 `INVALID_INPUT` naming any key the
 page doesn't have and any field whose Markdown link or image addresses differ from the original,
@@ -344,7 +348,10 @@ prompt, the tool's mode and the connect command.
 admin tools only read: `list_components` returns each component's id and name, its props (key,
 label, kind, options), its variants (id, name, whether it's a draft, note, how many settings it
 changes), whether its draft has unpublished changes and where it's used (each page's instances,
-and whether its live copy has one); `get_component` (`{ componentId }`) returns one as the
+whether its live copy has one, and `elsewhere`: how many started and draft split tests,
+audiences and page templates hold one). Props whose layer was removed from the main (kept in
+the draft for an undo, `activeProps`) aren't listed, and an instance can't set them. A deleted
+component isn't listed; `get_component` (`{ componentId }`) returns one as the
 editor has it, its draft: the tree, props, variants with their overrides, and usage. An
 `import_page` section can be a `ComponentInstance` (`{ block: "ComponentInstance", props: {
 component, variant, values } }`): `checkPlacedInstances` refuses an unknown component, a
