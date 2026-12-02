@@ -269,13 +269,40 @@ test("Admin → Design: admins and the demo account read it; members are refused
       "/pricing-preview",
     ]);
 
-    // No route serves a file's contents.
+    // No route serves a file's contents, but the code dock (PRD 108, part
+    // B), below: a development server's, for an admin on this machine, and
+    // only a file in an app's or a package's src folder. The production
+    // build has no such route (tsdown.config.ts fails if it does).
     for (const path of [
-      "/api/admin/design/source?file=apps/web/src/app/router.tsx",
       "/api/admin/design/file/apps/web/src/app/router.tsx",
       "/design-manifest.json",
     ])
       assert.notEqual((await request(path, admin.cookie)).status, 200, path);
+    const source = (file: string, cookie: string, ip = "127.0.0.1") =>
+      app.request(
+        `http://localhost:4300/api/admin/design/source?file=${encodeURIComponent(file)}`,
+        { headers: { cookie, "x-kestrel-client-ip": ip } },
+      );
+    const router = "apps/web/src/app/router.tsx";
+    const read = await source(router, admin.cookie);
+    assert.equal(read.status, 200);
+    assert.match(
+      ((await read.json()) as { text: string }).text,
+      /createRouter|routeTree/,
+    );
+    assert.equal((await source(router, member.cookie)).status, 403);
+    assert.equal((await source(router, demo.cookie)).status, 403);
+    assert.equal(
+      (await source(router, admin.cookie, "203.0.113.9")).status,
+      403,
+    );
+    for (const file of [
+      "apps/server/.env",
+      "apps/web/src/../../server/.env",
+      "../../../etc/passwd",
+      "package.json",
+    ])
+      assert.equal((await source(file, admin.cookie)).status, 404, file);
   } finally {
     if (pageIds.length)
       await db.delete(schema.pages).where(inArray(schema.pages.id, pageIds));

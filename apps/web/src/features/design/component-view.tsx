@@ -5,9 +5,9 @@
  * at one width with a handle to drag it to any other; every state under its
  * name (a click on one focuses it) or one state; in light or dark, or for a
  * site block on the page background picked. All of it is in the URL.
- * Part B adds the props and tokens panels and the code dock beside it.
+ * Part B adds the props and tokens panels and the code dock (live-view.tsx).
  */
-import { designKindLabels } from "@repo/contracts";
+import { type DesignRecord, designKindLabels } from "@repo/contracts";
 import {
   Badge,
   Button,
@@ -40,6 +40,7 @@ import {
 } from "react";
 import { siteStylesOptions } from "../site-styles/queries";
 import { LiveFrame, useAppTheme } from "./live-frame";
+import { useLiveView } from "./live-view";
 import { designManifestOptions } from "./queries";
 import type { WorkshopSearch } from "./search";
 import { type WorkshopEntry, workshopEntry } from "./workshop";
@@ -91,6 +92,7 @@ export default function WorkshopComponentPage(): ReactNode {
     <ComponentView
       entry={entry}
       declared={record ? `${record.file}:${record.line}` : undefined}
+      record={record}
     />
   );
 }
@@ -106,10 +108,12 @@ function Missing({ children }: { children: ReactNode }) {
 function ComponentView({
   entry,
   declared,
+  record,
 }: {
   entry: WorkshopEntry;
   /** Where it's declared, from the design manifest. */
   declared?: string;
+  record?: DesignRecord;
 }) {
   const search = useSearch({ from: "/admin/design/c/$id" });
   const navigate = useNavigate({ from: "/admin/design/c/$id" });
@@ -129,6 +133,8 @@ function ComponentView({
     search.state && entry.states.includes(search.state)
       ? search.state
       : undefined;
+  // Part B: props and tokens edited live, the inspector and the code dock.
+  const live = useLiveView({ entry, record, search, set, state, theme, bg });
   // A component drawn outside the flow (a dialog, a menu) gets a frame of
   // its own per state, and each frame runs the app: it opens at one width.
   const opensAt = entry.minHeight ? (entry.widths[0] ?? null) : null;
@@ -206,6 +212,7 @@ function ComponentView({
               bg={bg}
               minHeight={entry.minHeight}
               keepLoaded={!letsGo}
+              live={live.live}
               title={`${entry.name}${shown ? `, ${shown}` : ""} at ${value} px`}
               onFocusState={(name) => set({ state: name })}
               className="rounded-md shadow-card ring-1 ring-(--fr-card-border)"
@@ -240,14 +247,16 @@ function ComponentView({
     });
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center gap-2.5 border-border border-b px-2.5 py-2.5 sm:min-h-12.75 sm:py-1.5">
+    // The toolbar over the frames, the code dock under them and the
+    // inspector beside both.
+    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_minmax(0,1fr)_auto]">
+      <div className="col-span-2 flex shrink-0 flex-wrap items-center gap-2.5 border-border border-b px-2.5 py-2.5 sm:min-h-12.75 sm:py-1.5">
         <Button asChild variant="ghost" size="icon" aria-label="Back to Design">
           <Link to="/admin/design">
             <ArrowLeft />
           </Link>
         </Button>
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="flex min-w-0 flex-[1_1_9rem] items-center gap-2">
           <h1 className="truncate font-[550] text-[13px] text-foreground">
             {entry.name}
           </h1>
@@ -317,11 +326,12 @@ function ComponentView({
               </SegmentedItem>
             </Segmented>
           )}
+          {live.buttons}
         </div>
       </div>
       <div
         data-dragging={drag ? "" : undefined}
-        className="min-h-0 flex-1 overflow-auto bg-canvas data-dragging:cursor-ew-resize data-dragging:select-none [&[data-dragging]_iframe]:pointer-events-none"
+        className="col-start-1 row-start-2 min-h-0 overflow-auto bg-canvas data-dragging:cursor-ew-resize data-dragging:select-none [&[data-dragging]_iframe]:pointer-events-none"
       >
         <div ref={stage} className="grid gap-6 p-4 sm:p-6">
           <p className="text-[12px] text-muted-foreground">
@@ -356,6 +366,8 @@ function ComponentView({
           ))}
         </div>
       </div>
+      {live.dock}
+      {live.inspector}
     </div>
   );
 }

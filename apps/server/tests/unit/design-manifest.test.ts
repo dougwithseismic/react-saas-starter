@@ -76,6 +76,18 @@ test("the manifest lists every component the UI kit exports", () => {
   // Uses count the app's files that import it.
   assert.ok((byId("ui:Button")?.uses ?? 0) > 20);
   assert.ok(byId("ui:Button")?.props.some((prop) => prop.name === "variant"));
+  // A union of literals is listed whole for the props panel (PRD 108,
+  // part B), even where its type string is cut short.
+  const prop = (id: string, name: string) =>
+    byId(id)?.props.find((each) => each.name === name);
+  assert.ok(prop("ui:Button", "variant")?.values?.includes("primary"));
+  assert.ok(prop("ui:Button", "size")?.values?.includes("icon"));
+  assert.match(prop("ui:Badge", "variant")?.type ?? "", /…$/);
+  assert.ok(prop("ui:Badge", "variant")?.values?.includes("warning"));
+  // Through an alias too; a boolean or a node is no list.
+  assert.deepEqual(prop("ui:Input", "inputSize")?.values, ["default", "lg"]);
+  assert.equal(prop("ui:Button", "block")?.values, undefined);
+  assert.equal(prop("ui:Alert", "title")?.values, undefined);
 });
 
 test("the manifest lists the app's routes with their addresses and parents", () => {

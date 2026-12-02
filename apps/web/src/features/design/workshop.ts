@@ -11,6 +11,7 @@ import {
   type PageComponentName,
   pageComponentNames,
   type SiteBlockName,
+  type SiteStyles,
   siteBlockNames,
 } from "@repo/contracts";
 import { type Workshop, workshopWidths } from "@repo/ui/workshop";
@@ -114,3 +115,28 @@ export function isWorkshopMessage<T extends { source: "workshop" }>(
     (data as { source?: unknown }).source === "workshop"
   );
 }
+
+/** A token the view changed (PRD 108, part B), and the theme it's for. */
+export type LiveToken = {
+  /** `all` for a token with one value; `light` or `dark` for one with two. */
+  scope: "all" | "light" | "dark";
+  name: string;
+  value: string;
+};
+
+/**
+ * What the view tells its frames as props and tokens are edited (PRD 108,
+ * part B): the focused state's changed props, the app tokens changed, and
+ * for a site block the site's styles with its token edits.
+ */
+export type LiveMessage = {
+  source: "workshop";
+  type: "live";
+  /**
+   * `fields`: the props a UI kit component's panel edits beyond the state's
+   * own (its declared simple props). A frame applies nothing else.
+   */
+  props?: { state: string; patch: Record<string, unknown>; fields?: string[] };
+  tokens: LiveToken[];
+  site?: SiteStyles;
+};

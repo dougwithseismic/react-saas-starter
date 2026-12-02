@@ -219,3 +219,88 @@ Read-only checks as the demo viewer:
 Known: the 300 px `rootMargin` has no effect inside the canvas or the view's scroll container,
 because the container clips first, so frames load as they come on screen.
 
+### Part B (2026-12-02)
+
+Where things live:
+
+- **Web**, in `apps/web/src/features/design/`:
+  - `live-view.tsx`: the view's part B (toolbar buttons, the inspector, the dock, and edits kept
+    in the URL);
+  - `live-edits.ts`: the URL encoding, `propsPatch`, `readLiveMessage` and `liveTokensCss`;
+  - the inspector and its panels: `inspector.tsx`, `props-panel.tsx`, `block-props.tsx`,
+    `tokens.ts` and `tokens-panel.tsx`;
+  - `code-dock.tsx`.
+  - The shared files changed only additively:
+    - `workshop.ts` gains the `LiveMessage` type;
+    - `frame.tsx` takes `live` messages;
+    - `live-frame.tsx` sends them;
+    - `block-frame.tsx` takes a patch and styles;
+    - `search.ts` gains `panel`, `code`, `props` and `tokens`;
+    - `component-view.tsx` lays out as a grid with the inspector and dock.
+- **Server**:
+  - `modules/design/source.ts` is the dev-only `GET /api/admin/design/source`, mounted in
+    `app.ts` outside production;
+  - `tsdown.config.ts` defines `SERVER_BUILD`, which drops the mount, and fails the build if the
+    route is still bundled;
+  - the manifest generator records literal unions as `values`.
+- **Contracts**: `designPropSchema.values`, `designSourcePath`, `designSourceLimits` and
+  `designSourceSchema`.
+- **UI kit**: exports `./tokens.css`, which the tokens panel imports `?raw`.
+- **Tests**:
+  - `apps/server/tests/unit/design-source.test.ts` covers the refusal, roles and traversal;
+  - the manifest test covers literal unions;
+  - `apps/web/tests/workshop-live.test.tsx`;
+  - `apps/web/tests/e2e/workshop-live.spec.ts`, a sibling of the part A spec so it rebases
+    cleanly beside PRD 107B.
+- No migration, no new dependency.
+
+Decisions made while building:
+
+- **Block props.** A site block's props come from a hidden Craft editor holding only that block.
+  Its `related.settings` is the page editor's own panel, so the fields aren't forked. The editor
+  loads in `useEffect`, after the panel subscribes. In `useLayoutEffect` the panel never saw the
+  block arrive. An editor reporting the patch it was given changes nothing, so it can't loop.
+- **The URL.** An edit is base64url JSON of only the differences, capped at 4000 characters a
+  param. Over the cap it still shows, with a note, but isn't kept. Picking another state resets
+  props.
+- **Tokens.** `@theme inline` aliases aren't emitted by Tailwind v4, so editing `--color-accent`
+  edits `--accent`. Live CSS outweighs `tokens.css` by selector weight (`:root:root`, and
+  `:not(...)` for light), not by order, since a lazy chunk can add its sheet later.
+- **Values reaching a frame are validated:**
+  - a token's name must be a custom property, and its value has no `; { } < > \` and calls no
+    `url()` or other function that loads a file;
+  - props must be plain JSON, and only what the panel could have made: a UI kit state's own data
+    props and its declared simple props, or a block's schema fields. Never a handler, `ref`, `key`,
+    `style`, an address, `srcDoc` or `dangerouslySetInnerHTML`, and at any depth no
+    `dangerouslySetInnerHTML` or `javascript:` address (`livePatch`, applied in the frame);
+  - site styles go through `siteStylesSchema`.
+- **Review fixes.** Review found that a link's `props` could set `dangerouslySetInnerHTML` on a UI
+  kit component and run script as the admin. The frame now filters as above, and a unit test and
+  an e2e test cover that payload. Also from review:
+  - token edits in the URL are read one by one, so one bad value no longer drops them all;
+  - a typed value loses a trailing `;`, and a value that breaks out or loads a file shows an
+    inline error instead;
+  - the code dock is for the `admin` role only, not the demo viewer;
+  - the build guard's marker is checked against the route's message by a test.
+- **Saving site colours** goes through `useSiteStylesDraft().update`, the Styles tab's flow. Its
+  PUT is refused for the demo viewer by the read-only middleware, and the panel hides Save for it.
+- **The local-only check** reads the socket address the entry point sets. It also needs a loopback
+  host name and origin, and refuses forwarding headers that name another machine. That way a
+  phone on the LAN, or a DNS rebind to 127.0.0.1, is refused even though it reaches the dev
+  server.
+- **Ask your agent is left out.** No design-task mechanism exists yet (PRD 109). The acceptance
+  criterion "Copy as CSS and Ask your agent SHALL" exist for an app token is **still open**: Copy
+  as CSS is done, and Ask your agent waits for PRD 109's design tasks.
+- **Polish:**
+  - token names wrap at hyphens instead of being cut;
+  - the inspector reuses `SidePanel`, `PanelSection` and `PropertyRow`, as the page editor's
+    settings do;
+  - on a phone it's a bottom sheet, up to 62dvh, with no page-level overflow.
+
+Known:
+
+- A block field that uploads an image or creates a form writes to the media library or the forms
+  list, as it does in the page editor. The block itself is never saved.
+- Locally, `workshop.spec.ts`'s "Components cards … from the keyboard after a middle-button pan"
+  fails on desktop Chrome. It fails on a clean checkout of the base commit too, so it isn't part B.
+
