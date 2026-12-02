@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -563,6 +563,11 @@ REST route, so its calls log as `api`, and it only runs enabled tools.
 handbook through `services.handbook`, created in `apps/server/src/app.ts` and passed to
 `apiRoutes` as `{ handbook }`. They are admin-only and read-only. Without a handbook they answer
 503 `TOOL_ERROR`. `read_handbook_page` with slug `reference` returns the generated reference.
+
+**Design map.** `get_design_map` (`{ q?, kind? }`, admin, reads only) returns the design manifest
+Admin → Design draws: every app route, site block and UI kit component with its file and line,
+and the site's pages with their state and the blocks each uses. With `q` the first 20 matches
+add their props and where they're used. See [Design workspace](design-workspace).
 
 ## Where it lives
 

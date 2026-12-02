@@ -60,6 +60,9 @@ import {
 } from "../modules/courses/service.js";
 import { courseSources } from "../modules/courses/sources.js";
 import { demoRoutes } from "../modules/demo/routes.js";
+import { createDesignManifest } from "../modules/design/manifest.js";
+import { designRoutes } from "../modules/design/routes.js";
+import { createDesign, type Design } from "../modules/design/service.js";
 import { createOpportunities } from "../modules/experiments/opportunities.js";
 import { experimentRoutes } from "../modules/experiments/routes.js";
 import {
@@ -286,6 +289,14 @@ export function apiRoutes(
       timeZone: () => siteSettings.current().then((saved) => saved.timeZone),
       audience,
     }),
+    design = createDesign(db, {
+      pages,
+      manifest: createDesignManifest({
+        file: env.DESIGN_MANIFEST,
+        rebuild: env.NODE_ENV === "development",
+        logger: createLogger(env),
+      }),
+    }),
   }: {
     pages?: Pages;
     handbook?: Handbook;
@@ -350,6 +361,8 @@ export function apiRoutes(
     // Free reads and "Free with your email" (PRD 94, part B); shared with
     // the page renderer, which counts a metered page's render.
     readers?: Readers;
+    // Admin → Design (PRD 107): the design manifest and the site's pages.
+    design?: Design;
   } = {},
 ) {
   const gate =
@@ -703,6 +716,7 @@ export function apiRoutes(
     .route("/api", audienceRoutes(auth, audience, formBudget))
     .route("/api", formRoutes(auth, forms, { countryHeader }))
     .route("/api", formDestinationRoutes(auth, destinations))
+    .route("/api", designRoutes(auth, design))
     .route(
       "/api",
       agentToolRoutes(
@@ -738,6 +752,7 @@ export function apiRoutes(
             meta,
             store,
             storeOrders,
+            design,
           },
           {
             logger: createLogger(env),

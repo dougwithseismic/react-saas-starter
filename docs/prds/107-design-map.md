@@ -131,4 +131,59 @@ Part A needs PRD 108 part A for live cards. Until it lands, the cards show names
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+### Part A (2026-12-02)
+
+Where things live:
+
+- **Contracts**: `packages/contracts/src/design.ts` (kinds, the record, manifest and page
+  schemas, `designRecordMatches`). `SelectLabel` was added to the UI kit for the page picker's
+  groups.
+- **Server**: `apps/server/scripts/design-manifest.ts` (the generator, `pnpm design:manifest`);
+  `modules/design/` (`manifest.ts` finds, caches and in dev rebuilds it; `service.ts` reads the
+  pages; `routes.ts` serves `GET /api/admin/design/manifest` and `/pages`);
+  `modules/agent-tools/design-tools.ts` (`get_design_map`); `DESIGN_MANIFEST` in `config/env.ts`;
+  `apps/server/turbo.json` (the server build's extra inputs).
+- **Web**: `apps/web/src/features/design/` (`page.tsx`, `canvas.tsx`, `card.tsx`, `layout.ts`,
+  `queries.ts`, `search.ts`), the `adminDesign` route and the Design nav item under Site.
+- **Docs**: handbook page 45, with notes in 00, 22 and 32.
+- No migration.
+
+Decisions made while building:
+
+- **Build time, not commit time.** The server's `build` runs the generator after `tsdown`, so
+  `apps/server/dist/design-manifest.json` ships in the image the Dockerfile already copies, with
+  no manual step and nothing committed. `apps/server/turbo.json` adds the web app, the UI kit and
+  the contracts to the server build's inputs, so a component change misses Turbo's cache. In dev
+  the server reruns the generator in a child process (checked at most once a second) when those
+  folders changed after the file was written.
+- **TypeScript 7's native API** (`typescript/unstable/sync`) opens `apps/web/tsconfig.json` and
+  walks the syntax trees. It reads the router's `createRoute` calls (addresses built from
+  parents, `.map`-made routes expanded, spreads merged), the editor's resolver for blocks (labels
+  and groups from the catalogue in contracts) and `packages/ui`'s PascalCase exports. A route's
+  `renders` follows static imports from its page module; `uses` counts the web app's files that
+  import each UI kit component. Records hold paths, lines, prop names and short type strings.
+- **"Viewer" in the access criterion.** `requireAdmin` lets roles `admin` and `viewer` read, as
+  every admin screen does, and the read-only demo account is a `viewer`. So "a viewer or member is
+  refused, except the demo account" is met as: members (role `user`) and signed-out callers are
+  refused on both routes and the tool; `viewer` (the demo) reads. Refusing a viewer who isn't the
+  configured demo account would need a new rule the rest of the admin panel doesn't have.
+- **A View switch, not a rail.** With two views, Components and Pages sit in a segmented switch in
+  the toolbar, which keeps a phone's width for the canvas. The left rail fits when the Map (part
+  B), Explore (109) and Annotations (111) make it four.
+- **Search hides, never removes.** Every card is drawn once and the search sets `hidden`, so a
+  keystroke re-renders only the cards that change. On the starter's 337 records it takes about
+  5 ms per keystroke (median; 25 ms at worst) in the dev build, measured from the input event to
+  layout in Playwright on desktop Chromium and mobile WebKit.
+- **Pages draws the draft.** Site pages list their draft's blocks (depth-first from `ROOT`,
+  through linked canvases), with a renamed layer's name. A block used twice is the same record
+  under each node id. A block the manifest doesn't know (removed, or from a newer build) gets a
+  dashed card.
+- **The route-type loop.** A lazy page that calls `useSearch({ from })` and leaves its return type
+  inferred makes TypeScript read the route tree while typing the tree, and other routes' search
+  params became `any`. `AdminDesignPage(): ReactNode` breaks the loop; the handbook says so.
+- **The 108A seam** is `LiveRender` in `card.tsx` (draws nothing yet). Ids are `kind:name`, ready
+  for `/admin/design/c/<id>`.
+
+Left for part B and PRD 108A: the Map with "renders" and "links to" edges, feature components,
+remembered layout, the dev-only route with git-status borders and Open in editor, links between
+site pages, and live card renders and the component view (108A).

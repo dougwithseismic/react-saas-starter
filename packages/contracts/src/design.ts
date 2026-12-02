@@ -1,0 +1,113 @@
+import { z } from "zod";
+
+/*
+ * The design workspace (PRD 107): the design manifest the server build
+ * writes from the code, and the site's pages as Admin → Design draws them.
+ * A record's id is stable across builds (`block:HomeHero`, `ui:Button`,
+ * `route:/admin/pages`), so the workshop (PRD 108) can link to it.
+ */
+
+/** What a record is. Part B adds layouts and feature components. */
+export const designKinds = ["route", "block", "ui"] as const;
+export type DesignKind = (typeof designKinds)[number];
+
+export const designKindLabels: Record<DesignKind, string> = {
+  route: "App route",
+  block: "Site block",
+  ui: "UI kit",
+};
+
+export const designPropSchema = z.object({
+  name: z.string(),
+  type: z.string(),
+  optional: z.boolean(),
+});
+export type DesignProp = z.infer<typeof designPropSchema>;
+
+export const designRecordSchema = z.object({
+  /** `kind:name`, stable across builds. */
+  id: z.string(),
+  kind: z.enum(designKinds),
+  /** What people call it: a block's label, a route's address. */
+  name: z.string(),
+  /** What code calls it: the stored block name, the export, the route's component. */
+  code: z.string(),
+  /** A block's catalogue group, a UI kit file, a route's area. */
+  group: z.string(),
+  /** Repo-relative path and 1-based line. Never the file's contents. */
+  file: z.string(),
+  line: z.number().int(),
+  /** Props declared in this codebase; `moreProps` counts the inherited rest. */
+  props: z.array(designPropSchema),
+  moreProps: z.number().int(),
+  /** Site blocks: what the catalogue says, and whether it has an example. */
+  about: z.string().optional(),
+  example: z.boolean().optional(),
+  /** Routes: the full address, the parent route's id and the component's file. */
+  path: z.string().optional(),
+  parent: z.string().optional(),
+  module: z.string().optional(),
+  /** Ids this record renders (a route's UI kit components). "Used by" is the reverse. */
+  renders: z.array(z.string()),
+  /** UI kit: how many of the app's files use it. */
+  uses: z.number().int(),
+});
+export type DesignRecord = z.infer<typeof designRecordSchema>;
+
+export const designManifestSchema = z.object({
+  version: z.literal(1),
+  generatedAt: z.string(),
+  records: z.array(designRecordSchema),
+});
+export type DesignManifest = z.infer<typeof designManifestSchema>;
+
+/** One block on a site page, in the order it's drawn. */
+export const designPageNodeSchema = z.object({
+  id: z.string(),
+  /** The stored block name; its record is `block:<block>`. */
+  block: z.string(),
+  /** The name the editor's layers show, when it was renamed. */
+  label: z.string().nullable(),
+  parent: z.string().nullable(),
+  depth: z.number().int(),
+});
+export type DesignPageNode = z.infer<typeof designPageNodeSchema>;
+
+export const designPageSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  path: z.string(),
+  /** The site's header or footer, shared by every page. */
+  part: z.boolean(),
+  status: z.enum(["draft", "published"]),
+  hasUnpublishedChanges: z.boolean(),
+  publishAt: z.string().nullable(),
+  unpublishAt: z.string().nullable(),
+  /** Members-only, by its own rule or its folder's. */
+  locked: z.boolean(),
+  password: z.boolean(),
+  /** Running or paused experiments on the page. */
+  experiments: z.number().int(),
+  /** The draft's blocks, depth-first. */
+  nodes: z.array(designPageNodeSchema),
+});
+export type DesignPage = z.infer<typeof designPageSchema>;
+
+export const designPagesResponseSchema = z.object({
+  pages: z.array(designPageSchema),
+});
+export type DesignPagesResponse = z.infer<typeof designPagesResponseSchema>;
+
+/** Matches a record by its name, code name, id, file or group. */
+export function designRecordMatches(record: DesignRecord, query: string) {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return (
+    record.name.toLowerCase().includes(q) ||
+    record.code.toLowerCase().includes(q) ||
+    record.id.toLowerCase().includes(q) ||
+    record.group.toLowerCase().includes(q) ||
+    record.file.toLowerCase().includes(q)
+  );
+}

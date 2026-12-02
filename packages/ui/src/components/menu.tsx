@@ -302,6 +302,23 @@ export function SelectItem({
   );
 }
 
+/** A group's heading in a select, as in the dropdown menus. */
+export function SelectLabel({
+  className,
+  ...props
+}: ComponentProps<typeof SelectPrimitive.Label>) {
+  return (
+    <SelectPrimitive.Label
+      data-slot="select-label"
+      className={cn(
+        "flex h-7.5 items-center px-2.5 text-(--fr-text-muted)",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 export const TooltipProvider = TooltipPrimitive.Provider;
 
 export function Tooltip({

@@ -78,6 +78,7 @@ import type { Automations } from "../automations/service.js";
 import type { Billing } from "../billing/service.js";
 import { lessonLockOf } from "../courses/locks.js";
 import type { Courses } from "../courses/service.js";
+import type { Design } from "../design/service.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
 import type { MetaEventsService } from "../feeds/events.js";
@@ -98,6 +99,7 @@ import type { SiteStatusService } from "../site-status/service.js";
 import type { OrderAdmin } from "../store/order-admin.js";
 import type { Store } from "../store/service.js";
 import { courseTools } from "./course-tools.js";
+import { designTools } from "./design-tools.js";
 import { feedTools } from "./feed-tools.js";
 import { glossaryTools } from "./glossary-tools.js";
 import { hookTools } from "./hook-tools.js";
@@ -176,6 +178,8 @@ export type AgentToolServices = {
     | "bundleResults"
   >;
   storeOrders?: Pick<OrderAdmin, "summary">;
+  // The design map (PRD 107): the manifest and the site's pages, read-only.
+  design?: Design;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1666,5 +1670,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...feedTools({ feeds: services.feeds, meta: services.meta }),
     // The store (PRD 93, part C).
     ...storeTools({ store: services.store, orders: services.storeOrders }),
+    // The design map (PRD 107).
+    ...designTools({ design: services.design }),
   ];
 }

@@ -301,6 +301,12 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
+  // The design manifest Admin → Design reads (PRD 107). Unset, the server
+  // looks for the `design-manifest.json` its build writes to its dist folder.
+  DESIGN_MANIFEST: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   // The MCP endpoint's public address when it has a host of its own (see
   // deploy/Caddyfile). Admin → Agents shows it; unset, it shows /api/mcp on
   // the app's origin.

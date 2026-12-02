@@ -2,6 +2,26 @@
 
 ## 2026-12-02
 
+### See every page and component in Admin → Design (PRD 107, part A) · New
+- **Admin → Design → Components** lays out every app route, site block and UI kit component on
+  one canvas, in a column per kind. Each card shows its name, its kind and how often it's used,
+  and hovering shows the file and line it's declared at.
+- Filter by kind, or start typing to search names, code names and files. Cards that don't match
+  hide as you type, and ⌘K jumps to the search.
+- **Pages** draws one page with everything on it. Pick a site page, the header or footer, or an
+  app route. A site page shows its state (published or draft, unpublished changes, scheduled,
+  members only, password, in an experiment) and every block on it, nested like the editor's
+  layers, with a button to edit it. A block used twice is drawn twice. An app route shows the
+  routes it sits inside and the UI kit components it uses.
+- The canvas zooms and pans like the page editor's: the zoom menu, ⌘+ and ⌘-, pinch, or drag
+  the background. On a phone it pans inside the screen, and the page never scrolls sideways.
+- The map is built from the code each time the app is built, so it's always current and needs no
+  setup. It holds names, files and line numbers only, never the code itself.
+- Admins can open it, and so can the read-only demo account. Members are refused.
+- Agents can read the same map with `get_design_map`, to find a component by name, see where it's
+  used and know which file to open before changing anything.
+- Try it: open Admin → Design, type "pricing", then switch to Pages and pick Pricing.
+
 ### Bundles: sell products, downloads and courses together at one price (PRD 93, part D1) · New
 - In Admin → Store, set a product's **Kind** to **Bundle** and choose what's included: whole
   products (the buyer picks the size or colour), one particular variant, digital downloads and
