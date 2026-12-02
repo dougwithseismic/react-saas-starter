@@ -1,14 +1,15 @@
 /*
- * Hooks for agents (PRD 105): read-only, so a coding agent can debug a hook
- * it wrote in apps/server/src/app/index.ts. It sees the events it can hook,
- * what's registered and how the runs went. Payloads, errors and stacks go
- * to admins only, as in Admin → Developers.
+ * Hooks and jobs for agents (PRD 105): read-only, so a coding agent can
+ * debug a hook or a scheduled job it wrote in apps/server/src/app/index.ts.
+ * It sees the events it can hook, what's registered and how the runs went.
+ * Payloads, errors and stacks go to admins only, as in Admin → Developers.
  */
 import {
   appEventNames,
   appEvents,
   hookRunQuerySchema,
   isWebhookEvent,
+  jobRunQuerySchema,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEvents } from "../hooks/service.js";
@@ -104,6 +105,35 @@ export function hookTools({
           ...(await hooks().run(runId, session.user.role === "admin")),
           admin: `/admin/developers?run=${encodeURIComponent(runId)}`,
         };
+      },
+    }),
+    defineTool({
+      name: "list_jobs",
+      title: "List scheduled jobs",
+      description:
+        "The scheduled jobs registered in apps/server/src/app/index.ts under `jobs`: each one's cron schedule and time zone, the schedule in plain words, its time limit, when it next falls due, whether it's running, its last run and its failures in the last 7 days. A job runs once per due time across all servers; one that throws runs again at its next due time.",
+      audience: "admin",
+      input: noInput,
+      annotations: readOnly,
+      async handler() {
+        return {
+          ...(await hooks().jobs.overview()),
+          file: "apps/server/src/app/index.ts",
+          admin: "/admin/developers",
+          docs: "/docs/hooks",
+        };
+      },
+    }),
+    defineTool({
+      name: "job_runs",
+      title: "Read job runs",
+      description:
+        "The latest 50 runs of scheduled jobs, newest first, filtered by job or status (running, succeeded, failed, timed_out): whether each was manual (Run now or `pnpm jobs:run`), the due time it ran for, how long it took, and for admins its error and stack trace, to see why a job failed. Run one again with Run now in Admin → Developers, or locally with `pnpm jobs:run <name>`.",
+      audience: "admin",
+      input: jobRunQuerySchema.strict(),
+      annotations: readOnly,
+      async handler(input, { session }) {
+        return hooks().jobs.runs(input, session.user.role === "admin");
       },
     }),
   ];

@@ -1,4 +1,5 @@
 import { serve } from "@hono/node-server";
+import { jobLimits } from "@repo/contracts";
 import { createDatabase, eq, schema } from "@repo/db";
 import buyerApp from "./app/index.js";
 import { createApp } from "./app.js";
@@ -409,6 +410,16 @@ webhookDelivery.unref();
 // prune claims its day in job_runs, like the webhooks'.
 const hookRuns = setInterval(() => appEvents.kick(), 30 * 1000);
 hookRuns.unref();
+// The buyer's scheduled jobs (PRD 105, part B): every server looks every
+// 15 seconds and one claims each due time. Looking at start runs a job
+// whose due time passed while every server was down, once. With no jobs
+// it does nothing.
+appEvents.jobs.tick();
+const jobChecks = setInterval(
+  () => appEvents.jobs.tick(),
+  jobLimits.checkEveryMs,
+);
+jobChecks.unref();
 async function pruneHooks() {
   try {
     await appEvents.prune();
@@ -658,6 +669,7 @@ async function shutdown() {
   clearInterval(alertDelivery);
   clearInterval(webhookDelivery);
   clearInterval(hookRuns);
+  clearInterval(jobChecks);
   clearInterval(hookPruning);
   clearInterval(formDelivery);
   clearInterval(automationTicks);
@@ -671,9 +683,9 @@ async function shutdown() {
   clearInterval(metaDelivery);
   clearInterval(metaPruning);
   server.close(async () => {
-    // Hooks still running get up to 7 s, alongside analytics' flush, inside
-    // the 10 s below; one that doesn't finish is claimed again once its
-    // lease runs out.
+    // Hooks and jobs still running get up to 7 s, alongside analytics'
+    // flush, inside the 10 s below; a hook that doesn't finish is claimed
+    // again once its lease runs out, and a job is marked failed then.
     await Promise.all([appEvents.drain(7_000), analytics.shutdown()]);
     await pool.end();
     process.exit(0);

@@ -74,7 +74,7 @@ export async function fireAppEvent<N extends AppEventName>(
             fired.tracked.push({ event: tracked, properties, userId });
           },
           entitlements,
-          event: { ...event, attempt, test },
+          event: { ...event, attempt, test, replay: false },
           signal,
         }),
       hook.timeoutMs,

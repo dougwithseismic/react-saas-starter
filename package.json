@@ -16,6 +16,7 @@
     "prepare": "lefthook install",
     "db:generate": "pnpm --filter @repo/db db:generate",
     "hooks:fire": "pnpm --filter @repo/server hooks:fire",
+    "jobs:run": "pnpm --filter @repo/server jobs:run",
     "db:migrate": "pnpm --filter @repo/db db:migrate",
     "db:studio": "pnpm --filter @repo/db db:studio",
     "test:e2e": "pnpm --filter @repo/web test:e2e",

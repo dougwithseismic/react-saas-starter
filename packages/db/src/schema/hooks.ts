@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -7,6 +8,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -49,6 +51,9 @@ export const hookRuns = pgTable(
     lastError: text("last_error"),
     finishedAt: at("finished_at"),
     test: boolean("test").default(false).notNull(),
+    // Made by replaying the event from Admin → Developers (part B): one
+    // more run of the same event and hook, beside the first.
+    replay: boolean("replay").default(false).notNull(),
     // The worker holding it: a random token and a lease on the database's
     // clock. Only the holder of the token may write the result back.
     claimToken: text("claim_token"),
@@ -56,7 +61,10 @@ export const hookRuns = pgTable(
     createdAt: at("created_at").defaultNow().notNull(),
   },
   (t) => [
-    unique("hook_runs_event_hook_unique").on(t.eventId, t.hook),
+    // One run per hook per event as raised; replays add more.
+    uniqueIndex("hook_runs_event_hook_once")
+      .on(t.eventId, t.hook)
+      .where(sql`not ${t.replay}`),
     index("hook_runs_due_idx").on(t.status, t.nextAttemptAt),
     // The overview's last run and failures per hook, and the runs by event.
     index("hook_runs_event_hook_idx").on(t.eventName, t.hook, t.createdAt),
@@ -104,4 +112,55 @@ export const guardRuns = pgTable(
     createdAt: at("created_at").defaultNow().notNull(),
   },
   (t) => [index("guard_runs_created_idx").on(t.createdAt)],
+);
+
+// The buyer's scheduled jobs (PRD 105, part B): one row per job, the lock
+// that makes a due time run once across servers. A claim moves the next
+// due time on (from now, so the ones missed while every server was down
+// make one run) and takes the lease in one conditional update; Run now
+// takes the lease alone. A server whose schedule for the job differs from
+// the row's (in a rolling deploy) doesn't claim it. The starter's own
+// once-a-day work keeps its claims in `job_runs`.
+export const appJobs = pgTable("app_jobs", {
+  name: text("name").primaryKey(),
+  cron: text("cron").notNull(),
+  timeZone: text("time_zone").notNull(),
+  nextDueAt: at("next_due_at").notNull(),
+  // The run holding the job: a random token and a lease on the database's
+  // clock. One run at a time.
+  claimToken: text("claim_token"),
+  leaseUntil: at("lease_until"),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// Each run of a job, for the log: scheduled (once per due time) or manual,
+// how it ended, how long it took, and the error with the top of its stack.
+// A run is written back only while it's still running; one whose lease ran
+// out (its server stopped) is marked failed. Kept 30 days.
+export const appJobRuns = pgTable(
+  "app_job_runs",
+  {
+    id: text("id").primaryKey(),
+    job: text("job").notNull(),
+    // running, succeeded, failed or timed_out.
+    status: text("status").default("running").notNull(),
+    manual: boolean("manual").default(false).notNull(),
+    dueAt: at("due_at").notNull(),
+    startedAt: at("started_at").defaultNow().notNull(),
+    finishedAt: at("finished_at"),
+    durationMs: integer("duration_ms"),
+    error: text("error"),
+    stack: text("stack"),
+    leaseUntil: at("lease_until"),
+  },
+  (t) => [
+    // A scheduled run happens once per due time, whatever else goes wrong.
+    uniqueIndex("app_job_runs_due_once")
+      .on(t.job, t.dueAt)
+      .where(sql`not ${t.manual}`),
+    // The overview's last run and failures per job, and the log by job.
+    index("app_job_runs_job_idx").on(t.job, t.startedAt),
+    // The log, newest first, and the prune.
+    index("app_job_runs_started_idx").on(t.startedAt),
+  ],
 );

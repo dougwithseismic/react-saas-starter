@@ -13,6 +13,7 @@
     "site:reset": "tsx --env-file-if-exists=.env scripts/site-reset.ts",
     "site:patch": "tsx --env-file-if-exists=.env src/site-patch.ts",
     "hooks:fire": "tsx --env-file-if-exists=.env src/hooks-fire.ts",
+    "jobs:run": "tsx --env-file-if-exists=.env src/jobs-run.ts",
     "site:versions": "tsx scripts/template-versions.ts",
     "demo:sample-data": "tsx --env-file-if-exists=.env scripts/demo-sample-data.ts",
     "demos:publish": "tsx --env-file-if-exists=.env scripts/demos-publish.ts"
@@ -32,6 +33,8 @@
     "@scalar/hono-api-reference": "^0.12.6",
     "aws4fetch": "^1.0.20",
     "better-auth": "^1.7.28",
+    "croner": "^11.0.1",
+    "cronstrue": "^3.53.0",
     "hono": "^4.13.11",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-gfm": "^3.1.0",

@@ -5,6 +5,7 @@ import {
   appEvents,
   customEventProperties,
   hookLimits,
+  jobLimits,
   webhookEventIds,
   webhookEvents,
 } from "@repo/contracts";
@@ -73,6 +74,8 @@ test("webhooks offer the same events, labels and order as before", () => {
 test("the example file ships with every example switched off", () => {
   assert.equal(appDefinition.hooks.length, 0);
   assert.deepEqual(appDefinition.guards, {});
+  assert.equal(appDefinition.jobs.length, 0);
+  assert.equal(appDefinition.routes.length, 0);
 });
 
 test("defineApp names every hook and checks timeouts", () => {
@@ -130,6 +133,75 @@ test("defineApp names every hook and checks timeouts", () => {
       }),
     /isn't one of the app's events/,
   );
+});
+
+test("defineApp checks jobs and works out their schedule", () => {
+  const app = defineApp({
+    jobs: {
+      nightly: { cron: "0 3 * * *", run: async () => {} },
+      standup: {
+        cron: "30 9 * * 1-5",
+        timeZone: "Europe/Berlin",
+        timeoutMs: 5_000,
+        run() {},
+      },
+    },
+  });
+  assert.deepEqual(
+    app.jobs.map((job) => [job.name, job.timeZone, job.timeoutMs]),
+    [
+      ["nightly", "UTC", jobLimits.defaultTimeoutMs],
+      ["standup", "Europe/Berlin", 5_000],
+    ],
+  );
+  const nightly = app.job("nightly");
+  assert.ok(nightly);
+  assert.equal(nightly.schedule, "At 03:00 (UTC)");
+  const at = (iso: string) => new Date(iso);
+  // The next due time is strictly after; the latest is at or before.
+  assert.equal(
+    nightly.nextAfter(at("2026-12-01T03:00:00Z"))?.toISOString(),
+    "2026-12-02T03:00:00.000Z",
+  );
+  assert.equal(
+    nightly.latestBy(at("2026-12-02T03:00:00Z"))?.toISOString(),
+    "2026-12-02T03:00:00.000Z",
+  );
+  assert.equal(
+    nightly.latestBy(at("2026-12-02T02:59:59.999Z"))?.toISOString(),
+    "2026-12-01T03:00:00.000Z",
+  );
+  // In its time zone: 09:30 in Berlin is 08:30 UTC in winter.
+  const standup = app.job("standup");
+  assert.equal(
+    standup?.nextAfter(at("2026-12-04T12:00:00Z"))?.toISOString(),
+    "2026-12-07T08:30:00.000Z",
+    "Friday afternoon's next is Monday",
+  );
+  assert.match(standup?.schedule ?? "", /09:30.*\(Europe\/Berlin\)$/);
+  assert.equal(app.job("missing"), undefined);
+  assert.equal(defineApp().jobs.length, 0);
+  assert.equal(defineApp().routes.length, 0);
+
+  for (const [job, message] of [
+    [{ cron: "every night", run() {} }, /five-field cron/],
+    [{ cron: "0 3 * * * *", run() {} }, /five-field cron/],
+    [{ cron: "0 3 31 2 *", run() {} }, /five-field cron/],
+    [{ cron: "0 3 * * *", timeZone: "Mars/Olympus", run() {} }, /time zone/],
+    [{ cron: "0 3 * * *", timeoutMs: 10, run() {} }, /timeoutMs between/],
+    [{ cron: "0 3 * * *" }, /no function to run/],
+  ] as const)
+    assert.throws(
+      () => defineApp({ jobs: { broken: job as never } }),
+      message,
+      JSON.stringify(job),
+    );
+  assert.throws(
+    () => defineApp({ jobs: { "two words": { cron: "0 3 * * *", run() {} } } }),
+    /name each job/,
+  );
+  assert.throws(() => defineApp({ routes: "nope" as never }), /routes/);
+  assert.throws(() => defineApp({ routes: ["nope"] as never }), /routes/);
 });
 
 test("fireAppEvent runs a hook with recorded email and analytics", async () => {
