@@ -112,6 +112,8 @@ const featureCopy: Record<string, FeatureCopy> = {
       href: "/admin/forms",
       demo: true,
     },
+    // A sandboxed form: its answers stay in its own inbox (PRD 106).
+    tryHere: { label: "Fill one in here", href: "#overlay-try-a-form" },
     related: ["overlays", "audience", "webhooks"],
   },
   components: {
@@ -174,6 +176,7 @@ const featureCopy: Record<string, FeatureCopy> = {
       href: "/admin/overlays",
       demo: true,
     },
+    tryHere: { label: "Open one here", href: "#overlay-try-it" },
     related: ["forms", "audience", "paywalls"],
   },
   media: {
@@ -889,6 +892,10 @@ const featureCopy: Record<string, FeatureCopy> = {
       label: "Browse the shop",
       href: "/shop",
     },
+    tryHere: {
+      label: "See Fit for Business",
+      href: "/products/fit-for-business",
+    },
     related: ["product-feeds", "paywalls", "billing"],
   },
   "product-feeds": {
@@ -951,6 +958,11 @@ const featureCopy: Record<string, FeatureCopy> = {
       href: "/admin/overlays",
       demo: true,
     },
+    // A chapter of Fit for Business, free with an email (PRD 106).
+    tryHere: {
+      label: "Read a members' guide",
+      href: "/guides/know-your-numbers",
+    },
     related: ["billing", "courses", "overlays"],
   },
   // ---------------------------------------------------- Teach and community
@@ -981,6 +993,11 @@ const featureCopy: Record<string, FeatureCopy> = {
     tryIt: {
       label: "Open the sample course",
       href: "/courses/zero-to-one-growth",
+    },
+    // The first module is a free preview.
+    tryHere: {
+      label: "Start the free lesson",
+      href: "/courses/zero-to-one-growth/pick-the-customer-first",
     },
     related: ["paywalls", "billing", "page-editor"],
   },
