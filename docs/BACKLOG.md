@@ -293,7 +293,7 @@ a cut."
   - Grants are given only on Stripe's paid webhook, and refunds revoke them.
   - A fair upgrade price for items the buyer already owns.
   - (User ask 2026-12-01; after 93B and 93C. Spec in `docs/prds/93-store.md`.)
-- [~] PRD 99 (part A LIVE 2026-12-01 1fbae15 (#120, migration 0070_courses; site patch added Course and Course list pages and the sample course, refreshed / and /customers/this-site); part B1 LIVE 2026-12-02 e199f68 (#125, migration 0077_courses-run-themselves; no site patch): timed release by date or cohort, quizzes that complete lessons, the Students tab and course emails with a one-click reminders opt-out; part B2 (certificates, the Analytics funnel and revenue per course, the A/B target, narrated clips) next) — Courses:
+- [~] PRD 99 (part A LIVE 2026-12-01 1fbae15 (#120, migration 0070_courses; site patch added Course and Course list pages and the sample course, refreshed / and /customers/this-site); part B1 LIVE 2026-12-02 e199f68 (#125, migration 0077_courses-run-themselves; no site patch): timed release by date or cohort, quizzes that complete lessons, the Students tab and course emails with a one-click reminders opt-out; part B2 (certificates, the Analytics funnel and revenue per course, the A/B target, narrated clips) building since 2026-12-02, autopilot builder: ports 8440/8441, test DBs starter_gate_99c/starter_dev_99c, migration regenerated at merge) — Courses:
   - Part A:
     - modules and lessons, each lesson a page in the editor;
     - a course page with the full syllabus and the teacher, with `Course` data;
