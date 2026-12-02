@@ -795,3 +795,26 @@ Open:
   reaches imported people; a source on the event would let it skip them.
 - A Kajabi or Teachable export checked against a real file, and their columns adjusted if they
   differ.
+
+### Part C2 in production (2026-12-02)
+
+Merged as 15b312d2 (#153), deployed 22:55Z (server and web SUCCESS), with migration
+`0090_course-import` (course_imports, course_import_rows, course_translations, course_words, and
+an `origin` column on courses, modules and lessons). No site patch. Gated locally because GitHub
+Actions is off: `pnpm verify` green on the rebased head (server 901/901, web 951/951), and the
+whole e2e suite had 1189 passed with 0 failures before 108C1 landed. After the rebase, the
+course-import, courses and workshop-features specs passed (39 passed, 1 skipped).
+
+Checked read-only in production as the demo viewer:
+- `/admin/courses/import` draws the Kajabi/Teachable form (a course or students, a CSV up to
+  6 MB or pasted video links) and says importing is off for the demo. `GET
+  /api/admin/course-imports` answers `{"imports":[]}`.
+- `GET /api/admin/courses/sample_course_zero_to_one/translations` answers the default language
+  `en`, no other site languages, and no translations.
+- `/courses/zero-to-one-growth` answers 200. `/de/courses/zero-to-one-growth` answers 404,
+  because the site has no German and the course has no published translation.
+
+Open: event replays as lessons wait for PRD 102 part B. The import fixtures are made from the
+platforms' help-centre descriptions and haven't been checked against a real export. 114A masks
+imported student addresses at `studentLabel` in `courses/imports.ts`. `user.signed_up` fires for
+each account an import makes. Some offer and access wording is English only.
