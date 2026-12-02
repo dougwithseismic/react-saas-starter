@@ -23,6 +23,7 @@ import type {
 import { createMetaEvents } from "../../src/modules/feeds/events.js";
 import { feedsFor, metaEventsFromEnv } from "../../src/modules/feeds/index.js";
 import {
+  type CatalogBatchStatus,
   type CatalogRequest,
   type MetaGraph,
   MetaGraphError,
@@ -64,13 +65,16 @@ const sha256 = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 
 // Product feeds and Meta's events (PRD 103, part A) against a database, with
-// Meta and Stripe replaced by fakes: admin roles, the feed at its private
-// address (and a rotated one's 404), rows held back with reasons, digital
-// products left out until opted in, stock changes on the schedule's build,
-// catalogue pushes of what changed, the pixel's events only with consent and
-// never for staff, Purchase from Stripe's webhook alone (once), delivery with
-// a test code, everything off without Meta's keys, the audit log and the
-// agent tools.
+// Meta and Stripe replaced by fakes: admin roles (a viewer never reads the
+// address), the feed at its private address (and a rotated one's 404), rows
+// held back with reasons, digital products left out until opted in, stock
+// changes on the schedule's build under its lease, catalogue pushes of what
+// changed only once an admin switches them on, Meta's batch results read
+// back, a busy Meta waited for, a refusal and a large archive held for an
+// admin, rows that leave archived, the pixel's events only with a yes the
+// opt-in banner asked for and never for staff, Purchase from Stripe's webhook
+// alone (once), delivery with a test code, a refused token pausing the queue,
+// everything off without Meta's keys, the audit log and the agent tools.
 test("product feeds and Meta's events: feeds, consent, Purchase from the webhook", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async () => {
@@ -100,13 +104,32 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
   const sent: { events: MetaServerEvent[]; testEventCode?: string }[] = [];
   const batches: CatalogRequest[][] = [];
   let metaRefuses: MetaGraphError | null = null;
+  // The catalogue: every call (refused ones too), a refusal to give, and
+  // what Meta made of each batch when it's asked.
+  let catalogCalls = 0;
+  let catalogRefuses: MetaGraphError | null = null;
+  const tookAll = (): CatalogBatchStatus => ({
+    done: true,
+    errors: [],
+    errorCount: 0,
+    warningCount: 0,
+  });
+  let batchResult: (handle: string) => CatalogBatchStatus = tookAll;
+  const polled: string[] = [];
   const graph: MetaGraph = {
     async sendEvents(input) {
       if (metaRefuses) throw metaRefuses;
       sent.push(structuredClone(input));
     },
     async itemsBatch(requests) {
+      catalogCalls += 1;
+      if (catalogRefuses) throw catalogRefuses;
       batches.push(structuredClone(requests));
+      return [`h${batches.length}`];
+    },
+    async batchStatus(handle) {
+      polled.push(handle);
+      return batchResult(handle);
     },
   };
   const meta = createMetaEvents(db, metaConfig(env), { graph });
@@ -162,7 +185,15 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
   });
   const analytics = { capture() {}, identify() {}, async shutdown() {} };
   const auth = createAuth(db, env, analytics);
-  // createApp's optional services in order, ending with Meta's events.
+  // The server's own feeds, as its schedule runs them, shared with the app
+  // as the server shares them.
+  const siteSettings = createSiteSettings(db);
+  const feeds = feedsFor(db, env, meta, {
+    siteName: () =>
+      siteSettings.current().then((saved) => saved.name || env.APP_NAME),
+  });
+  // createApp's optional services in order, ending with Meta's events and
+  // the feeds.
   const app = createApp(
     db,
     auth,
@@ -185,13 +216,8 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
     undefined,
     undefined,
     meta,
+    feeds,
   );
-  // The server's own feeds, as its schedule runs them.
-  const siteSettings = createSiteSettings(db);
-  const feeds = feedsFor(db, env, meta, {
-    siteName: () =>
-      siteSettings.current().then((saved) => saved.name || env.APP_NAME),
-  });
   // The same site without Meta's keys (production today).
   const offEnv = readEnvironment(base);
   const offMeta = metaEventsFromEnv(db, offEnv);
@@ -301,6 +327,15 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
       .where(eq(schema.metaEvents.eventId, eventId));
   }
   const eventId = () => `e${crypto.randomUUID().replaceAll("-", "")}`;
+  async function stored(id: string) {
+    const [row] = await db
+      .select()
+      .from(schema.storeFeeds)
+      .where(eq(schema.storeFeeds.id, id));
+    assert.ok(row);
+    return row;
+  }
+
   const sentIds = () =>
     sent.flatMap((batch) => batch.events.map((event) => event.event_id));
 
@@ -348,6 +383,14 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
     const mugId = `MUG-${suffix}`;
 
     const admin = await signup("feeds-admin", "admin");
+    // The cookie banner's mode, as an admin sets it.
+    const setConsent = async (mode: "off" | "notice" | "opt-in") =>
+      ok(
+        await call("PUT", "/api/admin/site/consent", {
+          cookie: admin.cookie,
+          body: { mode, regional: false, text: "", policyUrl: "/privacy" },
+        }),
+      );
     const viewer = await signup("feeds-viewer", "viewer");
     const member = await signup("feeds-member");
 
@@ -395,7 +438,7 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
       403,
     );
 
-    // --- A feed, built at once, pushed to the catalogue -------------------
+    // --- A feed, built at once; sending to Meta is the admin's switch -----
     const feed = await ok<Feed>(
       await call("POST", "/api/admin/store/feeds", {
         cookie: admin.cookie,
@@ -403,12 +446,29 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
       }),
       201,
     );
-    assert.equal(feed.push, true, "the first feed pushes to the catalogue");
+    assert.equal(feed.push, false, "a new feed never sends on its own");
     assert.equal(feed.rows, 3, "the tee's two sizes and the mug");
     assert.match(
       feed.urls.xml,
       new RegExp(`^http://localhost:4300/feeds/${feed.id}/[0-9a-f]{32}\\.xml$`),
     );
+    assert.equal(feed.urls.hidden, false);
+    await feeds.idle();
+    assert.equal(catalogCalls, 0, "nothing sent before the switch");
+    // A viewer sees the feed, never its address.
+    const viewed = await ok<{ feeds: Feed[] }>(
+      await call("GET", "/api/admin/store/feeds", { cookie: viewer.cookie }),
+    );
+    assert.equal(viewed.feeds[0]?.urls.hidden, true);
+    assert.doesNotMatch(JSON.stringify(viewed), /[0-9a-f]{32}/);
+    const switched = await ok<Feed>(
+      await call("PUT", `/api/admin/store/feeds/${feed.id}`, {
+        cookie: admin.cookie,
+        body: { push: true },
+      }),
+    );
+    assert.equal(switched.push, true);
+    await feeds.idle();
     assert.equal(batches.length, 1);
     assert.deepEqual(
       batches[0]?.map((request) => [request.method, request.data.id]).sort(),
@@ -423,6 +483,26 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
       (pushedMug?.data as { price?: string } | undefined)?.price,
       "12.00 GBP",
     );
+    // Meta works through a batch later: the schedule reads back how it went.
+    assert.match(
+      (await stored(feed.id)).pushStatus ?? "",
+      /^Sent 3 changes to Meta's catalogue; waiting for Meta's results$/,
+    );
+    batchResult = () => ({
+      done: false,
+      errors: [],
+      errorCount: 0,
+      warningCount: 0,
+    });
+    await feeds.tick();
+    assert.deepEqual(polled, ["h1"]);
+    assert.match((await stored(feed.id)).pushStatus ?? "", /waiting/);
+    batchResult = () => ({ ...tookAll(), warningCount: 1 });
+    await feeds.tick();
+    const read = await stored(feed.id);
+    assert.equal(read.pushStatus, "Meta took all 3 changes (1 warning)");
+    assert.deepEqual(read.pushBatches, []);
+    batchResult = tookAll;
 
     // The file Meta fetches: no session needed, only the address.
     const xml = await call("GET", pathOf(feed.urls.xml));
@@ -467,6 +547,8 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
         cookie: viewer.cookie,
       }),
     );
+    assert.equal(detail.feed.urls.hidden, true, "only admins read the address");
+    assert.doesNotMatch(detail.feed.urls.xml, /[0-9a-f]{32}/);
     const reportOf = (shown: FeedDetail, id: string) =>
       shown.products.find((each) => each.productId === id);
     assert.equal(reportOf(detail, bare.id)?.status, "held");
@@ -574,14 +656,16 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
     assert.equal(reportOf(opted, ebook.id)?.status, "in");
 
     // --- Stock runs out: the schedule's build says so, and pushes the change
+    // (once the saves' background build is done).
+    await feeds.idle();
     const pushes = batches.length;
-    await db
-      .update(schema.storeVariants)
-      .set({ stock: 0 })
-      .where(eq(schema.storeVariants.id, mug.variants[0] ?? ""));
-    await db
-      .delete(schema.jobRuns)
-      .where(eq(schema.jobRuns.name, "feeds:build"));
+    assert.ok(pushes > 1, "the saves' changes went in the background");
+    const mugStock = (stock: number) =>
+      db
+        .update(schema.storeVariants)
+        .set({ stock })
+        .where(eq(schema.storeVariants.id, mug.variants[0] ?? ""));
+    await mugStock(0);
     await feeds.tick();
     const restocked = await ok<FeedDetail>(
       await call("GET", `/api/admin/store/feeds/${feed.id}`, {
@@ -599,14 +683,176 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
       [mugId],
       "only what changed is sent",
     );
-    // Another run straight away is another replica's: it waits its turn.
+    // Another replica holding the lease: this one's run does nothing.
     const before = batches.length;
+    await mugStock(3);
     await db
-      .update(schema.storeVariants)
-      .set({ stock: 3 })
-      .where(eq(schema.storeVariants.id, mug.variants[0] ?? ""));
+      .update(schema.jobRuns)
+      .set({ lastRunAt: new Date() })
+      .where(eq(schema.jobRuns.name, "feeds:build"));
     await feeds.tick();
     assert.equal(batches.length, before);
+    // Once it lets go, the next run sends the change.
+    await db
+      .update(schema.jobRuns)
+      .set({ lastRunAt: new Date(0) })
+      .where(eq(schema.jobRuns.name, "feeds:build"));
+    await feeds.tick();
+    assert.equal(batches.length, before + 1);
+    // Nothing changed since: no build, nothing sent. Meta's results for the
+    // last batch are read back, a refused row by its id.
+    batchResult = () => ({
+      done: true,
+      errors: [{ id: mugId, message: "Invalid availability" }],
+      errorCount: 1,
+      warningCount: 0,
+    });
+    const calls = catalogCalls;
+    const builtAt = (await stored(feed.id)).builtAt;
+    await feeds.tick();
+    assert.equal(catalogCalls, calls);
+    assert.deepEqual((await stored(feed.id)).builtAt, builtAt);
+    assert.equal(
+      (await stored(feed.id)).pushStatus,
+      `Meta took 0 of 1 change and refused 1: ${mugId}: Invalid availability`,
+    );
+    batchResult = tookAll;
+
+    // --- Meta busy: the push waits, then goes again ----------------------
+    catalogCalls = 0;
+    catalogRefuses = new MetaGraphError(
+      "Please reduce calls",
+      400,
+      17,
+      "transient",
+    );
+    // Sold out again: a change Meta would see (a stock count alone isn't).
+    await mugStock(0);
+    await feeds.tick();
+    const busyFeed = await stored(feed.id);
+    assert.equal(catalogCalls, 1);
+    assert.equal(busyFeed.pushFailures, 1);
+    assert.ok((busyFeed.pushRetryAt?.getTime() ?? 0) > Date.now());
+    assert.match(
+      busyFeed.pushStatus ?? "",
+      /^Meta is busy \(Please reduce calls\); trying again in 2 minutes$/,
+    );
+    assert.equal(busyFeed.pushHold, null);
+    // Not yet: the next run leaves it.
+    await feeds.tick();
+    assert.equal(catalogCalls, 1);
+    catalogRefuses = null;
+    await db
+      .update(schema.storeFeeds)
+      .set({ pushRetryAt: new Date(Date.now() - 1000) })
+      .where(eq(schema.storeFeeds.id, feed.id));
+    const beforeRetry = batches.length;
+    await feeds.tick();
+    assert.equal(batches.length, beforeRetry + 1);
+    assert.deepEqual(
+      batches.at(-1)?.map((request) => request.data.id),
+      [mugId],
+    );
+    assert.equal((await stored(feed.id)).pushRetryAt, null);
+    assert.equal((await stored(feed.id)).pushFailures, 0);
+
+    // --- Meta refuses: nothing more goes until an admin sends again -------
+    catalogRefuses = new MetaGraphError(
+      "Invalid catalogue item",
+      400,
+      100,
+      "event",
+    );
+    // Back in stock.
+    await mugStock(5);
+    await feeds.tick();
+    const refusedFeed = await ok<FeedDetail>(
+      await call("GET", `/api/admin/store/feeds/${feed.id}`, {
+        cookie: admin.cookie,
+      }),
+    );
+    assert.deepEqual(refusedFeed.feed.pushHold, {
+      kind: "refused",
+      message: "Invalid catalogue item",
+    });
+    assert.match(refusedFeed.feed.pushStatus ?? "", /^Stopped: Meta refused/);
+    const stoppedAt = catalogCalls;
+    await mugStock(6);
+    await feeds.tick();
+    assert.equal(catalogCalls, stoppedAt, "nothing tried while it's held");
+    catalogRefuses = null;
+    const sendAgain = `/api/admin/store/feeds/${feed.id}/push`;
+    assert.equal(
+      (await call("POST", sendAgain, { cookie: viewer.cookie })).status,
+      403,
+    );
+    const resumed = await ok<Feed>(
+      await call("POST", sendAgain, { cookie: admin.cookie }),
+    );
+    assert.equal(resumed.pushHold, null);
+    await feeds.idle();
+    assert.equal(catalogCalls, stoppedAt + 1);
+    assert.deepEqual(
+      batches.at(-1)?.map((request) => request.data.id),
+      [mugId],
+    );
+    assert.equal(
+      (await call("POST", sendAgain, { cookie: admin.cookie })).status,
+      409,
+      "nothing waiting",
+    );
+
+    // --- A push that would archive much of the catalogue waits ------------
+    const bulk: string[] = [];
+    for (let i = 0; i < 12; i += 1)
+      bulk.push((await product(`bulk${i}`, {})).id);
+    await feeds.tick();
+    assert.equal(batches.at(-1)?.length, 12, "twelve new rows sent");
+    // A bulk change takes them all out of the feed: held, not sent.
+    await db
+      .update(schema.storeProducts)
+      .set({ tags: [], updatedAt: new Date() })
+      .where(inArray(schema.storeProducts.id, bulk));
+    const beforeArchive = catalogCalls;
+    await feeds.tick();
+    assert.equal(catalogCalls, beforeArchive);
+    const held = await ok<FeedDetail>(
+      await call("GET", `/api/admin/store/feeds/${feed.id}`, {
+        cookie: admin.cookie,
+      }),
+    );
+    assert.deepEqual(held.feed.pushHold, {
+      kind: "archive",
+      archive: 12,
+      of: 16,
+    });
+    // The file Meta fetches already leaves them out; only the push waits.
+    assert.equal(held.feed.rows, 4);
+    assert.equal(
+      (await call("POST", sendAgain, { cookie: viewer.cookie })).status,
+      403,
+    );
+    await ok<Feed>(await call("POST", sendAgain, { cookie: admin.cookie }));
+    await feeds.idle();
+    const archived = batches.at(-1) ?? [];
+    assert.equal(archived.length, 12);
+    assert.ok(
+      archived.every(
+        (request) =>
+          request.method === "UPDATE" &&
+          request.data.status === "archived" &&
+          Object.keys(request.data).sort().join() === "id,status",
+      ),
+      "rows that leave are archived, never deleted",
+    );
+    const afterArchive = await stored(feed.id);
+    assert.equal(afterArchive.pushHold, null);
+    assert.equal(
+      Object.values(afterArchive.pushedRows as Record<string, string>).filter(
+        (mark) => mark === "a:left",
+      ).length,
+      12,
+    );
 
     // --- Meta's settings: which keys are set, never the token -------------
     const status = await ok<MetaEvents>(
@@ -633,239 +879,43 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
         body: { testEventCode: "TEST12345", limitedDataUse: true },
       }),
     );
-    const pixel = await ok<{ pixelId: string | null; limitedDataUse: boolean }>(
-      await call("GET", "/api/store/meta/pixel"),
-    );
-    assert.deepEqual(pixel, {
+    // The pixel: only once the cookie banner asks for consent.
+    const pixelNow = async () =>
+      ok<{ pixelId: string | null; limitedDataUse: boolean }>(
+        await call("GET", "/api/store/meta/pixel"),
+      );
+    for (const mode of ["off", "notice"] as const) {
+      await setConsent(mode);
+      assert.deepEqual(await pixelNow(), {
+        pixelId: null,
+        limitedDataUse: true,
+      });
+      const shownMode = await ok<MetaEvents>(
+        await call("GET", "/api/admin/store/meta", { cookie: viewer.cookie }),
+      );
+      assert.equal(shownMode.status.consentMode, mode);
+    }
+    await setConsent("opt-in");
+    assert.deepEqual(await pixelNow(), {
       pixelId: "1234567890123",
       limitedDataUse: true,
     });
 
-    // --- The browser's events, worked out on the server -------------------
+    // --- Meta needs the banner to ask, and a yes ---------------------------
     const shopper = `_fbp=fb.1.1793519000.42; exp_vid=${crypto.randomUUID()}`;
-    const page = `http://localhost:4300/store/product/${tee.id}?fbclid=abc123`;
-    const viewId = eventId();
-    const view = await ok<MetaPixelEvent>(
-      await call("POST", "/api/store/meta/events", {
-        cookie: shopper,
-        body: {
-          name: "ViewContent",
-          eventId: viewId,
-          productId: tee.id,
-          variantId: tee.variants[0],
-          pageUrl: page,
-        },
-      }),
-    );
-    assert.equal(view?.eventId, viewId);
-    assert.deepEqual(view?.data.content_ids, [teeM], "the feed's own id");
-    assert.equal(view?.data.value, 25);
-    assert.equal(view?.data.currency, "GBP");
-    // A product with several sizes and none chosen: its group.
-    const group = await ok<MetaPixelEvent>(
-      await call("POST", "/api/store/meta/events", {
-        cookie: shopper,
-        body: {
-          name: "ViewContent",
-          eventId: eventId(),
-          productId: tee.id,
-          pageUrl: page,
-        },
-      }),
-    );
-    assert.deepEqual(group?.data.content_ids, [tee.id]);
-    assert.equal(group?.data.content_type, "product_group");
-    const cartId = eventId();
-    const added = await ok<MetaPixelEvent>(
-      await call("POST", "/api/store/meta/events", {
-        cookie: shopper,
-        body: {
-          name: "AddToCart",
-          eventId: cartId,
-          variantId: tee.variants[1],
-          quantity: 2,
-          pageUrl: page,
-        },
-      }),
-    );
-    assert.deepEqual(added?.data.content_ids, [teeL]);
-    assert.equal(added?.data.value, 50);
-    // The server's copy, under the same event id, sent in the background
-    // with the test code.
-    const [viewRow] = await queued(viewId);
-    assert.ok(viewRow, "the server's copy is queued");
-    assert.equal(viewRow.testCode, "TEST12345");
-    await meta.kick();
-    assert.ok(sentIds().includes(cartId));
-    const viewBatch = sent.find((batch) =>
-      batch.events.some((event) => event.event_id === viewId),
-    );
-    assert.equal(viewBatch?.testEventCode, "TEST12345");
-    const viewPayload = viewBatch?.events.find(
-      (event) => event.event_id === viewId,
-    );
-    assert.equal(viewPayload?.event_name, "ViewContent");
-    assert.equal(viewPayload?.action_source, "website");
-    assert.deepEqual(viewPayload?.custom_data.content_ids, [teeM]);
-    assert.equal(viewPayload?.user_data.fbp, "fb.1.1793519000.42");
-    assert.match(String(viewPayload?.user_data.fbc), /^fb\.1\.\d+\.abc123$/);
-    assert.equal(typeof viewPayload?.user_data.client_user_agent, "string");
-    assert.deepEqual(viewPayload?.data_processing_options, ["LDU"]);
-    const [viewSent] = await queued(viewId);
-    assert.equal(viewSent?.status, "sent");
-    assert.equal(
-      (viewSent?.payload as { user_data?: unknown } | undefined)?.user_data,
-      undefined,
-      "the visitor's details go once it's sent",
-    );
-    // The same event again: queued once.
-    await call("POST", "/api/store/meta/events", {
-      cookie: shopper,
-      body: {
-        name: "ViewContent",
-        eventId: viewId,
-        productId: tee.id,
-        variantId: tee.variants[0],
-        pageUrl: page,
-      },
-    });
-    assert.equal((await queued(viewId)).length, 1);
-
-    // The site's own staff and bots aren't counted.
-    const staffId = eventId();
-    assert.equal(
-      await ok(
-        await call("POST", "/api/store/meta/events", {
-          cookie: admin.cookie,
-          body: {
-            name: "ViewContent",
-            eventId: staffId,
-            productId: mug.id,
-            pageUrl: page,
-          },
-        }),
-      ),
-      null,
-    );
-    const botId = eventId();
-    assert.equal(
-      await ok(
-        await call("POST", "/api/store/meta/events", {
-          ua: "Googlebot/2.1 (+http://www.google.com/bot.html)",
-          body: {
-            name: "ViewContent",
-            eventId: botId,
-            productId: mug.id,
-            pageUrl: page,
-          },
-        }),
-      ),
-      null,
-    );
-    assert.equal(
-      (await queued(staffId)).length + (await queued(botId)).length,
-      0,
-    );
-    // A draft, or a variant of another product: nothing.
-    assert.equal(
-      await ok(
-        await call("POST", "/api/store/meta/events", {
-          body: {
-            name: "ViewContent",
-            eventId: eventId(),
-            productId: draft.id,
-            pageUrl: page,
-          },
-        }),
-      ),
-      null,
-    );
-    assert.equal(
-      await ok(
-        await call("POST", "/api/store/meta/events", {
-          body: {
-            name: "ViewContent",
-            eventId: eventId(),
-            productId: mug.id,
-            variantId: tee.variants[0],
-            pageUrl: page,
-          },
-        }),
-      ),
-      null,
-    );
-    // Purchase is never the browser's to ask for.
-    assert.equal(
-      (
-        await call("POST", "/api/store/meta/events", {
-          body: { name: "Purchase", eventId: eventId(), pageUrl: page },
-        })
-      ).status,
-      400,
-    );
-
-    // --- With the banner on opt-in, nothing without a yes -----------------
-    await ok(
-      await call("PUT", "/api/admin/site/consent", {
-        cookie: admin.cookie,
-        body: {
-          mode: "opt-in",
-          regional: false,
-          text: "",
-          policyUrl: "/privacy",
-        },
-      }),
-    );
-    const askedId = eventId();
-    assert.equal(
-      await ok(
-        await call("POST", "/api/store/meta/events", {
-          cookie: shopper,
-          body: {
-            name: "AddToCart",
-            eventId: askedId,
-            variantId: tee.variants[0],
-            quantity: 1,
-            pageUrl: page,
-          },
-        }),
-      ),
-      null,
-    );
-    assert.equal((await queued(askedId)).length, 0, "no server copy either");
-    const noId = eventId();
-    assert.equal(
-      await ok(
-        await call("POST", "/api/store/meta/events", {
-          cookie: `${shopper}; ${consentCookie}=no`,
-          body: {
-            name: "AddToCart",
-            eventId: noId,
-            variantId: tee.variants[0],
-            quantity: 1,
-            pageUrl: page,
-          },
-        }),
-      ),
-      null,
-    );
     const consented = `${shopper}; ${consentCookie}=yes`;
-    const yesId = eventId();
-    const yes = await ok<MetaPixelEvent>(
-      await call("POST", "/api/store/meta/events", {
-        cookie: consented,
+    const page = `http://localhost:4300/store/product/${tee.id}?fbclid=abc123`;
+    const addOne = (cookie: string, id: string) =>
+      call("POST", "/api/store/meta/events", {
+        cookie,
         body: {
           name: "AddToCart",
-          eventId: yesId,
+          eventId: id,
           variantId: tee.variants[0],
           quantity: 1,
           pageUrl: page,
         },
-      }),
-    );
-    assert.equal(yes?.eventId, yesId);
-
-    // --- Checkout and Purchase, from Stripe's webhook alone ---------------
+      });
     const cartCookieOf = (response: Response) => {
       const match = (response.headers.get("set-cookie") ?? "").match(
         /store_cart=([^;]*)/,
@@ -919,9 +969,250 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
         type,
       );
     }
+    // Off, or only a notice: nobody said yes, whatever the cookie holds.
+    for (const mode of ["off", "notice"] as const) {
+      await setConsent(mode);
+      for (const cookie of [
+        shopper,
+        `${shopper}; ${consentCookie}=seen`,
+        consented,
+      ]) {
+        const id = eventId();
+        assert.equal(await ok(await addOne(cookie, id)), null, mode);
+        assert.equal((await queued(id)).length, 0, "no server copy either");
+      }
+      // Nor does a checkout count as tracked, so Purchase never goes.
+      const unasked = await checkoutAs(consented);
+      assert.equal(unasked.order.attribution?.tracked, false, mode);
+      assert.equal(unasked.order.attribution?.fbp, null, mode);
+    }
+    // Opt-in: not answered, or no, nothing; a yes, the event.
+    await setConsent("opt-in");
+    for (const cookie of [shopper, `${shopper}; ${consentCookie}=no`]) {
+      const id = eventId();
+      assert.equal(await ok(await addOne(cookie, id)), null);
+      assert.equal((await queued(id)).length, 0, "no server copy either");
+    }
+    const yesId = eventId();
+    const yes = await ok<MetaPixelEvent>(await addOne(consented, yesId));
+    assert.equal(yes?.eventId, yesId);
+
+    // --- The browser's events, worked out on the server -------------------
+    const viewId = eventId();
+    const view = await ok<MetaPixelEvent>(
+      await call("POST", "/api/store/meta/events", {
+        cookie: consented,
+        body: {
+          name: "ViewContent",
+          eventId: viewId,
+          productId: tee.id,
+          variantId: tee.variants[0],
+          pageUrl: page,
+        },
+      }),
+    );
+    assert.equal(view?.eventId, viewId);
+    assert.deepEqual(view?.data.content_ids, [teeM], "the feed's own id");
+    assert.equal(view?.data.value, 25);
+    assert.equal(view?.data.currency, "GBP");
+    // A product with several sizes and none chosen: its group.
+    const group = await ok<MetaPixelEvent>(
+      await call("POST", "/api/store/meta/events", {
+        cookie: consented,
+        body: {
+          name: "ViewContent",
+          eventId: eventId(),
+          productId: tee.id,
+          pageUrl: page,
+        },
+      }),
+    );
+    assert.deepEqual(group?.data.content_ids, [tee.id]);
+    assert.equal(group?.data.content_type, "product_group");
+    const cartId = eventId();
+    const added = await ok<MetaPixelEvent>(
+      await call("POST", "/api/store/meta/events", {
+        cookie: consented,
+        body: {
+          name: "AddToCart",
+          eventId: cartId,
+          variantId: tee.variants[1],
+          quantity: 2,
+          pageUrl: page,
+        },
+      }),
+    );
+    assert.deepEqual(added?.data.content_ids, [teeL]);
+    assert.equal(added?.data.value, 50);
+    // The server's copy, under the same event id, sent in the background
+    // with the test code.
+    const [viewRow] = await queued(viewId);
+    assert.ok(viewRow, "the server's copy is queued");
+    assert.equal(viewRow.testCode, "TEST12345");
+    await meta.kick();
+    assert.ok(sentIds().includes(cartId));
+    const viewBatch = sent.find((batch) =>
+      batch.events.some((event) => event.event_id === viewId),
+    );
+    assert.equal(viewBatch?.testEventCode, "TEST12345");
+    const viewPayload = viewBatch?.events.find(
+      (event) => event.event_id === viewId,
+    );
+    assert.equal(viewPayload?.event_name, "ViewContent");
+    assert.equal(viewPayload?.action_source, "website");
+    assert.deepEqual(viewPayload?.custom_data.content_ids, [teeM]);
+    assert.equal(viewPayload?.user_data.fbp, "fb.1.1793519000.42");
+    assert.match(String(viewPayload?.user_data.fbc), /^fb\.1\.\d+\.abc123$/);
+    assert.equal(typeof viewPayload?.user_data.client_user_agent, "string");
+    assert.deepEqual(viewPayload?.data_processing_options, ["LDU"]);
+    const [viewSent] = await queued(viewId);
+    assert.equal(viewSent?.status, "sent");
+    assert.equal(
+      (viewSent?.payload as { user_data?: unknown } | undefined)?.user_data,
+      undefined,
+      "the visitor's details go once it's sent",
+    );
+    // The same event again: queued once.
+    await call("POST", "/api/store/meta/events", {
+      cookie: consented,
+      body: {
+        name: "ViewContent",
+        eventId: viewId,
+        productId: tee.id,
+        variantId: tee.variants[0],
+        pageUrl: page,
+      },
+    });
+    assert.equal((await queued(viewId)).length, 1);
+
+    // The site's own staff and bots aren't counted.
+    const staffId = eventId();
+    assert.equal(
+      await ok(
+        await call("POST", "/api/store/meta/events", {
+          cookie: `${admin.cookie}; ${consentCookie}=yes`,
+          body: {
+            name: "ViewContent",
+            eventId: staffId,
+            productId: mug.id,
+            pageUrl: page,
+          },
+        }),
+      ),
+      null,
+    );
+    const botId = eventId();
+    assert.equal(
+      await ok(
+        await call("POST", "/api/store/meta/events", {
+          cookie: consented,
+          ua: "Googlebot/2.1 (+http://www.google.com/bot.html)",
+          body: {
+            name: "ViewContent",
+            eventId: botId,
+            productId: mug.id,
+            pageUrl: page,
+          },
+        }),
+      ),
+      null,
+    );
+    assert.equal(
+      (await queued(staffId)).length + (await queued(botId)).length,
+      0,
+    );
+    // A draft, or a variant of another product: nothing.
+    assert.equal(
+      await ok(
+        await call("POST", "/api/store/meta/events", {
+          cookie: consented,
+          body: {
+            name: "ViewContent",
+            eventId: eventId(),
+            productId: draft.id,
+            pageUrl: page,
+          },
+        }),
+      ),
+      null,
+    );
+    assert.equal(
+      await ok(
+        await call("POST", "/api/store/meta/events", {
+          cookie: consented,
+          body: {
+            name: "ViewContent",
+            eventId: eventId(),
+            productId: mug.id,
+            variantId: tee.variants[0],
+            pageUrl: page,
+          },
+        }),
+      ),
+      null,
+    );
+    // A variant that's switched off can't be added.
+    await db
+      .update(schema.storeVariants)
+      .set({ available: false })
+      .where(eq(schema.storeVariants.id, tee.variants[1] ?? ""));
+    const offVariant = eventId();
+    assert.equal(
+      await ok(
+        await call("POST", "/api/store/meta/events", {
+          cookie: consented,
+          body: {
+            name: "AddToCart",
+            eventId: offVariant,
+            variantId: tee.variants[1],
+            quantity: 1,
+            pageUrl: page,
+          },
+        }),
+      ),
+      null,
+    );
+    assert.equal((await queued(offVariant)).length, 0);
+    await db
+      .update(schema.storeVariants)
+      .set({ available: true })
+      .where(eq(schema.storeVariants.id, tee.variants[1] ?? ""));
+    // A page that isn't the site's: never sent as where it happened, and
+    // its click id isn't the visitor's.
+    const foreignId = eventId();
+    await ok(
+      await call("POST", "/api/store/meta/events", {
+        cookie: consented,
+        body: {
+          name: "ViewContent",
+          eventId: foreignId,
+          productId: tee.id,
+          variantId: tee.variants[0],
+          pageUrl: "https://elsewhere.example/p?fbclid=planted1",
+        },
+      }),
+    );
+    const [foreign] = await queued(foreignId);
+    const foreignPayload = foreign?.payload as MetaServerEvent | undefined;
+    assert.ok(foreignPayload);
+    assert.equal(foreignPayload.event_source_url, undefined);
+    assert.equal(foreignPayload.user_data.fbc, undefined);
+    // Purchase is never the browser's to ask for.
+    assert.equal(
+      (
+        await call("POST", "/api/store/meta/events", {
+          body: { name: "Purchase", eventId: eventId(), pageUrl: page },
+        })
+      ).status,
+      400,
+    );
+
+    // --- Checkout and Purchase, from Stripe's webhook alone ---------------
 
     const bought = await checkoutAs(consented);
     assert.equal(bought.order.attribution?.tracked, true);
+    // Meta's cookie, kept for the server's Purchase.
+    assert.equal(bought.order.attribution?.fbp, "fb.1.1793519000.42");
     // Checkout opening: the pending order's contents, under its own id.
     const opened = await ok<MetaPixelEvent>(
       await call("POST", "/api/store/meta/events", {
@@ -1041,7 +1332,7 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
     assert.equal((await queued(`purchase:${staffBuy.sessionId}`)).length, 0);
 
     // --- Meta says no: kept with the reason, retried only when it may work
-    metaRefuses = new MetaGraphError("Invalid parameter", 400, 100, false);
+    metaRefuses = new MetaGraphError("Invalid parameter", 400, 100, "event");
     const refusedId = eventId();
     await call("POST", "/api/store/meta/events", {
       cookie: consented,
@@ -1056,7 +1347,12 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
     const [refused] = await queued(refusedId);
     assert.equal(refused?.status, "failed");
     assert.equal(refused?.lastError, "Invalid parameter");
-    metaRefuses = new MetaGraphError("Please reduce calls", 400, 17, true);
+    metaRefuses = new MetaGraphError(
+      "Please reduce calls",
+      400,
+      17,
+      "transient",
+    );
     const busyId = eventId();
     await call("POST", "/api/store/meta/events", {
       cookie: consented,
@@ -1072,7 +1368,117 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
     assert.equal(busy?.status, "queued");
     assert.equal(busy?.attempts, 1);
     assert.ok((busy?.nextAttemptAt.getTime() ?? 0) > Date.now());
+    // One bad event in a batch of two: the batch is split until it's alone,
+    // and only it fails.
     metaRefuses = null;
+    const goodId = eventId();
+    const badId = eventId();
+    for (const id of [goodId, badId])
+      await call("POST", "/api/store/meta/events", {
+        cookie: consented,
+        body: {
+          name: "ViewContent",
+          eventId: id,
+          productId: mug.id,
+          pageUrl: page,
+        },
+      });
+    await meta.kick();
+    // Both waiting again, so they go together.
+    await db
+      .update(schema.metaEvents)
+      .set({
+        status: "queued",
+        attempts: 0,
+        nextAttemptAt: new Date(Date.now() - 1000),
+      })
+      .where(inArray(schema.metaEvents.eventId, [goodId, badId]));
+    const sizes: number[] = [];
+    const realSend = graph.sendEvents;
+    graph.sendEvents = async (input) => {
+      sizes.push(input.events.length);
+      if (input.events.some((event) => event.event_id === badId))
+        throw new MetaGraphError("Invalid parameter", 400, 100, "event");
+      return realSend(input);
+    };
+    await meta.kick();
+    graph.sendEvents = realSend;
+    assert.deepEqual(sizes, [2, 1, 1]);
+    assert.equal((await queued(goodId))[0]?.status, "sent");
+    assert.equal((await queued(badId))[0]?.status, "failed");
+    assert.equal((await queued(badId))[0]?.lastError, "Invalid parameter");
+
+    // --- Meta refuses the token: the queue waits, nothing is lost ----------
+    metaRefuses = new MetaGraphError(
+      "Error validating access token",
+      400,
+      190,
+      "auth",
+    );
+    const waitingId = eventId();
+    await call("POST", "/api/store/meta/events", {
+      cookie: consented,
+      body: {
+        name: "ViewContent",
+        eventId: waitingId,
+        productId: mug.id,
+        pageUrl: page,
+      },
+    });
+    await meta.kick();
+    const [waiting] = await queued(waitingId);
+    assert.equal(waiting?.status, "queued");
+    assert.equal(waiting?.attempts, 0, "a pause isn't an attempt");
+    assert.match(waiting?.lastError ?? "", /^Waiting: Error validating/);
+    const pausedStatus = await ok<MetaEvents>(
+      await call("GET", "/api/admin/store/meta", { cookie: viewer.cookie }),
+    );
+    assert.equal(
+      pausedStatus.status.paused?.reason,
+      "Error validating access token",
+    );
+    assert.ok(
+      Date.parse(pausedStatus.status.paused?.until ?? "") >
+        Date.now() + 60 * 60_000,
+      "a long wait",
+    );
+    // While paused, nothing is tried.
+    const triedPaused = sent.length;
+    metaRefuses = null;
+    await meta.kick();
+    assert.equal(sent.length, triedPaused);
+    assert.equal((await queued(waitingId))[0]?.status, "queued");
+    // A new token sends at once.
+    const renewed = createMetaEvents(
+      db,
+      {
+        ...metaConfig(env),
+        accessToken: "EAAanother-token-that-is-long-enough-12345",
+      },
+      { graph },
+    );
+    assert.equal((await renewed.status()).paused, null);
+    // Or an admin says try again, after fixing the token's permissions.
+    assert.equal(
+      (
+        await call("POST", "/api/admin/store/meta/resume", {
+          cookie: viewer.cookie,
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (await call("POST", "/api/admin/store/meta/resume", {})).status,
+      401,
+    );
+    const resumedMeta = await ok<{ paused: unknown }>(
+      await call("POST", "/api/admin/store/meta/resume", {
+        cookie: admin.cookie,
+      }),
+    );
+    assert.equal(resumedMeta.paused, null);
+    await meta.kick();
+    assert.equal((await queued(waitingId))[0]?.status, "sent");
 
     // Admin → Store → Feeds → Events: counts and the last fifty.
     const events = await ok<MetaEvents>(
@@ -1196,7 +1602,12 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
       .select()
       .from(schema.storeFeeds)
       .where(eq(schema.storeFeeds.id, agentFeed.result.id));
-    assert.equal(agentRow?.push, false, "the admin's feed keeps pushing");
+    assert.equal(agentRow?.push, false, "an agent's feed never sends");
+    assert.equal(
+      (await stored(feed.id)).push,
+      true,
+      "the admin's feed keeps sending",
+    );
 
     // --- Deleting a feed: its address goes ---------------------------------
     await ok(
@@ -1226,7 +1637,9 @@ test("product feeds and Meta's events: feeds, consent, Purchase from the webhook
       "store.feed_token_rotated",
       "store.feed_product_updated",
       "store.feed_categories_updated",
+      "store.feed_push_resumed",
       "store.meta_settings_updated",
+      "store.meta_resumed",
     ])
       assert.ok(actions.has(action), action);
     const created = audited.find(

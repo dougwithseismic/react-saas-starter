@@ -1,9 +1,10 @@
 /*
  * A feed (Admin → Store → Feeds → a feed, PRD 103 part A): its private
  * addresses, what goes in (rules), how its rows read (templates and custom
- * labels), whether it sends changes straight to Meta's catalogue, the first
- * rows exactly as Meta reads them, and each product's place: in, held back
- * with the reasons and a way to fix it, or left out by a rule.
+ * labels), whether it sends changes straight to Meta's catalogue (and,
+ * when sending stopped, why and how to send again), the first rows exactly
+ * as Meta reads them, and each product's place: in, held back with the
+ * reasons and a way to fix it, or left out by a rule.
  */
 import {
   type Feed,
@@ -78,6 +79,73 @@ const when = (iso: string | null) =>
         minute: "2-digit",
       })
     : "Never";
+
+/**
+ * Sending stopped until an admin acts: Meta refused the changes, or the
+ * next push would archive a large part of the catalogue at once.
+ */
+function PushHold({ feed, readOnly }: { feed: Feed; readOnly: boolean }) {
+  const resume = useMutation({
+    mutationFn: () =>
+      post(
+        `/api/admin/store/feeds/${encodeURIComponent(feed.id)}/push`,
+        feedSchema,
+      ),
+    onSuccess: () => {
+      void refreshFeeds();
+      toast.success("Sending to Meta");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const hold = feed.pushHold;
+  if (!hold) return null;
+  if (hold.kind === "refused")
+    return (
+      <Alert
+        tone="danger"
+        title="Meta refused the changes, so sending stopped"
+        action={
+          readOnly ? undefined : (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              loading={resume.isPending}
+              onClick={() => resume.mutate()}
+            >
+              Send again
+            </Button>
+          )
+        }
+      >
+        Meta said: {hold.message}. Nothing more goes until you fix it and send
+        again. The feed's address keeps working meanwhile.
+      </Alert>
+    );
+  return (
+    <Alert
+      tone="warning"
+      title={`This would archive ${hold.archive} of the ${hold.of} rows Meta shows`}
+      action={
+        readOnly ? undefined : (
+          <ConfirmAction
+            title={`Archive ${hold.archive} rows in Meta's catalogue?`}
+            description="They stop showing in ads and shops until they come back into the feed. Check the products below first: a rule or a missing detail may be leaving out more than you meant."
+            confirmLabel={`Archive ${hold.archive} and send`}
+            onConfirm={() => resume.mutate()}
+            size="sm"
+          >
+            Archive and send
+          </ConfirmAction>
+        )
+      }
+    >
+      Sending waits for you, in case a rule or a bulk change left out more than
+      you meant. Fix the feed and it sends on its own; or, if it's right, send
+      it from here.
+    </Alert>
+  );
+}
 
 const draftOf = (feed: Feed): FeedData => ({
   name: feed.name,
@@ -515,7 +583,9 @@ function FeedForm({
             <span className="text-foreground">Send changes to Meta</span>
             <span className="text-muted-foreground">
               {catalog
-                ? (feed.pushStatus ?? "Nothing sent yet.")
+                ? feed.push && feed.pushHold
+                  ? "Sending waits for you."
+                  : `${feed.pushStatus ?? "Nothing sent yet."}${feed.push && feed.pushRetryAt ? ` Next try: ${when(feed.pushRetryAt)}.` : ""}`
                 : "Needs META_CATALOG_ID and META_CAPI_ACCESS_TOKEN on the server. Until then, set the scheduled feed in Commerce Manager to fetch hourly."}
             </span>
           </label>
@@ -528,6 +598,7 @@ function FeedForm({
             }
           />
         </div>
+        {feed.push && <PushHold feed={feed} readOnly={readOnly} />}
       </SettingsCard>
 
       {problem && (
@@ -751,7 +822,11 @@ function Addresses({ feed, readOnly }: { feed: Feed; readOnly: boolean }) {
   return (
     <SettingsCard
       title="Addresses"
-      description="Paste one into Commerce Manager → Catalogue → Data sources → Data feed → Scheduled feed. Anyone with the address can read the feed, so keep it private."
+      description={
+        feed.urls.hidden
+          ? "Only admins can see a feed's private address: anyone with it can read the feed."
+          : "Paste one into Commerce Manager → Catalogue → Data sources → Data feed → Scheduled feed. Anyone with the address can read the feed, so keep it private."
+      }
     >
       {(["xml", "csv"] as const).map((format) => (
         <div key={format} className="flex items-center gap-2">
@@ -762,10 +837,12 @@ function Addresses({ feed, readOnly }: { feed: Feed; readOnly: boolean }) {
             className="font-mono text-[11px]"
             onFocus={(event) => event.target.select()}
           />
-          <CopyButton
-            text={feed.urls[format]}
-            label={`Copy ${format.toUpperCase()}`}
-          />
+          {!feed.urls.hidden && (
+            <CopyButton
+              text={feed.urls[format]}
+              label={`Copy ${format.toUpperCase()}`}
+            />
+          )}
         </div>
       ))}
       {!readOnly && (
@@ -789,7 +866,12 @@ export default function AdminFeedPage() {
   const { feedId } = useParams({ from: "/admin/store/feeds/$feedId" });
   const navigate = useNavigate();
   const readOnly = useReadOnly();
-  const query = useQuery(feedOptions(feedId));
+  // While a build runs in the background, the counts are about to move.
+  const query = useQuery({
+    ...feedOptions(feedId),
+    refetchInterval: (current) =>
+      current.state.data?.building ? 2_000 : false,
+  });
   const list = useQuery(feedsOptions);
   const destroy = useMutation({
     mutationFn: () =>

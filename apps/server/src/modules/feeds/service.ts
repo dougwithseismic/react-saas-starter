@@ -1,12 +1,16 @@
 /*
  * Product feeds (PRD 103, part A): the feeds admins set up, built from the
  * catalogue on a schedule and kept whole in the database, so Meta's fetch
- * only reads a file. A build that changes nothing writes nothing but the
- * time. With Meta's catalogue id and token set, the one feed marked to push
- * sends its changed rows to the catalogue straight away (items_batch).
+ * only reads a file. The schedule skips a build when nothing it reads has
+ * moved; a build that changes nothing writes nothing but the time. With
+ * Meta's catalogue id and token set, the one feed marked to push sends its
+ * changed rows to the catalogue (items_batch), archives the rows that left,
+ * and reads back what Meta made of them. One replica builds and pushes at a
+ * time, under a lease it renews before each feed and each push.
  */
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import {
+  type FeedRow as BuiltRow,
   type Feed,
   type FeedCategories,
   type FeedDetail,
@@ -17,8 +21,10 @@ import {
   type FeedProductDetails,
   type FeedProductDetailsInput,
   type FeedProductReport,
+  type FeedPushHold,
   type FeedRules,
   type FeedUpdate,
+  feedArchiveGuard,
   feedCategoriesInputSchema,
   feedInputSchema,
   feedItemId,
@@ -27,6 +33,7 @@ import {
   feedPath,
   feedProductDetailsSchema,
   feedProductReportSchema,
+  feedPushHoldSchema,
   feedRulesSchema,
   storeSettingsDefaults,
 } from "@repo/contracts";
@@ -57,7 +64,12 @@ import {
   toCsv,
   toXml,
 } from "./build.js";
-import { type CatalogRequest, type MetaGraph, MetaGraphError } from "./meta.js";
+import {
+  type CatalogBatchStatus,
+  type CatalogRequest,
+  type MetaGraph,
+  MetaGraphError,
+} from "./meta.js";
 
 const {
   storeFeeds: feeds,
@@ -70,13 +82,68 @@ const {
   storeProductCategories: productCategories,
   storeOrders: orders,
   storeOrderItems: orderItems,
+  jobRuns,
 } = schema;
 
 type FeedRow = typeof feeds.$inferSelect;
+/** A feed without its files, report and push record: what lists need. */
+type FeedSummary = Omit<FeedRow, "xml" | "csv" | "report" | "pushedRows">;
+type PushBatch = FeedRow["pushBatches"][number] & {
+  result?: { refused: number; warnings: number; errors: string[] };
+};
+
+// What a list, the schedule or a fetch reads: never the built files.
+const summary = {
+  id: feeds.id,
+  name: feeds.name,
+  destination: feeds.destination,
+  token: feeds.token,
+  rules: feeds.rules,
+  titleTemplate: feeds.titleTemplate,
+  descriptionTemplate: feeds.descriptionTemplate,
+  labels: feeds.labels,
+  push: feeds.push,
+  createdBy: feeds.createdBy,
+  updatedBy: feeds.updatedBy,
+  createdAt: feeds.createdAt,
+  updatedAt: feeds.updatedAt,
+  builtAt: feeds.builtAt,
+  buildHash: feeds.buildHash,
+  rowCount: feeds.rowCount,
+  heldCount: feeds.heldCount,
+  excludedCount: feeds.excludedCount,
+  pushedAt: feeds.pushedAt,
+  pushStatus: feeds.pushStatus,
+  sourceStamp: feeds.sourceStamp,
+  pushFailures: feeds.pushFailures,
+  pushRetryAt: feeds.pushRetryAt,
+  pushHold: feeds.pushHold,
+  pushArchiveOk: feeds.pushArchiveOk,
+  pushBatches: feeds.pushBatches,
+};
+
 // Unchanged builds still count as fresh for this long; then the time moves.
 const refreshMs = 60 * 60 * 1000;
 // Rows per items_batch call (Meta takes up to 5,000; fewer is kinder).
 const pushChunk = 1000;
+// The schedule's lease: held this long without a renewal. A build renews it
+// before each feed and each push, so a slow build is never overlapped by
+// another replica's, and two replicas never push the same change.
+const leaseName = "feeds:build";
+const leaseMs = 90_000;
+// Minutes before the next push after Meta was busy, one failure after another.
+const pushBackoffMinutes = [2, 5, 15, 60, 180, 360];
+// A batch Meta hasn't finished with in a day is given up on.
+const batchMaxAgeMs = 24 * 60 * 60 * 1000;
+// A queued build waits this long for another replica's lease, a few times.
+const leaseWaitMs = 5_000;
+const leaseTries = 6;
+// What the push record keeps for a row Meta holds archived: the row's hash
+// after "a:", or this for a row that left the feed.
+const archivedPrefix = "a:";
+const leftMark = `${archivedPrefix}left`;
+const active = (mark: string | undefined) =>
+  mark !== undefined && !mark.startsWith(archivedPrefix);
 
 const notFound = () => new HTTPException(404, { message: "No such feed" });
 
@@ -88,15 +155,21 @@ function parsed<S extends z.ZodType>(
   const result = schema.safeParse(value);
   return result.success ? result.data : fallback;
 }
-const rulesOf = (row: FeedRow): FeedRules =>
+const rulesOf = (row: FeedSummary): FeedRules =>
   parsed(feedRulesSchema, row.rules, feedRulesSchema.parse({}));
-const labelsOf = (row: FeedRow): FeedLabel[] =>
+const labelsOf = (row: FeedSummary): FeedLabel[] =>
   row.labels.map((label) => parsed(feedLabelSchema, label, { source: "none" }));
-const reportOf = (row: FeedRow): FeedProductReport[] =>
-  row.report.flatMap((entry) => {
+const reportOf = (report: unknown[]): FeedProductReport[] =>
+  report.flatMap((entry) => {
     const one = feedProductReportSchema.safeParse(entry);
     return one.success ? [one.data] : [];
   });
+const holdOf = (row: FeedSummary): FeedPushHold | null =>
+  row.pushHold
+    ? (feedPushHoldSchema.safeParse(row.pushHold).data ?? null)
+    : null;
+const plural = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count === 1 ? one : many}`;
 
 /** 128 random bits as hex: the private part of a feed's address. */
 export const newToken = () => randomBytes(16).toString("hex");
@@ -106,6 +179,15 @@ function sameToken(given: string, kept: string) {
   const b = Buffer.from(kept);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
+/** The build lost its lease to another replica: it stops, pushing nothing. */
+class LeaseLost extends Error {
+  constructor() {
+    super("Another replica took over the feeds' build");
+    this.name = "LeaseLost";
+  }
+}
+type Lease = { stamp: Date };
 
 type Deps = {
   /** The site's name, the brand a product without one goes out under. */
@@ -149,7 +231,16 @@ export function createFeeds(
     return new Map(rows.map((row) => [row.feedId, row.at]));
   }
 
-  function toFeed(row: FeedRow, lastFetch: Date | undefined): Feed {
+  /**
+   * A feed as the admin sees it. Only an admin reads its address: for a
+   * viewer the token is masked.
+   */
+  function toFeed(
+    row: FeedSummary,
+    lastFetch: Date | undefined,
+    reveal: boolean,
+  ): Feed {
+    const token = reveal ? row.token : "•".repeat(8);
     return {
       id: row.id,
       name: row.name,
@@ -160,8 +251,9 @@ export function createFeeds(
       labels: labelsOf(row),
       push: row.push,
       urls: {
-        xml: new URL(feedPath(row.id, row.token, "xml"), origin).href,
-        csv: new URL(feedPath(row.id, row.token, "csv"), origin).href,
+        xml: new URL(feedPath(row.id, token, "xml"), origin).href,
+        csv: new URL(feedPath(row.id, token, "csv"), origin).href,
+        hidden: !reveal,
       },
       builtAt: row.builtAt?.toISOString() ?? null,
       rows: row.rowCount,
@@ -169,24 +261,53 @@ export function createFeeds(
       excluded: row.excludedCount,
       pushedAt: row.pushedAt?.toISOString() ?? null,
       pushStatus: row.pushStatus,
+      pushHold: holdOf(row),
+      pushRetryAt: row.pushRetryAt?.toISOString() ?? null,
       lastFetchedAt: lastFetch?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
   }
 
-  async function row(id: string) {
-    const [found] = await db.select().from(feeds).where(eq(feeds.id, id));
+  async function row(id: string): Promise<FeedSummary> {
+    const [found] = await db
+      .select(summary)
+      .from(feeds)
+      .where(eq(feeds.id, id));
     if (!found) throw notFound();
     return found;
   }
 
-  async function one(id: string) {
+  async function one(id: string, reveal = true) {
     const found = await row(id);
-    return toFeed(found, (await lastFetches([id])).get(id));
+    return toFeed(found, (await lastFetches([id])).get(id), reveal);
   }
 
   // --- The catalogue ----------------------------------------------------
+
+  /**
+   * Where the catalogue stands: the newest change and the count of each
+   * table a build reads (every variant's stock, which a sale changes
+   * without touching its time, and the paid orders bestseller labels
+   * count). Equal stamps mean a build would read the same.
+   */
+  async function catalogueStamp() {
+    const result = await db.execute(sql`select concat_ws('|',
+      (select concat(count(*), '/', max(${products.updatedAt})) from ${products}),
+      (select md5(coalesce(string_agg(concat_ws(':', ${variants.id}, ${variants.stock}, ${variants.available}, ${variants.updatedAt}), ',' order by ${variants.id}), '')) from ${variants}),
+      (select concat(count(*), '/', max(${categories.updatedAt})) from ${categories}),
+      (select md5(coalesce(string_agg(concat_ws(':', ${productCategories.productId}, ${productCategories.categoryId}, ${productCategories.position}), ',' order by ${productCategories.productId}, ${productCategories.categoryId}), '')) from ${productCategories}),
+      (select concat(count(*), '/', max(${feedProducts.updatedAt})) from ${feedProducts}),
+      (select concat(count(*), '/', max(${feedCategories.updatedAt})) from ${feedCategories}),
+      (select max(${schema.storeSettings.updatedAt})::text from ${schema.storeSettings}),
+      (select max(${schema.siteSettings.updatedAt})::text from ${schema.siteSettings}),
+      (select concat(count(*), '/', max(${orders.paidAt})) from ${orders} where ${orders.status} in ('paid', 'partially_refunded'))
+    ) as stamp`);
+    return String((result.rows[0] as { stamp?: unknown } | undefined)?.stamp);
+  }
+  /** One feed's stamp: the catalogue's, and its own last change. */
+  const stampOf = (stamp: string, feed: FeedSummary) =>
+    hashOf(`${stamp}|${feed.updatedAt.toISOString()}`);
 
   async function loadCatalogue(salesDays: number[]): Promise<Catalogue> {
     const [
@@ -292,48 +413,139 @@ export function createFeeds(
     };
   }
 
+  // --- The lease ------------------------------------------------------------
+
+  async function claimLease(): Promise<Lease | null> {
+    const at = now();
+    const stale = new Date(at.getTime() - leaseMs);
+    const won = await db
+      .insert(jobRuns)
+      .values({ name: leaseName, lastRunAt: at })
+      .onConflictDoUpdate({
+        target: jobRuns.name,
+        set: { lastRunAt: at },
+        setWhere: sql`${jobRuns.lastRunAt} < ${stale.toISOString()}`,
+      })
+      .returning({ name: jobRuns.name });
+    return won.length ? { stamp: at } : null;
+  }
+
+  /** Keeps the lease for another stretch, or stops: another replica has it. */
+  async function renew(lease: Lease) {
+    const at = new Date(Math.max(now().getTime(), lease.stamp.getTime() + 1));
+    const kept = await db
+      .update(jobRuns)
+      .set({ lastRunAt: at })
+      .where(
+        and(eq(jobRuns.name, leaseName), eq(jobRuns.lastRunAt, lease.stamp)),
+      )
+      .returning({ name: jobRuns.name });
+    if (!kept.length) throw new LeaseLost();
+    lease.stamp = at;
+  }
+
+  async function release(lease: Lease) {
+    await db
+      .update(jobRuns)
+      .set({ lastRunAt: new Date(0) })
+      .where(
+        and(eq(jobRuns.name, leaseName), eq(jobRuns.lastRunAt, lease.stamp)),
+      );
+  }
+
+  /** Runs with the lease; false when another replica holds it. */
+  async function leased(work: (lease: Lease) => Promise<void>) {
+    const lease = await claimLease();
+    if (!lease) return false;
+    try {
+      await work(lease);
+    } catch (error) {
+      if (!(error instanceof LeaseLost)) throw error;
+      logger?.warn(
+        { errorName: error.name },
+        "Another replica took over the feeds' build; this one stopped",
+      );
+    } finally {
+      await release(lease).catch(() => {});
+    }
+    return true;
+  }
+
   // --- Building -----------------------------------------------------------
 
-  /** Builds the feeds (all, or one), writing those that changed or aged. */
-  async function build(only?: string) {
+  /**
+   * Builds the feeds (all, or one), writing those that changed or aged.
+   * The schedule's build holds the lease and is the only one that pushes;
+   * it skips a feed whose stamp hasn't moved, whose build is fresh and
+   * which has no push due. An admin's build (no lease) only writes files.
+   */
+  async function build({
+    only,
+    lease,
+    force = false,
+  }: {
+    only?: string;
+    lease?: Lease;
+    force?: boolean;
+  } = {}) {
     const rows = await db
-      .select()
+      .select(summary)
       .from(feeds)
       .where(only ? eq(feeds.id, only) : undefined)
       .orderBy(asc(feeds.createdAt));
     if (!rows.length) return;
-    const days = rows.flatMap((feed) =>
+    const stamp = await catalogueStamp();
+    const at = now();
+    const fresh = (feed: FeedSummary) =>
+      feed.builtAt !== null &&
+      at.getTime() - feed.builtAt.getTime() < refreshMs;
+    const pushes = (feed: FeedSummary) =>
+      Boolean(lease && feed.push && pushOn && holdOf(feed)?.kind !== "refused");
+    const due = rows.filter(
+      (feed) =>
+        force ||
+        feed.sourceStamp !== stampOf(stamp, feed) ||
+        !fresh(feed) ||
+        (pushes(feed) && feed.pushRetryAt !== null && feed.pushRetryAt <= at),
+    );
+    if (!due.length) return;
+    const days = due.flatMap((feed) =>
       labelsOf(feed).flatMap((label) =>
         label.source === "bestseller" ? [label.days] : [],
       ),
     );
     const catalogue = await loadCatalogue(days);
-    const at = now();
-    for (const feed of rows) {
-      const config = {
-        id: feed.id,
-        name: feed.name,
-        rules: rulesOf(feed),
-        titleTemplate: feed.titleTemplate,
-        descriptionTemplate: feed.descriptionTemplate,
-        labels: labelsOf(feed),
-      };
-      const built = buildFeed(config, catalogue);
+    for (const feed of due) {
+      if (lease) await renew(lease);
+      const built = buildFeed(
+        {
+          id: feed.id,
+          name: feed.name,
+          rules: rulesOf(feed),
+          titleTemplate: feed.titleTemplate,
+          descriptionTemplate: feed.descriptionTemplate,
+          labels: labelsOf(feed),
+        },
+        catalogue,
+      );
       const xml = toXml(built.rows, {
         title: feed.name,
         link: origin,
         description: `${catalogue.siteName || "The store"}'s products`,
       });
       const hash = hashOf(`${xml}\n${JSON.stringify(built.report)}`);
-      const fresh =
-        feed.builtAt && at.getTime() - feed.builtAt.getTime() < refreshMs;
+      // A pushing feed's stamp is kept once its push is done: an admin's
+      // build (or a push cut short) leaves it for the schedule.
+      const willPush = feed.push && pushOn;
+      const sourceStamp = willPush ? null : stampOf(stamp, feed);
       if (hash === feed.buildHash) {
         // Nothing changed: only an hour-old build moves its time on.
-        if (!fresh)
-          await db
-            .update(feeds)
-            .set({ builtAt: at })
-            .where(eq(feeds.id, feed.id));
+        const values = {
+          ...(willPush ? {} : { sourceStamp }),
+          ...(fresh(feed) ? {} : { builtAt: at }),
+        };
+        if (Object.keys(values).length)
+          await db.update(feeds).set(values).where(eq(feeds.id, feed.id));
       } else {
         await db
           .update(feeds)
@@ -346,123 +558,407 @@ export function createFeeds(
             heldCount: built.counts.held,
             excludedCount: built.counts.excluded,
             report: built.report,
+            sourceStamp,
           })
           .where(eq(feeds.id, feed.id));
       }
-      if (feed.push && pushOn) await push(feed, built.rows, at);
+      if (willPush && lease) {
+        if (pushes(feed)) await push(feed, built.rows, at, lease);
+        await db
+          .update(feeds)
+          .set({ sourceStamp: stampOf(stamp, feed) })
+          .where(eq(feeds.id, feed.id));
+      }
     }
   }
 
-  /** Sends the rows that changed since the last push to Meta's catalogue. */
-  async function push(feed: FeedRow, rows: Record<string, string>[], at: Date) {
+  // --- Pushing to Meta's catalogue -----------------------------------------
+
+  /**
+   * Sends what changed since the last push: changed rows in full (each
+   * says active or archived), and rows that left the feed (held back, left
+   * out, or gone) archived, never deleted, so Meta's history stays joined
+   * up. Waits after Meta was busy, stops when Meta refuses (until an admin
+   * sends again), and holds a push that would archive a large share of
+   * the catalogue until an admin confirms it.
+   */
+  async function push(
+    feed: FeedSummary,
+    rows: BuiltRow[],
+    at: Date,
+    lease: Lease,
+  ) {
     if (!graph) return;
+    if (holdOf(feed)?.kind === "refused") return;
+    if (feed.pushRetryAt && feed.pushRetryAt > at) return;
+    const [record] = await db
+      .select({ pushedRows: feeds.pushedRows })
+      .from(feeds)
+      .where(eq(feeds.id, feed.id));
+    const before = record?.pushedRows ?? {};
     const hashes = rowHashes(rows);
-    const before = feed.pushedRows;
-    const requests: CatalogRequest[] = [
-      ...rows
-        .filter((each) => before[each.id ?? ""] !== hashes[each.id ?? ""])
-        .map((each): CatalogRequest => {
-          const { additional_image_link, ...data } = each;
-          return {
-            method: "UPDATE",
-            data: {
-              ...data,
-              ...(additional_image_link
-                ? { additional_image_link: additional_image_link.split(",") }
-                : {}),
-            },
-          };
-        }),
-      ...Object.keys(before)
-        .filter((id) => !(id in hashes))
-        .map((id): CatalogRequest => ({ method: "DELETE", data: { id } })),
-    ];
-    if (!requests.length) return;
-    try {
-      for (let i = 0; i < requests.length; i += pushChunk)
-        await graph.itemsBatch(requests.slice(i, i + pushChunk));
+    // Each row's mark: its hash, after "a:" when it goes out archived.
+    const next = Object.fromEntries(
+      rows.map((each) => {
+        const id = each.id ?? "";
+        const hash = hashes[id] ?? "";
+        return [
+          id,
+          each.status === "archived" ? `${archivedPrefix}${hash}` : hash,
+        ];
+      }),
+    );
+    const changed = rows.filter(
+      (each) => before[each.id ?? ""] !== next[each.id ?? ""],
+    );
+    const leaving = Object.keys(before).filter(
+      (id) => !(id in next) && active(before[id]),
+    );
+    // How many rows Meta shows now would stop showing.
+    const shown = Object.values(before).filter(active).length;
+    const archiving =
+      leaving.length +
+      changed.filter(
+        (each) => each.status === "archived" && active(before[each.id ?? ""]),
+      ).length;
+    const guarded =
+      archiving >= feedArchiveGuard.min &&
+      archiving > shown * feedArchiveGuard.share &&
+      archiving > (feed.pushArchiveOk ?? -1);
+    if (guarded) {
+      const hold: FeedPushHold = {
+        kind: "archive",
+        archive: archiving,
+        of: shown,
+      };
       await db
         .update(feeds)
         .set({
-          pushedRows: hashes,
+          pushHold: hold,
+          pushStatus: `Held: this would archive ${archiving} of the ${plural(shown, "row")} Meta shows from this feed. Check the feed, then send it from here.`,
+        })
+        .where(eq(feeds.id, feed.id));
+      return;
+    }
+    const requests: CatalogRequest[] = [
+      ...changed.map((each): CatalogRequest => {
+        const { additional_image_link, ...data } = each;
+        return {
+          method: "UPDATE",
+          data: {
+            ...data,
+            ...(additional_image_link
+              ? { additional_image_link: additional_image_link.split(",") }
+              : {}),
+          },
+        };
+      }),
+      ...leaving.map(
+        (id): CatalogRequest => ({
+          method: "UPDATE",
+          data: { id, status: "archived" },
+        }),
+      ),
+    ];
+    if (!requests.length) {
+      if (holdOf(feed)) {
+        await db
+          .update(feeds)
+          .set({ pushHold: null, pushArchiveOk: null })
+          .where(eq(feeds.id, feed.id));
+      }
+      return;
+    }
+    // What Meta has been sent so far, chunk by chunk.
+    const applied = { ...before };
+    const handles: PushBatch[] = [];
+    try {
+      for (let i = 0; i < requests.length; i += pushChunk) {
+        const chunk = requests.slice(i, i + pushChunk);
+        // Still this replica's turn, right before anything goes.
+        await renew(lease);
+        const answered = await graph.itemsBatch(chunk);
+        for (const handle of answered)
+          handles.push({
+            handle,
+            changes: chunk.length,
+            at: at.toISOString(),
+          });
+        for (const request of chunk) {
+          const id = String(request.data.id);
+          applied[id] = next[id] ?? leftMark;
+        }
+      }
+      // The record keeps today's rows and those just archived.
+      const kept = {
+        ...next,
+        ...Object.fromEntries(leaving.map((id) => [id, leftMark])),
+      };
+      const sentWords = `Sent ${plural(requests.length, "change")} to Meta's catalogue`;
+      await db
+        .update(feeds)
+        .set({
+          pushedRows: kept,
           pushedAt: at,
-          pushStatus: `Sent ${requests.length} ${requests.length === 1 ? "change" : "changes"} to Meta's catalogue`,
+          pushFailures: 0,
+          pushRetryAt: null,
+          pushHold: null,
+          pushArchiveOk: null,
+          pushBatches: [...feed.pushBatches, ...handles].slice(-50),
+          pushStatus: handles.length
+            ? `${sentWords}; waiting for Meta's results`
+            : sentWords,
         })
         .where(eq(feeds.id, feed.id));
     } catch (error) {
-      const message =
-        error instanceof MetaGraphError
-          ? error.retryable
-            ? `Meta is busy (${error.message}); trying again shortly`
-            : `Meta refused the changes: ${error.message}`
-          : "Couldn't send the changes to Meta; trying again shortly";
+      const progress = {
+        pushedRows: applied,
+        pushBatches: [...feed.pushBatches, ...handles].slice(-50),
+      };
+      if (error instanceof LeaseLost) {
+        await db.update(feeds).set(progress).where(eq(feeds.id, feed.id));
+        throw error;
+      }
+      const kind = error instanceof MetaGraphError ? error.kind : "transient";
+      const said =
+        error instanceof MetaGraphError ? error.message : "Couldn't reach Meta";
       logger?.warn(
         {
           feedId: feed.id,
           errorName: error instanceof Error ? error.name : "Error",
+          kind,
         },
-        "Pushing feed rows to Meta's catalogue failed; the next build retries",
+        kind === "transient"
+          ? "Meta was busy for the catalogue push; it waits and tries again"
+          : "Meta refused the catalogue push; pushing waits for an admin",
       );
+      if (kind === "transient") {
+        const failures = feed.pushFailures + 1;
+        const minutes =
+          pushBackoffMinutes[
+            Math.min(failures, pushBackoffMinutes.length) - 1
+          ] ?? 360;
+        await db
+          .update(feeds)
+          .set({
+            ...progress,
+            pushFailures: failures,
+            pushRetryAt: new Date(at.getTime() + minutes * 60_000),
+            pushStatus:
+              `Meta is busy (${said}); trying again in ${plural(minutes, "minute")}`.slice(
+                0,
+                500,
+              ),
+          })
+          .where(eq(feeds.id, feed.id));
+        return;
+      }
+      const message =
+        kind === "auth" ? `Meta refused the token: ${said}` : said;
+      const hold: FeedPushHold = { kind: "refused", message };
       await db
         .update(feeds)
-        .set({ pushStatus: message.slice(0, 300) })
+        .set({
+          ...progress,
+          pushHold: hold,
+          pushRetryAt: null,
+          pushStatus:
+            `Stopped: Meta refused the changes (${message}). Fix it, then send again from here.`.slice(
+              0,
+              500,
+            ),
+        })
         .where(eq(feeds.id, feed.id));
     }
   }
 
-  /** Builds after an admin's change; a failure is logged, never thrown. */
-  async function rebuild(id?: string) {
-    try {
-      await build(id);
-    } catch (error) {
-      logger?.warn(
-        { errorName: error instanceof Error ? error.name : "Error" },
-        "Building the product feeds failed; the next run retries",
+  /**
+   * Meta works through a batch after taking it: reads back what it made of
+   * each, so the feed says how many changes Meta took and which it refused.
+   */
+  async function pollBatches(lease: Lease) {
+    if (!graph || !pushOn) return;
+    const waiting = await db
+      .select({ id: feeds.id, pushBatches: feeds.pushBatches })
+      .from(feeds)
+      .where(sql`jsonb_array_length(${feeds.pushBatches}) > 0`);
+    const at = now();
+    for (const feed of waiting) {
+      const batches = feed.pushBatches as PushBatch[];
+      let moved = false;
+      const next: PushBatch[] = [];
+      for (const batch of batches) {
+        if (batch.result) {
+          next.push(batch);
+          continue;
+        }
+        await renew(lease);
+        const status = await graph
+          .batchStatus(batch.handle)
+          .catch((error: unknown): CatalogBatchStatus | null => {
+            // Busy: next time. Anything else: Meta won't say.
+            if (error instanceof MetaGraphError && error.retryable) return null;
+            return {
+              done: true,
+              errors: [{ id: null, message: "Meta wouldn't say how it went" }],
+              errorCount: 0,
+              warningCount: 0,
+            };
+          });
+        if (status?.done) {
+          moved = true;
+          next.push({
+            ...batch,
+            result: {
+              refused: status.errorCount,
+              warnings: status.warningCount,
+              errors: status.errors.map((each) =>
+                each.id ? `${each.id}: ${each.message}` : each.message,
+              ),
+            },
+          });
+        } else if (at.getTime() - Date.parse(batch.at) > batchMaxAgeMs) {
+          moved = true;
+          next.push({
+            ...batch,
+            result: {
+              refused: 0,
+              warnings: 0,
+              errors: ["Meta hadn't finished with it after a day"],
+            },
+          });
+        } else next.push(batch);
+      }
+      if (!moved) continue;
+      if (next.some((batch) => !batch.result)) {
+        await db
+          .update(feeds)
+          .set({ pushBatches: next })
+          .where(eq(feeds.id, feed.id));
+        continue;
+      }
+      // Every batch is back: what Meta took, and what it refused.
+      const changes = next.reduce((sum, batch) => sum + batch.changes, 0);
+      const refused = next.reduce(
+        (sum, batch) => sum + (batch.result?.refused ?? 0),
+        0,
       );
+      const warnings = next.reduce(
+        (sum, batch) => sum + (batch.result?.warnings ?? 0),
+        0,
+      );
+      const errors = next.flatMap((batch) => batch.result?.errors ?? []);
+      const took =
+        refused === 0
+          ? `Meta took all ${plural(changes, "change")}`
+          : `Meta took ${changes - refused} of ${plural(changes, "change")} and refused ${refused}`;
+      const status = [
+        took,
+        warnings ? ` (${plural(warnings, "warning")})` : "",
+        errors.length ? `: ${errors.slice(0, 3).join("; ")}` : "",
+        errors.length > 3 ? `; and ${errors.length - 3} more` : "",
+      ].join("");
+      await db
+        .update(feeds)
+        .set({ pushBatches: [], pushStatus: status.slice(0, 500) })
+        .where(eq(feeds.id, feed.id));
     }
   }
 
-  async function claim(name: string, everyMs: number) {
-    const at = now();
-    const due = new Date(at.getTime() - everyMs);
-    const won = await db
-      .insert(schema.jobRuns)
-      .values({ name, lastRunAt: at })
-      .onConflictDoUpdate({
-        target: schema.jobRuns.name,
-        set: { lastRunAt: at },
-        setWhere: sql`${schema.jobRuns.lastRunAt} < ${due.toISOString()}`,
-      })
-      .returning({ name: schema.jobRuns.name });
-    return won.length > 0;
+  // --- Builds in the background ----------------------------------------------
+
+  let queued: Promise<void> | null = null;
+  let again = false;
+  let building = false;
+
+  /**
+   * The schedule's build, soon: after an admin's change, without making
+   * them wait. It takes the lease like the schedule (waiting a little for
+   * another replica's), so it's the one that pushes.
+   */
+  function queue() {
+    if (queued) {
+      again = true;
+      return queued;
+    }
+    building = true;
+    queued = (async () => {
+      do {
+        again = false;
+        for (let tries = 1; tries <= leaseTries; tries += 1) {
+          const ran = await leased((lease) => build({ lease })).catch(
+            (error: unknown) => {
+              logger?.warn(
+                { errorName: error instanceof Error ? error.name : "Error" },
+                "Building the product feeds failed; the next run retries",
+              );
+              return true;
+            },
+          );
+          if (ran || tries === leaseTries) break;
+          await new Promise((done) => setTimeout(done, leaseWaitMs));
+        }
+      } while (again);
+    })().finally(() => {
+      queued = null;
+      building = false;
+    });
+    return queued;
+  }
+
+  /** Builds one feed's files after an admin's change; never pushes. */
+  async function buildNow(id: string) {
+    try {
+      await build({ only: id, force: true });
+    } catch (error) {
+      logger?.warn(
+        { errorName: error instanceof Error ? error.name : "Error" },
+        "Building the product feed failed; the next run retries",
+      );
+    }
   }
 
   return {
     pushAvailable: pushOn,
 
-    async list(): Promise<Feed[]> {
-      const rows = await db.select().from(feeds).orderBy(asc(feeds.createdAt));
+    async list(options: { reveal?: boolean } = {}): Promise<Feed[]> {
+      const rows = await db
+        .select(summary)
+        .from(feeds)
+        .orderBy(asc(feeds.createdAt));
       const fetched = await lastFetches(rows.map((each) => each.id));
-      return rows.map((each) => toFeed(each, fetched.get(each.id)));
+      return rows.map((each) =>
+        toFeed(each, fetched.get(each.id), options.reveal ?? true),
+      );
     },
 
-    async get(id: string): Promise<FeedDetail> {
+    async get(
+      id: string,
+      options: { reveal?: boolean } = {},
+    ): Promise<FeedDetail> {
       let found = await row(id);
       if (!found.builtAt) {
-        await build(id);
+        await buildNow(id);
         found = await row(id);
       }
-      const recent = await db
-        .select()
-        .from(fetches)
-        .where(eq(fetches.feedId, id))
-        .orderBy(desc(fetches.fetchedAt))
-        .limit(feedLimits.fetches);
-      const report = reportOf(found);
+      const [[files], recent] = await Promise.all([
+        db
+          .select({ csv: feeds.csv, report: feeds.report })
+          .from(feeds)
+          .where(eq(feeds.id, id)),
+        db
+          .select()
+          .from(fetches)
+          .where(eq(fetches.feedId, id))
+          .orderBy(desc(fetches.fetchedAt))
+          .limit(feedLimits.fetches),
+      ]);
+      const report = reportOf(files?.report ?? []);
       // The preview is the feed's own first rows: the CSV, read back.
-      const preview = previewRows(found.csv ?? "", feedLimits.preview);
+      const preview = previewRows(files?.csv ?? "", feedLimits.preview);
       return {
-        feed: toFeed(found, recent[0]?.fetchedAt),
+        feed: toFeed(found, recent[0]?.fetchedAt, options.reveal ?? true),
+        building,
         // Held back first, then left out, then in.
         products: report.sort(
           (a, b) =>
@@ -479,6 +975,10 @@ export function createFeeds(
       };
     },
 
+    /**
+     * A new feed, built at once. It never sends to Meta's catalogue on its
+     * own: an admin switches that on, on the feed's page.
+     */
     async create(actorId: string, input: FeedInput): Promise<Feed> {
       const data = feedInputSchema.parse(input);
       const [{ count = 0 } = {}] = await db
@@ -490,9 +990,7 @@ export function createFeeds(
         });
       const id = randomUUID();
       await db.transaction(async (tx) => {
-        // The first feed pushes, when there's a catalogue to push to.
-        const push = data.push || (count === 0 && pushOn);
-        if (push) await tx.update(feeds).set({ push: false });
+        if (data.push) await tx.update(feeds).set({ push: false });
         await tx.insert(feeds).values({
           id,
           name: data.name,
@@ -501,12 +999,13 @@ export function createFeeds(
           titleTemplate: data.titleTemplate,
           descriptionTemplate: data.descriptionTemplate,
           labels: data.labels,
-          push,
+          push: data.push,
           createdBy: actorId,
           updatedBy: actorId,
         });
       });
-      await rebuild(id);
+      await buildNow(id);
+      if (data.push && pushOn) void queue();
       return one(id);
     },
 
@@ -525,21 +1024,32 @@ export function createFeeds(
         push: before.push,
       };
       const data = feedInputSchema.parse({ ...current, ...input });
+      const startsPushing = data.push && !before.push;
       await db.transaction(async (tx) => {
-        if (data.push && !before.push)
-          await tx.update(feeds).set({ push: false });
+        if (startsPushing) await tx.update(feeds).set({ push: false });
         await tx
           .update(feeds)
           .set({
             ...data,
-            // A feed newly pushing starts from nothing sent.
-            ...(data.push && !before.push ? { pushedRows: {} } : {}),
+            // A feed newly pushing starts from nothing sent, and nothing
+            // left over from before.
+            ...(startsPushing
+              ? {
+                  pushedRows: {},
+                  pushHold: null,
+                  pushArchiveOk: null,
+                  pushFailures: 0,
+                  pushRetryAt: null,
+                  pushBatches: [],
+                }
+              : {}),
             updatedBy: actorId,
             updatedAt: now(),
           })
           .where(eq(feeds.id, id));
       });
-      await rebuild(id);
+      await buildNow(id);
+      if (data.push && pushOn) void queue();
       return one(id);
     },
 
@@ -559,6 +1069,37 @@ export function createFeeds(
       return one(id);
     },
 
+    /**
+     * Sends again after a hold: Meta's refusal fixed, or the large archive
+     * checked and agreed to (that many, for the next push). The schedule's
+     * build sends it straight away.
+     */
+    async resumePush(id: string): Promise<Feed> {
+      const found = await row(id);
+      const hold = holdOf(found);
+      if (!hold)
+        throw new HTTPException(409, {
+          message: "This feed isn't waiting for you",
+        });
+      await db
+        .update(feeds)
+        .set({
+          pushHold: null,
+          pushArchiveOk: hold.kind === "archive" ? hold.archive : null,
+          pushFailures: 0,
+          pushRetryAt: null,
+          // The schedule builds it again rather than skipping it.
+          sourceStamp: null,
+          pushStatus:
+            hold.kind === "archive"
+              ? `Sending, with the ${plural(hold.archive, "archive")} you agreed to`
+              : "Sending again",
+        })
+        .where(eq(feeds.id, id));
+      if (pushOn) void queue();
+      return one(id);
+    },
+
     /** The feed's file for a fetch with the right token; null otherwise. */
     async serve(
       id: string,
@@ -568,13 +1109,18 @@ export function createFeeds(
     ): Promise<string | null> {
       if (!/^[0-9a-f-]{36}$/.test(id) || !/^[0-9a-f]{32}$/.test(token))
         return null;
-      let [found] = await db.select().from(feeds).where(eq(feeds.id, id));
+      const [found] = await db
+        .select({ token: feeds.token, builtAt: feeds.builtAt })
+        .from(feeds)
+        .where(eq(feeds.id, id));
       if (!found || !sameToken(token, found.token)) return null;
-      if (!found.builtAt) {
-        await build(id);
-        [found] = await db.select().from(feeds).where(eq(feeds.id, id));
-        if (!found) return null;
-      }
+      if (!found.builtAt) await buildNow(id);
+      // Only the one file asked for is read.
+      const [file] = await db
+        .select({ body: format === "xml" ? feeds.xml : feeds.csv })
+        .from(feeds)
+        .where(eq(feeds.id, id));
+      if (!file) return null;
       await db.insert(fetches).values({
         id: randomUUID(),
         feedId: id,
@@ -599,7 +1145,7 @@ export function createFeeds(
             ),
           ),
         );
-      return format === "xml" ? (found.xml ?? "") : (found.csv ?? "");
+      return file.body ?? "";
     },
 
     /** What feeds need from one product, for its dialog. */
@@ -664,6 +1210,7 @@ export function createFeeds(
       };
     },
 
+    /** Saved; the feeds build in the background, not in the admin's way. */
     async saveProduct(
       productId: string,
       input: FeedProductDetailsInput,
@@ -694,7 +1241,7 @@ export function createFeeds(
         .insert(feedProducts)
         .values({ productId, ...values })
         .onConflictDoUpdate({ target: feedProducts.productId, set: values });
-      await rebuild();
+      void queue();
       return this.product(productId);
     },
 
@@ -717,6 +1264,7 @@ export function createFeeds(
       };
     },
 
+    /** Saved; the feeds build in the background, not in the admin's way. */
     async saveCategories(
       input: z.input<typeof feedCategoriesInputSchema>,
     ): Promise<FeedCategories> {
@@ -743,19 +1291,25 @@ export function createFeeds(
               });
         }
       });
-      await rebuild();
+      void queue();
       return this.categories();
     },
 
-    rebuild,
+    /** Builds soon in the background (see queue). */
+    queue,
+    /** Waits for a queued build to finish, for tests and shutdown. */
+    idle: () => queued ?? Promise.resolve(),
 
     /**
-     * The schedule's run (every two minutes): builds what changed, and
-     * moves the time on an unchanged feed hourly. One replica at a time.
+     * The schedule's run (every two minutes), under the lease: reads back
+     * Meta's batch results, then builds what changed (an unchanged feed's
+     * time moves on hourly) and pushes it. One replica at a time.
      */
     async tick() {
-      if (!(await claim("feeds:build", 90_000))) return;
-      await build();
+      await leased(async (lease) => {
+        await pollBatches(lease);
+        await build({ lease });
+      });
     },
   };
 }

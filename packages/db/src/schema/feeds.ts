@@ -59,6 +59,23 @@ export const storeFeeds = pgTable("store_feeds", {
     .default({}),
   pushedAt: at("pushed_at"),
   pushStatus: text("push_status"),
+  // What the catalogue looked like at the last full build (the newest
+  // change to each table it reads, and the feed's own), so the schedule
+  // skips a build when nothing it reads has moved.
+  sourceStamp: text("source_stamp"),
+  // Pushes Meta was too busy for in a row, and when the next may go.
+  pushFailures: integer("push_failures").notNull().default(0),
+  pushRetryAt: at("push_retry_at"),
+  // Pushing stopped until an admin acts: Meta refused it, or it would
+  // archive a large part of the catalogue at once.
+  pushHold: jsonb("push_hold").$type<Record<string, unknown>>(),
+  // How many archives an admin agreed to after a hold, for the next push.
+  pushArchiveOk: integer("push_archive_ok"),
+  // items_batch handles waiting for Meta's results.
+  pushBatches: jsonb("push_batches")
+    .$type<{ handle: string; changes: number; at: string }[]>()
+    .notNull()
+    .default([]),
 });
 
 // When a feed was fetched, and by what; the newest are kept.
@@ -135,14 +152,21 @@ export const metaEvents = pgTable(
     uniqueIndex("meta_events_event_idx").on(t.eventName, t.eventId),
     index("meta_events_due_idx").on(t.status, t.nextAttemptAt),
     index("meta_events_created_idx").on(t.createdAt),
+    index("meta_events_order_idx").on(t.orderId),
   ],
 );
 
-// Meta's event settings: the test-event code, and Limited Data Use.
+// Meta's event settings: the test-event code, and Limited Data Use. Plus a
+// pause: when Meta refuses the token, nothing is sent (and nothing lost)
+// until it's fixed or the pause runs out. The pause belongs to the token it
+// was refused with, by a short hash, so a new token sends at once.
 export const metaSettings = pgTable("meta_settings", {
   id: text("id").primaryKey(),
   testEventCode: text("test_event_code").notNull().default(""),
   limitedDataUse: boolean("limited_data_use").notNull().default(true),
+  pausedUntil: at("paused_until"),
+  pauseReason: text("pause_reason"),
+  pausedToken: text("paused_token"),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),

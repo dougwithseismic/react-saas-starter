@@ -20,11 +20,14 @@ import { stubShell } from "./shell";
 // Admin → Store → Feeds and Meta's pixel (PRD 103, part A): a first feed
 // made from the empty state, its rows previewed, a product held back with
 // its reason and fixed in Feed details, the builder's templates and labels
-// saved, the Events page naming the server's missing variables, a viewer
-// reading without changing, and the pixel loading only after a yes and
-// never for the site's staff. The API is stubbed; the feed's rows, its
-// validation, the Conversions API and who may call what are tested against
-// a database in apps/server.
+// saved, a push held for an admin to send, the Events page naming the
+// server's missing variables (and saying Meta stays off until the banner
+// asks, and when Meta refused the token), a viewer reading without changing
+// or seeing the private address, and the pixel loading only after a yes in
+// opt-in, never with the banner off or a notice, and never for the site's
+// staff. The API is stubbed; the feed's rows, its validation, the
+// Conversions API and who may call what are tested against a database in
+// apps/server.
 const now = "2026-12-02T10:00:00.000Z";
 const errorsOf = new WeakMap<BrowserPage, string[]>();
 // A site page the test rewrites (to add the consent tag) is treated as
@@ -126,6 +129,8 @@ const status = (changes: Partial<MetaStatus> = {}): MetaStatus => ({
   missing: ["META_CAPI_ACCESS_TOKEN", "META_CATALOG_ID", "META_DATASET_ID"],
   testEventCode: "",
   limitedDataUse: false,
+  consentMode: "opt-in",
+  paused: null,
   ...changes,
 });
 
@@ -148,6 +153,7 @@ const feed = (changes: Partial<Feed> = {}): Feed => ({
   urls: {
     xml: "https://shop.example/feeds/feed_1/0123456789abcdef0123456789abcdef.xml",
     csv: "https://shop.example/feeds/feed_1/0123456789abcdef0123456789abcdef.csv",
+    hidden: false,
   },
   builtAt: now,
   rows: 2,
@@ -155,6 +161,8 @@ const feed = (changes: Partial<Feed> = {}): Feed => ({
   excluded: 1,
   pushedAt: null,
   pushStatus: null,
+  pushHold: null,
+  pushRetryAt: null,
   lastFetchedAt: null,
   createdAt: now,
   updatedAt: now,
@@ -163,6 +171,7 @@ const feed = (changes: Partial<Feed> = {}): Feed => ({
 
 const detailOf = (current: Feed): FeedDetail => ({
   feed: current,
+  building: false,
   products: [
     {
       productId: "prod_tee",
@@ -226,10 +235,13 @@ const bare: FeedProduct = {
 type Sent = { method: string; path: string; body: unknown };
 
 /** The feeds' admin API as the stub keeps it. */
-async function stubFeeds(page: BrowserPage, { start = [] as Feed[] } = {}) {
+async function stubFeeds(
+  page: BrowserPage,
+  { start = [] as Feed[], connected = status() } = {},
+) {
   const sent: Sent[] = [];
   let feeds = start;
-  let meta = status();
+  let meta = connected;
   const record = (route: Route) => {
     const request = route.request();
     if (request.method() !== "GET")
@@ -264,6 +276,22 @@ async function stubFeeds(page: BrowserPage, { start = [] as Feed[] } = {}) {
       return route.fulfill({ json: next });
     }
     return route.fulfill({ json: detailOf(current) });
+  });
+  await page.route("**/api/admin/store/feeds/feed_1/push", (route) => {
+    record(route);
+    feeds = feeds.map((each) =>
+      each.id === "feed_1"
+        ? { ...each, pushHold: null, pushStatus: "Sending…" }
+        : each,
+    );
+    return route.fulfill({
+      json: feeds.find((each) => each.id === "feed_1"),
+    });
+  });
+  await page.route("**/api/admin/store/meta/resume", (route) => {
+    record(route);
+    meta = { ...meta, paused: null };
+    return route.fulfill({ json: meta });
   });
   await page.route("**/api/admin/store/feed-products/prod_bare", (route) => {
     const request = record(route);
@@ -420,6 +448,79 @@ test("a first feed: made from the empty state, a held product fixed, and the bui
   expect(await noSideScroll(page)).toBe(true);
 });
 
+test("a push held back: Meta's catalogue says why, and an admin sends it", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const { sent } = await stubFeeds(page, {
+    start: [
+      feed({
+        push: true,
+        pushHold: { kind: "archive", archive: 30, of: 100 },
+        pushStatus: "Held: this would archive 30 of the 100 rows Meta shows.",
+      }),
+    ],
+    connected: status({ catalog: true, events: true, missing: [] }),
+  });
+  await page.goto("/admin/store/feeds/feed_1");
+  await expect(
+    page.getByText("This would archive 30 of the 100 rows Meta shows"),
+  ).toBeVisible();
+  // Said once: the switch's line points to it rather than repeating it.
+  await expect(page.getByText("Sending waits for you.")).toBeVisible();
+  await expect(page.getByText(/^Held: /)).toHaveCount(0);
+  await page.getByRole("button", { name: "Archive and send" }).click();
+  await page.getByRole("button", { name: "Archive 30 and send" }).click();
+  await expect
+    .poll(() => sent.at(-1))
+    .toEqual({
+      method: "POST",
+      path: "/api/admin/store/feeds/feed_1/push",
+      body: {},
+    });
+  await expect(
+    page.getByText("This would archive 30 of the 100 rows Meta shows"),
+  ).toHaveCount(0);
+  expect(await noSideScroll(page)).toBe(true);
+});
+
+test("Events: Meta waits for the banner to ask, and a refused token pauses sending", async ({
+  page,
+}) => {
+  await signedIn(page, "admin");
+  const { sent } = await stubFeeds(page, {
+    start: [feed()],
+    connected: status({
+      events: true,
+      missing: [],
+      consentMode: "notice",
+      paused: {
+        until: "2026-12-02T16:00:00.000Z",
+        reason: "Error validating access token (190)",
+      },
+    }),
+  });
+  await page.goto("/admin/store/feeds/events");
+  await expect(
+    page.getByText("Meta stays off until the cookie banner asks for consent"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Cookie banner settings" }),
+  ).toHaveAttribute("href", "/admin/site/cookies");
+  await expect(
+    page.getByText("Meta refused the token, so sending is paused"),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Error validating access token \(190\)/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Try again now" }).click();
+  await expect(
+    page.getByText("Meta refused the token, so sending is paused"),
+  ).toHaveCount(0);
+  expect(sent.at(-1)?.path).toBe("/api/admin/store/meta/resume");
+  expect(await noSideScroll(page)).toBe(true);
+});
+
 test("Events: what's connected, the variables still to set, a test code and the last events", async ({
   page,
 }) => {
@@ -428,6 +529,9 @@ test("Events: what's connected, the variables still to set, a test code and the 
   await page.goto("/admin/store/feeds");
   await page.getByRole("link", { name: "Meta's events" }).click();
   await expect(page).toHaveURL(/\/admin\/store\/feeds\/events$/);
+  await expect(
+    page.getByText("Meta stays off until the cookie banner asks for consent"),
+  ).toHaveCount(0);
   await expect(page.getByText("Pixel: off")).toBeVisible();
   await expect(page.getByText("Conversions API: off")).toBeVisible();
   await expect(page.getByText("META_CAPI_ACCESS_TOKEN").first()).toBeVisible();
@@ -452,16 +556,36 @@ test("Events: what's connected, the variables still to set, a test code and the 
   expect(await noSideScroll(page)).toBe(true);
 });
 
-test("a viewer reads a feed without changing it", async ({ page }) => {
+test("a viewer reads a feed without changing it or seeing its address", async ({
+  page,
+}) => {
   await signedIn(page, "viewer");
-  await stubFeeds(page, { start: [feed()] });
+  // The server masks the token for anyone but an admin.
+  await stubFeeds(page, {
+    start: [
+      feed({
+        urls: {
+          xml: "https://shop.example/feeds/feed_1/••••••••.xml",
+          csv: "https://shop.example/feeds/feed_1/••••••••.csv",
+          hidden: true,
+        },
+      }),
+    ],
+  });
   await page.goto("/admin/store/feeds");
   await expect(
     page.getByRole("link", { name: "Meta catalogue" }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "New feed" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Copy address" })).toHaveCount(
+    0,
+  );
   await page.getByRole("link", { name: "Meta catalogue" }).click();
   await expect(page.getByLabel("Name")).toBeDisabled();
+  await expect(
+    page.getByText("Only admins can see a feed's private address"),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy XML" })).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Save and build" }),
   ).toHaveCount(0);
@@ -478,10 +602,13 @@ test("a viewer reads a feed without changing it", async ({ page }) => {
 
 async function site(
   page: BrowserPage,
-  { role }: { role?: "admin" | "user" } = {},
+  {
+    role,
+    mode = "opt-in",
+  }: { role?: "admin" | "user"; mode?: SiteConsentInput["mode"] } = {},
 ) {
   const consent: SiteConsentInput = {
-    mode: "opt-in",
+    mode,
     regional: false,
     text: "",
     policyUrl: "/privacy",
@@ -505,7 +632,7 @@ async function site(
       const response = await route.fetch();
       const html = (await response.text()).replace(
         "</head>",
-        `<meta name="site-consent" content="opt-in"></head>`,
+        `<meta name="site-consent" content="${mode}"></head>`,
       );
       return route.fulfill({ response, body: html });
     },
@@ -536,7 +663,7 @@ async function site(
       return route.fulfill({ status: 204 });
     }
     return route.fulfill({
-      json: { mode: "opt-in", regional: false, required: true },
+      json: { mode, regional: false, required: mode !== "off" },
     });
   });
   await page.route(
@@ -598,6 +725,37 @@ test("Meta's pixel loads only after a yes, with Limited Data Use, and sends the 
       JSON.stringify(["init", "1234567890123"]),
       JSON.stringify(["track", "PageView"]),
     ]);
+});
+
+test("with the banner off, Meta's pixel never loads", async ({ page }) => {
+  const off = await site(page, { mode: "off" });
+  await page.goto("/pricing");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Pricing" }),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Cookies" })).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(off.loads).toEqual([]);
+  expect(await fbqCalls(page)).toBeNull();
+});
+
+test("with only a notice, Meta's pixel never loads, even once it's seen", async ({
+  page,
+}) => {
+  const notice = await site(page, { mode: "notice" });
+  await page.goto("/pricing");
+  const banner = page.getByRole("region", { name: "Cookies" });
+  await expect(banner).toContainText("We use cookies");
+  await page.waitForTimeout(300);
+  await banner.getByRole("button", { name: "OK" }).click();
+  await expect(banner).toBeHidden();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Pricing" }),
+  ).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(notice.loads).toEqual([]);
+  expect(await fbqCalls(page)).toBeNull();
 });
 
 test("the site's own staff never load the pixel, even after a yes", async ({

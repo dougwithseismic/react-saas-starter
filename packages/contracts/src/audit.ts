@@ -285,7 +285,10 @@ export const auditActions = {
   "store.feed_token_rotated": "Changed a product feed's private address",
   "store.feed_product_updated": "Changed a product's feed details",
   "store.feed_categories_updated": "Changed the categories' Google categories",
+  "store.feed_push_resumed":
+    "Sent a product feed's changes to Meta again after it stopped",
   "store.meta_settings_updated": "Changed Meta's event settings",
+  "store.meta_resumed": "Sent Meta's waiting events again after a pause",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",

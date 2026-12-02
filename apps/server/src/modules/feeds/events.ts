@@ -4,13 +4,15 @@
  * server works out the ids, prices and contents from its own records, queues
  * the server's copy and answers with the pixel's, both under one event id so
  * Meta counts it once. Purchase comes only from Stripe's webhook, once per
- * order. Nothing is sent for a visitor who hasn't consented, a bot, or the
- * site's own staff, and nothing at all until Meta's ids are set. Events are
- * queued and sent in the background with backoff: Meta being down never
- * slows a page or a checkout.
+ * order. Nothing is sent for a visitor who hasn't said yes to the opt-in
+ * cookie banner, a bot, or the site's own staff, and nothing at all until
+ * Meta's ids are set. Events are queued and sent in the background with
+ * backoff: Meta being down never slows a page or a checkout, and a token
+ * Meta refuses pauses the queue (keeping every event) instead of failing it.
  */
 import { createHash, randomUUID } from "node:crypto";
 import {
+  type ConsentMode,
   feedItemId,
   type MetaCustomData,
   type MetaEventName,
@@ -24,6 +26,7 @@ import {
   metaEventNames,
   type OrderStatus,
   orderPaid,
+  siteConsentInputSchema,
   variantPrice,
 } from "@repo/contracts";
 import {
@@ -65,7 +68,10 @@ const {
 
 /** Who's behind a browser's event, from its request. */
 export type MetaVisitor = {
-  /** The cookie banner allows tracking (PRD 80's consent). */
+  /**
+   * The visitor said yes to marketing: the cookie banner is in opt-in and
+   * they agreed (or the regional banner doesn't ask where they are).
+   */
   tracked: boolean;
   /** A bot, or the site's own admins and viewers: never counted. */
   ignored: boolean;
@@ -85,6 +91,8 @@ const maxAgeMs = 7 * 24 * 60 * 60 * 1000;
 const keepDays = 30;
 const batchSize = 500;
 const shown = 50;
+// How long a token Meta refused stops sending, unless it changes first.
+const pauseMs = 6 * 60 * 60 * 1000;
 
 export const sha256 = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -95,6 +103,15 @@ export const hashEmail = (email: string) => sha256(email.trim().toLowerCase());
 export function hashPhone(phone: string) {
   const digits = phone.replace(/\D/g, "").replace(/^0+/, "");
   return digits.length >= 7 ? sha256(digits) : null;
+}
+
+/** The page's address, only when it's on the site itself; null otherwise. */
+export function sitePage(pageUrl: string | null | undefined, origin?: string) {
+  if (!pageUrl || !origin) return null;
+  const url = URL.parse(pageUrl);
+  const site = URL.parse(origin);
+  if (!url || !site || url.origin !== site.origin) return null;
+  return url.href.slice(0, 2000);
 }
 
 /** The click id as Meta's fbc, from a page's address, when there's no cookie. */
@@ -135,6 +152,8 @@ type Deps = {
   graph?: MetaGraph | null;
   logger?: Pick<Logger, "warn">;
   now?: () => Date;
+  /** The cookie banner's mode; read from the site's settings by default. */
+  consentMode?: () => Promise<ConsentMode>;
 };
 
 export type MetaEventsService = ReturnType<typeof createMetaEvents>;
@@ -142,14 +161,23 @@ export type MetaEventsService = ReturnType<typeof createMetaEvents>;
 export function createMetaEvents(
   db: Database,
   config: MetaConfig,
-  { graph = null, logger, now = () => new Date() }: Deps = {},
+  {
+    graph = null,
+    logger,
+    now = () => new Date(),
+    consentMode = () => savedConsentMode(db),
+  }: Deps = {},
 ) {
   const pixelOn = Boolean(config.datasetId);
   const eventsOn = Boolean(config.datasetId && config.accessToken && graph);
   const catalogOn = Boolean(config.catalogId && config.accessToken && graph);
+  // The token a pause belongs to, by a short hash: a new one sends at once.
+  const tokenTag = config.accessToken
+    ? sha256(config.accessToken).slice(0, 16)
+    : null;
 
-  async function settings() {
-    const [row] = await db
+  async function settings(within: Database | BillingTransaction = db) {
+    const [row] = await within
       .select()
       .from(settingsTable)
       .where(eq(settingsTable.id, "meta"));
@@ -159,8 +187,27 @@ export function createMetaEvents(
     };
   }
 
+  /** Meta refused this token: until when, and what it said. */
+  async function paused() {
+    const [row] = await db
+      .select({
+        until: settingsTable.pausedUntil,
+        reason: settingsTable.pauseReason,
+        token: settingsTable.pausedToken,
+      })
+      .from(settingsTable)
+      .where(eq(settingsTable.id, "meta"));
+    if (!row?.until || row.until <= now() || row.token !== tokenTag)
+      return null;
+    return { until: row.until, reason: row.reason ?? "" };
+  }
+
   async function status(): Promise<MetaStatus> {
-    const saved = await settings();
+    const [saved, mode, pause] = await Promise.all([
+      settings(),
+      consentMode(),
+      paused(),
+    ]);
     return {
       pixel: pixelOn,
       events: eventsOn,
@@ -168,6 +215,10 @@ export function createMetaEvents(
       graphVersion: config.graphVersion,
       missing: missingMetaSettings(config),
       ...saved,
+      consentMode: mode,
+      paused: pause
+        ? { until: pause.until.toISOString(), reason: pause.reason }
+        : null,
     };
   }
 
@@ -177,7 +228,8 @@ export function createMetaEvents(
     event: Omit<MetaServerEvent, "action_source" | "data_processing_options">,
     orderId: string | null = null,
   ) {
-    const saved = await settings();
+    // Read where the event is written: inside a webhook's transaction.
+    const saved = await settings(within);
     const payload: MetaServerEvent = {
       ...event,
       action_source: "website",
@@ -212,18 +264,20 @@ export function createMetaEvents(
     pageUrl: string,
   ) {
     const at = now();
+    // Only a page on the site itself: anything else is left out.
+    const page = sitePage(pageUrl, config.appOrigin);
     return {
       event_name: name,
       event_id: eventId,
       event_time: Math.floor(at.getTime() / 1000),
-      event_source_url: pageUrl.slice(0, 2000),
+      ...(page ? { event_source_url: page } : {}),
       user_data: userData({
         email: visitor.email,
         visitorId: visitor.visitorId,
         ip: visitor.ip,
         userAgent: visitor.userAgent,
         fbp: visitor.fbp,
-        fbc: visitor.fbc ?? fbcFrom(pageUrl, at),
+        fbc: visitor.fbc ?? fbcFrom(page, at),
       }),
       custom_data: data as Record<string, unknown>,
     };
@@ -266,6 +320,8 @@ export function createMetaEvents(
           ? variants[0]
           : undefined;
       if (variantId && !variant) return null;
+      // Only a combination that's sold can go in a cart.
+      if (input.name === "AddToCart" && !variant?.available) return null;
       if (!variant) {
         // Only the product is known: its group, as the feed's
         // item_group_id. Its lowest price stands for it.
@@ -385,6 +441,41 @@ export function createMetaEvents(
     return kept;
   };
 
+  /**
+   * Meta refused the token: nothing more goes until it changes, an admin
+   * says try again, or the pause runs out. The events wait, untouched.
+   */
+  async function pause(error: MetaGraphError, rows: Claimed[]) {
+    const until = new Date(now().getTime() + pauseMs);
+    const values = {
+      pausedUntil: until,
+      pauseReason: error.message.slice(0, 300),
+      pausedToken: tokenTag,
+    };
+    await db
+      .insert(settingsTable)
+      .values({ id: "meta", ...values })
+      .onConflictDoUpdate({ target: settingsTable.id, set: values });
+    // Not an attempt: they go as soon as the pause is over.
+    if (rows.length)
+      await db
+        .update(events)
+        .set({
+          lastError: `Waiting: ${error.message}`.slice(0, 300),
+          nextAttemptAt: now(),
+        })
+        .where(
+          inArray(
+            events.id,
+            rows.map((row) => row.id),
+          ),
+        );
+    logger?.warn(
+      { errorName: error.name, code: error.code },
+      "Meta refused the Conversions API token; sending is paused and events are kept",
+    );
+  }
+
   async function settle(row: Claimed, outcome: "sent" | Error) {
     const attempts = row.attempts + 1;
     if (outcome === "sent") {
@@ -400,8 +491,9 @@ export function createMetaEvents(
         .where(eq(events.id, row.id));
       return;
     }
-    const retry = outcome instanceof MetaGraphError ? outcome.retryable : true;
-    const giveUp = !retry || attempts >= maxAttempts;
+    // A bad event fails at once; anything else tries again with backoff.
+    const kind = outcome instanceof MetaGraphError ? outcome.kind : "transient";
+    const giveUp = kind === "event" || attempts >= maxAttempts;
     await db
       .update(events)
       .set({
@@ -418,32 +510,46 @@ export function createMetaEvents(
       .where(eq(events.id, row.id));
   }
 
-  async function send(rows: Claimed[], testEventCode: string | null) {
-    if (!graph || !rows.length) return;
+  /** Sends a batch; "paused" when Meta refused the token, so stop. */
+  async function send(
+    rows: Claimed[],
+    testEventCode: string | null,
+  ): Promise<"done" | "paused"> {
+    if (!graph || !rows.length) return "done";
     try {
       await graph.sendEvents({
         events: rows.map((row) => row.payload as MetaServerEvent),
         ...(testEventCode ? { testEventCode } : {}),
       });
       for (const row of rows) await settle(row, "sent");
+      return "done";
     } catch (error) {
       const failure =
         error instanceof Error ? error : new Error("Meta refused the events");
-      // One bad event refuses its whole request: send the rest alone.
+      if (failure instanceof MetaGraphError && failure.kind === "auth") {
+        await pause(failure, rows);
+        return "paused";
+      }
+      // A bad parameter points at one event, which refuses the whole
+      // request: halve the batch until it's alone, and the rest go.
       if (
         failure instanceof MetaGraphError &&
-        !failure.retryable &&
+        failure.kind === "event" &&
         rows.length > 1
       ) {
-        for (const row of rows) await send([row], testEventCode);
-        return;
+        const half = Math.ceil(rows.length / 2);
+        if ((await send(rows.slice(0, half), testEventCode)) === "paused")
+          return "paused";
+        return send(rows.slice(half), testEventCode);
       }
       for (const row of rows) await settle(row, failure);
+      return "done";
     }
   }
 
   async function deliver() {
     if (!eventsOn) return;
+    if (await paused()) return;
     const at = now();
     // Claimed for two minutes, so another run (or replica) skips them.
     const claimed = await db
@@ -483,7 +589,8 @@ export function createMetaEvents(
       const key = row.testCode ?? "";
       byCode.set(key, [...(byCode.get(key) ?? []), row]);
     }
-    for (const [code, rows] of byCode) await send(rows, code || null);
+    for (const [code, rows] of byCode)
+      if ((await send(rows, code || null)) === "paused") return;
   }
 
   return {
@@ -504,12 +611,27 @@ export function createMetaEvents(
       return status();
     },
 
-    /** The browser's pixel: on once the dataset id is set. */
+    /**
+     * The browser's pixel: on once the dataset id is set and the cookie
+     * banner asks for consent (opt-in). The browser still waits for the
+     * visitor's yes.
+     */
     async pixel(): Promise<MetaPixel> {
+      const [saved, mode] = await Promise.all([settings(), consentMode()]);
       return {
-        pixelId: config.datasetId,
-        limitedDataUse: (await settings()).limitedDataUse,
+        pixelId: pixelOn && mode === "opt-in" ? config.datasetId : null,
+        limitedDataUse: saved.limitedDataUse,
       };
+    },
+
+    /** Sends again now, after Meta refused the token (an admin's call). */
+    async resume() {
+      await db
+        .update(settingsTable)
+        .set({ pausedUntil: null, pauseReason: null, pausedToken: null })
+        .where(eq(settingsTable.id, "meta"));
+      void kick();
+      return status();
     },
 
     /**
@@ -668,15 +790,14 @@ export function createMetaEvents(
           if (!data) return;
           const attribution = order.attribution;
           const paidAt = order.paidAt ?? event.at;
+          const page = sitePage(attribution.pageUrl, config.appOrigin);
           const added = await enqueue(
             tx,
             {
               event_name: "Purchase",
               event_id: `purchase:${session.id}`,
               event_time: Math.floor(paidAt.getTime() / 1000),
-              ...(attribution.pageUrl
-                ? { event_source_url: attribution.pageUrl.slice(0, 2000) }
-                : {}),
+              ...(page ? { event_source_url: page } : {}),
               user_data: userData({
                 email: order.email,
                 phone: order.phone ?? session.customer_details?.phone ?? null,
@@ -685,9 +806,7 @@ export function createMetaEvents(
                 ip: attribution.ip,
                 userAgent: attribution.userAgent,
                 fbp: attribution.fbp,
-                fbc:
-                  attribution.fbc ??
-                  fbcFrom(attribution.pageUrl, order.createdAt),
+                fbc: attribution.fbc ?? fbcFrom(page, order.createdAt),
               }),
               custom_data: { ...data, order_id: String(order.number) },
             },
@@ -698,4 +817,13 @@ export function createMetaEvents(
       ],
     } satisfies BillingHooks,
   };
+}
+
+/** The cookie banner's saved mode; off when it's never been saved. */
+async function savedConsentMode(db: Database): Promise<ConsentMode> {
+  const [row] = await db
+    .select({ consent: schema.siteSettings.consent })
+    .from(schema.siteSettings)
+    .where(eq(schema.siteSettings.id, "site"));
+  return siteConsentInputSchema.safeParse(row?.consent).data?.mode ?? "off";
 }

@@ -1,8 +1,10 @@
 /*
  * Admin → Store → Feeds → Events (PRD 103, part A): whether Meta's pixel,
  * Conversions API and catalogue are connected (and, by name, the server's
- * variables still to set), the test-event code and Limited Data Use, and
- * the last events sent to Meta with what happened to each.
+ * variables still to set), whether the cookie banner can give the yes Meta
+ * needs, a pause after Meta refused the token, the test-event code and
+ * Limited Data Use, and the last events sent to Meta with what happened to
+ * each.
  */
 import {
   type MetaEventRow,
@@ -12,6 +14,7 @@ import {
   metaStatusSchema,
 } from "@repo/contracts";
 import {
+  Alert,
   Badge,
   Button,
   Field,
@@ -53,7 +56,7 @@ const pieces = [
     key: "pixel",
     title: "Pixel",
     needs: ["META_DATASET_ID"],
-    what: "Loads in visitors' browsers, only once they've agreed to tracking, on the site, cart and checkout.",
+    what: "Loads in visitors' browsers, only once they've said yes to the cookie banner, on the site, cart and checkout.",
   },
   {
     key: "events",
@@ -82,6 +85,76 @@ const statusLabel: Record<MetaEventStatus, string> = {
   queued: "Waiting",
   failed: "Failed",
 };
+
+/**
+ * Meta needs a visitor's yes, and only the banner on opt-in asks for one:
+ * off, or a notice, leaves Meta off for everyone.
+ */
+export function MetaConsentNotice({ status }: { status: MetaStatus }) {
+  if (status.consentMode === "opt-in") return null;
+  return (
+    <Alert
+      tone="warning"
+      title="Meta stays off until the cookie banner asks for consent"
+      action={
+        <Button asChild size="sm" variant="outline">
+          <Link to="/admin/site/cookies">Cookie banner settings</Link>
+        </Button>
+      }
+    >
+      {status.consentMode === "off"
+        ? "The cookie banner is off"
+        : "The cookie banner only shows a notice"}
+      , so no visitor has said yes to marketing: the pixel doesn't load and the
+      server sends Meta nothing, Purchase included. Set the banner to opt-in and
+      Meta starts for each visitor who says yes.
+    </Alert>
+  );
+}
+
+/** Meta refused the token: sending waits, and nothing is lost. */
+function PausedNotice({
+  paused,
+  readOnly,
+}: {
+  paused: NonNullable<MetaStatus["paused"]>;
+  readOnly: boolean;
+}) {
+  const resume = useMutation({
+    mutationFn: () => post("/api/admin/store/meta/resume", metaStatusSchema),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: metaEventsOptions.queryKey,
+      });
+      toast.success("Sending again");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  return (
+    <Alert
+      tone="danger"
+      title="Meta refused the token, so sending is paused"
+      action={
+        readOnly ? undefined : (
+          <Button
+            size="sm"
+            variant="outline"
+            loading={resume.isPending}
+            onClick={() => resume.mutate()}
+          >
+            Try again now
+          </Button>
+        )
+      }
+    >
+      Meta said: {paused.reason || "no reason given"}. Every event is kept and
+      goes once it's fixed: a new{" "}
+      <code className="font-mono text-[11px]">META_CAPI_ACCESS_TOKEN</code> on
+      the server sends straight away, and after fixing the token's permissions
+      in Meta, try again here. Otherwise it tries again at {when(paused.until)}.
+    </Alert>
+  );
+}
 
 function Connection({ status }: { status: MetaStatus }) {
   return (
@@ -318,6 +391,10 @@ export default function AdminMetaEventsPage() {
             <Loading />
           ) : (
             <>
+              <MetaConsentNotice status={data.status} />
+              {data.status.paused && (
+                <PausedNotice paused={data.status.paused} readOnly={readOnly} />
+              )}
               <Connection status={data.status} />
               <SettingsForm
                 key={`${data.status.testEventCode}-${data.status.limitedDataUse}`}
@@ -335,9 +412,11 @@ export default function AdminMetaEventsPage() {
               >
                 {data.events.length === 0 ? (
                   <p className="text-muted-foreground">
-                    {data.status.events
-                      ? "None yet. They start when a visitor who agreed to tracking views a product."
-                      : "None: the Conversions API is off until its variables are set."}
+                    {!data.status.events
+                      ? "None: the Conversions API is off until its variables are set."
+                      : data.status.consentMode !== "opt-in"
+                        ? "None: Meta waits for the cookie banner to ask for consent."
+                        : "None yet. They start when a visitor who said yes views a product."}
                   </p>
                 ) : (
                   <div className="-mx-3.25 overflow-x-auto">

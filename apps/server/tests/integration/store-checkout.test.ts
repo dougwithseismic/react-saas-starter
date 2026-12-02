@@ -546,8 +546,11 @@ test("the store's cart and checkout: stock, holds, webhook, refunds and discount
     assert.equal(pending.status, "pending");
     assert.equal(pending.stripeSessionId, `cs_test_${suffix}_1`);
     assert.equal(pending.country, "GB");
-    // Kept for a server-side Purchase later (PRD 103).
-    assert.equal(pending.attribution?.fbp, "fb.1.1793519000.42");
+    // Meta's cookie is kept for a server-side Purchase only after a yes the
+    // opt-in cookie banner asked for (PRD 103; the feeds test has the yes).
+    // This site's banner is off, so nothing of Meta's is kept.
+    assert.equal(pending.attribution?.fbp, null);
+    assert.equal(pending.attribution?.tracked, false);
     assert.equal(
       pending.attribution?.pageUrl,
       "http://localhost:4300/store/product/tee",

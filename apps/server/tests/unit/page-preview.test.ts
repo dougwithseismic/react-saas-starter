@@ -159,6 +159,24 @@ test("the request log leaves a preview link's token out", () => {
   );
 });
 
+test("the request log leaves a product feed's token out", () => {
+  const token = "0123456789abcdef0123456789abcdef";
+  assert.equal(
+    loggedPath(`/feeds/feed_1/${token}.xml`),
+    "/feeds/feed_1/:token.xml",
+  );
+  assert.equal(
+    loggedPath(`/feeds/feed_1/${token}.csv`),
+    "/feeds/feed_1/:token.csv",
+  );
+  assert.equal(loggedPath(`/feeds/feed_1/${token}`), "/feeds/feed_1/:token");
+  assert.equal(loggedPath("/feeds"), "/feeds");
+  assert.equal(
+    loggedPath("/api/admin/store/feeds/feed_1/token"),
+    "/api/admin/store/feeds/feed_1/token",
+  );
+});
+
 test("every preview answer, a 429 too, is kept by no one and never indexed", async () => {
   const links = {
     open: async () => {

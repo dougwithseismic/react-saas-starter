@@ -355,7 +355,9 @@ export function checkoutRoutes(
           const owner = await ownerOf(c);
           const input = c.req.valid("json");
           const cookie = c.req.header("cookie");
-          const tracked = !c.get("untracked");
+          // Meta's cookies and Purchase need a yes the opt-in banner asked
+          // for (PRD 103); the banner off or on notice never gives one.
+          const tracked = c.get("marketing") === true;
           const session = cookie ? await requestSession(c, auth) : null;
           const staff =
             opensAdmin(session?.user.role) ||
@@ -365,7 +367,6 @@ export function checkoutRoutes(
             userId: owner.userId,
             email: owner.email,
             attribution: {
-              // Meta's cookies only with the banner's yes (PRD 103).
               fbp: (tracked && getCookie(c, "_fbp")) || null,
               fbc: (tracked && getCookie(c, "_fbc")) || null,
               ip: c.req.header(CLIENT_IP_HEADER) ?? null,

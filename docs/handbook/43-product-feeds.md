@@ -1,6 +1,6 @@
 ---
 title: Product feeds and Meta
-summary: Admin → Store → Feeds builds Meta catalogue feeds (one row per variant, XML and CSV at a private address) with bad rows held back and their reasons shown, a builder of rules, templates and custom labels, and catalogue pushes; Meta's pixel loads only after consent, and the server sends ViewContent, AddToCart and InitiateCheckout from the browser's report and Purchase only from Stripe's paid webhook, with content_ids equal to the feed ids and the event id shared with the pixel.
+summary: Admin → Store → Feeds builds Meta catalogue feeds (one row per variant, XML and CSV at a private address) with bad rows held back and their reasons shown, a builder of rules, templates and custom labels, and catalogue pushes that archive rather than delete and hold for an admin when Meta refuses or a large archive looms; Meta's pixel and server events need a yes from the opt-in cookie banner, and the server sends ViewContent, AddToCart and InitiateCheckout from the browser's report and Purchase only from Stripe's paid webhook, with content_ids equal to the feed ids and the event id shared with the pixel.
 area: Product
 order: 43
 ---
@@ -13,16 +13,21 @@ Google, Pinterest and TikTok presets from the same builder are part C.
 Admins can, in Admin → Store → Feeds (`/admin/store/feeds`, a tab beside Discounts):
 
 - make a feed (up to 20). It's built at once and gets a private XML and CSV address,
-  `/feeds/<id>/<token>.xml|.csv`, to paste into Commerce Manager;
+  `/feeds/<id>/<token>.xml|.csv`, to paste into Commerce Manager. A new feed never sends to
+  Meta's catalogue on its own;
 - on a feed's page (`/admin/store/feeds/<id>`):
-  - copy either address, or make a new one (the old token stops at once);
+  - copy either address, or make a new one (the old token stops at once). Only admins see
+    the address: for a viewer the token is masked;
   - set the rules: categories (a category takes its subcategories), tags, a price range,
     in-stock only, and whether opted-in digital products go in;
   - set the title and description templates (`{product}`, `{colour}`, `{size}`, `{material}`,
     `{pattern}`, `{brand}`, `{category}`, `{description}` and any option's name);
   - set the five custom labels: none, fixed text, top category, a tag by prefix, price bands,
     or bestseller by units in paid orders over N days;
-  - switch on **Send changes to Meta** (one feed at a time, only with the catalogue connected);
+  - switch on **Send changes to Meta** (one feed at a time, only with the catalogue connected).
+    When sending stopped, the card says why: Meta refused the changes (its words, and **Send
+    again**), or the next push would archive a large share of the catalogue (how many of how
+    many, and **Archive and send**). A busy Meta shows when the next try is;
   - read the first 25 rows as Meta reads them, every product's status (in, held back with the
     reasons, left out by a rule), and the last fetches;
   - open a product's **Feed details** (brand, condition, gender, age group, Google category,
@@ -31,11 +36,17 @@ Admins can, in Admin → Store → Feeds (`/admin/store/feeds`, a tab beside Dis
   - delete the feed;
 - on **Events** (`/admin/store/feeds/events`): see whether the pixel, the Conversions API and
   catalogue pushes are on and which environment variables are missing, set a test event code and
-  Limited Data Use (on by default), and read the last 50 server events with their status.
+  Limited Data Use (on by default), and read the last 50 server events with their status. With
+  the cookie banner off or only a notice, a warning says Meta stays off until the banner asks
+  for consent, with a link to the banner's settings; when Meta refused the token, a notice says
+  sending is paused (every event kept) with **Try again now**.
 
 Viewers read every page and change nothing. Every write is audited.
 
-Visitors who said yes in the cookie banner get Meta's pixel on the site, `/cart` and `/checkout`
+Meta needs a marketing yes: the cookie banner on opt-in and the visitor's yes (or, with the
+regional banner, a visitor it doesn't ask). With the banner off or only a notice, nobody has
+said yes, so the pixel never loads and the server sends Meta nothing, Purchase included.
+Visitors who said yes get Meta's pixel on the site, `/cart` and `/checkout`
 (never in the app or the admin), a PageView on each of those pages, and ViewContent (product
 page), AddToCart (an item added) and InitiateCheckout (the checkout form made) from the pixel
 and the server under one event id. Purchase is the server's alone, raised when Stripe's webhook
@@ -66,7 +77,9 @@ report out. For each product:
    colour, size, material and pattern from options of those names, gender, age group, GTIN and
    MPN (or `identifier_exists=no`), `status` (`archived` for an archived product or an
    unavailable variant) and the labels.
-3. **Held back** (the row stays out, the reason shown): no image or a broken image address, no
+3. **Held back** (the row stays out, the reason shown): no image or a broken image address
+   (only the address is checked: a site path or an http or https address; the image itself
+   isn't fetched, so a dead link passes and Meta's own check reports it), no
    price or a zero price, no description, no brand, or a SKU shared with another variant (both
    go). A title over 200 characters is cut and sent with a warning. A product with some rows in
    and some held is "in", with the held ones as warnings.
@@ -76,18 +89,31 @@ Template placeholders that are empty drop out with the separator before them
 "£50 and over"). Bestsellers are the top N products by units in paid orders over the last N days.
 
 XML is Meta's RSS 2.0 with the `g:` namespace; every value goes through `escapeXml`, which also
-strips characters XML 1.0 can't carry. CSV is RFC 4180 with every cell on one line, and a text
-cell starting with `=`, `+`, `-` or `@` gets a leading space so a spreadsheet never runs it as a
-formula (`csvCell`).
+strips characters XML 1.0 can't carry. CSV is RFC 4180 with every cell on one line, and any
+cell starting with `=`, `+`, `-` or `@` (an id or a price as much as a title) gets a leading
+space so a spreadsheet never runs it as a formula (`csvCell`).
 
 ### Builds, fetches and pushes
 
 `createFeeds` (`modules/feeds/service.ts`) keeps each feed's last build (XML, CSV, a hash of
-every row, counts and the product report) on `store_feeds`. A save of a feed, a product's feed
-details or the categories rebuilds every feed before answering. The server's schedule calls
-`tick()` every two minutes: claimed through `job_runs` (`feeds:build`, 90 seconds) so one replica
-builds, it rebuilds a feed whose catalogue hash changed and moves an unchanged feed's built time
-on hourly.
+every row, counts and the product report) on `store_feeds`. A save of a feed rebuilds that
+feed's files before answering (`buildNow`, which never pushes); a save of a product's feed
+details or the categories answers at once and queues a build in the background (`queue()`). The
+server's schedule calls `tick()` every two minutes, and the server and its routes share one
+`feeds` (`createApp`'s `givenFeeds`).
+
+A build that may push holds a lease: the `job_runs` row `feeds:build`, claimed when its time is
+over 90 seconds old, renewed (a compare-and-set on that time) before each feed and each batch
+sent, and let go at the end. A replica that lost it stops with `LeaseLost` before sending
+anything, so two never overlap or send twice. Only a leased build pushes; a queued build waits
+up to half a minute for another replica's lease.
+
+Each build first stamps what it reads (`catalogueStamp`, one query: products, every variant's
+stock and availability, categories and their links, feed details, store and site settings,
+paid orders) and skips a feed whose stamp, with its own last change, is the one it last built
+from, unless its build is an hour old or a push retry is due. Bestsellers are counted once per
+build (`topSellers`). `list()` and `serve()` read only the columns they need, never every feed's
+files.
 
 `serve()` answers `/feeds/<id>/<token>.<format>` (mounted at the site's root, proxied by Caddy
 and Vite) from the stored build. The token is 32 hex characters compared in constant time; a
@@ -95,11 +121,34 @@ wrong or old token, a made-up feed or another extension all answer the same 404.
 `no-store`, `noindex, nofollow` and `no-referrer`. Each fetch is logged with its user agent; the
 last 50 per feed are kept.
 
-With `META_CATALOG_ID` and `META_CAPI_ACCESS_TOKEN` set, every build of the feed marked **Send
-changes** compares each row's hash with the last successful push and sends only the changed
-rows as `UPDATE` and the rows that left as `DELETE` to the catalogue's `items_batch`, 1,000
-requests at a time, and records the outcome in words on the feed (`pushStatus`). The first push
-sends every row; a failed push is tried again by the next build.
+With `META_CATALOG_ID` and `META_CAPI_ACCESS_TOKEN` set, a leased build of the feed marked
+**Send changes** compares each row's mark with what was last sent (`pushedRows`: its hash,
+after `a:` when it went archived) and sends only the changed rows as `UPDATE` (each with its
+`status`), and the rows that left the feed as `UPDATE` with `status: archived`, never `DELETE`,
+so Meta keeps their history and a row that comes back picks it up again. They go 1,000 at a time
+to the catalogue's `items_batch`; the first push sends every row.
+
+- **Results.** Meta answers each call with a handle and works through it later. The next
+  `tick()` asks `check_batch_request_status` for each (the token in a header, never the
+  address) and, once all are back, writes on the feed what Meta took and what it refused, by row
+  id (`pushStatus`, "Meta took 4 of 5 changes and refused 1: …"). A batch not finished after a
+  day is reported as such.
+- **Busy.** A rate limit, 5xx or timeout backs the push off 2, 5, 15, 60, 180, then 360 minutes
+  (`pushFailures`, `pushRetryAt`).
+- **Refused.** Anything else (a bad token, a bad row Meta won't take) stops pushing with Meta's
+  words (`pushHold: {kind: "refused"}`) until an admin sends again.
+- **Mass archive.** A push that would archive at least 10 rows and more than 20% of those Meta
+  shows from the feed (`feedArchiveGuard`) is held (`pushHold: {kind: "archive", archive, of}`)
+  in case a rule or a bulk change left out more than meant. Fixing the feed sends on its own;
+  otherwise an admin agrees on the feed's page, which allows that many for the next push.
+
+`POST /api/admin/store/feeds/:id/push` (admins only, `store.feed_push_resumed`) sends again
+after either hold. No agent tool switches pushing on or sends a held push. The file Meta fetches
+drops held-back and left-out rows at once; only the push waits.
+
+Moving **Send changes** to another feed leaves the old feed's items in the catalogue as they
+were last sent: the new feed starts from nothing sent, and nothing archives the old one's rows
+(an open point in PRD 103).
 
 ### Events
 
@@ -107,17 +156,18 @@ sends every row; a failed push is tried again by the next build.
 happened to `POST /api/store/meta/events` (`metaTrackSchema`: a product and maybe a variant, a
 variant and quantity, or an order). The server:
 
-- refuses it (answers `null`, queues nothing) when the visitor hasn't allowed tracking (the
-  consent gate's `untracked`), is a bot by user agent, is signed in as staff (`opensAdmin`) or
-  impersonating, or the product, variant or order isn't what it says (a draft, a variant of
-  another product, an order (found by its unguessable id) that isn't pending or is over an hour
-  old);
+- refuses it (answers `null`, queues nothing) when the visitor hasn't said yes to marketing
+  (the consent gate's `marketing`, from `marketingAllows`), is a bot by user agent, is signed in
+  as staff (`opensAdmin`) or impersonating, or the product, variant or order isn't what it says
+  (a draft, a variant of another product, a variant switched off for AddToCart, an order (found
+  by its unguessable id) that isn't pending or is over an hour old);
 - works out `content_ids` (feed ids), contents, value and currency from its own records, never
   the browser's numbers;
 - queues the server event in `meta_events` with `user_data` (hashed `external_id` from the
   visitor id, the IP and user agent, `_fbp`, and `_fbc` or one made from `fbclid` in the page
-  address), the test code and Limited Data Use, and answers the pixel's copy (`name`, `eventId`,
-  `data`).
+  address), the test code and Limited Data Use (read in the caller's transaction), and answers
+  the pixel's copy (`name`, `eventId`, `data`). The page address is used, as `event_source_url`
+  and for `fbclid`, only when it's on the site's own origin (`sitePage`, against `APP_ORIGIN`).
 
 InitiateCheckout's event id is `checkout:<orderId>`; ViewContent and AddToCart use the
 browser's random id. A second report with the same event name and id is ignored.
@@ -126,26 +176,39 @@ Purchase comes from billing: `meta.hooks` joins `storeOrderHooks` in `combineHoo
 the order writer has marked a store order paid (checkout completed, or an async payment
 succeeded), it queues `Purchase` with event id `purchase:<checkoutSessionId>` and order id the
 order number, in the same transaction, once (the event id is unique), and only when the order's
-attribution says `tracked` (the buyer allowed tracking and wasn't staff or a bot when checkout
-started; older orders send nothing). The buyer's email, phone and country go hashed.
+attribution says `tracked` (the buyer had said yes to marketing and wasn't staff or a bot when
+checkout started; older orders send nothing). The buyer's email, phone and country go hashed.
 `GET /api/store/meta/purchase?session=` gives the thank-you page the pixel's copy once the order
 is paid, under the same consent and staff checks.
 
 Queued events go to `/{dataset}/events` in the background: right after a report or the webhook
-(`kick()`), and every 30 seconds. A retryable failure backs off 1, 5, 30, 120 and 360 minutes,
-then fails; a non-retryable one (Meta's 4xx) fails at once; an event older than 7 days fails
-without sending. `user_data` is removed from the row once it's sent or failed. Rows are pruned
-after 30 days.
+(`kick()`), and every 30 seconds. What Meta's no means depends on its kind (`metaErrorKind`):
+
+- **The token** (codes 190, 102, 10, 200 to 299, or an id it can't reach): the whole queue
+  pauses for six hours with every event kept and not counted as an attempt
+  (`meta_settings.paused_until`, `pause_reason`, and `paused_token`, a short hash of the token).
+  Events shows it. A new `META_CAPI_ACCESS_TOKEN` sends at once; after fixing the token's
+  permissions in Meta, **Try again now** (`POST /api/admin/store/meta/resume`, admins only,
+  `store.meta_resumed`) does.
+- **One event** (code 100, a bad parameter): the batch is split in halves until the bad event is
+  alone; it fails and the rest go.
+- **Busy** (rate limits, 5xx, timeouts): backs off 1, 5, 30, 120 and 360 minutes, then fails.
+- Anything else fails at once.
+
+An event older than 7 days fails without sending. `user_data` is removed from the row once it's
+sent or failed. Rows are pruned after 30 days.
 
 ### The pixel
 
-`features/feeds/pixel.ts` installs Meta's `fbq` loader only when `allowed()` (lib/consent), the
-dataset id is set (`GET /api/store/meta/pixel`, public by nature), the visitor isn't staff or
-impersonating and the page isn't a preview. It turns off Meta's automatic events
+`features/feeds/pixel.ts` installs Meta's `fbq` loader only when `marketingAllowed()`
+(lib/consent: the banner on opt-in and a yes), the dataset id is set and the banner is on
+opt-in (`GET /api/store/meta/pixel`, public by nature, answers the id only then), the visitor
+isn't staff or impersonating and the page isn't a preview. It turns off Meta's automatic events
 (`autoConfig false`), sets Limited Data Use, `init`s and tracks PageView on site, cart and
 checkout paths. `trackMeta` posts the report and fires the server's answer with
 `{ eventID }`; `trackMetaPurchase` does the same for the thank-you page once per session in
-`sessionStorage`. A revoked yes reloads the page (`onRevoked`), as the pixel can't be unloaded.
+`sessionStorage`. A revoked yes deletes `_fbp` and `_fbc` (on the host and each domain above
+it, `forgetMetaCookies`) and reloads the page (`onRevoked`), as the pixel can't be unloaded.
 Calls sit in the product details block (ViewContent), the cart's add mutation (AddToCart), the
 checkout page (InitiateCheckout, once per visit) and the complete page (Purchase).
 
@@ -157,7 +220,8 @@ A site with its own Content Security Policy must allow `connect.facebook.net` (s
 `META_DATASET_ID` turns the pixel on, plus `META_CAPI_ACCESS_TOKEN` the Conversions API, plus
 `META_CATALOG_ID` pushes. `META_GRAPH_VERSION` (default `v27.0`) pins the Graph API version.
 `metaConfig` reads them; `missingMetaSettings` names what's unset. The token never leaves the
-server: not in the bundle, the API, the audit or the logs. The test event code and Limited Data
+server: not in the bundle, the API, the audit or the logs. The request log writes a feed's
+address as `/feeds/<id>/:token.xml` (`loggedPath`). The test event code and Limited Data
 Use are rows in `meta_settings`.
 
 ## Where it lives
@@ -165,7 +229,7 @@ Use are rows in `meta_settings`.
 - `packages/contracts/src/feeds.ts`: limits, `feedItemId`, rules, labels, feed input and the
   no-defaults update schema, the health report, product details, Meta's status, settings,
   events and the browser's track input.
-- `packages/db/src/schema/feeds.ts`, migration `0073_meta-feeds.sql`: `store_feeds`,
+- `packages/db/src/schema/feeds.ts`, migration `0076_meta-feeds.sql`: `store_feeds`,
   `store_feed_fetches`, `store_feed_products` (a product's feed details),
   `store_feed_categories`, `meta_events`, `meta_settings`.
 - `apps/server/src/modules/feeds/`: `build.ts` (rows, validation, XML and CSV), `service.ts`
@@ -174,8 +238,10 @@ Use are rows in `meta_settings`.
   (`feedsFor`, `metaEventsFromEnv`).
 - `apps/server/src/modules/agent-tools/feed-tools.ts`: `create_feed`, `update_feed_rules`,
   `feed_health`, `events_status`.
-- `apps/server/src/modules/store/checkout-routes.ts`: records `tracked` on the order's
-  attribution.
+- `apps/server/src/modules/store/checkout-routes.ts`: records `tracked` (a marketing yes) on
+  the order's attribution.
+- `apps/server/src/modules/consent/gate.ts`: sets `marketing`; `packages/contracts/src/consent.ts`:
+  `marketingAllows`.
 - `apps/web/src/features/feeds/`: `pixel.ts`, `queries.ts`, `admin/list.tsx`, `admin/feed.tsx`,
   `admin/details.tsx`, `admin/events.tsx`.
 
@@ -208,13 +274,17 @@ as the id so its events match.
   anywhere else.
 - Purchase is raised only by billing's webhook hook, never by a browser request, and only for an
   order whose attribution says `tracked`.
-- No pixel and no server event without consent, and none for staff, impersonation, previews or
-  bots.
+- No pixel and no server event without a marketing yes (`marketingAllows`: opt-in and a yes),
+  and none for staff, impersonation, previews or bots.
+- Rows that leave the feed are archived in the catalogue, never deleted. A push that would
+  archive a large share waits for an admin, as does one Meta refused; agents can't send either.
+- Only a leased build pushes.
 - Meta's token stays on the server. Tests never call Meta: they pass a fake `MetaGraph`.
 - A bad row is held back with its reason; it never stops the rest of the feed.
 - Every value in the XML goes through `escapeXml`; every CSV cell through `csvCell`.
 - Admin routes check the role on the server; viewers only read. Every write is audited
-  (`store.feed_*`, `store.meta_settings_updated`).
+  (`store.feed_*`, `store.meta_settings_updated`, `store.meta_resumed`). Only admins read a
+  feed's address.
 - Update schemas carry no defaults (Zod's `.partial()` keeps them), so a save changes only what
   it sends.
 
@@ -229,15 +299,25 @@ pnpm --filter @repo/web test:e2e tests/e2e/meta-feeds.spec.ts
 - `apps/server/tests/unit/feeds.test.ts`: rows per variant with every field, templates and
   dropped separators ("Default alive tee, Bone, M"), labels, rules, hold-back reasons, duplicate
   SKUs, digital products, XML escaping and stripped control characters, CSV quoting and formula
-  guarding, hashing and `fbc`.
-- `apps/server/tests/integration/feeds.test.ts`: 401, 403 and read-only viewers; the first push;
-  XML and CSV over HTTP and the 404s; health, preview and fetches; a new address; feed details
-  and Google categories; a stock change pushing one row, throttled; Meta settings; the pixel's
-  config; ViewContent and AddToCart ids matching the feed, the payload sent (fbp, fbc from
-  fbclid, Limited Data Use, test code) and scrubbed, deduped; staff, bots, drafts and Purchase
-  from the browser refused; opt-in consent; InitiateCheckout; Purchase from the webhook once,
-  with hashed email and phone, and none for an untracked buyer or staff; retries and failures;
-  everything off without the variables; the agent tools; the audit.
+  guarding in every column, hashing and `fbc`, `sitePage`, `metaErrorKind`, `batchStatusOf`, and
+  the adapter (handles back from `items_batch`, batch status by GET with the token in a header).
+- `apps/server/tests/unit/consent.test.ts`: `marketingAllows` in every mode;
+  `page-preview.test.ts`: a feed's token left out of the request log.
+- `apps/server/tests/integration/feeds.test.ts`: 401, 403 and read-only viewers who never see
+  the address; a new feed that doesn't push until the admin's switch; Meta's batch results read
+  back; XML and CSV over HTTP and the 404s; health, preview and fetches; a new address; feed
+  details and Google categories in the background; a stock change pushing one row; another
+  replica's lease; an unchanged catalogue skipped; a busy Meta backed off; a refusal held until
+  an admin sends again (a viewer can't); a mass archive held, confirmed and sent as archive
+  updates; the pixel's config only on opt-in; modes off, notice and opt-in yes and no for
+  events and checkout's `tracked`; ViewContent and AddToCart ids matching the feed, the payload
+  sent (fbp, fbc from fbclid, Limited Data Use, test code) and scrubbed, deduped; a switched-off
+  variant and a foreign page address; staff, bots, drafts and Purchase from the browser
+  refused; InitiateCheckout; Purchase from the webhook once, with hashed email and phone, and
+  none for an untracked buyer or staff; a bad event split out of its batch; a refused token
+  pausing the queue, a new token or an admin resuming it; everything off without the variables;
+  the agent tools; the audit.
 - `apps/web/tests/e2e/meta-feeds.spec.ts`: a first feed from the empty state, a held product
-  fixed, the builder saved; the Events page; a viewer; the pixel only after a yes, never for
-  staff.
+  fixed, the builder saved; a mass archive held and sent; the Events page, its consent warning
+  and a paused queue resumed; a viewer without the address; the pixel only after a yes in
+  opt-in, never with the banner off or a notice, never for staff.

@@ -26,11 +26,14 @@ import {
   fbcFrom,
   hashEmail,
   hashPhone,
+  sitePage,
   userData,
 } from "../../src/modules/feeds/events.js";
 import {
+  batchStatusOf,
   createMetaGraph,
   MetaGraphError,
+  metaErrorKind,
   missingMetaSettings,
 } from "../../src/modules/feeds/meta.js";
 import { parseCsv, previewRows } from "../../src/modules/feeds/service.js";
@@ -441,9 +444,12 @@ test("XML and CSV carry any text safely", () => {
     row[header.indexOf("description")],
     "Line one Line two, with = and bell",
   );
-  // A spreadsheet never runs a cell as a formula.
-  assert.equal(csvCell("title", "=HYPERLINK(1)"), '" =HYPERLINK(1)"');
-  assert.equal(csvCell("id", "SKU-1"), "SKU-1");
+  // A spreadsheet never runs a cell as a formula, in any column.
+  assert.equal(csvCell("=HYPERLINK(1)"), '" =HYPERLINK(1)"');
+  assert.equal(csvCell("-SKU"), '" -SKU"');
+  assert.equal(csvCell("+44"), '" +44"');
+  assert.equal(csvCell("@sum"), '" @sum"');
+  assert.equal(csvCell("SKU-1"), "SKU-1");
   assert.deepEqual(previewRows(csv, 5)[0]?.title, row[header.indexOf("title")]);
   assert.equal(metaPrice(1250, "gbp"), "12.50 GBP");
   assert.equal(metaPrice(1250, "JPY"), "1250 JPY");
@@ -487,6 +493,83 @@ test("Meta's user data is hashed as Meta asks; ids and clicks aren't", () => {
   );
 });
 
+test("only the site's own pages go to Meta as where an event happened", () => {
+  const origin = "https://shop.example.com";
+  assert.equal(
+    sitePage("https://shop.example.com/p/tee?fbclid=abc", origin),
+    "https://shop.example.com/p/tee?fbclid=abc",
+  );
+  assert.equal(sitePage("https://evil.example/p/tee", origin), null);
+  assert.equal(sitePage("http://shop.example.com/p/tee", origin), null);
+  assert.equal(sitePage("not a url", origin), null);
+  assert.equal(sitePage("https://shop.example.com/", undefined), null);
+  assert.equal(sitePage(null, origin), null);
+});
+
+test("what kind of no Meta gave", () => {
+  const kind = (status: number, code: number | null, subcode?: number) =>
+    metaErrorKind({ status, code, subcode });
+  // The token: wrong, expired, or missing a permission.
+  assert.equal(kind(400, 190), "auth");
+  assert.equal(kind(400, 102), "auth");
+  assert.equal(kind(403, 10), "auth");
+  assert.equal(kind(403, 200), "auth");
+  assert.equal(kind(403, 299), "auth");
+  assert.equal(kind(401, null), "auth");
+  // An id the token can't reach.
+  assert.equal(kind(400, 100, 33), "auth");
+  // One bad event in a batch.
+  assert.equal(kind(400, 100), "event");
+  // Later may work.
+  assert.equal(kind(400, 17), "transient");
+  assert.equal(kind(400, 80014), "transient");
+  assert.equal(kind(503, null), "transient");
+  assert.equal(kind(429, null), "transient");
+  assert.equal(
+    metaErrorKind({ status: 400, code: 1234, transient: true }),
+    "transient",
+  );
+  assert.equal(kind(400, 1234), "permanent");
+});
+
+test("a catalogue batch's status, read defensively", () => {
+  const waiting = { done: false, errors: [], errorCount: 0, warningCount: 0 };
+  assert.deepEqual(batchStatusOf(undefined), waiting);
+  assert.deepEqual(batchStatusOf([]), waiting);
+  assert.deepEqual(batchStatusOf([{ status: "started" }]), waiting);
+  assert.deepEqual(
+    batchStatusOf([
+      {
+        status: "finished",
+        errors_total_count: 3,
+        warnings_total_count: 1,
+        errors: [
+          { id: "TEE-M", message: "Invalid price" },
+          { id: 12, message: "Bad image" },
+          { message: "Something" },
+          { id: "x" },
+        ],
+      },
+    ]),
+    {
+      done: true,
+      errors: [
+        { id: "TEE-M", message: "Invalid price" },
+        { id: "12", message: "Bad image" },
+        { id: null, message: "Something" },
+      ],
+      errorCount: 3,
+      warningCount: 1,
+    },
+  );
+  assert.deepEqual(batchStatusOf([{ status: "canceled" }]), {
+    done: true,
+    errors: [],
+    errorCount: 0,
+    warningCount: 0,
+  });
+});
+
 test("Meta's adapter: nothing without a token, the token never in the address", async () => {
   const config = {
     datasetId: "123456",
@@ -496,13 +579,23 @@ test("Meta's adapter: nothing without a token, the token never in the address", 
   };
   assert.equal(createMetaGraph(config), null);
   assert.deepEqual(missingMetaSettings(config), ["META_CAPI_ACCESS_TOKEN"]);
-  const calls: { url: string; body: Record<string, unknown> }[] = [];
+  const calls: {
+    url: string;
+    method: string;
+    body: Record<string, unknown>;
+    authorization: string | null;
+  }[] = [];
   let answer = new Response("{}", { status: 200 });
   const graph = createMetaGraph(
     { ...config, accessToken: "EAAB-secret-token-value" },
     {
       fetch: (async (url: string, init: RequestInit) => {
-        calls.push({ url, body: JSON.parse(String(init.body)) });
+        calls.push({
+          url,
+          method: init.method ?? "GET",
+          body: init.body ? JSON.parse(String(init.body)) : {},
+          authorization: new Headers(init.headers).get("authorization"),
+        });
         return answer;
       }) as typeof fetch,
     },
@@ -513,20 +606,61 @@ test("Meta's adapter: nothing without a token, the token never in the address", 
   assert.doesNotMatch(calls[0]?.url ?? "", /secret/);
   assert.equal(calls[0]?.body.access_token, "EAAB-secret-token-value");
   assert.equal(calls[0]?.body.test_event_code, "TEST123");
-  await graph.itemsBatch([{ method: "DELETE", data: { id: "SKU" } }]);
+  answer = new Response(JSON.stringify({ handles: ["h1", 2, "h2"] }), {
+    status: 200,
+  });
+  assert.deepEqual(
+    await graph.itemsBatch([
+      { method: "UPDATE", data: { id: "SKU", status: "archived" } },
+    ]),
+    ["h1", "h2"],
+  );
   assert.equal(
     calls[1]?.url,
     "https://graph.facebook.com/v27.0/654321/items_batch",
   );
   assert.equal(calls[1]?.body.item_type, "PRODUCT_ITEM");
+  // Reading a batch back: a GET, the token in a header, never the address.
+  answer = new Response(
+    JSON.stringify({
+      data: [{ status: "finished", errors: [], errors_total_count: 0 }],
+    }),
+    { status: 200 },
+  );
+  assert.deepEqual(await graph.batchStatus("h 1"), {
+    done: true,
+    errors: [],
+    errorCount: 0,
+    warningCount: 0,
+  });
+  assert.equal(calls[2]?.method, "GET");
+  assert.equal(
+    calls[2]?.url,
+    "https://graph.facebook.com/v27.0/654321/check_batch_request_status?handle=h%201",
+  );
+  assert.doesNotMatch(calls[2]?.url ?? "", /secret/);
+  assert.equal(calls[2]?.authorization, "Bearer EAAB-secret-token-value");
   answer = new Response(
     JSON.stringify({ error: { message: "Rate limited", code: 80014 } }),
     { status: 400 },
   );
   await assert.rejects(graph.itemsBatch([]), (error: unknown) => {
     assert.ok(error instanceof MetaGraphError);
+    assert.equal(error.kind, "transient");
     assert.equal(error.retryable, true);
     assert.doesNotMatch(error.message, /secret/);
+    return true;
+  });
+  answer = new Response(
+    JSON.stringify({
+      error: { message: "Error validating access token", code: 190 },
+    }),
+    { status: 400 },
+  );
+  await assert.rejects(graph.sendEvents({ events: [] }), (error: unknown) => {
+    assert.ok(error instanceof MetaGraphError);
+    assert.equal(error.kind, "auth");
+    assert.equal(error.retryable, false);
     return true;
   });
   answer = new Response(
@@ -535,6 +669,7 @@ test("Meta's adapter: nothing without a token, the token never in the address", 
   );
   await assert.rejects(graph.sendEvents({ events: [] }), (error: unknown) => {
     assert.ok(error instanceof MetaGraphError);
+    assert.equal(error.kind, "event");
     assert.equal(error.retryable, false);
     return true;
   });

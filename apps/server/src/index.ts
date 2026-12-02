@@ -179,6 +179,14 @@ const billing = createBilling(db, env, {
     meta.hooks,
   ),
 });
+// Product feeds (PRD 103): one for the schedule below and the admin's
+// routes, so a save's rebuild and the schedule's share one queue.
+const feedSettings = createSiteSettings(db);
+const feeds = feedsFor(db, env, meta, {
+  siteName: () =>
+    feedSettings.current().then((saved) => saved.name || env.APP_NAME),
+  logger,
+});
 const app = createApp(
   db,
   createAuth(db, env, analytics, logger, [], {
@@ -205,6 +213,7 @@ const app = createApp(
   newsletter,
   appEvents,
   meta,
+  feeds,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -560,12 +569,6 @@ if (missingMeta.length)
 // changed (an unchanged feed's time moves on hourly), pushing changed rows
 // to Meta's catalogue when it's connected. Meta's queued events go every
 // half minute, and old ones are pruned daily.
-const feedSettings = createSiteSettings(db);
-const feeds = feedsFor(db, env, meta, {
-  siteName: () =>
-    feedSettings.current().then((saved) => saved.name || env.APP_NAME),
-  logger,
-});
 async function buildFeeds() {
   try {
     await feeds.tick();

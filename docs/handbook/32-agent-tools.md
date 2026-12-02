@@ -195,13 +195,14 @@ Admin → Developers. See [Hooks and guards](hooks).
 
 The feed tools (PRD 103, part A, `modules/agent-tools/feed-tools.ts`) call the feeds service, as
 Admin → Store → Feeds does. `feed_health` (`{ feed? }`) returns every feed's counts and push
-status, or one feed's rules, its products with their status, reasons and a link to fix each, and
-its first 10 rows and fetches, so an agent can say what to fix. It never returns a feed's private
-address. `events_status` returns what's connected to Meta (never the token), the missing
+status (with `pushHold` when sending stopped and waits for an admin), or one feed's rules, its
+products with their status, reasons and a link to fix each, and its first 10 rows and fetches,
+so an agent can say what to fix. It never returns a feed's private address. `events_status` returns what's connected to Meta (never the token), the missing
 variables by name, the queued, sent and failed counts and the latest events. The writes
 `create_feed` and `update_feed_rules` (`{ feedId, name?, rules?, titleTemplate?,
 descriptionTemplate?, labels? }`, only what's given changes) are off until an admin turns them on;
-they take no `push`, so sending changes to Meta's catalogue stays with an admin. See
+they take no `push`, so a new feed never sends and sending changes to Meta's catalogue stays
+with an admin, as does sending again after a hold (no tool can). See
 [Product feeds and Meta](product-feeds).
 
 The content tools (PRD 59) let an agent research and write answers and articles; nothing they

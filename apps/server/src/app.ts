@@ -74,6 +74,7 @@ import {
 } from "./modules/experiments/service.js";
 import type { MetaEventsService } from "./modules/feeds/events.js";
 import { metaEventsFromEnv } from "./modules/feeds/index.js";
+import type { Feeds } from "./modules/feeds/service.js";
 import {
   createDestinations,
   type Destinations,
@@ -216,6 +217,9 @@ export function createApp(
   // Meta's events (PRD 103): Purchase from billing's webhook, the rest from
   // the browser. The server's sends what's queued every half minute.
   meta: MetaEventsService = metaEventsFromEnv(db, env, logger),
+  // Product feeds (PRD 103). The server's builds on its schedule; without
+  // one, the routes make their own.
+  givenFeeds?: Feeds,
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -562,6 +566,7 @@ export function createApp(
       newsletter,
       appEvents,
       meta,
+      feeds: givenFeeds,
     }),
   );
   app.route("/api", handbookRoutes(auth, handbook));

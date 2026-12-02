@@ -142,3 +142,21 @@ export function consentAllows(
   if (choice === "yes") return true;
   return required === false;
 }
+
+/**
+ * Whether marketing tags (Meta's pixel and its server events) may run for
+ * this visitor. Stricter than `consentAllows`: the banner has to be asking
+ * (opt-in), and the visitor has to have said yes, or be somewhere the
+ * regional banner doesn't ask. With the banner off, or only showing a
+ * notice, nobody has said yes, so marketing stays off.
+ */
+export function marketingAllows(
+  mode: ConsentMode,
+  choice: string | null | undefined,
+  required: boolean | null,
+) {
+  if (mode !== "opt-in") return false;
+  if (choice === "yes") return true;
+  if (choice === "no") return false;
+  return required === false;
+}

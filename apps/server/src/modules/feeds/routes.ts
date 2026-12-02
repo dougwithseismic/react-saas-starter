@@ -42,6 +42,10 @@ const productParams = z.object({ productId: z.string().min(1).max(100) });
 const noStore = "private, no-store";
 const unauthorised = errorResponse("Sign in to continue");
 const forbidden = errorResponse("Only admins can open the admin panel");
+/** Only an admin reads a feed's private address; a viewer's is masked. */
+const reveal = (c: Context<AppEnv>) => ({
+  reveal: c.get("session").user.role === "admin",
+});
 
 /** Who sent a browser event, as Meta's events need them. */
 async function visitorOf(c: Context<AppEnv>, auth: Auth): Promise<MetaVisitor> {
@@ -50,7 +54,8 @@ async function visitorOf(c: Context<AppEnv>, auth: Auth): Promise<MetaVisitor> {
   const staff =
     opensAdmin(session?.user.role) || Boolean(session?.session.impersonatedBy);
   return {
-    tracked: !c.get("untracked"),
+    // Meta needs a yes the opt-in banner asked for, not only "not refused".
+    tracked: c.get("marketing") === true,
     ignored: staff || isBot(userAgent),
     ip: c.req.header(CLIENT_IP_HEADER) ?? null,
     userAgent,
@@ -76,6 +81,7 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
     "/admin/store/feed-products/*",
     "/admin/store/feed-categories",
     "/admin/store/meta",
+    "/admin/store/meta/*",
   ])
     app.use(path, requireAdmin(auth));
   // A visitor's events: plenty for real browsing, not for a flood.
@@ -91,7 +97,7 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         responses: {
           200: {
             description:
-              "Every feed, with its private addresses, last build and counts; whether Meta's ids are set (never the token); and whether pushing to Meta's catalogue is available",
+              "Every feed, with its private addresses (masked for a viewer), last build and counts; whether Meta's ids are set (never the token), the cookie banner's mode Meta depends on, and whether pushing to Meta's catalogue is available",
             content: json(
               z.object({
                 feeds: z.array(feedSchema),
@@ -105,7 +111,10 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
       }),
       async (c) => {
         c.header("Cache-Control", noStore);
-        const [list, status] = await Promise.all([feeds.list(), meta.status()]);
+        const [list, status] = await Promise.all([
+          feeds.list(reveal(c)),
+          meta.status(),
+        ]);
         return c.json({ feeds: list, meta: status }, 200);
       },
     )
@@ -119,7 +128,7 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         responses: {
           201: {
             description:
-              "A new feed at a new private address, built at once. Digital products stay out until opted in.",
+              "A new feed at a new private address, built at once. Digital products stay out until opted in. It sends changes to Meta's catalogue only when `push` is given.",
             content: json(feedSchema),
           },
           401: unauthorised,
@@ -143,7 +152,7 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         responses: {
           200: {
             description:
-              "A feed's health: every product's place in it (in, held back with why, or left out by a rule), the first rows as Meta sees them, and when it was fetched",
+              "A feed's health: every product's place in it (in, held back with why, or left out by a rule), the first rows as Meta sees them, when it was fetched, and whether a build is under way",
             content: json(feedDetailSchema),
           },
           401: unauthorised,
@@ -153,7 +162,10 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
       }),
       async (c) => {
         c.header("Cache-Control", noStore);
-        return c.json(await feeds.get(c.req.valid("param").feedId), 200);
+        return c.json(
+          await feeds.get(c.req.valid("param").feedId, reveal(c)),
+          200,
+        );
       },
     )
     .openapi(
@@ -234,6 +246,28 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
     )
     .openapi(
       createRoute({
+        method: "post",
+        path: "/admin/store/feeds/{feedId}/push",
+        tags,
+        security: signedIn,
+        request: { params: feedParams },
+        responses: {
+          200: {
+            description:
+              "Sends to Meta's catalogue again after it stopped: once Meta's refusal is fixed, or with the large archive it held checked and agreed to (that many rows, for the next push). An admin's call only; no agent tool does this.",
+            content: json(feedSchema),
+          },
+          401: unauthorised,
+          403: forbidden,
+          404: errorResponse("No such feed"),
+          409: errorResponse("The feed isn't waiting for anyone"),
+        },
+      }),
+      async (c) =>
+        c.json(await feeds.resumePush(c.req.valid("param").feedId), 200),
+    )
+    .openapi(
+      createRoute({
         method: "get",
         path: "/admin/store/feed-products/{productId}",
         tags,
@@ -265,7 +299,7 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         },
         responses: {
           200: {
-            description: "Saved; the feeds build again",
+            description: "Saved; the feeds build again in the background",
             content: json(feedProductSchema),
           },
           401: unauthorised,
@@ -311,7 +345,8 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         },
         responses: {
           200: {
-            description: "Saved (empty takes one off); the feeds build again",
+            description:
+              "Saved (empty takes one off); the feeds build again in the background",
             content: json(feedCategoriesSchema),
           },
           401: unauthorised,
@@ -371,13 +406,31 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
     )
     .openapi(
       createRoute({
+        method: "post",
+        path: "/admin/store/meta/resume",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Sends the waiting events now, after Meta refused the token and sending paused (it resumes on its own when the pause runs out or the token changes). Nothing was lost while it waited.",
+            content: json(metaStatusSchema),
+          },
+          401: unauthorised,
+          403: forbidden,
+        },
+      }),
+      async (c) => c.json(await meta.resume(), 200),
+    )
+    .openapi(
+      createRoute({
         method: "get",
         path: "/store/meta/pixel",
         tags,
         responses: {
           200: {
             description:
-              "Meta's pixel id (null while it isn't set) and Limited Data Use. The pixel loads only after the visitor consents.",
+              "Meta's pixel id (null while it isn't set, or while the cookie banner isn't set to ask for consent) and Limited Data Use. The pixel loads only after the visitor says yes.",
             content: json(metaPixelSchema),
           },
         },
@@ -396,7 +449,7 @@ export function feedRoutes(auth: Auth, feeds: Feeds, meta: MetaEventsService) {
         responses: {
           200: {
             description:
-              "What the pixel sends for what the browser saw, worked out on the server, with the server's copy queued under the same event id; null when nothing is sent (no consent, a bot, the site's staff, Meta not set up, or nothing found). Purchase is never asked for here.",
+              "What the pixel sends for what the browser saw, worked out on the server, with the server's copy queued under the same event id; null when nothing is sent (no yes to the opt-in cookie banner, a bot, the site's staff, Meta not set up, or nothing found). Purchase is never asked for here.",
             content: json(metaPixelEventSchema),
           },
           429: errorResponse("Too many events"),

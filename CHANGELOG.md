@@ -6,8 +6,9 @@
 - Admin → Store → Feeds makes product feeds for Meta's catalogue, for Facebook and Instagram
   ads: one row per size and colour, grouped by product, as XML or CSV at a private address you
   paste into Commerce Manager. Make a new address at any time and the old one stops at once.
-- A product Meta would refuse (no image, a broken image, no price, no description, a repeated
-  SKU) is held back with the reason, and the feed still serves every other row. Each product's
+  Only admins see the address.
+- A product Meta would refuse (no image, an image address that isn't a web address, no price,
+  no description, a repeated SKU) is held back with the reason, and the feed still serves every other row. Each product's
   place in the feed (in, held back or left out) is listed with a link to fix it, beside a
   preview of the first rows exactly as Meta reads them and a log of each fetch.
 - Rules choose what goes in by category, tag, price and stock. Title and description templates
@@ -22,14 +23,23 @@
   catalogue and counts each once. Purchase goes only when Stripe confirms the payment, once per
   order. Events Meta can't take straight away are retried, and the Events page shows the last
   50, a test event code and Limited Data Use, which is on by default.
-- Nothing loads or is sent for a visitor until they accept tracking in the cookie banner, and
-  never for your own staff. A feed set to send changes updates Meta's catalogue within minutes
-  of a price or stock change.
+- Meta needs a visitor's yes: nothing loads or is sent until they accept the cookie banner set
+  to Ask first, and never for your own staff. With the banner off or a notice, Meta stays off,
+  and the Events page says so with a link to the banner's settings. Taking the yes back deletes
+  Meta's cookies.
+- A feed set to send changes updates Meta's catalogue within minutes of a price or stock
+  change, and shows what Meta took and refused. Products that leave the feed are archived in
+  the catalogue, not deleted. Sending waits for you when Meta refuses the changes, or when a
+  send would archive a large part of the catalogue at once; a busy Meta is tried again later.
+  A new feed never sends until you switch it on.
+- If Meta refuses the access token, sending events pauses and every event is kept until a new
+  token is set or you press Try again now.
 - Feeds work with nothing to connect. The pixel, server events and sending changes need Meta's
   dataset id, Conversions API token and catalogue id set on the server; until then nothing is
   sent and the Feeds page says what's missing.
-- Agents can make a feed, change its rules and read its health and the events' status. Every
-  change to a feed, a product's feed details or the event settings is in the audit log.
+- Agents can make a feed, change its rules and read its health and the events' status;
+  sending changes to Meta stays with an admin. Every change to a feed, a product's feed details
+  or the event settings is in the audit log.
 - Try it: open Admin → Store → Feeds, press New feed, then look at Products: any product
   without an image is held back with "No image". Type "{product}, {colour}, {size}" as the
   title and press Save and build to see the preview change.

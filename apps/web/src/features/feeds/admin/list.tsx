@@ -205,7 +205,13 @@ function FeedRow({ feed }: { feed: Feed }) {
         {when(feed.lastFetchedAt)}
       </TableCell>
       <TableCell className="text-right">
-        <CopyButton text={feed.urls.xml} label="Copy address" variant="ghost" />
+        {!feed.urls.hidden && (
+          <CopyButton
+            text={feed.urls.xml}
+            label="Copy address"
+            variant="ghost"
+          />
+        )}
       </TableCell>
     </TableRow>
   );

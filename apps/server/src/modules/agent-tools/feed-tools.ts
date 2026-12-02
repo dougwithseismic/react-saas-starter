@@ -3,7 +3,10 @@
  * products go in and how their titles read, read a feed's health, and see
  * whether Meta's events are flowing. The writes are off until an admin turns
  * them on in Admin → Agent tools, and each is audited as the admin's change
- * would be. Meta's keys are never readable here: only which are set.
+ * would be. Meta's keys are never readable here: only which are set. A new
+ * feed never sends to Meta's catalogue, and a push held for an admin (a
+ * refusal, or a large archive) is theirs to send: no tool switches pushing
+ * on or confirms a hold.
  */
 import { feedInputSchema, feedLimits, feedUpdateSchema } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
@@ -143,7 +146,7 @@ export function feedTools({
       name: "feed_health",
       title: "Read a product feed's health",
       description:
-        "Without a feed: every feed with its last build, rows in, products held back and left out, last fetch by Meta and catalogue push status. With one: each product's place (in, held back with the reasons, or left out by a rule, with a link to fix it), the first rows exactly as Meta sees them, and recent fetches.",
+        "Without a feed: every feed with its last build, rows in, products held back and left out, last fetch by Meta and catalogue push status (and, when sending stopped, why: only an admin can send it again, on the feed's page). With one: each product's place (in, held back with the reasons, or left out by a rule, with a link to fix it), the first rows exactly as Meta sees them, and recent fetches.",
       audience: "admin",
       input: healthInputSchema,
       annotations: readOnly,
@@ -161,6 +164,7 @@ export function feedTools({
                 lastFetchedAt: feed.lastFetchedAt,
                 push: feed.push,
                 pushStatus: feed.pushStatus,
+                pushHold: feed.pushHold,
                 admin: admin(feed.id),
               })),
             };
@@ -178,6 +182,7 @@ export function feedTools({
               held: detail.feed.held,
               excluded: detail.feed.excluded,
               pushStatus: detail.feed.pushStatus,
+              pushHold: detail.feed.pushHold,
               admin: admin(detail.feed.id),
             },
             products: detail.products.map((product) => ({

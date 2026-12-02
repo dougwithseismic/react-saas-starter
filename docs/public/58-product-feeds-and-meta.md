@@ -13,7 +13,7 @@ Admin → Store → Feeds makes product feeds for Meta's catalogue: every produc
 
 Press **New feed**, give it a name and press **Make feed**. It's built at once and opens on its own page, with:
 
-- **Addresses**: an XML and a CSV address. Paste either into Commerce Manager → Catalogue → Data sources → Data feed → Scheduled feed. Anyone with the address can read the feed, so keep it private. **New address** makes a new one and stops the old one at once; paste the new one into Commerce Manager, or Meta's next fetch fails.
+- **Addresses**: an XML and a CSV address. Paste either into Commerce Manager → Catalogue → Data sources → Data feed → Scheduled feed. Anyone with the address can read the feed, so keep it private: only admins see it, and viewers see it masked. **New address** makes a new one and stops the old one at once; paste the new one into Commerce Manager, or Meta's next fetch fails.
 - **Preview**: the first 25 rows exactly as Meta reads them.
 - **Products**: every product's place in the feed. **In** has its rows. **Held back** is a product Meta would refuse, with why. **Left out** is a draft, or a product a rule leaves out.
 - **Fetches**: each time something read the address, with the name it gave.
@@ -26,7 +26,7 @@ Each variant is a row, and its id is its SKU, or its own id when it has none. Va
 
 Rows Meta would refuse stay out of the feed until they're fixed, so one bad product never stops the rest. A product is held back when it has:
 
-- no image, or an image address that doesn't work;
+- no image, or an image address that isn't a web address (only the address is checked, not the picture behind it: Meta's own check reports a picture it can't load);
 - no price, or a price of zero;
 - no description;
 - no brand (the site's name is used when the product has none);
@@ -52,7 +52,16 @@ The **Google categories** card sets a Google product category on each category, 
 
 ## Send changes to Meta
 
-Meta fetches the address on its own schedule, at most hourly: set the scheduled feed to fetch hourly so price and stock changes reach it the same hour. Switch on **Send changes to Meta** and price and stock changes reach the catalogue within a few minutes as well, through Meta's batch API: only the rows that changed are sent, and rows that leave the feed are removed. One feed at a time sends changes; the feed shows how the last send went.
+Meta fetches the address on its own schedule, at most hourly: set the scheduled feed to fetch hourly so price and stock changes reach it the same hour. Switch on **Send changes to Meta** and price and stock changes reach the catalogue within a few minutes as well, through Meta's batch API: only the rows that changed are sent, and rows that leave the feed are archived in the catalogue, not deleted, so they keep their history and come back as they were. One feed at a time sends changes, and a new feed never does until you switch it on.
+
+The card shows how the last send went, once Meta has worked through it: how many changes it took, and any rows it refused, with its reason. Sending stops and waits for you when:
+
+- **Meta refused the changes**: the card shows what Meta said. Fix it and press **Send again**.
+- **A send would archive a large part of the catalogue at once** (more than a fifth of the rows Meta shows, and at least ten): the card says how many, in case a rule or a bulk change left out more than you meant. Fix the feed and it sends on its own, or, if it's right, press **Archive and send**.
+
+When Meta is busy, the card says when it tries again. Meanwhile the address keeps working, so Meta's scheduled fetch still gets the current feed.
+
+If you move **Send changes** to another feed, the first feed's products stay in the catalogue as they were last sent; remove them in Commerce Manager if the new feed doesn't include them.
 
 ## The pixel and the Conversions API
 
@@ -67,15 +76,15 @@ With Meta connected, the site sends four events, each from the browser's pixel a
 
 Their product ids are the feed's ids, with the prices and quantities the server works out from its own records, never what the browser says. **Purchase is sent only when Stripe confirms the payment**, never from the browser alone; the thank-you page's pixel sends the server's event once the order is paid.
 
-Nothing is sent for a visitor until they've agreed to tracking in the [cookie banner](/docs/cookie-banner): no pixel loads, and the server sends nothing. The pixel runs on your site, the cart and checkout, never in the app or the admin, and never for your own staff, someone acting as another account or a preview link. If a visitor takes back their yes, the page reloads without the pixel. Server events go even when an ad blocker stops the pixel, which is what the Conversions API is for.
+**Meta needs a visitor's yes.** Set the [cookie banner](/docs/cookie-banner) to ask for consent (opt-in): nothing goes to Meta for a visitor until they say yes, no pixel loads and the server sends nothing, Purchase included. With the banner off, or only showing a notice, nobody has said yes, so Meta stays off for everyone; the Events page says so. With the banner asking only where the law expects it, visitors it doesn't ask count as a yes. The pixel runs on your site, the cart and checkout, never in the app or the admin, and never for your own staff, someone acting as another account or a preview link. If a visitor takes back their yes, Meta's cookies are deleted and the page reloads without the pixel. Server events go even when an ad blocker stops the pixel, which is what the Conversions API is for.
 
-The server sends what Meta uses to match a visitor to an account: a hashed visitor id, their IP address and browser, Meta's click id and cookie, and for Purchase the buyer's email, phone and country, hashed. They're deleted once the event is sent or given up on. Events Meta can't take right now are tried again over the next 8 hours or so; the Events page shows any that failed and why.
+The server sends what Meta uses to match a visitor to an account: a hashed visitor id, their IP address and browser, Meta's click id and cookie, and for Purchase the buyer's email, phone and country, hashed. They're deleted once the event is sent or given up on. Events Meta can't take right now are tried again over the next 8 hours or so; the Events page shows any that failed and why. If Meta refuses the access token (it expired, or lost a permission), sending pauses with every event kept: the Events page says what Meta said. A new token on the server sends straight away; after fixing the token's permissions in Meta, press **Try again now**.
 
 If your site has its own Content Security Policy in [Headers and files](/docs/headers-and-files), allow `connect.facebook.net` and `www.facebook.com` for the pixel.
 
 ## Events
 
-**Events** (from the Feeds page) shows whether the pixel, the Conversions API and catalogue updates are on, and the server settings each still needs. Below that:
+**Events** (from the Feeds page) shows whether the pixel, the Conversions API and catalogue updates are on, and the server settings each still needs, and warns when the cookie banner doesn't ask for consent, with a link to its settings. Below that:
 
 - **Test event code**: paste the code from Events Manager → Test events, and new events show there as they arrive. They still count as real events, so take it off when you're done.
 - **Limited Data Use**: asks Meta to limit how it uses events, by the visitor's location, for US state privacy laws such as California's. It's on until you switch it off.
@@ -102,6 +111,6 @@ Until they're set, the pixel and server events stay off and nothing is sent; the
 
 ## Agents
 
-Connected agents can read a feed's health with `feed_health` and whether events are flowing with `events_status`. With the writing tools switched on in Admin → Agent tools, `create_feed` makes a feed and `update_feed_rules` changes its rules, templates and labels; switching on **Send changes to Meta** stays with an admin. See [Agents and the API](/docs/agents-and-the-api).
+Connected agents can read a feed's health with `feed_health` and whether events are flowing with `events_status`. With the writing tools switched on in Admin → Agent tools, `create_feed` makes a feed and `update_feed_rules` changes its rules, templates and labels; switching on **Send changes to Meta**, and sending again after it stopped, stays with an admin. See [Agents and the API](/docs/agents-and-the-api).
 
-Every change to a feed, a product's or category's feed details and the Meta settings is in the audit log.
+Every change to a feed, a product's or category's feed details and the Meta settings, and each send again, is in the audit log.

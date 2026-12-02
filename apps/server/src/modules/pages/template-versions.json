@@ -1,6 +1,6 @@
 {
   "commits": 126,
-  "point": 32,
+  "point": 33,
   "earlier": [
     "about",
     "alternatives",
@@ -19,6 +19,7 @@
     "features/affiliates",
     "features/authentication",
     "features/billing",
+    "features/hooks",
     "features/newsletter",
     "features/organisations",
     "features/page-editor",
@@ -75,6 +76,7 @@
     "features/newsletter": 31,
     "features/organisations": 1,
     "features/page-editor": 1,
+    "features/product-feeds": 33,
     "guides": 1,
     "guides/add-a-page-block": 1,
     "guides/add-a-plan": 1,
@@ -182,8 +184,8 @@
       "26fc738c3c5b4db8",
       "4c30cf2e7bebf6ea",
       "8e0ba04b0011d5a9",
-      "99b873cec17fc8cd",
       "9d2c7e180bc1d667",
+      "a16998675489e044",
       "bbe4b6dae445cc28",
       "c760ac116be05763",
       "d27efbbe55e87086",
@@ -216,7 +218,7 @@
       "c6495e878cf4383b",
       "f5edbabdf439f131"
     ],
-    "features/hooks": ["d42fe1b98c282628", "fb4dad12ebcc1674"],
+    "features/hooks": ["d42fe1b98c282628"],
     "features/newsletter": ["b0f2e227441540ae"],
     "features/organisations": [
       "138b3d341d80bc80",
@@ -230,6 +232,7 @@
       "59806bc1e3066bea",
       "d20ef4ed2e261ca7"
     ],
+    "features/product-feeds": ["c7c7ea9ee8f8a41b"],
     "guides": [
       "0407caa229dd7e1d",
       "0ce8869385c4e8c5",
@@ -292,6 +295,7 @@
       "ab40df5298ff3c31",
       "c02781676a9cca70",
       "ca53f4ef85fed255",
+      "ccf520567f9b5f2d",
       "dbc80d7d45dd8559",
       "e49978ec91242063",
       "eb10793607df792b",
@@ -360,6 +364,7 @@
       "6f46f2e8781850eb",
       "992117c8d358dcad",
       "aca3922b7a63ce8c",
+      "c42ec7c115e82ec1",
       "d8f40c5a62338c7e"
     ],
     "site-footer": [
@@ -495,8 +500,8 @@
       "26fc738c3c5b4db8": 24,
       "4c30cf2e7bebf6ea": 19,
       "8e0ba04b0011d5a9": 31,
-      "99b873cec17fc8cd": 32,
       "9d2c7e180bc1d667": 27,
+      "a16998675489e044": 33,
       "bbe4b6dae445cc28": 16,
       "c760ac116be05763": 32,
       "d27efbbe55e87086": 23,
@@ -530,8 +535,7 @@
       "f5edbabdf439f131": 23
     },
     "features/hooks": {
-      "d42fe1b98c282628": 32,
-      "fb4dad12ebcc1674": 32
+      "d42fe1b98c282628": 32
     },
     "features/newsletter": {
       "b0f2e227441540ae": 31
@@ -547,6 +551,9 @@
       "2e03b91ef9b1a7e2": 1,
       "59806bc1e3066bea": 19,
       "d20ef4ed2e261ca7": 23
+    },
+    "features/product-feeds": {
+      "c7c7ea9ee8f8a41b": 33
     },
     "guides": {
       "0407caa229dd7e1d": 2,
@@ -610,6 +617,7 @@
       "ab40df5298ff3c31": 9,
       "c02781676a9cca70": 32,
       "ca53f4ef85fed255": 27,
+      "ccf520567f9b5f2d": 33,
       "dbc80d7d45dd8559": 3,
       "e49978ec91242063": 13,
       "eb10793607df792b": 11,
@@ -686,6 +694,7 @@
       "6f46f2e8781850eb": 28,
       "992117c8d358dcad": 31,
       "aca3922b7a63ce8c": 32,
+      "c42ec7c115e82ec1": 33,
       "d8f40c5a62338c7e": 19
     },
     "site-footer": {

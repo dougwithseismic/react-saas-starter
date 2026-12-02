@@ -368,7 +368,8 @@ function Root() {
   }, [session.isSuccess, session.data?.user.id]);
   // With the cookie banner on opt-in, the page counts once the visitor
   // says yes (PRD 80, part D).
-  const tracked = useConsent().allowed;
+  const consent = useConsent();
+  const tracked = consent.allowed;
   useEffect(() => {
     if (!session.isSuccess || !tracked || lastPage.current === pathname) return;
     lastPage.current = pathname;
@@ -376,9 +377,10 @@ function Root() {
     analytics.track("page_viewed", { path });
   }, [pathname, session.isSuccess, tracked]);
   // Meta's pixel (PRD 103): on site, cart and checkout pages, after a yes.
+  // Meta's pixel needs more: a yes the opt-in banner asked for (PRD 103).
   useMetaPixel({
     pathname,
-    tracked,
+    tracked: consent.marketing,
     untracked,
     sessionReady: session.isSuccess,
   });

@@ -113,23 +113,6 @@ export const metaFields = [
   "custom_label_4",
   "status",
 ] as const;
-// Free text, which a spreadsheet could take for a formula.
-const textFields = new Set([
-  "title",
-  "description",
-  "brand",
-  "product_type",
-  "color",
-  "size",
-  "material",
-  "pattern",
-  "custom_label_0",
-  "custom_label_1",
-  "custom_label_2",
-  "custom_label_3",
-  "custom_label_4",
-]);
-
 // Option names Meta has fields for.
 const optionFields: Record<string, "color" | "size" | "material" | "pattern"> =
   {
@@ -268,6 +251,21 @@ export function inheritedGoogleCategory(
 
 // --- Labels -------------------------------------------------------------
 
+/** The products a bestseller label marks: the top sellers in its window. */
+export function topSellers(
+  catalogue: Catalogue,
+  label: { days: number; top: number },
+) {
+  const sold = catalogue.sales.get(label.days) ?? new Map<string, number>();
+  return new Set(
+    [...sold.entries()]
+      .filter(([, units]) => units > 0)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, label.top)
+      .map(([id]) => id),
+  );
+}
+
 function labelFor(
   label: FeedLabel,
   context: {
@@ -275,6 +273,8 @@ function labelFor(
     price: number;
     topCategory: string;
     catalogue: Catalogue;
+    /** A bestseller label's top sellers, worked out once per build. */
+    top: Set<string> | null;
   },
 ): string {
   switch (label.source) {
@@ -307,16 +307,12 @@ function labelFor(
       }
       return "";
     }
-    case "bestseller": {
-      const sold = context.catalogue.sales.get(label.days) ?? new Map();
-      const ranked = [...sold.entries()]
-        .filter(([, units]) => units > 0)
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .slice(0, label.top);
-      return ranked.some(([id]) => id === context.product.id)
+    case "bestseller":
+      return (context.top ?? topSellers(context.catalogue, label)).has(
+        context.product.id,
+      )
         ? "bestseller"
         : "";
-    }
   }
 }
 
@@ -370,6 +366,10 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
   type Draft = { productId: string; row: FeedRow; problems: string[] };
   const drafts: Draft[] = [];
   const reports = new Map<string, FeedProductReport>();
+  // Each bestseller label's top sellers, once for the whole build.
+  const tops = feed.labels.map((label) =>
+    label.source === "bestseller" ? topSellers(catalogue, label) : null,
+  );
 
   for (const product of catalogue.products) {
     const details = catalogue.details.get(product.id) ?? noDetails;
@@ -508,6 +508,7 @@ export function buildFeed(feed: FeedConfig, catalogue: Catalogue): FeedBuild {
             price: selling ?? 0,
             topCategory,
             catalogue,
+            top: tops[index] ?? null,
           }),
           feedLimits.label,
         );
@@ -615,22 +616,24 @@ export function toXml(
   ].join("\n");
 }
 
-/** One CSV cell: one line, quoted when it must be, never a formula. */
-export function csvCell(field: string, value: string) {
+/**
+ * One CSV cell: one line, quoted when it must be, never a formula. Every
+ * column is guarded, ids, SKUs and MPNs included: any of them can come
+ * from what an admin typed.
+ */
+export function csvCell(value: string) {
   let text = value
     // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
     .replace(/\s+/g, " ");
-  if (textFields.has(field) && /^[=+\-@]/.test(text)) text = ` ${text}`;
+  if (/^[=+\-@]/.test(text)) text = ` ${text}`;
   return /[",\s]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
 export function toCsv(rows: FeedRow[]) {
   const lines = [metaFields.join(",")];
   for (const row of rows)
-    lines.push(
-      metaFields.map((field) => csvCell(field, row[field] ?? "")).join(","),
-    );
+    lines.push(metaFields.map((field) => csvCell(row[field] ?? "")).join(","));
   return `${lines.join("\r\n")}\r\n`;
 }
 

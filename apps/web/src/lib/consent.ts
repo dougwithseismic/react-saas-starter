@@ -5,7 +5,9 @@
  * the plain app shell when rendering failed) asks the server, and nothing is
  * tracked until it answers. With opt-in on, nothing is tracked and no custom
  * code runs until the visitor says yes; the server holds back the visitor id
- * on its side too (see the consent module there).
+ * on its side too (see the consent module there). Marketing tags (Meta's
+ * pixel) ask more: `marketingAllowed` needs the banner in opt-in and a yes,
+ * so with the banner off or only a notice they never load.
  */
 import {
   type ConsentChoice,
@@ -15,6 +17,7 @@ import {
   consentChoices,
   consentCookie,
   consentModes,
+  marketingAllows,
 } from "@repo/contracts";
 import { useSyncExternalStore } from "react";
 
@@ -86,6 +89,17 @@ export function allowed(current: State = state) {
   return (
     current.mode !== null &&
     consentAllows(current.mode, current.choice, current.required)
+  );
+}
+
+/**
+ * Whether marketing tags (Meta's pixel) may run: the banner asks (opt-in)
+ * and the visitor said yes, or the regional banner doesn't ask them.
+ */
+export function marketingAllowed(current: State = state) {
+  return (
+    current.mode !== null &&
+    marketingAllows(current.mode, current.choice, current.required)
   );
 }
 
@@ -188,6 +202,7 @@ export function useConsent() {
   return {
     ...current,
     allowed: allowed(current),
+    marketing: marketingAllowed(current),
     showing:
       current.mode !== null &&
       current.mode !== "off" &&

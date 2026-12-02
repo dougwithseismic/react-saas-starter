@@ -221,7 +221,7 @@ Where things live:
 - **Contracts**: `packages/contracts/src/feeds.ts` (feed rules, templates and labels, the row
   and health shapes, the Meta pixel and track shapes, the agent tool shapes); audit actions in
   `audit.ts`; the catalogue entry, the `/features/product-feeds` page and its sitemap key.
-- **Database**: migration `0074_meta-feeds.sql`: `store_feeds`, `store_feed_fetches`,
+- **Database**: migration `0076_meta-feeds.sql`: `store_feeds`, `store_feed_fetches`,
   `store_feed_products` (a product's feed details and each variant's GTIN and MPN),
   `store_feed_categories` (Google categories), `meta_events` (the Conversions API queue) and
   `meta_settings` (test event code, Limited Data Use). The order's attribution gains `tracked`.
@@ -237,33 +237,69 @@ Where things live:
 
 Decisions made while building:
 
-- Every two minutes the schedule rebuilds each feed and stores it only when its output changed
-  (by hash), so any change to a product, price, stock, category or the feed is live within two
-  minutes; an unchanged feed's build time moves on hourly. Saving a feed builds it at once.
-  Fetches read the stored build. The schedule is claimed in `job_runs`, so one replica builds.
+- Every two minutes the schedule builds the feeds whose inputs moved: one query stamps what a
+  build reads (products, every variant's stock and availability, categories and their links,
+  feed details, store and site settings, paid orders), and a feed whose stamp (with its own last
+  change) matches the one it was built from is skipped, unless its build is an hour old or a
+  push retry is due. A build stores the output only when it changed (by hash). Bestsellers are
+  counted once per build, and the list and file routes read only the columns they need. Saving a
+  feed builds its files at once (never pushing); saving a product's feed details or the
+  categories queues a build in the background instead of making the admin wait.
+- A build that may push holds a lease, the `job_runs` row `feeds:build`: claimed when over 90
+  seconds old, renewed by compare-and-set before each feed and each batch, and let go at the
+  end. A replica that lost it stops before sending, so slow builds never overlap or send twice.
+  Only a leased build pushes. The server and its routes share one feeds service.
 - The token is 32 hex characters (128 bits), compared in constant time; a wrong token, an old
   one or no feed all answer the same 404, with `no-store`, `noindex` and `no-referrer`.
-- Rows are held back for no image or an image that doesn't answer, no price or zero, no
-  description, no brand (the site name fills an empty one) and a repeated SKU. Titles over 200
-  characters are cut with a warning, not held back.
-- XML text is escaped and stripped of control characters; CSV cells are quoted and a leading
-  `=`, `+`, `-` or `@` is neutralised, so product text can't inject into either.
+- Rows are held back for no image or a broken image address, no price or zero, no
+  description, no brand (the site name fills an empty one) and a repeated SKU. Only the image's
+  address is checked (a site path or an http or https address); the image isn't fetched, so a
+  dead link passes and Meta's own check reports it. Titles over 200 characters are cut with a
+  warning, not held back.
+- XML text is escaped and stripped of control characters; every CSV cell, in every column, is
+  quoted as needed and a leading `=`, `+`, `-` or `@` is neutralised, so product text can't
+  inject into either.
 - Each event goes to the server first (`POST /api/store/meta/events`): it works out the
   content ids (the feed's ids), prices and quantities from its own records, queues its copy and
   answers with the pixel's event under the same id. Purchase is never asked for from the
   browser: billing's paid hook queues it once per order (unique event id), and the thank-you
   page's pixel fetches the server's once the order is paid.
-- No event is queued for an `untracked` request (no consent, a bot, staff, an admin acting as
-  someone, a preview), and Purchase only for an order whose attribution says `tracked`. The pixel
-  loads only after `allowed()`, never in the app or admin; a no after a yes reloads the page.
+- Meta needs an explicit marketing yes (`marketingAllows`): the cookie banner on opt-in and
+  the visitor's yes, or a region the regional banner doesn't ask. With the banner off or a
+  notice nobody has said yes, so Meta stays off for everyone, and the Events page says so with a
+  link to the banner's settings. The consent gate sets `marketing` beside `untracked`; Meta's
+  routes and checkout's `tracked` flag read it, and `GET /api/store/meta/pixel` answers the
+  pixel id only while the banner is on opt-in (the browser still waits for the yes, through
+  `marketingAllowed()`). No event is queued without that yes, for a bot, staff, an admin acting
+  as someone or a preview, and Purchase only for an order whose attribution says `tracked`. A no
+  after a yes deletes `_fbp` and `_fbc` and reloads the page.
+- The page address the browser reports is used (`event_source_url`, and `fbclid` for `fbc`)
+  only when it's on `APP_ORIGIN`. AddToCart needs an available variant. Settings are read
+  inside the caller's transaction (the webhook's). `meta_events.order_id` is indexed.
 - The queue sends every 30 seconds with backoff (1, 5, 30, 120 and 360 minutes, six tries);
   events older than seven days fail unsent; `user_data` is scrubbed once sent or failed, and
-  rows go after 30 days. Limited Data Use defaults to on.
-- Catalogue pushes go through `items_batch` from one feed at a time: only rows whose hash
-  changed (UPDATE) and rows that left (DELETE), 1000 a request. Without the catalogue id and
-  token, the feed page says to set the scheduled fetch hourly.
+  rows go after 30 days. Limited Data Use defaults to on. Meta's no comes in kinds: the token's
+  (190, 102, 10, 200 to 299, or an id it can't reach) pauses the whole queue for six hours with
+  every event kept and not counted as an attempt, shown on the Events page; a new token (by a
+  short hash) resumes at once, and so does an admin's Try again now
+  (`POST /api/admin/store/meta/resume`). A bad parameter (100) splits the batch in halves until
+  the bad event is alone; a busy Meta backs off; anything else fails at once.
+- Catalogue pushes go through `items_batch` from one feed at a time, 1000 a request: only rows
+  whose mark changed, each as UPDATE with its status, and rows that left the feed as UPDATE
+  with `status: archived`, never DELETE, so Meta keeps their history. Each call's handle is
+  polled with `check_batch_request_status` on the next tick, and the feed says what Meta took and
+  refused, by row id. A busy Meta backs the push off (2 minutes up to 6 hours); a refusal stops
+  pushing with Meta's words until an admin sends again. A push that would archive at least 10
+  rows and more than 20% of what Meta shows from the feed waits until an admin agrees on the
+  feed's page (`POST /api/admin/store/feeds/:id/push`); agents can't. The file Meta fetches
+  drops held-back and left-out rows at once (it's a full replacement); only the push waits.
+  Without the catalogue id and token, the feed page says to set the scheduled fetch hourly.
 - Digital products need both a per-product opt-in and the feed's digital rule.
-- `update_feed_rules` can't switch on pushing; that stays with an admin. `feed_health` never
-  returns a feed's private address.
+- A new feed never pushes on its own, from the admin or `create_feed`; `update_feed_rules`
+  can't switch on pushing, and no tool sends a held push. `feed_health` never returns a feed's
+  private address, and for a viewer the API masks the token.
+- The request log writes a feed's address as `/feeds/<id>/:token.xml`.
+- Open: when pushing moves to another feed, the old feed's items stay in Meta's catalogue as
+  they were last sent; nothing archives them, and the new feed starts from nothing sent.
 - Images are sent as stored (WebP). Meta's catalogue documents JPEG and PNG; whether it takes
   WebP is unconfirmed until a real catalogue fetches the feed.

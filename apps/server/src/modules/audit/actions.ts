@@ -725,9 +725,20 @@ export const auditRules: AuditRule[] = [
     action: "store.feed_categories_updated",
   },
   {
+    method: "POST",
+    path: "/api/admin/store/feeds/{feedId}/push",
+    action: "store.feed_push_resumed",
+    target: { type: "feed", param: "feedId" },
+  },
+  {
     method: "PUT",
     path: "/api/admin/store/meta",
     action: "store.meta_settings_updated",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/store/meta/resume",
+    action: "store.meta_resumed",
   },
   // Site settings and redirects (the redirect's old address is in the
   // request's query).

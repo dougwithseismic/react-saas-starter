@@ -1,8 +1,9 @@
 /*
  * Meta's pixel in the browser (PRD 103, part A). Nothing loads until the
- * cookie banner allows tracking, Meta's dataset id is set on the server, and
- * the visitor isn't the site's own staff, someone acting as another, or a
- * preview link. Then it runs on the live site and the shop's cart and
+ * visitor says yes to the cookie banner in opt-in (with the banner off or
+ * only a notice, nobody has, so it never loads), Meta's dataset id is set on
+ * the server, and the visitor isn't the site's own staff, someone acting as
+ * another, or a preview link. Then it runs on the live site and the shop's cart and
  * checkout, never in the app. Each event goes to the server first: it works
  * out the contents and prices from its own records (the same ids as the
  * product feed), queues its Conversions API copy, and answers with what the
@@ -22,7 +23,7 @@ import {
 import { queryOptions } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api, post } from "../../lib/api";
-import { allowed, onRevoked } from "../../lib/consent";
+import { marketingAllowed, onRevoked } from "../../lib/consent";
 import { queryClient } from "../../lib/query-client";
 import { sessionOptions } from "../auth/queries";
 
@@ -83,14 +84,14 @@ function install(pixel: MetaPixel & { pixelId: string }) {
   installed = pixel.pixelId;
 }
 
-/** The pixel, loaded, when this visitor may be tracked; null otherwise. */
+/** The pixel, loaded, when this visitor said yes to it; null otherwise. */
 async function ready() {
-  if (paused || !allowed()) return null;
+  if (paused || !marketingAllowed()) return null;
   const [pixel, session] = await Promise.all([
     queryClient.ensureQueryData(metaPixelOptions),
     queryClient.ensureQueryData(sessionOptions),
   ]).catch(() => [null, null] as const);
-  if (!pixel?.pixelId || paused || !allowed()) return null;
+  if (!pixel?.pixelId || paused || !marketingAllowed()) return null;
   if (opensAdmin(session?.user.role) || session?.session.impersonatedBy)
     return null;
   install({ ...pixel, pixelId: pixel.pixelId });
@@ -139,13 +140,34 @@ export async function trackMetaPurchase(sessionId: string) {
   }
 }
 
-// A no after a yes: the pixel can't be unloaded, so the page loads again.
-if (typeof window !== "undefined") onRevoked(() => installed !== null);
+/**
+ * Meta's own cookies, gone: the browser id (_fbp) and the click id (_fbc),
+ * wherever the pixel set them (this host, or a domain above it).
+ */
+export function forgetMetaCookies() {
+  const parts = window.location.hostname.split(".");
+  const domains = [""];
+  for (let i = 0; i < parts.length - 1; i += 1)
+    domains.push(`; domain=.${parts.slice(i).join(".")}`);
+  for (const name of ["_fbp", "_fbc"])
+    for (const domain of domains) {
+      // biome-ignore lint/suspicious/noDocumentCookie: removing Meta's cookies is the point
+      document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${domain}`;
+    }
+}
+
+// A no after a yes: Meta's cookies go, and since the pixel can't be
+// unloaded, the page loads again.
+if (typeof window !== "undefined")
+  onRevoked(() => {
+    forgetMetaCookies();
+    return installed !== null;
+  });
 
 /**
  * The page view, from the app's root: each site, cart or checkout page
- * once tracking is allowed. `untracked` pauses everything (a preview link,
- * or an admin acting as someone).
+ * once the visitor said yes to marketing (`tracked`). `untracked` pauses
+ * everything (a preview link, or an admin acting as someone).
  */
 export function useMetaPixel({
   pathname,

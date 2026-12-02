@@ -8,6 +8,7 @@
  * test-event code and Limited Data Use.
  */
 import { z } from "zod";
+import { consentModes } from "./consent.js";
 import { storeLimits } from "./store.js";
 
 export const feedLimits = {
@@ -200,6 +201,27 @@ export const feedFetchSchema = z.object({
   at: z.string(),
 });
 
+/**
+ * Why a feed stopped sending changes until an admin acts: Meta refused
+ * them (its words), or the next push would archive a large part of what
+ * the catalogue holds (how many, of how many sent).
+ */
+export const feedPushHoldSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("refused"), message: z.string() }),
+  z.object({
+    kind: z.literal("archive"),
+    archive: z.number().int(),
+    of: z.number().int(),
+  }),
+]);
+export type FeedPushHold = z.infer<typeof feedPushHoldSchema>;
+
+/**
+ * A push that would archive more than this share of the rows Meta holds
+ * from the feed (and at least `min` of them) waits for an admin.
+ */
+export const feedArchiveGuard = { share: 0.2, min: 10 } as const;
+
 export const feedSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -209,7 +231,11 @@ export const feedSchema = z.object({
   descriptionTemplate: z.string(),
   labels: z.array(feedLabelSchema),
   push: z.boolean(),
-  urls: z.object({ xml: z.string(), csv: z.string() }),
+  /**
+   * The private addresses. For a viewer the token in them is masked
+   * (`hidden`): only admins can read the feed's address.
+   */
+  urls: z.object({ xml: z.string(), csv: z.string(), hidden: z.boolean() }),
   builtAt: z.string().nullable(),
   rows: z.number().int(),
   held: z.number().int(),
@@ -217,6 +243,10 @@ export const feedSchema = z.object({
   pushedAt: z.string().nullable(),
   /** The last push's outcome, in words; null before the first. */
   pushStatus: z.string().nullable(),
+  /** Pushing waits for an admin; null while it goes on its own. */
+  pushHold: feedPushHoldSchema.nullable(),
+  /** After Meta was busy: when the next push goes. */
+  pushRetryAt: z.string().nullable(),
   lastFetchedAt: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -250,6 +280,8 @@ export type FeedRow = z.infer<typeof feedRowSchema>;
 
 export const feedDetailSchema = z.object({
   feed: feedSchema,
+  /** A build is running or queued here: the counts may be about to move. */
+  building: z.boolean(),
   products: z.array(feedProductReportSchema),
   preview: z.array(feedRowSchema),
   fetches: z.array(feedFetchSchema),
@@ -360,6 +392,13 @@ export const metaStatusSchema = z.object({
   missing: z.array(z.string()),
   testEventCode: z.string(),
   limitedDataUse: z.boolean(),
+  /**
+   * The cookie banner's mode. Meta needs a visitor's yes, which only
+   * opt-in asks for: with the banner off or on notice, Meta stays off.
+   */
+  consentMode: z.enum(consentModes),
+  /** Meta refused the token: sending waits (events kept) until then. */
+  paused: z.object({ until: z.string(), reason: z.string() }).nullable(),
 });
 export type MetaStatus = z.infer<typeof metaStatusSchema>;
 
