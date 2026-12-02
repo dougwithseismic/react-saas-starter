@@ -10,6 +10,7 @@ import {
 } from "@repo/contracts";
 import { type Database, desc, eq, schema, sql } from "@repo/db";
 import type { Environment } from "../../config/env.js";
+import { missingStoreCheckoutSettings } from "../billing/config.js";
 import { defaultMediaDir, mediaStorageStatus } from "../media/storage.js";
 
 type SetupEnv = Pick<
@@ -180,7 +181,11 @@ export function createSetup(db: Database, env: SetupEnv) {
         handbook: guide("How it works", "admin-panel"),
       });
 
-      // Payments.
+      // Payments. Stripe's settings are named to an admin only: the
+      // read-only demo account is public, and the store's checkout preview
+      // keeps them from it too (PRD 104).
+      const stripeStep = (step: string) =>
+        role === "admin" ? step : "An admin sets Stripe's keys on the server.";
       const key = env.STRIPE_SECRET_KEY ?? "";
       const live = /^(sk|rk)_live_/.test(key);
       const prices = count([env.STRIPE_PRICE_PRO, env.STRIPE_PRICE_TEAM]);
@@ -194,9 +199,11 @@ export function createSetup(db: Database, env: SetupEnv) {
           : `${live ? "Live" : "Test"} mode · ${prices} of 2 prices`,
         unlocks: "Plans, checkout and the customer portal.",
         step: !set(key)
-          ? "Set STRIPE_SECRET_KEY (test mode first) and the two price ids."
+          ? stripeStep(
+              "Set STRIPE_SECRET_KEY (test mode first) and the two price ids.",
+            )
           : prices < 2
-            ? "Set STRIPE_PRICE_PRO and STRIPE_PRICE_TEAM."
+            ? stripeStep("Set STRIPE_PRICE_PRO and STRIPE_PRICE_TEAM.")
             : live
               ? null
               : "Switch to live keys when you're ready to take money.",
@@ -215,7 +222,9 @@ export function createSetup(db: Database, env: SetupEnv) {
             : "Secret set, no events yet",
         unlocks: "Subscriptions, invoices and affiliate commissions update.",
         step: !webhookSet
-          ? "Add the endpoint /api/billing/webhook in Stripe and set STRIPE_WEBHOOK_SECRET."
+          ? stripeStep(
+              "Add the endpoint /api/billing/webhook in Stripe and set STRIPE_WEBHOOK_SECRET.",
+            )
           : lastEvent.length
             ? null
             : "Send a test event from Stripe, or complete a test checkout.",
@@ -223,7 +232,8 @@ export function createSetup(db: Database, env: SetupEnv) {
       });
       // The store's checkout (PRD 93): the billing keys and the browser's.
       const publishable = env.STRIPE_PUBLISHABLE_KEY ?? "";
-      const checkoutOn = set(key) && webhookSet && set(publishable);
+      const checkoutMissing = missingStoreCheckoutSettings(env);
+      const checkoutOn = checkoutMissing.length === 0;
       const orderEmail =
         set(env.LOOPS_API_KEY) && set(env.LOOPS_ORDER_TEMPLATE_ID);
       add({
@@ -238,13 +248,7 @@ export function createSetup(db: Database, env: SetupEnv) {
           : `On, ${/^pk_live_/.test(publishable) ? "live" : "test"} mode${orderEmail ? "" : " · no confirmation email"}`,
         unlocks: "Visitors buy from the store with Stripe's form on /checkout.",
         step: !checkoutOn
-          ? `Set ${[
-              !set(key) && "STRIPE_SECRET_KEY",
-              !webhookSet && "STRIPE_WEBHOOK_SECRET",
-              !set(publishable) && "STRIPE_PUBLISHABLE_KEY",
-            ]
-              .filter(Boolean)
-              .join(", ")} (test mode first).`
+          ? stripeStep(`Set ${checkoutMissing.join(", ")} (test mode first).`)
           : orderEmail
             ? null
             : "Set LOOPS_ORDER_TEMPLATE_ID to email order confirmations.",

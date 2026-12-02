@@ -61,7 +61,7 @@ export default function CartDrawer() {
   };
   const data = cart.data;
   const ready = data
-    ? cartReady(data) && (data.checkout || data.preview)
+    ? cartReady(data) && (data.checkout || data.checkoutPreview)
     : false;
   const go = (href: string) => {
     leaveCart();
@@ -147,8 +147,8 @@ export default function CartDrawer() {
             </div>
             <footer className="ct-foot">
               <CartTotals cart={data} />
-              {data.preview ? (
-                <PreviewLabel />
+              {data.checkoutPreview ? (
+                <PreviewLabel id={`${id}-preview`} />
               ) : (
                 !data.checkout && (
                   <p className="ct-fine" role="note">
@@ -160,6 +160,9 @@ export default function CartDrawer() {
                 type="button"
                 className="site-btn ct-checkout"
                 disabled={!ready}
+                aria-describedby={
+                  data.checkoutPreview ? `${id}-preview` : undefined
+                }
                 onClick={() => go(checkoutPath)}
               >
                 Checkout

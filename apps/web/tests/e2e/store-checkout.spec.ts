@@ -131,7 +131,7 @@ function cartOf(lines: CartLine[], changes: Partial<Cart> = {}): Cart {
     pricesIncludeTax: true,
     note: "",
     checkout: true,
-    preview: false,
+    checkoutPreview: false,
     shipping: lines.some((each) => each.kind === "physical"),
     codes: true,
     discount: null,
@@ -161,7 +161,7 @@ async function shop(
       publishableKey: "pk_test_e2e",
       countries: null,
       country: null,
-      preview: false,
+      checkoutPreview: false,
       missing: null,
     } as CheckoutInfo,
   } = {},
@@ -169,7 +169,7 @@ async function shop(
   // Without Stripe's keys the server says whether the cart opens the preview.
   const mode = {
     checkout: info.enabled,
-    preview: !info.enabled && info.preview,
+    checkoutPreview: !info.enabled && info.checkoutPreview,
   };
   // The code applied, if any: TEN takes 10% off, as the server works it out.
   let code: string | null = null;
@@ -231,7 +231,7 @@ async function shop(
               currency: "GBP",
               pricesIncludeTax: true,
               checkout: info.enabled,
-              checkoutPreview: mode.preview,
+              checkoutPreview: mode.checkoutPreview,
               product: tee,
             } satisfies SiteStore,
           },
@@ -446,7 +446,7 @@ test("with the preview switched off, nothing is for sale until Stripe is connect
       publishableKey: null,
       countries: null,
       country: null,
-      preview: false,
+      checkoutPreview: false,
       missing: null,
     },
   });
@@ -575,7 +575,7 @@ test("checkout asks where to ship, says so when payment can't start, then opens 
         { code: "GB", name: "United Kingdom" },
       ],
       country: "GB",
-      preview: false,
+      checkoutPreview: false,
       missing: null,
     },
   });
@@ -705,7 +705,7 @@ const previewInfo: CheckoutInfo = {
   publishableKey: null,
   countries: null,
   country: "GB",
-  preview: true,
+  checkoutPreview: true,
   missing: null,
 };
 
@@ -727,6 +727,11 @@ test("without Stripe, the basket works and checkout opens as a labelled preview 
     page.getByRole("heading", { level: 1, name: "Linen tee" }),
   ).toBeVisible();
   await expect(page.getByText(checkoutPreviewLabel)).toBeVisible();
+  // Each button says so to a screen reader, as the label does.
+  for (const name of ["Add to cart", "Buy now"])
+    await expect(
+      page.getByRole("button", { name }),
+    ).toHaveAccessibleDescription(checkoutPreviewLabel);
   await expect(page.getByText("Only 3 left")).toBeVisible();
   const size = page.getByRole("group", { name: /^Size/ });
   await size.getByRole("radio", { name: "M, sold out" }).check();
@@ -750,6 +755,9 @@ test("without Stripe, the basket works and checkout opens as a labelled preview 
   await expect(quantity).toHaveText("2");
   await expect(drawer.getByText("£50.00").first()).toBeVisible();
   await expect(drawer.getByText(checkoutPreviewLabel)).toBeVisible();
+  await expect(
+    drawer.getByRole("button", { name: "Checkout" }),
+  ).toHaveAccessibleDescription(checkoutPreviewLabel);
   expect(await noSideScroll(page)).toBe(true);
   await drawer.getByRole("button", { name: "Checkout" }).click();
 
@@ -823,6 +831,9 @@ test("Buy now opens the checkout preview, and the cart page goes there too", asy
   await expect(page).toHaveURL(/\/cart$/);
   const summary = page.getByRole("complementary", { name: "Summary" });
   await expect(summary.getByText(checkoutPreviewLabel)).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Checkout" }),
+  ).toHaveAccessibleDescription(checkoutPreviewLabel);
   await page.getByRole("link", { name: "Checkout" }).click();
   await expect(page).toHaveURL(/\/checkout$/);
   await expect(
@@ -861,6 +872,26 @@ test("an admin's checkout preview says which settings connect Stripe", async ({
   ).toBeVisible();
 });
 
+test("an admin with an empty cart still sees what connects Stripe", async ({
+  page,
+}) => {
+  await shop(page, {
+    info: { ...previewInfo, missing: ["STRIPE_PUBLISHABLE_KEY"] },
+  });
+  await page.goto("/checkout");
+  await expect(page.getByText("Your cart is empty.")).toBeVisible();
+  const connect = page.getByRole("region", { name: "Connect Stripe" });
+  await expect(connect).toBeVisible();
+  await expect(
+    connect.getByText("STRIPE_PUBLISHABLE_KEY", { exact: true }),
+  ).toBeVisible();
+  await expect(connect.getByRole("link", { name: "Open Setup" })).toBeVisible();
+  // No basket, so no preview's notice to read.
+  await expect(
+    page.getByRole("region", { name: checkoutPreviewLabel }),
+  ).toHaveCount(0);
+});
+
 for (const width of [390, 360])
   test(`the checkout preview fits a ${width}px phone, with 44px targets`, async ({
     page,
@@ -870,6 +901,19 @@ for (const width of [390, 360])
     await page.setViewportSize({ width, height: 800 });
     await shop(page, { info: previewInfo });
     await page.goto("/products/linen-tee");
+    await expect(page.getByText(checkoutPreviewLabel)).toBeVisible();
+    expect(await noSideScroll(page)).toBe(true);
+    for (const target of [
+      page.getByRole("button", { name: "One fewer" }),
+      page.getByLabel("Quantity"),
+      page.getByRole("button", { name: "One more" }),
+      page.getByRole("button", { name: "Add to cart" }),
+      page.getByRole("button", { name: "Buy now" }),
+    ]) {
+      const box = await target.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+    }
     await page.getByRole("button", { name: "Add to cart" }).click();
     const drawer = page.getByRole("dialog", { name: /Your cart/ });
     await expect(drawer.getByText(checkoutPreviewLabel)).toBeVisible();

@@ -63,7 +63,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: max(20px, env(safe-area-inset-top)) 24px 20px;
+    padding: 20px 24px;
     border-bottom: 1px solid var(--line-soft);
   }
   .ct-heading {
@@ -161,7 +161,7 @@
   .ct-checkout {
     width: 100%;
   }
-  .site-btn:disabled {
+  .site-btn:is(:disabled, [aria-disabled="true"]) {
     opacity: 0.45;
     cursor: not-allowed;
   }
@@ -354,7 +354,8 @@
   }
   .ct-note textarea,
   .ct-code-row input,
-  .ck-select {
+  .ck-select,
+  .ck-pv-control input {
     width: 100%;
     border: 1px solid var(--line);
     border-radius: var(--radius);
@@ -414,9 +415,7 @@
     width: 100%;
     max-width: 1200px;
     margin: 0 auto;
-    padding: 40px max(24px, env(safe-area-inset-right))
-      calc(96px + env(safe-area-inset-bottom))
-      max(24px, env(safe-area-inset-left));
+    padding: 40px 24px 96px;
     color: var(--ink);
     font-family: var(--font-body);
   }
@@ -596,9 +595,6 @@
   .ck-preview-text {
     max-width: 62ch;
     margin: 0;
-    color: var(--muted);
-    font-size: 15px;
-    line-height: 1.5;
   }
   /* For an admin: the settings Stripe needs. */
   .ck-connect {
@@ -627,11 +623,7 @@
     padding: 1px 6px;
     border-radius: 4px;
     background: var(--card);
-    font:
-      13px / 1.5 ui-monospace,
-      SFMono-Regular,
-      Menlo,
-      monospace;
+    font: 13px / 1.5 var(--font-mono);
     overflow-wrap: anywhere;
   }
   .ck-connect .ct-link {
@@ -681,14 +673,8 @@
     display: block;
   }
   .ck-pv-control input {
-    width: 100%;
     height: 48px;
     padding: 0 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--field);
-    color: var(--ink);
-    font: 16px / 1.45 var(--font-body);
   }
   .ck-pv-control:has(.ck-pv-icon) input {
     padding-right: 40px;
@@ -738,10 +724,6 @@
   .ck-pv-pay {
     width: 100%;
   }
-  .ck-pv-pay[aria-disabled="true"] {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
   .ck-pv-pay:focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
@@ -762,14 +744,13 @@
       height: 44px;
     }
     .ct-remove,
-    .ct-link {
+    .ct-panel .ct-link,
+    .ck-aside .ct-link,
+    .ck-ship .ct-link {
       display: inline-flex;
       align-items: center;
       min-height: 44px;
       padding-block: 0;
-    }
-    .ck-connect .ct-link {
-      min-height: 0;
     }
     .ct-code-row input {
       height: 44px;

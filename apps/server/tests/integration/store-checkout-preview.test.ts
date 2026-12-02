@@ -11,6 +11,11 @@ import { createDatabase, eq, inArray, schema, sql } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { createBilling } from "../../src/modules/billing/service.js";
+import type {
+  BillingGateway,
+  StoreCheckoutGateway,
+} from "../../src/modules/billing/stripe.js";
 import { testIp } from "./client-ip.js";
 
 // The checkout preview (PRD 104, part B) against a database, on a site
@@ -18,24 +23,63 @@ import { testIp } from "./client-ip.js";
 // admin's to change) puts the basket to work and tells checkout to draw its
 // preview; only an admin hears which settings Stripe needs; and nothing a
 // visitor does there makes an order, holds stock or reaches Stripe, whose
-// checkout route keeps answering 503.
+// checkout route keeps answering 503. Then the same with billing's keys set
+// but not the browser's: Stripe's store calls exist and still none is made.
 test("the checkout preview: the setting, who sees what, and nothing made", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async () => {
   // No Stripe keys at all: billing and the store's checkout are off.
-  const env = readEnvironment({
+  const base = {
     DATABASE_URL: process.env.TEST_DATABASE_URL,
     BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
     BETTER_AUTH_URL: "http://localhost:4300",
     APP_ORIGIN: "http://localhost:4300",
     NODE_ENV: "test",
     LOG_LEVEL: "silent",
-  });
+  };
+  const env = readEnvironment(base);
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
   const analytics = { capture() {}, identify() {}, async shutdown() {} };
   const auth = createAuth(db, env, analytics);
   const app = createApp(db, auth, env);
+  // Billing's keys set, not the publishable one (subscriptions configured,
+  // the store not yet): Stripe's store calls exist, faked here, and every
+  // call to them or to billing's is counted.
+  const halfEnv = readEnvironment({
+    ...base,
+    STRIPE_SECRET_KEY: "sk_test_starter_preview",
+    STRIPE_WEBHOOK_SECRET: "whsec_starter_preview",
+  });
+  const stripeCalls: string[] = [];
+  const counted =
+    <T>(name: string, answer: T) =>
+    async () => {
+      stripeCalls.push(name);
+      return answer;
+    };
+  const storeGateway: StoreCheckoutGateway = {
+    createSession: counted("createSession", { id: "cs", clientSecret: "x" }),
+    expireSession: counted("expireSession", "expired" as const),
+    createDiscount: counted("createDiscount", { couponId: "c" }),
+    retirePromotionCode: counted("retirePromotionCode", undefined),
+    refund: counted("refund", { id: "re", status: null, amount: 0 }),
+  };
+  const billingGateway: BillingGateway = {
+    createCustomer: counted("createCustomer", "cus"),
+    createCheckout: counted("createCheckout", "https://checkout.stripe.com"),
+    createPortal: counted("createPortal", "https://billing.stripe.com"),
+    listInvoices: counted("listInvoices", []),
+    findInvoiceForPayment: counted("findInvoiceForPayment", null),
+    invoicePromotionCodes: counted("invoicePromotionCodes", []),
+  };
+  const halfApp = createApp(
+    db,
+    createAuth(db, halfEnv, analytics),
+    halfEnv,
+    undefined,
+    createBilling(db, halfEnv, { gateway: billingGateway, storeGateway }),
+  );
   const users: string[] = [];
   const productIds: string[] = [];
   const [settingsBefore] = await db.select().from(schema.storeSettings);
@@ -45,8 +89,9 @@ test("the checkout preview: the setting, who sees what, and nothing made", {
     path: string,
     cookie?: string,
     body?: unknown,
+    on = app,
   ) {
-    return app.request(path, {
+    return on.request(path, {
       method,
       headers: {
         "content-type": "application/json",
@@ -155,12 +200,21 @@ test("the checkout preview: the setting, who sees what, and nothing made", {
     const before = await made();
 
     // --- On by default: checkout is off and draws its preview ------------
+    // Never kept: an admin's answer names settings a visitor's doesn't.
+    const noStore = (response: Response, who: string) => {
+      assert.equal(
+        response.headers.get("cache-control"),
+        "private, no-store",
+        who,
+      );
+      return response;
+    };
     const visitor = await ok<CheckoutInfo>(
-      await call("GET", "/api/store/checkout"),
+      noStore(await call("GET", "/api/store/checkout"), "visitor"),
     );
     assert.equal(visitor.enabled, false);
     assert.equal(visitor.publishableKey, null);
-    assert.equal(visitor.preview, true, "the preview is on by default");
+    assert.equal(visitor.checkoutPreview, true, "the preview is on by default");
     assert.equal(visitor.missing, null, "a visitor never hears the settings");
     assert.doesNotMatch(JSON.stringify(visitor), /STRIPE_/);
     // Only an admin hears what Stripe needs: not the read-only viewer (the
@@ -170,13 +224,13 @@ test("the checkout preview: the setting, who sees what, and nothing made", {
       ["member", member.cookie],
     ] as const) {
       const info = await ok<CheckoutInfo>(
-        await call("GET", "/api/store/checkout", cookie),
+        noStore(await call("GET", "/api/store/checkout", cookie), who),
       );
       assert.equal(info.missing, null, who);
-      assert.equal(info.preview, true, who);
+      assert.equal(info.checkoutPreview, true, who);
     }
     const forAdmin = await ok<CheckoutInfo>(
-      await call("GET", "/api/store/checkout", admin.cookie),
+      noStore(await call("GET", "/api/store/checkout", admin.cookie), "admin"),
     );
     assert.deepEqual(forAdmin.missing, [
       "STRIPE_SECRET_KEY",
@@ -193,7 +247,11 @@ test("the checkout preview: the setting, who sees what, and nothing made", {
     assert.ok(cookie, "the cart is kept");
     const first = await ok<CartChange>(added);
     assert.equal(first.cart.checkout, false);
-    assert.equal(first.cart.preview, true, "the cart opens the preview");
+    assert.equal(
+      first.cart.checkoutPreview,
+      true,
+      "the cart opens the preview",
+    );
     assert.equal(first.cart.count, 2);
     assert.equal(first.cart.subtotal, 5000);
     // Past what's left: the cart stops at 3 and says so.
@@ -229,7 +287,7 @@ test("the checkout preview: the setting, who sees what, and nothing made", {
       read.lines.map((line) => [line.variantId, line.quantity]),
       [[notebook, 1]],
     );
-    assert.equal(read.preview, true);
+    assert.equal(read.checkoutPreview, true);
 
     // --- Checkout can't start: no session, order, hold or Stripe ---------
     for (const body of [{}, { country: "GB" }]) {
@@ -243,6 +301,40 @@ test("the checkout preview: the setting, who sees what, and nothing made", {
     }
     assert.deepEqual(await made(), before, "no order or order item was made");
     assert.equal(await stockOf(notebook), 3, "no stock was held or taken");
+
+    // --- Billing's keys set, not the browser's: still a preview ---------
+    // Stripe's store calls exist here, so only the publishable key's check
+    // stands between a visitor and Stripe: none is ever called.
+    const half = await ok<CheckoutInfo>(
+      await call("GET", "/api/store/checkout", undefined, undefined, halfApp),
+    );
+    assert.equal(half.enabled, false);
+    assert.equal(half.checkoutPreview, true);
+    assert.equal(half.missing, null);
+    const halfAdmin = await ok<CheckoutInfo>(
+      await call(
+        "GET",
+        "/api/store/checkout",
+        admin.cookie,
+        undefined,
+        halfApp,
+      ),
+    );
+    assert.deepEqual(halfAdmin.missing, ["STRIPE_PUBLISHABLE_KEY"]);
+    const halfCart = await ok<Cart>(
+      await call("GET", "/api/store/cart", cookie, undefined, halfApp),
+    );
+    assert.equal(halfCart.checkout, false);
+    assert.equal(halfCart.checkoutPreview, true);
+    for (const body of [{}, { country: "GB" }])
+      assert.equal(
+        (await call("POST", "/api/store/checkout", cookie, body, halfApp))
+          .status,
+        503,
+      );
+    assert.deepEqual(await made(), before, "no order or order item was made");
+    assert.equal(await stockOf(notebook), 3, "no stock was held or taken");
+    assert.deepEqual(stripeCalls, [], "nothing reached Stripe");
 
     // --- The setting is an admin's, and audited -------------------------
     const switchedOff: StoreSettings = {
@@ -277,17 +369,27 @@ test("the checkout preview: the setting, who sees what, and nothing made", {
       false,
       "the audit log records the change",
     );
+    // A client from before the setting saves without it: it stays off.
+    const { checkoutPreview: _, ...withoutIt } = switchedOff;
+    const kept = await ok<StoreSettings>(
+      await call("PUT", "/api/admin/store/settings", admin.cookie, {
+        ...withoutIt,
+        collectPhone: true,
+      }),
+    );
+    assert.equal(kept.collectPhone, true);
+    assert.equal(kept.checkoutPreview, false, "left out, it's kept");
 
     // --- Switched off: back to no buying until Stripe is connected -------
     const off = await ok<CheckoutInfo>(
       await call("GET", "/api/store/checkout", admin.cookie),
     );
-    assert.equal(off.preview, false);
+    assert.equal(off.checkoutPreview, false);
     assert.ok(off.missing, "an admin still hears what Stripe needs");
     const offCart = await ok<Cart>(
       await call("GET", "/api/store/cart", cookie),
     );
-    assert.equal(offCart.preview, false);
+    assert.equal(offCart.checkoutPreview, false);
     assert.equal(
       (await call("POST", "/api/store/checkout", cookie, {})).status,
       503,

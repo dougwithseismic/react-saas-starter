@@ -742,6 +742,16 @@
     appearance: none;
     margin: 0;
   }
+  /* On a phone each step is big enough to tap: 44px, as in the cart. */
+  @media (max-width: 480px), (pointer: coarse) {
+    .st-qty button,
+    .st-qty input {
+      height: 44px;
+    }
+    .st-qty button {
+      width: 44px;
+    }
+  }
   .st-label {
     margin: 0 0 10px;
     color: var(--ink);

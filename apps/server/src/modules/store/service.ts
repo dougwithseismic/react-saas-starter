@@ -37,6 +37,7 @@ import {
   type SiteStore,
   type StoreOverview,
   type StoreSettings,
+  type StoreSettingsUpdate,
   type StoreSort,
   sampleIdPrefix,
   shopPath,
@@ -166,6 +167,14 @@ export const checkoutOn = (
 ) => Boolean(billing.storeGateway && env.STRIPE_PUBLISHABLE_KEY);
 
 export function createStore(db: Database, deps: StoreDeps = {}) {
+  /**
+   * How buying works, for a product's page and a product shown anywhere:
+   * checkout on, or off with the basket and a labelled preview (PRD 104).
+   */
+  const buying = (saved: StoreSettings) => {
+    const checkout = deps.checkout?.() ?? false;
+    return { checkout, checkoutPreview: !checkout && saved.checkoutPreview };
+  };
   // The site template's sample products (PRD 98).
   const samples = createStoreSamples(db);
   /** The untouched samples, read only when a list shows a sample id. */
@@ -553,14 +562,20 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
   return {
     settings,
 
-    async saveSettings(input: StoreSettings) {
+    async saveSettings(input: StoreSettingsUpdate) {
       const at = new Date();
+      // Left out (a client from before the preview, PRD 104): kept as it is.
+      const next: StoreSettings = {
+        ...input,
+        checkoutPreview:
+          input.checkoutPreview ?? (await settings()).checkoutPreview,
+      };
       await db
         .insert(settingsTable)
-        .values({ id: settingsId, ...input, updatedAt: at })
+        .values({ id: settingsId, ...next, updatedAt: at })
         .onConflictDoUpdate({
           target: settingsTable.id,
-          set: { ...input, updatedAt: at },
+          set: { ...next, updatedAt: at },
         });
       return settings();
     },
@@ -1450,13 +1465,10 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       { admin }: { admin: boolean },
     ): Promise<{ slug: string; store: SiteStore }> {
       const saved = await settings();
-      const checkout = deps.checkout?.() ?? false;
       const base = {
         currency: saved.currency,
         pricesIncludeTax: saved.pricesIncludeTax,
-        checkout,
-        // Without Stripe, the basket and a labelled preview (PRD 104).
-        checkoutPreview: !checkout && saved.checkoutPreview,
+        ...buying(saved),
       };
       if (at.kind === "product") {
         const [row] = await db
@@ -1545,6 +1557,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         currency: saved.currency,
         product,
         ...(media ? { media } : {}),
+        ...buying(saved),
       };
     },
 

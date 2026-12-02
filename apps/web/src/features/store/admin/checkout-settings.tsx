@@ -311,6 +311,7 @@ export function CheckoutSettings({
   const currency = settings.currency;
   const client = useQueryClient();
   const info = useQuery(checkoutInfoOptions);
+  const connected = info.data?.enabled === true;
   const [draft, setDraft] = useState<Draft>(() => draftOf(settings));
   const [attempted, setAttempted] = useState(false);
   const [invalid, report] = useValidity();
@@ -450,15 +451,18 @@ export function CheckoutSettings({
           setDraft((current) => ({ ...current, collectPhone }))
         }
       />
+      {/* Only matters while payments are off; once they're on, it waits. */}
       <Toggle
         label="Show a checkout preview while payments are off"
         hint={
-          draft.checkoutPreview
-            ? "Until Stripe is connected, visitors can use the basket and see checkout, labelled as a preview, with a card form nobody can pay through."
-            : "Until Stripe is connected, products show no Add to cart or Buy now."
+          connected
+            ? "Stripe is connected: checkout takes payments."
+            : draft.checkoutPreview
+              ? "Until Stripe is connected, visitors can use the basket and see checkout, labelled as a preview, with a card form nobody can pay through."
+              : "Until Stripe is connected, products show no Add to cart or Buy now."
         }
         checked={draft.checkoutPreview}
-        disabled={readOnly}
+        disabled={readOnly || connected}
         onChange={(checkoutPreview) =>
           setDraft((current) => ({ ...current, checkoutPreview }))
         }

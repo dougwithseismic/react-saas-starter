@@ -1188,6 +1188,7 @@ test("the store's cart and checkout: stock, holds, webhook, refunds and discount
       settings: () => storeService.settings(),
       gateway: storeGateway,
       publishableKey: "pk_test_starter_store",
+      missing: [],
       appOrigin: env.APP_ORIGIN,
       siteName: async () => "Shop",
     });

@@ -9,10 +9,12 @@
 - Checkout opens in its real layout: the order beside contact, delivery and card fields. The
   fields are switched off, Pay reads "Preview only", and a line says nothing can be paid and no
   order is made. No order, payment or stock hold is ever made from the preview.
-- Admins also see Connect Stripe on checkout, listing the settings still to set. Visitors never
-  see them.
+- Admins also see Connect Stripe on checkout, listing the settings still to set, even with an
+  empty cart. Visitors, members and the read-only demo account never see those settings' names,
+  on checkout or in Admin → Setup.
 - It's on for a new store. Switch it off in Admin → Store → Settings → Checkout to hide buying
-  until Stripe is connected, as before. Once Stripe is connected, checkout is Stripe's own form.
+  until Stripe is connected, as before. Once Stripe is connected, checkout is Stripe's own form
+  and the switch is greyed out.
 - On a phone, the product's quantity buttons, the cart drawer's buttons and the checkout page's
   controls are all at least 44px, big enough to tap.
 - Try it: open the shop, add Fit for Business to your cart, then press Checkout.

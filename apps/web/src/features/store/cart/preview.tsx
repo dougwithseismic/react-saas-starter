@@ -7,19 +7,14 @@
  * also gets the settings Stripe needs; the server sends their names only
  * to an admin.
  */
-import {
-  type Cart,
-  type CheckoutInfo,
-  checkoutPreviewLabel,
-  countryName,
-} from "@repo/contracts";
+import { type Cart, checkoutPreviewLabel, countryName } from "@repo/contracts";
 import { CreditCard, Lock } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { CartLink } from "./link";
 import { PreviewLabel } from "./preview-label";
 
-/** For an admin only: what to set so checkout takes payments. */
-function ConnectStripe({ missing }: { missing: string[] }) {
+/** For an admin only, while checkout is off: what to set so it takes payments. */
+export function ConnectStripe({ missing }: { missing: string[] }) {
   const id = useId();
   return (
     <section className="ck-connect" aria-labelledby={id}>
@@ -48,50 +43,16 @@ function ConnectStripe({ missing }: { missing: string[] }) {
   );
 }
 
-/** What the preview says before anything else, and Connect Stripe for an admin. */
-export function PreviewNotice({
-  info,
-  labelId,
-}: {
-  info: CheckoutInfo;
-  labelId: string;
-}) {
+/** What the preview says before anything else. */
+export function PreviewNotice({ labelId }: { labelId: string }) {
   return (
-    <div className="ck-preview-top">
-      <section className="ck-preview" aria-labelledby={labelId}>
-        <PreviewLabel id={labelId} />
-        <p className="ck-preview-text">
-          This is checkout as it will look. The shop can't take payments yet, so
-          nothing here can be paid for, and no order is made.
-        </p>
-      </section>
-      {info.missing && info.missing.length > 0 && (
-        <ConnectStripe missing={info.missing} />
-      )}
-    </div>
-  );
-}
-
-function Field({
-  label,
-  hint,
-  wide,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  wide?: boolean;
-  children: (id: string) => ReactNode;
-}) {
-  const id = useId();
-  return (
-    <div className="ck-pv-field" data-wide={wide || undefined}>
-      <label htmlFor={id}>
-        {label}
-        {hint && <span className="ck-pv-hint"> {hint}</span>}
-      </label>
-      {children(id)}
-    </div>
+    <section className="ck-preview" aria-labelledby={labelId}>
+      <PreviewLabel id={labelId} />
+      <p className="ck-lede ck-preview-text">
+        This is checkout as it will look. The shop can't take payments yet, so
+        nothing here can be paid for, and no order is made.
+      </p>
+    </section>
   );
 }
 
@@ -111,58 +72,58 @@ function Blank({
   wide?: boolean;
   icon?: ReactNode;
 }) {
+  const id = useId();
   return (
-    <Field label={label} hint={hint} wide={wide}>
-      {(id) => (
-        <span className="ck-pv-control">
-          <input
-            id={id}
-            type={type}
-            placeholder={placeholder}
-            autoComplete="off"
-          />
-          {icon}
-        </span>
-      )}
-    </Field>
+    <div className="ck-pv-field" data-wide={wide || undefined}>
+      <label htmlFor={id}>
+        {label}
+        {hint && <span className="ck-pv-hint"> {hint}</span>}
+      </label>
+      <span className="ck-pv-control">
+        <input
+          id={id}
+          type={type}
+          placeholder={placeholder}
+          autoComplete="off"
+        />
+        {icon}
+      </span>
+    </div>
   );
 }
 
-function Country({ label, code }: { label: string; code: string }) {
+function Country({ code }: { code: string }) {
+  const id = useId();
   return (
-    <Field label={label} wide>
-      {(id) => (
-        <select id={id} className="ck-select" defaultValue={code}>
-          <option value={code}>{countryName(code)}</option>
-        </select>
-      )}
-    </Field>
+    <div className="ck-pv-field" data-wide="">
+      <label htmlFor={id}>Country or region</label>
+      <select id={id} className="ck-select" defaultValue={code}>
+        <option value={code}>{countryName(code)}</option>
+      </select>
+    </div>
   );
 }
 
 /**
  * Checkout's form as it will be once Stripe is connected: contact, where
- * it goes (for anything posted) and the card, all disabled, then Pay,
- * which reads "Preview only". Nothing is sent anywhere.
+ * it goes (for anything posted) and the card, all in a disabled fieldset,
+ * then Pay, which reads "Preview only". Nothing is sent anywhere.
  */
 export function PreviewForm({
   cart,
-  info,
+  country,
   labelId,
 }: {
   cart: Cart;
-  info: CheckoutInfo;
+  country: string;
   labelId: string;
 }) {
   const id = useId();
-  const country = info.country ?? info.countries?.[0]?.code ?? "GB";
   return (
     <form
       className="ck-pv"
       aria-labelledby={`${id}-name`}
       aria-describedby={labelId}
-      noValidate
-      onSubmit={(event) => event.preventDefault()}
     >
       <h2 id={`${id}-name`} className="st-sr">
         Payment, a preview
@@ -188,7 +149,7 @@ export function PreviewForm({
               Delivery
             </h3>
             <div className="ck-pv-grid">
-              <Country label="Country or region" code={country} />
+              <Country code={country} />
               <Blank label="Full name" wide />
               <Blank label="Address" placeholder="Address line 1" wide />
               <Blank
@@ -222,7 +183,7 @@ export function PreviewForm({
               />
               <Blank label="Expiry" placeholder="MM / YY" />
               <Blank label="Security code" placeholder="CVC" />
-              <Country label="Country or region" code={country} />
+              <Country code={country} />
             </div>
           </div>
         </section>
@@ -234,7 +195,6 @@ export function PreviewForm({
         data-variant="dark"
         aria-disabled="true"
         aria-describedby={`${id}-pay`}
-        onClick={(event) => event.preventDefault()}
       >
         Preview only
       </button>

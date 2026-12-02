@@ -6,6 +6,7 @@
  */
 import { cartReady, checkoutPath, shopPath } from "@repo/contracts";
 import { ShoppingBag } from "lucide-react";
+import { useId } from "react";
 import { StoreFrame } from "./frame";
 import {
   CartDiscount,
@@ -19,8 +20,10 @@ import { PreviewLabel } from "./preview-label";
 import { useCart } from "./queries";
 
 export default function CartPage() {
+  const previewId = useId();
   const cart = useCart();
   const data = cart.data;
+  const describedBy = data?.checkoutPreview ? previewId : undefined;
   return (
     <StoreFrame>
       <div className="ck-page">
@@ -61,12 +64,13 @@ export default function CartPage() {
             <aside className="ck-aside ck-card" aria-label="Summary">
               <CartDiscount cart={data} />
               <CartTotals cart={data} />
-              {data.preview && <PreviewLabel />}
-              {data.checkout || data.preview ? (
+              {data.checkoutPreview && <PreviewLabel id={previewId} />}
+              {data.checkout || data.checkoutPreview ? (
                 cartReady(data) ? (
                   <CartLink
                     href={checkoutPath}
                     className="site-btn ct-checkout"
+                    aria-describedby={describedBy}
                   >
                     Checkout
                   </CartLink>
@@ -75,6 +79,7 @@ export default function CartPage() {
                     type="button"
                     className="site-btn ct-checkout"
                     disabled
+                    aria-describedby={describedBy}
                   >
                     Checkout
                   </button>

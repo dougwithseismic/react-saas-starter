@@ -56,9 +56,9 @@
     padding: 4px 12px 4px 10px;
     border: 1px solid rgb(17 17 17 / 0.08);
     border-radius: 999px;
-    background: var(--lemon, #fdfdcd);
-    color: var(--ink, #111);
-    font: 500 13px / 1.4 var(--font-body, sans-serif);
+    background: var(--lemon);
+    color: var(--ink);
+    font: 500 13px / 1.4 var(--font-body);
   }
   .st-preview svg {
     flex: none;

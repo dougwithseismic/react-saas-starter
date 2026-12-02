@@ -108,7 +108,7 @@ export const cartSchema = z.object({
    * Checkout is off but shows its preview (PRD 104): the cart goes to
    * checkout's layout, where nothing can be paid for.
    */
-  preview: z.boolean(),
+  checkoutPreview: z.boolean(),
   /** Whether anything in it is posted, so checkout asks for an address. */
   shipping: z.boolean(),
   /** Whether the shop takes discount codes (Settings → Discount codes). */
@@ -153,7 +153,7 @@ export const checkoutInfoSchema = z.object({
    * Checkout is off and the store shows its preview (PRD 104): the page
    * draws checkout's layout with a disabled card form and starts nothing.
    */
-  preview: z.boolean(),
+  checkoutPreview: z.boolean(),
   /**
    * For an admin while checkout is off: the server settings Stripe still
    * needs, by name. Null for everyone else, and once checkout is on.

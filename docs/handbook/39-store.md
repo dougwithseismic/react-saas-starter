@@ -83,10 +83,12 @@ they will, with real prices, stock, quantities and options, each marked "Preview
 aren't connected yet". `/checkout` opens in its real layout: the order beside contact,
 delivery (for anything posted) and a card form, all disabled, under the same label and a line
 saying nothing can be paid and no order is made. Pay reads "Preview only" and does nothing. An
-admin also sees **Connect Stripe**, naming the settings still missing; a visitor, a member or
-the read-only demo account never sees a setting's name. Switch the setting off and buying is
-hidden until Stripe is connected, as before; once Stripe is connected the setting does nothing
-and checkout is Stripe's own form.
+admin also sees **Connect Stripe** on `/checkout`, naming the settings still missing, even with
+an empty cart; a visitor, a member or the read-only demo account never sees a setting's name,
+here or in Admin → Setup. Switch the setting off and buying is hidden until Stripe is
+connected, as before. Once Stripe is connected the setting does nothing and checkout is
+Stripe's own form: the switch is greyed out with "Stripe is connected: checkout takes
+payments."
 
 Draft and archived products, and draft categories, answer 404. An admin, or a viewer, who opens
 one at its address sees it with a "This product is a draft." note, never indexed.
@@ -301,10 +303,14 @@ value (`when`), so a grid's category picker shows only for that source.
 (`blocks/purchase.tsx`) once, under the quantity, with `PurchaseProps`: the product, the
 combination picked (null until every option has a value), the quantity, the currency, whether
 that combination can be bought now, and whether the editor is showing it. `usePurchaseMode`
-says whether buying is `on`, a `preview` or `off`: on a product's own page the server says so
-in `SiteStore.checkout` and `SiteStore.checkoutPreview`, so the first HTML has the buttons (and
-the preview's label); anywhere else it asks `GET /api/store/checkout`. Off, it draws nothing,
-and ProductDetails hides the quantity too. In the editor it shows both and does nothing. See
+says whether buying is `on`, a `preview` or `off`, worked out once in ProductDetails and passed
+down. The server sends it with the product, as `checkout` and `checkoutPreview`, in
+`SiteStore` on a product's own page and in `GET /api/store/products/{slug}` for the product a
+block on another page picks (prefetched for the server's render), so the first HTML has the
+buttons and the preview's label and nothing moves when the page hydrates. Only without those
+(a cached answer from before them) does it ask `GET /api/store/checkout`, and until that
+answers it is `unknown`: the quantity shows and the buttons wait. Off, it draws nothing, and
+ProductDetails hides the quantity too. In the editor it shows both and does nothing. See
 Checkout below.
 
 **Sitemap, llms files and search** (`modules/store/sources.ts`, `storeSources`): one source for
@@ -436,7 +442,11 @@ nothing), Stripe Tax when switched on, and a phone number when asked. It never s
 `allow_promotion_codes`: the cart's code, checked again here, goes as its coupon (`discounts:
 [{ coupon }]`), and one that stopped applying is left out with a notice. Without
 Stripe's keys it answers 503 "This shop isn't taking payments online right now." and logs the
-missing settings' names on the server.
+missing settings' names on the server. Which settings are missing is worked out once, by
+`missingStoreCheckoutSettings(env)` beside `missingBillingSettings` in
+`billing/config.ts`; checkout and Admin → Setup's "Store checkout" step both use it, so a
+half-set Stripe (a secret and webhook but no publishable key) is off in both, and the 503
+reaches no Stripe call.
 
 Only the newest checkout of a cart holds stock or can be paid. Opening checkout again first
 ends the earlier sessions at Stripe and only then lets their holds go; if one was paid in the
@@ -450,17 +460,21 @@ the payment is on its way, so they can't be bought twice. `GET /api/store/checko
 what the page needs first: whether checkout is on, the publishable key, the countries the store
 ships to and the visitor's own country, whether to show the preview, and, for an admin only
 (`role === "admin"`, read from the session only when a cookie came), the names of the settings
-Stripe still needs (`missing`, null for everyone else).
+Stripe still needs (`missing`, null for everyone else). It answers `Cache-Control: private,
+no-store`, so an admin's answer is never cached for anyone else.
 
 **The preview** (PRD 104, part B) is the client's, driven by `enabled: false` with
-`preview: true`: the cart's `preview`, `CheckoutInfo.preview` and `SiteStore.checkoutPreview`
-are each "checkout off and `store_settings.checkout_preview` on". The cart routes are the real
+`checkoutPreview: true`: `Cart.checkoutPreview`, `CheckoutInfo.checkoutPreview`,
+`SiteStore.checkoutPreview` and the product response's `checkoutPreview` are each "checkout
+off and `store_settings.checkout_preview` on". The cart routes are the real
 ones, so the basket keeps its stock caps, sold-out refusals and codes; a cart isn't an order,
 a payment, a customer or a stock hold. The page never calls `POST /api/store/checkout`, which
 keeps its 503, so nothing in the preview can make an order, hold stock or reach Stripe, and
 Stripe.js isn't loaded. The setting is saved with the rest of the store's settings (`PUT
 /api/admin/store/settings`, `requireAdmin`, audited as `store.settings_updated` with
-`checkoutPreview` in its details).
+`checkoutPreview` in its details). `checkoutPreview` is optional in that body
+(`storeSettingsUpdateSchema`): a save without it keeps what's stored, so an older editor or
+script can't switch the preview back on by leaving it out.
 
 **The order writer** (`modules/store/orders.ts`, `storeOrderHooks`) is the only code that
 changes an order after checkout, and only from Stripe's webhook. Billing's webhook hands it
@@ -520,8 +534,12 @@ and TikTok, Meta's pixel and the Conversions API live in Admin → Store → Fee
 - `checkout-page.tsx` loads Stripe.js (`@stripe/stripe-js/pure`, so importing it loads nothing)
   only while checkout is on, and mounts the embedded form with the session's client secret;
   in the preview it draws `PreviewNotice` and `PreviewForm` (`preview.tsx`) instead, with
-  Connect Stripe for an admin, and moves focus to its heading when it opens. `preview-label.tsx`
-  is the label the drawer, `/cart`, checkout and `ProductPurchase` share. `complete-page.tsx`
+  `ConnectStripe` for an admin (also over an empty cart, or a shop with the preview off), and
+  moves focus to its heading when it opens. One Stripe instance is made per publishable key
+  and kept for the page's life (`stripeFor`), so leaving checkout and coming back reuses it.
+  `preview-label.tsx` is the label the drawer, `/cart`, checkout and `ProductPurchase` share;
+  each of their buttons (Add to cart, Buy now, the drawer's and the cart page's Checkout)
+  points `aria-describedby` at it, so a screen reader hears it with the button. `complete-page.tsx`
   polls the order until the webhook marks it, and says so if that takes longer than a minute.
 - `routes.ts`'s loaders (`loadCart`, `loadCheckout`) fetch the cart and checkout's info before
   the page draws, so `/cart` and `/checkout` open without a skeleton or a jump.
@@ -927,11 +945,17 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-orders.spec.ts
   nothing; a failed bank debit putting its items back; the 503 naming no settings; orders
   keeping their items when products go.
 - `apps/server/tests/integration/store-checkout-preview.test.ts`: without Stripe's keys, the
-  preview on by default; `missing` only for an admin, never a viewer, a member or a visitor;
-  the cart working (capped at what's left with a notice, a quantity changed, sold out refused
-  with 409); `POST /api/store/checkout` a 503 with no order, item or stock change; the setting
-  401 signed out, 403 for a viewer and a member, an admin's save audited with
-  `checkoutPreview`; switched off, the cart and checkout's info saying so and still no order.
+  preview on by default; `missing` only for an admin, never a viewer, a member or a visitor,
+  and `private, no-store` for each; the cart working (capped at what's left with a notice, a
+  quantity changed, sold out refused with 409); `POST /api/store/checkout` a 503 with no order,
+  item or stock change; half-set Stripe (secret and webhook, no publishable key) still the
+  preview, `missing` naming only `STRIPE_PUBLISHABLE_KEY`, and the 503 making no call to a
+  counting fake Stripe; the setting 401 signed out, 403 for a viewer and a member, an admin's
+  save audited with `checkoutPreview`, and a save without it keeping it; switched off, the
+  cart and checkout's info saying so and still no order.
+- `apps/server/tests/integration/setup.test.ts` (the store's part): the "Store checkout" step's
+  two details (preview on, preview off), its settings named for an admin, and a viewer's
+  Setup naming no `STRIPE_` setting.
 - `apps/server/tests/unit/store-stripe.test.ts`: against a fake Stripe client, a store
   discount makes a coupon (with its cap) and no promotion code; an old promotion code is
   switched off; store sessions name each line with its own name, options and image, never set
@@ -949,7 +973,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-orders.spec.ts
   categories (reordering one level, a new one), renaming a value in place and taking one out,
   a stale product save and a stale category save with Reload, the category dialog from
   `?category=`, the shadowing-pages note, settings, checkout settings (a zone with its rates,
-  Stripe Tax, codes), discount codes (a taken code, a new one, switching one off), a viewer's
+  Stripe Tax, codes, the preview's switch greyed out while Stripe is connected; without
+  Stripe, the preview on until it's switched off), discount codes (a taken code, a new one,
+  switching one off), a viewer's
   read-only view and the missing pages note, on desktop and at 375px.
 - `apps/web/tests/e2e/store-checkout.spec.ts`: Add to cart opening the drawer with the header's
   count and the quantity stopping at what's left; a sold-out combination; Buy now to checkout;
@@ -959,14 +985,18 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-orders.spec.ts
   checkout that fails to load and Try again; the order page waiting, then thanking the buyer;
   the preview (the product's stepper and label, the drawer, `/cart`, Buy now, checkout's
   disabled form and its accessible names, focus on the heading, Tab reaching Pay, which reads
-  "Preview only", and never a `POST /api/store/checkout` or Stripe.js); an admin's Connect
-  Stripe; the preview switched off hiding buying; at 390px and 360px, no side scroll and 44px
-  targets; on desktop and at 375px.
+  "Preview only", the label as each button's description, and never a `POST
+  /api/store/checkout` or Stripe.js); an admin's Connect Stripe, over a cart and over an empty
+  one; the preview switched off hiding buying; at 390px and 360px, no side scroll and 44px
+  targets on the product (stepper, Add to cart, Buy now), the drawer and checkout; on desktop
+  and at 375px.
 - `apps/server/tests/integration/media.test.ts`: an image in a product's gallery, its share
   image, a variant's image or a category's image can't be deleted (409), and "Used on" links
   to the product's or category's editor.
 - `apps/web/tests/e2e/hydration.spec.ts`: a product page, a category page and `/shop` hydrate
-  the server's HTML, also in a browser set to German (`locale: "de-DE"`). The harness now also
+  the server's HTML, also in a browser set to German (`locale: "de-DE"`), and a product page in
+  the checkout preview hydrates with Add to cart, Buy now and the label already in the server's
+  HTML. The harness now also
   catches the errors React hands to `window.reportError`, which Vite's dev client swallowed,
   and waits for blocks loaded on demand to hydrate.
 - `apps/web/tests/e2e/store-blocks.spec.ts`: a product page (prices, options by keyboard with

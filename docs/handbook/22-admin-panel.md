@@ -490,7 +490,9 @@ tag (`site_settings`), country targeting (done once a country header is named in
 and says Railway sends none, PRD 61), PostHog, `MCP_URL` and "Connect an agent" (done once an admin has a
 personal access token in `apikey`, or an agent has called a tool over MCP in `agent_tool_calls`).
 Keys and secrets are only ever reported as set or not, never their values, and nothing calls Stripe or Loops. Viewers can read it like the rest of
-the panel. To add an item, push one more `add({...})` in `checklist()` with a handbook slug and
+the panel, except that the Stripe, Stripe webhook and Store checkout steps read "An admin sets
+Stripe's keys on the server." instead of naming the settings, so the read-only demo account
+never sees a Stripe setting's name. To add an item, push one more `add({...})` in `checklist()` with a handbook slug and
 heading (`headingId` turns a heading into its anchor), and cover it in
 `apps/server/tests/integration/setup.test.ts`.
 

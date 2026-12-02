@@ -378,7 +378,7 @@ export function createCart(db: Database, deps: CartDeps) {
       currency: saved.currency,
       pricesIncludeTax: saved.pricesIncludeTax,
       checkout,
-      preview: !checkout && saved.checkoutPreview,
+      checkoutPreview: !checkout && saved.checkoutPreview,
       codes: saved.promotionCodes,
     };
     if (!cart)

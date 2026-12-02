@@ -238,7 +238,7 @@ async function stubStore(
         publishableKey: "pk_test_e2e",
         countries: null,
         country: null,
-        preview: false,
+        checkoutPreview: false,
         missing: null,
       },
     }),
@@ -891,6 +891,16 @@ test("checkout settings: a shipping zone with its rates, Stripe Tax and discount
     has: page.getByRole("heading", { name: "Checkout" }),
   });
   await expect(checkout.getByText(/No zones: checkout asks/)).toBeVisible();
+  // Stripe is connected, so the preview's switch has nothing to do.
+  await expect(
+    checkout.getByRole("switch", {
+      name: /Show a checkout preview while payments are off/,
+    }),
+  ).toBeDisabled();
+  await expect(
+    checkout.getByText("Stripe is connected: checkout takes payments."),
+  ).toBeVisible();
+  await expect(checkout.getByText("Payments aren't connected")).toHaveCount(0);
   const save = checkout.getByRole("button", { name: "Save" });
   await expect(save).toBeDisabled();
   await checkout.getByRole("button", { name: "Add shipping zone" }).click();
@@ -938,7 +948,7 @@ test("checkout settings: without Stripe, the checkout preview is on until it's s
         publishableKey: null,
         countries: null,
         country: null,
-        preview: true,
+        checkoutPreview: true,
         missing: ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"],
       },
     }),

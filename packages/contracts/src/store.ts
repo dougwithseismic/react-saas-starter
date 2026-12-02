@@ -887,42 +887,55 @@ export type ShippingZone = z.infer<typeof shippingZoneSchema>;
 export const storeTaxModes = ["off", "stripe"] as const;
 export type StoreTaxMode = (typeof storeTaxModes)[number];
 
-export const storeSettingsSchema = z
-  .object({
-    currency: z.enum(storeCurrencies),
-    /** Whether prices already include tax (said at checkout). */
-    pricesIncludeTax: z.boolean(),
-    /** Checkout (part B): flat rates by country group; none ships free anywhere. */
-    shippingZones: z.array(shippingZoneSchema).max(20).default([]),
-    /** off, or stripe: Stripe Tax works tax out at checkout. */
-    taxMode: z.enum(storeTaxModes).default("off"),
-    /** Whether checkout takes discount codes (Admin → Store → Discounts). */
-    promotionCodes: z.boolean().default(false),
-    collectPhone: z.boolean().default(false),
-    /**
-     * While Stripe isn't connected (PRD 104): the basket works and checkout
-     * opens in its layout, labelled as a preview, with a disabled card form
-     * nobody can pay through. Off hides buying until Stripe is connected.
-     */
-    checkoutPreview: z.boolean().default(true),
-  })
-  .superRefine((value, context) => {
-    // By position, not name: two zones may share a name.
-    const seen = new Map<string, { index: number; name: string }>();
-    for (const [index, zone] of value.shippingZones.entries())
-      for (const code of zone.countries) {
-        const other = seen.get(code);
-        if (other && other.index !== index)
-          context.addIssue({
-            code: "custom",
-            path: ["shippingZones", index, "countries"],
-            message: `A country can be in one zone only: ${code} is in ${other.name || `zone ${other.index + 1}`} too`,
-          });
-        else seen.set(code, { index, name: zone.name });
-      }
-  });
+const storeSettingsFields = z.object({
+  currency: z.enum(storeCurrencies),
+  /** Whether prices already include tax (said at checkout). */
+  pricesIncludeTax: z.boolean(),
+  /** Checkout (part B): flat rates by country group; none ships free anywhere. */
+  shippingZones: z.array(shippingZoneSchema).max(20).default([]),
+  /** off, or stripe: Stripe Tax works tax out at checkout. */
+  taxMode: z.enum(storeTaxModes).default("off"),
+  /** Whether checkout takes discount codes (Admin → Store → Discounts). */
+  promotionCodes: z.boolean().default(false),
+  collectPhone: z.boolean().default(false),
+  /**
+   * While Stripe isn't connected (PRD 104): the basket works and checkout
+   * opens in its layout, labelled as a preview, with a disabled card form
+   * nobody can pay through. Off hides buying until Stripe is connected.
+   */
+  checkoutPreview: z.boolean().default(true),
+});
+/** By position, not name: two zones may share a name. */
+function oneZonePerCountry(
+  value: { shippingZones: ShippingZone[] },
+  context: z.RefinementCtx,
+) {
+  const seen = new Map<string, { index: number; name: string }>();
+  for (const [index, zone] of value.shippingZones.entries())
+    for (const code of zone.countries) {
+      const other = seen.get(code);
+      if (other && other.index !== index)
+        context.addIssue({
+          code: "custom",
+          path: ["shippingZones", index, "countries"],
+          message: `A country can be in one zone only: ${code} is in ${other.name || `zone ${other.index + 1}`} too`,
+        });
+      else seen.set(code, { index, name: zone.name });
+    }
+}
+export const storeSettingsSchema =
+  storeSettingsFields.superRefine(oneZonePerCountry);
 export type StoreSettings = z.output<typeof storeSettingsSchema>;
 export type StoreSettingsInput = z.input<typeof storeSettingsSchema>;
+/**
+ * What Admin → Store saves. A client from before the checkout preview
+ * (PRD 104) sends without it, and the store keeps what's stored rather
+ * than switching the preview back on.
+ */
+export const storeSettingsUpdateSchema = storeSettingsFields
+  .extend({ checkoutPreview: z.boolean().optional() })
+  .superRefine(oneZonePerCountry);
+export type StoreSettingsUpdate = z.output<typeof storeSettingsUpdateSchema>;
 export const storeSettingsDefaults: StoreSettings = {
   currency: defaultStoreCurrency,
   pricesIncludeTax: true,
@@ -1200,6 +1213,13 @@ export const productResponseSchema = z.object({
   currency: z.string(),
   product: publicProductSchema,
   media: mediaManifestSchema.optional(),
+  /**
+   * How buying works, as on a product's own page (`SiteStore`): checkout
+   * on, or off and showing its preview (PRD 104). A Product details block
+   * on another page draws its buttons from these in the first HTML.
+   */
+  checkout: z.boolean().optional(),
+  checkoutPreview: z.boolean().optional(),
 });
 export type ProductResponse = z.infer<typeof productResponseSchema>;
 

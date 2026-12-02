@@ -14,6 +14,7 @@ import {
   formatPrice,
   shopPath,
 } from "@repo/contracts";
+import type { Stripe } from "@stripe/stripe-js";
 // The pure entry: Stripe.js loads when checkout asks for it, never on
 // import, so the preview (and a shop without Stripe) never fetches it.
 import { loadStripe } from "@stripe/stripe-js/pure";
@@ -24,7 +25,7 @@ import { trackMeta } from "../../feeds/pixel";
 import { StoreFrame } from "./frame";
 import { CartDiscount, CartProblems, DiscountRows } from "./lines";
 import { CartLink } from "./link";
-import { PreviewForm, PreviewNotice } from "./preview";
+import { ConnectStripe, PreviewForm, PreviewNotice } from "./preview";
 import {
   cartKey,
   checkoutInfoOptions,
@@ -32,6 +33,22 @@ import {
   useCart,
   useCartActions,
 } from "./queries";
+
+/**
+ * One Stripe instance per key, as Stripe asks: each mounts its own frame.
+ * Fetched early, then used by the form and every restart.
+ */
+const stripes = new Map<string, Promise<Stripe | null>>();
+function stripeFor(key: string) {
+  let stripe = stripes.get(key);
+  if (!stripe) {
+    stripe = loadStripe(key);
+    stripes.set(key, stripe);
+    // One that didn't load is fetched again next time.
+    stripe.catch(() => stripes.delete(key));
+  }
+  return stripe;
+}
 
 function StripeForm({ session }: { session: CheckoutSession }) {
   const host = useRef<HTMLDivElement>(null);
@@ -42,7 +59,7 @@ function StripeForm({ session }: { session: CheckoutSession }) {
     let gone = false;
     setLoading(true);
     setFailed(false);
-    loadStripe(session.publishableKey)
+    stripeFor(session.publishableKey)
       .then((stripe) => {
         if (!stripe) throw new Error("Stripe.js didn't load");
         return stripe.createEmbeddedCheckoutPage({
@@ -88,7 +105,11 @@ export default function CheckoutPage() {
   const details = info.data;
   const needsCountry = Boolean(data?.shipping && details?.countries);
   // Checkout's layout without Stripe: shown, labelled, never started.
-  const preview = Boolean(details && !details.enabled && details.preview);
+  const preview = Boolean(
+    details && !details.enabled && details.checkoutPreview,
+  );
+  // An admin's, while checkout is off: the settings Stripe still needs.
+  const missing = details?.missing ?? [];
   // Arriving from the drawer leaves focus nowhere: start it at the top.
   useEffect(() => {
     if (document.activeElement === document.body)
@@ -101,7 +122,7 @@ export default function CheckoutPage() {
   // form waits for (the preview never does).
   const publishableKey = details?.enabled ? details.publishableKey : null;
   useEffect(() => {
-    if (publishableKey) void loadStripe(publishableKey).catch(() => null);
+    if (publishableKey) void stripeFor(publishableKey).catch(() => null);
   }, [publishableKey]);
 
   const initiated = useRef(false);
@@ -201,7 +222,11 @@ export default function CheckoutPage() {
     if (!cartReady(data)) return <CartProblems cart={data} />;
     if (preview && details)
       return (
-        <PreviewForm cart={data} info={details} labelId={`${id}-preview`} />
+        <PreviewForm
+          cart={data}
+          country={details.country ?? details.countries?.[0]?.code ?? "GB"}
+          labelId={`${id}-preview`}
+        />
       );
     if (session) return <StripeForm session={session} />;
     if (needsCountry && !chosen && details)
@@ -247,14 +272,19 @@ export default function CheckoutPage() {
   };
 
   const shown = session?.cart ?? data;
+  // The preview's notice, over a cart with something in it.
+  const notice = preview && Boolean(data?.lines.length);
   return (
     <StoreFrame>
       <div className="ck-page">
         <h1 ref={heading} className="ck-title" tabIndex={-1}>
           Checkout
         </h1>
-        {preview && details && data && data.lines.length > 0 && (
-          <PreviewNotice info={details} labelId={`${id}-preview`} />
+        {(notice || missing.length > 0) && (
+          <div className="ck-preview-top">
+            {notice && <PreviewNotice labelId={`${id}-preview`} />}
+            {missing.length > 0 && <ConnectStripe missing={missing} />}
+          </div>
         )}
         {error && (
           <div className="ck-error" role="alert">

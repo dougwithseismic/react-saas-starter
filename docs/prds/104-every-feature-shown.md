@@ -188,25 +188,37 @@ re-rendered at the end.
 - **One flag, three ways.** `store_settings.checkout_preview` (migration
   `0074_store-checkout-preview.sql`, on by default) is in `storeSettingsSchema` and saved with
   the rest of the store's settings, so it's admin-only and audited (`store.settings_updated`
-  records `checkoutPreview`). The server sends "checkout off and the setting on" as the cart's
-  `preview`, `CheckoutInfo.preview` and, on product pages, `SiteStore.checkoutPreview`, so the
-  first HTML already has Add to cart, Buy now and the label.
+  records `checkoutPreview`; a save without the field keeps it). The server sends "checkout off
+  and the setting on" as `checkoutPreview` everywhere: the cart, `CheckoutInfo`, `SiteStore` on
+  a product's own page and the product response a block on another page uses, so the first
+  HTML already has Add to cart, Buy now and the label and nothing shifts on hydration. Without
+  it (an older cached answer) the buttons wait for `GET /api/store/checkout` instead of
+  guessing.
 - **The basket is the real one.** The preview uses PRD 93B's cart routes unchanged: real
   stock caps, sold-out refusals, codes and the signed cookie. A cart is not an order, payment,
   customer or stock hold, so nothing new is written. Checkout is the client's
   (`cart/preview.tsx`): it draws the order beside a disabled lookalike of Stripe's form and
   never calls `POST /api/store/checkout`, whose 503 stays the guard.
+- **One list of what's missing.** `missingStoreCheckoutSettings(env)` sits beside
+  `missingBillingSettings` and feeds both checkout and Setup's "Store checkout" step, so a
+  half-set Stripe (secret and webhook, no publishable key) is off in both and its 503 never
+  reaches Stripe.
 - **Who hears the settings.** `GET /api/store/checkout` returns `missing` only for
-  `role === "admin"`. Viewers are excluded too, because the public demo account is a viewer. The
-  route reads the session only when a cookie came, so a visitor's request stays cheap.
+  `role === "admin"`, `private, no-store`. Viewers are excluded too, because the public demo
+  account is a viewer, and Setup's Stripe steps read "An admin sets Stripe's keys on the
+  server." for them. The route reads the session only when a cookie came, so a visitor's
+  request stays cheap. An admin sees Connect Stripe on checkout even with an empty cart.
 - **Stripe.js only when it's used.** `checkout-page.tsx` now imports `@stripe/stripe-js/pure`:
   the main entry injects Stripe.js on import, which would have loaded it in the preview.
-  It's loaded early only while checkout is on.
+  It's loaded early only while checkout is on, and one instance is kept per key.
 - **Quantity follows buying.** With checkout and the preview both off, ProductDetails hides
   the quantity too (`usePurchaseMode`), since there's nothing to buy with it.
-- **Phones.** The drawer's close, stepper, Remove and code buttons are 44px on touch screens
-  and below 480px, and the drawer and checkout respect the safe areas. Checkout's selects
-  gained a chevron (the site's reset removes the native one).
+- **Phones.** The product's stepper and the drawer's close, stepper, Remove and code buttons
+  are 44px on touch screens and below 480px. Checkout's selects gained a chevron (the site's
+  reset removes the native one). Safe-area padding was left out: the viewport doesn't set
+  `viewport-fit=cover`, so `env(safe-area-inset-*)` is always zero.
+- **Settings.** Once Stripe is connected, the preview's switch is greyed out with "Stripe is
+  connected: checkout takes payments.", since it only matters while payments are off.
 - **No skeleton.** `/cart` and `/checkout` load the cart and checkout's info in their route
   loaders, so the page draws once.
 - **The clip.** `apps/web/tests/demos/store-recipe.ts` exports `storeRecipe` (feature

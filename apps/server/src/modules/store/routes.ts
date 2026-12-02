@@ -22,6 +22,7 @@ import {
   storePageSlugs,
   storeSamplesRemovedSchema,
   storeSettingsSchema,
+  storeSettingsUpdateSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -207,7 +208,7 @@ export function storeRoutes(
           tags,
           security: signedIn,
           request: {
-            body: { required: true, content: json(storeSettingsSchema) },
+            body: { required: true, content: json(storeSettingsUpdateSchema) },
           },
           responses: {
             200: {

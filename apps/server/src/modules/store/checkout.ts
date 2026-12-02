@@ -86,11 +86,8 @@ export type CheckoutDeps = {
   /** Stripe's store calls; null while billing's keys aren't set. */
   gateway: StoreCheckoutGateway | null;
   publishableKey: string | undefined;
-  /**
-   * The server settings checkout still needs, by name. Without it they're
-   * worked out from the gateway and the key.
-   */
-  missing?: () => string[];
+  /** The server settings checkout still needs, by name (none once it's on). */
+  missing: string[];
   appOrigin: string;
   /** The site's name, shown at the top of Stripe's form. */
   siteName: () => Promise<string>;
@@ -130,19 +127,13 @@ function stripeImage(origin: string, src: string | null) {
 
 export function createCheckout(db: Database, deps: CheckoutDeps) {
   const enabled = () => !!deps.gateway && !!deps.publishableKey;
-  /** The settings checkout still needs: for the logs, and for admins. */
-  const missing = () =>
-    deps.missing?.() ?? [
-      ...(deps.gateway ? [] : ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]),
-      ...(deps.publishableKey ? [] : ["STRIPE_PUBLISHABLE_KEY"]),
-    ];
   let toldOff = false;
   /** Checkout is off: visitors get a plain answer, the logs say what's missing. */
   const off = () => {
     if (!toldOff) {
       toldOff = true;
       deps.logger?.warn(
-        { missing: missing() },
+        { missing: deps.missing },
         "Store checkout is off until Stripe's keys are set",
       );
     }
@@ -236,8 +227,8 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             countries.some((each) => each.code === country))
             ? country
             : null,
-        preview: !on && settings.checkoutPreview,
-        missing: !on && admin ? missing() : null,
+        checkoutPreview: !on && settings.checkoutPreview,
+        missing: !on && admin ? deps.missing : null,
       };
     },
 

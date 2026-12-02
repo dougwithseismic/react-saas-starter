@@ -76,7 +76,7 @@ export function checkoutRoutes(
   ): Promise<CartOwner & { email: string | null }> {
     const [signed, session] = await Promise.all([
       getSignedCookie(c, options.secret, cartCookie),
-      c.req.header("cookie") ? requestSession(c, auth) : null,
+      requestSession(c, auth),
     ]);
     return {
       cartId: typeof signed === "string" && signed ? signed : null,
@@ -323,7 +323,7 @@ export function checkoutRoutes(
           c.header("Cache-Control", noStore);
           const [country, session] = await Promise.all([
             visitorCountry(c.req.raw.headers, options.countryHeader),
-            c.req.header("cookie") ? requestSession(c, auth) : null,
+            requestSession(c, auth),
           ]);
           // The settings' names are for whoever can set them, never a
           // visitor or the read-only demo account.
