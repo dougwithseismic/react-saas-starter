@@ -120,7 +120,10 @@ event's own transaction: one `webhook_deliveries` row per enabled, subscribed en
 answer only to endpoints for every form or that form), with `app_event_id` set and due at the
 event's time. The worker is nudged after the commit. A rollback raises nothing, so nothing is sent
 for a change that didn't happen, and a failed insert can't fail the change: the outbox raises in a
-savepoint. Only the six webhook events (`isWebhookEvent`) are queued, and never a test event
+savepoint. That savepoint is shared: the event, its hooks' runs and every consumer's rows (these
+deliveries among them) go in together or not at all, so a failure in any of them drops the event
+for all of them (no hook runs on it and no integration gets it), while the change itself still
+commits. Only the six webhook events (`isWebhookEvent`) are queued, and never a test event
 (Developers' **Send a test event**), which only hooks hear.
 
 The body is built from the outbox row each time it's sent (`outboxDelivery`): `id` is the event's
@@ -167,19 +170,29 @@ schedules more. Tests and redeliveries take the same claim as the worker (409 wh
 holds the delivery), wait 5 seconds between sends to one endpoint (429), and a delivery can be
 redelivered 20 times at most (409).
 
-**Replay.** Admin → Developers' **Replay** (see [Hooks](hooks)) queues one new delivery per
-endpoint that hears the event now (on, subscribed, and for a form's answer, listening to that
-form), marked `replay`, due at once and retried on the same schedule. It's the same event: the
-same `X-Webhook-Id` and body, freshly signed, so a receiver that drops ids it has seen drops it.
-The first deliveries stay as they were; a partial unique index
-(`webhook_deliveries_endpoint_app_event_once`, `where not replay`) keeps those once per endpoint
-and event and lets replays repeat. It's refused (409) while any replay of the event, a hook's run
-or a delivery, is still waiting or retrying, and once an endpoint has had 20 replays of it
-(`hookLimits.replaysPerEvent`, as for a hook). The confirmation names each integration it will
-reach (`replay.webhooks` in the event's detail). Test events and deliveries queued before the
-outbox can't be replayed to integrations.
+**Replay.** Admin → Developers' **Replay** (see [Hooks](hooks)) re-sends an event only to the
+integrations that got it the first time: an endpoint with an original (not `replay`)
+`webhook_deliveries` row for that `app_event_id` that's finished (delivered or failed), and is
+still on and subscribed (for a form's answer, still listening to that form). An endpoint added
+since never got the event, so it isn't sent it; one whose first delivery is still waiting or
+retrying gets it then, so it's left out. Each gets one new delivery marked `replay`, due at once
+and retried on the same schedule. It's the same event: the same `X-Webhook-Id` and body, freshly
+signed, so a receiver that drops ids it has seen drops it. The first deliveries stay as they were;
+a partial unique index (`webhook_deliveries_endpoint_app_event_once`, `where not replay`) keeps
+those once per endpoint and event and lets replays repeat. It's refused (409) while any replay of
+the event, a hook's run or a delivery, is still waiting or retrying, and once an endpoint has had
+20 replays of it (`hookLimits.replaysPerEvent`, as for a hook).
 
-**Deliveries queued before the outbox.** Migration `0080_deliveries-on-outbox` doesn't move or
+The confirmation names each integration by its description or host (`replay.webhooks` in the
+event's detail, `outbox.targets`), and the replay sends back the ids it named; the server works
+the list out again under a lock on the event and refuses (409) if it's changed, so nothing goes
+anywhere the admin didn't see. The `hook.replayed` audit entry records who got it:
+`{ hooks, endpoints: [{ id, host }], deliveries }`, the host only, as `webhook.created` does.
+Events from before the outbox (their deliveries are `event_id` rows), the `payment.first` markers
+backfilled by `0075` (payload `{ organization, backfilled: true }`), test events and form answers
+deleted since are never sent to an integration again.
+
+**Deliveries queued before the outbox.** Migration `0081_deliveries-on-outbox` doesn't move or
 copy anything: `webhook_deliveries.event_id` becomes nullable, `app_event_id` and `replay` are
 added, and a check (`webhook_deliveries_one_event`) makes every row point at exactly one of the
 two. A delivery the previous release queued (pending or retrying, `event_id` set) is drained where
@@ -194,7 +207,13 @@ two both run:
   out, then the new release sends it, once. A bounded delay, never a loss or a second send.
 - Its lists and logs skip new rows, and its own `payment.first` check finds the marker above.
 
-`tests/integration/outbox-deliveries.test.ts` builds the schema before 0080 on a fresh database,
+**There's no rolling back past this migration.** Overlapping for a minute or two is safe; going
+back to the previous release for good isn't. Its worker would claim every new row and never send
+it (each lease runs out and it claims the row again), and its daily prune deletes outbox events no
+hook run points at without checking deliveries, so the cascade would take their deliveries and
+attempts with them. To undo this release, fix forward.
+
+`tests/integration/outbox-deliveries.test.ts` builds the schema before 0081 on a fresh database,
 queues a retrying and an untried delivery the old way, migrates, and checks each is sent once with
 its stored bytes, then plays the previous release's insert and claim against the new schema.
 
@@ -248,7 +267,7 @@ networks stay refused.
 - `packages/db/src/schema/webhooks.ts`: `webhook_endpoints`, `webhook_events`,
   `webhook_deliveries`, `webhook_attempts` (migration `0039_outbound-webhooks`); `form_ids`
   came with `0045_form-destinations`; `app_event_id`, `replay`, the one-event check and the
-  once-per-endpoint index with `0080_deliveries-on-outbox`.
+  once-per-endpoint index with `0081_deliveries-on-outbox`.
 - `packages/db/drizzle/0040_payment-first-backfill.sql`: a custom migration that marks
   organisations that had already paid. Keep it after the schema migration if that one is
   regenerated.
@@ -290,7 +309,8 @@ Payload fields are a contract with other people's Zaps: add fields, never rename
   event's transaction, or by `queueOne` for a test or a sample; the worker sends them.
 - Never change what a receiver gets: the body, its key order, the headers and the signature are
   pinned by `webhook-wire.test.ts`.
-- A replay only adds deliveries marked `replay`; it never touches the first ones.
+- A replay only adds deliveries marked `replay`; it never touches the first ones. It only goes
+  to integrations that got the event the first time, and only to the ones the admin confirmed.
 - Keep the previous release working against a new migration for the minute or two both run:
   add nullable or defaulted columns, never move rows a running server might be sending.
 - Never return a secret except from create and roll, and never put it, or the full URL, in the
@@ -300,7 +320,9 @@ Payload fields are a contract with other people's Zaps: add fields, never rename
 - Never follow redirects.
 - Never send or write back a delivery without holding its claim; tests and redeliveries claim it
   too. Never give an attempt a deadline that could outlast the lease.
-- Only admins see an endpoint's full address; viewers get it masked.
+- Only admins see an endpoint's full address, and only on Admin → Integrations; viewers get it
+  masked. Admin → Developers' delivery log, the Replay confirmation and the `hook.replayed` audit
+  entry name an integration by its description or host, for admins too.
 - The billing listener stays read-only: Stripe's webhook is the only writer of subscription state.
 - Admin routes check the role on the server with `requireAdmin`, and every write has an audit rule.
 - Tests never call real URLs: use a local HTTP server and `WEBHOOKS_ALLOW_LOCAL`'s option.
@@ -324,10 +346,14 @@ pnpm --filter @repo/web test:e2e tests/e2e/integrations.spec.ts
 - `apps/server/tests/integration/webhook-wire.test.ts`: every event's body, headers and
   signature byte for byte, as receivers got them before the outbox.
 - `apps/server/tests/integration/outbox-deliveries.test.ts`: one enquiry's hook run and two
-  deliveries, and a publish's automation run, as one delivery log; the event's detail for admins,
-  viewers (no payload, answers or whole addresses), members (403) and signed-out (401); Replay to
-  a hook and two integrations with the same id and body, marked replay, its 409s (a replay still
-  retrying, 20 replays), a turned-off endpoint left out, test events never delivered and 400 when
-  nothing hears; and the migration drain above, with the `payment.first` marker.
+  deliveries, and a publish's automation run, as one delivery log; the event's detail for admins
+  (integrations by description or host), viewers (no payload, answers or whole addresses),
+  members (403) and signed-out (401); Replay to a hook and two integrations with the same id and
+  body, marked replay, the audit entry's `{ hooks, endpoints: [{ id, host }], deliveries }`, a
+  confirmed list that's changed refused (409), its other 409s (a replay still retrying, 20
+  replays, a deleted form answer), an endpoint created after the event, one turned off and one
+  whose first delivery is still retrying left out, an event from before the outbox and a
+  backfilled `payment.first` reaching no integration, test events never delivered and 400 when
+  nothing would get it; and the migration drain above, with the `payment.first` marker.
 - `apps/web/tests/e2e/integrations.spec.ts`: the page on desktop and mobile with the API stubbed,
   including a viewer's read-only view and a replayed delivery's badge.

@@ -108,6 +108,9 @@ type EventRow = typeof events.$inferSelect;
 type Runner = Database | BillingTransaction;
 type Person = { id: string; email: string; name: string };
 
+/** One of a consumer's targets a replay would reach. */
+export type ReplayTarget = { id: string; label: string; host: string | null };
+
 /** An event as it's raised, as the outbox's consumers are handed it. */
 export type RaisedEvent = {
   id: string;
@@ -128,14 +131,13 @@ export type OutboxConsumer = {
   /** Queues its work for an event as it's raised; how much it queued. */
   enqueue(runner: Runner, event: RaisedEvent): Promise<number>;
   /**
-   * Who would hear the event were it raised now, for a replay and its
-   * confirmation; `full` is false for viewers, who see less of each.
+   * Who a replay sends the event to again: only targets that got it the
+   * first time and still hear it (an integration that's on, subscribed and
+   * done with its first delivery), so a replay never sends anyone an event
+   * for the first time. `label` names one for the confirmation and `host`
+   * for the audit log; neither carries a whole address.
    */
-  targets(
-    runner: Runner,
-    event: RaisedEvent,
-    full: boolean,
-  ): Promise<{ id: string; label: string }[]>;
+  targets(runner: Runner, event: RaisedEvent): Promise<ReplayTarget[]>;
   /** Its earlier replays of an event, per target. */
   replays(
     runner: Runner,
@@ -849,13 +851,15 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
 
   /**
    * What replaying an event would do now: the hooks registered for it, the
-   * targets each consumer would send it to (none for a test, which only
-   * hooks hear), and why it can't, when it can't. Not while an earlier
-   * replay is still waiting or retrying anywhere; each replay reaches each
-   * target once, so the most any target has is how many times the event
-   * was replayed, which can't pass the limit.
+   * targets each consumer would send it to again (those that got it the
+   * first time and still hear it; none for a test, which only hooks hear),
+   * and why it can't, when it can't. Never for a form answer that's been
+   * deleted since, so deleted answers aren't sent anywhere again. Not while
+   * an earlier replay is still waiting or retrying anywhere; each replay
+   * reaches each target once, so the most any target has is how many times
+   * the event was replayed, which can't pass the limit.
    */
-  async function replayPlan(runner: Runner, event: EventRow, full: boolean) {
+  async function replayPlan(runner: Runner, event: EventRow) {
     const name = event.name as AppEventName;
     const hooks = app.forEvent(name).map((hook) => hook.name);
     const raised = raisedFrom(event);
@@ -864,7 +868,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       : await Promise.all(
           [...consumers].map(async (consumer) => ({
             consumer,
-            targets: await consumer.targets(runner, raised, full),
+            targets: await consumer.targets(runner, raised),
           })),
         );
     const refuse = (status: 400 | 409, message: string) => ({
@@ -872,11 +876,27 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       reached,
       refusal: { status, message },
     });
+    if (name === "form.submitted" && !event.test) {
+      const submissionId = (event.payload as { submission?: { id?: unknown } })
+        .submission?.id;
+      const [kept] =
+        typeof submissionId === "string"
+          ? await runner
+              .select({ id: schema.formSubmissions.id })
+              .from(schema.formSubmissions)
+              .where(eq(schema.formSubmissions.id, submissionId))
+          : [];
+      if (!kept)
+        return refuse(
+          409,
+          "This form answer has been deleted, so it isn't sent anywhere again",
+        );
+    }
     if (!hooks.length && reached.every(({ targets }) => !targets.length))
       return refuse(
         400,
         isWebhookEvent(name) && !event.test
-          ? `Nothing hears ${name} now: register a hook in apps/server/src/app/index.ts, or add an integration for it in Admin → Integrations`
+          ? `Nothing would get ${name} again: no hook is registered for it, and no integration that got it is still on and subscribed to it. Register a hook in apps/server/src/app/index.ts`
           : `No hook runs on ${name} yet: register one in apps/server/src/app/index.ts`,
       );
     const [earlier, theirs] = await Promise.all([
@@ -1260,7 +1280,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
             .orderBy(asc(runs.createdAt), asc(runs.id)),
           log.deliveries(eventId, full),
           log.automations(eventId),
-          replayPlan(db, event, full),
+          replayPlan(db, event),
         ]);
       const tries = hookRows.length
         ? await db
@@ -1294,66 +1314,102 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
               endpoint: target.label,
             })),
           ),
+          // What the confirmation names is sent back with the replay, which
+          // refuses if the plan has changed since.
           refusal: plan.refusal?.message ?? null,
         },
       };
     },
 
     /**
-     * Replays an event from the outbox, to everything that hears it now: a
-     * new run, marked as a replay, for each hook registered for it, and a
-     * new delivery for each integration that's on and subscribed (for a
-     * form's answer, to that form), sent in the background like any other
-     * (a test event's runs are tried once; integrations never hear a
-     * test). Its first runs and deliveries stay as they were. Automations
-     * aren't run again. Not while an earlier replay of it is still waiting
-     * or retrying, and at most `hookLimits.replaysPerEvent` times, like
-     * Retry now. The event's row is locked while it's checked, so two
-     * replays can't both pass.
+     * Replays an event from the outbox: a new run, marked as a replay, for
+     * each hook registered for it now, and a new delivery for each
+     * integration that got it the first time and still hears it (on,
+     * subscribed, for a form's answer to that form, and done with its first
+     * delivery), sent in the background like any other (a test event's
+     * runs are tried once; integrations never hear a test). Its first runs
+     * and deliveries stay as they were. Automations aren't run again.
+     * `confirmed` is what the admin was shown: the hooks and the targets'
+     * ids. It refuses (409) when the plan has changed since, so nothing
+     * goes anywhere the admin didn't see. Not while an earlier replay of it
+     * is still waiting or retrying, and at most `hookLimits.replaysPerEvent`
+     * times, like Retry now. The event's row is locked while it's checked,
+     * so two replays can't both pass. Returns who it reached, with each
+     * integration's host only, for the audit log.
      */
-    async replay(eventId: string) {
-      const { rows, deliveries } = await db.transaction(async (tx) => {
-        const [event] = await tx
-          .select()
-          .from(events)
-          .where(eq(events.id, eventId))
-          .for("update");
-        if (!event) throw gone();
-        const plan = await replayPlan(tx, event, true);
-        if (plan.refusal)
-          throw new HTTPException(plan.refusal.status, {
-            message: plan.refusal.message,
-          });
-        const at = now();
-        const rows = plan.hooks.length
-          ? await tx
-              .insert(runs)
-              .values(
-                plan.hooks.map((hook) => ({
-                  id: prefixed("hkr"),
-                  eventId: event.id,
-                  eventName: event.name,
-                  hook,
-                  test: event.test,
-                  replay: true,
-                  nextAttemptAt: at,
-                  createdAt: at,
-                })),
-              )
-              .returning()
-          : [];
-        let deliveries = 0;
-        for (const { consumer, targets } of plan.reached)
-          if (targets.length)
-            deliveries += await consumer.replay(
-              tx,
-              raisedFrom(event),
+    async replay(
+      eventId: string,
+      confirmed: { hooks: string[]; endpoints: string[] },
+    ) {
+      const { rows, deliveries, hooks, endpoints } = await db.transaction(
+        async (tx) => {
+          const [event] = await tx
+            .select()
+            .from(events)
+            .where(eq(events.id, eventId))
+            .for("update");
+          if (!event) throw gone();
+          const plan = await replayPlan(tx, event);
+          if (plan.refusal)
+            throw new HTTPException(plan.refusal.status, {
+              message: plan.refusal.message,
+            });
+          const targets = plan.reached.flatMap(({ targets }) => targets);
+          const same = (a: string[], b: string[]) =>
+            a.length === b.length &&
+            [...a].sort().every((each, i) => each === [...b].sort()[i]);
+          if (
+            !same(plan.hooks, confirmed.hooks) ||
+            !same(
               targets.map((target) => target.id),
-            );
-        return { rows, deliveries };
-      });
+              confirmed.endpoints,
+            )
+          )
+            throw new HTTPException(409, {
+              message:
+                "Who'd get this event has changed since you opened Replay; look at the list again and confirm",
+            });
+          const at = now();
+          const rows = plan.hooks.length
+            ? await tx
+                .insert(runs)
+                .values(
+                  plan.hooks.map((hook) => ({
+                    id: prefixed("hkr"),
+                    eventId: event.id,
+                    eventName: event.name,
+                    hook,
+                    test: event.test,
+                    replay: true,
+                    nextAttemptAt: at,
+                    createdAt: at,
+                  })),
+                )
+                .returning()
+            : [];
+          let deliveries = 0;
+          for (const { consumer, targets } of plan.reached)
+            if (targets.length)
+              deliveries += await consumer.replay(
+                tx,
+                raisedFrom(event),
+                targets.map((target) => target.id),
+              );
+          return {
+            rows,
+            deliveries,
+            hooks: plan.hooks,
+            endpoints: targets.map(({ id, host }) => ({ id, host })),
+          };
+        },
+      );
       nudge();
-      return { eventId, runs: rows.map(runDto), deliveries };
+      return {
+        eventId,
+        runs: rows.map(runDto),
+        deliveries,
+        reached: { hooks, endpoints, deliveries },
+      };
     },
 
     /**

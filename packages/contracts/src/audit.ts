@@ -295,7 +295,7 @@ export const auditActions = {
   // from the admin is an admin write.
   "hook.retried": "Retried a hook run",
   "hook.test_sent": "Sent a test event to hooks",
-  "hook.replayed": "Replayed an event to its hooks",
+  "hook.replayed": "Replayed an event to its hooks and integrations",
   "job.run_now": "Ran a scheduled job now",
   // Product feeds and Meta's events (PRD 103, part A).
   "store.feed_created": "Added a product feed",

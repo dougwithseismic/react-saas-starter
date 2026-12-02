@@ -36,9 +36,9 @@ Each webhook has a switch to turn it off and on, **Send a test** and **Deliverie
 
 **Deliveries** lists the latest 50, newest first, as **Delivered**, **Retrying** or **Failed**. Each one shows every attempt, with the status code, how long it took, any error and the start of the answer, plus the payload that was sent. Deliveries are kept for 30 days. **Redeliver** sends any delivery again now.
 
-## Send an event again to every webhook
+## Send an event again to the webhooks that got it
 
-The **Delivery log** in **Admin → Developers** lists the events your app raised, each with what it was sent to: your webhooks, your own code's hooks and the automations that reacted to it. **Replay** sends an event again to every webhook that gets that event now (turned on and ticked for it, and for a form answer, hearing that form), for example after your receiver was down for longer than a day. Before it sends, it names each webhook that will get it again.
+The **Delivery log** in **Admin → Developers** lists the events your app raised, each with what it was sent to: your webhooks, your own code's hooks and the automations that reacted to it. **Replay** sends an event again to the webhooks that got it the first time and still get that event (turned on and ticked for it, and for a form answer, hearing that form), for example after your receiver was down for longer than a day. A webhook you added later never got the event, so it doesn't get it now, and nor does one whose first delivery is still being retried. Before it sends, it names each webhook that will get it again, by its description or address host, and it sends only to those: if the list has changed by the time you confirm, it asks you to look again. The audit log records which webhooks got it. An event from before this update, or a form answer you've since deleted, isn't sent to your webhooks again.
 
 A replay is a new delivery, marked **Replay** under **Deliveries**, and is retried like any other. It's the same event, with the same `id` and payload, so if your receiver drops events it has already handled, it drops this one too. An event's replays go one at a time, and each webhook can get the same event 20 times by replay. See [Hooks](/docs/hooks) for what a replay does to your code.
 

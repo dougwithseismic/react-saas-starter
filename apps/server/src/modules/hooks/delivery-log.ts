@@ -21,7 +21,7 @@ import {
   schema,
   sql,
 } from "@repo/db";
-import { endpointLabel } from "../webhooks/service.js";
+import { endpointName } from "../webhooks/service.js";
 
 const {
   webhookDeliveries: deliveries,
@@ -98,7 +98,9 @@ export function createDeliveryLog(db: Database, now: () => Date) {
 
     /**
      * One event's webhook deliveries, each with every attempt, oldest
-     * first. Viewers see each address masked and no answers or errors.
+     * first. Each integration is named by its description or host, for
+     * admins too (a path can carry its credential); viewers see no answers
+     * or errors.
      */
     async deliveries(
       eventId: string,
@@ -130,7 +132,7 @@ export function createDeliveryLog(db: Database, now: () => Date) {
       return rows.map(({ delivery, description, url }) => ({
         id: delivery.id,
         endpointId: delivery.endpointId,
-        endpoint: endpointLabel({ description, url }, full),
+        endpoint: endpointName({ description, url }),
         status: delivery.status as WebhookDeliveryStatus,
         replay: delivery.replay,
         running:

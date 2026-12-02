@@ -230,7 +230,10 @@ async function stub(
     jobs?: AppJob[];
     events?: OutboxEvent[];
     jobRuns?: JobRun[];
-    /** The integrations that hear each event now. */
+    /**
+     * The integrations a replay of each event reaches now: those that got
+     * it the first time and still hear it.
+     */
     integrations?: Partial<Record<AppEventName, Target[]>>;
     /** Each event's deliveries so far, by event id. */
     deliveries?: Record<string, OutboxDelivery[]>;
@@ -247,6 +250,8 @@ async function stub(
   const sent: unknown[] = [];
   const ranNow: string[] = [];
   const replayed: string[] = [];
+  // What each replay's confirmation named.
+  const confirmed: unknown[] = [];
   const sentTo = new Map(Object.entries(deliveries));
   const eventDetail = (event: OutboxEvent): OutboxEventDetail => {
     const registered = hooks[event.name] ?? [];
@@ -273,7 +278,7 @@ async function stub(
           refusals[event.id] ??
           (registered.length || reached.length
             ? null
-            : `Nothing hears ${event.name} now`),
+            : `Nothing would get ${event.name} again: no hook is registered for it, and no integration that got it is still on and subscribed to it`),
       },
     };
   };
@@ -327,8 +332,36 @@ async function stub(
     /\/api\/admin\/developers\/events\/[^/]+\/replay$/,
     (route) => {
       const eventId = route.request().url().split("/").at(-2) ?? "";
-      replayed.push(eventId);
       const event = events.find((entry) => entry.id === eventId);
+      const body = route.request().postDataJSON() as {
+        hooks: string[];
+        endpoints: string[];
+      };
+      confirmed.push(body);
+      // Like the server: refused when what the confirmation named isn't
+      // what it would send to now.
+      const plan = event && eventDetail(event).replay;
+      const same = (a: string[], b: string[]) =>
+        [...a].sort().join() === [...b].sort().join();
+      if (
+        !plan ||
+        !same(plan.hooks, body.hooks) ||
+        !same(
+          plan.webhooks.map((each) => each.id),
+          body.endpoints,
+        )
+      )
+        return route.fulfill({
+          status: 409,
+          json: {
+            error: {
+              code: "conflict",
+              message:
+                "Who'd get this event has changed since you opened Replay; look at the list again and confirm",
+            },
+          },
+        });
+      replayed.push(eventId);
       const run: HookRun = {
         ...failedRun,
         id: "hkr_replay",
@@ -418,7 +451,7 @@ async function stub(
       json: { eventId: "aev_test", runs: [run] },
     });
   });
-  return { sent, ranNow, replayed };
+  return { sent, ranNow, replayed, confirmed };
 }
 
 /** Nothing inside the element reaches past the viewport's right edge. */
@@ -724,10 +757,7 @@ test("a viewer reads jobs and the outbox, but no errors, and runs nothing", asyn
 });
 
 const zapier: Target = { id: "wh_1", endpoint: "Zapier: new customers" };
-const make: Target = {
-  id: "wh_2",
-  endpoint: "https://hook.eu1.make.com/abcdefghijklmnopqrstuvwxyz0123456789",
-};
+const make: Target = { id: "wh_2", endpoint: "hook.eu1.make.com" };
 const loggedSignUp: OutboxEvent = {
   ...(outbox[0] as OutboxEvent),
   deliveries: { pending: 0, delivered: 1, failed: 1 },
@@ -766,7 +796,7 @@ const logged = {
 test("the delivery log shows what read an event, and replays it to hooks and integrations", async ({
   page,
 }) => {
-  const { replayed } = await stub(page, logged);
+  const { replayed, confirmed } = await stub(page, logged);
   await page.goto("/admin/developers");
   const list = page.getByRole("list", { name: "Delivery log" });
   const signedUp = list.getByRole("listitem", {
@@ -828,6 +858,10 @@ test("the delivery log shows what read an event, and replays it to hooks and int
     .getByRole("button", { name: "Replay to 1 hook and 2 integrations" })
     .click();
   await expect.poll(() => replayed).toEqual(["aev_1"]);
+  // The replay names what the confirmation showed.
+  expect(confirmed).toEqual([
+    { hooks: ["welcomeEmail"], endpoints: ["wh_1", "wh_2"] },
+  ]);
   await expect(
     page.getByText(
       "Replayed to 1 hook and 2 integrations: they show as a replay",
@@ -865,8 +899,69 @@ test("the delivery log shows what read an event, and replays it to hooks and int
     page.getByRole("dialog").getByRole("button", { name: "Replay event" }),
   ).toHaveCount(0);
   await expect(page.getByRole("dialog")).toContainText(
-    "Nothing hears page.published now.",
+    "Nothing would get page.published again",
   );
+});
+
+test("an event only integrations got offers Replay in the list and on the event, and a changed list is refused", async ({
+  page,
+}) => {
+  // No hook: only the integrations that got it can get it again.
+  const integrations: Partial<Record<AppEventName, Target[]>> = {
+    "user.signed_up": [zapier, make],
+  };
+  const { replayed, confirmed } = await stub(page, {
+    ...logged,
+    hooks: {},
+    integrations,
+  });
+  await page.goto("/admin/developers");
+  const signedUp = page
+    .getByRole("list", { name: "Delivery log" })
+    .getByRole("listitem", { name: "user.signed_up aev_1" });
+  await signedUp.getByRole("button", { name: "Replay" }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(
+    confirm.getByRole("list", { name: "Integrations that get it again" }),
+  ).toContainText(make.endpoint);
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await page.goto("/admin/developers?log=aev_1");
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "Replay event" }),
+  ).toBeVisible();
+
+  // An integration is turned off while the confirmation is open: the
+  // replay is refused, and opening it again shows the new list.
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Replay event" })
+    .click();
+  await expect(
+    confirm.getByRole("button", { name: "Replay to 2 integrations" }),
+  ).toBeVisible();
+  integrations["user.signed_up"] = [zapier];
+  await confirm
+    .getByRole("button", { name: "Replay to 2 integrations" })
+    .click();
+  await expect(
+    page.getByText("Who'd get this event has changed since you opened Replay"),
+  ).toBeVisible();
+  expect(replayed).toEqual([]);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Replay event" })
+    .click();
+  await expect(
+    confirm.getByRole("list", { name: "Integrations that get it again" }),
+  ).not.toContainText(make.endpoint);
+  await confirm
+    .getByRole("button", { name: "Replay to 1 integration" })
+    .click();
+  await expect.poll(() => replayed).toEqual(["aev_1"]);
+  expect(confirmed).toEqual([
+    { hooks: [], endpoints: ["wh_1", "wh_2"] },
+    { hooks: [], endpoints: ["wh_1"] },
+  ]);
 });
 
 test("Replay says why it can't, and a viewer reads the log without payloads", async ({

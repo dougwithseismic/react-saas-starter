@@ -16,6 +16,7 @@ import {
   automationRecipes,
   type DevelopersOverview,
   type HookAttempt,
+  type HookReplayRequest,
   type HookRun,
   type HookRunStatus,
   hookLimits,
@@ -146,19 +147,20 @@ const reach = (hooks: number, integrations: number) =>
     .join(" and ") || "nothing";
 
 /**
- * Replays an event to what hears it now: a new run for each hook
- * registered for it and a new delivery to each integration subscribed to
- * it, all marked as a replay. The first ones stay as they were.
+ * Replays an event to what the confirmation named: a new run for each hook
+ * registered for it and a new delivery to each integration that got it the
+ * first time, all marked as a replay. The first ones stay as they were.
+ * The server refuses if that list has changed since.
  */
 function useReplay(eventId: string) {
   const refresh = useRefresh();
   const navigate = useNavigate({ from: "/admin/developers" });
   return useMutation({
-    mutationFn: () =>
+    mutationFn: (confirmed: HookReplayRequest) =>
       post(
         `/api/admin/developers/events/${encodeURIComponent(eventId)}/replay`,
         hookReplayResultSchema,
-        undefined,
+        confirmed,
       ),
     onSuccess: (result) => {
       void refresh();
@@ -183,7 +185,12 @@ function useReplay(eventId: string) {
                 },
       });
     },
-    onError: (error) => toast.error(error.message),
+    // A 409 can mean who'd get it changed since the confirmation: the log
+    // and the event read again, so opening Replay shows the new list.
+    onError: (error) => {
+      toast.error(error.message);
+      void refresh();
+    },
   });
 }
 
@@ -271,8 +278,16 @@ function ReplayButton({
 }) {
   const replay = useReplay(eventId);
   const [open, setOpen] = useState(false);
-  const plan = useQuery({ ...outboxEventOptions(eventId), enabled: open });
-  const detail = plan.data;
+  // The plan is read afresh each time the dialog opens, and shown only once
+  // it's come back, so what it names is what the server sends to now.
+  const [openedAt, setOpenedAt] = useState(0);
+  const plan = useQuery({
+    ...outboxEventOptions(eventId),
+    enabled: open,
+    staleTime: 0,
+  });
+  const detail =
+    plan.data && plan.dataUpdatedAt >= openedAt ? plan.data : undefined;
   return (
     <>
       <Button
@@ -280,7 +295,11 @@ function ReplayButton({
         variant="secondary"
         className="justify-self-start"
         loading={replay.isPending}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setOpenedAt(Date.now());
+          setOpen(true);
+          void plan.refetch();
+        }}
       >
         <History /> {label}
       </Button>
@@ -289,19 +308,26 @@ function ReplayButton({
           <AlertDialogTitle>Replay “{eventLabel(event)}”?</AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="grid gap-2">
-              {plan.isPending ? (
-                <Loading />
-              ) : plan.isError ? (
+              {plan.isError && !plan.isFetching ? (
                 <QueryError error={plan.error} retry={() => plan.refetch()} />
+              ) : detail ? (
+                <ReplayPlan detail={detail} />
               ) : (
-                <ReplayPlan detail={plan.data} />
+                <Loading />
               )}
             </div>
           </AlertDialogDescription>
           <div className="flex justify-end gap-2">
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             {detail && !detail.replay.refusal && (
-              <AlertDialogAction onClick={() => replay.mutate()}>
+              <AlertDialogAction
+                onClick={() =>
+                  replay.mutate({
+                    hooks: detail.replay.hooks,
+                    endpoints: detail.replay.webhooks.map((each) => each.id),
+                  })
+                }
+              >
                 Replay to{" "}
                 {reach(
                   detail.replay.hooks.length,
@@ -343,10 +369,21 @@ const summary = (
     .filter(Boolean)
     .join(" · ") || "No hook, webhook or automation ran on it";
 
-const delivered = (event: OutboxEvent) =>
+const delivered = (event: Pick<OutboxEvent, "deliveries">) =>
   event.deliveries.pending +
   event.deliveries.delivered +
   event.deliveries.failed;
+
+/**
+ * Whether the log offers Replay: a hook is registered for the event now,
+ * or an integration got it (only those can get it again). The list and the
+ * event's dialog use this one rule; the confirmation says when the server
+ * won't (an integration turned off since, a limit).
+ */
+const offersReplay = (
+  event: Pick<OutboxEvent, "deliveries">,
+  hooked: boolean,
+) => hooked || delivered(event) > 0;
 
 /**
  * The delivery log: every event the app raised lately and what read it,
@@ -440,14 +477,13 @@ function DeliveryLogCard({
                     : ""}
                 </span>
               </Link>
-              {!readOnly &&
-                (hooked.has(event.name) || delivered(event) > 0) && (
-                  <ReplayButton
-                    eventId={event.id}
-                    event={event.name}
-                    label="Replay"
-                  />
-                )}
+              {!readOnly && offersReplay(event, hooked.has(event.name)) && (
+                <ReplayButton
+                  eventId={event.id}
+                  event={event.name}
+                  label="Replay"
+                />
+              )}
             </li>
           ))}
         </ul>
@@ -1106,8 +1142,8 @@ function EventDetail({
       </>
     );
   const detail = event.data;
-  const { hooks, webhooks, refusal } = detail.replay;
-  const hears = hooks.length + webhooks.length > 0;
+  const { hooks, refusal } = detail.replay;
+  const hears = offersReplay(detail, hooks.length > 0);
   return (
     <div className="grid min-w-0 gap-3">
       <div className="grid gap-1">

@@ -98,6 +98,8 @@ export const automationRuns = pgTable(
     uniqueIndex("automation_runs_running_idx")
       .on(t.recipe)
       .where(sql`status = 'running'`),
+    // The delivery log finds the runs that read an event (`@>`, `&&`).
+    index("automation_runs_event_ids_idx").using("gin", t.eventIds),
   ],
 );
 

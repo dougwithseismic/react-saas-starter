@@ -2,6 +2,7 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   appJobListSchema,
   developersOverviewSchema,
+  hookReplayRequestSchema,
   hookReplayResultSchema,
   hookRunDetailSchema,
   hookRunListSchema,
@@ -206,23 +207,38 @@ export function hookRoutes(auth: Auth, appEvents: AppEvents) {
         path: "/admin/developers/events/{eventId}/replay",
         tags,
         security: signedIn,
-        request: { params: eventParams },
+        request: {
+          params: eventParams,
+          body: {
+            content: json(hookReplayRequestSchema),
+            required: true,
+            description:
+              "What the confirmation named: the hooks and the integrations' ids, from the event's `replay`",
+          },
+        },
         responses: {
           201: {
             description:
-              "Replays the event to everything that hears it now: a new run for each hook registered for it and a new delivery for each integration that's on and subscribed, marked as replays, in the background. Its first runs and deliveries stay as they were; automations don't run again",
+              "Replays the event, in the background, to a new run for each hook registered for it and a new delivery for each integration that got it the first time and still hears it (on, subscribed and done with its first delivery), marked as replays. Its first runs and deliveries stay as they were; automations don't run again",
             content: json(hookReplayResultSchema),
           },
-          400: errorResponse("Nothing hears that event now"),
+          400: errorResponse("Nothing would get that event again"),
           404: errorResponse("The event isn't in the outbox"),
           409: errorResponse(
-            "A replay of it is still waiting or retrying, or it's been replayed the most it allows",
+            "Who'd get it has changed since the confirmation, a replay of it is still waiting or retrying, it's been replayed the most it allows, or it's a form answer that's been deleted",
           ),
           ...adminErrors,
         },
       }),
-      async (c) =>
-        c.json(await appEvents.replay(c.req.valid("param").eventId), 201),
+      async (c) => {
+        const { reached, ...replayed } = await appEvents.replay(
+          c.req.valid("param").eventId,
+          c.req.valid("json"),
+        );
+        // Who got the data again, each integration by its host only.
+        c.set("auditDetails", reached);
+        return c.json(replayed, 201);
+      },
     )
     .openapi(
       createRoute({

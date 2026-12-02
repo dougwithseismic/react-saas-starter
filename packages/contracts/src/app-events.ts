@@ -908,9 +908,19 @@ export const outboxQuerySchema = z.object({
 });
 export type OutboxQuery = z.infer<typeof outboxQuerySchema>;
 /**
+ * Replaying an event, as the admin confirmed it (part B2): the hooks and
+ * the integrations' ids the confirmation named. The server refuses (409)
+ * if what it would send to has changed since.
+ */
+export const hookReplayRequestSchema = z.object({
+  hooks: z.array(z.string().max(200)).max(200),
+  endpoints: z.array(z.string().max(200)).max(200),
+});
+export type HookReplayRequest = z.infer<typeof hookReplayRequestSchema>;
+/**
  * Replaying an event: the new runs, one per hook registered for it now,
- * and how many webhook deliveries it queued, one per integration that
- * hears it now (part B2).
+ * and how many webhook deliveries it queued, one per integration that got
+ * it the first time and still hears it (part B2).
  */
 export const hookReplayResultSchema = hookTestResultSchema.extend({
   deliveries: z.number().int(),

@@ -225,8 +225,8 @@ model.
 - `packages/contracts/src/automations.ts`: recipes, channels, limits, the report and publish
   shapes, formatting helpers and every DTO.
 - `packages/db/src/schema/automations.ts`: `automations` (with `options` for the audit's
-  `staleDays`), `automation_runs` (with the one-running-audit index, and `event_ids` from
-  `0080_deliveries-on-outbox`), `paid_invoices` (migrations `0056_automations`,
+  `staleDays`), `automation_runs` (with the one-running-audit index, and `event_ids` with its
+  GIN index from `0081_deliveries-on-outbox`), `paid_invoices` (migrations `0056_automations`,
   `0061_site-audit`).
 - `apps/server/src/modules/automations/service.ts`: settings, channels, runs and pruning, the
   weekly claim, the publish cursor, tests and the billing listener.

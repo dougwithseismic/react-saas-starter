@@ -11,6 +11,7 @@
 // page and /features carry every clip. Tests hold all of that true
 // (apps/web/tests/feature-catalogue.test.ts). Add a feature here when it
 // ships, never before: still-building work stays out.
+import { appEvents } from "./app-events.js";
 
 export const featureGroups = ["build", "grow", "run"] as const;
 export type FeatureGroup = (typeof featureGroups)[number];
@@ -718,7 +719,7 @@ export const featureCatalogue: CatalogueFeature[] = [
     page: "/features/hooks",
     pages: [],
     points: [
-      "Typed functions for 20 events in one file you own, retried for about a day.",
+      `Typed functions for ${Object.keys(appEvents).length} events in one file you own, retried for about a day.`,
       "Guards that can turn away a sign-up or a new organisation.",
       "Scheduled jobs and your own API routes, checked by role or plan.",
       "Every run in the admin, with its error, Retry now and Replay.",

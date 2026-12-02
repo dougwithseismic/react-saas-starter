@@ -2,6 +2,7 @@
 // 91), and one detail page per original module. Facts come from the
 // README's setup checklist, PRDs 18-21, the server modules and the feature
 // catalogue (packages/contracts/src/feature-catalogue.ts).
+import { appEvents } from "../../app-events.js";
 import { featureCatalogue } from "../../feature-catalogue.js";
 import type { BlockSpec, TemplatePage } from "../build.js";
 import { featureClip, featureSections } from "../features.js";
@@ -404,7 +405,7 @@ const details: Detail[] = [
         "An event is saved in the same transaction as the change that raised it, so a sign-up that fails or a payment that rolls back never runs a hook. Each run gets the event's id to make it safe to repeat.",
       ],
       checks: [
-        "20 events, from sign-ups to finished courses",
+        `${Object.keys(appEvents).length} events, from sign-ups to finished courses`,
         "Retries for about a day, Retry now and Replay",
         "Guards before sign-up and new organisations",
         "Scheduled jobs that run once, however many servers",

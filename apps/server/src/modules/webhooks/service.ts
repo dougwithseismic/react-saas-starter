@@ -107,12 +107,15 @@ export function maskWebhookUrl(raw: string) {
   return `${url.protocol}//${url.host}/…${path}`;
 }
 
-/** An integration as the logs name it: its description, or its address. */
-export const endpointLabel = (
-  endpoint: { description: string; url: string },
-  full: boolean,
-) =>
-  endpoint.description || (full ? endpoint.url : maskWebhookUrl(endpoint.url));
+/** An address's host only: a webhook's path can carry its credential. */
+export const endpointHost = (url: string) => URL.parse(url)?.host ?? null;
+
+/**
+ * An integration as the delivery log and Replay name it, for admins too:
+ * its description, or its address's host, as the audit log names it.
+ */
+export const endpointName = (endpoint: { description: string; url: string }) =>
+  endpoint.description || endpointHost(endpoint.url) || "Webhook";
 
 /**
  * An outbox event as its deliveries send it. Receivers see the same `evt_`
@@ -250,13 +253,38 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
       );
       return targets.length;
     },
-    async targets(runner, event, full) {
+    // Only endpoints that got this event the first time (a delivery that
+    // isn't a replay), still hear it, and are done with that delivery: a
+    // replay never sends an event to an endpoint for the first time (one
+    // added since, or an event from before the outbox, whose deliveries
+    // aren't its), nor alongside a first delivery still retrying.
+    async targets(runner, event) {
       if (!isWebhookEvent(event.name)) return [];
-      const rows = await subscribed(runner, event);
-      return rows.map((row) => ({
-        id: row.id,
-        label: endpointLabel(row, full),
-      }));
+      const [rows, firsts] = await Promise.all([
+        subscribed(runner, event),
+        runner
+          .select({
+            endpointId: deliveries.endpointId,
+            status: deliveries.status,
+          })
+          .from(deliveries)
+          .where(
+            and(
+              eq(deliveries.appEventId, event.id),
+              eq(deliveries.replay, false),
+            ),
+          ),
+      ]);
+      const done = new Map(
+        firsts.map((first) => [first.endpointId, first.status !== "pending"]),
+      );
+      return rows
+        .filter((row) => done.get(row.id) === true)
+        .map((row) => ({
+          id: row.id,
+          label: endpointName(row),
+          host: endpointHost(row.url),
+        }));
     },
     async replays(runner, eventId) {
       const rows = await runner

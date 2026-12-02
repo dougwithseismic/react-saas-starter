@@ -241,8 +241,13 @@ test("a receiver gets the same bytes, headers and signature for every event as b
         signature: `t=${timestamp},v1=${sign(timestamp as string, same)}`,
       };
     }
-    if (process.env.UPDATE_WEBHOOK_WIRE === "1" || !existsSync(fixturePath))
+    if (process.env.UPDATE_WEBHOOK_WIRE === "1")
       writeFileSync(fixturePath, `${JSON.stringify(wire, null, 2)}\n`);
+    // A missing fixture fails: it's the record of what receivers got.
+    assert.ok(
+      existsSync(fixturePath),
+      `${fixturePath} is missing; it pins what receivers get, so restore it from git`,
+    );
     const pinned = JSON.parse(readFileSync(fixturePath, "utf8")) as Wire;
     assert.deepEqual(Object.keys(wire).sort(), Object.keys(pinned).sort());
     for (const name of Object.keys(pinned))

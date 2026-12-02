@@ -296,14 +296,22 @@ export function createSiteStatus(
         changedAt: values.changedAt,
         changedById: actorId,
       };
-      statusChanged({
-        from: from.mode,
-        to: mode,
-        launchAt: values.launchAt,
-        backBy: values.backBy,
-        changedBy: actorId,
-        scheduled: false,
-      });
+      // A save that changes nothing isn't news.
+      const sameTime = (a: Date | null, b: Date | null) =>
+        (a?.getTime() ?? null) === (b?.getTime() ?? null);
+      if (
+        from.mode !== mode ||
+        !sameTime(from.launchAt, values.launchAt) ||
+        !sameTime(from.backBy, values.backBy)
+      )
+        statusChanged({
+          from: from.mode,
+          to: mode,
+          launchAt: values.launchAt,
+          backBy: values.backBy,
+          changedBy: actorId,
+          scheduled: false,
+        });
       return { from, to };
     },
     /**

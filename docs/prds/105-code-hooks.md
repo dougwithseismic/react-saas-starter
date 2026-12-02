@@ -404,12 +404,13 @@ Where things live:
   on a replay's result. `delivery-log.ts` holds an event's detail (`outboxEventDetailSchema`:
   hook runs and deliveries with their attempts, automation runs, and Replay's plan). A webhook
   delivery's DTO gains `replay`.
-- **Database**: migration `0080_deliveries-on-outbox`. `webhook_deliveries.event_id` becomes
+- **Database**: migration `0081_deliveries-on-outbox`. `webhook_deliveries.event_id` becomes
   nullable; `app_event_id` (a foreign key to `app_events`, cascading) and `replay` are added,
   with a check that exactly one of the two event columns is set
   (`webhook_deliveries_one_event`), a unique index on `(endpoint_id, app_event_id)` for
   deliveries that aren't replays and a plain index on `app_event_id`.
-  `automation_runs.event_ids` lists the events a run reacted to.
+  `automation_runs.event_ids` lists the events a run reacted to, with a GIN index for the
+  delivery log's lookups.
 - **Server**: `modules/hooks/service.ts` gains outbox consumers (`OutboxConsumer`,
   `addConsumer`), handed each event in its own transaction, and a `replayPlan` shared by the
   detail and the replay. `modules/hooks/delivery-log.ts` reads the consumers' rows per event.
@@ -467,13 +468,16 @@ Decisions made while building:
   opposite orders; Postgres ends the deadlock by failing one savepoint, and if that's the old
   server's outbox insert, both releases send `payment.first`. It needs two first payments at
   once within the minute or two of overlap.
-- **Replay** reaches integrations: one new delivery per endpoint that hears the event now (on,
-  subscribed, and for a form answer, listening to that form), marked `replay`, with the same id
-  and body, freshly signed. The limits are the hooks': refused while any replay of the event is
-  pending (a run or a delivery), and at 20 per hook or endpoint, counted under the event row's
-  lock. The confirmation lists the integrations from the same plan the write uses. Automations
-  aren't replayed: they read on a cursor, and a second publish note for an old publish would
-  confuse more than help. Deliveries queued before the outbox can't be replayed.
+- **Replay** reaches integrations, but only those that got the event: one new delivery per
+  endpoint with a finished original (not replay) delivery of that event that's still on and
+  subscribed (for a form answer, listening to that form), marked `replay`, with the same id and
+  body, freshly signed. An endpoint added since, or one whose first delivery is still pending,
+  isn't a target; events from before the outbox and the `0075` markers have no targets. The
+  limits are the hooks': refused while any replay of the event is pending (a run or a
+  delivery), and at 20 per hook or endpoint, counted under the event row's lock. The POST sends
+  back the hooks and endpoint ids the confirmation named, and the write refuses (409) if its
+  own plan differs. Automations aren't replayed: they read on a cursor, and a second publish
+  note for an old publish would confuse more than help.
 - The automations' publish notification reads the outbox on its own cursor over `occurred_at`
   (the same five-second settling window and 500-event batches), so it reads `page.published`,
   which every publish already raised in its transaction, and the new `site.status_changed`,
@@ -488,5 +492,47 @@ Decisions made while building:
 - Admin → Integrations keeps its log per endpoint, now with a Replay badge. Admin → Developers'
   Events card became the delivery log: per event, its hook runs and deliveries by status, its
   automation runs and its replays, opening to everything with attempts and links back to the
-  run, the endpoint's deliveries and the automation. Viewers get no payloads, errors or
-  receivers' answers, and addresses masked.
+  run, the endpoint's deliveries and the automation. Integrations are named by description or
+  host for everyone; viewers also get no payloads, errors or receivers' answers.
+- **No rollback past `0081`.** B1's prune deletes events no hook run points at without checking
+  deliveries (the cascade would take them), and B1's worker would claim new rows and never send
+  them. Overlap for the deploy is fine; going back for good isn't. Fix forward.
+- The outbox's savepoint is shared by the event, its runs and every consumer's rows, so a
+  failure in any one drops the event for all of them (the change still commits). That's the
+  price of saving them together.
+
+Review fixes (2026-12-02, #130):
+
+- **Replay resent old events under a new id, to integrations that never got them.** The plan
+  took every endpoint subscribed now. For an event from before the outbox or a backfilled
+  `payment.first` marker, that meant a first send to receivers, dressed as a replay; for any
+  event, an endpoint created later got it too. Targets are now only endpoints with a finished
+  original delivery of that `app_event_id`, still on and subscribed; pending originals are
+  skipped.
+- **The dialog's list could differ from what the server sent.** The plan was read once and
+  cached, and the POST carried nothing. The dialog now reads the plan each time it opens and
+  shows it only once that read is back; the POST sends `{ hooks, endpoints }`, and the server
+  answers 409 if its plan differs. The page then says so and reads the event again.
+- **The audit entry didn't say who got the data.** `hook.replayed` now records
+  `{ hooks, endpoints: [{ id, host }], deliveries }` (host only, as `webhook.created`), set by
+  the route, and its label says "hooks and integrations".
+- **A flaky test**: the drain test's late delivery was due at the database's `now()`, but what's
+  due is decided on the app's clock, which can be a little behind, so the next run could find
+  it not yet due. It's now due at `now() - interval '1 second'`.
+- **The event count**: the feature catalogue and `/features/hooks` said 20 events; both now
+  count the catalogue (23). The site patch updates the page at deploy.
+- Also: admins see integrations by description or host in the delivery log and the Replay
+  dialog; a deleted form answer can't be replayed (409); a status save that changes nothing
+  raises no `site.status_changed`; a GIN index on `automation_runs.event_ids`; the wire test
+  fails when its fixture is missing unless `UPDATE_WEBHOOK_WIRE=1`; and the list and the event
+  offer Replay by one rule (a hook registered, or an integration got it).
+
+Open notes:
+
+- **Publish notification edges.** The cursor reads events older than a 5-second settling
+  window. A transaction that commits more than 5 seconds after its event's `occurred_at` (a long
+  bulk publish) can land behind the cursor and be missed. And a batch is 500 events; if more
+  than 500 share one `occurred_at` at a batch's edge, the ones past the 500th are skipped when
+  the cursor moves past that time.
+- **`site.status_changed`'s `from`** is read before the save, outside a transaction, so two
+  saves at once can both report the same `from`.

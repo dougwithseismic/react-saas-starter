@@ -14,6 +14,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  appEvents as appEventCatalogue,
   type HookReplayResult,
   hookLimits,
   type OutboxEventDetail,
@@ -233,6 +234,18 @@ test("one delivery log: an event's hooks, webhooks and automations, and Replay t
   }
   const detailOf = (eventId: string, cookie: string) =>
     call("GET", `/api/admin/developers/events/${eventId}`, cookie);
+  const replayOf = (
+    eventId: string,
+    cookie: string,
+    confirmed: { hooks: string[]; endpoints: string[] },
+  ) =>
+    call(
+      "POST",
+      `/api/admin/developers/events/${eventId}/replay`,
+      cookie,
+      confirmed,
+    );
+  const receiverHost = new URL(hooks.url("/")).host;
 
   try {
     await reset();
@@ -391,9 +404,13 @@ test("one delivery log: an event's hooks, webhooks and automations, and Replay t
         ])
         .sort(),
       [
-        [hooks.url("/make/catch/abcdef"), "delivered", false, [[200, "ok"]]],
+        [receiverHost, "delivered", false, [[200, "ok"]]],
         ["Zapier", "delivered", false, [[200, "ok"]]],
       ].sort(),
+    );
+    assert.ok(
+      !JSON.stringify(detail).includes("/make/catch"),
+      "admins see an integration's host, not its whole address",
     );
     assert.deepEqual(detail.replay.hooks, ["noteEnquiry"]);
     assert.deepEqual(
@@ -401,6 +418,26 @@ test("one delivery log: an event's hooks, webhooks and automations, and Replay t
       [make.id, zapier.id].sort(),
     );
     assert.equal(detail.replay.refusal, null);
+    // An integration added since never got it, so a replay doesn't reach it.
+    const late = await read<WebhookEndpointCreated>(
+      await call("POST", "/api/admin/webhooks", admin.cookie, {
+        url: hooks.url("/late"),
+        description: "Late",
+        events: ["enquiry.received"],
+      }),
+      201,
+    );
+    assert.deepEqual(
+      (
+        await read<OutboxEventDetail>(
+          await detailOf(enquiryEvent.id, admin.cookie),
+        )
+      ).replay.webhooks
+        .map((each) => each.id)
+        .sort(),
+      [make.id, zapier.id].sort(),
+      "not an integration created after the event",
+    );
     // A viewer sees no payload, answers or whole addresses.
     const viewed = await detailOf(enquiryEvent.id, viewer.cookie);
     const viewedText = await viewed.text();
@@ -430,13 +467,22 @@ test("one delivery log: an event's hooks, webhooks and automations, and Replay t
     );
 
     // Replay: a new run for the hook and a new delivery to each
-    // integration, the same event byte for byte; the first ones stay.
+    // integration that got it, the same event byte for byte; the first
+    // ones stay. It names what the confirmation showed; a list that isn't
+    // what the server would send to now (here, with the late integration)
+    // is refused, and nothing goes.
+    const confirmed = {
+      hooks: ["noteEnquiry"],
+      endpoints: [zapier.id, make.id],
+    };
+    const stale = await replayOf(enquiryEvent.id, admin.cookie, {
+      ...confirmed,
+      endpoints: [...confirmed.endpoints, late.id],
+    });
+    assert.equal(stale.status, 409);
+    assert.match(await stale.text(), /changed since you opened Replay/);
     const replayed = await read<HookReplayResult>(
-      await call(
-        "POST",
-        `/api/admin/developers/events/${enquiryEvent.id}/replay`,
-        admin.cookie,
-      ),
+      await replayOf(enquiryEvent.id, admin.cookie, confirmed),
       201,
     );
     assert.equal(replayed.runs.length, 1);
@@ -451,6 +497,41 @@ test("one delivery log: an event's hooks, webhooks and automations, and Replay t
     const again = hooks.at("/zapier/catch/abcdef")[1] as Received;
     assert.equal(again.body, first.body);
     assert.equal(again.headers["x-webhook-id"], first.headers["x-webhook-id"]);
+    assert.equal(hooks.at("/late").length, 0, "the late integration");
+    // The audit entry says who got it again: each integration by its id
+    // and host only, never its whole address.
+    const replayAudits = await db
+      .select()
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.action, "hook.replayed"),
+          eq(schema.auditLog.targetId, enquiryEvent.id),
+        ),
+      );
+    assert.equal(replayAudits.length, 1, "the refused replay isn't recorded");
+    const audited = replayAudits[0]?.details as {
+      hooks: string[];
+      endpoints: { id: string; host: string | null }[];
+      deliveries: number;
+    };
+    assert.deepEqual(
+      {
+        ...audited,
+        endpoints: [...audited.endpoints].sort((a, b) =>
+          a.id.localeCompare(b.id),
+        ),
+      },
+      {
+        hooks: ["noteEnquiry"],
+        endpoints: [
+          { id: make.id, host: receiverHost },
+          { id: zapier.id, host: receiverHost },
+        ].sort((a, b) => a.id.localeCompare(b.id)),
+        deliveries: 2,
+      },
+    );
+    assert.ok(!JSON.stringify(audited).includes("/catch/"));
     const zapierLog = await read<WebhookDeliveryList>(
       await call(
         "GET",
@@ -488,6 +569,35 @@ test("one delivery log: an event's hooks, webhooks and automations, and Replay t
     assert.deepEqual(offNow.replay.webhooks, [
       { id: zapier.id, endpoint: "Zapier" },
     ]);
+    // Nor one whose first delivery is still waiting or retrying: it gets
+    // the event then.
+    const [zapierFirst] = await db
+      .select()
+      .from(schema.webhookDeliveries)
+      .where(
+        and(
+          eq(schema.webhookDeliveries.appEventId, enquiryEvent.id),
+          eq(schema.webhookDeliveries.endpointId, zapier.id),
+          eq(schema.webhookDeliveries.replay, false),
+        ),
+      );
+    assert.ok(zapierFirst);
+    await db
+      .update(schema.webhookDeliveries)
+      .set({ status: "pending", nextAttemptAt: new Date(clock + 3_600_000) })
+      .where(eq(schema.webhookDeliveries.id, zapierFirst.id));
+    const waiting = await read<OutboxEventDetail>(
+      await detailOf(enquiryEvent.id, admin.cookie),
+    );
+    assert.deepEqual(
+      [waiting.replay.hooks, waiting.replay.webhooks],
+      [["noteEnquiry"], []],
+    );
+    await db
+      .update(schema.webhookDeliveries)
+      .set({ status: "delivered", nextAttemptAt: null })
+      .where(eq(schema.webhookDeliveries.id, zapierFirst.id));
+    const nowConfirmed = { hooks: ["noteEnquiry"], endpoints: [zapier.id] };
 
     // Not while a replay's delivery is still retrying.
     const [replayDelivery] = await db
@@ -505,10 +615,10 @@ test("one delivery log: an event's hooks, webhooks and automations, and Replay t
       .update(schema.webhookDeliveries)
       .set({ status: "pending", nextAttemptAt: new Date(clock + 3_600_000) })
       .where(eq(schema.webhookDeliveries.id, replayDelivery.id));
-    const retrying = await call(
-      "POST",
-      `/api/admin/developers/events/${enquiryEvent.id}/replay`,
+    const retrying = await replayOf(
+      enquiryEvent.id,
       admin.cookie,
+      nowConfirmed,
     );
     assert.equal(retrying.status, 409);
     assert.match(await retrying.text(), /still running or retrying/);
@@ -534,22 +644,12 @@ test("one delivery log: an event's hooks, webhooks and automations, and Replay t
         status: "delivered",
       })),
     );
-    const capped = await call(
-      "POST",
-      `/api/admin/developers/events/${enquiryEvent.id}/replay`,
-      admin.cookie,
-    );
+    const capped = await replayOf(enquiryEvent.id, admin.cookie, nowConfirmed);
     assert.equal(capped.status, 409);
     assert.match(await capped.text(), /replayed 20 times/);
     // Viewers can't replay.
     assert.equal(
-      (
-        await call(
-          "POST",
-          `/api/admin/developers/events/${enquiryEvent.id}/replay`,
-          viewer.cookie,
-        )
-      ).status,
+      (await replayOf(enquiryEvent.id, viewer.cookie, nowConfirmed)).status,
       403,
     );
 
@@ -583,15 +683,103 @@ test("one delivery log: an event's hooks, webhooks and automations, and Replay t
       },
     });
     assert.ok(lonely);
-    const nobody = await call(
-      "POST",
-      `/api/admin/developers/events/${lonely}/replay`,
-      admin.cookie,
-    );
+    const nobody = await replayOf(lonely, admin.cookie, {
+      hooks: [],
+      endpoints: [],
+    });
     assert.equal(nobody.status, 400);
-    assert.match(await nobody.text(), /Nothing hears affiliate\.approved now/);
+    assert.match(
+      await nobody.text(),
+      /Nothing would get affiliate\.approved again/,
+    );
+
+    // Events from before the outbox reached integrations through webhooks'
+    // own tables: those deliveries aren't the event's, so a replay reaches
+    // hooks only. Here an enquiry from then that Zapier got.
+    const b1Event = `aev_b1_${suffix}`;
+    const legacyEvent = `whe_b1_${suffix}`;
+    await db.insert(schema.appEvents).values({
+      id: b1Event,
+      name: "enquiry.received",
+      payload: appEventCatalogue["enquiry.received"].sample,
+      occurredAt: new Date(started - 30_000),
+    });
+    await db.insert(schema.webhookEvents).values({
+      id: legacyEvent,
+      type: "enquiry.received",
+      payload: {},
+    });
+    await db.insert(schema.webhookDeliveries).values({
+      id: `whd_b1_${suffix}`,
+      endpointId: zapier.id,
+      eventId: legacyEvent,
+      status: "delivered",
+    });
+    const b1 = await read<OutboxEventDetail>(
+      await detailOf(b1Event, admin.cookie),
+    );
+    assert.deepEqual(
+      [b1.replay.hooks, b1.replay.webhooks, b1.replay.refusal],
+      [["noteEnquiry"], [], null],
+    );
+
+    // A first payment backfilled from webhooks' markers (migration 0075)
+    // never went anywhere as an event: no integration gets it on Replay,
+    // and with no hook for it, there's nothing to replay it to.
+    const marker = `aev_marker_${suffix}`;
+    await db.insert(schema.appEvents).values({
+      id: marker,
+      name: "payment.first",
+      key: `payment.first:org_marker_${suffix}`,
+      payload: {
+        organization: { id: `org_marker_${suffix}`, name: "Marker" },
+        backfilled: true,
+      },
+      occurredAt: new Date(started - 30_000),
+    });
+    const backfilled = await read<OutboxEventDetail>(
+      await detailOf(marker, admin.cookie),
+    );
+    assert.deepEqual(backfilled.replay.webhooks, []);
+    assert.match(
+      backfilled.replay.refusal ?? "",
+      /Nothing would get payment\.first again/,
+    );
+    const toPayments = await replayOf(marker, admin.cookie, {
+      hooks: [],
+      endpoints: [],
+    });
+    assert.equal(toPayments.status, 400);
+    assert.equal(hooks.at("/payments").length, 0);
+
+    // A form answer that's been deleted isn't sent anywhere again.
+    const answered = `aev_form_${suffix}`;
+    const sample = appEventCatalogue["form.submitted"].sample;
+    await db.insert(schema.appEvents).values({
+      id: answered,
+      name: "form.submitted",
+      payload: {
+        ...sample,
+        submission: { ...sample.submission, id: `fsub_gone_${suffix}` },
+      },
+      occurredAt: new Date(clock),
+    });
+    assert.match(
+      (await read<OutboxEventDetail>(await detailOf(answered, admin.cookie)))
+        .replay.refusal ?? "",
+      /form answer has been deleted/,
+    );
+    const deletedAnswer = await replayOf(answered, admin.cookie, {
+      hooks: [],
+      endpoints: [],
+    });
+    assert.equal(deletedAnswer.status, 409);
+    assert.match(await deletedAnswer.text(), /form answer has been deleted/);
   } finally {
     await reset();
+    await db
+      .delete(schema.webhookEvents)
+      .where(eq(schema.webhookEvents.id, `whe_b1_${suffix}`));
     await db
       .delete(schema.appEvents)
       .where(gte(schema.appEvents.occurredAt, new Date(started - 60_000)));
@@ -752,9 +940,11 @@ test("deliveries queued before the outbox are sent once after the migration, alo
       "insert into webhook_events (id, type, payload) values ('evt_old_late', 'user.signed_up', $1)",
       [JSON.stringify(legacy("evt_old_late", { user: { id: "late" } }))],
     );
+    // Due a second ago on the database's clock, so the app's clock (which
+    // decides what's due) can't be a little behind it.
     await pool.query(
       `insert into webhook_deliveries (id, endpoint_id, event_id, next_attempt_at, created_at)
-       values ('whd_old_late', 'we_drain', 'evt_old_late', now(), now())`,
+       values ('whd_old_late', 'we_drain', 'evt_old_late', now() - interval '1 second', now())`,
     );
     assert.deepEqual(await webhooks.deliver(), { due: 1, sent: 1 });
     assert.deepEqual(await webhooks.deliver(), { due: 0, sent: 0 });
