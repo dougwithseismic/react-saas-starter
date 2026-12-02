@@ -73,7 +73,7 @@ clip is redone with one command when the screen changes. Two commands, run from 
 root:
 
 - **`pnpm demos:record [feature…]`** (`apps/web/tests/demos/record.ts`) records each feature's
-  recipe (`recipes.ts`; all of them when none is named) into `demos/out/<feature>/`, which is
+  recipe (`recipes/`, a file per group; all of them when none is named) into `demos/out/<feature>/`, which is
   git-ignored. Each clip is an H.264 MP4 (`+faststart`) and a VP9 WebM, 1728 × 1080 at 30 fps, a
   JPEG poster, WebVTT captions (nothing is burned into the picture) and `manifest.json`
   (feature, title, description, docs slug, duration, size, files; `demoManifestSchema`).
@@ -91,7 +91,13 @@ build), then `stack.ts`:
    as `DATABASE_URL`. It runs migrations, then adds the site template and answers, two
    accounts (Avery Chen, an admin, and Jordan Ellis, a viewer, `@northwind.example`, with random
    passwords that are never printed), and the demo organisation's sample data
-   (`planSampleData`/`applySampleData`) with Jordan's sessions in it;
+   (`planSampleData`/`applySampleData`) with Jordan's sessions in it. Then
+   `demos-stage-biz.ts` adds what the Grow, Sell, Teach and Run clips show: the template's
+   glossary, sample products and course, Avery in Northwind Studio, subscriptions made by
+   feeding sample Stripe events to the webhook's handler (Stripe is never called), single
+   sign-on, audit history, 90 days of analytics, subscribers and enquiries, a finished headline
+   test, an agent's waiting proposal and a webhook's delivery log (to an `.example` address,
+   for an event the clips never fire, so nothing is sent);
 2. starts the built server (`node dist/index.mjs`) with `NODE_ENV=production` and an environment
    built from nothing: no `.env`, no bucket, Stripe or email, a random `BETTER_AUTH_SECRET`, a
    temporary `MEDIA_DIR`, and `ADMIN_PASSKEY_STEP_UP=off`. Its log goes to
@@ -100,7 +106,8 @@ build), then `stack.ts`:
    clips show, in referral links and all) through `proxy.ts`, which routes like
    `deploy/Caddyfile` (the API's paths to the server, built files from `apps/web/dist`,
    everything else server-rendered) over HTTPS on `DEMOS_WEB_PORT`, with a certificate `openssl`
-   makes for the run. Nothing can reach production: Chromium maps `starter.withseismic.com`, and
+   makes for the run, which Chromium trusts by its key's hash
+   (`--ignore-certificate-errors-spki-list`). Nothing can reach production: Chromium maps `starter.withseismic.com`, and
    only it, to the front door (`--host-resolver-rules`) and every other `withseismic.com` name to
    nowhere, and the server is started with a lookup guard that fails any `withseismic.com` name.
 
@@ -119,24 +126,32 @@ writes each frame for exactly its time (the concat demuxer), at 30 fps, downscal
 to 1080 lines; the poster is the frame at the recipe's `poster()` mark (40% in without one); the
 captions run from each `caption()` mark to the next, at least 1.2 seconds each.
 
-**Add a clip.** Add a `Recipe` to `recipes.ts`: its `feature` (the folder and the key it's
+**Add a clip.** Add a `Recipe` to its group's file in `apps/web/tests/demos/recipes/`
+(`build.ts`, `grow.ts`, `sell.ts`, `teach.ts`, `run.ts`, and `montage.ts`): its `feature` (the folder and the key it's
 published under), `title`, `alt` (a sentence on what it shows: the video's description), the
 public doc it belongs on (`docs`, a slug, or null), the account it's recorded as, and `run`,
 which drives the `Director`. Start on a page opened with `director.open(path, ready)`, speak
-through captions, and don't depend on today's date or type a secret. Record it, watch it, then
-publish it.
+through captions, and don't depend on today's date or type a secret. Keep it to 10–25 seconds,
+and give each caption time to be read: hold it for about a second per 20 characters. Record it,
+watch it, then publish it.
 
-**Every feature has one (PRD 91).** The recipes are the feature catalogue's clips
+**Every feature has one (PRD 91, PRD 104).** The recipes are the feature catalogue's clips
 (`featureClipKeys`, see [Site editor](site-editor)): one per feature, and the montage.
-`apps/web/tests/feature-catalogue.test.ts` fails a feature without a recipe, a recipe no feature
-has, or a recipe whose doc doesn't play it, and the other way round, a public docs page or a
-guide, use-case, integration or comparison page that no feature claims (unless it's on the
-test's short list of pages that sell nothing), so a new page can't ship without its clip slot. A recipe not written yet is a `stub(feature, title,
-alt, docs)`: it holds the clip's title and description, and recording it fails with "The
-<feature> recipe is a stub: write its steps in apps/web/tests/demos/recipes.ts, then record it."
-Until a clip is published, the pages and docs that play it show nothing in its place, so a stub
-is safe to ship. Replace a stub with its steps, record it, then publish it, and every page with
-its slot plays it.
+`apps/web/tests/feature-catalogue.test.ts` checks every live feature and names what it lacks, as
+"forms is missing a docs page: docs/public/NN-forms.md": its page at `/features/<slug>` playing its clip,
+its docs page with the `::video` line, and a recipe with steps. A feature marked
+`status: "building"` is asked for none of these. A clip is published after its feature is
+deployed, so the test doesn't ask for one; it checks that each clip in `demos/published.json`
+is a live feature's (or the montage's), under its docs page, and that a feature's runs 10 to 25
+seconds. The test also fails a recipe no feature has, and the other way round, a public docs page
+or a guide, use-case, integration or comparison page that no feature claims (unless it's on the
+test's short list of pages that sell nothing), so a new page can't ship without its clip slot.
+A recipe not written yet is a `stub(feature, title, alt, docs)`, allowed only for a feature
+that's still being built: it holds the clip's title and description, and recording it fails
+with "<feature> is a stub: write the steps in apps/web/tests/demos/recipes/ first." Until a clip
+is published, the pages and docs that play it show nothing in its place, so the site works
+before and after publishing. Record it, then publish it, and every page with its slot plays it,
+`/demos` included.
 
 **Publishing.** Each file has a fixed library id, from the feature and its role (`demoMediaId`
 in `apps/server/src/modules/demo/clips.ts`: a hash of
@@ -218,7 +233,7 @@ cancels its run still in progress. Two jobs run side by side:
 - `.github/workflows/ci.yml`: the CI pipeline.
 - `apps/web/tests/demos/`: the demo recorder (`record.ts`, `stack.ts`, `proxy.ts`,
   `recorder.ts`, `director.ts`, `timeline.ts`, `manifest.ts`, `recipes.ts`);
-  `apps/server/scripts/demos-stage.ts` and `demos-publish.ts`;
+  `apps/server/scripts/demos-stage.ts`, `demos-stage-biz.ts` and `demos-publish.ts`;
   `apps/server/src/modules/demo/clips.ts` and `publish.ts`; `apps/server/src/demos-apply.ts`
   (built to `dist/demos-apply.mjs`, in the server's image); `packages/contracts/src/demos.ts`;
   `demos/out/` (git-ignored) and `demos/published.json`.
@@ -291,6 +306,11 @@ Needs ffmpeg and ffprobe (`brew install ffmpeg`), Playwright's Chromium
 
 1. Run `WEB_PORT=4310 pnpm test:e2e`. Vite and Playwright both read `WEB_PORT`.
 2. Install browsers once: `pnpm --filter @repo/web exec playwright install chromium webkit`.
+3. If you reuse a dev server, start it with nothing behind its proxy, as in CI:
+   `WEB_PORT=4310 API_URL=http://127.0.0.1:1 pnpm --filter @repo/web dev`. When a dev API is
+   running, a call a spec doesn't stub gets that API's 401, and the app sends the page to
+   sign-in. A few admin calls in the docs and page comments specs aren't stubbed, and those
+   specs fail that way.
 
 ## Rules
 

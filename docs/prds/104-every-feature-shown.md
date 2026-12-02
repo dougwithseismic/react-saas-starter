@@ -181,7 +181,125 @@ re-rendered at the end.
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+### Part A (branch `autopilot/104a-feature-pages`, 2026-12-02)
+
+**What shipped**
+
+- **Catalogue.** `packages/contracts/src/feature-catalogue.ts` lists 43 live features in five
+  groups: Build (16), Grow (10), Sell (3: the store, product feeds, members-only content), Teach
+  and community (2: courses, the newsletter) and Run (12). Each entry gained a `short` line for
+  the menu, three `steps`, a `tryIt` link (a page here, or a screen in the read-only demo
+  account), three `related` keys, an optional `slug` (sign-in keeps `/features/authentication`)
+  and `status: "building"`. `liveFeatures` and `liveGroups` drop building entries and empty
+  groups.
+- **A page per feature.** `featurePage()` in `site-template/features.ts` makes
+  `/features/<slug>` from the entry: `FeatureHero` (crumbs, name, pitch, the clip, Try it or How
+  it works, the docs link), `FeaturePoints`, `DemoSteps` (how it works, with Try it),
+  `SolutionCards` (the related features) and `LetsTalk`. They're template pages, so they're
+  server-rendered, editable and listed in the sitemap and llms files. The nine hand-written pages
+  at the same addresses (authentication, organisations, billing, affiliates, admin panel, page
+  editor, newsletter, hooks, product feeds) are now made the same way.
+- **The Features menu.** The site header's Nav has `features: true`, and `FeaturesMenuContent`
+  (`site/blocks/nav.tsx`) renders the groups from the catalogue at render time. On desktop the
+  groups are columns with "All features" and "Watch the demos"; in the phone drawer each group
+  folds, with 44px rows. It's a disclosure: Escape closes it and puts focus back on its button
+  (or the burger on a phone).
+- **Home and /features.** A `FeatureBand` per live group, each feature linking to its page;
+  `/features` has `FeatureSections` for the same groups. A link to a card
+  (`/features#webhooks`) lands below the header again once the web fonts are in, because the
+  reflow they cause could leave the card under the header in Safari.
+- **/demos.** The `DemoLibrary` block: every live feature's clip by group, filter chips kept in
+  `?group=`, a dialog player with sound, and a link to each feature's page. Until clips are
+  published it says they're on their way.
+- **Search engines.** `pageVideos` (`seo.ts`) describes the clip of a `FeatureHero`,
+  `FeatureClip` or Video block, and each clip on `/demos`, as `VideoObject`. The home bands and
+  `/features` preview many clips and don't count.
+- **Clips.** Recipes are in `apps/web/tests/demos/recipes/`, a file per group plus the montage
+  and the sample course's lessons. Every live feature has a written recipe, 10–25 seconds with
+  captions paced at about 20 characters a second. All of them were recorded locally from the
+  rebased branch, the store's with part B's `storeRecipe` (17.4 s). Part B published the store's
+  clip; the others aren't published.
+- **Docs.** `docs/public/24-courses.md` is new; the store's page gained the sample products,
+  adding a product, options, categories and settings. Every live feature's docs page has its
+  `::video` line.
+- **Coverage.** `apps/web/tests/feature-catalogue.test.ts` fails `pnpm verify` and names what a
+  live feature lacks: its page, its clip on that page, a docs page, its clip there or a written
+  recipe. A `building` entry is asked for none of it. It also checks each clip in
+  `demos/published.json` is a live feature's (or the montage's), under its docs page, and that a
+  feature's runs 10–25 seconds. Added to the definition of done in `docs/DECISIONS.md`.
+- **Site patch.** On a copy seeded like production (main's template at point 37, then a person's
+  edits), the dry run adds the 34 new feature pages and `/demos`, replaces the header, the footer,
+  `/pricing`, `/customers/this-site` and the unedited old feature pages, drafts the new Sell and
+  Teach and community sections into an edited `/features`, and leaves the home page (unpublished
+  changes) and an edited `/features/billing`, saying why. `--apply` wrote exactly that, and a
+  second run found nothing to do.
+
+**Decisions**
+
+- The menu isn't stored in the header's content: it's rendered from the catalogue, so a feature
+  that ships joins it without a site patch, and an owner's header edits never fight the list.
+- Product feeds sit in Sell beside the store, as the locked decision says; PRD 103 had put them
+  in Grow before Sell existed.
+- An old feature page a person edited is left as it is and reported, since the new page shares
+  none of its sections. `--replace features/<slug>` brings the new one in over the edits.
+- Steps are text only. "Stills or a second clip where one helps" isn't done.
+- The coverage test doesn't ask a live feature for a published clip. A clip is published after its
+  feature deploys, so the merge that ships a feature can't have one. The first version asked for
+  every feature's clip once any was published, and part B publishing the store's failed the other
+  42. Until a clip is published, the places that play it show nothing.
+- `seo.ts` doesn't import the catalogue: the catalogue imports the app's events, which import
+  the store's schemas, which import `seo.ts`. A clip without a title of its own is named by its
+  description in the media library.
+
+**For PRD 105 (code hooks):** part A adds no lifecycle events or hooks.
+
+**For PRD 106:** two slots, neither built. `tryHere` on a catalogue entry shows as a second button
+(`cta2`) beside Try it on its page (`featurePage`), and the Features menu's links row
+(`.nav-fm-links` in `FeaturesMenuContent`) is kept for "What's built in?".
+
+**After part B:** `recipes/sell.ts` uses part B's `storeRecipe` for the store's clip, in place of
+the shop-only recipe part A had there. Left: publishing the other 42 clips and the montage after
+deploy (`pnpm demos:publish`, dry run first).
+
+**After the review** (4 medium and 11 low findings fixed; two low ones and two that were already
+on main left by the coordinator):
+
+- **Moved features.** When the site patch drafts the Sell and Teach sections into an edited
+  `/features` or home page, the store, product feeds, members-only content and the newsletter
+  leave their Grow or Run section in the same draft (unless a person edited that card), so no
+  feature or anchor appears twice. The report lists each move.
+- **#418 for admins.** `page.tsx` draws the admin's page tools only once hydrated. Checked on a
+  production build with server rendering (the demo stack, its staged admin session, a 4x slower
+  CPU): 6 of 6 loads of `/` as admin showed #418 without the gate and none with it.
+- **Footer.** Every lead feature, group by group, so billing, agents and the newsletter are linked.
+- **The catalogue split.** `feature-index.ts` holds what the site's scripts read (names, short
+  lines, groups, slugs, icons, docs, clips); `feature-catalogue.ts` adds the page copy and is
+  read only by the template, which the web app loads with the editors (`template-props.ts`).
+  Contracts is `sideEffects: false`. The menu's 43 links are drawn when it first opens;
+  `/features` and the footer are the crawlable lists. Gzipped JS (gzip -9) on a production
+  build:
+
+  | | Before | After |
+  | --- | ---: | ---: |
+  | Scripts every page loads first (entry and preloads) | 566,428 B | 490,733 B |
+  | All JS for `/`, `/features`, `/features/forms` and `/pricing` | 761,198 B | 713,155 B |
+  | `/sign-in` | 574,533 B | 498,760 B |
+  | The site renderer chunk | 46,344 B (whole catalogue) | 36,013 B (index only) |
+
+  The 241 KB contracts chunk every page loaded is gone; the copy and template are a 43 KB chunk
+  that only the editors and tool pages load.
+- **Feature pages.** The hero's Try it goes where the steps' button does (the demo's sign-in
+  `redirect` is encoded), or reads See how it works for a feature with nothing to open, whose
+  steps have no empty button row. The breadcrumb ends in the page's name (`aria-current`), and
+  the menu marks the page's entry. At tablet width an odd last point takes the row.
+- **/demos.** `?group=` is the group's key (`sell`); a link by the old label slug still opens it.
+  Card keys are unique.
+- **/features.** A card link doesn't land again after Back, Forward or a reload
+  (`lib/arrival.ts`), so the router's restored scroll stands.
+- **Menu fields.** The Style panel shows an Every feature entry's demos link only, and an own
+  menu's kicker, items and card only. The drawer's See all links are 44px tall.
+- **Store clip text.** The recipe calls Fit for Business a book; `demos/published.json` on main
+  still says "guide" until it's republished.
 
 ### Part B: the checkout preview and the store clip
 

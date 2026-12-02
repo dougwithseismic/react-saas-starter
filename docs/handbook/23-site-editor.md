@@ -7,8 +7,8 @@ order: 23
 
 ## What it does
 
-The starter ships a full marketing site: home, about, features and six feature pages, pricing,
-guides, a blog, a changelog, contact, terms, privacy and a not-found page. Every word, link and image on it
+The starter ships a full marketing site: home, about, features with a page for every feature, the
+demos, pricing, guides, a blog, a changelog, contact, terms, privacy and a not-found page. Every word, link and image on it
 can be changed in the browser by an admin and published without a deploy.
 
 Admins can:
@@ -779,17 +779,33 @@ the width from Tanker's metrics), and the copyright, credit and language switche
 `blocks/nav.css`). The bar is #1e1e1e with 8px corners, its links Tanker in grey that turn
 off-white on hover (the current page's link is white), the orange button on the right; it
 slides away while scrolling down and returns while scrolling up. Each entry in the header's
-`links` is a plain link unless it has `items`; then it opens a mega menu, a white card 8px
-under the bar, with three columns: the intro (`kicker`, `intro`, and `more`, the label of a
+`links` is a plain link unless it has `items` or `features`; then it opens a mega menu, a white
+card 8px under the bar. With `items` it has three columns: the intro (`kicker`, `intro`, and `more`, the label of a
 link to the entry's own `href`), the items (`label`, `text`, `icon` from `featureIcons`, `href`)
-and an optional featured card (`feature.tag`, `title`, `text`, `image`, `href`). For visitors a
+and an optional featured card (`feature.tag`, `title`, `text`, `image`, `href`). With `features:
+true` (the template's Features entry, "Every feature" in the Style panel's Menu switch) it lists
+the live features from the feature index as the page renders (PRD 104): each group a column of
+names and `short` lines, a group of more than eleven over two columns and the small groups
+sharing one (`featureColumns`), then a row with the `intro`, the entry's own link (`more`) and
+`demos` (the link to every clip, "Watch the demos"). It scrolls inside the panel on a short
+screen. PRD 106's "What's built in?" switch goes in that last row. So a feature that ships joins
+the menu with no edit to the stored header. Its 43 links are drawn when the menu first opens
+(the drawer's, while it's open), not with every page: `/features` and the footer are the lists
+crawlers and visitors without scripts follow. The entry on the current feature's page has
+`aria-current="page"`. The Style panel shows the fields the entry's menu uses: `kicker`,
+`items` and the card for an entry of its own, `demos` for an Every feature one (`when` on each
+field). For visitors a
 menu opens on hover after 70ms, moves instantly to the next menu, slides between menus in the
 direction of travel, and closes 200ms after the pointer leaves the header, on Escape, on a
 click on the dimmed page and on navigation. Click and ArrowDown open it from the keyboard. In
 the full editor a click toggles a menu and it opens in the canvas, so its text edits in place;
 every field is also in the Style panel. Below 1280px the links fold into a dark card under the
-bar, opened by the orange menu button, where each menu folds open with its items and card; below
-992px the button moves into that card too. The changelog's "New" marker sits on the
+bar, opened by the orange menu button, where each menu folds open with its items, card and a
+44px See all link; the
+Features entry folds open into one fold per group (48px rows with the count, 44px links, two
+columns from 810px) and the links to every feature and every clip. Escape closes the drawer and
+puts focus back on the menu button, as it does on a menu's trigger. Below 992px the button moves
+into that card too. The changelog's "New" marker sits on the
 Changelog item inside a menu, or on a top-level Changelog link.
 
 **Overlays (PRD 79, part C; PRD 88, parts A, B and C).** A modal, slide-in (`drawer`), banner, full
@@ -1273,7 +1289,7 @@ render.
 | Page (1) | `Page`, the root | `apps/web/src/features/site/primitives/index.tsx`, settings in `features/editor/settings.tsx` |
 | Primitives (10) | `Section`, `Stack`, `Grid`, `Text`, `Heading`, `Button`, `Image`, `Icon`, `Divider`, `Spacer` | `apps/web/src/features/site/primitives/` |
 | Embeds and interactive (7) | `VideoEmbed`, `MapEmbed`, `HtmlEmbed`, `Tabs`, `Accordion`, `Slideshow` and their `Item` (PRD 79) | `primitives/embeds.tsx`, `interactive.tsx`; the Image lightbox in `lightbox.tsx` |
-| Site sections (51) | `SiteNav`, `SiteFooter`, 18 home sections (`HomeHero` … `LetsTalk`), 15 inner-page sections (`PageHero` … `RelatedCards`), `BookCall` (see [Free tools](free-tools)), `AnswerCards`, `Comparison`, `Alternatives` `CustomerStory` (see [Comparisons and case studies](comparisons-and-case-studies)), `SolutionHero`, `SolutionPoints`, `DemoSteps`, `SolutionCards` (see [Use-case and integration pages](use-cases-and-integrations)), `Form` (a form from Admin → Forms, see [Forms](forms)), `SiteSearch` (a field that opens site search, see [SEO and crawlers](seo-and-crawlers)), `FeatureBand`, `FeatureSections` and `FeatureClip` (the features and their demo clips, below) and `Article` (long-form Markdown, below) | `apps/web/src/features/site/blocks/` |
+| Site sections (54) | `SiteNav`, `SiteFooter`, 18 home sections (`HomeHero` … `LetsTalk`), 15 inner-page sections (`PageHero` … `RelatedCards`), `BookCall` (see [Free tools](free-tools)), `AnswerCards`, `Comparison`, `Alternatives` `CustomerStory` (see [Comparisons and case studies](comparisons-and-case-studies)), `SolutionHero`, `SolutionPoints`, `DemoSteps`, `SolutionCards` (see [Use-case and integration pages](use-cases-and-integrations)), `Form` (a form from Admin → Forms, see [Forms](forms)), `SiteSearch` (a field that opens site search, see [SEO and crawlers](seo-and-crawlers)), `FeatureBand`, `FeatureSections`, `FeatureClip`, `FeatureHero`, `FeaturePoints` and `DemoLibrary` (the features, their pages and their demo clips, below) and `Article` (long-form Markdown, below) | `apps/web/src/features/site/blocks/` |
 | Experiments (2) | `SplitTest`, `SplitArm` | `apps/web/src/features/experiments/split-test.tsx` |
 
 `resolver` in `features/site/resolver.ts` joins them: `primitives`, `siteResolver` from
@@ -1512,8 +1528,9 @@ in `apps/web/src/components/code-count.tsx` like the custom code boxes, saved on
 `list` (add, reorder and remove items, with `make()` and `max`). A `text` field may have a `parse`
 that turns what's typed into the stored value or an error shown under it (the video and map
 fields use it). When a
-section is inserted, `templateProps(name)` in `features/site/registry.ts` gives it the props of
-its first use in the site template.
+section is inserted, `templateProps(name)` in `features/site/template-props.ts` gives it the
+props of its first use in the site template. It's apart from `registry.ts` so the template (and
+the catalogue's page copy in it) loads with the editors, not with every public page.
 
 **The full editor** (`features/editor/editor.tsx`, route `/admin/pages/$pageId/edit`):
 
@@ -1726,7 +1743,10 @@ browser. Visitors never download Style panel code: blocks don't import their pan
 
 **On-page editing** (`features/site/live-editor.tsx`, a lazy chunk loaded only when the
 session's role is `admin`). It asks `GET /api/admin/pages`. Only if the server answers does a
-toolbar appear with "Edit page" and a link to the full editor. Editing turns header, page and
+toolbar appear with "Edit page" and a link to the full editor. The tools wait for the page to
+hydrate (`useHydrated`), like the preview bar and the status pill: the server renders without the
+session, which can arrive before the page's Suspense boundary hydrates, and tools drawn then are
+markup the server never sent (React's #418). Editing turns header, page and
 footer into three Craft editors over their drafts, each autosaving. A floating card styles the
 selected block, with the same `Breadcrumb` and `BreakpointContext` as the full editor, and
 Publish publishes every part with unpublished changes.
@@ -1831,7 +1851,11 @@ template page against the stored one and, per page:
   clip or anchor, the same props, the same layer name, then the same id, as the template's ids
   count blocks of a kind and drift between releases), and a section just added counts, so the
   home bands land build, grow, run. A section the patch put on or offered a page before isn't
-  offered again, so one the owner removed stays gone.
+  offered again, so one the owner removed stays gone. A feature that moved group (the store,
+  from Run to Sell) arrives in its new group's `FeatureBand` or `FeatureSections`, and its card
+  leaves the old group's section in the same draft, so it's listed, and its anchor used, once.
+  A card a person edited (its name or words aren't the template's) stays, and the report says
+  the feature is listed twice until someone removes one (`moveCards` in `template-patch.ts`).
 - **Anything else**: left alone with the reason: unpublished changes, a test running, paused,
   set up or scheduled to start, audience rules, translations, an agent's waiting edits, a
   scheduled change, no published copy, or `--skip <slug>` (repeatable, a slug or an address).
@@ -1861,7 +1885,8 @@ run with `--skip` while missing counts as declined once that run records a later
 Every add, replacement and draft is in the audit log in the same transaction, by the actor
 `site-patch` ("Site patch", `sitePatchActor`): `page.published` for adds and replacements,
 `page.updated` for drafts, each with `details.change`,
-`details.sections`, the keys of the sections it put on the page, and `details.templatePoint`.
+`details.sections`, the keys of the sections it put on the page, `details.moved` for a draft
+that moved cards, and `details.templatePoint`.
 Those keys are how a later run knows what it offered. Each add and replacement also raises the
 app event `page.published` in the same transaction (`onPublished`, by `site-patch`), so the
 buyer's hooks and the publish notification hear of it (see [Hooks](hooks)). It knows an older template's page by fingerprint (`pageFingerprint`,
@@ -1924,32 +1949,62 @@ canvas, structured data and the llms text. Change a plan's price, seats or trial
   template's "Search the answers...", so a reworded or translated hero keeps its words (and draws
   no search box now).
 
-**Features and their clips (PRD 91).** `packages/contracts/src/feature-catalogue.ts` lists every
-feature a visitor or owner can see, in three groups, Build, Grow and Run (`featureGroupInfo`
-holds each band's heading and line): its `key` (its anchor, `/features#<key>`), name, a line,
-three or four points, its public docs page, its clip's key, its own page when it has one, the
-template pages that sell it (`pages`), its `icon` (its own: no two features share one; the
-names are `featureIcons` in `kit/glyph.tsx`) and `lead` for the few shown big. Add a feature
-there when it ships, with a docs page that plays its clip and a recipe (see [Testing](testing));
-a feature still being built stays out. A new public docs page, or a new guide, use-case,
+**Features and their clips (PRD 91, PRD 104).** `packages/contracts/src/feature-index.ts` and
+`feature-catalogue.ts` list every feature a visitor or owner can see, in five groups, Build, Grow, Sell, Teach and
+community, and Run (`featureGroupInfo` holds each band's heading and line): its `key` (its
+anchor, `/features#<key>`), name, a line (`pitch`), a few words for the menu (`short`), three or
+four points, three steps for its page, where to try it (`tryIt`: a page on the site, or with
+`demo` a screen in the read-only demo account, reached through sign-in), three `related`
+features, its public docs page, its clip's key, its page's address when that isn't its key
+(`slug`), the template pages that sell it (`pages`), its `icon` (its own: no two features share
+one; the names are `featureIcons` in `kit/glyph.tsx`) and `lead` for the few shown big. The
+index holds the names, `short` lines, groups, slugs, icons, docs and clips, which the menu, the
+footer and every page read; the catalogue adds the page copy (`pitch`, points, steps, `tryIt`,
+`related`, `pages`), which only the template reads; the site's own code reaches it only through
+`template-props.ts` (a test in `feature-catalogue.test.ts` holds it to that; contracts is
+`sideEffects: false`, so an unused import drops out of the bundle). Add a
+feature there when it ships, with a docs page that plays its clip and a recipe (see
+[Testing](testing)). A feature still being built gets `status: "building"`: `liveFeatures`,
+`liveGroups` and `featuresIn` leave it out, so it has no page, menu entry, band card or
+`/features` card, and the catalogue test asks nothing of it until it ships. A new public docs page, or a new guide, use-case,
 integration or comparison page, fails the catalogue test until a feature claims it (or it goes
 on that test's short list of pages that sell nothing). `montageClip` is the whole product in one clip, for the hero and the
 pages about the product as a whole. The template builds from the list (`site-template/features.ts`):
 
-- **`FeatureBand`** (`blocks/features.tsx`): the home page's Build, Grow and Run bands, each at
-  its group's anchor (`/#build`). Leads are big cards with their clip playing; the rest are tiles
+- **`FeatureBand`** (`blocks/features.tsx`): the home page's band per live group, each at
+  its group's anchor (`/#build`), light and dark in turn. Leads are big cards with their clip playing; the rest are tiles
   whose published clip peeks in and opens in a dialog with sound ("Watch", `kit/clip-dialog.tsx`).
   The dialog's video is made and started in the Watch press itself (`useClipDialog` in
   `kit/feature-clip.tsx`), as iOS refuses `play()` with sound anywhere else, such as an effect
   after the dialog's lazy chunk loads; the dialog only puts it on screen. The card's own clip
   rests (`LibraryVideo`'s `paused`) while the dialog is open.
-  Every card links to its page (else its `/features` card) and its docs.
+  Every card links to its page and its docs.
 - **`FeatureSections`**: `/features`, a card per feature (its points, docs and page links, its
   clip) under an index of chips. Each card's anchor sits `--nav-space` below the top
   (`scroll-margin-top`), and cards fade in rather than rise, so `/features#forms` lands where the
   card stays.
+- **A page per feature** (`featurePage`, PRD 104), at `/features/<slug>` (`featurePageSlug`):
+  `FeatureHero` (`blocks/feature-page.tsx`: the breadcrumb to `/features` and the group's cards
+  there, ending in the page's name for a screen reader (`aria-current="page"`), the name, the
+  pitch, Try it to the same place as the steps' button or, for a feature with nothing to open,
+  See how it works down to the steps, Read the docs, and the clip under them once it's
+  published), `FeaturePoints` (the points as numbered cards; at tablet width an odd last card
+  takes the row),
+  `DemoSteps` (how it works, with Try it, the demo account's note when it's the demo, and the
+  docs), `SolutionCards` (the related features) and `LetsTalk`. They're ordinary template pages:
+  editing one changes that page only, and the site patch adds a new feature's page. `DemoSteps`
+  has an optional second button (`cta2`), which a feature's `tryHere` fills: PRD 106's "Try it
+  here" goes there.
+- **`DemoLibrary`** (`/demos`): every live feature's clip, by group, each card linking to its
+  feature's page and opening its clip full screen. A filter of group chips keeps its choice in
+  the address by the group's key (`?group=sell`, from each item's `groupKey`, replaced, not
+  pushed; an older link by the label's slug, `?group=teach-and-community`, opens the same group);
+  in the editor it's the block's own state.
+  Only published clips are listed, read from the page's media manifest so the list hydrates as
+  the server drew it, and a group with none has no chip; with none published the page says the
+  clips are being recorded.
 - **`FeatureClip`**: one clip with a heading, on the pages in a feature's `pages` (use cases,
-  integrations, guides, comparisons, feature pages). `withFeatureClips` (`site-template/index.ts`)
+  integrations, guides, comparisons). `withFeatureClips` (`site-template/index.ts`)
   puts it under each page's hero unless the page already names that clip, so the catalogue is
   the one place that says which page shows which clip.
 - **The hero** has a line under the title (`text`) and a clip under the counters (`demo`, the
@@ -1964,7 +2019,10 @@ see nothing there: no frame, no gap, no layout shift. The editor shows a hint in
 naming the clip, "Visitors see nothing here until it's published" (or that the section is
 hidden, for `FeatureClip`), and the commands, `pnpm demos:record <key>` then
 `pnpm demos:publish`. The pricing cards' lines that name a feature (`planLineHref`) link to its
-`/features` card at render, so stored pages get the links without an edit.
+`/features` card at render, so stored pages get the links without an edit. A feature's page, a
+`FeatureClip` and `/demos` describe their published clips to search engines as `VideoObject`s
+(`pageVideos` in `seo.ts`); the home bands and `/features` cards don't, as there the clips sell
+the page rather than being what it's about.
 
 **Languages (PRD 54).** The site's languages are a site setting (Admin → Site settings →
 Languages): a default language, which keeps today's addresses, and up to 20 others from
@@ -2218,7 +2276,8 @@ the block's own display comes back. `Block` in `kit/ui.tsx` applies both to ever
 - `apps/web/src/features/site/primitives/`: `index.tsx` (`Page` and the ten primitives, `upgradeContent`), `layer.tsx` (`useMotion`, `EmptyHint`), `embeds.tsx` (`VideoEmbed`, `MapEmbed`, `HtmlEmbed`), `interactive.tsx` (`Tabs`, `Accordion`, `Slideshow`, `Item`), `lightbox.tsx` (`LightboxTrigger`, `InsideLink`) and `lightbox-dialog.tsx`, `style.ts` (`useStyleClass`, `createStylePreview`, `StylePreviewContext`), `primitives.css`, `interactive.css`.
 - `packages/contracts/src/embeds.ts`: `parseVideoUrl`, `videoEmbedSrc`, `videoPoster`, `videoInput`, `parseMapPlace`, `mapEmbedSrc`, `mapOpenHref`, `mapInput`, `htmlEmbedSandbox`, `embedLimits`, `embedRatios`, `embedErrors`, `itemContainerNames`, `isItemContainer`, `embedIssue` (its numbers use `numberIn` from layout.ts).
 - `apps/web/src/features/editor/items.tsx`: `ItemsSection` and `itemSpec`, the tabs, questions and slides in a container's Style panel.
-- `apps/web/src/features/site/registry.ts`: `siteResolver`, `templateProps`, fonts and CSS.
+- `apps/web/src/features/site/registry.ts`: `siteResolver`, fonts and CSS.
+- `apps/web/src/features/site/template-props.ts`: `templateProps`, a block's content from its first use in the template, for Insert.
 - `apps/web/src/features/site/blocks/nav.tsx` and `nav.css`: the header and its mega menu (`SiteNav`).
 - `apps/web/src/features/site/blocks/global.tsx` and `footer.css`: the footer (`SiteFooter`).
 - `apps/web/src/features/site/blocks/global.tsx`, `blocks/home/*`, `blocks/pages/*`: the section blocks; `home/index.ts` and `pages/index.ts` register them.

@@ -71,6 +71,12 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   code lives in `apps/server/src/app/` and plugs in through one typed `defineApp` entry: hooks on
   every lifecycle event, guards, and later jobs, routes, editor blocks and agent tools (PRD 105).
   Starter modules raise events into one catalogue; they never import the buyer's code directly.
+- Every feature is shown (PRD 104; user, 2026-12-01: "If it has a page, it needs a video."). A
+  feature's PR ships its catalogue entry (which makes its page, its menu entry and its home band
+  card), its public docs page with a `::video` line, and its clip recipe; its clip is published
+  straight after it deploys. `apps/web/tests/feature-catalogue.test.ts` fails `pnpm verify` and
+  names what's missing. Work still in progress is marked `status: "building"` and is asked for
+  none of it.
 - The store (PRD 93, user ask 2026-11-30) is a typed module in code, in Shopify's shape (products, variants, categories, cart, orders), not a CMS. Checkout is Stripe Embedded Checkout on the site's own `/checkout`; Stripe's webhook is the only writer of order payment state, as with subscriptions.
 
 ## Architecture and conventions

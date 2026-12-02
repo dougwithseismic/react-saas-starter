@@ -18,7 +18,8 @@
  */
 import { blockListLimits, clipOptions } from "@repo/contracts";
 import { ArrowUpRight, Check } from "lucide-react";
-import type { CSSProperties } from "react";
+import { type CSSProperties, useEffect } from "react";
+import { arrivedRestored } from "../../../lib/arrival";
 import { type Tone as Pastel, tones } from "../kit/brand";
 import {
   ELink,
@@ -350,6 +351,52 @@ export type FeatureSectionsProps = {
   items?: FeatureSectionsItem[];
 };
 
+/** What ends the wait for fonts: the visitor moving the page themselves. */
+const ownMoves = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+/** How long a link to a card waits for the web fonts before landing anyway. */
+const fontsWait = 10_000;
+
+/**
+ * A link to a card (/features#webhooks) lands below the header. The router
+ * scrolls to it as soon as the page renders, often before the web fonts
+ * arrive; when they do, the cards above reflow shorter, and Safari's scroll
+ * anchoring can leave the card under the header. So once the fonts the
+ * page asked for are in, the card lands again, unless the visitor has
+ * moved the page by then. Back, Forward and a reload put the page where
+ * the visitor left it, so it stays there.
+ */
+function useLandAfterFonts(keys: string[], editing: boolean) {
+  const wanted = keys.join(" ");
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (editing || !id || !wanted.split(" ").includes(id)) return;
+    if (arrivedRestored()) return;
+    let frame = 0;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      for (const type of ownMoves) removeEventListener(type, stop);
+    };
+    for (const type of ownMoves)
+      addEventListener(type, stop, { passive: true });
+    // Safari resolves `document.fonts.ready` while fonts are still loading,
+    // so this reads the set's status each frame instead. It starts on the
+    // second frame, once the page has been laid out and asked for its fonts.
+    const until = performance.now() + fontsWait;
+    let frames = 0;
+    const wait = () => {
+      frames += 1;
+      const done =
+        document.fonts.status === "loaded" || performance.now() > until;
+      if (frames > 1 && done) {
+        document.getElementById(id)?.scrollIntoView();
+        stop();
+      } else frame = requestAnimationFrame(wait);
+    };
+    frame = requestAnimationFrame(wait);
+    return stop;
+  }, [wanted, editing]);
+}
+
 function FeatureSectionsView({
   anchor,
   kicker,
@@ -359,6 +406,10 @@ function FeatureSectionsView({
   const editing = useEditing();
   const dark = tone === "dark";
   const named = items.filter((item) => item.key && item.name);
+  useLandAfterFonts(
+    named.map((item) => item.key ?? ""),
+    editing,
+  );
   return (
     <Section
       id={anchor}

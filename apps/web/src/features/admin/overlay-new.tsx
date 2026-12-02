@@ -221,6 +221,9 @@ function StarterCard({
             {starter.label}
           </h4>
           {!readOnly && (
+            // Stretched over the card, the button is hovered with it: its
+            // own hover colour has to be the primary too, or the variant's
+            // (the stronger rule) leaves white text on light grey.
             <Button
               size="sm"
               variant="secondary"
@@ -228,7 +231,7 @@ function StarterCard({
               disabled={disabled}
               aria-label={`Use this: ${starter.label}`}
               aria-busy={pending || undefined}
-              className="static shrink-0 after:absolute after:inset-0 after:content-[''] group-hover:bg-primary group-hover:text-primary-foreground group-has-focus-visible:bg-primary group-has-focus-visible:text-primary-foreground disabled:cursor-wait"
+              className="static shrink-0 after:absolute after:inset-0 after:content-[''] hover:bg-primary group-hover:bg-primary group-hover:text-primary-foreground group-has-focus-visible:bg-primary group-has-focus-visible:text-primary-foreground disabled:cursor-wait"
             >
               Use this
             </Button>

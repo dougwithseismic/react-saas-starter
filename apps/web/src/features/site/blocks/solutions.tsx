@@ -301,6 +301,11 @@ export type DemoStepsProps = {
   title?: string;
   text?: string;
   cta?: Link;
+  /**
+   * A second button beside the first, shown only when it's set: a
+   * feature's "Try it here" (PRD 106) on its page (PRD 104).
+   */
+  cta2?: Link;
   note?: string;
   docsTitle?: string;
   docs?: Link[];
@@ -392,23 +397,49 @@ function DocLink({ index }: { index: number }) {
   );
 }
 
-function DemoStepsView({ docs = [], steps = [] }: DemoStepsProps) {
+function DemoStepsView({
+  cta,
+  cta2,
+  note,
+  docs = [],
+  steps = [],
+}: DemoStepsProps) {
   const list = useStepScroll(steps.length);
   const editing = useEditing();
+  // A page with nothing to try (a feature with no Try it) has no buttons,
+  // and no gap where they'd be.
+  const buttons = editing || !!cta?.label || !!cta2?.label;
   return (
     <Section id="demo" className="mk-section bg-white">
       <div className="site-wrap">
         <MarketingHead>
-          <div className="mt-8 flex flex-col items-center gap-3 @max-[767px]/page:w-full">
-            <ELink path="cta" variant="accent" className="pages-hero-btn" />
-            <EText
-              path="note"
-              as="p"
-              multiline
-              className="t-body max-w-[520px]"
-              style={{ color: "var(--disable)" }}
-            />
-          </div>
+          {(buttons || note) && (
+            <div className="mt-8 flex flex-col items-center gap-3 @max-[767px]/page:w-full">
+              {buttons && (
+                <div className="mk-demo-actions">
+                  <ELink
+                    path="cta"
+                    variant="accent"
+                    className="pages-hero-btn"
+                  />
+                  {cta2?.label && (
+                    <ELink
+                      path="cta2"
+                      variant="outline-dark"
+                      className="pages-hero-btn"
+                    />
+                  )}
+                </div>
+              )}
+              <EText
+                path="note"
+                as="p"
+                multiline
+                className="t-body max-w-[520px]"
+                style={{ color: "var(--disable)" }}
+              />
+            </div>
+          )}
         </MarketingHead>
 
         <ol ref={list} className="mk-steps">
@@ -476,6 +507,7 @@ export const DemoSteps = defineBlock(DemoStepsView, {
     { type: "text", key: "title", label: "Heading", multiline: true },
     { type: "text", key: "text", label: "Text", multiline: true },
     { type: "link", key: "cta", label: "Button" },
+    { type: "link", key: "cta2", label: "Second button" },
     { type: "text", key: "note", label: "Note", multiline: true },
     {
       type: "list",

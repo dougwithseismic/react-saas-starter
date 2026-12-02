@@ -2,6 +2,27 @@
 
 ## 2026-12-02
 
+### A page, a menu entry and a demo for every feature (PRD 104, part A) · New
+- Every live feature has its own page at `/features/<name>`: what it promises, its demo clip,
+  what it does, how it works with a Try it button, three features that go with it and the docs.
+  That's 43 pages, the store, members-only content, courses, the newsletter, hooks and product
+  feeds among them. Each is an ordinary page you can edit in place.
+- The header's Product menu is now Features, and lists every feature by group: Build, Grow,
+  Sell, Teach and community, and Run, with links to all features and to the demos. On a phone,
+  each group folds open in the menu. A feature that ships joins the menu by itself.
+- The home page has a band for each of the five groups, and every feature in it links to its
+  page. `/features` covers the same five groups.
+- `/demos` shows every feature's clip by group, with a filter you can link to
+  (`/demos?group=sell`) and a full-screen player with sound. Each clip links to its feature's
+  page. Until the clips are published it says they're on their way.
+- New docs for courses, the store's docs now walk through the sample products, adding a product,
+  options, categories and settings, and the formatted text docs play their clip.
+- A feature's page and `/demos` describe their clips to search engines, and every feature page
+  is in the sitemap and llms files.
+- Fixed: in Admin → Overlays → New overlay, hovering a starter's card made its Use this button
+  white on light grey. It now turns blue.
+- Try it: open the Features menu at the top of the site and pick Store, then press Try it.
+
 ### See every page and component in Admin → Design (PRD 107, part A) · New
 - **Admin → Design → Components** lays out every app route, site block and UI kit component on
   one canvas, in a column per kind. Each card shows its name, its kind and how often it's used,

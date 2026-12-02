@@ -1,22 +1,34 @@
 // The template's sections that sell the features (PRD 91), made from the
 // feature catalogue: a band per group on the home page, a group of cards
-// per group on /features, and a clip under a heading for each page about
-// one feature (or about the product as a whole, with the montage).
+// per group on /features, a page per feature at /features/<slug> and the
+// clips on /demos (PRD 104), and a clip under a heading for each other page
+// about one feature (or about the product as a whole, with the montage).
 import { demoKeysIn } from "../demo-clip.js";
 import {
   type CatalogueFeature,
-  type FeatureGroup,
   featureByKey,
   featureCatalogue,
+  featuresIn,
+  featureTryHref,
+  liveFeatures,
+  relatedFeatures,
+} from "../feature-catalogue.js";
+import {
+  type FeatureGroup,
   featureDocsHref,
   featureGroupInfo,
   featureHref,
-  featuresIn,
+  featurePageSlug,
+  liveGroups,
   montageClip,
-} from "../feature-catalogue.js";
+} from "../feature-index.js";
 import type { BlockSpec, TemplatePage } from "./build.js";
+import { sitemap } from "./sitemap.js";
 
 type Tone = "light" | "dark";
+
+/** Light, dark, light…: the groups' bands and sections take turns. */
+const toneAt = (index: number): Tone => (index % 2 ? "dark" : "light");
 
 const docsLink = (feature: CatalogueFeature) => ({
   label: "Read the docs",
@@ -48,6 +60,10 @@ export function featureBand(group: FeatureGroup, tone: Tone): BlockSpec {
   };
 }
 
+/** Every live group's band, for the home page. */
+export const featureBands = () =>
+  liveGroups.map((group, index) => featureBand(group, toneAt(index)));
+
 /** A group's cards on /features, each feature at its own anchor. */
 export function featureSections(group: FeatureGroup, tone: Tone): BlockSpec {
   const info = featureGroupInfo[group];
@@ -68,9 +84,166 @@ export function featureSections(group: FeatureGroup, tone: Tone): BlockSpec {
         demo: feature.clip,
         points: feature.points.map((text) => ({ text })),
         docs: docsLink(feature),
-        ...(feature.page
-          ? { page: { label: "Learn more", href: feature.page } }
-          : {}),
+        page: { label: "Learn more", href: featureHref(feature) },
+      })),
+    },
+  };
+}
+
+/** Every live group's cards, for /features. */
+export const allFeatureSections = () =>
+  liveGroups.map((group, index) => featureSections(group, toneAt(index)));
+
+// The docs pages' titles, for the link on each feature's page; a feature
+// whose docs aren't listed links as "<name> docs". The catalogue's test
+// holds these to the files' own titles (docs/public).
+export const featureDocTitles: Record<string, string> = {
+  "edit-pages-in-place": "Edit pages in place",
+  forms: "Forms",
+  overlays: "Overlays",
+  "the-media-library": "The media library",
+  "embeds-tabs-and-slideshows": "Videos, maps, tabs and slideshows",
+  "hover-press-and-scroll-effects": "Hover, press and scroll effects",
+  "page-history": "Page history",
+  "preview-links-and-scheduling": "Preview links and scheduled publishing",
+  "comments-and-presence": "Comments and presence",
+  "site-search": "Site search",
+  "languages-and-translations": "Languages and translations",
+  "redirects-and-custom-code": "Redirects and custom code",
+  "cookie-banner": "Cookie banner",
+  "headers-and-files": "Response headers and files",
+  "coming-soon-and-maintenance-mode": "Coming soon and maintenance mode",
+  "writing-formatted-text": "Writing formatted text",
+  "ab-and-bandit-tests": "A/B and bandit tests",
+  "analytics-and-the-audience": "Analytics and the audience",
+  "search-engines-and-assistants": "Search engines and assistants",
+  "answers-comparisons-and-free-tools": "Answers, comparisons and free tools",
+  "the-glossary": "The glossary",
+  "the-affiliate-program": "The affiliate programme",
+  "product-feeds-and-meta":
+    "Product feeds for Meta, Google, Pinterest and TikTok",
+  "the-store": "The store",
+  "members-only-content": "Members-only content",
+  courses: "Courses",
+  "the-newsletter": "The newsletter",
+  "sign-in-and-accounts": "Sign-in and accounts",
+  "organisations-members-and-roles": "Organisations, members and roles",
+  "single-sign-on-and-the-audit-log": "Single sign-on and the audit log",
+  "plans-and-billing": "Plans and billing",
+  "the-admin-panel": "The admin panel",
+  "agents-and-the-api": "Agents and the API",
+  automations: "Automations",
+  "webhooks-and-alerts": "Webhooks and alerts",
+  hooks: "Hooks: run your code when things happen",
+  email: "Email",
+  "deploy-to-railway": "Deploy to Railway",
+};
+
+const demoNote =
+  "The demo is a shared read-only account: every screen opens, but nothing you change is saved.";
+
+/**
+ * A feature's own page, /features/<slug> (PRD 104): the promise and its
+ * clip, what it does, how it works with a way to try it, the features that
+ * go with it, and one call to action. `closing` is the section that ends
+ * every page (the home page's Let's talk).
+ */
+export function featurePage(
+  feature: CatalogueFeature,
+  closing: BlockSpec,
+): TemplatePage {
+  const info = featureGroupInfo[feature.group];
+  const tryHref = featureTryHref(feature);
+  const docs = {
+    label: featureDocTitles[feature.docs] ?? `${feature.name} docs`,
+    href: featureDocsHref(feature),
+  };
+  return {
+    slug: featurePageSlug(feature),
+    title: feature.name,
+    description: feature.pitch,
+    nav: "transparent",
+    sections: [
+      {
+        block: "FeatureHero",
+        props: {
+          parent: { label: "Features", href: sitemap.features },
+          group: {
+            label: info.name,
+            href: `${sitemap.features}#${feature.group}`,
+          },
+          title: feature.name,
+          text: feature.pitch,
+          // Try it opens the feature (in the demo account, or on this site);
+          // a feature with nothing to open shows its steps instead.
+          cta: tryHref
+            ? { label: "Try it", href: tryHref }
+            : { label: "See how it works", href: "#demo" },
+          docs: { label: "Read the docs", href: docs.href },
+          demo: feature.clip,
+        },
+      },
+      {
+        block: "FeaturePoints",
+        props: {
+          kicker: "What it does",
+          title: feature.short,
+          items: feature.points.map((text) => ({ text })),
+        },
+      },
+      {
+        block: "DemoSteps",
+        props: {
+          kicker: feature.name,
+          title: "How it works",
+          ...(feature.tryIt && tryHref
+            ? {
+                text: feature.tryIt.demo
+                  ? "Open it in the demo account and follow the steps."
+                  : "See it on this site, then follow the steps.",
+                cta: { label: feature.tryIt.label, href: tryHref },
+                ...(feature.tryIt.demo ? { note: demoNote } : {}),
+              }
+            : {}),
+          // PRD 106's "Try it here", beside Try it, once a feature has one.
+          ...(feature.tryHere ? { cta2: feature.tryHere } : {}),
+          steps: feature.steps,
+          docsTitle: "Read the docs",
+          docs: [docs],
+        },
+      },
+      {
+        block: "SolutionCards",
+        props: {
+          kicker: "Related features",
+          title: `Works well with\n${feature.name}`,
+          cards: relatedFeatures(feature).map((related) => ({
+            label: featureGroupInfo[related.group].name,
+            icon: related.icon,
+            title: related.name,
+            text: related.pitch,
+            link: { label: "See the feature", href: featureHref(related) },
+          })),
+        },
+      },
+      closing,
+    ],
+  };
+}
+
+/** Every live feature's clip, by group, each linking to its page (PRD 104). */
+export function demoLibrary(): BlockSpec {
+  return {
+    block: "DemoLibrary",
+    props: {
+      allLabel: "All",
+      items: liveFeatures.map((feature) => ({
+        group: featureGroupInfo[feature.group].name,
+        groupKey: feature.group,
+        name: feature.name,
+        text: feature.pitch,
+        demo: feature.clip,
+        href: featureHref(feature),
       })),
     },
   };

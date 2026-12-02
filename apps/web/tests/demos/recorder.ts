@@ -144,7 +144,15 @@ export class Recorder {
 
     const scale = `scale=${clipSize.width}:${clipSize.height}:flags=lanczos`;
     const source = ["-f", "concat", "-safe", "0", "-i", list];
-    const common = ["-an", "-vf", `fps=30,${scale},format=yuv420p`];
+    // Cut at the recording's length: newer ffmpeg (9) plays the repeated
+    // last file for the last duration again, so the clip ran on that long.
+    const common = [
+      "-an",
+      "-vf",
+      `fps=30,${scale},format=yuv420p`,
+      "-t",
+      duration.toFixed(3),
+    ];
     await ffmpeg([
       ...source,
       ...common,

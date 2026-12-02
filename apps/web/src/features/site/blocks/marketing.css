@@ -392,6 +392,18 @@
     transform: rotate(45deg);
   }
 
+  /* Try it, and a second button beside it when there is one; a column of
+     full-width buttons below 768, like the hero's. */
+  .mk-demo-actions {
+    display: flex;
+    flex-direction: var(--pages-hero-actions-dir, row);
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--pages-hero-actions-spacing, 16px);
+    width: var(--pages-hero-actions-width, auto);
+  }
+
   /* The demo's docs, under the steps. */
   .mk-docs {
     max-width: 655px;

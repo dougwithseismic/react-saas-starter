@@ -1,0 +1,110 @@
+// Teach and community (PRD 104). One recipe per feature, in catalogue order.
+import type { Recipe } from "./recipe";
+import { asVisitor, revealed } from "./steps";
+
+export const teachRecipes: Recipe[] = [
+  {
+    feature: "courses",
+    title: "Courses",
+    alt: "The sample course's page with its syllabus, a free preview lesson opened in the player, and the next lesson.",
+    docs: "courses",
+    as: "admin",
+    async run(d) {
+      const { page } = d;
+      await asVisitor(d);
+      await d.open(
+        "/courses/zero-to-one-growth",
+        page.getByRole("heading", { level: 1 }),
+      );
+      await revealed(d);
+      d.caption(
+        "A course's page: what you'll learn, the plan it's included with, and a free lesson to start.",
+      );
+      await d.point(page.getByText("Included with Pro.").first());
+      await d.hold(3600);
+      d.caption("The syllabus, with the free preview lessons marked.");
+      // The syllabus row, not the "Watch a free lesson" link up by the plan.
+      const row = page
+        .locator("a.co-lesson-row")
+        .filter({ hasText: "Pick the customer you can win first" })
+        .first();
+      await d.scrollTo(row, "center");
+      await d.point(row.getByText("Free preview", { exact: true }));
+      await d.hold(1300);
+      d.caption("A free preview opens in the lesson player.");
+      await d.click(row);
+      await d.waitFor(
+        page.getByRole("heading", {
+          level: 1,
+          name: /Pick the customer you can win first/i,
+        }),
+      );
+      await revealed(d, 600);
+      await d.hold(1200);
+      d.caption("The lessons sit alongside it, the paid ones locked.");
+      const rail = page.getByRole("complementary", { name: "Syllabus" });
+      await d.point(rail.getByText("Price on the value you create"));
+      d.poster();
+      await d.hold(2300);
+      d.caption("Next goes on to the following lesson.");
+      await d.click(page.getByRole("link", { name: /^Next lesson:/ }).first());
+      await d.waitFor(
+        page.getByRole("heading", {
+          level: 1,
+          name: /Find the moment they switch/i,
+        }),
+      );
+      await revealed(d, 600);
+      await d.hold(1800);
+    },
+  },
+  {
+    feature: "newsletter",
+    title: "Newsletter",
+    alt: "A new newsletter post written in Admin → Newsletter, with a paywall break and a paid part, its email previewed as free and paid readers get it, then the sending domain's records.",
+    docs: "the-newsletter",
+    as: "admin",
+    async run(d) {
+      const { page } = d;
+      const newPost = page.getByRole("button", { name: "New post" }).first();
+      await d.open("/admin/newsletter", newPost);
+      d.caption("Write a post once: it goes on your site and out by email.");
+      await d.hold(500);
+      await d.click(newPost);
+      await d.type(
+        page.getByRole("textbox", { name: "Title" }),
+        "Weekly notes",
+      );
+      await d.click(page.getByRole("button", { name: "Create post" }));
+      const body = page.getByRole("textbox", { name: "Post", exact: true });
+      await d.waitFor(body);
+      d.caption("Write it in the same editor as the rest of the site.");
+      await d.type(body, "Twelve weeks, twelve releases.");
+      d.caption("Add a paywall break: below it, only paying readers.");
+      await d.click(page.getByRole("button", { name: "Add a paywall break" }));
+      const paid = page.getByRole("textbox", {
+        name: "Below the break",
+        exact: true,
+      });
+      await d.waitFor(paid);
+      await d.type(paid, "The numbers.");
+      d.caption("Preview the email each reader gets, free or paid.");
+      await d.click(page.getByRole("tab", { name: "Preview" }));
+      await d.waitFor(page.getByRole("radio", { name: "Free subscribers" }));
+      await d.click(page.getByRole("radio", { name: "Free subscribers" }));
+      d.poster();
+      await d.hold(1100);
+      await d.click(page.getByRole("button", { name: "Save", exact: true }));
+      await page.getByText("Unsaved changes").waitFor({ state: "hidden" });
+      d.caption(
+        "Sending waits until your domain's SPF, DKIM and DMARC records pass.",
+      );
+      await d.open(
+        "/admin/newsletter/sending",
+        page.getByRole("heading", { name: "Domain records" }),
+      );
+      await d.point(page.getByRole("heading", { name: "Domain records" }));
+      await d.hold(2000);
+    },
+  },
+];

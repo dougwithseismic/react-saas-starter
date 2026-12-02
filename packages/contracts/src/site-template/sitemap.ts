@@ -3,6 +3,8 @@ export const sitemap = {
   home: "/",
   about: "/about",
   features: "/features",
+  /** Every feature's demo clip, by group (PRD 104). */
+  demos: "/demos",
   feature: {
     authentication: "/features/authentication",
     organisations: "/features/organisations",

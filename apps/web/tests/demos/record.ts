@@ -1,6 +1,6 @@
 /*
  * pnpm demos:record [feature…] (PRD 89): records a clip of each feature
- * (recipes.ts), and of each sample-course lesson (`lessonRecipes`, PRD 99
+ * (recipes/), and of each sample-course lesson (`lessonRecipes`, PRD 99
  * part B2), from a local production build, on a freshly staged copy of
  * the demo organisation's sample data, and writes it to
  * demos/out/<feature>/: an H.264 MP4 and a VP9 WebM, 1080 lines high, a
@@ -51,7 +51,7 @@ async function main() {
   );
   if (stubs.length)
     throw new Error(
-      `${stubs.map((recipe) => recipe.feature).join(", ")} ${stubs.length === 1 ? "is a stub" : "are stubs"}: write the steps in apps/web/tests/demos/recipes.ts first.`,
+      `${stubs.map((recipe) => recipe.feature).join(", ")} ${stubs.length === 1 ? "is a stub" : "are stubs"}: write the steps in apps/web/tests/demos/recipes/ first.`,
     );
   const chosen = wanted.length
     ? recipes.filter((recipe) => wanted.includes(recipe.feature))
@@ -75,10 +75,14 @@ async function main() {
     apiPort: Number(process.env.DEMOS_API_PORT ?? 5996),
     logs: join(out, ".logs"),
   });
-  // Production's name, here; its other names, nowhere.
+  // Production's name, here; its other names, nowhere. The browser trusts
+  // the run's certificate itself: leaving it to ignoreHTTPSErrors alone
+  // sometimes fails a stylesheet or font with ERR_TOO_MANY_RETRIES, and
+  // the page records unstyled.
   const browser = await chromium.launch({
     args: [
       `--host-resolver-rules=MAP ${demoSite} 127.0.0.1:${webPort}, MAP *.withseismic.com ~NOTFOUND, MAP withseismic.com ~NOTFOUND`,
+      `--ignore-certificate-errors-spki-list=${stack.certificateKey}`,
     ],
   });
   try {

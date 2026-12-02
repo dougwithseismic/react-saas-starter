@@ -1,5 +1,6 @@
 // The home page of the site template: the hero, a band for each group of
-// features (Build, Grow, Run, from the feature catalogue, PRD 91), then the
+// features (Build, Grow, Sell, Teach and community, and Run, from the
+// feature catalogue, PRDs 91 and 104), then the
 // reference's marketplace home from the steps down to the questions row.
 // Facts come from the repository (plans in billing.ts, affiliate terms in
 // affiliates.ts, the feature catalogue, the server modules, the site blocks
@@ -7,16 +8,12 @@
 // props of the home blocks that now live on inner pages, which reuse them
 // through homeProps().
 import { affiliateTerms } from "../affiliates.js";
-import {
-  featureByKey,
-  featureCatalogue,
-  featureHref,
-  montageClip,
-} from "../feature-catalogue.js";
+import { featureByKey, liveFeatures } from "../feature-catalogue.js";
+import { featureHref, montageClip } from "../feature-index.js";
 import type { SiteBlockName } from "../site.js";
 import { siteBlockNames } from "../site.js";
 import type { BlockSpec, TemplatePage } from "./build.js";
-import { featureBand } from "./features.js";
+import { featureBands } from "./features.js";
 import { sitemap } from "./sitemap.js";
 
 const img = (name: string, alt: string) => ({ src: `/site/${name}.webp`, alt });
@@ -106,22 +103,22 @@ export const migratedHeroBadges = [
 
 /**
  * The hero's badges (PRD 91): twenty of the catalogue's features across
- * Build, Grow and Run, each linking to its page or its place on /features.
+ * the groups, each linking to its page.
  * Twenty keep the badges to four rows on a laptop and three on a phone.
  */
 const heroFeatures = [
   "page-editor",
   "forms",
   "overlays",
-  "media",
   "languages",
   "site-search",
   "ab-tests",
-  "personalisation",
   "analytics",
   "seo",
   "answers",
   "affiliates",
+  "store",
+  "courses",
   "sign-in",
   "organisation-settings",
   "sso",
@@ -151,7 +148,7 @@ const sections: BlockSpec[] = [
       text: "A site builder and growth tools on top of accounts, billing and admin.",
       badges: homeHeroBadges,
       stats: [
-        { value: String(featureCatalogue.length), label: "Features" },
+        { value: String(liveFeatures.length), label: "Features" },
         { value: String(siteBlockNames.length), label: "Site blocks" },
         { value: String(serverModules), label: "Server modules" },
         { value: "{plans.count}", label: "Billing plans" },
@@ -169,9 +166,7 @@ const sections: BlockSpec[] = [
       ],
     },
   },
-  featureBand("build", "light"),
-  featureBand("grow", "dark"),
-  featureBand("run", "light"),
+  ...featureBands(),
   {
     block: "ProcessSteps",
     props: {
@@ -302,7 +297,7 @@ const sections: BlockSpec[] = [
       title: "Asked before\nyou build",
       items: [
         {
-          quote: `${featureCatalogue.length} features: a page editor, forms and overlays, A/B tests and an affiliate programme, and accounts, teams, Stripe billing and an admin panel underneath.`,
+          quote: `${liveFeatures.length} features: a page editor, forms and overlays, A/B tests, a shop, courses and an affiliate programme, and accounts, teams, Stripe billing and an admin panel underneath.`,
           question: "What do I get when I clone it?",
           source: "From the features",
           href: sitemap.features,

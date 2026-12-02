@@ -363,6 +363,7 @@ import {
   watchEngagement,
   watchLinkClicks,
 } from "../lib/analytics";
+import { watchArrivals } from "../lib/arrival";
 import {
   ApiError,
   type authClient,
@@ -1646,6 +1647,7 @@ if (typeof document !== "undefined" && document.startViewTransition) {
   }) as typeof document.startViewTransition;
 }
 if (isBrowser) {
+  watchArrivals(router.history);
   router.subscribe("onResolved", ({ toLocation }) =>
     reportVisit(toLocation.pathname),
   );

@@ -192,7 +192,16 @@ Structured data by page:
   from `packages/contracts/src/billing.ts`;
 - a page with demo steps (`DemoSteps`): `HowTo` with a `HowToStep` per step (PRD 55);
 - a page with related-page cards (`SolutionCards`): `ItemList` of the cards that link inside the
-  site (PRD 55).
+  site (PRD 55);
+- a page that plays published library videos: a `VideoObject` for each that has a poster, with
+  its name, description, poster, upload date and file (`pageVideos`, then `videoStructuredData`). That's a
+  Video block's library video, a `FeatureClip`, a feature page's opening (`FeatureHero`) and every
+  clip on `/demos` (`DemoLibrary`), each named by its block's title or the feature's name, else by
+  the clip's description in the media library (PRD 91, PRD 104). `seo.ts` doesn't import the
+  feature catalogue, which would make an import loop through the app's events. The home
+  bands and `/features` cards aren't counted. A clip that isn't published adds nothing. So a
+  feature's page at `/features/<slug>` carries `HowTo` (its steps), `ItemList` (its related
+  features) and, once its clip is published, `VideoObject`.
 
 ## How it works
 

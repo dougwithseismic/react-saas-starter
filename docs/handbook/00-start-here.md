@@ -71,6 +71,7 @@ Product
 - [Product feeds for Meta, Google, Pinterest and TikTok](product-feeds): Admin → Store → Feeds builds catalogue feeds for Meta, Google Merchant Center, Pinterest and TikTok (each in its platform's format, with its setup steps) with bad rows held back and a builder of rules, templates and labels; the pixel and server events (only after a yes from the opt-in cookie banner) whose ids match the feed, Purchase only from Stripe's webhook; catalogue pushes that archive rather than delete and wait for an admin after a refusal or before a mass archive.
 - [Courses](courses): Admin → Courses' modules and lessons, each lesson a page made in the editor, sealed on the server for visitors the course doesn't open for or until its timer opens it, with the player, progress, quizzes, cohorts, the Students tab, course emails, certificates of completion, the Analytics tab's completion funnel and revenue, and the sample course and its lesson clips.
 - [Newsletter](newsletter): Admin → Newsletter's posts, published to `/newsletter` and emailed to confirmed subscribers from your own domain, with paid posts behind a paywall break, one-click unsubscribe and honest results.
+- [Feature pages and demos](feature-pages): the feature catalogue's page per feature, the header's Features menu, the home bands and `/demos`, and the test that names what a shipped feature lacks.
 
 Operate
 

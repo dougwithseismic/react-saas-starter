@@ -79,14 +79,16 @@ function useSignedIn() {
     analytics.track("auth_flow_completed", { action: "sign-in", method });
     await reset();
     const search = readSearch();
-    // The demo opens the admin panel with its tour (PRD 56).
+    // The demo opens the admin panel with its tour (PRD 56). A feature
+    // page's "Try it" link names the screen to open instead (PRD 104), and
+    // gets the tour only when it asks for one.
     const destination = new URL(
       options.demo && !search.redirect
         ? "/admin"
         : safeRedirect(search.redirect),
       window.location.origin,
     );
-    if (options.demo)
+    if (options.demo && (search.tour || !search.redirect))
       destination.searchParams.set("tour", search.tour ?? "welcome");
     await navigate({
       to: destination.pathname,

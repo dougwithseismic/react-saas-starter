@@ -84,6 +84,7 @@ type FieldParse = (text: string) => { value: string } | { error: string };
 /**
  * Shows a field only while another prop of the block (a sibling, in a list
  * item) has one of these values: a grid's category only for that source.
+ * A toggle's value is "true" or "false", and an unset prop's is "".
  */
 type When = { when?: [key: string, values: string[]] };
 
@@ -1067,7 +1068,11 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
     if (!field.when) return true;
     const [key, values] = field.when;
     const value = getPath(props, base ? `${base}.${key}` : key);
-    return values.includes(typeof value === "string" ? value : "");
+    return values.includes(
+      typeof value === "string" || typeof value === "boolean"
+        ? String(value)
+        : "",
+    );
   };
   return (
     <>

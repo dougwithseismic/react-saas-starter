@@ -18,9 +18,11 @@ import {
   docStructuredData,
   docVideosIn,
   embedErrors,
+  featureByKey,
   featureClipKeys,
   formatDocVideo,
   formatVtt,
+  liveFeatures,
   type MediaManifest,
   type MediaMime,
   mediaTypes,
@@ -31,7 +33,9 @@ import {
   parseDocVideo,
   parseVtt,
   replaceDocVideos,
+  siteTemplate,
   starterPageContent,
+  templateContent,
   videoStructuredData,
   vttSeconds,
   vttTime,
@@ -782,6 +786,26 @@ test("a library video a page plays is described to search engines", () => {
       fallback,
     ),
     [],
+  );
+});
+
+test("a feature's page describes its clip, and the demos page every clip, by the feature's name", () => {
+  const content = (slug: string) => {
+    const page = siteTemplate.find((entry) => entry.slug === slug);
+    assert.ok(page, slug);
+    return templateContent(page);
+  };
+  const store = featureByKey("store");
+  assert.ok(store);
+  assert.deepEqual(pageVideos(content("features/store")), [
+    { id: demoClipId(store.clip), title: store.name },
+  ]);
+  assert.deepEqual(
+    pageVideos(content("demos")),
+    liveFeatures.map((feature) => ({
+      id: demoClipId(feature.clip),
+      title: feature.name,
+    })),
   );
 });
 
