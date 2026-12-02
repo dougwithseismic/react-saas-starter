@@ -6,6 +6,7 @@ import {
   importRedirectSchema,
   type LinkTerm,
   type MediaManifest,
+  type PageAlternate,
   type PageMeter,
   pageBulkResultSchema,
   pageBulkSchema,
@@ -131,11 +132,18 @@ export function pageRoutes(
       path: string,
       c: Context<AppEnv>,
       pageSlug: string | null,
+      // The lesson page's language (part C2), when it's a translation.
+      pageLanguage?: string | null,
     ) => Promise<{
       slug: string;
       course: SiteCourse;
       path: string;
       private: boolean;
+      // A course address in one of the site's other languages (part C2):
+      // its system page in that language where it's translated, the
+      // default's where it isn't, and the course's own alternates.
+      language?: string | null;
+      alternates?: PageAlternate[];
     } | null>;
     // The newsletter's archive or a post's address (PRD 100): its system
     // page and what it shows, with the post's paywall break sealed for
@@ -253,7 +261,12 @@ export function pageRoutes(
           const learn =
             shop || home
               ? null
-              : ((await course?.(path, c, address?.slug ?? null)) ?? null);
+              : ((await course?.(
+                  path,
+                  c,
+                  address?.slug ?? null,
+                  address?.language ?? null,
+                )) ?? null);
           // The newsletter's archive or a post (PRD 100), the same way.
           const letter =
             address || shop || learn || home
@@ -271,7 +284,14 @@ export function pageRoutes(
             home ?? shop ?? (address ? null : learn) ?? letter ?? talk;
           // No page can have this address (the coming soon and maintenance
           // pages among them: no address reaches site-status/).
-          const at = system ? { slug: system.slug, language: null } : address;
+          // A course's address in another language (part C2) shows its
+          // system page in that language, or the default's where the page
+          // isn't translated.
+          const systemLanguage =
+            system && system === learn ? (learn.language ?? null) : null;
+          const at = system
+            ? { slug: system.slug, language: systemLanguage }
+            : address;
           if (!at)
             throw new HTTPException(404, {
               message: "That page doesn't exist",
@@ -288,6 +308,7 @@ export function pageRoutes(
           const [shown, info] = await Promise.all([
             pages.site(at.slug, {
               language: at.language,
+              orDefault: !!systemLanguage,
               allows: async (gate) => {
                 gated = true;
                 return access ? access.allows(c, gate) : false;
@@ -306,6 +327,9 @@ export function pageRoutes(
                     ...shown,
                     course: learn.course,
                     ...(address ? {} : { path: learn.path }),
+                    ...(learn.alternates
+                      ? { alternates: learn.alternates }
+                      : {}),
                   }
                 : letter
                   ? {

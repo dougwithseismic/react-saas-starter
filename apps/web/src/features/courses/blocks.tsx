@@ -4,16 +4,20 @@
  * once, and every course's address fills them in from the course: every
  * number is counted from its published lessons, never typed. Away from a
  * course's page the editor shows the sample course; visitors see nothing.
+ * Their fixed words come in the page's language (part C2).
  */
 import type { UserComponent } from "@craftjs/core";
 import {
   authorPath,
   type CourseCard,
+  type CourseWords,
+  countWord,
   courseAccessSentence,
   courseCatalogueSchema,
   coursePath,
+  courseWords,
+  fillWord,
   formatMinutes,
-  lessonCount,
   type PublicCourse,
   type SiteCourse,
 } from "@repo/contracts";
@@ -39,6 +43,7 @@ import { defineBlock, Kicker } from "../site/kit/ui";
 import { CourseOfferBox, useCourseProgress } from "./offer";
 import { opensLabel } from "./release";
 import { editorSampleCourse, editorSampleSite } from "./sample";
+import { useCourseWords } from "./words";
 import "./courses.css";
 
 /** The course on screen: the page's, or the editor's sample. */
@@ -72,16 +77,20 @@ function SampleNote() {
 }
 
 /** "3 modules · 11 lessons · 1 h 25 min". */
-export function courseFacts(course: Pick<PublicCourse, "totals">) {
+export function courseFacts(
+  course: Pick<PublicCourse, "totals">,
+  words: CourseWords = courseWords(),
+) {
   const { totals } = course;
   return [
-    totals.modules > 1 ? `${totals.modules} modules` : null,
-    lessonCount(totals.lessons),
+    totals.modules > 1 ? countWord(words, totals.modules, "module") : null,
+    countWord(words, totals.lessons, "lesson"),
     formatMinutes(totals.minutes) || null,
   ].filter(Boolean) as string[];
 }
 
 function Teachers({ course }: { course: PublicCourse }) {
+  const words = useCourseWords();
   if (!course.teachers.length) return null;
   const names = course.teachers.map((teacher) => teacher.name);
   return (
@@ -92,10 +101,12 @@ function Teachers({ course }: { course: PublicCourse }) {
         size="s"
       />
       <span>
-        With{" "}
-        {names.length === 1
-          ? names[0]
-          : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}
+        {fillWord(words.with, {
+          names:
+            names.length === 1
+              ? (names[0] ?? "")
+              : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`,
+        })}
       </span>
     </p>
   );
@@ -134,6 +145,7 @@ type HeroProps = {
 
 function CourseHeroView({ showTeacher = true, showCover = true }: HeroProps) {
   const shown = useShownCourse();
+  const words = useCourseWords();
   if (!shown) return null;
   const { course, sample, site } = shown;
   const Title = sample ? "h2" : "h1";
@@ -157,7 +169,7 @@ function CourseHeroView({ showTeacher = true, showCover = true }: HeroProps) {
               <p className="t-body co-hero-summary">{course.summary}</p>
             )}
             <ul className="co-facts" aria-label="About the course">
-              {courseFacts(course).map((fact) => (
+              {courseFacts(course, words).map((fact) => (
                 <li key={fact}>{fact}</li>
               ))}
             </ul>
@@ -241,6 +253,7 @@ function CourseSyllabusView({ open = "first" }: SyllabusProps) {
   const progress = useCourseProgress(shown?.course, {
     enabled: !!shown && !shown.sample && !shown.editing,
   });
+  const words = useCourseWords();
   if (!shown) return null;
   const { course, editing } = shown;
   const done = new Set(progress.data?.completed ?? []);
@@ -258,13 +271,15 @@ function CourseSyllabusView({ open = "first" }: SyllabusProps) {
             className="t-h3 co-head"
             placeholder="Add a heading"
           />
-          <p className="t-sm co-muted">{courseFacts(course).join(" · ")}</p>
+          <p className="t-sm co-muted">
+            {courseFacts(course, words).join(" · ")}
+          </p>
         </div>
         {course.modules.length === 0 ? (
           <p className="co-note">
             {editing
               ? "No published lessons yet. Add them in Admin → Courses → Outline and publish them in the editor."
-              : "The first lessons are on their way."}
+              : words.comingSoon}
           </p>
         ) : (
           <ol className="co-modules">
@@ -287,9 +302,12 @@ function CourseSyllabusView({ open = "first" }: SyllabusProps) {
                       <span className="co-module-title">{module.title}</span>
                       <span className="co-module-meta">
                         {progress.data?.enrolled
-                          ? `${finished} of ${module.lessons.length} done`
+                          ? fillWord(words.moduleProgress, {
+                              done: finished,
+                              total: module.lessons.length,
+                            })
                           : [
-                              lessonCount(module.lessons.length),
+                              countWord(words, module.lessons.length, "lesson"),
                               formatMinutes(minutes),
                             ]
                               .filter(Boolean)
@@ -313,13 +331,13 @@ function CourseSyllabusView({ open = "first" }: SyllabusProps) {
                               data-done={complete || undefined}
                             >
                               {complete ? (
-                                <CircleCheck aria-label="Done" />
+                                <CircleCheck aria-label={words.done} />
                               ) : waiting ? (
-                                <Clock aria-label="Not open yet" />
+                                <Clock aria-label={words.notOpenYet} />
                               ) : playable ? (
                                 <PlayCircle aria-hidden="true" />
                               ) : (
-                                <Lock aria-label="Locked" />
+                                <Lock aria-label={words.locked} />
                               )}
                             </span>
                             <span className="co-lesson-title">
@@ -327,7 +345,9 @@ function CourseSyllabusView({ open = "first" }: SyllabusProps) {
                               {lesson.title}
                             </span>
                             {lesson.preview && !opens && (
-                              <span className="co-chip">Free preview</span>
+                              <span className="co-chip">
+                                {words.freePreview}
+                              </span>
                             )}
                             {waiting && (
                               <span className="co-lesson-opens">
@@ -391,37 +411,46 @@ export const CourseSyllabus = defineBlock(CourseSyllabusView, {
 
 function CourseIncludedView(_: HeadingProps) {
   const shown = useShownCourse();
+  const words = useCourseWords();
   if (!shown) return null;
   const { course } = shown;
   const { totals } = course;
+  const lessons = countWord(words, totals.lessons, "lesson");
   const items = [
     totals.minutes
-      ? { icon: Clock, text: `${formatMinutes(totals.minutes)} of lessons` }
+      ? {
+          icon: Clock,
+          text: fillWord(words.includedMinutes, {
+            time: formatMinutes(totals.minutes),
+          }),
+        }
       : null,
     {
       icon: Layers,
       text:
         totals.modules > 1
-          ? `${lessonCount(totals.lessons)} in ${totals.modules} modules`
-          : lessonCount(totals.lessons),
+          ? fillWord(words.includedLessons, {
+              lessons,
+              modules: countWord(words, totals.modules, "module"),
+            })
+          : lessons,
     },
     totals.previews
       ? {
           icon: Unlock,
-          text: `${totals.previews} free preview ${totals.previews === 1 ? "lesson" : "lessons"}, open to anyone`,
+          text: fillWord(
+            totals.previews === 1
+              ? words.includedPreviewOne
+              : words.includedPreviewMany,
+            { count: totals.previews },
+          ),
         }
       : null,
     { icon: Lock, text: courseAccessSentence(course.access) },
     course.certificates
-      ? {
-          icon: Award,
-          text: "A certificate of completion when you finish, with a link anyone can check",
-        }
+      ? { icon: Award, text: words.includedCertificate }
       : null,
-    {
-      icon: MonitorSmartphone,
-      text: "Your place is saved, so you pick up where you left off on any device",
-    },
+    { icon: MonitorSmartphone, text: words.includedPlace },
   ].filter(Boolean) as { icon: typeof Clock; text: string }[];
   return (
     <Section className="co-section">
@@ -564,6 +593,7 @@ type OfferProps = HeadingProps & { text?: string };
 
 function CourseOfferView(_: OfferProps) {
   const shown = useShownCourse();
+  const words = useCourseWords();
   if (!shown) return null;
   const { course, sample, editing } = shown;
   return (
@@ -584,7 +614,7 @@ function CourseOfferView(_: OfferProps) {
             multiline
           />
           <p className="t-sm co-offer-facts">
-            {courseFacts(course).join(" · ")}
+            {courseFacts(course, words).join(" · ")}
           </p>
           <CourseOfferBox
             course={course}
@@ -623,14 +653,15 @@ const catalogueOptions = {
 };
 
 /** A course's access in a word or two, for its card. */
-function accessLabel(card: CourseCard) {
-  if (card.access.free) return "Free";
-  if (card.access.email) return "Free with email";
+function accessLabel(card: CourseCard, words: CourseWords) {
+  if (card.access.free) return words.free;
+  if (card.access.email) return words.freeWithEmail;
   return null;
 }
 
 function CourseListView({ columns = 3 }: ListProps) {
   const { course: site } = useSite();
+  const words = useCourseWords();
   const editing = useEditing();
   const hydrated = useHydrated();
   const onList = site?.kind === "list";
@@ -671,14 +702,17 @@ function CourseListView({ columns = 3 }: ListProps) {
           </p>
         )}
         {shownCards.length === 0 ? (
-          <p className="t-body co-muted">No courses yet. Check back soon.</p>
+          <p className="t-body co-muted">{words.noCourses}</p>
         ) : (
           <ul className="co-cards" style={{ "--co-cols": cols } as never}>
             {shownCards.map((card) => {
-              const label = accessLabel(card);
+              const label = accessLabel(card, words);
               return (
                 <li key={card.id}>
-                  <SiteLink href={coursePath(card.slug)} className="co-card">
+                  <SiteLink
+                    href={card.path ?? coursePath(card.slug)}
+                    className="co-card"
+                  >
                     <span className="co-card-cover">
                       {card.cover ? (
                         <MediaImg
@@ -699,7 +733,7 @@ function CourseListView({ columns = 3 }: ListProps) {
                         </span>
                       )}
                       <span className="t-sm co-card-facts">
-                        {courseFacts(card).join(" · ")}
+                        {courseFacts(card, words).join(" · ")}
                       </span>
                     </span>
                   </SiteLink>

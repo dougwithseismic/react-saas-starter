@@ -81,6 +81,7 @@ const sourceWords: Record<CourseStudent["source"], string> = {
   purchase: "Bought",
   bundle: "Bundle",
   staff: "Staff",
+  import: "Imported",
 };
 
 export function StudentsTab({

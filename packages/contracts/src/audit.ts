@@ -266,6 +266,13 @@ export const auditActions = {
   "course.student_updated": "Moved a student to a cohort",
   "course.student_removed": "Removed a student from a course",
   "course.students_moved": "Moved the students in no cohort to a cohort",
+  // Courses (PRD 99, part C2): imports and translations.
+  "course.imported": "Imported a course or its students",
+  "course.translation_saved": "Saved a course's translation",
+  "course.translation_published": "Published a course's translation",
+  "course.translation_unpublished": "Unpublished a course's translation",
+  "course.translation_deleted": "Deleted a course's translation",
+  "course.words_saved": "Saved the course pages' words in a language",
   "store.discount_created": "Added a discount code",
   "store.discount_updated": "Switched a discount code on or off",
   // Running the orders (PRD 93, part C).
@@ -393,6 +400,7 @@ export const auditTargetTypes = [
   "lesson",
   "cohort",
   "enrolment",
+  "course_import",
   "discount",
   // Orders (PRD 93, part C).
   "order",

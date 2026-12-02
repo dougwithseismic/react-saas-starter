@@ -57,6 +57,7 @@ import {
   readCourseAccess,
   readFormQuiz,
   readReleaseRule,
+  reservedCourseSlugs,
   rulesOpen,
   type SiteCourse,
   type StudentEnrolInput,
@@ -64,6 +65,7 @@ import {
   sampleCourse,
   shortTextPlain,
   slugify,
+  verifiedSources,
 } from "@repo/contracts";
 import {
   and,
@@ -135,31 +137,42 @@ const conflict = () =>
     cause: { code: "CONFLICT" },
   });
 
+/** A lesson page's Article block: its title over its words. */
+export function lessonArticle(title: string, kicker = "", markdown = "") {
+  return {
+    block: "Article" as const,
+    name: "Lesson",
+    props: {
+      kicker,
+      title,
+      lead: "",
+      markdown,
+      contents: true,
+      readingTime: false,
+    },
+  };
+}
+
 /** A new lesson's page: its title over an empty lesson, ready to write. */
 export function lessonStarter(title: string, kicker = ""): PageContent {
-  return buildContent([
-    {
-      block: "Article",
-      name: "Lesson",
-      props: {
-        kicker,
-        title,
-        lead: "",
-        markdown: "",
-        contents: true,
-        readingTime: false,
-      },
-    },
-  ]);
+  return buildContent([lessonArticle(title, kicker)]);
 }
 
 /** A slug not yet taken: "launch", else "launch-2", "launch-3" … */
-function freeSlug(base: string, taken: ReadonlySet<string>) {
+export function freeSlug(base: string, taken: ReadonlySet<string>) {
   if (!taken.has(base)) return base;
   for (let n = 2; ; n++) {
     const next = `${base.slice(0, 76)}-${n}`;
     if (!taken.has(next)) return next;
   }
+}
+
+/** A new course's address: free, and never one the course pages keep. */
+export function freeCourseSlug(base: string, taken: ReadonlySet<string>) {
+  return freeSlug(
+    reservedCourseSlugs.includes(base) ? `${base}-1` : base,
+    taken,
+  );
 }
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
@@ -261,7 +274,7 @@ export async function courseGrants(
   // sign up with a subscriber's. Its email grants wait until it is.
   const sources = user.emailVerified
     ? grantingSources
-    : grantingSources.filter((source) => source !== "email");
+    : grantingSources.filter((source) => !verifiedSources.includes(source));
   const enrolled = sql`(exists (select 1 from ${courseEnrolments} where ${courseEnrolments.courseId} = ${courses.id} and ${courseEnrolments.userId} = ${user.id} and ${inArray(courseEnrolments.source, [...sources])})
     or exists (select 1 from ${storeOrderItems} join ${storeOrders} on ${storeOrders.id} = ${storeOrderItems.orderId} where ${storeOrderItems.courseId} = ${courses.id} and ${storeOrderItems.revokedAt} is null and ${storeOrders.userId} = ${user.id} and ${storeOrders.status} in ('paid', 'partially_refunded') and ${storeOrders.cancelledAt} is null))`;
   const rows = await db
@@ -1067,7 +1080,7 @@ export function createCourses(
   ): Promise<CourseProgress> {
     const access = readCourseAccess(row.access);
     const open = opensCourse({ id: row.id, access }, viewer);
-    const state: CourseOfferState = open
+    let state: CourseOfferState = open
       ? "open"
       : !user
         ? "sign-in"
@@ -1080,6 +1093,16 @@ export function createCourses(
           : coursePlans(access).length
             ? "plan"
             : "closed";
+    // Imported from another platform (part C2), on an address the account
+    // hasn't verified: the course opens once it is.
+    if (
+      !open &&
+      user &&
+      !user.emailVerified &&
+      state !== "verify" &&
+      (await enrolmentOf(row.id, user.id))?.source === "import"
+    )
+      state = "verify";
     const empty: CourseProgress = {
       signedIn: !!user,
       state,
@@ -1565,10 +1588,7 @@ export function createCourses(
         throw new HTTPException(409, {
           message: `${coursePath(input.slug)} is another course's address.`,
         });
-      const slug = freeSlug(
-        ["course", "list"].includes(base) ? `${base}-1` : base,
-        taken,
-      );
+      const slug = freeCourseSlug(base, taken);
       const id = crypto.randomUUID();
       const at = now();
       await db.transaction(async (tx) => {

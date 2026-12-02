@@ -90,6 +90,10 @@ const AdminCommunityPage = lazy(
   () => import("../features/community/admin/page"),
 );
 const AdminCoursePage = lazy(() => import("../features/courses/admin/course"));
+// Course import (PRD 99, part C2)
+const AdminCourseImportPage = lazy(
+  () => import("../features/courses/admin/import"),
+);
 const AdminStoreCategoriesPage = lazy(
   () => import("../features/store/admin/categories"),
 );
@@ -284,7 +288,10 @@ import {
   certificateHead,
   loadCertificate,
 } from "../features/courses/certificate-route";
-import { adminCourseSearch } from "../features/courses/search";
+import {
+  adminCourseSearch,
+  courseImportSearch,
+} from "../features/courses/search";
 import {
   compareFramePath,
   compareFrameSearch,
@@ -1349,6 +1356,14 @@ const adminCourse = createRoute({
   component: AdminCoursePage,
   validateSearch: (search) => adminCourseSearch.parse(search),
 });
+// Import from Kajabi or Teachable (part C2). A fixed segment, so it wins
+// over a course id.
+const adminCourseImport = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "courses/import",
+  component: AdminCourseImportPage,
+  validateSearch: (search) => courseImportSearch.parse(search),
+});
 // Community (PRD 102, part A1): spaces, groups and moderators.
 const adminCommunity = createRoute({
   getParentRoute: () => adminRoute,
@@ -1740,6 +1755,7 @@ const routeTree = root.addChildren([
     adminStoreFeedEvents,
     adminStoreFeed,
     adminCourses,
+    adminCourseImport,
     adminCourse,
     adminNewsletter,
     adminNewsletterSending,

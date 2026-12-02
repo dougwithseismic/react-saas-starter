@@ -1562,11 +1562,16 @@ export function createPages(
       slug: string,
       {
         language = null,
+        orDefault = false,
         allows,
         viewer,
         meter,
       }: {
         language?: string | null;
+        // A system page shown in a language it isn't translated into (a
+        // course's page, PRD 99 part C2): its default copy, with the
+        // header and footer in the language where they have it.
+        orDefault?: boolean;
         // Whether this visitor may see a password-protected page (PRD 80,
         // part C). Without it, none may.
         allows?: PageAllows;
@@ -1650,7 +1655,9 @@ export function createPages(
         const copy = copies.find((item) => item.pageId === row.id);
         return copy?.published ? { ...row, ...copy } : null;
       };
-      const shown = language ? inLanguage(page) : page;
+      const shown = language
+        ? (inLanguage(page) ?? (orDefault ? page : null))
+        : page;
       if (!shown) throw notFound();
       // The header and footer, in the page's language where they have it.
       const parts = [find(siteParts.header), find(siteParts.footer)];

@@ -233,6 +233,15 @@ export function createCourseMail(
         and(
           eq(courses.status, "published"),
           ne(courseEnrolments.source, "staff"),
+          // Someone imported (part C2) hears nothing of their own accord
+          // until they've opened a lesson here: never a welcome, and no
+          // reminder or opening before then. An invitation is the owner's.
+          kind === "welcome"
+            ? ne(courseEnrolments.source, "import")
+            : or(
+                ne(courseEnrolments.source, "import"),
+                isNotNull(courseEnrolments.lastLessonId),
+              ),
           mailable,
           reminders.includes(kind)
             ? isNull(courseEnrolments.remindersOffAt)

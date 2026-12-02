@@ -13,20 +13,28 @@ import {
   type CohortUpdate,
   type CourseCreate,
   type CourseFunnelQuery,
+  type CourseImportInput,
   type CourseInput,
   type CourseJoinInput,
   type CourseOutline,
   type CourseProgress,
   type CourseRemindersInput,
   type CourseStudentsQuery,
+  type CourseTranslationSave,
   cohortlessMovedSchema,
   cohortSchema,
   courseFunnelSchema,
+  courseImportCheckSchema,
+  courseImportListSchema,
+  courseImportSchema,
   courseJoinSchema,
   courseProgressSchema,
   courseRemindersSchema,
   courseRemovedSchema,
   courseStudentsSchema,
+  courseTranslationListSchema,
+  courseTranslationSchema,
+  courseWordsSchema,
   type LessonCreate,
   type LessonProgressInput,
   type LessonUpdate,
@@ -327,3 +335,94 @@ export const courseFunnelOptions = (id: string, query: CourseFunnelQuery) =>
         signal,
       ),
   });
+
+// --- Translations and import (part C2) -----------------------------------
+
+const translationUrl = (id: string, language: string) =>
+  `${courseUrl(id)}/translations/${encodeURIComponent(language)}`;
+
+/** A course's translations, with the site's languages. */
+export const courseTranslationsOptions = (id: string) =>
+  queryOptions({
+    queryKey: ["admin", "courses", id, "translations"],
+    queryFn: ({ signal }) =>
+      api(`${courseUrl(id)}/translations`, courseTranslationListSchema, signal),
+  });
+
+/** One language's fields beside the course's own words. */
+export const courseTranslationOptions = (id: string, language: string) =>
+  queryOptions({
+    queryKey: ["admin", "courses", id, "translations", language],
+    queryFn: ({ signal }) =>
+      api(translationUrl(id, language), courseTranslationSchema, signal),
+  });
+
+/** The player's and course pages' fixed words in a language. */
+export const courseWordsOptions = (language: string) =>
+  queryOptions({
+    queryKey: ["admin", "course-words", language],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/course-words/${encodeURIComponent(language)}`,
+        courseWordsSchema,
+        signal,
+      ),
+  });
+
+export const courseTranslations = {
+  save: (id: string, language: string, input: CourseTranslationSave) =>
+    post(translationUrl(id, language), courseTranslationSchema, input, "PUT"),
+  publish: (id: string, language: string, baseUpdatedAt?: string) =>
+    post(`${translationUrl(id, language)}/publish`, courseTranslationSchema, {
+      baseUpdatedAt,
+    }),
+  unpublish: (id: string, language: string) =>
+    post(
+      `${translationUrl(id, language)}/unpublish`,
+      courseTranslationSchema,
+      undefined,
+    ),
+  remove: (id: string, language: string) =>
+    remove(
+      translationUrl(id, language),
+      z.object({ courseId: z.string(), language: z.string() }),
+    ),
+  saveWords: (language: string, words: Record<string, string>) =>
+    post(
+      `/api/admin/course-words/${encodeURIComponent(language)}`,
+      courseWordsSchema,
+      { words },
+      "PUT",
+    ),
+};
+
+export const courseImportsOptions = queryOptions({
+  queryKey: ["admin", "course-imports"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/course-imports", courseImportListSchema, signal),
+});
+
+/** An import's progress and report, read again every two seconds until it's done. */
+export const courseImportOptions = (id: string) =>
+  queryOptions({
+    queryKey: ["admin", "course-imports", id],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/course-imports/${encodeURIComponent(id)}`,
+        courseImportSchema,
+        signal,
+      ),
+    refetchInterval: (query) =>
+      query.state.data &&
+      (query.state.data.status === "queued" ||
+        query.state.data.status === "running")
+        ? 2_000
+        : false,
+  });
+
+export const courseImports = {
+  check: (input: CourseImportInput) =>
+    post("/api/admin/course-imports/check", courseImportCheckSchema, input),
+  apply: (input: CourseImportInput) =>
+    post("/api/admin/course-imports", courseImportSchema, input),
+};

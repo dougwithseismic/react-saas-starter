@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -35,7 +35,7 @@ Tools that read are on by default. Tools that write (`decide_affiliate_applicati
 `save_page_translation`, `propose_section_test`, `propose_page_edit`, `draft_answer`, `draft_article`,
 `import_page`, `save_answer_translation`, `set_media_alt`, `draft_form`, `set_site_status`,
 `create_overlay`, `update_overlay_settings`, `set_page_access`, `set_answer_access`,
-`set_free_reads`) are off until an admin
+`set_free_reads`, `save_course_translation`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -224,6 +224,20 @@ at; `revenue` is the subscriptions the course's own offer started (`subscription
 `certificates` is how many were issued. It also returns the course's `analytics` link
 (`/admin/courses/<id>?tab=analytics`). Other `days` are refused (400), and an unknown course
 is 404.
+Part C2 adds three. `get_course_text` (`{ course, language }`, the course by id or address; read
+only) returns the course page's words for translating, field by field (key, label, the original,
+the translation so far and its length limit), with the translation's status, `outdated` (fields
+whose original changed since), `baseUpdatedAt` and instructions. `save_course_translation`
+(`{ course, language, fields: [{ key, text }], baseUpdatedAt? }`) writes them into the
+translation's draft, marked as drafted by an agent; keys left out keep their text, and a draft
+changed since is refused with CONFLICT. It never publishes: a person does, in Admin → Courses →
+Translations. It's a write, so it's off until an admin turns it on. Lesson bodies are pages, for
+`get_page_text` and `save_page_translation`. `check_course_import` takes the import's own input
+(`{ platform, kind, file, title?, courseId?, match?, invite? }`) and returns its dry run: what
+importing would add, the first rows and every row it can't use with why, writing nothing, and
+the admin page to import from. It reads only, but it looks people up by address, so it has
+`viewers: false`: the read-only demo viewer doesn't see it and is refused it (403). There's no
+tool that imports: that stays a person's step, with the choice to invite.
 
 The hook tools (PRD 105, `modules/agent-tools/hook-tools.ts`) are read-only, for a coding agent
 debugging the buyer's hooks. `list_app_events` returns every event with its "sent when", whether

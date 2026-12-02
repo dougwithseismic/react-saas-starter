@@ -18,6 +18,8 @@ const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 const adminWrite = /^\/api\/(auth\/)?admin\//;
 const notAdminChanges = [
   /^\/api\/admin\/analytics\/conversion$/,
+  // A course import's dry run (PRD 99, part C2) writes nothing.
+  /^\/api\/admin\/course-imports\/check$/,
   /^\/api\/auth\/admin\/stop-impersonating$/,
   /^\/api\/auth\/admin\/has-permission$/,
   // The page editor's heartbeat and unread marks (PRD 83) change nothing.

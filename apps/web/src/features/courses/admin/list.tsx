@@ -32,7 +32,7 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { GraduationCap, ImageOff, Plus } from "lucide-react";
+import { FileUp, GraduationCap, ImageOff, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { ApiError } from "../../../lib/auth-client";
@@ -291,10 +291,18 @@ export default function AdminCoursesPage() {
         titleOnPhones={false}
       >
         {!readOnly && (
-          <Button onClick={() => setCreating(true)} aria-label="New course">
-            <Plus />
-            <span className="max-sm:hidden">New course</span>
-          </Button>
+          <>
+            <Button asChild variant="secondary" aria-label="Import courses">
+              <Link to="/admin/courses/import">
+                <FileUp />
+                <span className="max-sm:hidden">Import</span>
+              </Link>
+            </Button>
+            <Button onClick={() => setCreating(true)} aria-label="New course">
+              <Plus />
+              <span className="max-sm:hidden">New course</span>
+            </Button>
+          </>
         )}
       </ListToolbar>
       <div className="min-h-0 flex-1 overflow-auto">

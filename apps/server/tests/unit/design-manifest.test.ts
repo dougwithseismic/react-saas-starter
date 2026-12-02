@@ -173,8 +173,9 @@ test("the manifest holds paths and lines, never source code", () => {
     for (const key of Object.keys(record))
       assert.ok(allowed.has(key), `${record.id} has no field ${key}`);
     assert.ok(!record.file.startsWith("/"), "paths are repo-relative");
+    // An import statement, not a route's address (/admin/courses/import).
     for (const value of [record.name, record.code, record.group, record.file])
-      assert.doesNotMatch(value, /\n|=>|\bimport\b|\breturn\b/);
+      assert.doesNotMatch(value, /\n|=>|\bimport[\s{(]|\breturn\b/);
     for (const prop of record.props) assert.ok(prop.type.length <= 100);
   }
   const text = JSON.stringify(manifest());

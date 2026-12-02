@@ -2,6 +2,37 @@
 
 ## 2026-12-02
 
+### Bring your courses over from Kajabi or Teachable, and teach them in more languages (PRD 99, part C2) · New
+- **Admin → Courses → Import** brings a course, or its students, over from Kajabi or Teachable.
+  Choose the export file (or paste the lessons' video links, one per line) and press **Check**
+  first: it says what importing would add, shows the first rows, and lists every row it can't
+  use, by line and why. Nothing is written until you press **Import**.
+- A course arrives as a draft with its modules, lessons, videos, text, lengths and free
+  previews, ready to look over and publish. YouTube, Vimeo and Loom videos play in the lesson;
+  other video links are kept in the lesson's text.
+- Students arrive with an account, their place in the course and the lessons they'd finished.
+  They get in by signing in with the same email address, and the course opens once that
+  address is confirmed.
+- Running the same file again adds only what's missing, so it's safe to import again after
+  fixing a row.
+- Nobody you import hears from you unless you tick **Invite them by email**. Then each gets one
+  email saying their place moved, with a sign-in link. Unsubscribed and bounced addresses get
+  nothing.
+- A large student file carries on in the background while the report fills in, and earlier
+  imports are listed on the page.
+- A course's new **Translations** tab translates its page into your site's other languages:
+  the title, summary, introduction, outcomes, questions and every module's and lesson's title,
+  each beside the original. Save a draft, then publish it, and the course shows at
+  `/fr/courses/<course>`. A field whose original changed since is marked.
+- The player's buttons and labels (Mark complete, Next lesson, "3 of 9 lessons") and the course
+  pages' come in the visitor's language too, set once for all your courses. A word you leave
+  empty stays in English.
+- Agents can read a course's text and save a translation draft for you to publish, and check an
+  import file before you run it. Importing stays your step.
+- The read-only demo account can look around both pages but can't import or save.
+- Try it: Admin → Courses → Import, choose Teachable and A course, paste two YouTube links, add a
+  title, then press Check.
+
 ### See your app's own components live in Design, not just the UI kit (PRD 108, part C1) · New
 - **Admin → Design → Components** now shows 25 of the app's own building blocks next to the UI
   kit: the admin lists' toolbar, rows, pager, inspector and tiles; the media picker; the agent

@@ -1,6 +1,6 @@
 ---
 title: Courses
-summary: Admin → Courses holds courses of modules and lessons, where each lesson is a page made in the editor at /courses/<course>/<lesson>; lessons the visitor can't open, or that haven't opened on their timer, are sealed on the server like a paywalled page, the player keeps each learner's enrolment, progress and place in a video, quizzes complete lessons, cohorts start together, the course emails its students, finishers get a certificate with a public link, and the Analytics tab shows the completion funnel and what the course brought in.
+summary: Admin → Courses holds courses of modules and lessons, where each lesson is a page made in the editor at /courses/<course>/<lesson>; lessons the visitor can't open, or that haven't opened on their timer, are sealed on the server like a paywalled page, the player keeps each learner's enrolment, progress and place in a video, quizzes complete lessons, cohorts start together, the course emails its students, finishers get a certificate with a public link, and the Analytics tab shows the completion funnel and what the course brought in, the course page and player speak the site's other languages, and courses and their students come over from Kajabi and Teachable.
 area: Product
 order: 40
 ---
@@ -15,8 +15,10 @@ completed by passing a quiz form, the Students tab and the course's emails. Part
 works: certificates of completion, the Analytics tab's completion funnel and revenue, the course
 page as an A/B test target, and lesson clips for the sample course. Part C1 sells it: a course
 goes on sale alone in the store at its own price, paying opens it, a full refund closes it, and
-an affiliate earns on the sale. Translations, event replays and imports from Kajabi and
-Teachable are part C2.
+an affiliate earns on the sale. Part C2 brings a course's page and the player into the site's
+other languages, and brings courses and their students over from Kajabi and Teachable. Event
+replays come later (PRD 102): an imported lesson keeps where it came from in `origin`, and a
+replay can be a lesson the same way.
 
 Admins can, in Admin → Courses (`/admin/courses`):
 
@@ -65,6 +67,28 @@ Admins can, in Admin → Courses (`/admin/courses`):
   The lesson with the biggest drop is highlighted with "Most people stop at …". Beside it:
   certificates given, and the revenue the course is credited with (below). The team (admins and
   viewers) isn't counted;
+- on **Translations** (part C2), translate the course page into each of the site's other
+  languages (Site settings → Languages): its title, summary, about, outcomes, questions, the
+  follow-up, SEO and every module's and lesson's title, each beside the original. Save a draft,
+  then publish; a field whose original changed since is marked "Original changed". Below, the
+  player's and course pages' buttons and labels in that language (Mark complete, Next lesson,
+  "3 of 9 lessons"), shared by every course. Lesson bodies are pages, translated in the page
+  editor as any page is. The language is in the address (`?tab=translations&language=fr`);
+- **Import** (part C2, `/admin/courses/import`): bring a course, or its students, over from
+  Kajabi or Teachable. Pick the platform and what to import, choose the export file (CSV, up to
+  6 MB), or paste the lessons' video links one per line, and **Check**: the dry run says what
+  importing would add ("1 course · 3 modules · 12 lessons · 1 skipped"), shows the first rows
+  and lists every row it can't use, by line and why, and writes nothing. **Import** applies it
+  and shows the report. A course arrives as a draft with its modules and lessons (each a page
+  with its video and text), lengths and free previews; publishing the course shows them all at
+  once. A lesson a re-run adds to a course already on the site is a draft page, published from
+  the editor. Students need the course to enrol
+  them in (and, for a file listing several courses, which one is this); each gets an account,
+  an enrolment and the lessons they'd finished. Running the same file again adds only what's
+  missing. Nobody imported is emailed unless **Invite them by email** is ticked, and it can't
+  be until course emails are set up. A large student file carries on in the background, and
+  the report fills in as it goes. Earlier imports are listed below. The platform and kind are
+  in the address (`?platform=teachable&kind=students`);
 - publish, unpublish, preview or delete the course. Deleting it deletes its lesson pages. A
   course that's an item in a store bundle can't be deleted (409: take it out of the bundle
   first, or unpublish it). Deleting a course sold alone deletes its store product; its orders
@@ -126,6 +150,16 @@ enrolled." (or "This course is open to you.") with Continue, Start the course or
 course for someone who has it, and the store's buttons with "The course goes on your account:
 sign in before you check out" for someone signed out.
 
+In one of the site's other languages (part C2), `/<language>/courses/<course>` is the course
+page with its published translation, and `/<language>/courses` the list, with each translated
+course's card in the language and linking to its page there. A course with no published
+translation in that language is 404 at its address there. The course page's alternates
+(hreflang and the language switcher) name the languages it's published in. A lesson page
+translated into a language (`/<language>/courses/<course>/<lesson>`) shows the player in it:
+the course's titles from its translation, and the buttons and labels from the language's words,
+English where a word isn't translated. The syllabus links a lesson to its address in the
+language once its page is published there, and to the default's otherwise.
+
 ## How it works
 
 **Storage** (`packages/db/src/schema/courses.ts`, migration `0070_courses.sql`):
@@ -181,6 +215,34 @@ public `PublicCourse` and `CourseProgress`, and part B1's `courseStudentsSchema`
 `certificateIssueInputSchema`, `ownCertificateSchema` (in `CourseProgress.certificate`),
 `publicCertificateSchema`, `certificateSentence`, and the funnel's `courseFunnelQuerySchema`,
 `courseFunnelSchema` and `funnelDropOff`.
+
+Part C2 (migration `0090_course-import.sql`) adds:
+
+- `origin` on `courses`, `course_modules` and `course_lessons`: where an imported one came from
+  (`kajabi:<course>`, then `/<module>` and `/<lesson>`, from their titles; a course's unique
+  on the site, a module's and a lesson's in their course), so a second run of the same file
+  finds what's there. Null for anything made here; an event
+  replay can use it later (`replay:<id>`);
+- `course_imports`: one per import, with its platform, kind, course, status (queued, running,
+  done or failed), whether it invites, its row count, `counts` (JSON), who ran it, `locked_at`
+  (the worker holding it) and when it finished;
+- `course_import_rows`: a student import's rows (`(import_id, line)`), each with its `data`
+  (the name, address, dates and progress read from the file), status and `reason`. `data` is
+  cleared once the row is done, so names and addresses don't outlive the import;
+- `course_translations`: a course's words in a language (`(course_id, language)`): the draft
+  `fields`, the `published` copy, the original each field was translated from (`source`, for
+  "Original changed"), `drafted_by_agent`, who saved it and when it was published;
+- `course_words`: the player's and course pages' fixed words in a language, one row per
+  language for the whole site.
+
+Part C2's shapes are in `packages/contracts/src/course-import.ts` (`parseCsv`,
+`parseCourseFile`, `parseStudentFile`, `htmlToMarkdown`, `completedLessonIndexes`, the readers
+of lengths, percentages, dates and addresses, and `courseImportInputSchema`,
+`courseImportCheckSchema` and `courseImportSchema`) and
+`packages/contracts/src/course-translations.ts` (`courseTextFields`, `translateCourse`,
+`outdatedCourseKeys`, `courseWordDefaults`, `courseWords`, `fillWord`, `countWord`,
+`progressWord` and the API's schemas). The parsers are pure, so the dry run reads a file exactly
+as the import does.
 
 **Lessons are pages.** A lesson's page lives at `courses/<course>/<lesson>`, and
 `lessonAddress(slug)` says whether a slug is one. "courses" is a reserved first segment for
@@ -238,7 +300,9 @@ product's one variant and price, or null when it isn't on sale. Admins put it on
 An email grant (an `email` enrolment, or a confirmed subscriber with the account's address)
 counts only while the account's own address is verified (`emailVerified`): sign-up doesn't
 require it, so anyone could register with a subscriber's address. The viewer hook passes it
-to `courses.grantsOf`.
+to `courses.grantsOf`. An imported enrolment (`import`, part C2) waits the same way
+(`verifiedSources`): the file's address proves nothing until its owner signs in with it, so
+until then the offer asks them to confirm it (`verify`).
 
 **Timed release (part B1).** A rule is `{ after: "enrolment", days }`, `{ after: "cohort",
 days }` (0 to 365) or `{ after: "date", at }`. A lesson's own rule wins over its module's
@@ -395,6 +459,64 @@ A plan's revenue isn't split across the courses it includes, the course's own st
 cancellations aren't subtracted (they're in Admin → Subscriptions). The Analytics tab says so
 under the numbers.
 
+**Translations (part C2, `modules/courses/translations.ts`).** A course's words are fields
+with stable keys (`courseTextFields`: `title`, `outcomes.0`, `faq.1.answer`, `module.<id>`,
+`lesson.<id>`), so editing one field of the course leaves the others' translations alone.
+Saving writes the draft and the original each field was translated from; publishing copies the
+draft to `published`. A field whose original changed since is `outdated` ("Original changed")
+and keeps showing its translation until it's redone. `translateCourse` lays a translation over
+the `PublicCourse` (an empty field stays in the default language). `coursePages` reads the
+language from the address (`splitLanguage`): a course page without a published translation is
+404 there, the list shows translated cards in the language, and a lesson page's language (its
+page translation, PRD 54) localises its course. The system page (Course or Course list) shows
+in the language where it's translated and in the default where it isn't (`orDefault`), so
+translating the course doesn't need the page translated first. `SiteCourse.words` carries the
+language's `course_words`; the blocks and the player read them through `courseWords`, English
+for any word left empty. Agents translate through `get_course_text` and
+`save_course_translation` (below); the server calls no model.
+
+**Imports (part C2, `modules/courses/imports.ts`).** `parseCourseFile` and `parseStudentFile`
+read a platform's export by its column names (several names per field, so a sheet laid out by
+hand works too; see PRD 99's part C2 notes for the columns). A lesson's text is converted from
+HTML to Markdown with scripts, styles and unsafe links dropped; a YouTube, Vimeo or Loom link
+becomes the lesson's Video embed, and any other video link (Wistia, Kajabi's own) is kept as a
+link in its text, since only those three play in a lesson. A course file is applied in one
+transaction: the course (new: a draft, closed until its access is set, with "Imported from
+Kajabi." as its summary), its modules and lessons, each lesson's page in the course's folder,
+published if the course is new and a draft if it's already on the site. Each row's `origin`
+makes a re-run add only what's missing, and a row it can't use is skipped and reported.
+
+A student file is checked the same way, then queued: `course_imports` with a row per person in
+`course_import_rows`. Up to 200 rows run in the request; a larger file answers at once as
+`queued`, and the worker works it a hundred rows at a time, started by the request and by the
+server's minute tick (`createCourseImports(...).tick()`, `apps/server/src/index.ts`). A worker
+holds an import with `for update skip locked` and `locked_at`, so two servers never run the same
+one, and one a restart cut short is picked up after five minutes. Each row: the account, found
+by address or made with Better Auth's `auth.api.createUser` (a name and address, no password;
+they sign in with a sign-in link or set one with Forgot password); the enrolment (`import`,
+with the file's enrolment date); and the lessons they'd finished, by title where the file names
+them, else the first share of the course's lessons their percentage covers, with the course
+completed when they'd finished it. Unique keys (enrolment per person and course, progress per
+person and lesson) make a re-run add nothing twice, and never take progress back. A row that
+fails is reported with its line and why; its name and address are cleared either way. The
+import's audit entry (`course.imported`) records its counts, never the file, and nothing logs a
+row's contents.
+
+Imported students hear nothing on their own: the course emails skip an `import` enrolment's
+welcome, and its reminders until they've opened a lesson here. Ticking **Invite them by email**
+writes one `invite` row per new enrolment in `course_emails` ("<course> has moved", with a
+sign-in link back to the course), sent by the course emails' retries with the same
+suppression list and unsubscribes, once per enrolment (its unique key), and only to someone
+imported who hasn't opened a lesson yet. Invitations need the course published and course
+emails set up (`LOOPS_COURSE_TEMPLATE_ID`; 400 otherwise). Note that Better Auth's
+`user.signed_up` event fires for each account an import makes, so a welcome email set up on it
+goes to imported people too.
+
+The read-only demo viewer is refused every import (the dry run included: it reads people by
+address) by the app's read-only rule (403), and `check_course_import` has `viewers: false`.
+Student addresses leave the import module in one place, `studentLabel`, for the dry run's
+sample, which is where the demo's masking (PRD 114, part A) wraps it.
+
 **Learner routes** (`modules/courses/routes.ts`), each answering only the signed-in person:
 
 - `GET /api/courses/{slug}/progress`: the offer's state, completed lessons, video places,
@@ -428,7 +550,17 @@ this one), audited as `course.student_enrolled`, `course.student_updated`,
 `course.cohort_deleted` and `course.students_moved`. Part B2 adds `GET …/funnel` (above);
 turning certificates on or off is a course save, audited as `course.updated`. The outline save carries each module's `release`, and a lesson save
 its `release`, `completeWhen` and `quizFormId`. Saves send `baseUpdatedAt` and get 409 when someone else saved first. The Outline tab sends its own writes one after another, each with the
-copy the last one left, so quick moves in a row aren't taken for someone else's change.
+copy the last one left, so quick moves in a row aren't taken for someone else's change. Part C2
+adds `GET …/translations` (the site's other languages and each translation's state), `GET`,
+`PUT` and `DELETE …/translations/{language}`, `POST …/translations/{language}/publish` and
+`…/unpublish`, `GET`/`PUT /api/admin/course-words/{language}`, audited as
+`course.translation_saved`, `course.translation_published`, `course.translation_unpublished`,
+`course.translation_deleted` and `course.words_saved`; and `POST
+/api/admin/course-imports/check` (the dry run, which writes nothing: no step-up, no audit),
+`POST /api/admin/course-imports` (audited as `course.imported`), `GET
+/api/admin/course-imports` (the last 20) and `GET /api/admin/course-imports/{importId}` (the
+report, polled while it runs). The import POSTs take a file of up to 6 MB, past the app's 1 MB
+body limit (`isCourseImportUpload`).
 
 **The site.** The site template's Course page (`courses/course`) and Course list page
 (`courses/list`) are designed once in the editor. Their blocks are in
@@ -484,7 +616,11 @@ with an optional `release`, `completeWhen` and `quizFormId` (a form with Quiz on
 a date rule as its ISO time and each lesson's `quizProblem`. Agents draft; publishing a lesson
 is the admin's choice in the editor, and cohorts and students stay in Admin → Courses. Part B2
 adds `course_funnel` (read only): the Analytics tab's funnel, revenue and certificates for a
-course by id or slug, with `days`, and a link to the tab.
+course by id or slug, with `days`, and a link to the tab. Part C2 adds `get_course_text` (read only: a course's
+fields in a language, with the translation so far, what's outdated and `baseUpdatedAt`) and
+`save_course_translation` (writes the draft only, off until an admin turns it on; a person
+publishes), and `check_course_import`, the import's dry run (reads only, but not for the demo
+viewer: `viewers: false`). Importing itself stays a person's step in Admin → Courses → Import.
 
 **Tests**: `apps/server/tests/integration/courses.test.ts` (access, sealing, enrolment,
 progress, the outline, partial saves, the sample course),
@@ -524,3 +660,17 @@ keeping it unless the admin picks it, a full refund closing it while Pro or a bu
 it, and the affiliate's commission) and `apps/web/tests/e2e/course-sales.spec.ts` (Buy in the
 offer signed out and signed in, the product page's Enrolled and Continue and its sign-in note,
 and putting it on sale from the Access tab, on a computer and a phone).
+Part C2 is covered by `apps/server/tests/unit/course-import.test.ts` (the CSV reader, lengths,
+percentages, dates and addresses, HTML to Markdown, both platforms' course and student files
+from the hand-made fixtures in `apps/server/tests/fixtures/course-import/` with their bad rows,
+a list of video links, a missing column, an imported lesson's content, and the translation and
+word helpers), `apps/server/tests/integration/course-import.test.ts` (the demo viewer refused
+the dry run, the import and the agent tool, members and visitors refused, a dry run writing
+nothing, a course import and its re-run adding nothing, a lesson added to a published course as
+a draft, a student import matching its dry run with accounts made without a password, dates and
+progress carried and a bad row reported without its address, a re-run adding nothing, a large
+file worked by the tick, invitations sent once and to nobody else, and a course served in a
+second language with its words, 404 before it's published and after it's unpublished) and
+`apps/web/tests/e2e/course-import.spec.ts` (a dry run, import and report; a student file's
+course and Invite box; translating and publishing from the Translations tab; a lesson's player
+in French; each on a computer and at 390px wide).

@@ -10,9 +10,12 @@
  */
 import {
   type CourseProgress,
+  type CourseWords,
   courseAccessSentence,
   courseLessons,
   coursePath,
+  courseWords,
+  fillWord,
   formatMinutes,
   nextLesson,
   type PaidPlanId,
@@ -34,6 +37,7 @@ import {
   courseProgressOptions,
   joinCourse,
 } from "./queries";
+import { useCourseWords } from "./words";
 import "./courses.css";
 
 /** "1:05", "3:12", "1:02:09". */
@@ -63,29 +67,38 @@ export function useCourseProgress(
 }
 
 /** Where "Start" or "Continue" goes, and its words. */
-export function startLink(course: PublicCourse, progress?: CourseProgress) {
+export function startLink(
+  course: PublicCourse,
+  progress?: CourseProgress,
+  words: CourseWords = courseWords(),
+) {
   const lessons = courseLessons(course);
   const first = lessons[0];
   if (!first) return null;
   // Finished: from the start (resume always names a lesson, the first
   // when every one is done).
   if (progress?.completedAt)
-    return { href: first.path, label: "Watch again", detail: null };
+    return { href: first.path, label: words.watchAgain, detail: null };
   if (progress?.resume) {
     const seconds = progress.resume.seconds;
     const at = lessons.findIndex((one) => one.id === progress.resume?.lessonId);
     return {
       href: progress.resume.path,
-      label: "Continue",
-      detail: `Lesson ${at + 1}, ${progress.resume.title}${
-        seconds > 0 ? ` · from ${clock(seconds)}` : ""
+      label: words.continue,
+      detail: `${fillWord(words.resumeLesson, {
+        number: at + 1,
+        title: progress.resume.title,
+      })}${
+        seconds > 0
+          ? ` · ${fillWord(words.resumeFrom, { time: clock(seconds) })}`
+          : ""
       }`,
     };
   }
   const next = progress ? nextLesson(course, progress.completed) : first;
   return {
     href: (next ?? first).path,
-    label: progress?.completed.length ? "Continue" : "Start the course",
+    label: progress?.completed.length ? words.continue : words.start,
     detail: null,
   };
 }
@@ -111,6 +124,7 @@ export function CourseOfferBox({
   certificate?: boolean;
 }) {
   const progress = useCourseProgress(course, { enabled: !sample });
+  const words = useCourseWords();
   const back = path ?? coursePath(course.slug);
   const preview = freePreview(course);
   const sentence = courseAccessSentence(course.access);
@@ -123,10 +137,10 @@ export function CourseOfferBox({
           <>
             <Check aria-hidden="true" />
             {state.completedAt
-              ? "You've finished this course."
+              ? words.finished
               : state.enrolled
-                ? "You're enrolled."
-                : "This course is open to you."}
+                ? words.enrolled
+                : words.openToYou}
           </>
         ) : (
           <>
@@ -137,7 +151,7 @@ export function CourseOfferBox({
       </p>
       {empty ? (
         <p className="co-offer-note">
-          The first lessons are on their way. Check back soon.
+          {words.comingSoon} {words.checkBack}
         </p>
       ) : sample || progress.isPending || !state ? (
         // The server's HTML and the editor: the layout without anyone's
@@ -147,18 +161,23 @@ export function CourseOfferBox({
             className="site-btn co-offer-start"
             data-ghost={!sample || undefined}
           >
-            {sample ? "Start the course" : " "}
+            {sample ? words.start : " "}
           </span>
         </div>
       ) : (
-        <OfferActions course={course} progress={state} back={back} />
+        <OfferActions
+          course={course}
+          progress={state}
+          back={back}
+          words={words}
+        />
       )}
       {certificate && state && certificateShown(course, state) && (
         <CertificateOffer course={course} progress={state} align={align} />
       )}
       {preview && state?.state !== "open" && !empty && (
         <SiteLink href={preview.path} className="co-offer-preview">
-          Watch a free lesson: {preview.title}
+          {fillWord(words.watchFree, { title: preview.title })}
           {preview.minutes ? ` (${formatMinutes(preview.minutes)})` : ""}
           <ArrowRight aria-hidden="true" />
         </SiteLink>
@@ -171,10 +190,12 @@ function OfferActions({
   course,
   progress,
   back,
+  words,
 }: {
   course: PublicCourse;
   progress: CourseProgress;
   back: string;
+  words: CourseWords;
 }) {
   const sale = useCourseSale(course.id, course.access.free);
   // Sold in the store (PRD 99, part C1): Buy first, then any other way in.
@@ -186,7 +207,7 @@ function OfferActions({
       ) : progress.state === "email" || progress.state === "email-sent" ? (
         <EmailJoin course={course} progress={progress} />
       ) : progress.state === "verify" ? (
-        <VerifyFirst back={back} />
+        <VerifyFirst back={back} join={course.access.email} />
       ) : null;
     return (
       <>
@@ -198,7 +219,7 @@ function OfferActions({
   }
   switch (progress.state) {
     case "open": {
-      const link = startLink(course, progress);
+      const link = startLink(course, progress, words);
       if (!link) return null;
       return (
         <div className="co-offer-actions">
@@ -228,7 +249,7 @@ function OfferActions({
     case "email-sent":
       return <EmailJoin course={course} progress={progress} />;
     case "verify":
-      return <VerifyFirst back={back} />;
+      return <VerifyFirst back={back} join={course.access.email} />;
     case "plan":
       return <PlanActions course={course} plans={progress.plans} back={back} />;
     default:
@@ -268,9 +289,10 @@ function PlanActions({
 
 /**
  * Free with email, and the account's own address isn't verified: that
- * comes first. Its link brings them back here, where they can join.
+ * comes first. Its link brings them back here, where they can join. An
+ * imported student's place (part C2) waits for it the same way.
  */
-function VerifyFirst({ back }: { back: string }) {
+function VerifyFirst({ back, join }: { back: string; join: boolean }) {
   const session = useQuery(sessionOptions);
   const email = session.data?.user.email;
   const [busy, setBusy] = useState(false);
@@ -304,8 +326,8 @@ function VerifyFirst({ back }: { back: string }) {
         <Mail aria-hidden="true" />
         <span>
           {sent
-            ? `Sent. Open the link in the email${email ? ` to ${email}` : ""}, then come back to join.`
-            : `Confirm your email address${email ? ` (${email})` : ""} first, then you can join free.`}
+            ? `Sent. Open the link in the email${email ? ` to ${email}` : ""}, then come back to ${join ? "join" : "start"}.`
+            : `Confirm your email address${email ? ` (${email})` : ""} first, then ${join ? "you can join free" : "your place in the course opens"}.`}
         </span>
       </p>
       <button

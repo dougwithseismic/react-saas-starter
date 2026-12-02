@@ -27,6 +27,7 @@ import {
   courseStudentsQuerySchema,
   courseStudentsSchema,
   coursesPath,
+  inLanguage,
   type Learner,
   lessonAddress,
   lessonCreateSchema,
@@ -34,9 +35,11 @@ import {
   lessonUpdateSchema,
   opensAdmin,
   ownCertificateSchema,
+  type PageAlternate,
   pageLessonSchema,
   publicCertificateSchema,
   type SiteCourse,
+  splitLanguage,
   studentEnrolInputSchema,
   studentUpdateInputSchema,
 } from "@repo/contracts";
@@ -60,6 +63,7 @@ import type { Viewers } from "../paywalls/access.js";
 import { createCertificateFiles } from "./certificates.js";
 import { readReminderToken } from "./mail.js";
 import type { Courses } from "./service.js";
+import type { CourseTranslations } from "./translations.js";
 
 const tags = ["Courses"];
 /** The session's user as a learner: whether their address is verified too. */
@@ -120,32 +124,89 @@ async function seesDrafts(c: Context<AppEnv>, auth: Auth) {
 export function coursePages(
   courses: Pick<Courses, "site" | "lessonContext">,
   auth: Auth,
+  // The site's other languages (part C2): a course's address under one
+  // shows its published translation, a lesson's course its words in it.
+  localised?: {
+    translations: Pick<CourseTranslations, "localise" | "publishedLanguages">;
+    languages: () => Promise<{
+      defaultLanguage: string;
+      languages: readonly string[];
+    }>;
+  },
 ) {
   return async (
     path: string,
     c: Context<AppEnv>,
     pageSlug: string | null,
+    pageLanguage: string | null = null,
   ): Promise<{
     slug: string;
     course: SiteCourse;
     path: string;
     private: boolean;
+    language?: string | null;
+    alternates?: PageAlternate[];
   } | null> => {
     if (pageSlug) {
       if (!lessonAddress(pageSlug)) return null;
       const found = await courses.lessonContext(pageSlug, {
         staff: await seesDrafts(c, auth),
       });
-      return found ? { slug: pageSlug, path: `/${pageSlug}`, ...found } : null;
+      if (!found) return null;
+      const course =
+        pageLanguage && localised
+          ? await localised.translations.localise(found.course, pageLanguage)
+          : null;
+      return {
+        slug: pageSlug,
+        path: `/${pageSlug}`,
+        ...found,
+        ...(course ? { course } : {}),
+      };
     }
-    const at = courseAddress(path);
+    const site = localised ? await localised.languages() : null;
+    const split = site
+      ? splitLanguage(path, site.languages)
+      : { language: null, path };
+    const at = courseAddress(split.path);
     if (!at) return null;
     const shown = await courses.site(at, {
       staff: at.kind === "course" && (await seesDrafts(c, auth)),
     });
+    const own = at.kind === "list" ? coursesPath : coursePath(at.slug);
+    // The course's languages, for hreflang and the switcher.
+    const others =
+      localised && site && at.kind === "course" && shown.course.course
+        ? await localised.translations.publishedLanguages(
+            shown.course.course.id,
+          )
+        : [];
+    const alternates: PageAlternate[] | undefined =
+      site && others.length
+        ? [
+            { language: site.defaultLanguage, path: own, isDefault: true },
+            ...others.map((language) => ({
+              language,
+              path: inLanguage(language, own),
+              isDefault: false,
+            })),
+          ]
+        : undefined;
+    if (!split.language || !localised)
+      return { ...shown, path: own, ...(alternates ? { alternates } : {}) };
+    // Not published in it: the address 404s.
+    if (at.kind === "course" && !others.includes(split.language)) return null;
+    const course = await localised.translations.localise(
+      shown.course,
+      split.language,
+    );
+    if (!course) return null;
     return {
       ...shown,
-      path: at.kind === "list" ? coursesPath : coursePath(at.slug),
+      course,
+      path: inLanguage(split.language, own),
+      language: split.language,
+      ...(alternates ? { alternates } : {}),
     };
   };
 }
