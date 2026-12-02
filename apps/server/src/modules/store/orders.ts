@@ -95,6 +95,22 @@ const idOf = (value: string | { id: string } | null | undefined) =>
   value == null ? null : typeof value === "string" ? value : value.id;
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 
+// A payment's paid and refunded events can arrive together, and neither
+// sees the other's writes until it commits: the paid event reads the
+// refunds before the refund's are in, and the refund looks for the paid
+// order before it's paid, so the refund is lost by both. A lock per payment
+// intent, held to the end of the webhook's transaction, makes the second
+// wait for the first, as billing's lockInvoice does for an invoice.
+async function lockPayment(
+  tx: BillingTransaction,
+  paymentIntentId: string | null,
+) {
+  if (paymentIntentId)
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(93, hashtext(${paymentIntentId}))`,
+    );
+}
+
 /** An order in its buyer's Account → Orders (part C). */
 export const accountOrderUrl = (origin: string, orderId: string) =>
   `${origin}/account?tab=orders&order=${encodeURIComponent(orderId)}`;
@@ -1038,6 +1054,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
   return {
     storeSession: [
       async (event, tx, context) => {
+        await lockPayment(tx, idOf(event.session.payment_intent));
         const order = await lockedOrder(tx, event.session);
         if (!order) {
           logger?.warn(
@@ -1113,6 +1130,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         // Refunds are Stripe's running total; a lost chargeback is the
         // amount disputed. The largest seen of each, so a replay or a late
         // event changes nothing.
+        await lockPayment(tx, event.paymentIntentId);
         const refund = event.reason === "refund";
         const [ledger] = await tx
           .insert(refunds)

@@ -279,6 +279,8 @@ export const affiliateCommissions = pgTable(
     index("affiliate_commissions_payout_idx").on(t.payoutId),
     // The admin table sorts newest first by default (PRD 86).
     index("affiliate_commissions_earned_idx").on(t.earnedAt),
+    // A reversed flag's course sales, by their buyer's orders (PRD 99).
+    index("affiliate_commissions_store_order_idx").on(t.storeOrderId),
   ],
 );
 
@@ -336,6 +338,11 @@ export const affiliateFlags = pgTable(
     organizationId: text("organization_id").references(() => organization.id, {
       onDelete: "set null",
     }),
+    // A course sold alone (PRD 99, part C1): the order the buyer paid, its
+    // id the subject. Its organisation is null.
+    storeOrderId: text("store_order_id").references(() => storeOrders.id, {
+      onDelete: "set null",
+    }),
     reason: text("reason").notNull(),
     // open, dismissed or reversed.
     status: text("status").default("open").notNull(),
@@ -348,6 +355,7 @@ export const affiliateFlags = pgTable(
   (t) => [
     unique("affiliate_flags_subject_key").on(t.affiliateId, t.kind, t.subject),
     index("affiliate_flags_status_idx").on(t.status),
+    index("affiliate_flags_store_order_idx").on(t.storeOrderId),
   ],
 );
 

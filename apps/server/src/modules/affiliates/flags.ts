@@ -16,6 +16,7 @@ import {
   eq,
   inArray,
   isNull,
+  or,
   schema,
   sql,
 } from "@repo/db";
@@ -109,14 +110,16 @@ export function sharedAddress(ip: string) {
 const resolver = alias(schema.user, "flag_resolver");
 const flagAffiliate = alias(schema.user, "flag_affiliate");
 
+/** What a flag is about: a referred organisation, or a course sale's order. */
+type About = { organizationId: string | null; storeOrderId: string | null };
+
 export function createFlags(db: Database, now: () => Date) {
   async function raise(
     writer: Writer,
-    flag: {
+    flag: About & {
       affiliateId: string;
       kind: FlagKind;
       subject: string;
-      organizationId: string | null;
       reason: string;
     },
   ) {
@@ -137,6 +140,7 @@ export function createFlags(db: Database, now: () => Date) {
         flag: schema.affiliateFlags,
         affiliateName: flagAffiliate.name,
         organizationName: schema.organization.name,
+        orderNumber: schema.storeOrders.number,
         resolverName: resolver.name,
       })
       .from(schema.affiliateFlags)
@@ -148,6 +152,10 @@ export function createFlags(db: Database, now: () => Date) {
       .leftJoin(
         schema.organization,
         eq(schema.organization.id, schema.affiliateFlags.organizationId),
+      )
+      .leftJoin(
+        schema.storeOrders,
+        eq(schema.storeOrders.id, schema.affiliateFlags.storeOrderId),
       )
       .leftJoin(resolver, eq(resolver.id, schema.affiliateFlags.resolvedBy))
       .where(
@@ -164,7 +172,13 @@ export function createFlags(db: Database, now: () => Date) {
       .orderBy(desc(schema.affiliateFlags.raisedAt))
       .limit(filter.limit ?? 200);
     return rows.map(
-      ({ flag, affiliateName, organizationName, resolverName }) => ({
+      ({
+        flag,
+        affiliateName,
+        organizationName,
+        orderNumber,
+        resolverName,
+      }) => ({
         id: flag.id,
         kind: flagKindSchema.parse(flag.kind),
         status: flagStatusSchema.parse(flag.status),
@@ -175,6 +189,10 @@ export function createFlags(db: Database, now: () => Date) {
         },
         organizationId: flag.organizationId,
         organizationName,
+        order:
+          flag.storeOrderId && orderNumber !== null
+            ? { id: flag.storeOrderId, number: orderNumber }
+            : null,
         raisedAt: flag.raisedAt.toISOString(),
         resolvedAt: flag.resolvedAt?.toISOString() ?? null,
         resolvedBy: flag.resolvedBy
@@ -184,70 +202,87 @@ export function createFlags(db: Database, now: () => Date) {
     );
   }
 
+  // Looks at a new referral, or a course sale, for signs the affiliate
+  // referred themselves: the same mailbox or a shared company domain, or the
+  // referred person signed in from an address the affiliate has signed in
+  // from.
+  async function check(
+    affiliateId: string,
+    about: About,
+    referredUserId: string,
+  ) {
+    const subject = about.organizationId ?? about.storeOrderId;
+    if (!subject) return;
+    const [people] = await db
+      .select({
+        affiliateUserId: schema.affiliates.userId,
+        affiliateEmail: flagAffiliate.email,
+      })
+      .from(schema.affiliates)
+      .leftJoin(flagAffiliate, eq(flagAffiliate.id, schema.affiliates.userId))
+      .where(eq(schema.affiliates.id, affiliateId))
+      .limit(1);
+    const [referred] = await db
+      .select({ email: schema.user.email })
+      .from(schema.user)
+      .where(eq(schema.user.id, referredUserId))
+      .limit(1);
+    if (!people?.affiliateUserId || !referred) return;
+    const emailReason = people.affiliateEmail
+      ? emailSignal(people.affiliateEmail, referred.email)
+      : null;
+    if (emailReason)
+      await raise(db, {
+        affiliateId,
+        kind: "email_match",
+        subject,
+        ...about,
+        reason: emailReason,
+      });
+    // Loopback and private addresses are shared by everyone on a machine,
+    // a network or behind an untrusted proxy, so they say nothing.
+    const ips = async (userId: string) =>
+      new Set(
+        (
+          await db
+            .selectDistinct({ ip: schema.session.ipAddress })
+            .from(schema.session)
+            .where(eq(schema.session.userId, userId))
+        )
+          .map((row) => row.ip?.trim().toLowerCase() ?? "")
+          .filter((ip) => ip && !sharedAddress(ip)),
+      );
+    const [theirs, own] = await Promise.all([
+      ips(referredUserId),
+      ips(people.affiliateUserId),
+    ]);
+    const shared = [...theirs].some((ip) => own.has(ip));
+    if (shared)
+      await raise(db, {
+        affiliateId,
+        kind: "same_ip",
+        subject,
+        ...about,
+        reason:
+          "The customer signed in from an IP address the affiliate has signed in from",
+      });
+  }
+
   return {
     list,
-    // Looks at a new referral for signs the affiliate referred themselves:
-    // the same mailbox or a shared company domain, or the referred person
-    // signed in from an address the affiliate has signed in from.
-    async checkReferral(
+    checkReferral: (
       affiliateId: string,
       organizationId: string,
       referredUserId: string,
-    ) {
-      const [people] = await db
-        .select({
-          affiliateUserId: schema.affiliates.userId,
-          affiliateEmail: flagAffiliate.email,
-        })
-        .from(schema.affiliates)
-        .leftJoin(flagAffiliate, eq(flagAffiliate.id, schema.affiliates.userId))
-        .where(eq(schema.affiliates.id, affiliateId))
-        .limit(1);
-      const [referred] = await db
-        .select({ email: schema.user.email })
-        .from(schema.user)
-        .where(eq(schema.user.id, referredUserId))
-        .limit(1);
-      if (!people?.affiliateUserId || !referred) return;
-      const emailReason = people.affiliateEmail
-        ? emailSignal(people.affiliateEmail, referred.email)
-        : null;
-      if (emailReason)
-        await raise(db, {
-          affiliateId,
-          kind: "email_match",
-          subject: organizationId,
-          organizationId,
-          reason: emailReason,
-        });
-      // Loopback and private addresses are shared by everyone on a machine,
-      // a network or behind an untrusted proxy, so they say nothing.
-      const ips = async (userId: string) =>
-        new Set(
-          (
-            await db
-              .selectDistinct({ ip: schema.session.ipAddress })
-              .from(schema.session)
-              .where(eq(schema.session.userId, userId))
-          )
-            .map((row) => row.ip?.trim().toLowerCase() ?? "")
-            .filter((ip) => ip && !sharedAddress(ip)),
-        );
-      const [theirs, own] = await Promise.all([
-        ips(referredUserId),
-        ips(people.affiliateUserId),
-      ]);
-      const shared = [...theirs].some((ip) => own.has(ip));
-      if (shared)
-        await raise(db, {
-          affiliateId,
-          kind: "same_ip",
-          subject: organizationId,
-          organizationId,
-          reason:
-            "The customer signed in from an IP address the affiliate has signed in from",
-        });
-    },
+    ) =>
+      check(
+        affiliateId,
+        { organizationId, storeOrderId: null },
+        referredUserId,
+      ),
+    // A course sold alone (PRD 99, part C1), on the order the buyer paid.
+    checkSale: (affiliateId: string, storeOrderId: string, buyerId: string) =>
+      check(affiliateId, { organizationId: null, storeOrderId }, buyerId),
     // After a refund or chargeback: flags the affiliate when an unusual share
     // of their commissions were refunded or disputed. Runs in the webhook's
     // transaction.
@@ -270,12 +305,16 @@ export function createFlags(db: Database, now: () => Date) {
         kind: "refund_rate",
         subject: "affiliate",
         organizationId: null,
+        storeOrderId: null,
         reason: `${totals.refunded} of ${totals.all} commissions (${Math.round(share * 100)}%) were refunded or disputed`,
       });
     },
-    // An admin's verdict. Dismiss closes the flag. Reverse voids the
-    // referral it's about: its unpaid commissions are reversed and its later
-    // invoices earn nothing. Paid commissions stay paid, as with refunds.
+    // An admin's verdict. Dismiss closes the flag. Reverse voids what it's
+    // about. A referral's unpaid commissions are reversed and its later
+    // invoices earn nothing. Either way, the referred person's unpaid course
+    // sales (PRD 99, part C1) with the affiliate are reversed too, and their
+    // later ones earn nothing: courseSaleHooks reads the voided referral or
+    // the reversed flag. Paid commissions stay paid, as with refunds.
     async resolve(flagId: string, action: FlagAction, adminId: string) {
       const at = now();
       await db.transaction(async (tx) => {
@@ -299,47 +338,93 @@ export function createFlags(db: Database, now: () => Date) {
             .where(eq(schema.affiliateFlags.id, flagId));
           return;
         }
-        const organizationId = flag.organizationId;
-        if (!organizationId)
+        const { organizationId, storeOrderId } = flag;
+        if (!organizationId && !storeOrderId)
           throw new HTTPException(409, {
             message:
               "This flag is about the affiliate, not one referral. Dismiss it, or pause the affiliate.",
           });
-        // The referral first, then its commissions: the order billing's
-        // listener locks them in, so the two can't deadlock.
-        await tx
-          .update(schema.affiliateReferrals)
-          .set({ voidedAt: at })
-          .where(
-            and(
-              eq(schema.affiliateReferrals.organizationId, organizationId),
-              eq(schema.affiliateReferrals.affiliateId, flag.affiliateId),
-              isNull(schema.affiliateReferrals.voidedAt),
-            ),
-          );
-        await tx
-          .update(schema.affiliateCommissions)
-          .set({ status: "reversed", amount: 0, reversedAt: at })
-          .where(
-            and(
-              eq(schema.affiliateCommissions.organizationId, organizationId),
-              eq(schema.affiliateCommissions.affiliateId, flag.affiliateId),
-              inArray(schema.affiliateCommissions.status, [
-                "pending",
-                "approved",
-              ]),
-              isNull(schema.affiliateCommissions.payoutId),
-            ),
-          );
-        // Every open flag on the same referral is settled by this.
+        const commissions = schema.affiliateCommissions;
+        const orders = schema.storeOrders;
+        const reverse = { status: "reversed", amount: 0, reversedAt: at };
+        const unpaid = and(
+          eq(commissions.affiliateId, flag.affiliateId),
+          inArray(commissions.status, ["pending", "approved"]),
+          isNull(commissions.payoutId),
+        );
+        let buyerId: string | null = null;
+        if (organizationId) {
+          // The referral first, then its commissions: the order billing's
+          // listener locks them in, so the two can't deadlock.
+          await tx
+            .update(schema.affiliateReferrals)
+            .set({ voidedAt: at })
+            .where(
+              and(
+                eq(schema.affiliateReferrals.organizationId, organizationId),
+                eq(schema.affiliateReferrals.affiliateId, flag.affiliateId),
+                isNull(schema.affiliateReferrals.voidedAt),
+              ),
+            );
+          await tx
+            .update(commissions)
+            .set(reverse)
+            .where(and(eq(commissions.organizationId, organizationId), unpaid));
+          const [referral] = await tx
+            .select({ userId: schema.affiliateReferrals.referredUserId })
+            .from(schema.affiliateReferrals)
+            .where(
+              and(
+                eq(schema.affiliateReferrals.organizationId, organizationId),
+                eq(schema.affiliateReferrals.affiliateId, flag.affiliateId),
+              ),
+            )
+            .limit(1);
+          buyerId = referral?.userId ?? null;
+        } else if (storeOrderId) {
+          const [order] = await tx
+            .select({ userId: orders.userId })
+            .from(orders)
+            .where(eq(orders.id, storeOrderId))
+            .limit(1);
+          buyerId = order?.userId ?? null;
+        }
+        // The person's course sales, or this sale alone if they've gone.
+        const theirs = (
+          column:
+            | typeof commissions.storeOrderId
+            | typeof schema.affiliateFlags.storeOrderId,
+        ) =>
+          buyerId
+            ? inArray(
+                column,
+                tx
+                  .select({ id: orders.id })
+                  .from(orders)
+                  .where(eq(orders.userId, buyerId)),
+              )
+            : storeOrderId
+              ? eq(column, storeOrderId)
+              : undefined;
+        const sales = theirs(commissions.storeOrderId);
+        if (sales)
+          await tx.update(commissions).set(reverse).where(and(sales, unpaid));
+        // Every open flag on the same referral, or the same person's course
+        // sales, is settled by this.
         await tx
           .update(schema.affiliateFlags)
           .set({ status: "reversed", ...resolved })
           .where(
             and(
               eq(schema.affiliateFlags.affiliateId, flag.affiliateId),
-              eq(schema.affiliateFlags.organizationId, organizationId),
               eq(schema.affiliateFlags.status, "open"),
+              or(
+                eq(schema.affiliateFlags.id, flagId),
+                organizationId
+                  ? eq(schema.affiliateFlags.organizationId, organizationId)
+                  : undefined,
+                theirs(schema.affiliateFlags.storeOrderId),
+              ),
             ),
           );
       });

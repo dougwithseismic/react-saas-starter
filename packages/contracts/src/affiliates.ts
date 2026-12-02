@@ -619,6 +619,8 @@ export const affiliateFlagSchema = z.object({
   // The referral it's about; null for flags on the affiliate as a whole.
   organizationId: z.string().nullable(),
   organizationName: z.string().nullable(),
+  // Or the course sale's store order it's about (PRD 99, part C1).
+  order: z.object({ id: z.string(), number: z.number().int() }).nullable(),
   raisedAt: z.string(),
   resolvedAt: z.string().nullable(),
   resolvedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -630,7 +632,8 @@ export const flagQuerySchema = z.object({
   affiliateId: z.string().min(1).max(200).optional(),
 });
 // dismiss: the flag was fine. reverse: the referral was not; its unpaid
-// commissions are reversed and its later invoices earn nothing.
+// commissions are reversed and its later invoices earn nothing, nor do its
+// person's course sales through the affiliate (PRD 99, part C1).
 export const flagActions = ["dismiss", "reverse"] as const;
 export const flagActionSchema = z.object({ action: z.enum(flagActions) });
 export type FlagAction = (typeof flagActions)[number];

@@ -8,7 +8,17 @@ import {
   type OrderStatus,
   orderPaid,
 } from "@repo/contracts";
-import { and, type Database, desc, eq, lte, or, schema, sql } from "@repo/db";
+import {
+  and,
+  type Database,
+  desc,
+  eq,
+  isNotNull,
+  lte,
+  or,
+  schema,
+  sql,
+} from "@repo/db";
 import type { Logger } from "../../lib/logger.js";
 import type { AnalyticsSink } from "../analytics/analytics.js";
 import type {
@@ -78,6 +88,13 @@ type Options = {
     tx: BillingTransaction,
     affiliateId: string,
   ) => Promise<void>;
+  // Looks at a course sale's buyer for signs the affiliate is them, once the
+  // webhook commits (courseSaleHooks only).
+  checkSale?: (
+    affiliateId: string,
+    storeOrderId: string,
+    buyerId: string,
+  ) => void;
   // Credits the organisation to the affiliate whose coupon code the invoice
   // used, before the commission is worked out (PRD 45). May return a check
   // to run once the webhook commits.
@@ -486,10 +503,12 @@ export function commissionHooks({
  * The buyer's affiliate is the one they signed up through, earning within
  * its commission months of the sign-up; or else the one whose link the
  * checkout came through, which is this sale's own touch. Never the buyer
- * themselves. The order's payment intent stands in for the invoice: one
- * commission per order. Only its course lines earn, by their share of what
- * was paid (courseSaleOf); refunds and chargebacks take the same share
- * back, as they do from an invoice's.
+ * themselves, and the same fraud controls as a referral: an affiliate an
+ * admin voided for this person (a reversed flag) earns nothing from them,
+ * and each sale that earns is checked for signs the buyer is the affiliate.
+ * The order's payment intent stands in for the invoice: one commission per
+ * order. Only its course lines earn, by their share of what was paid
+ * (courseSaleOf); what comes back of them is taken back in the same way.
  */
 export function courseSaleHooks({
   terms,
@@ -497,17 +516,68 @@ export function courseSaleHooks({
   logger,
   onEarned,
   checkRefundRate,
+  checkSale,
 }: Options): BillingHooks {
   const isolated = isolate(logger);
   const orders = schema.storeOrders;
+  type Candidate = {
+    affiliateId: string;
+    affiliateUserId: string | null;
+    status: string;
+    tag: string | null;
+    since: Date;
+  };
 
-  /** The buyer's affiliate for an order, as described above. */
+  /**
+   * Whether an admin reversed a flag about this buyer and affiliate: on a
+   * referral of theirs (which voids it), or on a course sale of theirs.
+   */
+  async function voided(
+    tx: BillingTransaction,
+    buyerId: string,
+    affiliateId: string,
+  ) {
+    const referrals = schema.affiliateReferrals;
+    const flags = schema.affiliateFlags;
+    const [referral] = await tx
+      .select({ id: referrals.organizationId })
+      .from(referrals)
+      .where(
+        and(
+          eq(referrals.referredUserId, buyerId),
+          eq(referrals.affiliateId, affiliateId),
+          isNotNull(referrals.voidedAt),
+        ),
+      )
+      .limit(1);
+    if (referral) return true;
+    const [sale] = await tx
+      .select({ id: flags.id })
+      .from(flags)
+      .innerJoin(orders, eq(orders.id, flags.storeOrderId))
+      .where(
+        and(
+          eq(flags.affiliateId, affiliateId),
+          eq(flags.status, "reversed"),
+          eq(orders.userId, buyerId),
+        ),
+      )
+      .limit(1);
+    return Boolean(sale);
+  }
+
+  /**
+   * The buyer's affiliate for an order, as described above, with its rate:
+   * the first that can earn on it; or else the first, with no rate, whose
+   * referred revenue it still is.
+   */
   async function attribution(
     tx: BillingTransaction,
     order: typeof orders.$inferSelect,
     buyerId: string,
     paidAt: Date,
   ) {
+    const candidates: Candidate[] = [];
     const [signup] = await tx
       .select({
         affiliateId: schema.affiliates.id,
@@ -523,31 +593,50 @@ export function courseSaleHooks({
       )
       .where(eq(schema.affiliateSignups.userId, buyerId))
       .limit(1);
-    if (signup && signup.affiliateUserId !== buyerId) return signup;
+    if (signup && signup.affiliateUserId !== buyerId) candidates.push(signup);
     const code = order.referral?.code;
-    if (!code) return null;
-    const [linked] = await tx
-      .select({
-        affiliateId: schema.affiliates.id,
-        affiliateUserId: schema.affiliates.userId,
-        status: schema.affiliates.status,
-      })
-      .from(schema.affiliates)
-      .where(
-        and(
-          eq(schema.affiliates.code, code),
-          eq(schema.affiliates.status, "approved"),
-        ),
-      )
-      .limit(1);
+    const [linked] = code
+      ? await tx
+          .select({
+            affiliateId: schema.affiliates.id,
+            affiliateUserId: schema.affiliates.userId,
+            status: schema.affiliates.status,
+          })
+          .from(schema.affiliates)
+          .where(
+            and(
+              eq(schema.affiliates.code, code),
+              eq(schema.affiliates.status, "approved"),
+            ),
+          )
+          .limit(1)
+      : [];
     // The demo seed's affiliate (PRD 85) refers nobody.
     if (
-      !linked ||
-      isSampleData(linked.affiliateId) ||
-      linked.affiliateUserId === buyerId
+      linked &&
+      !isSampleData(linked.affiliateId) &&
+      linked.affiliateUserId !== buyerId
     )
-      return null;
-    return { ...linked, tag: order.referral?.tag ?? null, since: paidAt };
+      candidates.push({
+        ...linked,
+        tag: order.referral?.tag ?? null,
+        since: paidAt,
+      });
+    for (const candidate of candidates) {
+      if (candidate.status !== "approved") continue;
+      const rate = await rateAt(tx, candidate.affiliateId, paidAt, terms);
+      if (
+        withinCommissionMonths(
+          candidate.since,
+          paidAt,
+          rate.commissionMonths,
+        ) &&
+        !(await voided(tx, buyerId, candidate.affiliateId))
+      )
+        return { ...candidate, rate };
+    }
+    const [first] = candidates;
+    return first ? { ...first, rate: null } : null;
   }
 
   async function paid(
@@ -570,11 +659,17 @@ export function courseSaleHooks({
     const invoiceId = order?.stripePaymentIntentId;
     if (!order?.userId || !invoiceId || !orderPaid(order.status as OrderStatus))
       return;
-    const sale = await courseSaleOf(tx, order);
+    const buyerId = order.userId;
+    // Shipping's tax is in the order's tax, as shipping is in its total.
+    const sale = await courseSaleOf(
+      tx,
+      order,
+      event.session.shipping_cost?.amount_tax ?? 0,
+    );
     if (!sale || sale.amountPaid <= 0) return;
     await lockInvoice(tx, invoiceId);
     const paidAt = order.paidAt ?? event.at;
-    const referral = await attribution(tx, order, order.userId, paidAt);
+    const referral = await attribution(tx, order, buyerId, paidAt);
     if (!referral) return;
     const currency = order.currency.toLowerCase();
     const base = Math.max(0, sale.amountPaid - sale.tax);
@@ -592,11 +687,8 @@ export function courseSaleHooks({
         paidAt,
       })
       .onConflictDoNothing();
-    if (referral.status !== "approved") return;
-    const rate = await rateAt(tx, referral.affiliateId, paidAt, terms);
-    if (!withinCommissionMonths(referral.since, paidAt, rate.commissionMonths))
-      return;
-    const rateBasisPoints = commissionBasisPoints(rate);
+    if (!referral.rate) return;
+    const rateBasisPoints = commissionBasisPoints(referral.rate);
     const earned = commissionFor(base, rateBasisPoints);
     if (earned <= 0) return;
     // What has come back already: the order writer applied it first.
@@ -646,12 +738,16 @@ export function courseSaleHooks({
           onEarned(referral.affiliateId, amount, currency),
         );
     }
+    if (row && amount > 0 && checkSale)
+      context.afterCommit(() =>
+        checkSale(referral.affiliateId, order.id, buyerId),
+      );
   }
 
   // A refund or chargeback on a course sale's payment: its commission
-  // takes back the courses' share of what the order now has back. One
-  // before the commission needs nothing kept: the paid listener reads the
-  // order, which already counts it.
+  // takes back what the order now has back of its courses (courseSaleOf).
+  // One before the commission needs nothing kept: the paid listener reads
+  // the order, which already counts it.
   async function refunded(event: StoreChargeRefunded, tx: BillingTransaction) {
     await lockInvoice(tx, event.paymentIntentId);
     const [commission] = await tx
@@ -668,10 +764,14 @@ export function courseSaleHooks({
       .limit(1);
     const sale = order ? await courseSaleOf(tx, order) : null;
     if (!sale) return;
-    const next = {
-      refunded: Math.max(commission.refunded, sale.refunded),
-      disputed: Math.max(commission.disputed, sale.disputed),
-    };
+    // What has come back only grows, though a chargeback can move some of
+    // it from refunded to disputed.
+    const next = { refunded: sale.refunded, disputed: sale.disputed };
+    if (
+      next.refunded + next.disputed <
+      commission.refunded + commission.disputed
+    )
+      return;
     await applyTaken(tx, commission, next, event.refundedAt, checkRefundRate);
   }
 

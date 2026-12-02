@@ -544,7 +544,8 @@ Where things live:
   commissions in `affiliates.ts`; `store.course_sale_updated` in `audit.ts`; the sample course's
   product (`courseProducts`) in `site-template/store.ts`.
 - **Database**: migration `0088_store-course-products.sql`: `store_products.course_id` (unique,
-  cascading with the course), `store_orders.referral` and `affiliate_commissions.store_order_id`.
+  cascading with the course), `store_orders.referral`, and `affiliate_commissions.store_order_id`
+  and `affiliate_flags.store_order_id` (both indexed).
 - **Server**: `modules/store/course-sales.ts` (putting a course on sale, the course a product
   sells, `courseSaleOf` for commissions); `GET /api/store/courses/{courseId}/sale` and `GET`,
   `PUT /api/admin/store/courses/{courseId}/sale` in `store/routes.ts`; the cart's `priceCourse`
@@ -588,9 +589,27 @@ Decisions made while building:
 - **Commissions** come only from billing's listeners: the store's paid and refund events run
   the order writer, then `courseSaleHooks`, in the same webhook transaction. The affiliate is
   the buyer's sign-up affiliate (months from the sign-up), or else the checkout's referral
-  cookie (months from the payment). The course lines' share of the order earns; shipping,
-  other products and bundles don't. Refunds take the same share back. One commission per
-  payment intent, so redelivered events write nothing.
+  cookie (months from the payment): the first of them that can earn, so a sign-up affiliate
+  that is suspended, past its months or voided for the buyer falls back to the cookie. The
+  course lines' share of the order earns, less tax (shipping's tax included); shipping, other
+  products and bundles don't. One commission per payment intent, so redelivered events write
+  nothing.
+- **Clawback** (from the money review). What comes back comes off the rest of the order first,
+  so refunding a mug or the shipping leaves the commission alone, and once every course line
+  sold alone is taken back the whole commission is reversed. Chargebacks count first within
+  the courses' part.
+- **Fraud controls** (from the money review). Each sale that earns runs the referral checks
+  (`flags.checkSale`: email and shared address), with the order as the flag's subject
+  (`affiliate_flags.store_order_id`). Reverse on such a flag, or on a referral's flag, reverses
+  the person's unpaid course commissions with that affiliate, and their later course sales earn
+  nothing from it.
+- **Checkout refuses** a course the buyer already has through their own grants (409; a plan
+  doesn't count, since it can end) and one in the cart both alone and in a bundle (409). A £0
+  price is refused from both editors in favour of Free with an account.
+- **A refund racing the payment.** PRD 93's order writer had no lock shared by a payment's paid
+  and refund events, so a refund arriving while the paid event was in flight could be missed by
+  both (and a refunded course stay open). Both now take `pg_advisory_xact_lock(93,
+  hashtext(payment intent))` first.
 - **The sample course sold alone** comes from the site patch's store step (`addMissing`), on a
   store that installed the samples before and still has the sample course: on sale at 29.00
   (less than the 39.00 sample bundle that includes it) while the course is the template's, published and unedited, or as a draft when an admin has

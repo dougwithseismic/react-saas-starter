@@ -59,7 +59,9 @@ export function CourseSaleCard({
   const currency = query.data.currency;
   const dirty =
     onSale !== (sale?.onSale ?? false) || price !== (sale?.price ?? null);
-  const blocked = onSale && !published;
+  // Free goes through its access above, which needs no checkout.
+  const free = price === 0;
+  const blocked = (onSale && !published) || free;
   // Its own words, not a second Save beside the access form's.
   const action = sale?.onSale
     ? onSale
@@ -102,7 +104,11 @@ export function CourseSaleCard({
             htmlFor={ids.price}
             error={
               problem ??
-              (onSale && price === null ? "Give it a price to sell it" : null)
+              (free
+                ? "A course can't be sold for nothing: to give it away, tick Free with an account above"
+                : onSale && price === null
+                  ? "Give it a price to sell it"
+                  : null)
             }
           >
             <MoneyInput
@@ -115,7 +121,7 @@ export function CourseSaleCard({
             />
           </Field>
         </fieldset>
-        {blocked && (
+        {onSale && !published && (
           <p role="alert" className="text-[12px] text-destructive">
             Publish the course before you put it on sale.
           </p>

@@ -829,7 +829,8 @@ answers 400 and says where to go.
 
 **Storage** (migration `0088_store-course-products.sql`): `store_products.course_id` (unique,
 so one product per course, deleted with the course), `store_orders.referral` (the affiliate
-link the checkout came through, below) and `affiliate_commissions.store_order_id`.
+link the checkout came through, below), and `affiliate_commissions.store_order_id` and
+`affiliate_flags.store_order_id`, both indexed.
 
 **One price.** `PUT /api/admin/store/courses/{courseId}/sale` (`requireAdmin`, audited
 `store.course_sale_updated` with the price, on or off and the product) makes the product the
@@ -837,7 +838,9 @@ first time (the course's title, address, summary, cover and SEO, one variant) or
 The price is the product's alone, so Admin → Store edits the same row, and its editor shows
 "Sells the course …" with a link back in place of Kind, with no options, stock or quantity. On
 sale needs the course published and a cover; off sale makes the product a draft (an archived
-one stays archived) and keeps its orders and price. A course product sells only while its
+one stays archived) and keeps its orders and price. A price of £0 is refused here and in Admin →
+Store (400, "A course can't be sold for nothing…"): Free with an account on the course's Access
+tab gives it away with no checkout. A course product sells only while its
 course is published, whatever its status (its variant shows unavailable). `GET
 /api/admin/store/courses/{courseId}/sale` answers the card (viewers too), and `GET
 /api/store/courses/{courseId}/sale` (public) gives the course's offer the variant, price and
@@ -847,8 +850,12 @@ how buying works, or null.
 (adding it again says "The course is in your cart already", and the line says the course goes
 on the buyer's account), and only while the course is published. A course goes on an
 account, so checkout answers 401 for a signed-out buyer, as for a bundle with a course: the
-offer sends them to sign up and come back, and the product page says to sign in first. Its order
-line carries the course (`kind` course, `course_id`). Only Stripe's paid webhook opens it: the
+offer sends them to sign up and come back, and the product page says to sign in first.
+Checkout also answers 409 for a course the buyer has already through their own grants (an order
+that stands, an enrolment, or email access once verified; a plan doesn't count, as a plan can
+end), "You have … already: take it out of your cart.", and for a course in the cart both on its
+own and in a bundle, "… is in your cart twice, on its own and in a bundle". A bundle holding a
+course they have still sells. Its order line carries the course (`kind` course, `course_id`). Only Stripe's paid webhook opens it: the
 order writer adds a `purchase` enrolment (`courseOrderGrants`), once however often Stripe sends
 it, and `courseGrants` opens the course while the order stands and the line isn't taken back.
 Account → Orders links the line to the course while it's open ("Course · Taken back" once it
@@ -859,7 +866,10 @@ takes the line back, so the course closes unless something else opens it: a plan
 another order, or an admin's enrolment. A partial refund keeps it open unless the admin ticks
 the course in the refund dialog (sent as `revoke`, as for a bundle's grants), because the store
 can't know which part of a mixed order was refunded. The enrolment stays either way, as their
-place in the course.
+place in the course. A refund that arrives before the payment is applied by the paid event, so
+the course never opens. The paid and refunded events for one payment take a lock on its payment
+intent (`pg_advisory_xact_lock(93, …)` in the order writer, as billing's `lockInvoice` does for
+an invoice), so a refund racing the payment waits for it rather than being missed by both.
 
 **Affiliates.** A course sold alone earns a commission through billing's listeners, never from
 the store or courses modules: `affiliates.orderHooks` (`courseSaleHooks` in
@@ -868,11 +878,14 @@ writer, so it reads the order already paid or refunded. The buyer's affiliate is
 signed up through (`affiliate_signups`, their commission months counted from the sign-up), or
 else the checkout's referral cookie (`affiliate_ref`, kept on the order as `referral`, from an
 approved affiliate that isn't the demo's sample, months counted from the payment), never the
-buyer themselves. The commission is on the course lines' share of what was paid, less shipping
-and tax (`courseSaleOf` in `course-sales.ts`: a mug in the same order earns nothing), at the
+buyer themselves; a sign-up whose affiliate can't earn on it falls back to the cookie. The
+commission is on the course lines' share of what was paid, less shipping and tax, shipping's tax
+included (`courseSaleOf` in `course-sales.ts`: a mug in the same order earns nothing), at the
 affiliate's rate, one per payment (`invoice_id` is the order's payment intent, `organization_id`
-null, `store_order_id` the order), and a refund or chargeback takes back the courses' share as
-it does for an invoice. Bundles earn nothing. Admin → Affiliates → Commissions names the order
+null, `store_order_id` the order). What comes back comes off the rest of the order first, and
+all of the courses' part once every course line is taken back. Bundles earn nothing. Each sale
+that earns is checked for self-referral, and a flag on it can be reversed (see
+[Affiliates](21-affiliates.md)). Admin → Affiliates → Commissions names the order
 ("Store order #12") with a link to it, and to the payment in Stripe.
 
 **Samples.** The sample store sells the sample course alone at £29.00 (less than the

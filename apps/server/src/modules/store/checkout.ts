@@ -43,6 +43,7 @@ import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Logger } from "../../lib/logger.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
+import { courseGrants } from "../courses/service.js";
 import { loadBundles } from "./bundles.js";
 import {
   type CartOwner,
@@ -452,6 +453,40 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
           // course since the cart was read.
           if (!visitor.userId && sold.some((line) => line.courseId))
             throw signInFirst();
+          // A course sold alone (part C1) is never charged for what the
+          // buyer gets anyway: one their bundle in the cart opens too, or
+          // one they have already. A plan's course doesn't count: a plan can
+          // end, and buying it is how to keep it.
+          const alone = sold.filter(
+            (line) => line.courseId && !line.bundleLineId,
+          );
+          for (const line of alone)
+            if (
+              sold.some(
+                (other) => other !== line && other.courseId === line.courseId,
+              )
+            )
+              throw new HTTPException(409, {
+                message: `${line.title} is in your cart twice, on its own and in a bundle: take the one on its own out.`,
+              });
+          if (alone.length && visitor.userId) {
+            const [learner] = await tx
+              .select({
+                id: schema.user.id,
+                email: schema.user.email,
+                emailVerified: schema.user.emailVerified,
+              })
+              .from(schema.user)
+              .where(eq(schema.user.id, visitor.userId));
+            const owned = new Set(
+              learner ? await courseGrants(tx, learner) : [],
+            );
+            const have = alone.find((line) => owned.has(line.courseId ?? ""));
+            if (have)
+              throw new HTTPException(409, {
+                message: `You have ${have.title} already: take it out of your cart.`,
+              });
+          }
           const [order] = await tx
             .insert(orders)
             .values({

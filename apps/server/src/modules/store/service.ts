@@ -86,6 +86,7 @@ import {
 import {
   coursePublished,
   createCourseSales,
+  freeCourse,
   productCourse,
   unpublishedCourse,
 } from "./course-sales.js";
@@ -1014,6 +1015,8 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
                 "A course goes on sale from its own page: open it in Admin → Courses and turn on Sell in the store",
             });
           const course = input.kind === "course";
+          if (course && input.price !== null && input.price <= 0)
+            throw freeCourse();
           if (bundle || course) {
             input.options = [];
             input.trackStock = false;

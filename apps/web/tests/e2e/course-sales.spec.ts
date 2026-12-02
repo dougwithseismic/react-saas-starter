@@ -541,6 +541,10 @@ test("an admin puts a course on sale from its Access tab", async ({ page }) => {
   await expect(action).toBeDisabled();
   await card.getByRole("switch", { name: /Sell it in the store/ }).click();
   await expect(card.getByText("Give it a price to sell it")).toBeVisible();
+  // £0 isn't a price: the card points to Free with an account instead.
+  await card.getByRole("textbox", { name: "Price" }).fill("0");
+  await expect(card.getByText(/can't be sold for nothing/)).toBeVisible();
+  await expect(action).toBeDisabled();
   await card.getByRole("textbox", { name: "Price" }).fill("49");
   await action.click();
   await expect.poll(() => puts).toEqual([{ onSale: true, price: 4900 }]);

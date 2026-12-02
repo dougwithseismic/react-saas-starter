@@ -219,7 +219,11 @@ export function createAffiliates(
   });
   // Courses sold in the store (PRD 99, part C1): registered after the
   // store's order writer, whose paid or refunded order they read.
-  const orderHooks: BillingHooks = courseSaleHooks(commissionOptions);
+  const orderHooks: BillingHooks = courseSaleHooks({
+    ...commissionOptions,
+    checkSale: (affiliateId, storeOrderId, buyerId) =>
+      background(() => flags.checkSale(affiliateId, storeOrderId, buyerId)),
+  });
   const linkFor = (code: string | null) =>
     code ? `${env.APP_ORIGIN}/?ref=${encodeURIComponent(code)}` : null;
   const groups = createGroups(db, { terms, now, appOrigin: env.APP_ORIGIN });

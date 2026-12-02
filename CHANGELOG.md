@@ -11,7 +11,10 @@
   Add to cart. Someone who already has the course, through a plan, a bundle, an earlier order
   or an admin adding them, sees "You're enrolled" and **Continue** instead.
 - A course goes on an account, so buyers sign in before checking out, as with bundles. It goes
-  in the cart once, and only while the course is published.
+  in the cart once, and only while the course is published. Checkout won't charge someone for a
+  course they already have from an earlier order or an enrolment, or for one that's in the cart
+  both on its own and in a bundle. A plan doesn't count as having it, since a plan can end.
+- A course can't be sold for £0: to give it away, tick Free with an account on its Access tab.
 - Paying opens the course straight away, once, however often Stripe sends the payment. The
   order shows in Account → Orders with a link to the course.
 - A full refund closes the course again, but only what that order opened: a plan, a bundle or
@@ -19,9 +22,16 @@
   tick the course in the refund dialog.
 - Bundles can include the course, and their "bought separately" price counts it.
 - Affiliates earn on a course bought alone, at their usual rate: from the buyer they referred at
-  sign-up, or from the link the buyer came through. Only the course's share of the order earns,
-  refunds take the same share back, and bundles earn nothing. Admin → Affiliates → Commissions
-  shows the order and links to the payment in Stripe.
+  sign-up, or else from the link the buyer came through, which also earns when the sign-up's
+  affiliate is suspended or past its commission months. Only the course's share of the order
+  earns, less tax, and bundles earn nothing. Refunding something else in the order, or the
+  shipping, leaves the commission alone; taking the course back reverses all of it. Admin →
+  Affiliates → Commissions shows the order and links to the payment in Stripe.
+- A course sale is checked for self-referral like a referral is, and flagged on its order.
+  Reversing a flag reverses that buyer's unpaid course commissions with the affiliate, and their
+  later course sales earn it nothing.
+- Fixed: a store refund arriving at the same moment as Stripe's payment could be missed, leaving
+  the order paid and its course open.
 - The sample store now sells the sample course at 29.00. Sites that installed both before get it
   from the next site update, or as a draft if you've edited the course.
 - Try it: in Admin → Courses open a course, go to Access, turn on Sold in the store, give it a

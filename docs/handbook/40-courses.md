@@ -49,7 +49,8 @@ Admins can, in Admin → Courses (`/admin/courses`):
   give it a price: "Put it on sale" makes the course's store product (the first time) and puts
   it on sale. "Update the price" changes the price, and "Take it off sale" makes the product a
   draft, keeping its orders and its price for next time. The course has to be published, and
-  it needs a cover (the course's, or the product's). The card links to the product in Admin →
+  it needs a cover (the course's, or the product's). £0 isn't a price: the card says to tick
+  Free with an account instead, which gives it away with no checkout. The card links to the product in Admin →
   Store and to its page in the shop. Plans and bundles still open the course as before;
 - on **Students**, add, rename, re-date and delete cohorts, and choose the one new enrolments
   join ("Taking new enrolments"). The list shows each student's cohort (changed in place),
@@ -228,7 +229,9 @@ Stripe sends it, and never over an enrolment already there. `purchase` was taken
 `grantingSources`, so the enrolment opens nothing on its own: a refund in full marks the line
 and closes the course, leaving a plan, a bundle, another order or an admin's enrolment to open
 it still. A partial refund keeps it open unless the admin ticks the course in the refund dialog
-(Store). `GET /api/store/courses/{courseId}/sale` (public) is what the offer reads: the
+(Store). Checkout refuses it to someone it already opens for through their own grants (a plan
+doesn't count), and in a cart that also has a bundle holding it. `GET
+/api/store/courses/{courseId}/sale` (public) is what the offer reads: the
 product's one variant and price, or null when it isn't on sale. Admins put it on sale with `PUT
 /api/admin/store/courses/{courseId}/sale` (audited as `store.course_sale_updated`).
 

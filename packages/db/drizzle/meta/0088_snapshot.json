@@ -1,5 +1,5 @@
 {
-  "id": "444a4c48-243c-451e-b21f-52af02ef8d98",
+  "id": "02a4cb55-3467-4823-b9c8-cce6738b2983",
   "prevId": "581afb99-fc12-47ce-834a-235eaecd2da8",
   "version": "7",
   "dialect": "postgresql",
@@ -226,6 +226,21 @@
           "columns": [
             {
               "expression": "earned_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "affiliate_commissions_store_order_idx": {
+          "name": "affiliate_commissions_store_order_idx",
+          "columns": [
+            {
+              "expression": "store_order_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -518,6 +533,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "store_order_id": {
+          "name": "store_order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "reason": {
           "name": "reason",
           "type": "text",
@@ -565,6 +586,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "affiliate_flags_store_order_idx": {
+          "name": "affiliate_flags_store_order_idx",
+          "columns": [
+            {
+              "expression": "store_order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -587,6 +623,19 @@
           "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "affiliate_flags_store_order_id_store_orders_id_fk": {
+          "name": "affiliate_flags_store_order_id_store_orders_id_fk",
+          "tableFrom": "affiliate_flags",
+          "tableTo": "store_orders",
+          "columnsFrom": [
+            "store_order_id"
           ],
           "columnsTo": [
             "id"

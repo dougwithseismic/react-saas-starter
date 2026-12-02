@@ -36,6 +36,11 @@ export const unpublishedCourse = () =>
   new HTTPException(400, {
     message: "Publish the course before you put it on sale",
   });
+export const freeCourse = () =>
+  new HTTPException(400, {
+    message:
+      "A course can't be sold for nothing: to give it away, make it Free with an account on its Access tab instead",
+  });
 
 /** Whether a course is on the site, which selling it needs. */
 export async function coursePublished(reader: Reader, courseId: string) {
@@ -162,6 +167,8 @@ export function createCourseSales(
           });
         if (input.onSale && course.status !== "published")
           throw unpublishedCourse();
+        // Free goes through its access, which needs no checkout.
+        if (input.price <= 0) throw freeCourse();
         const existing = await productFor(tx, courseId);
         const media = existing?.media.length
           ? existing.media
@@ -273,8 +280,15 @@ export type CourseSales = ReturnType<typeof createCourseSales>;
  * The part of a paid order that bought courses sold alone, for an
  * affiliate's commission on it (affiliates' course sale listeners): the
  * courses' share of the lines, applied to what was paid less shipping, and
- * to its tax, refunds and chargebacks. Bundles earn nothing, so their lines
- * don't count. Null when the order bought no course.
+ * to its tax less shipping's (`shippingTax`, from the paid event's
+ * session). Bundles earn nothing, so their lines don't count. Null when
+ * the order bought no course.
+ *
+ * What has come back (refunds and lost chargebacks, which the order counts
+ * together) comes off the rest of the order first: refunding a mug or the
+ * shipping leaves the courses' part alone. Once every course line is taken
+ * back (a full refund, or an admin picking the course in a refund), all of
+ * the courses' part has come back. Chargebacks count first within it.
  */
 export async function courseSaleOf(
   reader: Reader,
@@ -288,10 +302,15 @@ export async function courseSaleOf(
     | "amountRefunded"
     | "amountDisputed"
   >,
+  shippingTax = 0,
 ) {
   const items = schema.storeOrderItems;
   const lines = await reader
-    .select({ unitPrice: items.unitPrice, quantity: items.quantity })
+    .select({
+      unitPrice: items.unitPrice,
+      quantity: items.quantity,
+      revokedAt: items.revokedAt,
+    })
     .from(items)
     .where(
       and(
@@ -310,13 +329,18 @@ export async function courseSaleOf(
   const amountPaid = Math.round(
     Math.max(0, order.total - order.shipping) * share,
   );
-  const ofPaid = (amount: number) =>
-    Math.min(amountPaid, Math.round((amount * amountPaid) / order.total));
+  const back = Math.min(order.total, order.amountRefunded);
+  const coursesBack = lines.every((line) => line.revokedAt)
+    ? amountPaid
+    : Math.min(amountPaid, Math.max(0, back - (order.total - amountPaid)));
+  const disputed = Math.min(coursesBack, order.amountDisputed);
   return {
     amountPaid,
-    tax: Math.min(amountPaid, Math.round(order.tax * share)),
-    // Stripe's refunded total counts the chargebacks too.
-    refunded: ofPaid(Math.max(0, order.amountRefunded - order.amountDisputed)),
-    disputed: ofPaid(order.amountDisputed),
+    tax: Math.min(
+      amountPaid,
+      Math.round(Math.max(0, order.tax - shippingTax) * share),
+    ),
+    refunded: coursesBack - disputed,
+    disputed,
   };
 }

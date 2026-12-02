@@ -222,14 +222,28 @@ null and `store_order_id` set.
   the sign-up), or else the one whose link the checkout came through: checkout keeps the
   `affiliate_ref` cookie's code and tag on the order (`store_orders.referral`), and an approved
   affiliate's code earns from that payment's time. Never the buyer themselves, and never the
-  demo's sample affiliate.
+  demo's sample affiliate. The first of the two that can earn on the sale wins: a sign-up whose
+  affiliate is suspended, is past its commission months, or was voided for this person falls
+  back to the link (the same affiliate's link counts, as that sale's own touch). When neither
+  can earn, the sign-up's affiliate is credited the referred revenue and nothing is earned.
+- Voided for this person means an admin reversed a flag about them with that affiliate: on a
+  referral of theirs (`affiliate_referrals.voided_at`, matched by `referred_user_id`), or on a
+  course sale of theirs (a `reversed` flag on one of their store orders).
 - Only the order's course lines sold alone earn (`courseSaleOf` in
   `modules/store/course-sales.ts`): their share of the subtotal, applied to what was paid less
-  shipping, and to the tax. A bundle earns nothing, even one holding courses, and neither do
-  physical or digital products.
+  shipping, and to the tax less shipping's tax (`shipping_cost.amount_tax` on the paid
+  session). A bundle earns nothing, even one holding courses, and neither do physical or
+  digital products.
+- What comes back (refunds and lost chargebacks, which the order counts together) comes off the
+  rest of the order first: refunding a mug or the shipping leaves the commission alone, and only
+  what is left over comes off the courses' part. Once every course line sold alone is taken
+  back (a full refund, or an admin picking the course in a partial one), all of the courses'
+  part has come back and the commission is reversed. Chargebacks count first within it, so the
+  commission's `disputed` is what was lost to them.
 - The rest is the invoice path: referred revenue is recorded whether or not it earns, the rate
-  and months come from `rateAt`, refunds and chargebacks take back the same share (scaled from
-  the order's totals), and the "you earned" email goes out after commit.
+  and months come from `rateAt`, and the "you earned" email goes out after commit. Each sale
+  that earns is checked for self-referral after commit (`flags.checkSale`), with the order as
+  the flag's subject.
 
 **Flags** (`flags.ts`, table `affiliate_flags`) are for an admin to judge; nothing is rejected
 automatically. Each is raised once per affiliate, kind and subject, and a resolved flag is not
@@ -237,8 +251,8 @@ raised again.
 
 | Kind | Raised when | About |
 | --- | --- | --- |
-| `email_match` | the referred user's email is the affiliate's mailbox (Gmail dots and `+suffix` ignored) or shares a company domain; public mail providers don't count | the referral |
-| `same_ip` | the referred user and the affiliate have a Better Auth session from the same address; loopback and private addresses are ignored and the address isn't shown | the referral |
+| `email_match` | the referred user's email is the affiliate's mailbox (Gmail dots and `+suffix` ignored) or shares a company domain; public mail providers don't count | the referral, or a course sale's order |
+| `same_ip` | the referred user and the affiliate have a Better Auth session from the same address; loopback and private addresses are ignored and the address isn't shown | the referral, or a course sale's order |
 | `refund_rate` | at least 3 of the affiliate's commissions exist and 30% or more were refunded or disputed (`flagThresholds`) | the affiliate |
 
 `POST /api/admin/affiliates/flags/{flagId}` with `dismiss` closes a flag. `reverse` voids the
@@ -247,6 +261,12 @@ amount 0, its later payments earn nothing (they still count as referred revenue)
 open flags close. Paid commissions stay paid, as with refunds. A `refund_rate` flag can only be
 dismissed (409 on reverse); pause the affiliate instead. Reversing locks the referral first,
 then its commissions, the same order as the listener.
+
+A course sale's flag (`store_order_id` set, `organization_id` null, shown with its order
+number) reverses too. Either kind of reverse also reverses the person's unpaid course sale
+commissions with that affiliate (every store order of theirs, the referral's creator for a
+referral's flag, the buyer for a sale's), closes the open flags on those orders, and their
+later course sales earn nothing from that affiliate.
 
 **Emails** (`notify.ts`) go through `modules/auth/email.ts` with one Loops template,
 `LOOPS_AFFILIATE_TEMPLATE_ID`, which shows a subject and body passed as data variables. They
@@ -398,8 +418,9 @@ from Admin → Pages → Install site template.
   short links and invites, plus the seeded default group.
 - `packages/db/drizzle/0010_affiliate-group-required.sql`: puts affiliates without a group in
   the default group and makes `affiliates.group_id` required.
-- `packages/db/drizzle/0088_store-course-products.sql`: `affiliate_commissions.store_order_id`
-  and `store_orders.referral`, for courses sold alone.
+- `packages/db/drizzle/0088_store-course-products.sql`: `affiliate_commissions.store_order_id`,
+  `affiliate_flags.store_order_id` (both indexed) and `store_orders.referral`, for courses sold
+  alone.
 - `apps/web/src/features/affiliates/`: `page.tsx`, `dashboard.tsx`, `links.tsx` (short links panel, copy button, `useLinkMutations` shared by the affiliate and admin pages), `referral.ts`, `search.ts`, `queries.ts`, `copy.ts` (terms and rates in words).
 - `apps/web/src/features/admin/affiliates.tsx`, `affiliate-groups.tsx`, `affiliate-growth.tsx` and `group-select.tsx`: the admin tabs, groups, invites, overview, affiliate page, group move (one group picker for all of them), rate editor and flags.
 - `apps/web/src/features/site/blocks/pages/program.tsx` and
@@ -449,8 +470,10 @@ from Admin → Pages → Install site template.
 ### Judge a flag
 
 1. Open flags from the overview or the affiliate's page and read the reason.
-2. Dismiss it if the referral is fine. Reverse it to void the referral and zero its unpaid
-   commissions. For a `refund_rate` flag, dismiss it and pause the affiliate if needed.
+2. Dismiss it if the referral or the course sale is fine. Reverse it to void the referral and
+   zero its unpaid commissions, or for a course sale to zero the buyer's unpaid course
+   commissions with the affiliate. For a `refund_rate` flag, dismiss it and pause the
+   affiliate if needed.
 
 ### Send the emails
 
@@ -521,9 +544,11 @@ from Admin → Pages → Install site template.
   faked: one coupon per discount, taken codes, a code beating a cookie, a paid organisation not
   switching, expanded and bare discounts, an affiliate's own organisation, the switch, and
   suspension turning codes off. `tests/integration/store-course-sales.test.ts` covers
-  courses sold alone: a sign-up's affiliate and a checkout link's, redelivered events, partial
-  and full refunds, a mixed order's share, bundles and plan holders earning nothing, and
-  self-referral. Server tests run one file at a time (`--test-concurrency=1`) because reads approve due
+  courses sold alone: a sign-up's affiliate and a checkout link's, falling back to the link
+  when the sign-up's affiliate is voided, past its months or suspended, redelivered events,
+  partial and full refunds, a refund of the course or only the mug in a mixed order, a refund
+  before payment, a bank payment, a lost chargeback, discount and tax (shipping's too), bundles
+  and plan holders earning nothing, self-referral, and a course sale's flag and its reverse. Server tests run one file at a time (`--test-concurrency=1`) because reads approve due
   commissions across the shared database.
 - `pnpm --filter @repo/web exec vitest run tests/affiliates.test.tsx tests/affiliates-growth.test.tsx tests/affiliates-groups.test.tsx`
   and `pnpm --filter @repo/web exec playwright test tests/e2e/affiliates.spec.ts` (tagged
