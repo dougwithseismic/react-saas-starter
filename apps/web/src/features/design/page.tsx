@@ -174,19 +174,26 @@ function ComponentsView({
   const navigate = useNavigate({ from: "/admin/design" });
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(search.q ?? "");
-  useEffect(() => setQuery(search.q ?? ""), [search.q]);
+  // The search this box last put in the URL. Only a change from elsewhere
+  // (Back, a link) rewrites the box, so what's typed meanwhile isn't lost.
+  const pushed = useRef(search.q);
+  useEffect(() => {
+    if (search.q !== pushed.current) {
+      pushed.current = search.q;
+      setQuery(search.q ?? "");
+    }
+  }, [search.q]);
   // The search filters as you type; the URL follows after a pause.
   useEffect(() => {
-    const q = query.trim();
-    if (q === (search.q ?? "")) return;
-    const timer = setTimeout(
-      () =>
-        void navigate({
-          search: (prev) => ({ ...prev, q: q || undefined }),
-          replace: true,
-        }),
-      300,
-    );
+    const next = query.trim() || undefined;
+    if (next === search.q) return;
+    const timer = setTimeout(() => {
+      pushed.current = next;
+      void navigate({
+        search: (prev) => ({ ...prev, q: next }),
+        replace: true,
+      });
+    }, 300);
     return () => clearTimeout(timer);
   }, [query, search.q, navigate]);
 
@@ -247,6 +254,7 @@ function ComponentsView({
             ref={input}
             aria-label="Search components"
             placeholder="Search… ⌘K"
+            maxLength={100}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -286,7 +294,7 @@ function ComponentsView({
                     {matched ? `${inColumn} of ${column.total}` : column.total}
                   </Badge>
                 </h2>
-                {inColumn === 0 && (
+                {matched && inColumn === 0 && (
                   <p className="text-muted-foreground">
                     Nothing here matches “{query.trim()}”.
                   </p>
@@ -343,7 +351,8 @@ function PagesView({
   search: DesignSearch;
 }) {
   const navigate = useNavigate({ from: "/admin/design" });
-  const picker = useRef<HTMLButtonElement>(null);
+  // Open from state, so ⌘K opens it however it was last opened.
+  const [picking, setPicking] = useState(false);
   const byId = useMemo(
     () => new Map(manifest.records.map((record) => [record.id, record])),
     [manifest],
@@ -365,9 +374,13 @@ function PagesView({
     <Shell
       view="pages"
       controls={
-        <Select value={value} onValueChange={pick}>
+        <Select
+          value={value}
+          onValueChange={pick}
+          open={picking}
+          onOpenChange={setPicking}
+        >
           <SelectTrigger
-            ref={picker}
             aria-label="Page to draw"
             className="w-80 min-w-0 max-sm:w-full"
           >
@@ -410,7 +423,7 @@ function PagesView({
         label={drawn ? `Page: ${pageTitle(drawn)}` : "Page"}
         resetKey={`pages:${value ?? ""}`}
         start="width"
-        onFind={() => picker.current?.click()}
+        onFind={() => setPicking(true)}
       >
         {drawn?.kind === "site" ? (
           <SitePage page={drawn.page} byId={byId} pages={pages} />

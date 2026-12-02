@@ -145,7 +145,7 @@ const pages: DesignPage[] = [
   }),
 ];
 
-async function signedInAdmin(page: Page) {
+async function signedInAdmin(page: Page, drawn: DesignManifest = manifest) {
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({
       json: {
@@ -204,7 +204,7 @@ async function signedInAdmin(page: Page) {
     }),
   );
   await page.route("**/api/admin/design/manifest", (route) =>
-    route.fulfill({ json: manifest }),
+    route.fulfill({ json: drawn }),
   );
   await page.route("**/api/admin/design/pages", (route) =>
     route.fulfill({ json: { pages } }),
@@ -291,11 +291,21 @@ test("an admin sees every route, site block and UI kit component, and searches t
   await expect(page).toHaveURL(/q=PricingPlans/);
 
   // Escape clears it.
-  await page.getByLabel("Search components").press("Escape");
+  const field = page.getByLabel("Search components");
+  await field.press("Escape");
   await expect(page.getByRole("status")).toHaveText(
     `${manifest.records.length} components`,
   );
   await expect(page.locator('[data-record="ui:Button"]')).toBeVisible();
+
+  // Once the URL has caught up, the box keeps what was typed, a trailing
+  // space included; it takes 100 characters, as the URL does.
+  await field.fill("Pricing ");
+  await expect(page).toHaveURL(/q=Pricing(&|$)/);
+  await expect(field).toHaveValue("Pricing ");
+  await expect(field).toHaveAttribute("maxlength", "100");
+  await field.press("Escape");
+  await expect(page).not.toHaveURL(/q=/);
 
   // The kind filter keeps one column, in the URL.
   await page.getByRole("combobox", { name: "Kind" }).click();
@@ -337,6 +347,12 @@ test("Pages draws Pricing with every block it places, a block used twice drawn t
     "/admin/pages/page_pricing/edit",
   );
   expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  // ⌘K opens the picker, even after a mouse opened it.
+  await page.keyboard.press("ControlOrMeta+K");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
 
   // An app route draws the UI kit it uses, inside its parents.
   await page.getByRole("combobox", { name: "Page to draw" }).click();
@@ -412,4 +428,20 @@ test("Admin → Design fits a phone's width: the canvas pans, the page never scr
   expect((picker?.x ?? 0) + (picker?.width ?? 0)).toBeLessThanOrEqual(390);
   if (testInfo.project.name === "mobile")
     await page.screenshot({ path: testInfo.outputPath("design-pages.png") });
+});
+
+test("a kind with nothing in it says so only when a search finds nothing", async ({
+  page,
+}) => {
+  await signedInAdmin(page, {
+    ...manifest,
+    records: manifest.records.filter((record) => record.kind !== "block"),
+  });
+  await page.goto("/admin/design");
+  const blocks = page.getByRole("region", { name: "Site blocks" });
+  await expect(blocks).toBeVisible();
+  await expect(cards(page, "ui")).toHaveCount(ui.length);
+  await expect(blocks).not.toContainText("Nothing here matches");
+  await page.getByLabel("Search components").fill("Button");
+  await expect(blocks).toContainText("Nothing here matches “Button”.");
 });

@@ -16,6 +16,7 @@ import {
   siteBlocks,
   usesLabel,
 } from "../src/features/design/layout";
+import { designSearch } from "../src/features/design/search";
 
 const record = (
   id: string,
@@ -223,5 +224,19 @@ describe("the Pages view", () => {
         (parent) => parent.id,
       ),
     ).toEqual(["route:__root__", "route:/admin"]);
+  });
+});
+
+describe("the address", () => {
+  it("cuts a long search to the box's 100 characters, and drops what isn't a search", () => {
+    const long = "a".repeat(140);
+    expect(designSearch.parse({ q: long }).q).toBe("a".repeat(100));
+    expect(designSearch.parse({ q: "Pricing " }).q).toBe("Pricing ");
+    expect(designSearch.parse({ q: 42, view: "map", kind: "ui" })).toEqual({
+      q: undefined,
+      view: undefined,
+      kind: "ui",
+      page: undefined,
+    });
   });
 });
