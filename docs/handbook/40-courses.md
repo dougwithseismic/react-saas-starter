@@ -100,7 +100,7 @@ to people the team enrols for a closed one.
 - `course_progress`: one per person and lesson, with the video's place in seconds, when it
   was completed and when it first was.
 
-Part B1 (migration `0076_courses-run-themselves.sql`) adds:
+Part B1 (migration `0077_courses-run-themselves.sql`) adds:
 
 - `release` (JSON) on `course_modules` and `course_lessons`: when it opens, or null (a module
   opens on enrolment; a lesson follows its module);
