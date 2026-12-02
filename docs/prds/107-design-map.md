@@ -187,3 +187,19 @@ Decisions made while building:
 Left for part B and PRD 108A: the Map with "renders" and "links to" edges, feature components,
 remembered layout, the dev-only route with git-status borders and Open in editor, links between
 site pages, and live card renders and the component view (108A).
+
+### Part A in production (2026-12-02)
+
+Merged as 0c2d1613 (#140) and deployed, with no migration and no site patch. Before merging, the
+server image was built locally for linux/amd64 from `deploy/server.Dockerfile`: the manifest step
+ran under Alpine with TypeScript 7's native binary and wrote 337 records in 1.5 s. A review found
+no blockers and five small web fixes (typed search kept while the URL catches up, ⌘K opens the page
+picker after a mouse open, searches capped at 100 characters, no empty-search message with nothing
+typed, the manifest fresh for the session outside dev), all made before merge.
+
+Read-only checks as the demo viewer: `/api/admin/design/manifest` answers 200 with 109 routes, 98
+blocks and 130 UI kit components, generated at build time. The only code-like text in it is prop
+type signatures such as `(open: boolean) => void`; there's no source. `/api/admin/design/pages`
+answers 200 with 63 pages, and `/pricing` is published with 15 blocks of 11 kinds. `/admin/design`
+answers 200, and `get_design_map` is listed among 79 agent tools (admin, on). PRD 108 part A (live
+cards and the component view) is building.
