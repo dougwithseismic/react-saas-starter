@@ -1,9 +1,11 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  designDraftSchema,
   designManifestSchema,
   designPagesResponseSchema,
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import {
   errorResponse,
@@ -73,5 +75,30 @@ export function designRoutes(auth: Auth, design: Design) {
         },
       }),
       async (c) => c.json({ pages: await design.pages() }, 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/design/pages/{pageId}/draft",
+        tags,
+        security: signedIn,
+        request: {
+          params: z.object({ pageId: z.string().min(1).max(200) }),
+        },
+        responses: {
+          200: {
+            description:
+              "A page's draft between the header's and footer's drafts, with the library images they show, for the live previews and the page map. Never cached.",
+            content: json(designDraftSchema),
+          },
+          404: errorResponse("No such page"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const draft = await design.draft(c.req.valid("param").pageId);
+        c.header("cache-control", "private, no-store");
+        return c.json(draft, 200);
+      },
     );
 }

@@ -309,6 +309,7 @@ export function apiRoutes(
         rebuild: env.NODE_ENV === "development",
         logger: createLogger(env),
       }),
+      media: (site) => media.siteManifest(site),
     }),
     community = createCommunity(db),
   }: {

@@ -5,8 +5,10 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   type DesignManifest,
+  designDraftSchema,
   designManifestSchema,
   designPagesResponseSchema,
+  siteParts,
 } from "@repo/contracts";
 import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
@@ -268,6 +270,67 @@ test("Admin → Design: admins and the demo account read it; members are refused
     assert.deepEqual(button.body.result?.records[0]?.usedBy, [
       "/pricing-preview",
     ]);
+
+    // One page's draft, for the live previews and the page map (part B):
+    // the draft, not what's live, between the header's and footer's drafts.
+    const draftPath = `/api/admin/design/pages/${pageId}/draft`;
+    assert.equal((await request(draftPath)).status, 401);
+    const refusedDraft = await request(draftPath, member.cookie);
+    assert.equal(refusedDraft.status, 403);
+    assert.equal((await request(draftPath, demo.cookie)).status, 200);
+    const [existingHeader] = await db
+      .select({ id: schema.pages.id })
+      .from(schema.pages)
+      .where(eq(schema.pages.slug, siteParts.header));
+    if (!existingHeader) {
+      const headerId = crypto.randomUUID();
+      pageIds.push(headerId);
+      const nav = {
+        ROOT: { type: { resolvedName: "Page" }, props: {}, nodes: ["nav"] },
+        nav: {
+          type: { resolvedName: "SiteNav" },
+          props: {},
+          nodes: [],
+          parent: "ROOT",
+        },
+      };
+      await db.insert(schema.pages).values({
+        id: headerId,
+        slug: siteParts.header,
+        title: "Header",
+        content: nav,
+      });
+    }
+    const drafted = {
+      ...content,
+      ROOT: { ...content.ROOT, nodes: ["hero", "a", "b", "draft"] },
+      draft: {
+        type: { resolvedName: "Text" },
+        props: { text: "Only in the draft" },
+        nodes: [],
+        parent: "ROOT",
+      },
+    };
+    await db
+      .update(schema.pages)
+      .set({ content: drafted })
+      .where(eq(schema.pages.id, pageId));
+    const draftResponse = await request(draftPath, admin.cookie);
+    assert.equal(draftResponse.status, 200);
+    assert.equal(
+      draftResponse.headers.get("cache-control"),
+      "private, no-store",
+    );
+    const draft = designDraftSchema.parse(await draftResponse.json());
+    assert.equal(draft.page.slug, slug);
+    assert.equal(draft.page.noindex, true);
+    assert.deepEqual(draft.page.content, drafted);
+    assert.equal(draft.header?.slug, siteParts.header);
+    const unknown = await request(
+      `/api/admin/design/pages/${crypto.randomUUID()}/draft`,
+      admin.cookie,
+    );
+    assert.equal(unknown.status, 404);
 
     // No route serves a file's contents, but the code dock (PRD 108, part
     // B), below: a development server's, for an admin on this machine, and
