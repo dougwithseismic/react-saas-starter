@@ -1,9 +1,19 @@
 name: Verify
 on:
+  # Branches are checked through their pull request; main is checked on push,
+  # except for a push that only changes docs.
   push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   pull_request:
 permissions:
   contents: read
+# A new push to a pull request cancels its run still in progress.
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
   verify:
     # ubuntu-latest moved to 26.04, where Playwright can't install its browsers' packages.
@@ -33,5 +43,22 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
       - run: pnpm verify
+  # The Playwright suite in four shards side by side: run as one job it took
+  # most of an hour. Its specs stub the API, so no database is needed.
+  e2e:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    name: e2e (${{ matrix.shard }}/4)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @repo/web exec playwright install --with-deps chromium webkit
-      - run: pnpm test:e2e
+      - run: pnpm --filter @repo/web exec playwright test --shard=${{ matrix.shard }}/4

@@ -194,8 +194,15 @@ the hooks through the `prepare` script.
 
 ### CI
 
-`.github/workflows/ci.yml` starts Postgres 17, sets `DATABASE_URL` and `TEST_DATABASE_URL`, runs
-`pnpm db:migrate`, `pnpm verify`, installs Chromium and WebKit, then runs `pnpm test:e2e`.
+`.github/workflows/ci.yml` runs on every pull request, and on pushes to `main` that change more
+than docs (`docs/**` and Markdown files alone don't start a run). A new push to a pull request
+cancels its run still in progress. Two jobs run side by side:
+
+- `verify` starts Postgres 17, sets `DATABASE_URL` and `TEST_DATABASE_URL`, runs `pnpm db:migrate`
+  and then `pnpm verify`.
+- `e2e (n/4)` runs the Playwright suite in four shards (`playwright test --shard=n/4`), each on its
+  own runner with Chromium and WebKit. The specs stub the API, so these jobs have no database.
+  Run as one job the suite took most of an hour; sharded, a run takes about a quarter of that.
 
 ## Where it lives
 
