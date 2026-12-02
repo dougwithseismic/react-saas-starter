@@ -229,8 +229,9 @@ export function PaywallView({
 const fallbackSettings = defaultOverlaySettings("paywall");
 
 /**
- * When no paywall is published yet: the lock still says what it's for and
- * offers its plans, in the site's own look.
+ * When no paywall is published yet, or for "Free with your email" without
+ * a paywall of its own (the site's default speaks to paying members): the
+ * lock still says what it's for and offers its plans, in the site's look.
  */
 export function FallbackPaywall({ lock }: { lock: LockInfo }) {
   const wrapper = useRef<HTMLDivElement>(null);
@@ -241,7 +242,7 @@ export function FallbackPaywall({ lock }: { lock: LockInfo }) {
       <LockContext.Provider value={lock}>
         <OverlayShell
           settings={fallbackSettings}
-          title="Members only"
+          title={"email" in lock.rule ? "Free with your email" : "Members only"}
           phone={false}
           frame={{}}
         >

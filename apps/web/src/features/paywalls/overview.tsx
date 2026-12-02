@@ -146,7 +146,7 @@ function FreeReads({ data }: { data: PaywallOverview }) {
           <Tile
             label="Locks with free reads"
             value={count(meter.locks)}
-            hint="Pages, folders and answers"
+            hint="Published pages, folders and answers"
           />
           <Tile
             label="Free reads this month"
@@ -156,7 +156,7 @@ function FreeReads({ data }: { data: PaywallOverview }) {
           <Tile
             label="Readers"
             value={count(meter.readers)}
-            hint={`Start again on ${meterResetWords(meter.resets, meter.timeZone)}`}
+            hint={`Resets on ${meterResetWords(meter.resets, meter.timeZone)}`}
           />
         </div>
         {meter.locks === 0 && meter.reads > 0 && (
@@ -209,11 +209,13 @@ function Locks({ data }: { data: PaywallOverview }) {
           )}
           {data.folders.map((folder) => (
             <TableRow key={`folder-${folder.folder}`}>
-              <TableCell className="text-foreground">
+              <TableCell className="whitespace-normal text-foreground wrap-anywhere">
                 {pagePath(folder.folder)}/{" "}
                 <Badge variant="neutral">Folder</Badge>
               </TableCell>
-              <TableCell>{accessWords(folder.access)}</TableCell>
+              <TableCell className="whitespace-normal">
+                {accessWords(folder.access)}
+              </TableCell>
               <TableCell className="max-md:hidden">
                 <LeadIns access={folder.access} zone={zone} />
               </TableCell>
@@ -221,7 +223,7 @@ function Locks({ data }: { data: PaywallOverview }) {
           ))}
           {pages.map((page) => (
             <TableRow key={`page-${page.id}`}>
-              <TableCell className="text-foreground">
+              <TableCell className="whitespace-normal text-foreground wrap-anywhere">
                 <Link
                   to="/admin/pages/$pageId/edit"
                   params={{ pageId: page.id }}
@@ -239,7 +241,9 @@ function Locks({ data }: { data: PaywallOverview }) {
                   <span className="text-(--fr-text-muted)"> · draft</span>
                 )}
               </TableCell>
-              <TableCell>{accessWords(page.access)}</TableCell>
+              <TableCell className="whitespace-normal">
+                {accessWords(page.access)}
+              </TableCell>
               <TableCell className="max-md:hidden">
                 <LeadIns access={page.access} zone={zone} />
               </TableCell>
@@ -247,7 +251,7 @@ function Locks({ data }: { data: PaywallOverview }) {
           ))}
           {data.sections.map((page) => (
             <TableRow key={`sections-${page.pageId}`}>
-              <TableCell className="text-foreground">
+              <TableCell className="whitespace-normal text-foreground wrap-anywhere">
                 <Link
                   to="/admin/pages/$pageId/edit"
                   params={{ pageId: page.pageId }}
@@ -261,7 +265,7 @@ function Locks({ data }: { data: PaywallOverview }) {
                     : `${page.blocks.length} sections`}
                 </Badge>
               </TableCell>
-              <TableCell>
+              <TableCell className="whitespace-normal">
                 {[...new Set(page.blocks.map((block) => block.rule))].join(
                   "; ",
                 )}
@@ -284,7 +288,7 @@ function Locks({ data }: { data: PaywallOverview }) {
           ))}
           {data.answers.map((answer) => (
             <TableRow key={`answer-${answer.id}`}>
-              <TableCell className="text-foreground">
+              <TableCell className="whitespace-normal text-foreground wrap-anywhere">
                 <Link
                   to="/admin/answers/$answerId/edit"
                   params={{ answerId: answer.id }}
@@ -297,7 +301,9 @@ function Locks({ data }: { data: PaywallOverview }) {
                   <span className="text-(--fr-text-muted)"> · draft</span>
                 )}
               </TableCell>
-              <TableCell>{accessWords(answer.access)}</TableCell>
+              <TableCell className="whitespace-normal">
+                {accessWords(answer.access)}
+              </TableCell>
               <TableCell className="max-md:hidden">
                 <LeadIns access={answer} zone={zone} />
               </TableCell>
@@ -340,7 +346,7 @@ function Earnings({ data }: { data: PaywallOverview }) {
         <p className="text-(--fr-text-muted)">
           {data.emails.joined === 0
             ? "No one has given their email on a paywall yet."
-            : `${count(data.emails.joined)} ${data.emails.joined === 1 ? "address" : "addresses"} given on paywalls, ${count(data.emails.confirmed)} confirmed. They're in Admin → Audience, from "paywall".`}
+            : `${count(data.emails.joined)} ${data.emails.joined === 1 ? "address" : "addresses"} given on paywalls, ${count(data.emails.confirmed)} confirmed since. They're in Admin → Audience.`}
         </p>
       </div>
       <Table>
@@ -348,8 +354,9 @@ function Earnings({ data }: { data: PaywallOverview }) {
           <TableRow>
             <TableHead>Paywall</TableHead>
             <TableHead className="text-right">Shows</TableHead>
-            <TableHead className="text-right">Clicks</TableHead>
+            <TableHead className="text-right max-sm:hidden">Clicks</TableHead>
             <TableHead className="text-right">Subscriptions</TableHead>
+            <TableHead className="text-right max-sm:hidden">Emails</TableHead>
             <TableHead className="text-right max-md:hidden">
               New monthly revenue
             </TableHead>
@@ -357,7 +364,7 @@ function Earnings({ data }: { data: PaywallOverview }) {
         </TableHeader>
         <TableBody>
           {earnings.paywalls.length === 0 && (
-            <EmptyRow columns={5}>
+            <EmptyRow columns={6}>
               {nothing
                 ? "No paywall has shown in the last 30 days."
                 : "Nothing to split yet."}
@@ -365,7 +372,7 @@ function Earnings({ data }: { data: PaywallOverview }) {
           )}
           {earnings.paywalls.map((row) => (
             <TableRow key={row.id}>
-              <TableCell className="text-foreground">
+              <TableCell className="whitespace-normal text-foreground wrap-anywhere">
                 {row.id === "default" || row.deleted ? (
                   row.title
                 ) : (
@@ -381,11 +388,14 @@ function Earnings({ data }: { data: PaywallOverview }) {
               <TableCell className="text-right tabular-nums">
                 {count(row.shows)}
               </TableCell>
-              <TableCell className="text-right tabular-nums">
+              <TableCell className="text-right tabular-nums max-sm:hidden">
                 {count(row.clicks)}
               </TableCell>
               <TableCell className="text-right tabular-nums">
                 {count(row.conversions)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums max-sm:hidden">
+                {count(row.joined)}
               </TableCell>
               <TableCell className="text-right tabular-nums max-md:hidden">
                 {mrrText(row.mrr)}
@@ -399,7 +409,9 @@ function Earnings({ data }: { data: PaywallOverview }) {
           <TableRow>
             <TableHead>Page</TableHead>
             <TableHead className="text-right">Subscriptions</TableHead>
-            <TableHead className="text-right">New monthly revenue</TableHead>
+            <TableHead className="text-right max-sm:hidden">
+              New monthly revenue
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -410,13 +422,13 @@ function Earnings({ data }: { data: PaywallOverview }) {
           )}
           {earnings.pages.map((row) => (
             <TableRow key={row.path}>
-              <TableCell className="font-mono text-[11px]">
+              <TableCell className="whitespace-normal font-mono text-[11px] wrap-anywhere">
                 {row.path}
               </TableCell>
               <TableCell className="text-right tabular-nums">
                 {count(row.conversions)}
               </TableCell>
-              <TableCell className="text-right tabular-nums">
+              <TableCell className="text-right tabular-nums max-sm:hidden">
                 {mrrText(row.mrr)}
               </TableCell>
             </TableRow>
@@ -454,7 +466,8 @@ export default function PaywallsOverviewPage() {
               {overview.data.defaultPaywall
                 ? "Locked content shows the site's default paywall unless its lock picks another."
                 : "No default paywall yet: locks without their own show the first published one, or a plain members-only message."}{" "}
-              Early access dates are on the site's clock (
+              A "Free with your email" lock without its own asks for the email
+              in a plain message. Early access dates are on the site's clock (
               {overview.data.meter.timeZone}
               ), now {siteTimeLabel(new Date(), overview.data.meter.timeZone)}.
             </p>

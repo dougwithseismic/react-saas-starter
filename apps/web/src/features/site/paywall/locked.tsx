@@ -20,10 +20,6 @@ import {
   accessRuleKind,
   type LockedOtherwise,
   lockedPageNode,
-  meterResetWords,
-  meterWords,
-  opensAtWords,
-  type PageMeter,
   passes,
   plans,
   plansFor,
@@ -36,6 +32,7 @@ import { SealedLesson } from "../../courses/sealed";
 import { useBlockRoot, useEditing, useSite } from "../kit/editable";
 import { EmptyHint, useEmptyInEditor } from "../primitives/layer";
 import { useEditorViewing, usePagePaywalls } from "./context";
+import { LockNotes, MeterNote } from "./notes";
 import { FallbackPaywall, LockOffer, PaywallView } from "./view";
 
 export type LockedProps = {
@@ -79,60 +76,17 @@ function usePageFill() {
   })).fill;
 }
 
-/** "1 January", when free reads start again. */
-const resetWords = (meter: PageMeter, zone?: string) =>
-  `Free reads start again on ${meterResetWords(meter.resets, zone)}.`;
-
 /**
- * Above a sealed lock: where the visitor stands with free reads (only when
- * the lock allows them and the server counted), and when it opens to
- * everyone. Real numbers, nothing to hurry them.
+ * On a page opened with a free read: the note where its paywall would be,
+ * offering what opens it for good.
  */
-function LockNotes({
-  meter,
-  opensAt,
-  zone,
-}: {
-  meter?: PageMeter;
-  opensAt?: string | null;
-  zone?: string;
-}) {
-  if (!meter && !opensAt) return null;
-  return (
-    <div className="site-lock-notes">
-      {meter && (
-        <p data-meter="">
-          {meterWords(meter)}{" "}
-          {meter.left <= 0 && (
-            <span className="site-lock-notes-reset">
-              {resetWords(meter, zone)}
-            </span>
-          )}
-        </p>
-      )}
-      {opensAt && (
-        <p data-opens="">Members first. {opensAtWords(opensAt, zone)}</p>
-      )}
-    </div>
-  );
-}
-
-/**
- * On a page opened with a free read: says so where its paywall would be,
- * with the month's real count, and offers what opens it for good.
- */
-function MeterNote({ rule, paywall }: LockedProps) {
+function Metered({ rule, paywall }: LockedProps) {
   const found = usePagePaywalls();
   const { id } = useNode();
   const { preview } = useSite();
-  const meter = found?.meter;
   const readable = readAccessRule(rule) ?? { paid: true };
   return (
-    <aside className="site-meter-note" data-block="locked" data-metered="">
-      <p>
-        <strong>You're reading this with a free read.</strong>{" "}
-        {meter && meterWords(meter)}
-      </p>
+    <MeterNote meter={found?.meter} block>
       <details>
         <summary>
           {"email" in readable ? "Keep reading free" : "Read everything"}
@@ -150,7 +104,7 @@ function MeterNote({ rule, paywall }: LockedProps) {
           why
         />
       </details>
-    </aside>
+    </MeterNote>
   );
 }
 
@@ -180,6 +134,7 @@ function Sealed({ rule, paywall, page, course, opensAt, meter }: LockedProps) {
         meter={meter && page ? found?.meter : undefined}
         opensAt={opensAt}
         zone={found?.timeZone}
+        reopen={preview ? undefined : found?.reopen}
       />
       {shown ? (
         <PaywallView
@@ -239,7 +194,7 @@ function InEditor({ rule, paywall, otherwise, children }: LockedProps) {
 export const Locked: UserComponent<LockedProps> = (props) => {
   const enabled = useEditing();
   if (props.sealed) return <Sealed {...props} />;
-  if (props.metered) return <MeterNote {...props} />;
+  if (props.metered) return <Metered {...props} />;
   if (enabled) return <InEditor {...props} />;
   // Open to this visitor: its blocks, as if it weren't there.
   return <div className="site-locked-open">{props.children}</div>;

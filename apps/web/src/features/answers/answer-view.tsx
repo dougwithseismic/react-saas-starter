@@ -123,7 +123,8 @@ export function AnswerView({
                 <AnswerMarkdown body={answer.body} termLinks={termLinks} />
               </div>
             )}
-            {answer.sources.length > 0 && (
+            {/* Sealed, they go with the explanation (none are sent). */}
+            {!page.sealed && answer.sources.length > 0 && (
               <section aria-label="Sources" className="answers-sources">
                 <h2 className="t-h6">Sources</h2>
                 <ol>

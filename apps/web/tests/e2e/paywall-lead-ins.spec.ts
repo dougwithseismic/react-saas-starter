@@ -226,7 +226,7 @@ test("a page read with a free read says so and counts down; past the last, it's 
   await page.goto("/guide-four");
   await expect(
     page.getByText(
-      "You've read your 3 free pages this month. Free reads start again on 1 January.",
+      "You've used your 3 free reads this month. Free reads start again on 1 January.",
     ),
   ).toBeVisible();
   const wall = page.getByRole("region", { name: "Keep reading" });
@@ -282,7 +282,9 @@ test("Free with your email opens the page at once and says to confirm", async ({
   });
   await page.route("**/api/site/paywall-email", (route) => {
     sent.push(route.request().postDataJSON());
-    return route.fulfill({ json: { state: "open", confirmed: false } });
+    return route.fulfill({
+      json: { state: "open", confirmed: false, result: "sent", joined: true },
+    });
   });
   await page.goto("/members-guide");
   const wall = page.getByRole("region", { name: "Keep reading" });
@@ -361,7 +363,14 @@ test("signed in with an address not verified yet, it asks to verify first", asyn
   const sent: unknown[] = [];
   await page.route("**/api/site/paywall-email", (route) => {
     sent.push(route.request().postDataJSON());
-    return route.fulfill({ json: { state: "verify", confirmed: false } });
+    return route.fulfill({
+      json: {
+        state: "verify",
+        confirmed: false,
+        result: "sent",
+        joined: false,
+      },
+    });
   });
   const verifications: unknown[] = [];
   await page.route("**/api/auth/send-verification-email", (route) => {
@@ -372,7 +381,7 @@ test("signed in with an address not verified yet, it asks to verify first", asyn
   const wall = page.getByRole("region", { name: "Keep reading" });
   // Signed in, it's the account's address: no field for one.
   await expect(wall).toContainText(
-    "With ada@example.com. We'll send a link to confirm it.",
+    "With ada@example.com. We'll ask you to confirm it first.",
   );
   await expect(wall.getByRole("textbox", { name: "Your email" })).toHaveCount(
     0,
@@ -543,6 +552,8 @@ test("Admin → Paywalls lists what's locked and sets the free reads", async ({
     route.fulfill({ json: overview(reads) }),
   );
   await page.route("**/api/admin/paywalls/meter", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { reads } });
     const body = route.request().postDataJSON() as { reads: number };
     saved.push(body);
     reads = body.reads;
@@ -593,4 +604,84 @@ test("Admin → Paywalls lists what's locked and sets the free reads", async ({
   );
   expect(await overflowsSideways(page)).toBe(false);
   expect(errors).toEqual([]);
+});
+
+test("Admin → Paywalls fits a phone, long names and all", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await admin(page);
+  const long =
+    "The complete and unabridged guide to pricing a subscription business in its first year";
+  const unbroken =
+    "averyveryverylongtitlewithnospacesatallthatkeepsongoingandgoing";
+  const data = overview(3);
+  data.pages = [
+    { ...data.pages[0], title: long } as PaywallOverview["pages"][number],
+    {
+      ...data.pages[0],
+      id: "page_unbroken",
+      slug: "guides/unbroken",
+      title: unbroken,
+    } as PaywallOverview["pages"][number],
+  ];
+  data.answers = [
+    {
+      ...data.answers[0],
+      question: `${long}, and what should it cost when the market moves?`,
+    } as PaywallOverview["answers"][number],
+  ];
+  data.earnings = {
+    ...data.earnings,
+    shows: 1200,
+    clicks: 300,
+    conversions: 12,
+    paywalls: [
+      {
+        id: "default",
+        title: "The plain message (no paywall published)",
+        deleted: false,
+        shows: 1200,
+        clicks: 300,
+        conversions: 12,
+        mrr: [{ currency: "usd", amount: 22_800 }],
+        joined: 40,
+      },
+      {
+        id: "pw_long",
+        title: `${long} paywall`,
+        deleted: false,
+        shows: 10,
+        clicks: 2,
+        conversions: 1,
+        mrr: [],
+        joined: 0,
+      },
+    ],
+    pages: [
+      {
+        path: `/guides/${unbroken}/${unbroken}`,
+        conversions: 12,
+        mrr: [{ currency: "usd", amount: 22_800 }],
+      },
+    ],
+  };
+  data.emails = { joined: 40, confirmed: 31 };
+  await page.route("**/api/admin/paywalls/overview", (route) =>
+    route.fulfill({ json: data }),
+  );
+  await page.goto("/admin/paywalls");
+  await expect(
+    page.getByRole("region", { name: "What's locked" }),
+  ).toContainText(unbroken);
+  await expect(
+    page.getByText("40 addresses given on paywalls, 31 confirmed since."),
+  ).toBeVisible();
+  // Every table fits its own box: nothing scrolls sideways inside it.
+  const tables = page.locator('[data-slot="table-container"]');
+  await expect(tables).toHaveCount(3);
+  const widths = await tables.evaluateAll((boxes) =>
+    boxes.map((box) => ({ scroll: box.scrollWidth, client: box.clientWidth })),
+  );
+  for (const { scroll, client } of widths)
+    expect(scroll).toBeLessThanOrEqual(client + 1);
+  expect(await overflowsSideways(page)).toBe(false);
 });

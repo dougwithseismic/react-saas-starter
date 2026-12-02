@@ -72,6 +72,16 @@ export const paywallOverviewOptions = queryOptions({
     api("/api/admin/paywalls/overview", paywallOverviewSchema, signal),
 });
 
+/**
+ * The free reads a month on their own (part B), for the access dialogs'
+ * words: much less than the overview.
+ */
+export const meterSettingsOptions = queryOptions({
+  queryKey: [...paywallsKey, "meter"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/paywalls/meter", meterSettingsSchema, signal),
+});
+
 /** A paywall's results over a window. */
 export const paywallResultsOptions = (id: string, days: AnalyticsWindow) =>
   queryOptions({

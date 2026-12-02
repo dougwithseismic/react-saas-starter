@@ -7,7 +7,7 @@
  * kept as an instant; the server opens it at that moment.
  */
 import {
-  type PaywallOverview,
+  type MeterSettings,
   siteTimeLabel,
   zonedPickerMoment,
   zonedPickerValue,
@@ -17,7 +17,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
 import { siteStatusOptions } from "../site-status/queries";
-import { paywallOverviewOptions } from "./queries";
+import { meterSettingsOptions } from "./queries";
 
 export type LeadInValues = { meter: boolean; opensAt: string | null };
 
@@ -36,10 +36,10 @@ export function yourTime(iso: string, zone: string) {
   return `That's ${siteTimeLabel(iso, yours)} where you are.`;
 }
 
-/** The free reads a month, from the overview: null until it's known. */
-export function useFreeReads(): PaywallOverview["meter"] | null {
-  const overview = useQuery(paywallOverviewOptions);
-  return overview.data?.meter ?? null;
+/** The free reads a month: null until it's known. */
+export function useFreeReads(): MeterSettings | null {
+  const meter = useQuery(meterSettingsOptions);
+  return meter.data ?? null;
 }
 
 /** Tomorrow at nine, on the site's clock: early access's first date. */

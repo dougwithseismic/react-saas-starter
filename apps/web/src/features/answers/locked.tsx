@@ -3,17 +3,12 @@
  * doesn't pass: the server sent no body, only what the lock asks for and
  * the paywall it shows. The question and short answer above it always
  * show. Above the paywall, where the visitor stands with free reads and
- * when early access ends; on an answer opened with a free read, a note
- * saying so. Asked for once more when it was sealed without counting free
- * reads (the server's shared render).
+ * when early access ends (asked for again then, when that's within a
+ * day); on an answer opened with a free read, a note saying so. Asked for
+ * once more when it was sealed without counting free reads (the server's
+ * shared render). The notes are the pages' own (site/paywall/notes).
  */
-import {
-  type AnswerPage,
-  answerPath,
-  meterResetWords,
-  meterWords,
-  opensAtWords,
-} from "@repo/contracts";
+import { type AnswerPage, answerPath } from "@repo/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useHydrated } from "../../lib/ssr";
@@ -22,6 +17,7 @@ import {
   PagePaywallsContext,
 } from "../site/paywall/context";
 import { type PaywallOpened, paywallOpenedEvent } from "../site/paywall/email";
+import { LockNotes, MeterNote } from "../site/paywall/notes";
 import { FallbackPaywall, PaywallView } from "../site/paywall/view";
 import { resolver } from "../site/resolver";
 import { answerOptions } from "./queries";
@@ -89,12 +85,7 @@ export function AnswerLock({
     if (!page.meter?.opened || !page.paywalled) return status;
     return (
       <PagePaywallsContext.Provider value={context}>
-        <aside className="site-meter-note" data-metered="">
-          <p>
-            <strong>You're reading this with a free read.</strong>{" "}
-            {meterWords(page.meter)}
-          </p>
-        </aside>
+        <MeterNote meter={page.meter} />
         {status}
       </PagePaywallsContext.Provider>
     );
@@ -111,26 +102,12 @@ export function AnswerLock({
   return (
     <PagePaywallsContext.Provider value={context}>
       <div className="answers-locked" data-sealed="">
-        {(meter || sealed.opensAt) && (
-          <div className="site-lock-notes">
-            {meter && (
-              <p data-meter="">
-                {meterWords(meter)}{" "}
-                {meter.left <= 0 && (
-                  <span className="site-lock-notes-reset">
-                    Free reads start again on{" "}
-                    {meterResetWords(meter.resets, page.timeZone)}.
-                  </span>
-                )}
-              </p>
-            )}
-            {sealed.opensAt && (
-              <p data-opens="">
-                Members first. {opensAtWords(sealed.opensAt, page.timeZone)}
-              </p>
-            )}
-          </div>
-        )}
+        <LockNotes
+          meter={meter}
+          opensAt={sealed.opensAt}
+          zone={page.timeZone}
+          reopen={reopen}
+        />
         {shown ? (
           <PaywallView
             paywall={{

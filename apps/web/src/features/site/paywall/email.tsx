@@ -3,9 +3,11 @@
  * block offers for a lock whose rule is the email. The address joins the
  * audience through its double opt-in, with the consent line shown here
  * stored as proof, and the page opens for this browser session at once;
- * once the address is confirmed it stays open. Signed in, it's the
- * account's own address, and only once that's verified: until then it
- * asks for that first and sends nothing. The server decides what opens.
+ * once the address is confirmed from this browser's link it stays open
+ * here (an address confirmed before gets a link that opens this device).
+ * Signed in, it's the account's own address, and only once that's
+ * verified: until then it asks for that first and sends nothing. The
+ * server decides what opens.
  */
 import { paywallEmailSchema } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
@@ -75,11 +77,14 @@ export function PaywallEmailForm({
         return;
       }
       trackClicked(lock, "email");
-      analytics.track("subscribed", { source: "paywall" });
+      // Only an address the audience took in counts as a signup.
+      if (answer.joined) analytics.track("subscribed", { source: "paywall" });
       announce(
         answer.confirmed
           ? "You're in. Enjoy the rest."
-          : "You're in. Confirm your email from your inbox to keep it open.",
+          : answer.result === "already" && !user
+            ? "You're in. We've sent a link to open this device for good."
+            : "You're in. Confirm your email from your inbox to keep it open.",
       );
       await page?.reopen?.();
     } catch (error) {
@@ -193,7 +198,9 @@ export function PaywallEmailForm({
       </button>
       {user && !preview && (
         <p className="site-paywall-email-who">
-          With {user.email}. We'll send a link to confirm it.
+          {user.emailVerified
+            ? `With ${user.email}.`
+            : `With ${user.email}. We'll ask you to confirm it first.`}
         </p>
       )}
       {problem && (
