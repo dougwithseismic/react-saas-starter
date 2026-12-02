@@ -372,3 +372,28 @@ Decisions made while building:
 
 Left: the whole-product Map, feature components, developer extras (Open in editor) and the agent
 actions (PRD 109) stay in part C and later PRDs.
+
+### Part B in production (2026-12-02)
+
+Merged as cab6412c (#147) and deployed at 20:32Z, with server and web both SUCCESS. No migration and no site patch.
+
+**Gates.** These ran locally on ee709674, rebased onto 108B, because GitHub Actions is off:
+- `pnpm verify`, step by step: lint, types, build and site styles all exit 0.
+  - Server: 884 of 884 passed.
+  - Web: 895 of 895 passed at a 30 s test timeout. At the default 5 s, the SSR, docs and PostHog files hit load timeouts, with load between 65 and 72.
+- The whole e2e suite, desktop and mobile WebKit: 1170 passed and 1 failed.
+  - The failure was a timeout in `workshop-live.spec.ts:254`, where the 1280 frame hadn't drawn within 30 s.
+  - The spec passed 24 of 24 on its own, two repeats on both projects.
+
+**Checked read-only in production as the demo viewer, with the browser pane tab in front:**
+- `/admin/design?view=pages` shows the Pages table with 168 rows, and the 10 previews in view all draw live.
+- Clicking About opens `?page=site:about`. Its draft draws with six live component cards: Page hero, Content, About split, Stats, Heading and Cards.
+- Selecting a card puts `node=section-2` in the URL and offers:
+  - **Edit in page editor**, which links to `/admin/pages/<id>/edit?node=section-2`;
+  - **Open in component view**, which links to `/admin/design/c/block:Section?state=default`;
+  - **Show all states**.
+
+**Open:**
+- Part C: the whole-product Map graph, feature components and dev extras.
+- On a very large screen, how many frames are visible at once has no cap.
+- Under heavy load the 20 s "taking too long" limit is tight.
