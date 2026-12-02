@@ -21,6 +21,7 @@
  */
 import { ROOT_NODE, useEditor } from "@craftjs/core";
 import {
+  activeProps,
   type ComponentData,
   type ComponentProp,
   type ComponentUpdate,
@@ -31,12 +32,15 @@ import {
   componentWidth,
   diffOverrides,
   type ExposableSetting,
+  formIdsIn,
+  freeName,
   layerSettings,
   mainLayerOf,
   type Page,
   type PageContent,
   type SiteComponent,
   structureChanged,
+  tidyComponent,
   variantFor,
   variantNameIssue,
   variantTree,
@@ -109,15 +113,16 @@ import { ApiError } from "../../../lib/auth-client";
 import { relativeTime } from "../../account/shared";
 import { pageOptions } from "../../admin/queries";
 import { plural } from "../../experiments/queries";
+import { formsOptions } from "../../forms/api";
 import { upgradeContent } from "../../site/primitives";
 import { noteDraft, type Persist } from "../autosave";
 import { EditorShell, useVariantChrome, type VariantMode } from "../editor";
 import { givenName, layerLabel } from "../icons";
 import { pageLevel } from "../insert";
 import { resolver } from "../panels";
+import { patchEditorSearch } from "../search";
 import { Thumbnail } from "./insert-group";
-import { type KnownComponent, mainBlockOf } from "./known";
-import { freeName } from "./page-components";
+import { elsewhereWords, type KnownComponent, mainBlockOf } from "./known";
 import { InlineButton, mainLayerName, Note } from "./panel";
 import {
   componentPresencePath,
@@ -242,14 +247,24 @@ function useFailed() {
 
 /* The editor ---------------------------------------------------------------- */
 
+/**
+ * Back to the editor it was opened over, a page's or a split test
+ * variant's, at the same address.
+ */
+const closeComponent = (navigate: ReturnType<typeof useNavigate>) =>
+  patchEditorSearch(navigate, { component: undefined, variant: undefined });
+
 export default function ComponentEditor({
   page,
   componentId,
   variantId,
+  backLabel = "Back to page",
 }: {
   page: Page;
   componentId: string;
   variantId: string | null;
+  /** Back to the editor it was opened over. */
+  backLabel?: string;
 }) {
   const navigate = useNavigate();
   const list = useQuery(componentsOptions);
@@ -259,16 +274,7 @@ export default function ComponentEditor({
   const last = useRef(found);
   if (found) last.current = found;
   const component = found ?? (deleting.current ? last.current : undefined);
-  const back = () =>
-    navigate({
-      to: "/admin/pages/$pageId/edit",
-      params: { pageId: page.id },
-      search: (search) => ({
-        ...search,
-        component: undefined,
-        variant: undefined,
-      }),
-    });
+  const back = () => closeComponent(navigate);
   if (list.isPending) return <Loading page />;
   if (!component)
     return (
@@ -297,7 +303,7 @@ export default function ComponentEditor({
           )}
           <Button onClick={() => void back()}>
             <ArrowLeft />
-            Back to page
+            {backLabel}
           </Button>
         </div>
       </main>
@@ -308,6 +314,7 @@ export default function ComponentEditor({
       component={component}
       variantId={variantId}
       deleting={deleting}
+      backLabel={backLabel}
     />
   );
 }
@@ -317,11 +324,13 @@ function ComponentCanvas({
   component,
   variantId,
   deleting,
+  backLabel,
 }: {
   page: Page;
   component: KnownComponent;
   variantId: string | null;
   deleting: RefObject<boolean>;
+  backLabel: string;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -356,25 +365,19 @@ function ComponentCanvas({
 
   const leave = useCallback(
     async (pageId = page.id) => {
-      await navigate({
-        to: "/admin/pages/$pageId/edit",
-        params: { pageId },
-        search: (search) =>
-          pageId === page.id
-            ? { ...search, component: undefined, variant: undefined }
-            : {},
-      });
+      if (pageId === page.id) await closeComponent(navigate);
+      else
+        await navigate({
+          to: "/admin/pages/$pageId/edit",
+          params: { pageId },
+        });
     },
     [navigate, page.id],
   );
   const open = useCallback(
     (next: string | null) =>
-      void navigate({
-        to: "/admin/pages/$pageId/edit",
-        params: { pageId: page.id },
-        search: (search) => ({ ...search, variant: next ?? undefined }),
-      }),
-    [navigate, page.id],
+      void patchEditorSearch(navigate, { variant: next ?? undefined }),
+    [navigate],
   );
 
   const persist = useCallback<Persist>(
@@ -392,10 +395,18 @@ function ComponentCanvas({
             "This variant was deleted elsewhere. Open Default to go on.",
           );
         const base = normalised(variantTree(now, null));
+        // Settings of a layer Default no longer has stay until a publish,
+        // so undoing its delete brings them back.
         return {
           variants: now.variants.map((each) =>
             each.id === shownId
-              ? { ...each, overrides: diffOverrides(base, tree) }
+              ? {
+                  ...each,
+                  overrides: [
+                    ...diffOverrides(base, tree),
+                    ...each.overrides.filter((one) => !base[one.layer]),
+                  ],
+                }
               : each,
           ),
         };
@@ -436,7 +447,7 @@ function ComponentCanvas({
   const mode: VariantMode = {
     title: component.name,
     rootLabel: component.name,
-    backLabel: "Back to page",
+    backLabel,
     back: () => leave(),
     persist,
     badge: (
@@ -465,6 +476,10 @@ function ComponentCanvas({
       ? undefined
       : { width: componentWidth(component.tree) },
     components: false,
+    // A variant saves settings, not names or locks.
+    fixedLayers: variant
+      ? `${variant.name} is a variant: it changes settings only. Rename or lock layers on Default.`
+      : undefined,
     inside: <TreeGuard base={guardBase} variant={variant} />,
   };
 
@@ -994,6 +1009,22 @@ function PublishDialog({ onClose }: { onClose: () => void }) {
   const drafted = component.usage.length - live.length;
   const drafts = component.variants.filter((each) => each.draft);
   const [chosen, setChosen] = useState<string[]>([]);
+  // Draft forms its layers show go live with it unless unticked (PRD 88).
+  const formList = useQuery(formsOptions);
+  const draftForms = useMemo(() => {
+    const ids = formIdsIn([component.tree]);
+    return (formList.data?.forms ?? []).filter(
+      (form) => ids.has(form.id) && form.status === "draft",
+    );
+  }, [component.tree, formList.data]);
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
+  const forms = draftForms
+    .filter((form) => !unticked.has(form.id))
+    .map((form) => form.id);
+  // Props and variant settings of layers no longer in the main go now.
+  const dropped = tidyComponent(component).dropped;
+  // Started split tests and live pages' audiences show it too.
+  const also = elsewhereWords(component.elsewhere);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const publish = async () => {
@@ -1002,7 +1033,7 @@ function PublishDialog({ onClose }: { onClose: () => void }) {
     try {
       await chrome.save();
       const saved = await writes.run(() =>
-        publishComponent(queryClient, component.id, chosen),
+        publishComponent(queryClient, component.id, chosen, forms),
       );
       writes.adopt(saved);
       onClose();
@@ -1031,9 +1062,13 @@ function PublishDialog({ onClose }: { onClose: () => void }) {
           <DialogDescription>
             {live.length > 0
               ? `Updates ${plural(live.length, "live page")} to show it as it is now.`
-              : "No live page shows it yet, so nothing on the site changes now. Pages that use it show this once they're published."}
+              : also
+                ? "No live page has it on it."
+                : "No live page shows it yet, so nothing on the site changes now. Pages that use it show this once they're published."}
             {drafted > 0 &&
               ` ${plural(drafted, "more page")} ${drafted === 1 ? "uses" : "use"} it in ${drafted === 1 ? "its draft" : "their drafts"}.`}
+            {also &&
+              ` It's also in ${also}: the ones visitors see change now too.`}
           </DialogDescription>
         </div>
         {live.length > 0 && (
@@ -1094,6 +1129,43 @@ function PublishDialog({ onClose }: { onClose: () => void }) {
               );
             })}
           </fieldset>
+        )}
+        {draftForms.length > 0 && (
+          <fieldset className="grid gap-2">
+            <legend className="pb-1.5 font-[550] text-foreground">
+              Draft forms
+            </legend>
+            <p className="-mt-1 text-(--fr-text-muted) leading-[1.5]">
+              It shows these forms, which can't take answers until they're
+              published. Ticked ones go live with it.
+            </p>
+            {draftForms.map((form) => (
+              <CheckboxField
+                key={form.id}
+                label={form.name}
+                checked={!unticked.has(form.id)}
+                onCheckedChange={(on) =>
+                  setUnticked((before) => {
+                    const next = new Set(before);
+                    if (on) next.delete(form.id);
+                    else next.add(form.id);
+                    return next;
+                  })
+                }
+              />
+            ))}
+          </fieldset>
+        )}
+        {dropped > 0 && (
+          <p className="text-(--fr-text-muted) leading-[1.5]">
+            {plural(
+              dropped,
+              "prop or variant setting",
+              "props or variant settings",
+            )}{" "}
+            {dropped === 1 ? "is" : "are"} for a layer that was removed, and{" "}
+            {dropped === 1 ? "goes" : "go"} with this publish.
+          </p>
         )}
         {error && <Feedback error={error} />}
         <DialogFooter>
@@ -1163,7 +1235,8 @@ function HistoryDialog({ onClose }: { onClose: () => void }) {
           <DialogTitle className="shrink-0">History</DialogTitle>
           <DialogDescription className="min-w-0 truncate text-(--fr-text-muted)">
             {component.name}'s publishes. A restore changes the draft, not the
-            site.
+            site, and pages restored from their own history show it as it is
+            now.
           </DialogDescription>
         </header>
         {versions.isPending ? (
@@ -1308,6 +1381,10 @@ function ComponentSettings() {
     }
   };
   const tree = component.tree;
+  // A prop whose layer was removed comes back with an undo, or goes when
+  // the component is published.
+  const active = activeProps(component);
+  const waiting = component.props.length - active.length;
   const instances = component.usage.reduce(
     (sum, each) => sum + each.instances,
     0,
@@ -1321,12 +1398,14 @@ function ComponentSettings() {
       await queryClient.fetchQuery({ ...pageOptions(page.id), staleTime: 0 });
       await leave();
       const titles = deleted.pages.map((each) => each.title);
+      const also = elsewhereWords(deleted.elsewhere);
       toast.success(`Deleted ${component.name}`, {
         id: "component",
-        description:
+        description: `${
           deleted.instances > 0
             ? `${plural(deleted.instances, "instance")} became plain layers on ${titles.length > 3 ? `${titles.slice(0, 3).join(", ")} and ${titles.length - 3} more` : titles.join(", ")}.`
-            : "No page used it.",
+            : "No page used it."
+        }${also ? ` Its instances in ${also} did too.` : ""}`,
       });
     } catch (cause) {
       deleting.current = false;
@@ -1372,14 +1451,14 @@ function ComponentSettings() {
         </Note>
       </PanelSection>
       <PanelSection title="Props">
-        {component.props.length === 0 ? (
+        {active.length === 0 ? (
           <p className="px-2.5 text-(--fr-text-muted) leading-[1.6]">
             No props yet. Select a layer inside, then expose its text, image,
             link or colour under Props, for each instance to set.
           </p>
         ) : (
           <ul className="grid gap-0.5 px-1.25">
-            {component.props.map((prop) => (
+            {active.map((prop) => (
               <PropRow
                 key={prop.key}
                 prop={prop}
@@ -1404,6 +1483,14 @@ function ComponentSettings() {
               />
             ))}
           </ul>
+        )}
+        {waiting > 0 && (
+          <Note>
+            {plural(waiting, "prop")} {waiting === 1 ? "sets" : "set"} a layer
+            that was removed. Undo the removal to keep{" "}
+            {waiting === 1 ? "it" : "them"}, or{" "}
+            {waiting === 1 ? "it goes" : "they go"} when you publish.
+          </Note>
         )}
       </PanelSection>
       <PanelSection title="Used on">
@@ -1459,6 +1546,7 @@ function ComponentSettings() {
               name={component.name}
               instances={instances}
               pages={component.usage.length}
+              also={elsewhereWords(component.elsewhere)}
               onConfirm={() => void remove()}
             />
           </AlertDialog>
@@ -1472,25 +1560,32 @@ function DeleteConfirm({
   name,
   instances,
   pages,
+  also,
   onConfirm,
 }: {
   name: string;
   instances: number;
   pages: number;
+  /** Where else it's used, in words ("1 draft split test"), or "". */
+  also: string;
   onConfirm: () => void;
 }) {
+  const detaches = instances > 0 || also !== "";
   return (
     <AlertDialogContent>
       <AlertDialogTitle>Detach all and delete {name}?</AlertDialogTitle>
       <AlertDialogDescription>
         {instances > 0
-          ? `Its ${plural(instances, "instance")} on ${plural(pages, "page")} become plain layers that look just as they do now, in drafts and on live pages. Then ${name} is deleted, with its variants and history. This can't be undone.`
-          : `No page uses it. ${name} is deleted, with its variants and history. This can't be undone.`}
+          ? `Its ${plural(instances, "instance")} on ${plural(pages, "page")} become plain layers that look just as they do now, in drafts and on live pages.`
+          : "No page uses it."}
+        {also &&
+          ` In ${also}, its instances become plain layers too: drafts as they look in the editor, what visitors see as it's live.`}{" "}
+        {`${name} is deleted, with its variants and history. This can't be undone.`}
       </AlertDialogDescription>
       <div className="flex justify-end gap-2.5">
         <AlertDialogCancel>Cancel</AlertDialogCancel>
         <AlertDialogAction onClick={onConfirm}>
-          {instances > 0 ? "Detach all and delete" : "Delete"}
+          {detaches ? "Detach all and delete" : "Delete"}
         </AlertDialogAction>
       </div>
     </AlertDialogContent>

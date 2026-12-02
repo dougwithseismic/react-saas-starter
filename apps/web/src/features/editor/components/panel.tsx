@@ -7,6 +7,7 @@
  */
 import { useNode } from "@craftjs/core";
 import {
+  activeProps,
   applyOverrides,
   type ComponentData,
   type ComponentOverride,
@@ -157,12 +158,15 @@ export function InstancePanel() {
     () => (component ? variantTree(component, known ?? null) : null),
     [component, known],
   );
+  // A prop whose layer was removed from the main waits for its publish.
+  const active = useMemo(
+    () => (component ? activeProps(component) : []),
+    [component],
+  );
   const withValues = useMemo(
     () =>
-      component && base
-        ? applyOverrides(base, valueOverrides(component.props, values)).tree
-        : null,
-    [component, base, values],
+      base ? applyOverrides(base, valueOverrides(active, values)).tree : null,
+    [active, base, values],
   );
   // The instance's own overrides on top, and the ones it can't use.
   const resolved = useMemo(
@@ -327,13 +331,13 @@ export function InstancePanel() {
       </PanelSection>
 
       <PanelSection title="Props">
-        {component.props.length === 0 ? (
+        {active.length === 0 ? (
           <Note>
             No props yet. In Edit component, select a layer and expose its text,
             image, link or colour as a prop to set it here.
           </Note>
         ) : (
-          component.props.map((prop) => {
+          active.map((prop) => {
             const placeholder = settingValue(base[prop.layer], prop.prop);
             const own = Object.hasOwn(values, prop.key)
               ? values[prop.key]
@@ -392,7 +396,8 @@ export function InstancePanel() {
         {overrides.length === 0 ? (
           <Note>
             Change any other setting of a layer inside, on this instance only,
-            with +.
+            with +. In a translation, its words are translated here: its props,
+            and the main's other text as overrides.
           </Note>
         ) : (
           overrides.map((override, index) => {

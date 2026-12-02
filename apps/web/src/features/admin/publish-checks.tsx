@@ -52,6 +52,11 @@ export type PublishDraft = {
   /** An overlay's settings; null for a page, or settings that don't read. */
   settings: OverlaySettings | null;
   content: PageContent;
+  /**
+   * The mains of the components its instances show (PRD 78): a form in
+   * one is on it too.
+   */
+  also?: PageContent[];
 };
 
 type Mode = "publish" | "schedule";
@@ -107,6 +112,21 @@ export function usePublishChecks({
       setMeasuring({ content, settings, done });
     });
 
+  // The forms with these ids, as the forms list has them.
+  async function formStates(ids: string[]): Promise<OverlayChecks["forms"]> {
+    if (!ids.length) return [];
+    const { forms } = await queryClient.fetchQuery({
+      ...formsOptions,
+      staleTime: 0,
+    });
+    return ids.map((id) => {
+      const form = forms.find((item) => item.id === id);
+      return form
+        ? { id, name: form.name, status: form.status }
+        : { id, name: "", status: "missing" as const };
+    });
+  }
+
   async function look(draft: PublishDraft): Promise<Found> {
     if (draft.overlay) {
       // Settings that don't read are refused by the server, saying why.
@@ -120,28 +140,29 @@ export function usePublishChecks({
           ? measure(draft.content, draft.settings)
           : null,
       ]);
+      // Forms inside its components, which its own checks don't see.
+      const known = new Set(checks.forms.map((form) => form.id));
+      const inside = await formStates(
+        [...formIdsIn(draft.also ?? [])].filter((id) => !known.has(id)),
+      );
       return {
-        problems: overlayPublishProblems(
-          draft.settings,
-          checks,
-          height,
-          draft.content,
+        problems: [
+          ...overlayPublishProblems(
+            draft.settings,
+            checks,
+            height,
+            draft.content,
+          ),
+          ...formPublishProblems(inside),
+        ],
+        drafts: [...checks.forms, ...inside].filter(
+          (form) => form.status === "draft",
         ),
-        drafts: checks.forms.filter((form) => form.status === "draft"),
       };
     }
-    const ids = [...formIdsIn([draft.content])];
-    if (!ids.length) return { problems: [], drafts: [] };
-    const { forms } = await queryClient.fetchQuery({
-      ...formsOptions,
-      staleTime: 0,
-    });
-    const states = ids.map((id) => {
-      const form = forms.find((item) => item.id === id);
-      return form
-        ? { id, name: form.name, status: form.status }
-        : { id, name: "", status: "missing" as const };
-    });
+    const states = await formStates([
+      ...formIdsIn([draft.content, ...(draft.also ?? [])]),
+    ]);
     return {
       problems: formPublishProblems(states),
       drafts: states.filter((form) => form.status === "draft"),

@@ -634,7 +634,10 @@ export function LayersTab({ rootLabel = "Page" }: { rootLabel?: string } = {}) {
     rootLabel,
     click,
     renaming,
-    rename: setRenaming,
+    // A component's variant keeps Default's names: it says so instead.
+    rename: (id: string | null) => {
+      if (id === null || !tools?.refuseFixed()) setRenaming(id);
+    },
     pressed,
   };
   const nav = (

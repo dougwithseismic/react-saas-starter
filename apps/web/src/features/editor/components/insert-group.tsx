@@ -10,6 +10,7 @@ import { SearchField, Tooltip } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Component as ComponentIcon, Plus } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useNearScreen } from "../../../lib/near-screen";
 import {
   ComponentInstance,
   DrawnTree,
@@ -182,7 +183,8 @@ export function Thumbnail({
     [component],
   );
   const wide = pageLevel.has(mainBlockOf(component) ?? "");
-  const frame = useRef<HTMLDivElement>(null);
+  // Drawn once it's near the panel's view: a long list draws a few.
+  const { ref: frame, near } = useNearScreen<HTMLDivElement>();
   const content = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
   useLayoutEffect(() => {
@@ -206,7 +208,7 @@ export function Thumbnail({
     observer.observe(inner);
     observer.observe(outer);
     return () => observer.disconnect();
-  }, []);
+  }, [frame]);
   return (
     <div
       ref={frame}
@@ -228,7 +230,7 @@ export function Thumbnail({
           className={wide ? undefined : "mx-auto"}
           style={wide ? undefined : mainBox(componentWidth(component.tree))}
         >
-          {tree && (
+          {tree && near && (
             <DrawnTree tree={tree} resolver={query.getOptions().resolver} />
           )}
         </div>

@@ -274,15 +274,16 @@ export function absoluteMedia<T extends Pick<Layers, "nodes" | "source">>(
 }
 
 /**
- * The layers again with fresh ids (children, linked canvases and parents
- * follow), unlocked, the outermost ones with no parent yet.
+ * The layers again with the ids `makeId` gives for theirs (fresh ones, or
+ * the same; children, linked canvases and parents follow), unlocked, the
+ * outermost ones with no parent yet.
  */
 export function remapLayers(
   layers: Pick<Layers, "roots" | "nodes">,
-  makeId: () => string,
+  makeId: (id: string) => string,
 ): { roots: string[]; nodes: Record<string, SavedLayer> } {
   const ids = new Map<string, string>();
-  for (const id of Object.keys(layers.nodes)) ids.set(id, makeId());
+  for (const id of Object.keys(layers.nodes)) ids.set(id, makeId(id));
   const map = (id: string) => ids.get(id) ?? id;
   const nodes: Record<string, SavedLayer> = {};
   for (const [id, node] of Object.entries(layers.nodes)) {

@@ -65,19 +65,25 @@ export function PublishControls({
   locked?: string;
   /**
    * Checks the draft before a publish is scheduled (PRD 88), then `open`s
-   * the schedule, or asks first.
+   * the schedule, or asks first; with `components` (PRD 78) to publish
+   * with it.
    */
-  beforeSchedule?: (open: () => void) => void;
+  beforeSchedule?: (open: (components?: string[]) => void) => void;
 }) {
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
   const { query } = usePageSchedule(page.id, extras);
-  const [scheduling, setScheduling] = useState<PageScheduleAction | null>(null);
+  // The schedule being set, with the components to publish with it.
+  const [scheduling, setScheduling] = useState<{
+    action: PageScheduleAction;
+    components?: string[];
+  } | null>(null);
   const [sharing, setSharing] = useState(false);
-  const schedule = (action: PageScheduleAction) =>
-    action === "publish" && beforeSchedule
-      ? beforeSchedule(() => setScheduling(action))
-      : setScheduling(action);
+  const schedule = (action: PageScheduleAction) => {
+    if (action === "publish" && beforeSchedule)
+      beforeSchedule((components) => setScheduling({ action, components }));
+    else setScheduling({ action });
+  };
   const live = page.status === "published";
   const schedules = query.data;
   const shown = extras ? firstSchedule(schedules) : null;
@@ -186,7 +192,7 @@ export function PublishControls({
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!canScheduleUnpublish(live, schedules)}
-              onSelect={() => setScheduling("unpublish")}
+              onSelect={() => schedule("unpublish")}
             >
               <CalendarX2 />
               {schedules?.unpublish && !schedules.unpublish.failedAt
@@ -207,8 +213,9 @@ export function PublishControls({
       </div>
       <ScheduleDialog
         pageId={page.id}
-        action={scheduling}
+        action={scheduling?.action ?? null}
         live={live}
+        components={scheduling?.components}
         onClose={() => setScheduling(null)}
         beforeSave={save}
       />

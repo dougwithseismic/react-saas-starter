@@ -384,7 +384,10 @@ const OrganisationAuditPage = lazy(
 );
 
 import { analyticsSearch } from "../features/analytics/queries";
-import { pageEditorSearch } from "../features/editor/search";
+import {
+  pageEditorSearch,
+  variantEditorSearch,
+} from "../features/editor/search";
 import { reportVisit, watchGoalClicks } from "../features/experiments/runtime";
 import {
   organisationSearch,
@@ -1567,6 +1570,7 @@ const pageEditor = createRoute({
 const variantEditor = createRoute({
   getParentRoute: () => root,
   path: "/admin/experiments/$experimentId/variants/$variantId/edit",
+  validateSearch: (search) => variantEditorSearch.parse(search),
   component: () => (
     <AdminGate>
       <VariantEditor />

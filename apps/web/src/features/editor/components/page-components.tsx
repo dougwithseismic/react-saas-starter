@@ -14,7 +14,9 @@ import {
   componentLimits,
   componentTreeFrom,
   componentTreeIssue,
+  freeName,
   instanceLayers,
+  instancesByVariant,
   newInstanceProps,
   type PageContent,
   type SiteComponent,
@@ -32,7 +34,15 @@ import {
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { listOf } from "../../organisations/invite";
 import {
   ComponentInstance,
   EditorComponents,
@@ -49,9 +59,15 @@ import {
   tidySelection,
   treeOf,
 } from "../layer-ops";
+import { patchEditorSearch } from "../search";
 import { shortcutText } from "../shortcuts";
 import { knownComponent, mainBlockOf } from "./known";
-import { componentsKey, componentsOptions, createComponent } from "./queries";
+import {
+  componentsKey,
+  componentsOptions,
+  createComponent,
+  deleteComponent,
+} from "./queries";
 import {
   type ComponentAbilities,
   type ComponentTools,
@@ -78,34 +94,14 @@ function drawnWidth(dom: HTMLElement | null) {
 
 type Naming = { ids: string[]; suggested: string };
 
-/** A name not taken yet: "Card", else "Card 2", "Card 3"… */
-export function freeName(
-  name: string,
-  taken: readonly { name: string }[],
-): string {
-  const used = new Set(taken.map((each) => each.name.toLowerCase()));
-  const base =
-    name
-      .trim()
-      .slice(0, componentLimits.name - 3)
-      .trim() || "Component";
-  if (!used.has(base.toLowerCase())) return base;
-  for (let n = 2; ; n++) {
-    const next = `${base} ${n}`;
-    if (!used.has(next.toLowerCase())) return next;
-  }
-}
-
 const isInstance = (node: Node | undefined) =>
   node?.data.name === componentInstanceBlock;
 
 export function useComponentsFor({
-  pageId,
   enabled,
   save,
   layers,
 }: {
-  pageId: string;
   /** Components can be made, placed and detached here (not a translation). */
   enabled: boolean;
   /** Saves the page's draft, before its component opens. */
@@ -121,8 +117,11 @@ export function useComponentsFor({
   const list = useQuery(componentsOptions);
   const components = list.data?.components;
   const [naming, setNaming] = useState<Naming | null>(null);
-  const latest = useRef({ pageId, enabled, save, layers, insert, navigate });
-  latest.current = { pageId, enabled, save, layers, insert, navigate };
+  // The components made here, by id, with their names: one whose last
+  // instance goes (an undo past its create) offers to delete it.
+  const made = useRef(new Map<string, string>());
+  const latest = useRef({ enabled, save, layers, insert, navigate });
+  latest.current = { enabled, save, layers, insert, navigate };
 
   const tools = useMemo<PageComponentTools>(() => {
     const nodes = () => query.getNodes();
@@ -283,21 +282,17 @@ export function useComponentsFor({
       variant: string | null,
       instanceId?: string,
     ) => {
-      const { save, navigate, pageId } = latest.current;
+      const { save, navigate } = latest.current;
+      // Over the editor it's opened from: a page, or a split test's variant.
       void save()
         .catch(() => undefined)
         .then(() =>
-          navigate({
-            to: "/admin/pages/$pageId/edit",
-            params: { pageId },
-            search: (search) => ({
-              ...search,
-              component: componentId,
-              variant: variant ?? undefined,
-              // Back on the page, the instance is selected again.
-              node: instanceId,
-              comment: undefined,
-            }),
+          patchEditorSearch(navigate, {
+            component: componentId,
+            variant: variant ?? undefined,
+            // Back on the page, the instance is selected again.
+            node: instanceId,
+            comment: undefined,
           }),
         );
     };
@@ -357,8 +352,11 @@ export function useComponentsFor({
         try {
           saved = await createComponent(queryClient, { name, tree });
         } catch (error) {
-          // Grouped already: a second try starts from the group.
-          if (id !== ids[0]) setNaming({ ids: [id], suggested: name });
+          // Grouped for it: the layers are as they were, for another try.
+          if (id !== ids[0] && nodes()[id]) {
+            actions.selectNode(id);
+            latest.current.layers.ungroup();
+          }
           throw error;
         }
         const node = nodes()[id];
@@ -375,6 +373,7 @@ export function useComponentsFor({
           parent: null,
         };
         swap([{ id, tree: nodeTree(query, { [id]: instance }, id) }]);
+        made.current.set(saved.id, saved.name);
         return saved;
       },
     };
@@ -395,7 +394,15 @@ export function useComponentsFor({
     }),
     [components, tools],
   );
-  return { tools, value, naming, setNaming, loading: list.isPending };
+  return {
+    tools,
+    value,
+    naming,
+    setNaming,
+    made,
+    save,
+    loading: list.isPending,
+  };
 }
 
 export type PageComponentsState = ReturnType<typeof useComponentsFor>;
@@ -408,11 +415,12 @@ export function PageComponents({
   state: PageComponentsState;
   children: ReactNode;
 }) {
-  const { tools, value, naming, setNaming } = state;
+  const { tools, value, naming, setNaming, made, save } = state;
   return (
     <ComponentToolsContext.Provider value={tools}>
       <EditorComponents.Provider value={value}>
         {children}
+        <MadeWatch made={made} save={save} />
         <CreateComponentDialog
           naming={naming}
           onClose={() => setNaming(null)}
@@ -422,6 +430,73 @@ export function PageComponents({
       </EditorComponents.Provider>
     </ComponentToolsContext.Provider>
   );
+}
+
+/**
+ * Offers to delete a component made here once none of its instances is on
+ * the canvas (an undo past its create, say), and takes the offer back if
+ * one returns (a redo).
+ */
+function MadeWatch({
+  made,
+  save,
+}: {
+  made: RefObject<Map<string, string>>;
+  /** Saves the page first, so the delete finds it as it is. */
+  save: () => Promise<void>;
+}) {
+  const queryClient = useQueryClient();
+  // The latest, without offering again each time it's a new function.
+  const saving = useRef(save);
+  saving.current = save;
+  const { placed } = useEditor((state) => {
+    // Nothing made here: no need to look (an edit's next change will).
+    if (made.current.size === 0) return { placed: "" };
+    const ids = new Set<string>();
+    for (const node of Object.values(state.nodes))
+      if (isInstance(node)) {
+        const id = (node.data.props as { component?: unknown }).component;
+        if (typeof id === "string") ids.add(id);
+      }
+    return { placed: [...ids].sort().join(" ") };
+  });
+  useEffect(() => {
+    const here = new Set(placed.split(" "));
+    for (const [id, name] of made.current) {
+      const key = `made:${id}`;
+      const known = !!knownComponent(id);
+      if (here.has(id) || !known) {
+        if (!known) made.current.delete(id);
+        toast.dismiss(key);
+        continue;
+      }
+      toast(`${name} isn't on this page any more`, {
+        id: key,
+        description:
+          "The component is still in Insert → Components. Delete it if you don't need it.",
+        duration: 10_000,
+        action: {
+          label: "Delete component",
+          onClick: () =>
+            void saving
+              .current()
+              .then(() => deleteComponent(queryClient, id))
+              .then(
+                () => {
+                  made.current.delete(id);
+                  toast.success(`Deleted ${name}`, { id: key });
+                },
+                (cause: unknown) =>
+                  toast.error(
+                    cause instanceof Error ? cause.message : "Not deleted",
+                    { id: key },
+                  ),
+              ),
+        },
+      });
+    }
+  }, [placed, made, queryClient]);
+  return null;
 }
 
 function CreateComponentDialog({
@@ -535,44 +610,101 @@ function NameForm({
   );
 }
 
+/** A component the page uses that publishing it can make live. */
+type Waiting = {
+  id: string;
+  name: string;
+  /** The live pages that show it, by id. */
+  pages: string[];
+  /** It has been published. */
+  live: boolean;
+  /** Its main or variants have changes that aren't live. */
+  changes: boolean;
+  /** The draft variants this page's instances show, by name. */
+  variants: string[];
+};
+
+/** What's waiting about one component, for the list. */
+function waitingNote(each: Waiting) {
+  if (!each.live) return "Never published";
+  if (!each.changes)
+    return each.variants.length === 1 ? "Draft variant" : "Draft variants";
+  return each.pages.length === 0
+    ? "On no live page"
+    : `${each.pages.length} live ${each.pages.length === 1 ? "page" : "pages"}`;
+}
+
 /**
- * Asks, as a page is published, whether its components with unpublished
- * changes go live too. `run` publishes, with the components chosen; with
- * none waiting it runs at once.
+ * Asks, as a page is published or scheduled, whether its components with
+ * unpublished changes, or draft variants its instances show, go live too.
+ * `run` publishes (or schedules), with the components chosen; with none
+ * waiting it runs at once.
  */
 export function usePublishWithComponents(content: () => PageContent) {
   const [asking, setAsking] = useState<{
-    waiting: { id: string; name: string; pages: number; live: boolean }[];
+    waiting: Waiting[];
+    scheduling: boolean;
     answer: (publish: string[] | null) => void;
   } | null>(null);
   const ask = async <T,>(
     run: (components: string[]) => Promise<T>,
+    { scheduling = false }: { scheduling?: boolean } = {},
   ): Promise<T | undefined> => {
-    const ids = componentIdsIn(content());
-    const waiting = [...ids].flatMap((id) => {
+    const tree = content();
+    const waiting = [...componentIdsIn(tree)].flatMap((id): Waiting[] => {
       const component = knownComponent(id);
-      return component?.hasUnpublishedChanges
-        ? [
-            {
-              id,
-              name: component.name,
-              pages: component.usage.filter((page) => page.live).length,
-              live: component.publishedAt !== null,
-            },
-          ]
-        : [];
+      if (!component) return [];
+      const variants = Object.keys(instancesByVariant(tree, id)).flatMap(
+        (variantId) =>
+          component.variants
+            .filter((each) => each.id === variantId && each.draft)
+            .map((each) => each.name),
+      );
+      if (!component.hasUnpublishedChanges && variants.length === 0) return [];
+      return [
+        {
+          id,
+          name: component.name,
+          pages: component.usage
+            .filter((page) => page.live)
+            .map((page) => page.id),
+          live: component.publishedAt !== null,
+          changes: component.hasUnpublishedChanges,
+          variants,
+        },
+      ];
     });
     if (waiting.length === 0) return run([]);
     const chosen = await new Promise<string[] | null>((answer) =>
-      setAsking({ waiting, answer }),
+      setAsking({ waiting, scheduling, answer }),
     );
     setAsking(null);
     return chosen === null ? undefined : run(chosen);
   };
   const waiting = asking?.waiting ?? [];
+  const scheduling = asking?.scheduling ?? false;
   const one = waiting.length === 1 ? waiting[0] : undefined;
-  const elsewhere = waiting.reduce((sum, each) => sum + each.pages, 0);
+  // Each live page once, however many of them it shows.
+  const elsewhere = new Set(waiting.flatMap((each) => each.pages)).size;
   const unpublished = waiting.filter((each) => !each.live).length;
+  const drafts = waiting.flatMap((each) => each.variants);
+  const summary = one
+    ? !one.live
+      ? `This page uses ${one.name}, which has never been published. Page only leaves it off the live page until it is.`
+      : !one.changes
+        ? `This page shows ${listOf(one.variants)}, ${one.variants.length === 1 ? "a draft variant" : "draft variants"} of ${one.name}. Page only shows Default there until ${one.variants.length === 1 ? "it's" : "they're"} published.`
+        : `This page uses ${one.name}, which has changes that aren't live yet.`
+    : "This page uses components with changes that aren't live yet.";
+  const consequence =
+    one && (!one.live || !one.changes)
+      ? ""
+      : ` Published, they change on every page that uses them${
+          elsewhere > 0
+            ? ` (${elsewhere} live ${elsewhere === 1 ? "page" : "pages"} now)`
+            : ""
+        }. Page only keeps their live copies as they are${
+          unpublished > 0 ? ", and leaves off any never published" : ""
+        }${drafts.length > 0 ? ", and shows Default for draft variants" : ""}.`;
   const dialog = (
     <Dialog
       open={asking !== null}
@@ -583,24 +715,13 @@ export function usePublishWithComponents(content: () => PageContent) {
       <DialogContent className="w-[min(440px,calc(100%-32px))] gap-4">
         <div className="grid gap-1">
           <DialogTitle>
-            {one
-              ? `Publish ${one.name} too?`
-              : `Publish its ${waiting.length} components too?`}
+            {`Publish ${one ? one.name : `its ${waiting.length} components`} ${scheduling ? "with it" : "too"}?`}
           </DialogTitle>
           <DialogDescription>
-            {one && !one.live
-              ? `This page uses ${one.name}, which has never been published. Page only leaves it off the live page until it is.`
-              : `${
-                  one
-                    ? `This page uses ${one.name}, which has changes that aren't live yet.`
-                    : "This page uses components with changes that aren't live yet."
-                } Published, they change on every page that uses them${
-                  elsewhere > 0
-                    ? ` (${elsewhere} live ${elsewhere === 1 ? "page" : "pages"} now)`
-                    : ""
-                }. Page only keeps their live copies as they are${
-                  unpublished > 0 ? ", and leaves off any never published" : ""
-                }.`}
+            {summary}
+            {consequence}
+            {scheduling &&
+              " What you choose is kept with the schedule and done when it's published, with the components as they are then."}
           </DialogDescription>
         </div>
         {!one && (
@@ -612,11 +733,7 @@ export function usePublishWithComponents(content: () => PageContent) {
               >
                 <span className="truncate text-foreground">{each.name}</span>
                 <span className="shrink-0 text-(--fr-text-muted)">
-                  {!each.live
-                    ? "Never published"
-                    : each.pages === 0
-                      ? "On no live page"
-                      : `${each.pages} live ${each.pages === 1 ? "page" : "pages"}`}
+                  {waitingNote(each)}
                 </span>
               </li>
             ))}
@@ -629,7 +746,8 @@ export function usePublishWithComponents(content: () => PageContent) {
           <Button
             onClick={() => asking?.answer(waiting.map((each) => each.id))}
           >
-            Publish page and {one ? one.name : "components"}
+            {scheduling ? "Schedule with" : "Publish page and"}{" "}
+            {one ? one.name : "components"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,16 +1,29 @@
 import { experimentSchema } from "@repo/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { useCallback } from "react";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
+import { lazy, Suspense, useCallback } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { pageOptions } from "../admin/queries";
 import { EditorShell } from "../editor/editor";
 import { experimentOptions, experimentPath, experimentsKey } from "./queries";
 
+// A component's main, opened from one of its instances in the variant.
+const ComponentEditor = lazy(
+  () => import("../editor/components/component-editor"),
+);
+
 /** The full editor over one variant of a page experiment. */
 export default function VariantEditor() {
   const { experimentId, variantId } = useParams({
+    from: "/admin/experiments/$experimentId/variants/$variantId/edit",
+  });
+  const { component, variant: componentVariant } = useSearch({
     from: "/admin/experiments/$experimentId/variants/$variantId/edit",
   });
   const navigate = useNavigate();
@@ -68,6 +81,18 @@ export default function VariantEditor() {
           Back to the experiment
         </Link>
       </main>
+    );
+  if (component)
+    return (
+      <Suspense fallback={<Loading page />}>
+        <ComponentEditor
+          key={component}
+          page={{ ...page.data, content: variant.content }}
+          componentId={component}
+          variantId={componentVariant ?? null}
+          backLabel="Back to the variant"
+        />
+      </Suspense>
     );
   return (
     <EditorShell

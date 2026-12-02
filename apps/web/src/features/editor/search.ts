@@ -1,4 +1,5 @@
 import { overlaySections, siteLanguageCodeSchema } from "@repo/contracts";
+import type { useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { pageHistorySearch } from "../admin/search";
 
@@ -23,3 +24,24 @@ export const pageEditorSearch = pageHistorySearch.extend({
   variant: z.string().max(100).optional().catch(undefined),
 });
 export type PageEditorSearch = z.infer<typeof pageEditorSearch>;
+
+// A split test's variant editor opens a component's main the same way, over
+// the variant (PRD 78).
+export const variantEditorSearch = pageEditorSearch.pick({
+  node: true,
+  component: true,
+  variant: true,
+});
+
+/**
+ * Changes some of the editor's search and keeps its route: the page
+ * editor's, or a split test variant's, which opens components the same way.
+ */
+export const patchEditorSearch = (
+  navigate: ReturnType<typeof useNavigate>,
+  patch: Partial<PageEditorSearch>,
+) =>
+  navigate({
+    to: ".",
+    search: (search: PageEditorSearch) => ({ ...search, ...patch }),
+  } as never);

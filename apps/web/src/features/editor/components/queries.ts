@@ -12,12 +12,15 @@ import {
   componentListSchema,
   componentVersionListSchema,
   componentVersionSchema,
+  nothingElsewhere,
   type SiteComponent,
   siteComponentSchema,
 } from "@repo/contracts";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { api, post, remove } from "../../../lib/api";
 import { adminKey, pagesKey } from "../../admin/queries";
+import { experimentsKey } from "../../experiments/queries";
+import { formsQueryKey } from "../../forms/api";
 
 export const componentsKey = [...adminKey, "components"] as const;
 const path = (id: string) => `/api/admin/components/${encodeURIComponent(id)}`;
@@ -55,11 +58,14 @@ export function keepComponent(queryClient: QueryClient, saved: SiteComponent) {
     return {
       components: found
         ? list.components.map((each) =>
-            each.id === saved.id ? { ...saved, usage: each.usage } : each,
+            each.id === saved.id
+              ? { ...saved, usage: each.usage, elsewhere: each.elsewhere }
+              : each,
           )
-        : [...list.components, { ...saved, usage: [] }].sort((a, b) =>
-            a.name.localeCompare(b.name),
-          ),
+        : [
+            ...list.components,
+            { ...saved, usage: [], elsewhere: nothingElsewhere },
+          ].sort((a, b) => a.name.localeCompare(b.name)),
     };
   });
 }
@@ -83,28 +89,37 @@ export async function updateComponent(
   return saved;
 }
 
-/** Publishes the draft (with the draft variants named); live pages change. */
+/**
+ * Publishes the draft (with the draft variants named, and the draft forms
+ * its layers show); live pages change.
+ */
 export async function publishComponent(
   queryClient: QueryClient,
   id: string,
   variants: string[],
+  forms: string[] = [],
 ) {
-  const saved = await post(
-    `${path(id)}/publish`,
-    siteComponentSchema,
-    variants.length ? { variants } : {},
-  );
+  const saved = await post(`${path(id)}/publish`, siteComponentSchema, {
+    ...(variants.length ? { variants } : {}),
+    ...(forms.length ? { forms } : {}),
+  });
   keepComponent(queryClient, saved);
   void queryClient.invalidateQueries({ queryKey: componentsKey });
+  if (forms.length)
+    void queryClient.invalidateQueries({ queryKey: formsQueryKey });
   return saved;
 }
 
-/** Detach all and delete: every page that used it changes. */
+/**
+ * Detach all and delete: every page, split test, audience and template
+ * that used it changes.
+ */
 export async function deleteComponent(queryClient: QueryClient, id: string) {
   const deleted = await remove(path(id), componentDeletedSchema);
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: componentsKey }),
     queryClient.invalidateQueries({ queryKey: pagesKey }),
+    queryClient.invalidateQueries({ queryKey: experimentsKey }),
   ]);
   return deleted;
 }

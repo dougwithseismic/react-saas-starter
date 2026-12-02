@@ -164,6 +164,7 @@ async function stubPage(
       scheduledBy: { id: "user_e2e", name: "Grace" },
       failedAt: null,
       failure: null,
+      components: [],
     };
     schedules = { ...schedules, [body.action]: saved };
     return route.fulfill({ json: saved });
@@ -488,6 +489,7 @@ test("Admin → Pages shows the schedule and links, schedules an unpublish and r
         failedAt: ago(9),
         failure:
           "Whoever scheduled it is no longer an admin. Schedule it again.",
+        components: [],
       },
       unpublish: null,
     },
@@ -552,6 +554,7 @@ test("a viewer sees a page's preview links and schedule but can't change them", 
         scheduledBy: { id: "user_ada", name: "Ada" },
         failedAt: null,
         failure: null,
+        components: [],
       },
       unpublish: null,
     },

@@ -157,6 +157,7 @@ import {
 } from "./comments/presence";
 import { useComments } from "./comments/state";
 import { ComponentsGroup } from "./components/insert-group";
+import { knownComponent } from "./components/known";
 import {
   PageComponents,
   useComponentsFor,
@@ -258,6 +259,8 @@ export type VariantMode = {
   rootLabel?: string;
   /** False: no components are made, placed or drawn here. */
   components?: false;
+  /** Why layers can't be renamed or locked here, said when it's tried. */
+  fixedLayers?: string;
   /** Rendered inside the editor, for what watches the canvas. */
   inside?: ReactNode;
 };
@@ -1559,6 +1562,10 @@ function EditorChrome({
               .data ?? null)
           : null,
         content,
+        also: [...componentIdsIn(content)].flatMap((id) => {
+          const component = knownComponent(id);
+          return component ? [component.tree] : [];
+        }),
       };
     },
     publish: (forms) =>
@@ -1599,6 +1606,7 @@ function EditorChrome({
     overlay,
     pageLevel,
     instances: withInstances,
+    fixed: variant?.fixedLayers,
     // Layers renames in its row; a phone, without Layers, in a dialog.
     onRename: (id, start) => {
       if (window.matchMedia?.("(max-width: 809px)").matches) setRenaming(id);
@@ -1609,7 +1617,6 @@ function EditorChrome({
     },
   });
   const components = useComponentsFor({
-    pageId: page.id,
     enabled: withInstances && !language,
     save: autosave.save,
     layers: tools,
@@ -1906,7 +1913,17 @@ function EditorChrome({
                 publishing={publish.isPending || checks.pending}
                 upToDate={upToDate}
                 onPublish={language ? () => publish.mutate({}) : checks.start}
-                beforeSchedule={checks.schedule}
+                // Its components are asked about as for Publish, and the
+                // answer kept with the schedule (PRD 78).
+                beforeSchedule={(open) =>
+                  checks.schedule(
+                    () =>
+                      void withComponents.ask(
+                        async (components) => open(components),
+                        { scheduling: true },
+                      ),
+                  )
+                }
                 // A translation publishes on its own; scheduling and
                 // preview links are the page's (PRD 81, part B).
                 extras={!language}

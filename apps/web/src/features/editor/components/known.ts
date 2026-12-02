@@ -7,10 +7,13 @@
  */
 import {
   type ComponentData,
+  type ComponentElsewhere,
   type ComponentList,
   mainLayerOf,
 } from "@repo/contracts";
 import { queryClient } from "../../../lib/query-client";
+import { plural } from "../../experiments/queries";
+import { listOf } from "../../organisations/invite";
 import { componentsKey } from "./queries";
 
 export type KnownComponent = ComponentList["components"][number];
@@ -43,4 +46,22 @@ export const knownDrafts = (): ReadonlyMap<string, ComponentData> => byId();
 export function mainBlockOf(data: Pick<ComponentData, "tree">): string | null {
   const main = mainLayerOf(data.tree);
   return main ? (data.tree[main]?.type.resolvedName ?? null) : null;
+}
+
+/**
+ * Where else than pages a component is used, as words ("1 started split
+ * test and 2 page templates"), or "" when nowhere.
+ */
+export function elsewhereWords(elsewhere: ComponentElsewhere): string {
+  const parts = (
+    [
+      [elsewhere.liveTests, "started split test"],
+      [elsewhere.draftTests, "draft split test"],
+      [elsewhere.audiences, "audience"],
+      [elsewhere.templates, "page template"],
+    ] as const
+  )
+    .filter(([count]) => count > 0)
+    .map(([count, word]) => plural(count, word));
+  return listOf(parts);
 }
