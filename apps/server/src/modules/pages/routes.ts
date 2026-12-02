@@ -149,9 +149,13 @@ export function pageRoutes(
       signedIn?: boolean;
       paywalls?: SitePaywall[];
     } | null>;
-    // Who's looking, for members-only content (PRD 94). Without it, every
-    // visitor is seen as signed out.
-    viewer?: (c: Context<AppEnv>) => Promise<AccessViewer>;
+    // Who's looking, for members-only content (PRD 94), with whether a
+    // lock asks for an email. Without it, every visitor is seen as signed
+    // out.
+    viewer?: (
+      c: Context<AppEnv>,
+      needs?: { email?: boolean },
+    ) => Promise<AccessViewer>;
     // Free reads (PRD 94, part B): uses one of this visitor's on the page
     // (its id), or says they're used up; null when the meter doesn't
     // apply. Without it, nobody gets free reads.
@@ -260,7 +264,7 @@ export function pageRoutes(
                 gated = true;
                 return access ? access.allows(c, gate) : false;
               },
-              viewer: viewer && (() => viewer(c)),
+              viewer: viewer && ((needs) => viewer(c, needs)),
               meter: meter && ((target) => meter(c, target)),
             }),
             site.publicSite(),

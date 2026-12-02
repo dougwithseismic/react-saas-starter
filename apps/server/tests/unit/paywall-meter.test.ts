@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   type AccessViewer,
   answerLock,
+  asksForEmail,
   defaultMeterSettings,
   effectiveAccess,
   everyoneViewer,
@@ -22,8 +23,9 @@ import {
   readMeterSettings,
   withMeterNote,
 } from "@repo/contracts";
+import { addressBlock } from "../../src/lib/client-ip.js";
 import { isBot } from "../../src/modules/experiments/visitor.js";
-import { mintSource } from "../../src/modules/paywalls/readers.js";
+import { asksEmail } from "../../src/modules/paywalls/site.js";
 
 /*
  * Free reads, "Free with your email" and early access (PRD 94, part B):
@@ -94,11 +96,11 @@ test("the meter's words are the real counts, with nothing invented", () => {
   );
   assert.equal(
     meterWords({ limit: 3, left: 0 }),
-    "You've read your 3 free pages this month.",
+    "You've used your 3 free reads this month.",
   );
   assert.equal(
     meterWords({ limit: 1, left: 0 }),
-    "You've read your free page this month.",
+    "You've used your free read this month.",
   );
   assert.equal(
     meterResetWords("2026-12-31T23:00:00.000Z", "Europe/Berlin"),
@@ -312,15 +314,31 @@ test("Free with your email reads a page of the site and a real address", () => {
 });
 
 test("new readers are counted by an IPv4 address, or an IPv6 address's /64", () => {
-  assert.equal(mintSource("203.0.113.7"), "203.0.113.7");
-  assert.equal(mintSource("::ffff:203.0.113.7"), "::ffff:203.0.113.7");
+  assert.equal(addressBlock("203.0.113.7"), "203.0.113.7");
+  assert.equal(addressBlock("::ffff:203.0.113.7"), "::ffff:203.0.113.7");
   assert.equal(
-    mintSource("2001:db8:85a3:8d3:1319:8a2e:370:7348"),
+    addressBlock("2001:db8:85a3:8d3:1319:8a2e:370:7348"),
     "2001:db8:85a3:8d3::/64",
   );
-  assert.equal(mintSource("2001:db8:85a3:8d3::1"), "2001:db8:85a3:8d3::/64");
-  assert.equal(mintSource("2001:0DB8:0:0001::abcd"), "2001:db8:0:1::/64");
-  assert.equal(mintSource("2001:db8::1"), "2001:db8:0:0::/64");
-  assert.equal(mintSource("::1"), "0:0:0:0::/64");
-  assert.equal(mintSource("unknown"), "unknown");
+  assert.equal(addressBlock("2001:db8:85a3:8d3::1"), "2001:db8:85a3:8d3::/64");
+  assert.equal(addressBlock("2001:0DB8:0:0001::abcd"), "2001:db8:0:1::/64");
+  assert.equal(addressBlock("2001:db8::1"), "2001:db8:0:0::/64");
+  assert.equal(addressBlock("::1"), "0:0:0:0::/64");
+  assert.equal(addressBlock("unknown"), "unknown");
+});
+
+test("a lock that asks for an email is known by its rule, or a Locked block's", () => {
+  assert.equal(asksEmail({ email: true }), true);
+  assert.equal(asksEmail({ paid: true }), false);
+  assert.equal(asksEmail(null), false);
+  const locked = (rule: unknown) => ({
+    gate: { type: { resolvedName: "Locked" }, props: { rule }, nodes: [] },
+  });
+  assert.equal(asksForEmail({ rule: { email: true } }, []), true);
+  assert.equal(asksForEmail({ rule: { paid: true } }, []), false);
+  assert.equal(asksForEmail(null, [locked({ email: true })]), true);
+  assert.equal(
+    asksForEmail(null, [undefined, locked({ signedIn: true })]),
+    false,
+  );
 });

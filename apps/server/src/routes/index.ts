@@ -32,7 +32,7 @@ import { answerRoutes } from "../modules/answers/routes.js";
 import { answersFeedRoutes } from "../modules/answers/rss.js";
 import { answersSource } from "../modules/answers/seo.js";
 import { type Answers, createAnswers } from "../modules/answers/service.js";
-import { audienceRoutes } from "../modules/audience/routes.js";
+import { audienceRoutes, publicForms } from "../modules/audience/routes.js";
 import { type Audience, createAudience } from "../modules/audience/service.js";
 import { auditAgentToolWrites } from "../modules/audit/agent-tools.js";
 import { auditRoutes } from "../modules/audit/routes.js";
@@ -284,7 +284,7 @@ export function apiRoutes(
       secret: env.BETTER_AUTH_SECRET,
       secure: env.NODE_ENV === "production",
       timeZone: () => siteSettings.current().then((saved) => saved.timeZone),
-      subscribe: (input) => audience.subscribe(input),
+      audience,
     }),
   }: {
     pages?: Pages;
@@ -360,6 +360,9 @@ export function apiRoutes(
       address: pages.address,
       secure: env.NODE_ENV === "production",
     });
+  // The public forms' one budget per address (an IPv6 /64 as one): the
+  // audience's and a paywall's "Free with your email".
+  const formBudget = publicForms();
   // The newsletter (PRD 100).
   const newsletter: Newsletter =
     givenNewsletter ??
@@ -557,7 +560,7 @@ export function apiRoutes(
         newsletter: newsletterPages(newsletter.posts, auth, (c, access) =>
           paywalls.lockCheck(c, access),
         ),
-        viewer: (c) => viewers.of(c),
+        viewer: (c, needs) => viewers.of(c, needs),
         meter: (c, target) => readers.meter(c, target, { use: true }),
         reader: (c) => readers.holds(c),
         // The glossary terms the page, its tests' variants and its
@@ -614,7 +617,10 @@ export function apiRoutes(
     .route("/", newsletterTrackingRoutes(newsletter.sending))
     .route("/api", feedRoutes(auth, feeds, meta))
     .route("/", feedFileRoutes(feeds))
-    .route("/api", paywallRoutes(auth, paywalls, pages, readers))
+    .route(
+      "/api",
+      paywallRoutes(auth, paywalls, pages, readers, { forms: formBudget }),
+    )
     .route(
       "/api",
       siteStatusRoutes(auth, siteStatus, gate, {
@@ -654,9 +660,9 @@ export function apiRoutes(
         terms: (markdown) => glossary.termsFor({ markdown: [markdown] }),
         // Locks on answers (PRD 94, part B), decided as a page's are.
         reader: (c) => ({
-          viewer: () => viewers.of(c),
+          viewer: (needs) => viewers.of(c, needs),
           meter: (id) => readers.meter(c, answerTarget(id), { use: true }),
-          paywall: (id) => paywalls.paywallFor(id),
+          paywall: (id, rule) => paywalls.paywallFor(id, rule),
         }),
         personal: async (c) =>
           readers.holds(c) || (await requestSession(c, auth)) !== null,
@@ -694,7 +700,7 @@ export function apiRoutes(
         createSpeed(db, { logger: createLogger(env) }),
       ),
     )
-    .route("/api", audienceRoutes(auth, audience))
+    .route("/api", audienceRoutes(auth, audience, formBudget))
     .route("/api", formRoutes(auth, forms, { countryHeader }))
     .route("/api", formDestinationRoutes(auth, destinations))
     .route(

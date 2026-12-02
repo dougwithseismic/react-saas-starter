@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  audienceConfirmSchema,
   audienceLimits,
   audienceOverviewSchema,
   audienceTokenSchema,
@@ -25,6 +26,7 @@ import {
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
+import { addressBlock } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
 import {
   errorResponse,
@@ -81,17 +83,24 @@ const exportOmit = { page: true, pageSize: true } as const;
 const subscriberExportQuery = subscriberListQuerySchema.omit(exportOmit);
 const enquiryExportQuery = enquiryListQuerySchema.omit(exportOmit);
 
+/**
+ * The public forms' one budget per address, an IPv6 /64 counted as one:
+ * the audience's four forms and a paywall's "Free with your email" share
+ * it, since each is a signup.
+ */
+export const publicForms = () =>
+  rateLimit({ ...publicFormLimit, key: addressBlock });
+
 export function audienceRoutes(
   auth: Auth,
   audience: Audience,
-  limits = publicFormLimit,
+  forms = publicForms(),
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
   // The four forms share one budget per address; the links carry tokens
   // too long to guess, so they aren't limited.
-  const forms = rateLimit(limits);
   app.use("/audience/subscribe", forms);
   app.use("/audience/contact", forms);
   app.use("/audience/downloads/request", forms);
@@ -124,18 +133,27 @@ export function audienceRoutes(
           method: "post",
           path: "/audience/confirm",
           tags,
-          request: tokenBody,
+          request: {
+            body: { required: true, content: json(audienceConfirmSchema) },
+          },
           responses: {
             200: {
               description:
-                "Confirms the subscriber the link was emailed to. Idempotent; an unsubscribed address stays unsubscribed. Public.",
+                "Confirms the subscriber the link was emailed to. Idempotent; an unsubscribed address stays unsubscribed. With `open` (a link from a paywall's Free with your email), the browser the address was given in stays open for good: `opened` says whether it did. Public.",
               content: json(subscriptionStateSchema),
             },
             ...linkErrors,
           },
         }),
         async (c) =>
-          c.json(found(await audience.confirm(c.req.valid("json").token)), 200),
+          c.json(
+            found(
+              await audience.confirm(c.req.valid("json").token, {
+                open: c.req.valid("json").open,
+              }),
+            ),
+            200,
+          ),
       )
       .openapi(
         createRoute({

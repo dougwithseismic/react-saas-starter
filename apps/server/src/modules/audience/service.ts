@@ -107,6 +107,9 @@ export type AudienceVisit = {
   utm?: SubscribeInput["utm"];
 };
 
+/** Where a confirm link goes after, and the paywall browser it opens. */
+type ConfirmThen = { next?: string; open?: string | null };
+
 /** A download's link to email, and who asked for it (PRD 95). */
 export type SendDownloadInput = AudienceVisit & { slug: string; email: string };
 
@@ -141,6 +144,15 @@ export function createAudience(
     confirm: `${origin}/email/confirm?token=${tokenFor("confirm", id)}`,
     unsubscribe: `${origin}/email/unsubscribe?token=${tokenFor("unsubscribe", id)}`,
   });
+  /**
+   * The confirm link, going on to `next` after, and with `open` (a paywall's
+   * "Free with your email", PRD 94 part B) the browser to open for good.
+   */
+  const confirmLink = (id: string, then: ConfirmThen = {}) => {
+    const next = then.next ? `&next=${encodeURIComponent(then.next)}` : "";
+    const open = then.open ? `&open=${encodeURIComponent(then.open)}` : "";
+    return `${links(id).confirm}${next}${open}`;
+  };
 
   /** Sends one email; never throws. Without a template, logs in development. */
   async function deliver(message: TransactionalEmail) {
@@ -408,6 +420,14 @@ export function createAudience(
   const unsubscribeListeners: Array<
     (left: { id: string; email: string; at: Date }) => unknown
   > = [];
+  // Asked, when a confirm link carries `open`, whether it opened the
+  // paywall's browser (PRD 94, part B).
+  const openListeners: Array<
+    (
+      open: string,
+      subscriber: { id: string; email: string },
+    ) => Promise<boolean> | boolean
+  > = [];
 
   return {
     onEnquiry(listener: (enquiry: EnquiryReceived) => unknown) {
@@ -418,6 +438,14 @@ export function createAudience(
     ) {
       unsubscribeListeners.push(listener);
     },
+    onOpen(
+      listener: (
+        open: string,
+        subscriber: { id: string; email: string },
+      ) => Promise<boolean> | boolean,
+    ) {
+      openListeners.push(listener);
+    },
     /** A subscriber's unsubscribe token, for links in a newsletter email. */
     unsubscribeToken: (id: string) => tokenFor("unsubscribe", id),
     /** The subscriber an unsubscribe link belongs to, or null. */
@@ -425,9 +453,16 @@ export function createAudience(
     /**
      * Stores a pending subscriber and emails the confirmation link. A
      * confirmed address changes nothing. A pending one isn't emailed again
-     * within a couple of minutes.
+     * within a couple of minutes. `then` adds where the link goes after,
+     * and the browser it opens (a paywall's, PRD 94 part B).
      */
-    async subscribe(raw: SubscribeInput): Promise<SubscribeResult> {
+    async subscribe(
+      raw: SubscribeInput,
+      then: {
+        next?: string;
+        open?: (subscriberId: string) => string | null;
+      } = {},
+    ): Promise<SubscribeResult> {
       const input = subscribeInputSchema.parse(raw);
       if (looksLikeBot(input, audienceLimits.signupFillMs))
         return { result: "sent" };
@@ -466,29 +501,78 @@ export function createAudience(
         })
         .where(eq(subscribers.id, row.id));
       if (claimed) {
-        const link = links(row.id);
         await deliver({
           kind: "confirmSubscription",
           email: row.email,
           name: "",
-          url: link.confirm,
-          unsubscribeUrl: link.unsubscribe,
+          url: confirmLink(row.id, {
+            next: then.next,
+            open: then.open?.(row.id),
+          }),
+          unsubscribeUrl: links(row.id).unsubscribe,
         });
       }
       return { result: "sent" };
     },
 
-    /** Confirms the subscriber the link was sent to. Idempotent. */
-    async confirm(token: string): Promise<SubscriptionState | null> {
+    /**
+     * Emails a confirmed subscriber the link that opens a paywall's browser
+     * for good (PRD 94, part B): their confirm link, which changes nothing
+     * else for them. True when it went.
+     */
+    async openLink(input: {
+      subscriberId: string;
+      open: string;
+      next: string;
+      title: string;
+    }) {
+      const [row] = await db
+        .select()
+        .from(subscribers)
+        .where(eq(subscribers.id, input.subscriberId))
+        .limit(1);
+      if (row?.status !== "confirmed") return false;
+      return deliver({
+        kind: "paywallLink",
+        email: row.email,
+        name: "",
+        url: confirmLink(row.id, { next: input.next, open: input.open }),
+        title: input.title,
+        unsubscribeUrl: links(row.id).unsubscribe,
+      });
+    },
+
+    /**
+     * Confirms the subscriber the link was sent to. Idempotent. With
+     * `open`, the paywall's browser it names opens for good once the
+     * address is confirmed (`opened`).
+     */
+    async confirm(
+      token: string,
+      { open }: { open?: string } = {},
+    ): Promise<SubscriptionState | null> {
       const row = await byToken("confirm", token);
       if (!row) return null;
       // An unsubscribed address stays unsubscribed: an old confirmation
       // email can't sign someone back up.
-      if (await confirmRow(row))
-        return { email: row.email, status: "confirmed", confirmedNow: true };
+      const confirmedNow = await confirmRow(row);
+      const status = (
+        confirmedNow ? "confirmed" : row.status
+      ) as SubscriptionState["status"];
+      let opened: boolean | undefined;
+      if (open) {
+        opened = false;
+        if (status === "confirmed")
+          for (const listener of openListeners)
+            opened =
+              (await listener(open, { id: row.id, email: row.email })) ||
+              opened;
+      }
       return {
         email: row.email,
-        status: row.status as SubscriptionState["status"],
+        status,
+        ...(confirmedNow ? { confirmedNow: true } : {}),
+        ...(opened === undefined ? {} : { opened }),
       };
     },
 

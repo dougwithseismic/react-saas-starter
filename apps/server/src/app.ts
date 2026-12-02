@@ -6,7 +6,7 @@ import {
   newsletterFeedPath,
 } from "@repo/contracts";
 import type { Database } from "@repo/db";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { requestId } from "hono/request-id";
@@ -411,13 +411,32 @@ export function createApp(
     secret: env.BETTER_AUTH_SECRET,
     secure: env.NODE_ENV === "production",
     timeZone: () => siteSettings.current().then((saved) => saved.timeZone),
-    subscribe: (input) => audience.subscribe(input),
+    audience,
+    title: async (path) => {
+      const at = await pages.address(path);
+      const listed =
+        at && (await published()).find((page) => page.slug === at.slug);
+      return listed?.title || null;
+    },
   });
+  // A confirm link from a paywall's "Free with your email" opens the
+  // browser it names for good.
+  audience.onOpen((token, subscriber) => readers.openFor(token, subscriber));
   // A published answer's lock, from its address (`/answers/<slug>`, in
-  // any language), for its personal render and its early access.
-  const answerLockAt = (path: string) => {
-    const slug = answerAddress.exec(path)?.[1];
-    return slug ? answers.lockAt(slug) : Promise.resolve(undefined);
+  // any language), for its personal render and its early access: read
+  // once a request, which asks for both.
+  const answerLocks = new WeakMap<
+    Context<AppEnv>,
+    ReturnType<typeof answers.lockAt> | Promise<undefined>
+  >();
+  const answerLockAt = (path: string, c: Context<AppEnv>) => {
+    let found = answerLocks.get(c);
+    if (!found) {
+      const slug = answerAddress.exec(path)?.[1];
+      found = slug ? answers.lockAt(slug) : Promise.resolve(undefined);
+      answerLocks.set(c, found);
+    }
+    return found;
   };
   // A course's old address follows its new one, as a page's does.
   const redirects = publishedRedirects([pages, answers, glossary, courses]);
@@ -690,7 +709,9 @@ export function createApp(
         // A newsletter post with a part below its break (PRD 100).
         const post = newsletterAddress(path);
         const answer =
-          coded || post?.kind === "post" ? undefined : await answerLockAt(path);
+          coded || post?.kind === "post"
+            ? undefined
+            : await answerLockAt(path, c);
         if (post?.kind === "post") {
           if (!c.req.header("cookie")) return false;
           if (!(await newsletter.posts.sealedAt(post.slug))) return false;
@@ -717,8 +738,8 @@ export function createApp(
       },
       // When an early-access lock on the page or answer lifts (part B): its
       // shared render is kept no longer.
-      lifts: async (path) => {
-        const answer = await answerLockAt(path);
+      lifts: async (path, c) => {
+        const answer = await answerLockAt(path, c);
         if (answer !== undefined) return answer?.opensAt ?? null;
         const at = await pages.address(path);
         const listed =

@@ -15,6 +15,9 @@ export type TransactionalEmail = {
     | "enquiry"
     // A free tool's result (PRD 42).
     | "toolResult"
+    // "Free with your email" (PRD 94, part B): the link that opens a
+    // browser for good for an address already confirmed.
+    | "paywallLink"
     // Forms (PRD 74): the team's notice and the auto-reply to the sender.
     | "formNotification"
     | "formReply"
@@ -63,6 +66,8 @@ function templateIds(
     enquiry: env.LOOPS_ENQUIRY_TEMPLATE_ID,
     toolResult:
       env.LOOPS_TOOL_RESULT_TEMPLATE_ID ?? env.LOOPS_DOWNLOAD_TEMPLATE_ID,
+    paywallLink:
+      env.LOOPS_PAYWALL_LINK_TEMPLATE_ID ?? env.LOOPS_DOWNLOAD_TEMPLATE_ID,
     // The notice template shows the same subject, body, link and name.
     formNotification:
       env.LOOPS_FORM_NOTIFICATION_TEMPLATE_ID ??

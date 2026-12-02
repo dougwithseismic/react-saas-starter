@@ -43,7 +43,7 @@ import {
 import { requireAdmin } from "../../middleware/admin.js";
 import { authenticated } from "../../middleware/authenticated.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
-import { publicFormLimit } from "../audience/routes.js";
+import { publicForms } from "../audience/routes.js";
 import type { Auth } from "../auth/auth.js";
 import { publicLimit } from "../experiments/routes.js";
 import type { Pages } from "../pages/service.js";
@@ -64,6 +64,12 @@ export function paywallRoutes(
   paywalls: Paywalls,
   pages: Pick<Pages, "get">,
   readers?: Pick<Readers, "giveEmail">,
+  {
+    forms = publicForms(),
+  }: {
+    // The audience's public forms' budget, shared: an address is a signup.
+    forms?: ReturnType<typeof publicForms>;
+  } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -73,8 +79,8 @@ export function paywallRoutes(
   app.use("/admin/pages/:pageId/access", requireAdmin(auth));
   app.use("/admin/page-folders/access", requireAdmin(auth));
   app.use("/admin/answers/:answerId/access", requireAdmin(auth));
-  // The audience's own limit for its public forms: an address is a signup.
-  app.use("/site/paywall-email", rateLimit(publicFormLimit));
+  // The audience's own budget for its public forms: an address is a signup.
+  app.use("/site/paywall-email", forms);
   app.use("/site/paywall-checkout", rateLimit(publicLimit));
   app.use("/site/paywall-checkout", authenticated(auth));
   app.use("/site/paywall-payer", authenticated(auth));
@@ -166,6 +172,26 @@ export function paywallRoutes(
       async (c) => {
         c.header("Cache-Control", "private, no-store");
         return c.json(await paywalls.overview(), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/paywalls/meter",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "How many locked pages and answers a visitor without access may read free each month, on the locks that allow it, for the Access dialogs. 0 is off.",
+            content: json(meterSettingsSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        return c.json(await paywalls.meterSettings(), 200);
       },
     )
     .openapi(

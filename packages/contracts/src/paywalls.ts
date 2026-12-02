@@ -482,6 +482,26 @@ export function hasLockedBlocks(content: unknown): boolean {
 }
 
 /**
+ * Whether the page's own lock or a Locked block in these trees is "Free
+ * with your email" (part B): only then is the visitor's address looked up.
+ */
+export function asksForEmail(
+  lock: { rule?: AccessRule | null } | null | undefined,
+  contents: readonly unknown[],
+): boolean {
+  if (lock?.rule && "email" in lock.rule) return true;
+  return contents.some(
+    (content) =>
+      !!content &&
+      typeof content === "object" &&
+      Object.values(content as Tree).some(
+        (node) =>
+          isLockedNode(node) && "email" in lockedProps(node?.props ?? {}).rule,
+      ),
+  );
+}
+
+/**
  * An overlay (a paywall too) goes to every visitor as it is, so it can't
  * hold members-only blocks: nothing would cut them out.
  */
@@ -948,8 +968,8 @@ export type PageMeter = z.infer<typeof pageMeterSchema>;
 export function meterWords(meter: Pick<PageMeter, "limit" | "left">) {
   if (meter.left <= 0)
     return meter.limit === 1
-      ? "You've read your free page this month."
-      : `You've read your ${meter.limit} free pages this month.`;
+      ? "You've used your free read this month."
+      : `You've used your ${meter.limit} free reads this month.`;
   return `${meter.left} of ${meter.limit} free read${meter.limit === 1 ? "" : "s"} left this month.`;
 }
 
@@ -1058,17 +1078,25 @@ export const paywallEmailInputSchema = z.strictObject({
 export type PaywallEmailInput = z.input<typeof paywallEmailInputSchema>;
 
 /**
- * What giving an email did: `open` (the page opens for this session;
- * `confirmed` when this browser's own confirmation already came back, so
- * it stays open), or `verify` (signed in with an address that isn't
- * verified yet: nothing was sent). The names match courses' offer states
- * (PRD 99).
+ * What giving an email did: `open` (the page opens for this session), or
+ * `verify` (signed in with an address that isn't verified yet: nothing was
+ * sent). The names match courses' offer states (PRD 99).
+ *
+ * `confirmed`: it's open for good already (signed in, with a verified
+ * address that's a confirmed subscriber). `result` is the audience's
+ * answer: `sent` for a new or pending address (its confirmation link was
+ * emailed, opening this browser for good), `already` for a confirmed one
+ * (signed out, a link that opens this browser for good was emailed
+ * instead). `joined` is a new signup, for analytics' `subscribed`: never
+ * for a confirmed address or a bot.
  */
 export const paywallEmailStates = ["open", "verify"] as const;
 export type PaywallEmailState = (typeof paywallEmailStates)[number];
 export const paywallEmailSchema = z.object({
   state: z.enum(paywallEmailStates),
   confirmed: z.boolean(),
+  result: z.enum(["sent", "already"]),
+  joined: z.boolean(),
 });
 export type PaywallEmail = z.infer<typeof paywallEmailSchema>;
 
@@ -1167,7 +1195,8 @@ export const paywallOverviewSchema = z.object({
     timeZone: z.string(),
     month: z.string(),
     resets: z.string(),
-    // Locks that let visitors use a free read: pages, folders and answers.
+    // Published locks that let visitors use a free read now: a folder
+    // counts once, with pages and answers that have their own.
     locks: tally,
     // Free reads counted this month, and by how many readers.
     used: tally,
@@ -1191,6 +1220,8 @@ export const paywallOverviewSchema = z.object({
         clicks: tally,
         conversions: tally,
         mrr: z.array(z.object({ currency: z.string(), amount: tally })),
+        /** Addresses given on it ("Free with your email"). */
+        joined: tally,
       }),
     ),
     pages: z.array(
@@ -1201,7 +1232,8 @@ export const paywallOverviewSchema = z.object({
       }),
     ),
   }),
-  // Addresses given on a paywall ("Free with your email"), all time.
+  // Addresses given on a paywall ("Free with your email") in the same 30
+  // days, and those of them confirmed since they were given.
   emails: z.object({ joined: tally, confirmed: tally }),
 });
 export type PaywallOverview = z.infer<typeof paywallOverviewSchema>;

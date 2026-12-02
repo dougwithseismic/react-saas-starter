@@ -77,7 +77,7 @@ type Deps = {
    * early-access lock lifting (PRD 94, part B). Its shared render is kept
    * no longer, so the page opens on time.
    */
-  lifts?: (path: string) => Promise<string | null>;
+  lifts?: (path: string, c: Context<AppEnv>) => Promise<string | null>;
   /**
    * Coming soon and maintenance mode (PRD 92): the site's status, and what
    * this request gets at an address while it isn't live.
@@ -131,10 +131,12 @@ const filePath = /\.[a-z0-9]{1,8}$/i;
 // module. Caddy serves the shell for anything unmarked (a server that predates
 // this module) or marked off (not rendering).
 const answered = { "X-Render": "on" };
+/** How long the text files are kept, in seconds. */
+const listMaxAge = 300;
 const text = (type: string) => ({
   ...answered,
   "Content-Type": `${type}; charset=utf-8`,
-  "Cache-Control": "public, max-age=300",
+  "Cache-Control": `public, max-age=${listMaxAge}`,
 });
 
 export function seoRoutes(deps: Deps) {
@@ -156,36 +158,51 @@ export function seoRoutes(deps: Deps) {
       },
     ];
   };
-  // The lists, kept for 5 minutes while the site is live; never while it
-  // isn't, so the one-entry coming soon list is gone the moment it launches.
-  const listHeaders = async (type: string) =>
-    ((await deps.siteStatus?.mode()) ?? "live") === "live"
-      ? text(type)
-      : { ...text(type), "Cache-Control": "no-store" };
+  // The lists, kept for 5 minutes while the site is live, or only until
+  // the next early-access lock in them lifts (part B), so what it opens is
+  // listed on time; never while the site isn't live, so the one-entry
+  // coming soon list is gone the moment it launches.
+  const listHeaders = async (type: string, list: SeoEntry[]) => {
+    if (((await deps.siteStatus?.mode()) ?? "live") !== "live")
+      return { ...text(type), "Cache-Control": "no-store" };
+    const at = Date.now();
+    const next = Math.min(
+      ...list
+        .map((entry) => (entry.until ? Date.parse(entry.until) : Number.NaN))
+        .filter((lift) => lift > at),
+    );
+    const seconds = Math.ceil((next - at) / 1000);
+    return seconds < listMaxAge
+      ? { ...text(type), "Cache-Control": `public, max-age=${seconds}` }
+      : text(type);
+  };
   app.get("/robots.txt", async (c) =>
     c.body(robotsTxt(deps.origin, await identity()), 200, text("text/plain")),
   );
-  app.get("/sitemap.xml", async (c) =>
-    c.body(
-      sitemapXml(deps.origin, await entries()),
+  app.get("/sitemap.xml", async (c) => {
+    const list = await entries();
+    return c.body(
+      sitemapXml(deps.origin, list),
       200,
-      await listHeaders("application/xml"),
-    ),
-  );
-  app.get("/llms.txt", async (c) =>
-    c.body(
-      llmsTxt(deps.origin, await identity(), await entries()),
+      await listHeaders("application/xml", list),
+    );
+  });
+  app.get("/llms.txt", async (c) => {
+    const list = await entries();
+    return c.body(
+      llmsTxt(deps.origin, await identity(), list),
       200,
-      await listHeaders("text/plain"),
-    ),
-  );
-  app.get("/llms-full.txt", async (c) =>
-    c.body(
-      llmsFullTxt(deps.origin, await identity(), await entries()),
+      await listHeaders("text/plain", list),
+    );
+  });
+  app.get("/llms-full.txt", async (c) => {
+    const list = await entries();
+    return c.body(
+      llmsFullTxt(deps.origin, await identity(), list),
       200,
-      await listHeaders("text/plain"),
-    ),
-  );
+      await listHeaders("text/plain", list),
+    );
+  });
   const cards =
     deps.cards ??
     createShareCards({
@@ -391,7 +408,7 @@ export function seoRoutes(deps: Deps) {
     // first response matches what the browser hydrates. Kept only when it
     // drew the page, not a system page from a status changed meanwhile,
     // and only until an early-access lock on it lifts.
-    const lifts = await deps.lifts?.(clean);
+    const lifts = await deps.lifts?.(clean, c);
     const page = await deps.renderer.page(url, {
       mode: "live",
       clientIp,

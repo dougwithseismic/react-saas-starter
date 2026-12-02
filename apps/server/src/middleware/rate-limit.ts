@@ -41,16 +41,20 @@ export function fixedWindow(options: {
  * A fixed-window limit per client address, kept in memory. The address is
  * the one the server resolved from the socket and trusted proxies
  * (withClientIp), never a header the client sent. Requests without one share
- * a bucket.
+ * a bucket. `key` groups addresses (`addressBlock`: an IPv6 /64 as one).
  */
 export function rateLimit(options: {
   limit: number;
   windowMs: number;
   now?: () => number;
+  key?: (address: string) => string;
 }) {
   const counter = fixedWindow(options);
+  const key = options.key ?? ((address: string) => address);
   return createMiddleware(async (c, next) => {
-    const taken = counter.take(c.req.header(CLIENT_IP_HEADER) ?? "unknown");
+    const taken = counter.take(
+      key(c.req.header(CLIENT_IP_HEADER) ?? "unknown"),
+    );
     if (!taken.ok) {
       c.header("Retry-After", String(taken.retryAfter));
       throw new HTTPException(429, {

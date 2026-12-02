@@ -1,4 +1,5 @@
 import {
+  type AccessRule,
   type AccessViewer,
   type AdminAnswer,
   type AdminAnswerSummary,
@@ -64,6 +65,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { fallingPaths } from "../analytics/metrics.js";
+import { asksEmail, meterOpen } from "../paywalls/site.js";
 import type { SeoEntry } from "../seo/files.js";
 import { createAnswerTranslations } from "./translations.js";
 
@@ -126,9 +128,13 @@ const openExplanation = sql`(${answers.access} is null or (${answers.access} ->>
  * shows (its own when published, else the default, else the first).
  */
 export type AnswerReader = {
-  viewer: () => Promise<AccessViewer>;
+  // With whether the lock asks for an email (only then is it looked up).
+  viewer: (needs?: { email?: boolean }) => Promise<AccessViewer>;
   meter?: (answerId: string) => Promise<PageMeter | null>;
-  paywall: (id: string | null) => Promise<SitePaywall | null>;
+  paywall: (
+    id: string | null,
+    rule?: AccessRule,
+  ) => Promise<SitePaywall | null>;
 };
 
 // LIKE patterns match the words as typed, wildcards and all.
@@ -635,16 +641,18 @@ export function createAnswers(
       // answer always show.
       const lock = answerLock(row.access, now());
       const viewer = lock
-        ? ((await reader?.viewer()) ?? everyoneViewer)
+        ? ((await reader?.viewer({ email: asksEmail(lock.rule) })) ??
+          everyoneViewer)
         : everyoneViewer;
       const passed = !lock || passes(lock.rule, viewer);
-      const read =
-        lock && !passed && lock.meter
-          ? ((await reader?.meter?.(row.id)) ?? null)
-          : null;
-      const sealed = lock && !passed && !read?.opened ? lock : null;
+      const { read, opened } = await meterOpen(
+        lock,
+        viewer,
+        reader?.meter && (async () => (await reader.meter?.(row.id)) ?? null),
+      );
+      const sealed = lock && !passed && !opened ? lock : null;
       const paywall = sealed
-        ? ((await reader?.paywall(sealed.paywall)) ?? null)
+        ? ((await reader?.paywall(sealed.paywall, sealed.rule)) ?? null)
         : null;
       return {
         ...(lock
@@ -675,7 +683,8 @@ export function createAnswers(
           body: sealed ? "" : (words?.body ?? row.body),
           author: author ? authorDto(author) : null,
           nextStep: row.nextStep ?? { ...defaultNextStep },
-          sources: row.sources,
+          // Sealed: where the explanation came from goes with it.
+          sources: sealed ? [] : row.sources,
           termLinks: row.termLinks,
           termLinkSkips: row.termLinkSkips,
         },

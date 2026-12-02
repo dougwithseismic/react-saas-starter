@@ -6,6 +6,7 @@
  * Sealed locks then get the paywall they show.
  */
 import {
+  type AccessRule,
   type AccessViewer,
   effectiveAccess,
   everyoneViewer,
@@ -17,6 +18,8 @@ import {
   overlaySettingsOf,
   type PageContent,
   type PageLock,
+  type PageMeter,
+  passes,
   type SealedLock,
   type SitePaywall,
 } from "@repo/contracts";
@@ -48,6 +51,38 @@ export function lockOf(
 export function anyLocks(lock: PageLock | null, contents: readonly unknown[]) {
   return Boolean(lock?.rule) || contents.some(hasLockedBlocks);
 }
+
+/**
+ * Free reads (part B), decided in one place for pages, their tests'
+ * variants and answers: a lock that allows them, isn't a course's lesson,
+ * and doesn't pass this viewer asks the meter (`ask`: using a read on it,
+ * or only looking). `opened` when a read opens it, as for a member, with
+ * the meter's note where its paywall would be.
+ */
+export async function meterOpen(
+  lock:
+    | Pick<PageLock, "rule" | "meter" | "course" | "opens">
+    | null
+    | undefined,
+  viewer: AccessViewer,
+  ask: (() => Promise<PageMeter | null>) | undefined,
+): Promise<{ read: PageMeter | null; opened: boolean }> {
+  const metering =
+    !!lock?.rule &&
+    lock.meter === true &&
+    !lock.course &&
+    !(lock.opens ? lock.opens(viewer) : passes(lock.rule, viewer));
+  const read = metering && ask ? await ask() : null;
+  return { read, opened: read?.opened === true };
+}
+
+/**
+ * Whether a lock is "Free with your email" (part B). Without a paywall of
+ * its own it shows the plain email message, not the site's default, which
+ * is written for paying members.
+ */
+export const asksEmail = (rule: AccessRule | null | undefined) =>
+  !!rule && "email" in rule;
 
 /** A sealed lock, with the tree its node is in. */
 export type SealedIn = SealedLock & { tree: PageContent };
@@ -113,8 +148,9 @@ export async function defaultPaywallId(db: Database) {
  * The paywalls the sealed locks show: each lock's own when it's published,
  * else the site's default, else the first published paywall. Each sealed
  * node is pointed at the one it shows, so the browser looks it up by id.
- * Without any published paywall, a sealed lock shows a plain message. A
- * course's lesson (PRD 99) shows the course's own offer, not a paywall.
+ * Without any published paywall, a sealed lock shows a plain message, as
+ * an email lock without its own does (part B). A course's lesson (PRD 99)
+ * shows the course's own offer, not a paywall.
  */
 export async function paywallsFor(
   db: Database,
@@ -127,7 +163,8 @@ export async function paywallsFor(
   if (published.length === 0) return [];
   const byId = new Map(published.map((paywall) => [paywall.id, paywall]));
   const needsDefault = sealed.some(
-    (lock) => !lock.paywall || !byId.has(lock.paywall),
+    (lock) =>
+      (!lock.paywall || !byId.has(lock.paywall)) && !asksEmail(lock.rule),
   );
   const fallbackId = needsDefault ? await defaultPaywallId(db) : null;
   const fallback =
@@ -135,7 +172,8 @@ export async function paywallsFor(
   const used = new Map<string, SitePaywall>();
   for (const lock of sealed) {
     const chosen =
-      (lock.paywall ? byId.get(lock.paywall) : undefined) ?? fallback;
+      (lock.paywall ? byId.get(lock.paywall) : undefined) ??
+      (asksEmail(lock.rule) ? undefined : fallback);
     if (!chosen) continue;
     used.set(chosen.id, chosen);
     const node = lock.tree[lock.node];

@@ -12,6 +12,7 @@ import {
   accessRuleKind,
   accessRuleKindLabels,
   answerLock,
+  asksForEmail,
   everyoneViewer,
   isOverlaySlug,
   type LockCheck,
@@ -19,6 +20,7 @@ import {
   lockContent,
   lockedBlockCount,
   lockedBlockName,
+  lockLifted,
   type MeterSettings,
   overlaySettingsOf,
   type PageAccessCheck,
@@ -55,8 +57,10 @@ import type { Readers } from "./readers.js";
 import { paywallCounts, paywallEarnings, paywallWeeks } from "./results.js";
 import {
   anyLocks,
+  asksEmail,
   defaultPaywallId,
   lockOf,
+  meterOpen,
   paywallsFor,
   paywallsIn,
   sealTrees,
@@ -119,18 +123,22 @@ export function createPaywalls(
     const lock: PageLock | null = await pageService.lockOf(where);
     if (!anyLocks(lock, [content]))
       return { content, paywalls: [] as SitePaywall[] };
-    const viewer = await viewers.of(c, { preview });
+    const viewer = await viewers.of(c, {
+      preview,
+      email: asksForEmail(lock, [content]),
+    });
     // A page this visitor opened with a free read this month (part B)
     // shows them its variant as it showed them the page: open, with the
     // note. Only looking: the page's own answer used the read.
-    const opened =
-      !preview &&
-      lock?.rule &&
-      lock.meter &&
-      !lock.course &&
-      !(lock.opens ? lock.opens(viewer) : passes(lock.rule, viewer)) &&
-      (await readers?.meter(c, await pageIdOf(where), { use: false }))
-        ?.opened === true;
+    const { opened } = preview
+      ? { opened: false }
+      : await meterOpen(
+          lock,
+          viewer,
+          readers &&
+            (async () =>
+              readers.meter(c, await pageIdOf(where), { use: false })),
+        );
     const { contents, sealed } = sealTrees(
       viewer,
       opened ? null : lock,
@@ -160,18 +168,17 @@ export function createPaywalls(
   }
 
   /**
-   * The paywall a lock outside a page shows (an answer's, part B): its own
-   * when published, else the default, else the first published one.
+   * The paywall a lock outside a page shows (an answer's, part B, and a
+   * coded page's): its own when published, else the default, else the
+   * first published one. An email lock without its own shows the plain
+   * email message (null).
    */
-  async function paywallFor(id: string | null) {
+  async function paywallFor(id: string | null, rule?: AccessRule) {
     const all = await publishedPaywalls();
     const byId = new Map(all.map((paywall) => [paywall.id, paywall]));
-    return (
-      (id ? byId.get(id) : undefined) ??
-      byId.get((await defaultPaywallId(db)) ?? "") ??
-      all[0] ??
-      null
-    );
+    const own = id ? byId.get(id) : undefined;
+    if (own || asksEmail(rule)) return own ?? null;
+    return byId.get((await defaultPaywallId(db)) ?? "") ?? all[0] ?? null;
   }
 
   /** The published overlays, oldest first, for the paywalls among them. */
@@ -240,17 +247,14 @@ export function createPaywalls(
     c: Context<AppEnv>,
     input: { rule: AccessRule; paywall: string | null },
   ): Promise<LockCheck> {
-    const viewer = await viewers.of(c);
+    const viewer = await viewers.of(c, { email: asksEmail(input.rule) });
     const open = passes(input.rule, viewer);
     if (open) return { open, signedIn: viewer.signedIn, paywall: null };
-    const all = await publishedPaywalls();
-    const byId = new Map(all.map((paywall) => [paywall.id, paywall]));
-    const chosen =
-      (input.paywall ? byId.get(input.paywall) : undefined) ??
-      byId.get((await defaultPaywallId(db)) ?? "") ??
-      all[0] ??
-      null;
-    return { open, signedIn: viewer.signedIn, paywall: chosen };
+    return {
+      open,
+      signedIn: viewer.signedIn,
+      paywall: await paywallFor(input.paywall, input.rule),
+    };
   }
 
   /**
@@ -599,6 +603,11 @@ export function createPaywalls(
       };
     },
 
+    /** The free reads a month (part B): 0 when they're off or unset. */
+    async meterSettings(): Promise<MeterSettings> {
+      return readers ? readers.settings({ fresh: true }) : { reads: 0 };
+    },
+
     /** Sets the free reads a month (part B); returns what they were. */
     async setMeter(next: MeterSettings) {
       if (!readers)
@@ -698,6 +707,7 @@ export function createPaywalls(
         ];
       });
       const titles = new Map(all.map((paywall) => [paywall.id, paywall.title]));
+      const joinedBy = stats?.joinedBy ?? new Map<string, number>();
       const at = now();
       return {
         ...list,
@@ -708,12 +718,29 @@ export function createPaywalls(
           timeZone: stats?.timeZone ?? "UTC",
           month: stats?.month ?? at.toISOString().slice(0, 7),
           resets: stats?.resets ?? at.toISOString(),
-          // Locks a free read opens now: pages (their own or their
-          // folder's) and answers, early-access ones until their date.
+          // Published locks a free read opens now (early-access ones until
+          // their date): a folder once, however many pages it locks, and
+          // pages and answers with their own.
           locks:
-            list.pages.filter((page) => page.access?.meter).length +
-            answerRows.filter((row) => answerLock(row.access, at)?.meter)
-              .length,
+            new Set(
+              list.pages
+                .filter(
+                  (page) =>
+                    page.status === "published" &&
+                    page.access?.rule &&
+                    page.access.meter &&
+                    !lockLifted(page.access.opensAt, at),
+                )
+                .map((page) =>
+                  page.from === "folder"
+                    ? `folder:${page.folder}`
+                    : `page:${page.id}`,
+                ),
+            ).size +
+            answerRows.filter(
+              (row) =>
+                row.status === "published" && answerLock(row.access, at)?.meter,
+            ).length,
           used: stats?.used ?? 0,
           readers: stats?.readers ?? 0,
         },
@@ -724,7 +751,20 @@ export function createPaywalls(
           conversions: earnings.conversions,
           trials: earnings.trials,
           mrr: earnings.mrr,
-          paywalls: earnings.paywalls.map((each) => ({
+          paywalls: [
+            ...earnings.paywalls,
+            // A paywall addresses were given on with no events of its own
+            // counted (an ad blocker stops those, not the form).
+            ...[...joinedBy.keys()]
+              .filter((id) => !earnings.paywalls.some((each) => each.id === id))
+              .map((id) => ({
+                id,
+                shows: 0,
+                clicks: 0,
+                conversions: 0,
+                mrr: [],
+              })),
+          ].map((each) => ({
             id: each.id,
             title:
               titles.get(each.id) ??
@@ -736,6 +776,7 @@ export function createPaywalls(
             clicks: each.clicks,
             conversions: each.conversions,
             mrr: each.mrr,
+            joined: joinedBy.get(each.id) ?? 0,
           })),
           pages: earnings.pages,
         },

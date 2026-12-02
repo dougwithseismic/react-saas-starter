@@ -299,10 +299,36 @@ test("persisted account and organisation lifecycle enforces membership and owner
       { organizationId: org.id },
       owner.cookie,
     );
+    // Free reads (PRD 94, part B): what the account read, and the
+    // browsers linked to it, go with it.
+    const linkedReader = crypto.randomUUID();
+    const readTarget = `deleted-${suffix}`;
+    await db
+      .insert(schema.paywallReaders)
+      .values({ id: linkedReader, userId: owner.id });
+    await db.insert(schema.paywallReads).values({
+      subject: `u:${owner.id}`,
+      month: new Date().toISOString().slice(0, 7),
+      target: readTarget,
+    });
     await successful(
       "delete-user",
       { password: "correct-horse-battery-staple" },
       owner.cookie,
+    );
+    assert.deepEqual(
+      await db
+        .select()
+        .from(schema.paywallReads)
+        .where(eq(schema.paywallReads.target, readTarget)),
+      [],
+    );
+    assert.deepEqual(
+      await db
+        .select()
+        .from(schema.paywallReaders)
+        .where(eq(schema.paywallReaders.id, linkedReader)),
+      [],
     );
     assert.ok(events.includes("account.created"));
     assert.ok(events.includes("account.updated"));
@@ -323,6 +349,9 @@ test("persisted account and organisation lifecycle enforces membership and owner
     assert.equal((await app.request("/api/workspaces")).status, 404);
     assert.equal((await app.request("/health/ready")).status, 200);
   } finally {
+    await db
+      .delete(schema.paywallReads)
+      .where(eq(schema.paywallReads.target, `deleted-${suffix}`));
     for (const id of orgs)
       await db
         .delete(schema.organization)

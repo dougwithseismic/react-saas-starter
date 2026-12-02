@@ -23,6 +23,7 @@ import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAudience } from "../../src/modules/audience/service.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { createEmailSender } from "../../src/modules/auth/email.js";
+import { prunePaywallReaders } from "../../src/modules/paywalls/readers.js";
 import { testIp } from "./client-ip.js";
 
 /*
@@ -123,6 +124,7 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     WEB_SSR_ENTRY: entry,
     LOOPS_API_KEY: "loops-test-key",
     LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID: "tpl-confirm",
+    LOOPS_PAYWALL_LINK_TEMPLATE_ID: "tpl-paywall-link",
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
@@ -156,6 +158,7 @@ test("free reads count down and seal, Free with your email opens a page, and ear
   const answerIds: string[] = [];
   let settingsBefore: (typeof schema.siteSettings.$inferSelect)[] | null = null;
   const address = (name: string) => `${name}-${suffix}@example.com`;
+  const fold = `meter-fold-${suffix}`;
   const started = new Date();
 
   async function call(
@@ -341,11 +344,22 @@ test("free reads count down and seal, Free with your email opens a page, and ear
   const readerId = (cookie: string | undefined) =>
     cookie?.split("=")[1]?.split(".")[0] ?? "";
   const human = { elapsedMs: 4000, consent: "Email me new guides." };
-  const confirmLink = (email: string) => {
-    const url = sent.filter((m) => m.email === email).at(-1)?.dataVariables.url;
-    assert.ok(url, `a confirmation to ${email}`);
-    return new URL(url).searchParams.get("token") ?? "";
+  /** The last link of a kind sent to an address: its token, and the rest. */
+  const linkOf = (email: string, template = "tpl-confirm") => {
+    const url = sent
+      .filter((m) => m.email === email && m.transactionalId === template)
+      .at(-1)?.dataVariables.url;
+    assert.ok(url, `a ${template} email to ${email}`);
+    const query = new URL(url).searchParams;
+    return {
+      token: query.get("token") ?? "",
+      open: query.get("open") ?? undefined,
+      next: query.get("next"),
+    };
   };
+  const confirmLink = (email: string) => linkOf(email).token;
+  const confirm = async (link: { token: string; open?: string }) =>
+    ok(await call("POST", "/api/audience/confirm", undefined, link));
 
   let admin: { cookie: string; id: string } = { cookie: "", id: "" };
   try {
@@ -499,11 +513,50 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       (await db.select().from(schema.paywallReaders)).length,
       readersBefore,
     );
+    // Browsers made from one address and browser share a day's cap of
+    // three times the free reads: clearing cookies over and over doesn't
+    // read on for ever.
+    const oneSource = {
+      [CLIENT_IP_HEADER]: testIp(),
+      "user-agent": `${browser} cap-${suffix}`,
+    };
+    const fromOneSource: boolean[] = [];
+    for (let i = 0; i < 7; i++) {
+      const body = await ok(
+        await call(
+          "GET",
+          `/api/pages?path=${encodeURIComponent(`/${one.slug}`)}`,
+          undefined,
+          undefined,
+          oneSource,
+        ),
+      );
+      fromOneSource.push(body.meter?.opened === true);
+    }
+    assert.deepEqual(fromOneSource, [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+    ]);
     // A lock without free reads never uses one.
     const plain = await shown(`/${unmetered.slug}`);
     assert.equal(plain.meter, undefined);
     assert.equal(plain.reader, undefined);
     assert.doesNotMatch(plain.json, /Secret none/);
+    // Its HTML is drawn for this browser only with a reader cookie we
+    // signed: a made-up one gets the copy everyone shares.
+    assert.equal(
+      (await visit(`/${unmetered.slug}`, "site_reader=x.y")).cache,
+      "public, max-age=0, must-revalidate",
+    );
+    assert.equal(
+      (await visit(`/${unmetered.slug}`, fresh.reader)).cache,
+      "private, no-store",
+    );
     // Admins are never metered: they read everything anyway.
     const staff = await shown(`/${three.slug}`, admin.cookie);
     assert.equal(staff.meter, undefined);
@@ -606,7 +659,12 @@ test("free reads count down and seal, Free with your email opens a page, and ear
         email: address("bot"),
         path: emailPath,
       });
-      assert.deepEqual(await ok(response), { state: "open", confirmed: false });
+      assert.deepEqual(await ok(response), {
+        state: "open",
+        confirmed: false,
+        result: "sent",
+        joined: false,
+      });
       assert.equal(setCookie(response, "site_reader_email"), undefined);
     }
     assert.equal(
@@ -624,7 +682,12 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       email: ` ${address("Visitor")} `,
       path: `${emailPath}?utm_source=x`,
     });
-    assert.deepEqual(await ok(given), { state: "open", confirmed: false });
+    assert.deepEqual(await ok(given), {
+      state: "open",
+      confirmed: false,
+      result: "sent",
+      joined: true,
+    });
     assert.equal(given.headers.get("cache-control"), "private, no-store");
     const session = setCookie(given, "site_reader_email");
     const giver = setCookie(given, "site_reader");
@@ -681,17 +744,153 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     // Without the session's cookie it waits for the confirmation.
     assert.doesNotMatch((await shown(emailPath, giver)).json, /Secret email/);
     assert.doesNotMatch((await visit(emailPath, giver)).html, /Secret email/);
-    // Confirmed: this browser reads it for good; nobody else does.
-    await ok(
-      await call("POST", "/api/audience/confirm", undefined, {
-        token: confirmLink(visitorEmail),
+    // Someone else typing the address before it's confirmed gets the
+    // session, never what the confirmation opens.
+    const stranger = await give({
+      ...human,
+      email: visitorEmail,
+      path: emailPath,
+    });
+    await ok(stranger);
+    const strangerReader = setCookie(stranger, "site_reader");
+    assert.ok(strangerReader);
+    assert.equal(sent.filter((m) => m.email === visitorEmail).length, 1);
+    // The confirmation names the browser it opens, and the page.
+    const visitorLink = linkOf(visitorEmail);
+    assert.equal(visitorLink.next, emailPath);
+    assert.ok(visitorLink.open?.startsWith(readerId(giver)));
+    // Altered, it confirms the address and opens nothing.
+    assert.deepEqual(
+      await confirm({
+        token: visitorLink.token,
+        open: `${visitorLink.open?.slice(0, -4)}AAAA`,
       }),
+      {
+        email: visitorEmail,
+        status: "confirmed",
+        confirmedNow: true,
+        opened: false,
+      },
     );
+    assert.doesNotMatch((await shown(emailPath, giver)).json, /Secret email/);
+    // Confirmed from its link: that browser reads it for good; nobody else
+    // does, the stranger included.
+    assert.deepEqual(await confirm(visitorLink), {
+      email: visitorEmail,
+      status: "confirmed",
+      opened: true,
+    });
     assert.match(
       (await shown(emailPath, giver)).json,
       new RegExp(`Secret email ${suffix}`),
     );
     assert.doesNotMatch((await shown(emailPath)).json, /Secret email/);
+    assert.doesNotMatch(
+      (await shown(emailPath, strangerReader)).json,
+      /Secret email/,
+    );
+    // The address in another browser, confirmed before: that browser opens
+    // for the session, and a link that opens it for good goes to the
+    // address, once a day.
+    const deviceLinks = () =>
+      sent.filter(
+        (m) =>
+          m.email === visitorEmail && m.transactionalId === "tpl-paywall-link",
+      );
+    const elsewhere = await give({
+      ...human,
+      email: visitorEmail,
+      path: emailPath,
+    });
+    assert.deepEqual(await ok(elsewhere), {
+      state: "open",
+      confirmed: false,
+      result: "already",
+      joined: false,
+    });
+    const elsewhereReader = setCookie(elsewhere, "site_reader");
+    assert.ok(elsewhereReader);
+    assert.equal(deviceLinks().length, 1);
+    assert.equal(deviceLinks()[0]?.dataVariables.title, emailed.slug);
+    assert.ok(deviceLinks()[0]?.dataVariables.unsubscribeUrl);
+    const device = linkOf(visitorEmail, "tpl-paywall-link");
+    assert.equal(device.next, emailPath);
+    await ok(
+      await give(
+        { ...human, email: visitorEmail, path: emailPath },
+        elsewhereReader,
+      ),
+    );
+    assert.equal(deviceLinks().length, 1);
+    assert.doesNotMatch(
+      (await shown(emailPath, elsewhereReader)).json,
+      /Secret email/,
+    );
+    assert.deepEqual(await confirm(device), {
+      email: visitorEmail,
+      status: "confirmed",
+      opened: true,
+    });
+    assert.match(
+      (await shown(emailPath, elsewhereReader)).json,
+      new RegExp(`Secret email ${suffix}`),
+    );
+    // Links go to five browsers a day for an address, five open a day, and
+    // five stay open: the one opened longest ago closes for a sixth.
+    const visitorId = subscriber?.id ?? "";
+    const giveFresh = async () => {
+      const response = await give({
+        ...human,
+        email: visitorEmail,
+        path: emailPath,
+      });
+      await ok(response);
+      return setCookie(response, "site_reader");
+    };
+    const fourth = await giveFresh();
+    const fourthLink = linkOf(visitorEmail, "tpl-paywall-link");
+    const fifth = await giveFresh();
+    const fifthLink = linkOf(visitorEmail, "tpl-paywall-link");
+    const sixth = await giveFresh();
+    assert.equal(deviceLinks().length, 3, "no sixth link today");
+    assert.equal((await confirm(fourthLink)).opened, true);
+    assert.equal((await confirm(fifthLink)).opened, true);
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+    // A day on for the links (not for the opens).
+    await db
+      .update(schema.paywallReaders)
+      .set({ emailAt: daysAgo(2) })
+      .where(eq(schema.paywallReaders.subscriberId, visitorId));
+    await ok(
+      await give({ ...human, email: visitorEmail, path: emailPath }, sixth),
+    );
+    assert.equal(deviceLinks().length, 4);
+    assert.equal(
+      (await confirm(linkOf(visitorEmail, "tpl-paywall-link"))).opened,
+      true,
+    );
+    const seventh = await giveFresh();
+    const seventhLink = linkOf(visitorEmail, "tpl-paywall-link");
+    assert.equal(deviceLinks().length, 5);
+    assert.equal((await confirm(seventhLink)).opened, false, "five today");
+    assert.doesNotMatch((await shown(emailPath, seventh)).json, /Secret email/);
+    // A day on for the first browser's open: the seventh opens, and the
+    // first, opened longest ago, closes.
+    await db
+      .update(schema.paywallReaders)
+      .set({ boundAt: daysAgo(2) })
+      .where(eq(schema.paywallReaders.id, readerId(giver)));
+    assert.equal((await confirm(seventhLink)).opened, true);
+    assert.match(
+      (await shown(emailPath, seventh)).json,
+      new RegExp(`Secret email ${suffix}`),
+    );
+    assert.doesNotMatch((await shown(emailPath, giver)).json, /Secret email/);
+    for (const kept of [elsewhereReader, fourth, fifth, sixth])
+      assert.match(
+        (await shown(emailPath, kept)).json,
+        new RegExp(`Secret email ${suffix}`),
+      );
     // An account with that address that hasn't verified it opens nothing:
     // anyone can sign up with someone else's address.
     const claimer = await (async () => {
@@ -714,6 +913,46 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       (await shown(emailPath, claimer.cookie)).json,
       /Secret email/,
     );
+    // The paywall's form and the audience's forms share one budget per
+    // address, an IPv6 address's /64 counted as one.
+    const block = `2001:db8:${suffix.slice(0, 4)}:${suffix.slice(4, 8)}`;
+    const fromBlock = (host: number) => ({
+      [CLIENT_IP_HEADER]: `${block}::${host.toString(16)}`,
+    });
+    for (let i = 0; i < 20; i++)
+      assert.notEqual(
+        (
+          await call(
+            "POST",
+            i % 2 ? "/api/site/paywall-email" : "/api/audience/subscribe",
+            undefined,
+            {},
+            fromBlock(i + 1),
+          )
+        ).status,
+        429,
+        `post ${i + 1}`,
+      );
+    for (const path of ["/api/site/paywall-email", "/api/audience/subscribe"])
+      assert.equal(
+        (await call("POST", path, undefined, {}, fromBlock(500))).status,
+        429,
+        path,
+      );
+    assert.notEqual(
+      (
+        await call(
+          "POST",
+          "/api/site/paywall-email",
+          undefined,
+          {},
+          {
+            [CLIENT_IP_HEADER]: `2001:db8:${suffix.slice(0, 4)}:${suffix.slice(8, 12)}::1`,
+          },
+        )
+      ).status,
+      429,
+    );
     // Signed in, it's the account's address, and nothing is sent until
     // that's verified.
     const subscriberCount = async (email: string) =>
@@ -732,6 +971,8 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     assert.deepEqual(await ok(unverified), {
       state: "verify",
       confirmed: false,
+      result: "sent",
+      joined: false,
     });
     assert.equal(setCookie(unverified, "site_reader_email"), undefined);
     assert.equal(await subscriberCount(accountEmail), 0);
@@ -745,7 +986,12 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       { ...human, email: address("someone-else"), path: emailPath },
       both(account.cookie, fresh.reader),
     );
-    assert.deepEqual(await ok(verified), { state: "open", confirmed: false });
+    assert.deepEqual(await ok(verified), {
+      state: "open",
+      confirmed: false,
+      result: "sent",
+      joined: true,
+    });
     assert.deepEqual(await readsOf(`r:${readerId(fresh.reader)}`), []);
     assert.deepEqual(await readsOf(`u:${account.id}`), [three.id]);
     // The account's own address joined, not the one typed.
@@ -755,11 +1001,9 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       (await shown(emailPath, account.cookie)).json,
       /Secret email/,
     );
-    await ok(
-      await call("POST", "/api/audience/confirm", undefined, {
-        token: confirmLink(accountEmail),
-      }),
-    );
+    // Signed in, the confirmation opens no browser: the account reads it.
+    assert.equal(linkOf(accountEmail).open, undefined);
+    await confirm({ token: confirmLink(accountEmail) });
     // Confirmed: the account reads it anywhere, with no other cookie.
     const forGood = await shown(emailPath, account.cookie);
     assert.match(forGood.json, new RegExp(`Secret email ${suffix}`));
@@ -767,7 +1011,14 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     // And again is "confirmed" straight away.
     assert.deepEqual(
       await ok(await give({ ...human, path: emailPath }, account.cookie)),
-      { state: "open", confirmed: true },
+      { state: "open", confirmed: true, result: "already", joined: false },
+    );
+    assert.equal(
+      sent.filter(
+        (m) =>
+          m.email === accountEmail && m.transactionalId === "tpl-paywall-link",
+      ).length,
+      0,
     );
 
     // Locks on answers: the question and short answer show; the
@@ -785,6 +1036,9 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       await call("PATCH", `/api/admin/answers/${draft.id}`, admin.cookie, {
         shortAnswer: "Some of the time.",
         body: `## Why\n\nStripes${suffix} are hidden behind the lock.`,
+        sources: [
+          { title: `Source ${suffix}`, url: "https://example.com/zebras" },
+        ],
       }),
     );
     await ok(
@@ -818,6 +1072,8 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       opensAt: null,
     });
     assert.doesNotMatch(lockedAnswer.json, new RegExp(`Stripes${suffix}`));
+    // Where the explanation came from goes with it.
+    assert.deepEqual(lockedAnswer.body.answer.sources, []);
     assert.equal(lockedAnswer.cache, "public, max-age=0, must-revalidate");
     assert.match(lockedAnswer.vary, /Cookie/);
     assert.doesNotMatch(
@@ -835,11 +1091,10 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       await (await call("GET", "/llms-full.txt")).text(),
       new RegExp(`Stripes${suffix}`),
     );
-    // Staff read it whole.
-    assert.match(
-      (await answerShown(answerSlug, admin.cookie)).json,
-      new RegExp(`Stripes${suffix}`),
-    );
+    // Staff read it whole, its sources too.
+    const staffAnswer = await answerShown(answerSlug, admin.cookie);
+    assert.match(staffAnswer.json, new RegExp(`Stripes${suffix}`));
+    assert.equal(staffAnswer.body.answer.sources.length, 1);
     // With free reads: a browser's read opens it, a bot's doesn't.
     await ok(
       await answerAccess({ rule: { paid: true }, paywall: null, meter: true }),
@@ -912,6 +1167,15 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     const beforeHtml = await visit(earlyPath, undefined, googlebot);
     assert.doesNotMatch(beforeHtml.html, /Secret early/);
     assert.equal(beforeHtml.cache, "public, max-age=0, must-revalidate");
+    // The sitemap and the llms files are kept only until it lifts.
+    for (const file of ["/sitemap.xml", "/llms.txt", "/llms-full.txt"]) {
+      const cache = (await call("GET", file)).headers.get("cache-control");
+      const age = /max-age=(\d+)/.exec(cache ?? "")?.[1];
+      assert.ok(
+        cache === "no-store" || (age !== undefined && Number(age) <= 5),
+        `${file}: ${cache}`,
+      );
+    }
     const beforeBlock = await shown(`/${blockPage.slug}`);
     assert.doesNotMatch(beforeBlock.json, /Secret block/);
     assert.equal(beforeBlock.tree.gate?.props.sealed, true);
@@ -991,6 +1255,7 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     );
     assert.ok(overview.emails.joined >= 2);
     assert.ok(overview.emails.confirmed >= 2);
+    assert.ok(overview.emails.confirmed <= overview.emails.joined);
     const earned = (id: string) =>
       overview.earnings.paywalls.find((row: { id: string }) => row.id === id);
     assert.equal(earned(""), undefined);
@@ -1004,6 +1269,42 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     );
     assert.equal(earned(gone).deleted, true);
     assert.equal(earned(gone).shows, 1);
+    // Addresses given on the plain message count to it.
+    assert.ok(earned("default").joined >= 2);
+    // Locks are counted once each, published: a folder once, however many
+    // pages it locks, and a draft not at all.
+    await makePage(`${fold}/a`, twoSections("Fold A", "a"));
+    await makePage(`${fold}/b`, twoSections("Fold B", "b"));
+    await ok(
+      await call("PUT", "/api/admin/page-folders/access", admin.cookie, {
+        folder: fold,
+        access: metered,
+      }),
+    );
+    const unpublished = await ok(
+      await call("POST", "/api/admin/pages", admin.cookie, {
+        title: "Draft",
+        slug: `meter-draft-${suffix}`,
+      }),
+      201,
+    );
+    pageIds.push(unpublished.id);
+    await ok(
+      await call(
+        "PUT",
+        `/api/admin/pages/${unpublished.id}/access`,
+        admin.cookie,
+        { access: metered },
+      ),
+    );
+    assert.equal(
+      (
+        await ok(
+          await call("GET", "/api/admin/paywalls/overview", admin.cookie),
+        )
+      ).meter.locks,
+      overview.meter.locks + 1,
+    );
 
     // The moment comes: everyone reads it, with no publish or deploy, and
     // the shared copies kept before it are let go.
@@ -1128,6 +1429,9 @@ test("free reads count down and seal, Free with your email opens a page, and ear
           "set_answer_access",
         ]),
       );
+    await db
+      .delete(schema.pageFolderAccess)
+      .where(eq(schema.pageFolderAccess.folder, fold));
     if (settingsBefore) {
       await db.delete(schema.siteSettings);
       if (settingsBefore.length)
@@ -1153,6 +1457,81 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       await db.delete(schema.pages).where(inArray(schema.pages.id, pageIds));
     if (users.length)
       await db.delete(schema.user).where(inArray(schema.user.id, users));
+    await pool.end();
+  }
+});
+
+test("the daily prune forgets old reads, idle browsers and past days' counts", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const { db, pool } = createDatabase(process.env.TEST_DATABASE_URL ?? "");
+  const at = new Date();
+  const ago = (days: number) => new Date(at.getTime() - days * 86_400_000);
+  const tag = `prune-${crypto.randomUUID()}`;
+  const [idle, reading, recent, given] = [0, 1, 2, 3].map(() =>
+    crypto.randomUUID(),
+  );
+  const ids = [idle, reading, recent, given] as string[];
+  try {
+    await db.insert(schema.paywallReaders).values([
+      // Never read anything and never given an address: gone after 62 days.
+      { id: idle as string, createdAt: ago(70) },
+      // Read something this month: kept.
+      { id: reading as string, createdAt: ago(70) },
+      // New: kept.
+      { id: recent as string, createdAt: ago(10) },
+      // Given an address: kept.
+      { id: given as string, createdAt: ago(70), emailAt: ago(70) },
+    ]);
+    await db.insert(schema.paywallReads).values([
+      {
+        subject: `r:${reading}`,
+        month: at.toISOString().slice(0, 7),
+        target: tag,
+      },
+      { subject: `r:${reading}`, month: "2000-01", target: tag },
+    ]);
+    await db.insert(schema.paywallSourceReads).values([
+      { source: tag, day: "2000-01-01", reads: 3 },
+      { source: tag, day: at.toISOString().slice(0, 10), reads: 3 },
+    ]);
+    await prunePaywallReaders(db, at);
+    const left = await db
+      .select({ id: schema.paywallReaders.id })
+      .from(schema.paywallReaders)
+      .where(inArray(schema.paywallReaders.id, ids));
+    assert.deepEqual(
+      left.map((row) => row.id).sort(),
+      [reading, recent, given].sort(),
+    );
+    assert.deepEqual(
+      (
+        await db
+          .select({ month: schema.paywallReads.month })
+          .from(schema.paywallReads)
+          .where(eq(schema.paywallReads.target, tag))
+      ).map((row) => row.month),
+      [at.toISOString().slice(0, 7)],
+    );
+    assert.deepEqual(
+      (
+        await db
+          .select({ day: schema.paywallSourceReads.day })
+          .from(schema.paywallSourceReads)
+          .where(eq(schema.paywallSourceReads.source, tag))
+      ).map((row) => row.day),
+      [at.toISOString().slice(0, 10)],
+    );
+  } finally {
+    await db
+      .delete(schema.paywallReads)
+      .where(eq(schema.paywallReads.target, tag));
+    await db
+      .delete(schema.paywallSourceReads)
+      .where(eq(schema.paywallSourceReads.source, tag));
+    await db
+      .delete(schema.paywallReaders)
+      .where(inArray(schema.paywallReaders.id, ids));
     await pool.end();
   }
 });

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   type AccessViewer,
   anyPageSlugSchema,
+  asksForEmail,
   backendPath,
   defaultSiteLanguages,
   everyoneViewer,
@@ -28,7 +29,6 @@ import {
   type PageBulkResult,
   type PageContent,
   type PageCreate,
-  type PageLock,
   type PageMeter,
   type PageMove,
   type PageRedirect,
@@ -41,7 +41,6 @@ import {
   pageLimits,
   pagePath,
   pageSlugSchema,
-  passes,
   passwordFolderOf,
   readPageAccess,
   reservedPaths,
@@ -101,7 +100,13 @@ import {
   dropEmptyFolderAccess,
   renameFolderAccess,
 } from "../paywalls/access.js";
-import { anyLocks, lockOf, paywallsFor, sealTrees } from "../paywalls/site.js";
+import {
+  anyLocks,
+  lockOf,
+  meterOpen,
+  paywallsFor,
+  sealTrees,
+} from "../paywalls/site.js";
 import {
   locks,
   type PageAllows,
@@ -1523,8 +1528,9 @@ export function createPages(
         // part C). Without it, none may.
         allows?: PageAllows;
         // Who's looking, asked only when something on the page is locked
-        // (PRD 94). Without it, they're seen as everyone: signed out.
-        viewer?: () => Promise<AccessViewer>;
+        // (PRD 94), with whether a lock asks for an email. Without it,
+        // they're seen as everyone: signed out.
+        viewer?: (needs?: { email?: boolean }) => Promise<AccessViewer>;
         // Free reads (PRD 94, part B): asked, with the page's id, only when
         // its lock allows one and doesn't pass the visitor. Uses a read on
         // it, or says they're used up; null when the meter doesn't apply
@@ -1636,30 +1642,26 @@ export function createPages(
       // blocks) and the header and footer, before anything reads them.
       const unsealed = publicPage(shown);
       const lock = addressed ? pageLock(page, access, lessonLocks) : null;
-      const paywalled = anyLocks(lock, [
+      const trees = [
         unsealed.content,
         unsealedHeader?.content,
         unsealedFooter?.content,
-      ]);
+      ];
+      const paywalled = anyLocks(lock, trees);
       const who =
         paywalled && !locked
-          ? ((await viewer?.()) ?? everyoneViewer)
+          ? ((await viewer?.({ email: asksForEmail(lock, trees) })) ??
+            everyoneViewer)
           : everyoneViewer;
-      // Free reads (part B): a lock that allows one and doesn't pass them
-      // asks the meter, and a read opens it as for a member, with a note
-      // where its paywall would be. A course's lesson never does.
-      const lockAs: PageLock | null = lock;
-      const metering =
-        !locked &&
-        !!lockAs?.rule &&
-        lockAs.meter === true &&
-        !lockAs.course &&
-        !(lockAs.opens ? lockAs.opens(who) : passes(lockAs.rule, who));
-      const read = metering ? ((await meter?.(page.id)) ?? null) : null;
+      // Free reads (part B): a read opens the lock as for a member, with a
+      // note where its paywall would be.
+      const { read } = locked
+        ? { read: null }
+        : await meterOpen(lock, who, meter && (() => meter(page.id)));
       const sealing = sealTrees(
         who,
         locked || read?.opened ? null : lock,
-        [unsealed.content, unsealedHeader?.content, unsealedFooter?.content],
+        trees,
         now(),
       );
       const sealed = locked ? [] : sealing.sealed;

@@ -262,14 +262,21 @@ export function createViewers(
     ) => Promise<boolean>;
   } = {},
 ) {
+  /**
+   * Who's looking. `email`: whether a lock it's checked against is "Free
+   * with your email"; without one, the address isn't looked up.
+   */
   async function of(
     c: Context<AppEnv>,
-    { preview = false }: { preview?: boolean } = {},
+    {
+      preview = false,
+      email = true,
+    }: { preview?: boolean; email?: boolean } = {},
   ): Promise<AccessViewer> {
     const session = await requestSession(c, auth);
     if (!session)
       // A preview link shows the locked state, email session or not.
-      return !preview && (await subscriber?.(c, null))
+      return !preview && email && (await subscriber?.(c, null))
         ? { ...everyoneViewer, subscriber: true }
         : everyoneViewer;
     const role = session.user.role;
@@ -288,7 +295,7 @@ export function createViewers(
       plansOf(db, session.user.id),
       courses?.(session.user) ?? [],
       clocks?.(session.user.id) ?? {},
-      subscriber?.(c, session.user) ?? false,
+      email ? (subscriber?.(c, session.user) ?? false) : false,
     ]);
     return {
       signedIn: true,
