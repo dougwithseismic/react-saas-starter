@@ -6,7 +6,8 @@
  *
  * Every string is cut before a pattern runs, so a megabyte from a caller
  * costs no more than a short one; every pattern is bounded, so none can
- * backtrack across what's left.
+ * backtrack across what's left; and a key or token a cut splits goes whole,
+ * since what's left of it is too short to recognise.
  */
 import { mcpAnalyticsLimits, safeKeyName } from "@repo/contracts";
 
@@ -14,13 +15,14 @@ import { mcpAnalyticsLimits, safeKeyName } from "@repo/contracts";
 // this far past its limit, redacted, then cut to the limit.
 const margin = 256;
 
-// Keys whose values are secret whatever they hold, compared without case,
-// dashes or underscores. Whole names are for words that are too short to
-// look for inside others ("pin" is in "shipping").
-const secretKey =
-  /(password|passphrase|passwd|passcode|pwd|secret|token|apikey|authorization|cookie|credential|privatekey|accesskey|secretkey|signature|cardnumber|iban|totp)/;
-const secretName =
-  /^(pass|pw|pin|cvv|cvc|code|auth|key|otp|mfa|2fa|ssn)$|(otp|mfa|2fa|auth|verification|verify|security|reset|login|confirmation|onetime)(code|pin)$|^otp/;
+// Keys whose values are secret whatever they hold, compared without case.
+// Longer words count anywhere in the name; short ones as one of its words
+// (sms_code, licenseKey) or its end (smscode), since "pin" is in
+// "shipping", "otp" in "footprint" and "ssn" in "businessName".
+const secretPart =
+  /(password|passphrase|passwd|passcode|pwd|secret|token|apikey|authorization|cookie|credential|signature|cardnumber|creditcard|ccnumber|routingnumber|account|iban|cvv|cvc|totp)/;
+const secretWord = /^(key|code|pass|pw|pin|otp|ssn|sort|auth|mfa|2fa)$/;
+const secretEnd = /(key|code|pass|pin|otp|ssn|sort)$/;
 
 const luhn = (digits: string) => {
   let sum = 0;
@@ -40,6 +42,22 @@ const ipv4Part = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
 
 type Rule = [RegExp, (match: string, ...groups: string[]) => string];
 const fixed = (text: string) => () => text;
+const email: Rule = [
+  /(?<![\w.%+-])[\w.%+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){0,8}\.[a-z]{2,24}/gi,
+  fixed("[email]"),
+];
+// Nine to fifteen digits with the usual separators, not a date.
+const phone: Rule = [
+  /\+?\(?\d[\d\s().-]{6,}\d/g,
+  (match) => {
+    const digits = match.replace(/\D/g, "").length;
+    return digits < 9 || digits > 15 || /^\d{4}-\d{2}-\d{2}/.test(match)
+      ? match
+      : "[phone]";
+  },
+];
+const isCard = (digits: string) =>
+  digits.length >= 13 && digits.length <= 19 && luhn(digits);
 const rules: Rule[] = [
   [/\bBearer\s+[\w.~+/-]{1,4096}=*/gi, fixed("Bearer [token]")],
   // Basic auth is a username and password in base64. Plain words after
@@ -72,10 +90,7 @@ const rules: Rule[] = [
     /([?&#;][\w.-]{0,32}?(?:token|key|sig|signature|code|secret|password|pwd|auth|session|otp)=)[^&#\s"'<>]+/gi,
     (_, name) => `${name}[redacted]`,
   ],
-  [
-    /(?<![\w.%+-])[\w.%+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){0,8}\.[a-z]{2,24}/gi,
-    fixed("[email]"),
-  ],
+  email,
   // Base64 secrets such as AWS secret keys: mixed case and digits, a slash
   // or two at most (a path has more).
   [
@@ -106,8 +121,7 @@ const rules: Rule[] = [
   [
     /(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/g,
     (match) => {
-      const digits = match.replace(/\D/g, "");
-      return digits.length >= 13 && luhn(digits) ? "[card]" : match;
+      return isCard(match.replace(/\D/g, "")) ? "[card]" : match;
     },
   ],
   // Long hex: keys, hashes, session ids.
@@ -123,27 +137,43 @@ const rules: Rule[] = [
         ? "[token]"
         : match,
   ],
-  // Nine to fifteen digits with the usual separators, not a date.
-  [
-    /\+?\(?\d[\d\s().-]{6,}\d/g,
-    (match) => {
-      const digits = match.replace(/\D/g, "").length;
-      return digits < 9 || digits > 15 || /^\d{4}-\d{2}-\d{2}/.test(match)
-        ? match
-        : "[phone]";
-    },
-  ],
+  phone,
 ];
+
+// What keys and tokens are made of. A cut inside a run of these may leave
+// part of a secret too short for the rules to know, so that part goes.
+const tokenChar = /[\w+/=.~%-]/;
+
+/** At most `at` characters, with a run of token characters the cut splits replaced by "…". */
+function cut(text: string, at: number) {
+  if (text.length <= at || !tokenChar.test(text.charAt(at)))
+    return text.slice(0, at);
+  let start = at;
+  while (start > 0 && tokenChar.test(text.charAt(start - 1))) start--;
+  return start === at ? text.slice(0, at) : `${text.slice(0, start)}…`;
+}
+
+function redactWith(list: Rule[], text: string, max: number) {
+  let result = cut(text, max + margin);
+  for (const [pattern, replace] of list)
+    result = result.replace(pattern, replace);
+  return cut(result, max);
+}
 
 /**
  * Text with tokens, keys, emails, IP addresses, card and phone numbers
  * replaced, at most `max` characters.
  */
 export function redactText(text: string, max: number) {
-  let result = text.slice(0, max + margin);
-  for (const [pattern, replace] of rules)
-    result = result.replace(pattern, replace);
-  return result.slice(0, max);
+  return redactWith(rules, text, max);
+}
+
+/**
+ * Text with only email addresses and phone numbers replaced, for text the
+ * other rules would misread: a client's version (131.0.0.0 isn't an address).
+ */
+export function redactContacts(text: string, max: number) {
+  return redactWith([email, phone], text, max);
 }
 
 /** A failed call's message, scrubbed, at most 500 characters. */
@@ -154,19 +184,37 @@ export function redactMessage(message: string | null | undefined) {
 
 /** What a value under this key holds whatever it says, if the key says. */
 function keyRedaction(key: string) {
-  const name = key
-    .slice(0, 64)
-    .toLowerCase()
-    .replace(/[-_\s]/g, "");
-  if (secretKey.test(name) || secretName.test(name)) return "[redacted]";
+  const short = key.slice(0, 64);
+  const name = short.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const words = short
+    .split(/[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/)
+    .map((word) => word.toLowerCase());
+  if (
+    secretPart.test(name) ||
+    secretEnd.test(name) ||
+    words.some((word) => secretWord.test(word))
+  )
+    return "[redacted]";
   if (name.includes("email")) return "[email]";
   if (name.includes("phone") || name.includes("mobile")) return "[phone]";
   return null;
 }
 
+// A number that reads as a card: 13 to 19 digits that pass the Luhn check,
+// or too many for a double to hold exactly, so the check can't be made.
+function cardNumber(value: number) {
+  if (!Number.isInteger(value)) return false;
+  const digits = Math.abs(value).toString();
+  if (!/^\d{13,19}$/.test(digits)) return false;
+  return !Number.isSafeInteger(value) || isCard(digits);
+}
+
 // Past this many entries an array or object is cut: the JSON is cut to
 // 2 KB anyway.
 const entriesMax = 50;
+// What each value, key and container costs of the 2 KB at least, so a body
+// of empty strings or arrays stops as soon as one of text would.
+const nodeCost = 8;
 
 function scrub(
   value: unknown,
@@ -174,28 +222,39 @@ function scrub(
   budget: { left: number },
 ): unknown {
   if (budget.left <= 0) return "…";
+  budget.left -= nodeCost;
   if (typeof value === "string") {
     const text = redactText(value, mcpAnalyticsLimits.captureBytes);
     budget.left -= text.length;
     return text;
   }
-  if (value === null || typeof value !== "object") {
-    budget.left -= 8;
-    return value;
-  }
+  if (typeof value === "number") return cardNumber(value) ? "[card]" : value;
+  if (value === null || typeof value !== "object") return value;
   if (depth > 8) return "[nested]";
-  if (Array.isArray(value))
-    return value
-      .slice(0, entriesMax)
-      .map((item) => scrub(item, depth + 1, budget));
-  const result: Record<string, unknown> = {};
-  for (const [key, item] of Object.entries(value).slice(0, entriesMax)) {
-    if (budget.left <= 0) break;
-    const name = redactText(key, mcpAnalyticsLimits.toolNameMax);
-    budget.left -= name.length;
-    result[name] = keyRedaction(key) ?? scrub(item, depth + 1, budget);
+  if (Array.isArray(value)) {
+    const result: unknown[] = [];
+    for (const item of value.slice(0, entriesMax)) {
+      if (budget.left <= 0) {
+        result.push("…");
+        break;
+      }
+      result.push(scrub(item, depth + 1, budget));
+    }
+    return result;
   }
-  return result;
+  const result: [string, unknown][] = [];
+  const record = value as Record<string, unknown>;
+  for (const key in record) {
+    if (!Object.hasOwn(record, key)) continue;
+    if (result.length === entriesMax || budget.left <= 0) break;
+    const name = redactText(key, mcpAnalyticsLimits.toolNameMax);
+    budget.left -= nodeCost + name.length;
+    result.push([
+      name,
+      keyRedaction(key) ?? scrub(record[key], depth + 1, budget),
+    ]);
+  }
+  return Object.fromEntries(result);
 }
 
 /** A value as redacted JSON, cut to 2 KB; null when there's nothing. */

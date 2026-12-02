@@ -33,6 +33,8 @@ export const rpcErrors = {
   internal: -32603,
   headerMismatch: -32020,
   unsupportedVersion: -32022,
+  // Ours, in JSON-RPC's range for servers: over the rate limit.
+  rateLimited: -32029,
 } as const;
 
 type Id = string | number | null;
@@ -46,8 +48,10 @@ export type McpRequestInfo = {
   meta: Record<string, unknown> | null;
 };
 export type McpReply = {
-  status: 200 | 202 | 400 | 404;
+  status: 200 | 202 | 400 | 404 | 429;
   body: Record<string, unknown> | null;
+  // Seconds, when over the rate limit.
+  retryAfter?: number;
 };
 export type McpHandlers = {
   list(): Promise<AgentToolDescriptor[]>;
@@ -57,8 +61,11 @@ export type McpHandlers = {
     request: McpRequestInfo,
   ): Promise<CallOutcome>;
   // Told about each initialize, server/discover and tools/list, with the
-  // names listed, for MCP analytics (PRD 113). Not waited for.
-  listed?(request: McpRequestInfo, tools?: string[]): Promise<void>;
+  // names listed, for MCP analytics (PRD 113). Returns at once.
+  listed?(request: McpRequestInfo, tools?: string[]): void;
+  // Counts a handshake against the caller's tool-call limit: seconds to
+  // wait when over it, else null.
+  throttle?(): number | null;
   // Lets clients cache a signed-out listing across callers.
   signedIn: boolean;
 };
@@ -239,9 +246,25 @@ export async function handleMcp(
     body: { jsonrpc: "2.0", id, result: { ...complete, ...result } },
   });
 
+  // Handshakes share the caller's tool-call limit.
+  if (method === "initialize" || method === "server/discover") {
+    const wait = handlers.throttle?.() ?? null;
+    if (wait !== null)
+      return {
+        ...error(
+          429,
+          id,
+          rpcErrors.rateLimited,
+          "Too many requests; try again shortly",
+          { retryAfter: wait },
+        ),
+        retryAfter: wait,
+      };
+  }
+
   switch (method) {
     case "initialize": {
-      void handlers.listed?.(request);
+      handlers.listed?.(request);
       const requested = params.protocolVersion;
       return ok({
         protocolVersion:
@@ -256,7 +279,7 @@ export async function handleMcp(
     case "ping":
       return ok({});
     case "server/discover":
-      void handlers.listed?.(request);
+      handlers.listed?.(request);
       return ok({
         supportedVersions,
         capabilities: { tools: { listChanged: false } },
@@ -267,7 +290,7 @@ export async function handleMcp(
       });
     case "tools/list": {
       const tools = (await handlers.list()).map(tool);
-      void handlers.listed?.(
+      handlers.listed?.(
         request,
         tools.map((entry) => entry.name),
       );

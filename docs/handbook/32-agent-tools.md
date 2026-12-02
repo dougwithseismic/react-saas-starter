@@ -521,7 +521,8 @@ with any description override applied. Disabled tools are never listed.
 **Calling** (`service.call`) checks, in this order:
 
 1. Rate limits: 60 calls a minute per signed-in user and 120 per address, both counted for every
-   call (429 `RATE_LIMITED` with `Retry-After`).
+   call (429 `RATE_LIMITED` with `Retry-After`). MCP's `initialize` and `server/discover` count
+   against the same limits.
 2. The tool exists and is enabled. A disabled tool answers 404 `NOT_FOUND`, the same as a missing
    one.
 3. The audience: 401 `UNAUTHORIZED` when signed out, 403 `FORBIDDEN` for a non-admin calling an
@@ -589,9 +590,11 @@ Methods: `initialize`, `ping`, `server/discover`, `tools/list`, `tools/call`. A 
 back as a result with `isError: true` and the typed error in `structuredContent`. An unknown or
 disabled tool is JSON-RPC error `-32602`, and is logged as `unknown_tool`. Calls over MCP are
 logged with source `mcp`, with the client read from `initialize`'s `clientInfo` or the
-2026-07-28 `_meta` (`io.modelcontextprotocol/clientInfo`). `initialize`, `server/discover` and
-`tools/list` are counted per harness per day (`handlers.listed`), without the reply waiting for
-the count.
+2026-07-28 `_meta` (`io.modelcontextprotocol/clientInfo`). `initialize` and `server/discover`
+count against the caller's call limits (`handlers.throttle`, the service's `throttle`): past
+them they answer 429 with JSON-RPC error `-32029` and `Retry-After`, and aren't counted.
+`initialize`, `server/discover` and `tools/list` are counted per harness per day
+(`handlers.listed`), without the reply waiting for the count.
 
 **WebMCP in the browser.** `<AgentTools />` is mounted once in `apps/web/src/app/router.tsx`.
 `findModelContext` (`model-context.ts`) looks for `document.modelContext` (the current draft),
@@ -645,8 +648,10 @@ when it looks like a name, and capped in number (below).
 - `client_name` and `client_version`: from `clientInfo` (in `initialize`, or in `_meta` on
   2026-07-28). Failing that, from the first product in the user agent ("Cursor/2.3.1" gives
   Cursor 2.3.1). `clientOf` (`client.ts`) cleans the caller's text once: control characters out,
-  names at most 64 characters and redacted (below), versions at most 50 and kept as sent. The
-  user agent and `x-anthropic-client` are redacted there too, for PostHog.
+  names at most 64 characters and redacted (below), versions (and the protocol version) at most
+  50 with email addresses and phone numbers out (`redactContacts`), but not IP addresses, since
+  131.0.0.0 is a version. The user agent and `x-anthropic-client` are redacted there too, for
+  PostHog.
 - `harness`: from `harnessRules` in `packages/contracts/src/mcp-analytics.ts`. The client name is
   matched first, then the user agent.
   - Anything the table doesn't know is `Other (<name>)`. A call with no name and no user agent is
@@ -669,22 +674,38 @@ when it looks like a name, and capped in number (below).
   admin tool (`redact.ts`).
 
 **Redaction** (`redact.ts`). Each string is cut to its limit plus 256 characters before any
-pattern runs, and every pattern is bounded, so a megabyte costs what a short string does. Taken
-out: values under keys like password, pass, pwd, pw, secret, token, key, cookie, credential,
-signature, card number, IBAN, PIN, CVV, OTP, MFA and verification codes (`[redacted]`), and under
-email or phone keys; Bearer and Basic credentials, `sk_`/`ghp_`/`xox…`/`whsec_` style tokens,
-AWS key ids, JWTs, Slack and Discord webhook paths, secrets in a URL's query or fragment (however
-short), long base64, long hex and long opaque ids (`[token]`); email addresses, IPv4 and IPv6
-addresses, card numbers that pass the Luhn check, and phone numbers. Names, postal addresses and
-other free text stay as sent. Arrays and objects stop at 50 entries.
+pattern runs, and every pattern is bounded, so a megabyte costs what a short string does. A cut
+that lands inside a run of the characters keys are made of (letters, digits and `_+/=.~%-`)
+replaces that run's visible part with `…`, before redacting and again at the limit, since part
+of a secret is too short for the rules to know. Taken out:
+
+- values under keys whose name, without case, holds password, passphrase, passwd, passcode, pwd,
+  secret, token, apikey, authorization, cookie, credential, signature, card number, credit card,
+  cc number, routing number, account, IBAN, CVV, CVC or TOTP; or has key, code, pass, PIN, OTP,
+  SSN or sort as one of its words or its end (`licenseKey`, `sms_code`, `recoverycode`,
+  `sortCode`, `zipCode` too), or pw, auth, MFA or 2FA as a word (`[redacted]`). Short words
+  count only as words or ends, since "pin" is in "shipping" and "ssn" in "businessName". Values
+  under email or phone keys are `[email]` and `[phone]`;
+- number values of 13 to 19 digits that pass the Luhn check, or too long for a double to hold
+  exactly (`[card]`);
+- Bearer and Basic credentials, `sk_`/`ghp_`/`xox…`/`whsec_` style tokens, AWS key ids, JWTs,
+  Slack and Discord webhook paths, secrets in a URL's query or fragment (however short), long
+  base64, long hex and long opaque ids (`[token]`);
+- email addresses, IPv4 and IPv6 addresses, card numbers that pass the Luhn check, and phone
+  numbers.
+
+Names, postal addresses and other free text stay as sent. Arrays and objects stop at 50 entries,
+and the walk stops once it has spent the 2 KB: each value, key and container costs at least 8
+bytes of it, so a megabyte of empty strings or arrays costs what 2 KB of text does.
 
 **Sessions** (`sessions.ts`).
 
 - A client that names its conversation gets `c:<hash>` of it:
   - the `Mcp-Session-Id` header;
   - or the harness's `_meta` key, such as `com.anthropic/session` or `gen_ai.conversation.id`.
-- Otherwise the session is `d:<random>`. A call joins the latest derived session of the same
-  caller and harness if that session's last call was less than 30 minutes ago.
+- Otherwise the session is `d:<start>.<random>`, its start in milliseconds in base 36. A call
+  joins the latest derived session of the same caller and harness if that session's last call
+  was less than 30 minutes ago.
   - That lookup reads the call log, so it holds across servers.
   - A short in-memory map stops simultaneous calls from each starting a session.
 
@@ -707,7 +728,15 @@ other free text stay as sent. Arrays and objects stop at 50 entries.
   deploy rolls the whole log, a day at a time, in the background.
 - Rollups are kept 13 months.
 - `mcp_list_counts` counts `initialize`, `server/discover` and `tools/list` per day, harness,
-  client version and method.
+  client version and method (`listings.ts`):
+  - counted in memory and written every 5 seconds, or at 200 rows, in one upsert, one write at a
+    time, so a flood of handshakes is a write every few seconds, not one each. Shutdown and
+    `idle()` write what's left;
+  - a server names the first 100 clients it sees a day; later ones are counted as `(other)` the
+    way the rollup names them, under their harness if it's a known one or keeps a client, so
+    made-up names can't fill the table;
+  - the hourly upkeep caps any finished day whose listings still name more than 100 clients
+    (more servers, or no calls to roll up), by that day's rollups and listings, whatever its age.
 
 **Reading** (`report.ts`).
 
@@ -750,15 +779,23 @@ server caches the row for 10 seconds, so a change reaches the others within that
   - `$mcp_tool_call`, or `$mcp_unknown_tool` for a tool that doesn't exist;
   - `$mcp_tools_list`;
   - `$mcp_initialize`, for `initialize` and `server/discover`.
-- Properties are PostHog's `$mcp_*` ones, plus `$session_id`: a version 5 UUID of our session
-  key, since PostHog keys sessions by UUID. The user agent and `x-anthropic-client` are the ones
-  `clientOf` redacted.
+- Properties are PostHog's `$mcp_*` ones, plus `$session_id`. PostHog wants a UUIDv7 whose time
+  is at or before the session's first event, and counts an id's events for 24 hours from then,
+  so ours (`sessionUuid`) has the session's start as its 48-bit time and the rest from a hash
+  of the session key: the same session gives the same id on any server. A derived session's
+  start is in its key; a client-named one's is its first call in the log, or when this server
+  first saw it (a handshake, say). A session longer than a day takes a new id each day. The user
+  agent and `x-anthropic-client` are the ones `clientOf` redacted.
+- Listing events wait on the settings and a session lookup; past 100 waiting at once, more
+  aren't sent (they're still counted).
 - The distinct id is the user id, or the hashed caller key (`n:<hmac>`). It is never an email.
 - `defineApp({ analytics: { beforeSend } })` sees each event first; see [Hooks](hooks).
   - If it throws, takes longer than 50 ms or returns something that isn't an event, the event is
     dropped and a warning is logged once.
   - A synchronous one is timed too, and dropped past 50 ms, but it has held up the whole server
-    while it ran: nothing can cut it off.
+    while it ran: nothing can cut it off. So the queue gives `beforeSend` about 10 ms of each
+    turn of the event loop and yields (`setImmediate`) between batches, letting requests run
+    however long the queue is.
   - The original is never sent instead.
 
 **Agents → Analytics** (`apps/web/src/features/admin/agents-analytics.tsx`, route

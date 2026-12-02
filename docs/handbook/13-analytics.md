@@ -187,8 +187,9 @@ What is sent:
 
 - `$mcp_tool_call`, `$mcp_unknown_tool`, `$mcp_tools_list` and `$mcp_initialize`, with
   `$mcp_tool_name`, `$mcp_duration_ms`, `$mcp_is_error`, `$mcp_error_type`, `$mcp_client_name`,
-  `$mcp_client_version`, `$mcp_protocol_version`, `$session_id` (a version 5 UUID of the agent
-  session's key) and the input's key names. The user agent is redacted first.
+  `$mcp_client_version`, `$mcp_protocol_version`, `$session_id` (a UUIDv7 whose time is the
+  agent session's start, as PostHog asks, and whose other bits come from the session's key) and
+  the input's key names. The user agent and client version are redacted first.
 - Arguments and responses only with full capture on, and they are redacted. PostHog keeps them
   for as long as the PostHog project keeps events.
 - The distinct id is the user id, or the hashed caller key. It is never an email.

@@ -59,7 +59,8 @@ By default only the names of a call's inputs are kept. Turn on **Keep arguments 
 
 Before anything is kept, these are taken out:
 
-- values under names like password, pass, pwd, secret, token, key, cookie, PIN, CVV or one-time code;
+- values under names like password, pass, secret, token, cookie, account, IBAN, PIN, CVV or SSN, or that end in key, code or sort (`licenseKey`, `smsCode`, `sortCode`, even `zipCode`);
+- numbers that read as card numbers;
 - bearer and Basic credentials, API keys and tokens, AWS key ids, JWTs, webhook URLs, and secrets in a link's query;
 - long hex, base64 and random-looking ids;
 - email addresses, phone numbers, card numbers and IP addresses.
@@ -75,7 +76,7 @@ Admins' agents get a read-only tool, `get_mcp_usage`, with the same numbers as t
 If you use PostHog, the same calls can go to PostHog's MCP analytics as well, in its own format, so its MCP dashboards fill too. Once `POSTHOG_PROJECT_KEY` is set on the server, they're sent unless you turn off **Send MCP events to PostHog** under the Overview. Without the key, or with the switch off, no MCP data leaves your server.
 
 - Tool calls are sent as `$mcp_tool_call` (calls to a tool that doesn't exist as `$mcp_unknown_tool`), tool lists as `$mcp_tools_list` and handshakes as `$mcp_initialize`, with PostHog's `$mcp_*` properties.
-- Each event is about the signed-in person's id, or the hashed key of a signed-out caller, never an email address. Location lookup is off, and contact details in an agent's user agent are taken out.
+- Each event is about the signed-in person's id, or the hashed key of a signed-out caller, never an email address. Location lookup is off, and contact details in an agent's user agent, name and version are taken out.
 - Your own log is written first. Sending happens afterwards and in the background, so PostHog being slow or down never fails or slows an agent's call. Turning sending off also drops events still waiting to go.
 
 To change or drop events before they leave, give `analytics.beforeSend` in your app file; see [Hooks: What goes to PostHog](/docs/hooks#what-goes-to-posthog).

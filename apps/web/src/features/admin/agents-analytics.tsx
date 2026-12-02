@@ -1100,8 +1100,9 @@ function Settings() {
           Off: only the names of the arguments agents send are kept. On: each
           call's arguments and response are kept too, for{" "}
           {mcpAnalyticsLimits.rawDays} days, cut to 2 KB. Never for admin tools.
-          Taken out first: values under names like password, pass, pwd, secret,
-          token, key, cookie, PIN, CVV or one-time code; bearer and Basic
+          Taken out first: values under names like password, pass, secret,
+          token, cookie, account, IBAN, PIN, CVV or SSN, or that end in key,
+          code or sort (licenseKey, smsCode, even zipCode); bearer and Basic
           credentials, API keys, AWS key ids, JWTs, webhook URLs and secrets in
           links; long hex, base64 and random-looking ids; and email addresses,
           phone numbers, card numbers and IP addresses. Names, postal addresses

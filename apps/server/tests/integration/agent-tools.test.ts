@@ -522,6 +522,15 @@ test("tool calls are rate-limited per user and address, and old calls pruned", {
       "api",
     );
     assert.equal(!third.ok && third.code, "RATE_LIMITED");
+    // MCP handshakes share the limit with calls.
+    const shaker = caller("10.7.7.7");
+    assert.deepEqual(
+      [1, 2, 3].map(() => agentTools.throttle(shaker)),
+      [null, null, null],
+    );
+    assert.ok((agentTools.throttle(shaker) ?? 0) > 0);
+    const after = await agentTools.call(shaker, name, { secret: "s" }, "api");
+    assert.equal(!after.ok && after.code, "RATE_LIMITED");
     // The server's hourly upkeep prunes; a call never does.
     assert.equal(
       await db.$count(schema.agentToolCalls, eq(schema.agentToolCalls.id, old)),

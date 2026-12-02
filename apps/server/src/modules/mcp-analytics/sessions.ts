@@ -4,7 +4,9 @@
  * as its session. Otherwise calls by one caller from one harness less than
  * 30 minutes apart share a session: the latest one is looked up in the
  * call log (so it holds across servers) and remembered here for a moment,
- * so calls made at once don't each start their own.
+ * so calls made at once don't each start their own. A derived key carries
+ * when its session started (d:<ms in base 36>.<random>), which PostHog's
+ * session id is built from.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { mcpAnalyticsLimits } from "@repo/contracts";
@@ -42,7 +44,8 @@ export function createSessions(latest: LatestSession, now: () => Date) {
       recent.set(id, { key: known.key, at });
       return known.key;
     }
-    const fresh = () => `d:${randomBytes(16).toString("base64url")}`;
+    const fresh = () =>
+      `d:${at.toString(36)}.${randomBytes(16).toString("base64url")}`;
     const key = latest(callerKey, harness, new Date(at - gapMs))
       .then((found) => found ?? fresh())
       .catch(fresh);
@@ -53,4 +56,10 @@ export function createSessions(latest: LatestSession, now: () => Date) {
     }
     return key;
   };
+}
+
+/** When a derived session started, from its key; null for a client's own. */
+export function derivedStart(key: string) {
+  const match = /^d:([0-9a-z]{1,11})\./.exec(key);
+  return match?.[1] ? Number.parseInt(match[1], 36) : null;
 }

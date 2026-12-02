@@ -7,8 +7,10 @@
  * may change or drop it; one that throws or takes longer than 50 ms drops
  * the event and is logged once. Synchronous work in beforeSend can't be
  * cut off: it's timed, and its event dropped when it ran over, but the
- * server waited for it. posthog-node sends what's captured in batches too.
- * A full queue drops events rather than hold memory.
+ * server waited for it. So the queue gives beforeSend about 10 ms of each
+ * turn of the event loop and lets requests run before it takes more.
+ * posthog-node sends what's captured in batches too. A full queue drops
+ * events rather than hold memory.
  */
 import { PostHog } from "posthog-node";
 import type { Logger } from "../../lib/logger.js";
@@ -36,6 +38,10 @@ const queueLimit = 1000;
 const beforeSendMs = 50;
 // Events taken off the queue at once; their beforeSend calls wait together.
 const batchSize = 50;
+// beforeSend's synchronous time in one turn of the event loop, about: past
+// it, the rest of the batch waits for the next turn.
+const turnMs = 10;
+const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export function postHogClient(
   env: { POSTHOG_PROJECT_KEY?: string; POSTHOG_HOST?: string },
@@ -134,8 +140,16 @@ export function createPostHogSender(options: {
 
   async function drain() {
     while (queue.length) {
-      const batch = queue.splice(0, batchSize);
-      for (const final of await Promise.all(batch.map(scrub))) {
+      // scrub() runs beforeSend's synchronous part before it returns.
+      const turn = performance.now();
+      const batch: Promise<PostHogEvent | null>[] = [];
+      while (
+        queue.length &&
+        batch.length < batchSize &&
+        performance.now() - turn < turnMs
+      )
+        batch.push(scrub(queue.shift() as PostHogEvent));
+      for (const final of await Promise.all(batch)) {
         if (!final) continue;
         try {
           client?.capture({ ...final, disableGeoip: true });
@@ -143,6 +157,7 @@ export function createPostHogSender(options: {
           warnOnce("capture", "MCP analytics delivery failed");
         }
       }
+      await nextTurn();
     }
     draining = null;
   }
@@ -157,9 +172,7 @@ export function createPostHogSender(options: {
         return;
       }
       queue.push(event);
-      draining ??= new Promise<void>((resolve) => setImmediate(resolve)).then(
-        drain,
-      );
+      draining ??= nextTurn().then(drain);
     },
     /** Drops what's queued (sending was turned off). */
     clear() {

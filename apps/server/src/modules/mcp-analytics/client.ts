@@ -17,7 +17,7 @@ import {
 } from "@repo/contracts";
 import type { Session } from "../../lib/context.js";
 import type { McpRequestInfo } from "../agent-tools/mcp.js";
-import { redactText } from "./redact.js";
+import { redactContacts, redactText } from "./redact.js";
 
 export type CallClient = {
   clientName: string | null;
@@ -37,6 +37,12 @@ const scrubbed = (value: unknown, max: number) => {
   const text = cleanClientText(value, max);
   return text ? redactText(text, max) : null;
 };
+/** A version cleaned, with emails and phone numbers out (not addresses). */
+const versionText = (value: unknown) => {
+  const max = mcpAnalyticsLimits.clientVersionMax;
+  const text = cleanClientText(value, max);
+  return text ? redactContacts(text, max) : null;
+};
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -50,8 +56,8 @@ const conversationText = (value: unknown) =>
 /**
  * `own` is which of the site's own clients made a REST call (admin or
  * webmcp, from X-Agent-Client); MCP calls never have one. Names are 64
- * characters at most and redacted; versions 50, and only cleaned, since
- * they're read as sent (redaction would take 131.0.0.0 for an address).
+ * characters at most and redacted; versions 50, with emails and phone
+ * numbers taken out but not addresses, since 131.0.0.0 is a version.
  */
 export function clientOf(
   headers: Headers,
@@ -59,7 +65,7 @@ export function clientOf(
   own?: string | null,
 ): CallClient {
   const info = isObject(request?.clientInfo) ? request.clientInfo : null;
-  const { clientNameMax, clientVersionMax } = mcpAnalyticsLimits;
+  const { clientNameMax } = mcpAnalyticsLimits;
   const named = scrubbed(info?.name, clientNameMax);
   const sentAgent = headers.get("user-agent");
   const userAgent = scrubbed(sentAgent, 500);
@@ -74,14 +80,9 @@ export function clientOf(
   const fromMeta = metaKey ? conversationText(request?.meta?.[metaKey]) : null;
   return {
     clientName: named ?? scrubbed(product?.name, clientNameMax),
-    clientVersion: named
-      ? cleanClientText(info?.version, clientVersionMax)
-      : (product?.version ?? null),
+    clientVersion: versionText(named ? info?.version : product?.version),
     harness: detectHarness(signals),
-    protocolVersion: cleanClientText(
-      request?.protocolVersion,
-      clientVersionMax,
-    ),
+    protocolVersion: versionText(request?.protocolVersion),
     conversationId: transport ?? fromMeta,
     conversationSource: transport
       ? "transport"

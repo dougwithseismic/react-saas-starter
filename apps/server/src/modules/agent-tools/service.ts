@@ -218,6 +218,14 @@ export function createAgentTools(
         : [],
     ),
   );
+  /** Counts one call (or MCP handshake): seconds to wait when over. */
+  const throttle = (caller: AgentCaller) => {
+    const userId = caller.session?.user.id;
+    return (
+      (userId ? userCounter.take(`user:${userId}`) : null) ??
+      ipCounter.take(`ip:${caller.ip}`)
+    );
+  };
   const { agentToolSettings: settings, agentToolCalls: calls } = schema;
   const analytics =
     options.analytics ??
@@ -542,6 +550,8 @@ export function createAgentTools(
     // Where agents outside the browser connect (MCP_URL), when it's set.
     mcpUrl: options.mcpUrl ?? null,
 
+    throttle,
+
     /** The tools this caller may use, with admins' description overrides. */
     async list(caller: AgentCaller): Promise<AgentToolDescriptor[]> {
       const audience = audienceOf(caller.session);
@@ -572,9 +582,7 @@ export function createAgentTools(
       source: AgentToolSource,
     ): Promise<CallOutcome> {
       const userId = caller.session?.user.id;
-      const wait =
-        (userId ? userCounter.take(`user:${userId}`) : null) ??
-        ipCounter.take(`ip:${caller.ip}`);
+      const wait = throttle(caller);
       if (wait !== null)
         return {
           ok: false,

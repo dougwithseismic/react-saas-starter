@@ -23,7 +23,7 @@ import {
   emptyHistogram,
   percentileOf,
 } from "../../src/modules/mcp-analytics/histogram.js";
-import { uuidV5 } from "../../src/modules/mcp-analytics/index.js";
+import { sessionUuid, uuidV7 } from "../../src/modules/mcp-analytics/index.js";
 import {
   createPostHogSender,
   type PostHogClient,
@@ -40,7 +40,10 @@ import {
   dayOf,
   type UsageRow,
 } from "../../src/modules/mcp-analytics/rollups.js";
-import { createSessions } from "../../src/modules/mcp-analytics/sessions.js";
+import {
+  createSessions,
+  derivedStart,
+} from "../../src/modules/mcp-analytics/sessions.js";
 import { forAgents } from "../../src/modules/mcp-analytics/tools.js";
 
 test("the harness table reads client names and user agents, and never guesses", () => {
@@ -161,8 +164,9 @@ test("a call's client comes from _meta, initialize or the user agent", () => {
     unknownHarness,
   );
   assert.equal(clientOf(new Headers(), null, "webmcp").harness, webMcpHarness);
-  // Contact details a bot puts in its name or user agent are taken out
-  // before anything stores or sends them; versions are kept as sent.
+  // Contact details a bot puts in its name, version or user agent are
+  // taken out before anything stores or sends them; a version that reads
+  // like an address is kept.
   client = clientOf(
     new Headers({
       "user-agent": "ops@acme.com/131.0.0.0 (call +44 20 7946 0958)",
@@ -173,6 +177,18 @@ test("a call's client comes from _meta, initialize or the user agent", () => {
   assert.equal(client.clientVersion, "131.0.0.0");
   assert.ok(!client.userAgent?.includes("acme.com"), client.userAgent ?? "");
   assert.ok(!client.userAgent?.includes("7946"), client.userAgent ?? "");
+  client = clientOf(new Headers({ "user-agent": "bot/jane@example.com" }));
+  assert.equal(client.clientName, "bot");
+  assert.equal(client.clientVersion, "[email]");
+  assert.ok(!client.userAgent?.includes("jane"), client.userAgent ?? "");
+  client = clientOf(new Headers(), {
+    method: "initialize",
+    protocolVersion: "jane@example.com",
+    clientInfo: { name: "bot", version: "call +44 20 7946 0958" },
+    meta: null,
+  });
+  assert.equal(client.clientVersion, "call [phone]");
+  assert.equal(client.protocolVersion, "[email]");
 
   // A visitor's key is a keyed hash, never the address.
   const key = callerKeyOf(null, "203.0.113.9", "secret-one");
@@ -230,7 +246,9 @@ test("redaction takes out tokens, passwords, emails and phone numbers", () => {
     "[token]",
   );
   assert.equal(redactMessage(null), null);
-  assert.equal(redactMessage("x".repeat(900))?.length, 500);
+  assert.equal(redactMessage("word ".repeat(200))?.length, 500);
+  // One run of 900 characters, cut, could be a secret: it goes whole.
+  assert.equal(redactMessage("x".repeat(900)), "…");
 
   const captured = JSON.parse(
     captureJson({
@@ -327,10 +345,23 @@ test("redaction takes out cards, addresses, cloud keys, Basic auth and URL secre
       authCode: "3",
       key: "k",
       ssn: "s",
-      // Words that hold "pin" or "otp" stay.
+      // Names that end in or have a word key, code, account or sort.
+      licenseKey: "LK-1",
+      LICENSE_KEY: "LK-2",
+      smsCode: "123456",
+      smscode: "123456",
+      recoveryCode: "abcd-efgh",
+      accountNumber: "31926819",
+      sortCode: "60-16-13",
+      sort_code: "601613",
+      routingNumber: "021000021",
+      creditCard: "x",
+      zipCode: "90210",
+      // Words that hold "pin", "otp" or "ssn" stay.
       shipping: "yes",
       footprint: "small",
-      zipCode: "90210",
+      businessName: "Acme",
+      keyword: "pricing",
     }) ?? "null",
   );
   assert.deepEqual(captured, {
@@ -343,10 +374,72 @@ test("redaction takes out cards, addresses, cloud keys, Basic auth and URL secre
     authCode: "[redacted]",
     key: "[redacted]",
     ssn: "[redacted]",
+    licenseKey: "[redacted]",
+    LICENSE_KEY: "[redacted]",
+    smsCode: "[redacted]",
+    smscode: "[redacted]",
+    recoveryCode: "[redacted]",
+    accountNumber: "[redacted]",
+    sortCode: "[redacted]",
+    sort_code: "[redacted]",
+    routingNumber: "[redacted]",
+    creditCard: "[redacted]",
+    zipCode: "[redacted]",
     shipping: "yes",
     footprint: "small",
-    zipCode: "90210",
+    businessName: "Acme",
+    keyword: "pricing",
   });
+
+  // Numbers that read as cards, whatever their key.
+  assert.deepEqual(
+    JSON.parse(
+      captureJson({
+        card: 4242424242424242,
+        list: [378282246310005, -4000056655665556],
+        // Too long to hold exactly, so it can't be checked, as JSON gives it.
+        long: JSON.parse("1234567890123456789"),
+        // Sixteen digits that fail the Luhn check, a time, and small numbers.
+        order: 1234567890123456,
+        at: 1764633600000,
+        count: 42,
+        ratio: 0.5,
+      }) ?? "null",
+    ),
+    {
+      card: "[card]",
+      list: ["[card]", "[card]"],
+      long: "[card]",
+      order: 1234567890123456,
+      at: 1764633600000,
+      count: 42,
+      ratio: 0.5,
+    },
+  );
+});
+
+test("a secret the length cap cuts goes whole", () => {
+  // A token early on shortens the text, which pulls a secret that sat
+  // across the window's edge into what's kept.
+  const max = 500;
+  const jwt = `eyJ${"a".repeat(20)}.${"b1".repeat(140)}.${"c".repeat(20)}`;
+  const head = `${jwt} `;
+  const room = max + 256 - 30 - head.length;
+  const fill = "word ".repeat(Math.ceil(room / 5)).slice(0, room);
+  for (const secret of [
+    "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    "0123456789abcdef0123456789abcdef",
+  ]) {
+    const text = `${head}${fill}${secret} tail`;
+    assert.equal(text.indexOf(secret), 726);
+    const out = redactMessage(text) ?? "";
+    assert.ok(!out.includes(secret.slice(0, 8)), out.slice(-60));
+    assert.ok(out.endsWith("word …"), out.slice(-60));
+  }
+  // A cut between words or inside one keeps what fits.
+  assert.equal(redactText("hello world", 6), "hello ");
+  assert.equal(redactText("hello world", 8), "hello …");
+  assert.equal(redactText("hello", 10), "hello");
 });
 
 test("a megabyte from a caller is redacted in under 50 ms", () => {
@@ -365,6 +458,25 @@ test("a megabyte from a caller is redacted in under 50 ms", () => {
   // Shapes that make a careless pattern backtrack.
   for (const shape of ["a.", "1 ", "a:", "1.", "aB1/", "a@"])
     timed(shape, () => redactMessage(shape.repeat(500_000)));
+  // A body of empty values costs as much of the 2 KB as one of text.
+  const nested = (leaf: () => unknown) =>
+    Array.from({ length: 50 }, () =>
+      Array.from({ length: 50 }, () => Array.from({ length: 50 }, leaf)),
+    );
+  for (const [shape, leaf] of [
+    ["empty strings", () => ["", ""]],
+    ["empty arrays", () => [[], [], []]],
+    ["empty keys", () => ({ "": "" })],
+  ] as const) {
+    const body = JSON.stringify({ a: nested(leaf) });
+    assert.ok(body.length > 1_000_000, String(body.length));
+    const input = JSON.parse(body);
+    let captured: string | null = null;
+    timed(shape, () => {
+      captured = captureJson(input);
+    });
+    assert.ok(Buffer.byteLength(captured ?? "") <= 2048, shape);
+  }
   assert.deepEqual(argKeysOf({ [huge]: 1 }), ["(invalid name)"]);
 });
 
@@ -387,19 +499,32 @@ test("names agents send are kept only when they look like names", () => {
   );
 });
 
-test("PostHog's session id is a version 5 UUID of the session key", () => {
-  // RFC 9562's example: the DNS namespace and www.example.com.
-  assert.equal(
-    uuidV5("www.example.com", "6ba7b810-9dad-11d1-80b4-00c04fd430c8"),
-    "2ed6657d-e927-568b-95e1-2665a8aea6a2",
-  );
-  const id = uuidV5("c:abc");
-  assert.match(
-    id,
-    /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-  );
-  assert.equal(uuidV5("c:abc"), id);
-  assert.notEqual(uuidV5("d:abc"), id);
+test("PostHog's session id is a UUIDv7 from the session's start and key", () => {
+  const v7 =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  // The first 48 bits are the time in milliseconds.
+  const timeOf = (id: string) =>
+    Number.parseInt(id.replaceAll("-", "").slice(0, 12), 16);
+  // RFC 9562's example time, 2022-02-22 19:22:22 UTC.
+  const example = uuidV7(0x017f22e279b0, "x");
+  assert.match(example, v7);
+  assert.ok(example.startsWith("017f22e2-79b0-7"), example);
+  // The same key and time give the same id, on any server.
+  const start = Date.parse("2026-12-02T10:00:00Z");
+  const id = sessionUuid("c:abc", start, start + 60_000);
+  assert.match(id, v7);
+  assert.equal(sessionUuid("c:abc", start, start + 3_600_000), id);
+  assert.notEqual(sessionUuid("c:abd", start, start), id);
+  // Its time is the session's start: at or before its first event.
+  assert.equal(timeOf(id), start);
+  // PostHog counts an id's events for 24 hours, so a longer session takes
+  // a new id a day, each at or before the events under it.
+  const late = start + 30 * 3_600_000;
+  const next = sessionUuid("c:abc", start, late);
+  assert.match(next, v7);
+  assert.notEqual(next, id);
+  assert.equal(timeOf(next), start + 86_400_000);
+  assert.ok(timeOf(next) <= late);
 });
 
 test("a day's rollups keep the busiest 100 made-up names and clients", () => {
@@ -567,8 +692,11 @@ test("sessions: a conversation id, else calls under 30 minutes apart", async () 
     sessionFor("u:1", "Cursor", null),
     sessionFor("u:1", "Cursor", null),
   ]);
-  assert.match(first, /^d:/);
+  assert.match(first, /^d:[0-9a-z]+\.[\w-]{22}$/);
   assert.equal(first, second);
+  // A derived key says when its session started, for PostHog's id.
+  assert.equal(derivedStart(first), at);
+  assert.equal(derivedStart(named), null);
   assert.equal(lookups.length, 1);
   assert.equal(lookups[0], "u:1/Cursor/2026-12-02T09:30:00.000Z");
   // 29 minutes later: the same session.
@@ -803,6 +931,38 @@ test("PostHog: beforeSend may change, drop, throw or be slow; send never waits",
   assert.equal(sender.enabled, false);
   sender.send(event());
   await sender.flush();
+
+  // Synchronous work in beforeSend gets about 10 ms of a turn of the event
+  // loop: requests run between, however long the queue.
+  fake = fakePostHog();
+  const order: string[] = [];
+  sender = createPostHogSender({
+    client: fake.client,
+    // None dropped for running over, however busy the machine is.
+    timeoutMs: 10_000,
+    beforeSend: (given) => {
+      const until = performance.now() + 4;
+      while (performance.now() < until);
+      order.push("event");
+      return given;
+    },
+  });
+  let ticking = true;
+  const tick = () => {
+    order.push("turn");
+    if (ticking) setImmediate(tick);
+  };
+  setImmediate(tick);
+  for (let n = 0; n < 30; n++) sender.send(event());
+  await sender.flush();
+  ticking = false;
+  assert.equal(fake.sent.length, 30);
+  const runs = order
+    .join(" ")
+    .split("turn")
+    .map((part) => part.trim().split(" ").filter(Boolean).length);
+  assert.ok(Math.max(...runs) <= 3, order.join(" "));
+  assert.ok(runs.filter((run) => run > 0).length >= 10, order.join(" "));
 
   // A full queue drops what doesn't fit, and says so once.
   fake = fakePostHog();

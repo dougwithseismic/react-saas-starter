@@ -218,7 +218,8 @@ const feeds = feedsFor(db, env, meta, {
     feedSettings.current().then((saved) => saved.name || env.APP_NAME),
   logger,
 });
-// MCP analytics (PRD 113): its PostHog queue is flushed on shutdown.
+// MCP analytics (PRD 113): its listing counts and PostHog queue are flushed
+// on shutdown.
 const mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
   logger,
   beforeSend: buyerApp.analytics.beforeSend,
@@ -772,7 +773,7 @@ async function shutdown() {
     await Promise.all([
       appEvents.drain(7_000),
       analytics.shutdown(),
-      mcpAnalytics.posthog.shutdown(),
+      mcpAnalytics.shutdown(),
     ]);
     await pool.end();
     process.exit(0);

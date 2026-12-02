@@ -166,7 +166,9 @@ export function agentToolRoutes(
         agentTools.call({ ...who, request }, name, input, "mcp"),
       listed: (request, tools) =>
         agentTools.analytics.listed({ ...who, request }, tools),
+      throttle: () => agentTools.throttle(who),
     });
+    if (reply.retryAfter) c.header("Retry-After", String(reply.retryAfter));
     if (!reply.body) return c.body(null, 202);
     return c.json(reply.body, reply.status);
   });

@@ -324,11 +324,36 @@ async function rollDay(
     if (people.length)
       await tx.insert(mcpCallersDaily).values(capCallers(people, clients));
     // List counts are only rewritten when they're capped.
-    if (clients && lists.length) {
-      await tx.delete(mcpListCounts).where(eq(mcpListCounts.day, day));
-      await tx.insert(mcpListCounts).values(capLists(lists, clients));
-    }
+    if (clients && lists.length) await rewriteLists(tx, day, lists, clients);
   });
+}
+
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+async function rewriteLists(
+  tx: Transaction,
+  day: string,
+  lists: ListRow[],
+  clients: NonNullable<ClientsCap>,
+) {
+  const capped = capLists(lists, clients);
+  await tx.delete(mcpListCounts).where(eq(mcpListCounts.day, day));
+  for (let at = 0; at < capped.length; at += 500)
+    await tx.insert(mcpListCounts).values(capped.slice(at, at + 500));
+}
+
+/**
+ * A day whose list counts alone name more clients than a day keeps (made-up
+ * names in handshakes, with no calls to roll up): its lists capped, by the
+ * day's rollups and listings, whatever its age.
+ */
+async function capListDay(db: Database, day: string) {
+  const [usage, lists] = await Promise.all([
+    db.select().from(mcpUsageDaily).where(eq(mcpUsageDaily.day, day)),
+    db.select().from(mcpListCounts).where(eq(mcpListCounts.day, day)),
+  ]);
+  const clients = clientsCap(usage, lists);
+  if (clients)
+    await db.transaction((tx) => rewriteLists(tx, day, lists, clients));
 }
 
 type RollUpOptions = {
@@ -344,7 +369,9 @@ type RollUpOptions = {
  * and again of the last two finished days, which may have had calls land
  * late (one in flight at midnight, or from a server whose clock runs
  * behind). A day at a time, oldest first, each in its own transaction, so
- * the first run after a deploy never holds one long. Returns the days.
+ * the first run after a deploy never holds one long. Then caps the list
+ * counts of any finished day that names more than 100 clients without
+ * calls to roll up. Returns the days.
  */
 export async function rollUp(
   db: Database,
@@ -352,17 +379,36 @@ export async function rollUp(
   options: RollUpOptions = {},
 ) {
   const today = startOfDay(now);
+  const isTool = options.isTool ?? (() => true);
+  const days = await callDays(db, today, options.from);
+  for (const day of days) await rollDay(db, day, isTool);
+  // Finished days whose listings name more clients than a day keeps,
+  // besides those already capped ("(other)").
+  const crowded = await db.execute<{ day: string }>(sql`
+    select ${mcpListCounts.day}::text as day from ${mcpListCounts}
+    where ${mcpListCounts.day} < ${dayOf(today)}::date
+      and ${mcpListCounts.harness} <> ${mcpOtherName}
+      and ${mcpListCounts.clientVersion} <> ${mcpOtherName}
+    group by 1
+    having count(distinct (${mcpListCounts.harness}, ${mcpListCounts.clientVersion})) > ${mcpAnalyticsLimits.namesKept}
+    order by 1`);
+  for (const { day } of crowded.rows) await capListDay(db, day);
+  return [...new Set([...days, ...crowded.rows.map((row) => row.day)])];
+}
+
+/** Finished days with calls to roll up: new ones, and the last two again. */
+async function callDays(db: Database, today: Date, asked?: Date) {
   const [oldest] = await db.select({ at: min(calls.createdAt) }).from(calls);
   if (!oldest?.at) return [];
   const from = startOfDay(oldest.at);
   if (from >= today) return [];
   // The oldest day still whole in the log.
   const whole = new Date(
-    startOfDay(now.getTime() - mcpAnalyticsLimits.rawDays * dayMs).getTime() +
+    startOfDay(today.getTime() - mcpAnalyticsLimits.rawDays * dayMs).getTime() +
       dayMs,
   );
-  const asked = options.from ?? new Date(today.getTime() - 2 * dayMs);
-  const again = startOfDay(asked > whole ? asked : whole);
+  const first = asked ?? new Date(today.getTime() - 2 * dayMs);
+  const again = startOfDay(first > whole ? first : whole);
   // Days as UTC timestamps, whatever the connection's time zone.
   const due = await db.execute<{ day: string }>(sql`
     select to_char(d, 'YYYY-MM-DD') as day
@@ -376,10 +422,7 @@ export async function rollUp(
       or not exists (select 1 from ${mcpUsageDaily} where ${mcpUsageDaily.day} = d::date)
     )
     order by 1`);
-  const days = due.rows.map((row) => row.day);
-  for (const day of days)
-    await rollDay(db, day, options.isTool ?? (() => true));
-  return days;
+  return due.rows.map((row) => row.day);
 }
 
 /** The last day rolled up, or null when none is. */

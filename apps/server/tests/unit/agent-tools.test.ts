@@ -861,6 +861,54 @@ test("MCP initialize negotiates a legacy version", async () => {
   );
 });
 
+test("MCP handshakes count against the caller's limit, and aren't counted past it", async () => {
+  let wait: number | null = null;
+  const listed: string[] = [];
+  const limited = () => ({
+    ...handlers(),
+    throttle: () => wait,
+    listed: (request: { method: string }) => {
+      listed.push(request.method);
+    },
+  });
+  const ask = (method: string, headers = new Headers()) =>
+    handleMcp(
+      rpc({
+        jsonrpc: "2.0",
+        id: 1,
+        method,
+        params: {
+          protocolVersion: "2025-11-25",
+          capabilities: {},
+          clientInfo: {},
+          ...(method === "server/discover" ? { _meta: meta } : {}),
+        },
+      }),
+      headers,
+      limited(),
+    );
+  assert.equal((await ask("initialize")).status, 200);
+  assert.equal(
+    (await ask("server/discover", modern("server/discover"))).status,
+    200,
+  );
+  assert.deepEqual(listed, ["initialize", "server/discover"]);
+  wait = 7;
+  for (const [method, headers] of [
+    ["initialize", new Headers()],
+    ["server/discover", modern("server/discover")],
+  ] as const) {
+    const reply = await ask(method, headers);
+    assert.equal(reply.status, 429, method);
+    assert.equal(reply.retryAfter, 7);
+    assert.equal(
+      (field(reply, "error") as { code: number }).code,
+      rpcErrors.rateLimited,
+    );
+  }
+  assert.equal(listed.length, 2, "a refused handshake isn't counted");
+});
+
 test("MCP 2026-07-28 requests are checked against their headers", async () => {
   let reply = await handleMcp(
     rpc({

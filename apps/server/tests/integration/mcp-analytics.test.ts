@@ -28,10 +28,9 @@ import {
 import {
   createMcpAnalytics,
   mcpAnalyticsFromEnv,
-  uuidV5,
 } from "../../src/modules/mcp-analytics/index.js";
 import type { PostHogClient } from "../../src/modules/mcp-analytics/posthog.js";
-import { dayOf } from "../../src/modules/mcp-analytics/rollups.js";
+import { dayOf, rollUp } from "../../src/modules/mcp-analytics/rollups.js";
 import { forAgents } from "../../src/modules/mcp-analytics/tools.js";
 
 // PRD 113, part A: each MCP call is logged with its client, harness and
@@ -64,7 +63,9 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const started = new Date();
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
-  const probe = `probe-${suffix}`;
+  // Letters only: a run of digits in a client's name reads as a phone
+  // number and is taken out.
+  const probe = `probe-${suffix.replace(/\d/g, (digit) => "ghijklmnop"[Number(digit)] ?? "")}`;
   const probeHarness = `Other (${probe})`;
   const users: string[] = [];
   const ip = `10.${randomInt(0, 255)}.${randomInt(0, 255)}.${randomInt(1, 254)}`;
@@ -790,12 +791,35 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
 
     // PostHog got $mcp_* events after the log, in its own format.
     await flush();
-    // PostHog's sessions are UUIDs: ours, as a name-based one.
-    const posthogSession = uuidV5(claudeCalls[0]?.sessionKey ?? "");
-    assert.match(
-      posthogSession,
-      /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-    );
+    // PostHog's sessions are UUIDv7s whose time is at or before the
+    // session's first event, the same for every event in it.
+    const v7 =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    const timeOf = (id: unknown) =>
+      Number.parseInt(String(id).replaceAll("-", "").slice(0, 12), 16);
+    // The member's own events from each harness: one session each.
+    const sessionIds = (harness: string) =>
+      new Set(
+        sent
+          .filter(
+            (event) =>
+              event.properties.harness === harness &&
+              event.distinctId === member.id,
+          )
+          .map((event) => event.properties.$session_id),
+      );
+    for (const [harness, calls] of [
+      ["Claude Code", claudeCalls],
+      ["Cursor", cursorCalls],
+    ] as const) {
+      const ids = [...sessionIds(harness)];
+      assert.equal(ids.length, 1, `${harness}: one session id`);
+      assert.match(String(ids[0]), v7);
+      const first = calls[0]?.createdAt.getTime() ?? 0;
+      assert.ok(timeOf(ids[0]) <= first, `${harness}: no later than its start`);
+      assert.ok(timeOf(ids[0]) >= started.getTime(), harness);
+    }
+    const posthogSession = [...sessionIds("Claude Code")][0];
     const toolCall = sent.find(
       (event) =>
         event.event === "$mcp_tool_call" &&
@@ -1163,6 +1187,118 @@ test("flat traffic reads 0% against the period before, on every range", {
     await db
       .delete(schema.mcpCallersDaily)
       .where(eq(schema.mcpCallersDaily.harness, harness));
+    await pool.end();
+  }
+});
+
+test("listings are written in batches and keep 100 clients a day", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const { db, pool } = createDatabase(process.env.TEST_DATABASE_URL ?? "");
+  const dayMs = 86_400_000;
+  // Letters only, so no name reads as a phone number.
+  const suffix = crypto
+    .randomUUID()
+    .replaceAll("-", "")
+    .slice(0, 10)
+    .replace(/\d/g, (digit) => "ghijklmnop"[Number(digit)] ?? "");
+  // Days of their own, long gone, so nothing else counts on them.
+  const at = new Date(Date.now() - (200 + randomInt(0, 100)) * dayMs);
+  const day = dayOf(at);
+  const crowdedDay = dayOf(at.getTime() - dayMs);
+  const analytics = createMcpAnalytics(db, { now: () => at });
+  const countsOf = (which: string) =>
+    db
+      .select()
+      .from(schema.mcpListCounts)
+      .where(eq(schema.mcpListCounts.day, which));
+  const initialize = (name: string, version = "1.0") =>
+    analytics.listed({
+      session: null,
+      headers: new Headers(),
+      ip: "10.0.0.1",
+      request: {
+        method: "initialize",
+        protocolVersion: "2025-11-25",
+        clientInfo: { name, version },
+        meta: null,
+      },
+    });
+  try {
+    // A flood of handshakes with made-up names: counted in memory, the
+    // first 100 clients by name and the rest as "(other)".
+    for (let n = 0; n < 130; n++) initialize(`flood-${suffix}-${n}`);
+    for (let n = 0; n < 5; n++) initialize(`flood-${suffix}-0`);
+    // A known harness past the cap keeps its name.
+    initialize("claude-code", "9.9.9");
+    assert.equal((await countsOf(day)).length, 0, "not written per listing");
+    await analytics.idle();
+    const rows = await countsOf(day);
+    const total = rows.reduce((sum, row) => sum + row.count, 0);
+    assert.equal(total, 136);
+    const named = rows.filter((row) =>
+      row.harness.startsWith(`Other (flood-${suffix}`),
+    );
+    assert.equal(named.length, 100);
+    assert.equal(
+      named.find((row) => row.harness === `Other (flood-${suffix}-0)`)?.count,
+      6,
+    );
+    assert.equal(
+      rows.find((row) => row.harness === "(other)" && row.clientVersion === "")
+        ?.count,
+      30,
+    );
+    assert.equal(
+      rows.find(
+        (row) =>
+          row.harness === "Claude Code" && row.clientVersion === "(other)",
+      )?.count,
+      1,
+    );
+    // Counted again: added to what's there.
+    initialize(`flood-${suffix}-0`);
+    await analytics.idle();
+    assert.equal(
+      (await countsOf(day)).find(
+        (row) => row.harness === `Other (flood-${suffix}-0)`,
+      )?.count,
+      7,
+    );
+
+    // A finished day whose listings alone name more than 100 clients (more
+    // servers, or written before the cap) keeps its busiest 100 at the
+    // next upkeep, with no calls to roll up.
+    await db.insert(schema.mcpListCounts).values(
+      Array.from({ length: 120 }, (_, n) => ({
+        day: crowdedDay,
+        harness: `Other (crowd-${suffix}-${n})`,
+        clientVersion: "1.0",
+        method: "initialize",
+        count: n + 1,
+      })),
+    );
+    const rolled = await rollUp(db, new Date());
+    assert.ok(rolled.includes(crowdedDay), rolled.join());
+    const capped = await countsOf(crowdedDay);
+    assert.equal(capped.filter((row) => row.harness !== "(other)").length, 100);
+    assert.equal(
+      capped.reduce((sum, row) => sum + row.count, 0),
+      (120 * 121) / 2,
+    );
+    // The quietest 20 (1 to 20 calls) are the "(other)".
+    assert.equal(
+      capped.find((row) => row.harness === "(other)")?.count,
+      (20 * 21) / 2,
+    );
+    assert.ok(
+      !(await rollUp(db, new Date())).includes(crowdedDay),
+      "capped once",
+    );
+  } finally {
+    await db
+      .delete(schema.mcpListCounts)
+      .where(inArray(schema.mcpListCounts.day, [day, crowdedDay]));
     await pool.end();
   }
 });
