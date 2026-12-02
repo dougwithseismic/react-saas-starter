@@ -31,6 +31,7 @@ import {
 import {
   argKeysOf,
   captureJson,
+  isSecretKey,
   redactMessage,
   redactText,
 } from "../../src/modules/mcp-analytics/redact.js";
@@ -345,19 +346,20 @@ test("redaction takes out cards, addresses, cloud keys, Basic auth and URL secre
       authCode: "3",
       key: "k",
       ssn: "s",
-      // Names that end in or have a word key, code, account or sort.
+      // Names with a word key, code, account or sort code.
       licenseKey: "LK-1",
       LICENSE_KEY: "LK-2",
       smsCode: "123456",
-      smscode: "123456",
       recoveryCode: "abcd-efgh",
       accountNumber: "31926819",
       sortCode: "60-16-13",
       sort_code: "601613",
       routingNumber: "021000021",
       creditCard: "x",
+      // Words that hold "pin", "otp", "ssn" or "key", and codes that aren't
+      // secret, stay.
       zipCode: "90210",
-      // Words that hold "pin", "otp" or "ssn" stay.
+      sortBy: "calls",
       shipping: "yes",
       footprint: "small",
       businessName: "Acme",
@@ -377,14 +379,14 @@ test("redaction takes out cards, addresses, cloud keys, Basic auth and URL secre
     licenseKey: "[redacted]",
     LICENSE_KEY: "[redacted]",
     smsCode: "[redacted]",
-    smscode: "[redacted]",
     recoveryCode: "[redacted]",
     accountNumber: "[redacted]",
     sortCode: "[redacted]",
     sort_code: "[redacted]",
     routingNumber: "[redacted]",
     creditCard: "[redacted]",
-    zipCode: "[redacted]",
+    zipCode: "90210",
+    sortBy: "calls",
     shipping: "yes",
     footprint: "small",
     businessName: "Acme",
@@ -416,6 +418,70 @@ test("redaction takes out cards, addresses, cloud keys, Basic auth and URL secre
       ratio: 0.5,
     },
   );
+});
+
+test("key names count as secret by word, not by letters inside a word", () => {
+  const secret = [
+    "licenseKey",
+    "apiKey",
+    "apikey",
+    "x-api-key",
+    "smsCode",
+    "recoveryCode",
+    "code",
+    "otp_code",
+    "accountNumber",
+    "sortCode",
+    "sort_code",
+    "password",
+    "PASSWORD",
+    "passWord",
+    "x-auth-token",
+    "XAuthToken",
+    "client_secret",
+    "sessionId",
+    "Cookie",
+    "authorization",
+    "pin",
+    "pin2",
+    "iban",
+    "credentials",
+    "webhookSignature",
+    "2fa_code",
+  ];
+  const readable = [
+    "keyword",
+    "keywords",
+    "pinned",
+    "passed",
+    "passenger",
+    "sortBy",
+    "sort",
+    "sortOrder",
+    "zipCode",
+    "postal_code",
+    "countryCode",
+    "languageCode",
+    "lang-code",
+    "localeCode",
+    "currencyCode",
+    "statusCode",
+    "errorCode",
+    "httpCode",
+    "regionCode",
+    "areaCode",
+    "productCode",
+    "shipping",
+    "footprint",
+    "businessName",
+    "maxTokens",
+    "monkey",
+    "donkeyCount",
+    "authorName",
+    "accounting",
+  ];
+  for (const key of secret) assert.equal(isSecretKey(key), true, key);
+  for (const key of readable) assert.equal(isSecretKey(key), false, key);
 });
 
 test("a secret the length cap cuts goes whole", () => {

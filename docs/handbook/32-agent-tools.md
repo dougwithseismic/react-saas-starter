@@ -679,12 +679,15 @@ that lands inside a run of the characters keys are made of (letters, digits and 
 replaces that run's visible part with `…`, before redacting and again at the limit, since part
 of a secret is too short for the rules to know. Taken out:
 
-- values under keys whose name, without case, holds password, passphrase, passwd, passcode, pwd,
-  secret, token, apikey, authorization, cookie, credential, signature, card number, credit card,
-  cc number, routing number, account, IBAN, CVV, CVC or TOTP; or has key, code, pass, PIN, OTP,
-  SSN or sort as one of its words or its end (`licenseKey`, `sms_code`, `recoverycode`,
-  `sortCode`, `zipCode` too), or pw, auth, MFA or 2FA as a word (`[redacted]`). Short words
-  count only as words or ends, since "pin" is in "shipping" and "ssn" in "businessName". Values
+- values under keys with a secret word (`[redacted]`), by `isSecretKey`. A key is split into
+  words on camelCase, snake_case, kebab-case and digits, and counts when a word is key, secret,
+  token, password, passwd, passphrase, passcode, pass, pwd, pw, PIN, OTP, TOTP, MFA, 2FA, CVV,
+  CVC, SSN, IBAN, account, auth, authorization, credential(s), cookie, session or signature, or
+  two words run together or apart are API key, access or refresh token, client secret, private
+  key, credit card, card number, cc number or routing number. `code` counts (`smsCode`,
+  `recoveryCode`, `sortCode`) unless the word before it is zip, postal, post, country, language,
+  lang, locale, currency, status, error, http, region, area or product. Matching whole words
+  keeps `keyword`, `pinned`, `passed`, `sortBy`, `maxTokens` and `shipping` readable. Values
   under email or phone keys are `[email]` and `[phone]`;
 - number values of 13 to 19 digits that pass the Luhn check, or too long for a double to hold
   exactly (`[card]`);

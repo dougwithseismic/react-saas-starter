@@ -59,7 +59,7 @@ By default only the names of a call's inputs are kept. Turn on **Keep arguments 
 
 Before anything is kept, these are taken out:
 
-- values under names like password, pass, secret, token, cookie, account, IBAN, PIN, CVV or SSN, or that end in key, code or sort (`licenseKey`, `smsCode`, `sortCode`, even `zipCode`);
+- values under names with a word like password, pass, secret, token, key, cookie, session, account, IBAN, PIN, CVV or SSN (`licenseKey`, `x-auth-token`), or code, unless it's a zip, country, language, currency, status or other plain code (`smsCode` and `sortCode` go; `zipCode`, `sortBy` and `keyword` stay);
 - numbers that read as card numbers;
 - bearer and Basic credentials, API keys and tokens, AWS key ids, JWTs, webhook URLs, and secrets in a link's query;
 - long hex, base64 and random-looking ids;

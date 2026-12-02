@@ -15,14 +15,85 @@ import { mcpAnalyticsLimits, safeKeyName } from "@repo/contracts";
 // this far past its limit, redacted, then cut to the limit.
 const margin = 256;
 
-// Keys whose values are secret whatever they hold, compared without case.
-// Longer words count anywhere in the name; short ones as one of its words
-// (sms_code, licenseKey) or its end (smscode), since "pin" is in
-// "shipping", "otp" in "footprint" and "ssn" in "businessName".
-const secretPart =
-  /(password|passphrase|passwd|passcode|pwd|secret|token|apikey|authorization|cookie|credential|signature|cardnumber|creditcard|ccnumber|routingnumber|account|iban|cvv|cvc|totp)/;
-const secretWord = /^(key|code|pass|pw|pin|otp|ssn|sort|auth|mfa|2fa)$/;
-const secretEnd = /(key|code|pass|pin|otp|ssn|sort)$/;
+// Keys whose values are secret whatever they hold, matched by word: a key is
+// split into words on camelCase, snake_case, kebab-case and digits, so
+// licenseKey, x-auth-token and sms_code count but keyword, pinned, passed
+// and sortBy don't. The run-together ones (apikey, creditcard) also count
+// as two words (apiKey, creditCard).
+const secretWords = new Set([
+  "key",
+  "secret",
+  "token",
+  "password",
+  "passwd",
+  "passphrase",
+  "pass",
+  "pin",
+  "otp",
+  "cvv",
+  "cvc",
+  "ssn",
+  "iban",
+  "account",
+  "auth",
+  "credential",
+  "credentials",
+  "cookie",
+  "session",
+  "signature",
+  "authorization",
+  "passcode",
+  "pwd",
+  "pw",
+  "totp",
+  "mfa",
+  "2fa",
+  "apikey",
+  "accesstoken",
+  "refreshtoken",
+  "clientsecret",
+  "privatekey",
+  "creditcard",
+  "cardnumber",
+  "ccnumber",
+  "routingnumber",
+]);
+// "code" is secret (smsCode, recoveryCode, sortCode) unless it's one of
+// these kinds of code.
+const plainCodes = new Set([
+  "zip",
+  "postal",
+  "post",
+  "country",
+  "language",
+  "lang",
+  "locale",
+  "currency",
+  "status",
+  "error",
+  "http",
+  "region",
+  "area",
+  "product",
+]);
+const keyWords = (key: string) =>
+  key
+    .split(
+      /[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[A-Za-z])(?=[0-9])|(?<=[0-9])(?=[A-Za-z])/,
+    )
+    .filter(Boolean)
+    .map((word) => word.toLowerCase());
+
+/** Whether a value under this key is secret, from the key's words. */
+export function isSecretKey(key: string) {
+  const words = keyWords(key.slice(0, 64));
+  return words.some(
+    (word, index) =>
+      secretWords.has(word) ||
+      secretWords.has(word + (words[index + 1] ?? "")) ||
+      (word === "code" && !plainCodes.has(words[index - 1] ?? "")),
+  );
+}
 
 const luhn = (digits: string) => {
   let sum = 0;
@@ -184,17 +255,11 @@ export function redactMessage(message: string | null | undefined) {
 
 /** What a value under this key holds whatever it says, if the key says. */
 function keyRedaction(key: string) {
-  const short = key.slice(0, 64);
-  const name = short.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const words = short
-    .split(/[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/)
-    .map((word) => word.toLowerCase());
-  if (
-    secretPart.test(name) ||
-    secretEnd.test(name) ||
-    words.some((word) => secretWord.test(word))
-  )
-    return "[redacted]";
+  if (isSecretKey(key)) return "[redacted]";
+  const name = key
+    .slice(0, 64)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
   if (name.includes("email")) return "[email]";
   if (name.includes("phone") || name.includes("mobile")) return "[phone]";
   return null;
