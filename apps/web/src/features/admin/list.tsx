@@ -181,9 +181,6 @@ export function withIds<T>(set: ReadonlySet<T>, ids: Iterable<T>, on: boolean) {
   return next;
 }
 
-// Narrower than this the inspector covers the page instead of sitting
-// beside the list.
-const overlayQuery = "(max-width: 1099px)";
 // Escape in these is theirs.
 const ownEscape =
   "input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox], dialog";
@@ -212,7 +209,9 @@ export function Inspector({
   useEffect(() => {
     const opener = document.activeElement;
     const node = panel.current;
-    if (window.matchMedia(overlayQuery).matches) heading.current?.focus();
+    // Narrow, it covers the page (fixed) instead of sitting beside the list.
+    if (node && getComputedStyle(node).position === "fixed")
+      heading.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       // Radix menus and dialogs take theirs first and mark it.
       if (event.key !== "Escape" || event.defaultPrevented) return;

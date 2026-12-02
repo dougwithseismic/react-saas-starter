@@ -23,7 +23,8 @@ export type AgentCaller = {
   // The MCP request a call came in, for its client and harness (PRD 113).
   request?: McpRequestInfo;
   // Which of the site's own clients made a REST call (X-Agent-Client: admin
-  // or webmcp), for its harness. MCP calls never have one.
+  // or webmcp), for its harness; admin only from an admin. MCP calls never
+  // have one.
   client?: string | null;
 };
 

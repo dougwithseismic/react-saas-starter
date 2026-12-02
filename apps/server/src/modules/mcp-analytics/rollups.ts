@@ -11,7 +11,7 @@ import {
   mcpOtherName,
   unknownHarness,
 } from "@repo/contracts";
-import { type Database, eq, lt, min, schema, sql } from "@repo/db";
+import { type Database, eq, lt, min, type SQL, schema, sql } from "@repo/db";
 import {
   addHistogram,
   bucketSql,
@@ -35,6 +35,13 @@ export const startOfDay = (at: Date | number) =>
 
 export type UsageRow = typeof mcpUsageDaily.$inferSelect;
 export type CallersRow = typeof mcpCallersDaily.$inferSelect;
+type ListRow = typeof mcpListCounts.$inferSelect;
+/** One client: a harness and the version it sent. */
+export const clientId = (harness: string, version: string) =>
+  `${harness}\n${version}`;
+/** Busiest first, then by name. */
+export const busiest = ([a, x]: [string, number], [b, y]: [string, number]) =>
+  y - x || a.localeCompare(b);
 /** The callers row that counts every harness at once. */
 export const allHarnesses = "";
 
@@ -42,6 +49,30 @@ export const allHarnesses = "";
 export const harnessOf = sql<string>`coalesce(${calls.harness}, ${unknownHarness})`;
 export const versionOf = sql<string>`coalesce(${calls.clientVersion}, '')`;
 const dayColumn = sql<string>`to_char(${calls.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`;
+/** Calls, failures and the median and 95th percentile time, in SQL. */
+export const aggregates = (
+  ok: SQL = sql`${calls.ok}`,
+  duration: SQL = sql`${calls.durationMs}`,
+) => sql`count(*)::int as calls,
+  (count(*) filter (where not ${ok}))::int as errors,
+  percentile_cont(0.5) within group (order by ${duration}) as p50,
+  percentile_cont(0.95) within group (order by ${duration}) as p95`;
+export type AggregateRow = {
+  calls: number;
+  errors: number;
+  p50: number | null;
+  p95: number | null;
+};
+const rounded = (value: unknown) =>
+  value === null || value === undefined ? null : Math.round(Number(value));
+/** An `aggregates` row as numbers. */
+export const totalsOfRow = (row?: AggregateRow) => ({
+  calls: Number(row?.calls ?? 0),
+  errors: Number(row?.errors ?? 0),
+  p50Ms: rounded(row?.p50),
+  p95Ms: rounded(row?.p95),
+});
+
 /** Calls from `from` up to `to`, from one harness if given. */
 export const inRange = (from: Date, to: Date, harness?: string) =>
   sql`${calls.createdAt} >= ${from} and ${calls.createdAt} < ${to}${
@@ -57,21 +88,16 @@ export async function usageRows(
 ): Promise<UsageRow[]> {
   const where = inRange(from, to, harness);
   const [totals, buckets] = await Promise.all([
-    db.execute<{
-      day: string;
-      tool: string;
-      harness: string;
-      version: string;
-      calls: number;
-      errors: number;
-      p50: number;
-      p95: number;
-    }>(sql`
+    db.execute<
+      AggregateRow & {
+        day: string;
+        tool: string;
+        harness: string;
+        version: string;
+      }
+    >(sql`
       select ${dayColumn} as day, ${calls.tool} as tool, ${harnessOf} as harness,
-        ${versionOf} as version, count(*)::int as calls,
-        (count(*) filter (where not ${calls.ok}))::int as errors,
-        percentile_cont(0.5) within group (order by ${calls.durationMs}) as p50,
-        percentile_cont(0.95) within group (order by ${calls.durationMs}) as p95
+        ${versionOf} as version, ${aggregates()}
       from ${calls} where ${where}
       group by 1, 2, 3, 4`),
     db.execute<{
@@ -101,17 +127,19 @@ export async function usageRows(
     histogram[Number(row.bucket)] = Number(row.count);
     histograms.set(id, histogram);
   }
-  return totals.rows.map((row) => ({
-    day: row.day,
-    tool: row.tool,
-    harness: row.harness,
-    clientVersion: row.version,
-    calls: Number(row.calls),
-    errors: Number(row.errors),
-    p50Ms: Math.round(Number(row.p50)),
-    p95Ms: Math.round(Number(row.p95)),
-    latency: histograms.get(key(row)) ?? emptyHistogram(),
-  }));
+  return totals.rows.map((row) => {
+    const totals = totalsOfRow(row);
+    return {
+      day: row.day,
+      tool: row.tool,
+      harness: row.harness,
+      clientVersion: row.version,
+      ...totals,
+      p50Ms: totals.p50Ms ?? 0,
+      p95Ms: totals.p95Ms ?? 0,
+      latency: histograms.get(key(row)) ?? emptyHistogram(),
+    };
+  });
 }
 
 /**
@@ -146,60 +174,77 @@ export async function callersRows(
   }));
 }
 
-/** Names agents chose, ranked by `weight`: the busiest are kept. */
-function keptOf<T>(
-  items: T[],
-  name: (item: T) => string,
-  weight: (item: T) => number,
-) {
+/** The busiest `namesKept` names, by summed weight; null if no more. */
+function keptOf(weights: Iterable<[string, number]>) {
   const totals = new Map<string, number>();
-  for (const item of items)
-    totals.set(name(item), (totals.get(name(item)) ?? 0) + weight(item));
+  for (const [name, weight] of weights)
+    totals.set(name, (totals.get(name) ?? 0) + weight);
   if (totals.size <= mcpAnalyticsLimits.namesKept) return null;
   return new Set(
-    [...totals.entries()]
-      .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+    [...totals]
+      .sort(busiest)
       .slice(0, mcpAnalyticsLimits.namesKept)
-      .map(([key]) => key),
+      .map(([name]) => name),
   );
 }
 
 /**
- * A day's usage rows with its names capped: tool names no tool has, and
- * clients, past the day's busiest 100 roll into "(other)". Rows that merge
- * take their percentiles from the merged latency buckets.
+ * A day's clients past its busiest 100 (by calls and listings), decided
+ * once for its usage, callers and list counts: each is renamed "(other)"
+ * under its harness if that harness keeps a client, else harness "(other)".
+ * Null when the day has no more than 100.
+ */
+function clientsCap(usage: UsageRow[], lists: ListRow[] = []) {
+  const weights = (rows: (UsageRow | ListRow)[]) =>
+    rows.map((row): [string, number] => [
+      clientId(row.harness, row.clientVersion),
+      "calls" in row ? row.calls : row.count,
+    ]);
+  const kept = keptOf([...weights(usage), ...weights(lists)]);
+  if (!kept) return null;
+  const harnesses = new Set(
+    [...usage, ...lists]
+      .filter((row) => kept.has(clientId(row.harness, row.clientVersion)))
+      .map((row) => row.harness),
+  );
+  return {
+    harnesses,
+    rename: (harness: string, version: string): [string, string] =>
+      kept.has(clientId(harness, version))
+        ? [harness, version]
+        : harnesses.has(harness)
+          ? [harness, mcpOtherName]
+          : [mcpOtherName, ""],
+  };
+}
+type ClientsCap = ReturnType<typeof clientsCap>;
+
+/**
+ * A day's usage rows with its names capped: tool names no tool has past the
+ * day's busiest 100 roll into "(other)", and so do clients (`clientsCap`).
+ * Rows that merge take their percentiles from the merged latency buckets.
  */
 export function capUsage(
   rows: UsageRow[],
   isTool: (name: string) => boolean,
+  clients: ClientsCap = clientsCap(rows),
 ): UsageRow[] {
-  const unknown = rows.filter((row) => !isTool(row.tool));
   const tools = keptOf(
-    unknown,
-    (row) => row.tool,
-    (row) => row.calls,
+    rows.flatMap((row): [string, number][] =>
+      isTool(row.tool) ? [] : [[row.tool, row.calls]],
+    ),
   );
-  const pair = (row: UsageRow) => `${row.harness}\n${row.clientVersion}`;
-  const clients = keptOf(rows, pair, (row) => row.calls);
   if (!tools && !clients) return rows;
-  const harnesses = new Set(
-    rows
-      .filter((row) => clients?.has(pair(row)) ?? true)
-      .map((row) => row.harness),
-  );
   const merged = new Map<string, UsageRow>();
   for (const row of rows) {
     const tool =
       tools && !isTool(row.tool) && !tools.has(row.tool)
         ? mcpOtherName
         : row.tool;
-    const [harness, clientVersion] =
-      !clients || clients.has(pair(row))
-        ? [row.harness, row.clientVersion]
-        : harnesses.has(row.harness)
-          ? [row.harness, mcpOtherName]
-          : [mcpOtherName, ""];
-    const id = `${tool}\n${harness}\n${clientVersion}`;
+    const [harness, clientVersion] = clients
+      ? clients.rename(row.harness, row.clientVersion)
+      : [row.harness, row.clientVersion];
+    const id = `${tool}\n${clientId(harness, clientVersion)}`;
     const known = merged.get(id);
     if (!known) {
       merged.set(id, { ...row, tool, harness, clientVersion });
@@ -218,44 +263,33 @@ export function capUsage(
   return [...merged.values()];
 }
 
-/** A day's callers rows with harnesses past the day's busiest 100 summed. */
-function capCallers(rows: CallersRow[]): CallersRow[] {
-  const named = rows.filter((row) => row.harness !== allHarnesses);
-  const kept = keptOf(
-    named,
-    (row) => row.harness,
-    (row) => row.callers,
-  );
-  if (!kept) return rows;
-  const other = {
-    day: rows[0]?.day ?? "",
-    harness: mcpOtherName,
-    callers: 0,
-    sessions: 0,
-  };
-  const result = rows.filter(
-    (row) => row.harness === allHarnesses || kept.has(row.harness),
-  );
-  for (const row of named)
-    if (!kept.has(row.harness)) {
-      other.callers += row.callers;
-      other.sessions += row.sessions;
-    }
-  return [...result, other];
+/** A day's callers rows with the harnesses `clientsCap` drops summed. */
+function capCallers(rows: CallersRow[], clients: ClientsCap): CallersRow[] {
+  if (!clients) return rows;
+  const kept = (row: CallersRow) =>
+    row.harness === allHarnesses || clients.harnesses.has(row.harness);
+  const dropped = rows.filter((row) => !kept(row));
+  if (!dropped.length) return rows;
+  return [
+    ...rows.filter(kept),
+    {
+      day: dropped[0]?.day ?? "",
+      harness: mcpOtherName,
+      callers: dropped.reduce((sum, row) => sum + row.callers, 0),
+      sessions: dropped.reduce((sum, row) => sum + row.sessions, 0),
+    },
+  ];
 }
 
-type ListRow = typeof mcpListCounts.$inferSelect;
-/** A day's list counts with clients past the day's busiest 100 summed. */
-function capLists(rows: ListRow[]): ListRow[] | null {
-  const pair = (row: ListRow) => `${row.harness}\n${row.clientVersion}`;
-  const kept = keptOf(rows, pair, (row) => row.count);
-  if (!kept) return null;
+/** A day's list counts renamed as `clientsCap` says, and summed. */
+function capLists(rows: ListRow[], clients: NonNullable<ClientsCap>) {
   const merged = new Map<string, ListRow>();
   for (const row of rows) {
-    const named = kept.has(pair(row));
-    const harness = named ? row.harness : mcpOtherName;
-    const clientVersion = named ? row.clientVersion : "";
-    const id = `${harness}\n${clientVersion}\n${row.method}`;
+    const [harness, clientVersion] = clients.rename(
+      row.harness,
+      row.clientVersion,
+    );
+    const id = `${clientId(harness, clientVersion)}\n${row.method}`;
     const known = merged.get(id);
     merged.set(id, {
       ...row,
@@ -280,23 +314,24 @@ async function rollDay(
     callersRows(db, from, to),
     db.select().from(mcpListCounts).where(eq(mcpListCounts.day, day)),
   ]);
-  const usageCapped = capUsage(usage, isTool);
-  const listsCapped = capLists(lists);
+  const clients = clientsCap(usage, lists);
+  const usageCapped = capUsage(usage, isTool, clients);
   await db.transaction(async (tx) => {
     await tx.delete(mcpUsageDaily).where(eq(mcpUsageDaily.day, day));
     for (let at = 0; at < usageCapped.length; at += 500)
       await tx.insert(mcpUsageDaily).values(usageCapped.slice(at, at + 500));
     await tx.delete(mcpCallersDaily).where(eq(mcpCallersDaily.day, day));
     if (people.length)
-      await tx.insert(mcpCallersDaily).values(capCallers(people));
-    if (listsCapped) {
+      await tx.insert(mcpCallersDaily).values(capCallers(people, clients));
+    // List counts are only rewritten when they're capped.
+    if (clients && lists.length) {
       await tx.delete(mcpListCounts).where(eq(mcpListCounts.day, day));
-      await tx.insert(mcpListCounts).values(listsCapped);
+      await tx.insert(mcpListCounts).values(capLists(lists, clients));
     }
   });
 }
 
-export type RollUpOptions = {
+type RollUpOptions = {
   // Rolls every finished day from here up again, not just the last two (a
   // seed or a restore). Days the prune has started on are never redone.
   from?: Date;

@@ -161,6 +161,18 @@ test("a call's client comes from _meta, initialize or the user agent", () => {
     unknownHarness,
   );
   assert.equal(clientOf(new Headers(), null, "webmcp").harness, webMcpHarness);
+  // Contact details a bot puts in its name or user agent are taken out
+  // before anything stores or sends them; versions are kept as sent.
+  client = clientOf(
+    new Headers({
+      "user-agent": "ops@acme.com/131.0.0.0 (call +44 20 7946 0958)",
+    }),
+  );
+  assert.equal(client.clientName, "[email]");
+  assert.equal(client.harness, "Other ([email])");
+  assert.equal(client.clientVersion, "131.0.0.0");
+  assert.ok(!client.userAgent?.includes("acme.com"), client.userAgent ?? "");
+  assert.ok(!client.userAgent?.includes("7946"), client.userAgent ?? "");
 
   // A visitor's key is a keyed hash, never the address.
   const key = callerKeyOf(null, "203.0.113.9", "secret-one");
@@ -459,10 +471,8 @@ test("get_mcp_usage marks the text callers chose", () => {
     from: "",
     to: "",
     bucket: "day",
-    fromRollups: false,
     totals,
-    comparison: { current: totals, previous: totals },
-    listsSince: "2026-11-26",
+    comparison: { from: "", to: "", current: totals, previous: totals },
     series: [],
     tools: [
       {

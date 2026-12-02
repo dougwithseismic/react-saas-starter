@@ -34,7 +34,7 @@ import {
   personalTokenPrefix,
 } from "../auth/auth.js";
 import { handleMcp, rpcErrors } from "./mcp.js";
-import type { AgentCaller } from "./registry.js";
+import { type AgentCaller, audienceOf } from "./registry.js";
 import type { AgentTools } from "./service.js";
 
 const tags = ["Agent tools"];
@@ -242,9 +242,15 @@ export function agentToolRoutes(
           );
         const { name } = c.req.valid("param");
         const body = c.req.valid("json") as { input?: unknown } | undefined;
-        // The site's own clients name themselves (PRD 113).
+        // The site's own clients name themselves (PRD 113). Anyone can send
+        // the header, so "admin" is believed only from an admin.
+        const who = await caller(c);
+        const client = c.req.header("x-agent-client");
+        const spoofed =
+          client?.trim().toLowerCase() === "admin" &&
+          audienceOf(who.session) !== "admin";
         const outcome = await agentTools.call(
-          { ...(await caller(c)), client: c.req.header("x-agent-client") },
+          { ...who, client: spoofed ? undefined : client },
           name,
           body?.input ?? {},
           "api",

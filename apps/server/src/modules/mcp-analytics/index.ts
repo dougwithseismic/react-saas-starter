@@ -13,10 +13,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   type AgentToolAudience,
-  cleanClientText,
   errorTypeOf,
   type McpAnalyticsSettings,
   type McpAnalyticsSettingsUpdate,
+  mcpAnalyticsLimits,
   safeToolName,
 } from "@repo/contracts";
 import {
@@ -44,9 +44,9 @@ import {
   type PostHogClient,
   postHogClient,
 } from "./posthog.js";
-import { argKeysOf, captureJson, redactMessage, redactText } from "./redact.js";
+import { argKeysOf, captureJson, redactMessage } from "./redact.js";
 import { createReport } from "./report.js";
-import { dayOf, pruneRollups, rollUp } from "./rollups.js";
+import { dayMs, dayOf, pruneRollups, rollUp } from "./rollups.js";
 import { createSessions } from "./sessions.js";
 
 // Calls deleted a statement at a time, so the prune never holds a long lock.
@@ -181,23 +181,16 @@ export function createMcpAnalytics(
     updatedAt: value.updatedAt?.toISOString() ?? null,
   });
 
-  /** A header the caller sent, scrubbed like an error message. */
-  const scrubbed = (value: string | null, max: number) => {
-    const text = cleanClientText(value, max);
-    return text ? redactText(text, max) : undefined;
-  };
-
   /** The properties every $mcp_* event carries. */
-  function common(client: CallClient, headers: Headers, sessionKey: string) {
+  function common(client: CallClient, sessionKey: string) {
     return {
       $mcp_interface: "mcp",
       $mcp_server_name: serverInfo.name,
       $mcp_server_version: serverInfo.version,
       $mcp_client_name: client.clientName ?? undefined,
       $mcp_client_version: client.clientVersion ?? undefined,
-      // Bots often put a contact address in theirs.
-      $mcp_client_user_agent: scrubbed(headers.get("user-agent"), 500),
-      $mcp_vendor_client: scrubbed(headers.get("x-anthropic-client"), 200),
+      $mcp_client_user_agent: client.userAgent ?? undefined,
+      $mcp_vendor_client: client.vendorClient ?? undefined,
       $mcp_protocol_version: client.protocolVersion ?? undefined,
       $session_id: uuidV5(sessionKey),
       $mcp_session_source: client.conversationSource ?? "generated",
@@ -266,7 +259,7 @@ export function createMcpAnalytics(
               : mcpEvents.initialize,
           distinctId: distinctIdOf(callerKey, caller.session),
           properties: {
-            ...common(client, caller.headers, sessionKey),
+            ...common(client, sessionKey),
             ...(tools ? { $mcp_listed_tool_names: tools } : {}),
           },
         },
@@ -292,14 +285,7 @@ export function createMcpAnalytics(
     async record(entry: CallRecord) {
       try {
         const { caller, outcome } = entry;
-        // Anyone can send the header, so "Admin panel" is believed only
-        // from an admin.
-        const own =
-          caller.client?.trim().toLowerCase() === "admin" &&
-          audienceOf(caller.session) !== "admin"
-            ? undefined
-            : caller.client;
-        const client = clientOf(caller.headers, caller.request, own);
+        const client = clientOf(caller.headers, caller.request, caller.client);
         const callerKey = callerKeyOf(caller.session, caller.ip, secret);
         const [settings, sessionKey] = await Promise.all([
           stored(),
@@ -351,7 +337,7 @@ export function createMcpAnalytics(
                 : mcpEvents.toolCall,
             distinctId: distinctIdOf(callerKey, caller.session),
             properties: {
-              ...common(client, caller.headers, sessionKey),
+              ...common(client, sessionKey),
               $mcp_tool_name: tool,
               $mcp_duration_ms: entry.durationMs,
               $mcp_is_error: !outcome.ok,
@@ -399,11 +385,13 @@ export function createMcpAnalytics(
 
     /**
      * The log's upkeep, from the server's hourly job and never a request:
-     * rolls finished days up, then deletes calls older than `cutoff` a few
+     * rolls finished days up, then deletes calls older than 30 days a few
      * thousand at a time, and rollups older than 13 months.
      */
-    async prune(cutoff: Date) {
-      const at = now();
+    async prune(at = now()) {
+      const cutoff = new Date(
+        at.getTime() - mcpAnalyticsLimits.rawDays * dayMs,
+      );
       await rollUp(db, at, { isTool: (name) => isTool(name) });
       for (;;) {
         const old = db

@@ -658,12 +658,14 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
     assert.equal(usage.totals.errors, 4);
     assert.equal(usage.totals.callers, 2);
     assert.equal(usage.totals.counted, "distinct");
-    assert.equal(usage.fromRollups, false);
     // Against the 24 hours before, counted the same way.
     assert.deepEqual(usage.comparison.current, usage.totals);
     assert.equal(usage.comparison.previous.calls, 0);
     assert.equal(usage.comparison.previous.counted, "distinct");
-    assert.equal(usage.listsSince, dayOf(new Date(usage.from)));
+    assert.deepEqual(
+      [usage.comparison.from, usage.comparison.to],
+      [usage.from, usage.to],
+    );
     assert.deepEqual(
       usage.tools
         .map((tool) => [tool.tool, tool.known, tool.calls, tool.errors])
@@ -700,10 +702,14 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
     ).result;
     // The same numbers; only "to" (now) moves on. What a caller chose is
     // marked as theirs.
-    assert.deepEqual(
-      { ...toolUsage, to: null },
-      { ...forAgents(usage), to: null },
-    );
+    const sansNow = <T extends { to: string; comparison: { to: string } }>(
+      value: T,
+    ) => ({
+      ...value,
+      to: null,
+      comparison: { ...value.comparison, to: null },
+    });
+    assert.deepEqual(sansNow(toolUsage), sansNow(forAgents(usage)));
     assert.deepEqual(toolUsage.harness, { callerSupplied: probeHarness });
     const toolNames = toolUsage.tools.map((tool) => tool.tool);
     assert.ok(toolNames.includes(names.echo));
@@ -972,7 +978,7 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
         createdAt: new Date(old.getTime() + index * 60_000),
       })),
     );
-    await mcpAnalytics.prune(new Date(Date.now() - 30 * 86_400_000));
+    await mcpAnalytics.prune();
     assert.equal((await callsOf(oldTool)).length, 0);
     assert.equal(
       await db.$count(
@@ -992,7 +998,7 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
     assert.equal(rolled?.p50Ms, 120);
     assert.equal(rolled?.harness, probeHarness);
     // Rolling up again changes nothing.
-    await mcpAnalytics.prune(new Date(Date.now() - 30 * 86_400_000));
+    await mcpAnalytics.prune();
     assert.equal(
       await db.$count(
         schema.mcpUsageDaily,
@@ -1020,7 +1026,6 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
         { headers: admins },
       )
     ).json()) as McpUsage;
-    assert.equal(quarter.fromRollups, true);
     assert.equal(quarter.totals.counted, "daily");
     const oldRow = quarter.tools.find((tool) => tool.tool === oldTool);
     assert.equal(oldRow?.calls, 3);
@@ -1043,6 +1048,9 @@ test("MCP analytics log, sessions, rollups, the Analytics routes and PostHog", {
     // Compared over whole days, today left out, both sides by day.
     assert.equal(quarter.comparison.current.calls, 3);
     assert.equal(quarter.comparison.current.counted, "daily");
+    // Whole days: today, not over, is left out.
+    assert.equal(quarter.comparison.from, quarter.from);
+    assert.equal(quarter.comparison.to, `${dayOf(new Date())}T00:00:00.000Z`);
     assert.equal(quarter.comparison.previous.calls, 0);
   } finally {
     await db

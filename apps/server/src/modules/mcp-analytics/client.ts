@@ -3,7 +3,9 @@
  * matches it, the protocol revision, any conversation id it sends, and a
  * caller key that is the user's id or a hash of their address, never the
  * address itself. Read from the MCP request where there is one, else from
- * the headers.
+ * the headers. It's the caller's text, so it's cleaned and has contact
+ * details and secrets taken out here, once, before anything stores or
+ * sends it.
  */
 import { createHmac } from "node:crypto";
 import {
@@ -15,6 +17,7 @@ import {
 } from "@repo/contracts";
 import type { Session } from "../../lib/context.js";
 import type { McpRequestInfo } from "../agent-tools/mcp.js";
+import { redactText } from "./redact.js";
 
 export type CallClient = {
   clientName: string | null;
@@ -24,6 +27,15 @@ export type CallClient = {
   // The client's own id for the conversation, and where it came from.
   conversationId: string | null;
   conversationSource: "transport" | "client_metadata" | null;
+  // The headers, scrubbed: bots often put a contact address in theirs.
+  userAgent: string | null;
+  vendorClient: string | null;
+};
+
+/** Caller text cleaned, then redacted. */
+const scrubbed = (value: unknown, max: number) => {
+  const text = cleanClientText(value, max);
+  return text ? redactText(text, max) : null;
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -37,9 +49,9 @@ const conversationText = (value: unknown) =>
 
 /**
  * `own` is which of the site's own clients made a REST call (admin or
- * webmcp, from X-Agent-Client); MCP calls never have one. Names and
- * versions are the caller's text: control characters out, 64 and 50
- * characters at most.
+ * webmcp, from X-Agent-Client); MCP calls never have one. Names are 64
+ * characters at most and redacted; versions 50, and only cleaned, since
+ * they're read as sent (redaction would take 131.0.0.0 for an address).
  */
 export function clientOf(
   headers: Headers,
@@ -48,9 +60,10 @@ export function clientOf(
 ): CallClient {
   const info = isObject(request?.clientInfo) ? request.clientInfo : null;
   const { clientNameMax, clientVersionMax } = mcpAnalyticsLimits;
-  const named = cleanClientText(info?.name, clientNameMax);
-  const userAgent = headers.get("user-agent");
-  const product = named ? null : productOf(userAgent);
+  const named = scrubbed(info?.name, clientNameMax);
+  const sentAgent = headers.get("user-agent");
+  const userAgent = scrubbed(sentAgent, 500);
+  const product = named ? null : productOf(sentAgent);
   const signals = {
     clientName: named,
     userAgent,
@@ -60,7 +73,7 @@ export function clientOf(
   const metaKey = request?.meta ? conversationKeyFor(signals) : null;
   const fromMeta = metaKey ? conversationText(request?.meta?.[metaKey]) : null;
   return {
-    clientName: named ?? product?.name ?? null,
+    clientName: named ?? scrubbed(product?.name, clientNameMax),
     clientVersion: named
       ? cleanClientText(info?.version, clientVersionMax)
       : (product?.version ?? null),
@@ -75,8 +88,13 @@ export function clientOf(
       : fromMeta
         ? "client_metadata"
         : null,
+    userAgent,
+    vendorClient: scrubbed(headers.get("x-anthropic-client"), 200),
   };
 }
+
+/** The caller key of a signed-in user. */
+export const userCallerKey = (userId: string) => `u:${userId}`;
 
 /** u:<user id> for a signed-in caller; n:<keyed hash of the address> else. */
 export function callerKeyOf(
@@ -84,7 +102,7 @@ export function callerKeyOf(
   ip: string,
   secret: string,
 ) {
-  if (session) return `u:${session.user.id}`;
+  if (session) return userCallerKey(session.user.id);
   const hash = createHmac("sha256", secret)
     .update(`mcp-caller:${ip}`)
     .digest("hex")

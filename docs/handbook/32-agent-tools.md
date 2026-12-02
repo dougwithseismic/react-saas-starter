@@ -644,13 +644,15 @@ when it looks like a name, and capped in number (below).
   `[a-z0-9_.-]`, 64 characters at most); anything else is `(invalid name)`.
 - `client_name` and `client_version`: from `clientInfo` (in `initialize`, or in `_meta` on
   2026-07-28). Failing that, from the first product in the user agent ("Cursor/2.3.1" gives
-  Cursor 2.3.1). Control characters are taken out; names stop at 64 characters, versions at 50.
+  Cursor 2.3.1). `clientOf` (`client.ts`) cleans the caller's text once: control characters out,
+  names at most 64 characters and redacted (below), versions at most 50 and kept as sent. The
+  user agent and `x-anthropic-client` are redacted there too, for PostHog.
 - `harness`: from `harnessRules` in `packages/contracts/src/mcp-analytics.ts`. The client name is
   matched first, then the user agent.
   - Anything the table doesn't know is `Other (<name>)`. A call with no name and no user agent is
     `Unknown`. Nothing is guessed.
   - `X-Agent-Client` on the REST call route gives `Browser (WebMCP)` or `Admin panel`. MCP
-    requests never take it, and `admin` is believed only from a signed-in admin.
+    requests never take it, and the route believes `admin` only from a signed-in admin.
 - `protocol_version`.
 - `error_type`: one of `mcpErrorTypes`, from `errorTypeOf`. A 504 `OUTCOME_UNKNOWN` is `timeout`,
   with its full duration.
@@ -694,8 +696,10 @@ other free text stay as sent. Arrays and objects stop at 50 entries.
     histogram (`histogram.ts`);
   - `mcp_callers_daily` per harness, and `""` for every harness: how many callers and sessions
     the day had. Counts only: no user id or visitor key outlives the 30-day log.
-  - Past a day's busiest 100 names that no tool has, and its busiest 100 clients (harness and
-    version), the rest are summed as `(other)`, in the callers and listing counts too.
+  - Past a day's busiest 100 names that no tool has, the rest are summed as `(other)`. Its
+    busiest 100 clients (harness and version, by calls and listings) are decided once for all
+    three tables: any other is `(other)` under its harness if that harness keeps a client, else
+    harness `(other)`, in the usage, callers and listing counts alike.
 - It rolls every finished day that has none yet, and always the last two again, so a call that
   landed after a day was rolled (or a second demo seed) is counted. Days the log no longer holds
   whole are never rolled again.
@@ -711,16 +715,16 @@ other free text stay as sent. Arrays and objects stop at 50 entries.
   them rolls up.
 - Ranges are `24h`, `7d`, `30d` and `90d`. Up to 30 days they read each call: exact
   percentiles, and each caller and session counted once (`counted: "distinct"`).
-- `90d` reads the rollups through the last day rolled up, and each call after it
-  (`fromRollups`). Its percentiles come from the merged histograms, so they're within about a
+- `90d` reads the rollups through the last day rolled up, and each call after it. Its percentiles come from the merged histograms, so they're within about a
   tenth. Rollups know no one, so callers are the average a day and sessions are counted by day
   (`counted: "daily"`).
 - `comparison` holds the range and the same length of time ending where it starts, counted the
   same way. When the log holds both (24h, 7d) they're read from each call; otherwise (30d, 90d)
-  it's the range's whole UTC days, today left out, against as many days before, from daily totals.
-  Flat traffic reads the same on both sides.
+  it's the range's whole UTC days, today left out, against as many days before, from daily totals
+  (at 90d, from the rows the range already read). `comparison.from` and `to` say which period
+  `current` covers. Flat traffic reads the same on both sides.
 - Tools and clients past the busiest 100 that callers named are summed as `(other)`.
-- Listings are counted by UTC day, so they're counted from the start of `listsSince`.
+- Listings are counted by UTC day, so they're counted from the start of the day `from` falls on.
 - A tool's drawer and the sessions reach back 30 days. The sessions list picks the 50 sessions
   with the newest calls from the newest 5,000 calls in range, then adds up only theirs.
 - `get_mcp_usage` (`tools.ts`) is admin-only and read-only, and returns the same `usage` as
@@ -747,8 +751,8 @@ server caches the row for 10 seconds, so a change reaches the others within that
   - `$mcp_tools_list`;
   - `$mcp_initialize`, for `initialize` and `server/discover`.
 - Properties are PostHog's `$mcp_*` ones, plus `$session_id`: a version 5 UUID of our session
-  key, since PostHog keys sessions by UUID. The user agent and `x-anthropic-client` are redacted
-  like error messages first.
+  key, since PostHog keys sessions by UUID. The user agent and `x-anthropic-client` are the ones
+  `clientOf` redacted.
 - The distinct id is the user id, or the hashed caller key (`n:<hmac>`). It is never an email.
 - `defineApp({ analytics: { beforeSend } })` sees each event first; see [Hooks](hooks).
   - If it throws, takes longer than 50 ms or returns something that isn't an event, the event is
@@ -764,7 +768,7 @@ server caches the row for 10 seconds, so a change reaches the others within that
   `sort`, and an open `tool` or `session`.
 - Overview has five tiles with sparklines, a calls and errors chart, the busiest tools, the top
   clients, and the settings (with loading and error states). Each tile's change is against
-  `comparison`; at 30d and 90d a line says it's whole days, by day. At 90d the tiles read
+  `comparison`; at 30d and 90d a line says how many whole days, by day. At 90d the tiles read
   "Agent sessions (counted by day)" and "Callers a day (average)".
 - Tools is a sortable table (Calls, Error rate, p50, p95, …), with a drawer of errors by type, the
   slowest calls, harnesses, parameters sent, captured calls, and "Sessions that called it".
@@ -773,8 +777,8 @@ server caches the row for 10 seconds, so a change reaches the others within that
 - `(other)` rows have no drawer and can't be picked.
 - Sessions is a list, with a drawer showing the calls in order.
 - Drawers (`Inspector` in `list.tsx`, shared with the other admin lists) take focus when they
-  cover the page (under 1100 px), close on Escape outside a text field, and hand focus back to
-  the row that opened them.
+  cover the page (fixed, under 1100 px), close on Escape outside a text field, menu or dialog,
+  and hand focus back to the row that opened them. Lists leave Escape to them.
 - The call log on Admin → Agents keeps its Client column, the link to the call's session, at
   every width.
 - With no calls, the page shows the Connect panel.

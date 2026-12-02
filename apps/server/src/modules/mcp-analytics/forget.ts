@@ -5,6 +5,7 @@
  * rollups only ever held counts.
  */
 import { type Database, eq, schema } from "@repo/db";
+import { userCallerKey } from "./client.js";
 
 /** Run before the user row goes (Better Auth's delete hook). */
 export async function forgetMcpCaller(db: Database, userId: string) {
@@ -12,5 +13,5 @@ export async function forgetMcpCaller(db: Database, userId: string) {
   await db
     .update(calls)
     .set({ callerKey: null, arguments: null, response: null })
-    .where(eq(calls.callerKey, `u:${userId}`));
+    .where(eq(calls.callerKey, userCallerKey(userId)));
 }

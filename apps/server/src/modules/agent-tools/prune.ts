@@ -8,10 +8,10 @@
 import { agentToolLimits } from "@repo/contracts";
 import { type Database, lt, schema, sql } from "@repo/db";
 import type { McpAnalytics } from "../mcp-analytics/index.js";
+import { dayMs } from "../mcp-analytics/rollups.js";
 
-const dayMs = 86_400_000;
 const hourMs = 3_600_000;
-export const agentToolsPruneJob = "agent-tools-prune";
+const agentToolsPruneJob = "agent-tools-prune";
 
 /** Rolls up and prunes now, unclaimed. */
 export async function pruneAgentTools(
@@ -19,9 +19,9 @@ export async function pruneAgentTools(
   analytics: McpAnalytics,
   at: Date,
 ) {
-  const cutoff = new Date(at.getTime() - agentToolLimits.days * dayMs);
-  await analytics.prune(cutoff);
+  await analytics.prune(at);
   // Proposals hold their input, so they go after the same 30 days.
+  const cutoff = new Date(at.getTime() - agentToolLimits.days * dayMs);
   await db
     .delete(schema.agentToolProposals)
     .where(lt(schema.agentToolProposals.createdAt, cutoff));

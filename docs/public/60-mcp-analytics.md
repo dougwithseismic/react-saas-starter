@@ -14,7 +14,7 @@ Every site ships with an MCP server for AI agents (see [Agents and the API](/doc
 Each tool call is logged with:
 
 - the tool, and who called it: the signed-in person, or for a signed-out caller a key made from a hash of their network address (the address itself is never stored). A tool name that doesn't exist is kept only if it looks like a tool's name, and otherwise shows as "(invalid name)";
-- the agent: its name and version as it reports them, and the app it belongs to (below);
+- the agent: its name and version as it reports them (contact details taken out of the name), and the app it belongs to (below);
 - the MCP protocol revision it used;
 - how long it took and how it ended, with an error type and a short message when it failed, with secrets and contact details taken out (the same list as [Keep arguments and responses](#keep-arguments-and-responses));
 - the session it belongs to (below);

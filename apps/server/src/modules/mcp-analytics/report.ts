@@ -13,6 +13,7 @@ import {
   errorTypeOf,
   type McpCall,
   type McpClientUsage,
+  type McpErrorType,
   type McpRange,
   type McpSession,
   type McpSessionDetail,
@@ -44,15 +45,20 @@ import {
 } from "@repo/db";
 import { addHistogram, emptyHistogram, percentileOf } from "./histogram.js";
 import {
+  type AggregateRow,
+  aggregates,
   allHarnesses,
+  busiest,
   type CallersRow,
   callersRows,
+  clientId,
   dayMs,
   dayOf,
   harnessOf,
   inRange,
   rolledThrough,
   startOfDay,
+  totalsOfRow,
   type UsageRow,
   usageRows,
   versionOf,
@@ -139,9 +145,12 @@ type Stats = {
   >;
 };
 
-const round = (value: unknown) =>
-  value === null || value === undefined ? null : Math.round(Number(value));
-const clientId = (harness: string, version: string) => `${harness}\n${version}`;
+const emptyTotals = (): Totals => ({
+  calls: 0,
+  errors: 0,
+  p50Ms: null,
+  p95Ms: null,
+});
 const rateOf = (entry: { calls: number; errors: number }) =>
   entry.calls ? entry.errors / entry.calls : 0;
 
@@ -151,27 +160,16 @@ async function rawTotals(
   period: Period,
   harness?: string,
 ): Promise<PeriodTotals> {
-  const result = await db.execute<{
-    calls: number;
-    errors: number;
-    p50: number | null;
-    p95: number | null;
-    sessions: number;
-    callers: number;
-  }>(sql`
-    select count(*)::int as calls,
-      (count(*) filter (where not ${calls.ok}))::int as errors,
-      percentile_cont(0.5) within group (order by ${calls.durationMs}) as p50,
-      percentile_cont(0.95) within group (order by ${calls.durationMs}) as p95,
+  const result = await db.execute<
+    AggregateRow & { sessions: number; callers: number }
+  >(sql`
+    select ${aggregates()},
       count(distinct ${calls.sessionKey})::int as sessions,
       count(distinct ${calls.callerKey})::int as callers
     from ${calls} where ${inRange(period.from, period.to, harness)}`);
   const row = result.rows[0];
   return {
-    calls: Number(row?.calls ?? 0),
-    errors: Number(row?.errors ?? 0),
-    p50Ms: round(row?.p50),
-    p95Ms: round(row?.p95),
+    ...totalsOfRow(row),
     sessions: Number(row?.sessions ?? 0),
     callers: Number(row?.callers ?? 0),
     counted: "distinct",
@@ -186,22 +184,17 @@ async function rawStats(
   harness?: string,
 ): Promise<Stats> {
   const [result, periodTotals] = await Promise.all([
-    db.execute<{
-      g: number;
-      tool: string | null;
-      harness: string | null;
-      version: string | null;
-      bucket: string | null;
-      calls: number;
-      errors: number;
-      p50: number | null;
-      p95: number | null;
-    }>(sql`
+    db.execute<
+      AggregateRow & {
+        g: number;
+        tool: string | null;
+        harness: string | null;
+        version: string | null;
+        bucket: string | null;
+      }
+    >(sql`
       select grouping(tool, harness, version, bucket)::int as g, tool, harness,
-        version, bucket, count(*)::int as calls,
-        (count(*) filter (where not ok))::int as errors,
-        percentile_cont(0.5) within group (order by duration_ms) as p50,
-        percentile_cont(0.95) within group (order by duration_ms) as p95
+        version, bucket, ${aggregates(sql`ok`, sql`duration_ms`)}
       from (
         select ${calls.tool} as tool, ${harnessOf} as harness,
           ${versionOf} as version,
@@ -216,12 +209,7 @@ async function rawStats(
   const stats = emptyStats();
   stats.totals = periodTotals;
   for (const row of result.rows) {
-    const totals = {
-      calls: Number(row.calls),
-      errors: Number(row.errors),
-      p50Ms: round(row.p50),
-      p95Ms: round(row.p95),
-    };
+    const totals = totalsOfRow(row);
     const tool = row.tool ?? "";
     switch (Number(row.g)) {
       case 7:
@@ -256,15 +244,7 @@ async function rawStats(
 
 function emptyStats(): Stats {
   return {
-    totals: {
-      calls: 0,
-      errors: 0,
-      p50Ms: null,
-      p95Ms: null,
-      sessions: 0,
-      callers: 0,
-      counted: "distinct",
-    },
+    totals: { ...emptyTotals(), sessions: 0, callers: 0, counted: "distinct" },
     series: new Map(),
     tools: new Map(),
     clients: new Map(),
@@ -273,14 +253,7 @@ function emptyStats(): Stats {
 function toolOf(stats: Stats, tool: string) {
   let entry = stats.tools.get(tool);
   if (!entry) {
-    entry = {
-      calls: 0,
-      errors: 0,
-      p50Ms: null,
-      p95Ms: null,
-      series: new Map(),
-      harnesses: new Map(),
-    };
+    entry = { ...emptyTotals(), series: new Map(), harnesses: new Map() };
     stats.tools.set(tool, entry);
   }
   return entry;
@@ -289,79 +262,111 @@ function clientOf(stats: Stats, harness: string, version: string) {
   const id = clientId(harness, version);
   let entry = stats.clients.get(id);
   if (!entry) {
-    entry = {
-      harness,
-      version,
-      calls: 0,
-      errors: 0,
-      p50Ms: null,
-      p95Ms: null,
-      toolErrors: new Map(),
-    };
+    entry = { ...emptyTotals(), harness, version, toolErrors: new Map() };
     stats.clients.set(id, entry);
   }
   return entry;
 }
 
+/** A period's days: rollup rows, and each call's after the rollups end. */
+type DayRows = { period: Period; usage: UsageRow[]; people: CallersRow[] };
+
 /**
  * Whole UTC days (the last one may be today, so far) from the daily
- * rollups through `through`, and from each call after it, read the same
- * way: percentiles from latency buckets, callers the average a day and
- * sessions counted by day.
+ * rollups through `through`, and from each call after it, as rollup rows.
  */
-async function rollupStats(
+async function dayRows(
   db: Database,
   period: Period,
   through: string | null,
   harness?: string,
-): Promise<Stats> {
+): Promise<DayRows> {
   const rolledEnd = through ? Date.parse(`${through}T00:00:00Z`) + dayMs : 0;
   const split = new Date(
     Math.max(period.from.getTime(), Math.min(rolledEnd, period.to.getTime())),
   );
-  const storedDays = and(
-    gte(mcpUsageDaily.day, dayOf(period.from)),
-    lt(mcpUsageDaily.day, dayOf(split)),
-    harness ? eq(mcpUsageDaily.harness, harness) : undefined,
-  );
+  const stored = split > period.from;
   const live = split < period.to;
-  const [stored, fresh, storedPeople, freshPeople] = await Promise.all([
-    split > period.from
-      ? db.select().from(mcpUsageDaily).where(storedDays)
-      : Promise.resolve([] as UsageRow[]),
-    live ? usageRows(db, split, period.to, harness) : Promise.resolve([]),
-    split > period.from
-      ? db
-          .select()
-          .from(mcpCallersDaily)
-          .where(
-            and(
-              gte(mcpCallersDaily.day, dayOf(period.from)),
-              lt(mcpCallersDaily.day, dayOf(split)),
-              eq(mcpCallersDaily.harness, harness ?? allHarnesses),
-            ),
-          )
-      : Promise.resolve([] as CallersRow[]),
-    live
-      ? callersRows(db, split, period.to, harness)
-      : Promise.resolve([] as CallersRow[]),
-  ]);
-  const stats = emptyStats();
+  const [storedUsage, freshUsage, storedPeople, freshPeople] =
+    await Promise.all([
+      stored
+        ? db
+            .select()
+            .from(mcpUsageDaily)
+            .where(
+              and(
+                gte(mcpUsageDaily.day, dayOf(period.from)),
+                lt(mcpUsageDaily.day, dayOf(split)),
+                harness ? eq(mcpUsageDaily.harness, harness) : undefined,
+              ),
+            )
+        : [],
+      live ? usageRows(db, split, period.to, harness) : [],
+      stored
+        ? db
+            .select()
+            .from(mcpCallersDaily)
+            .where(
+              and(
+                gte(mcpCallersDaily.day, dayOf(period.from)),
+                lt(mcpCallersDaily.day, dayOf(split)),
+                eq(mcpCallersDaily.harness, harness ?? allHarnesses),
+              ),
+            )
+        : [],
+      live ? callersRows(db, split, period.to, harness) : [],
+    ]);
+  return {
+    period,
+    usage: [...storedUsage, ...freshUsage],
+    people: [
+      ...storedPeople,
+      ...freshPeople.filter((row) => row.harness === (harness ?? allHarnesses)),
+    ],
+  };
+}
+
+/** The days before `to`, a shorter period of the same rows. */
+const daysUntil = (rows: DayRows, to: Date): DayRows => ({
+  period: { from: rows.period.from, to },
+  usage: rows.usage.filter((row) => row.day < dayOf(to)),
+  people: rows.people.filter((row) => row.day < dayOf(to)),
+});
+
+/**
+ * Totals read by day: percentiles from latency buckets, callers the
+ * average a day and sessions counted by day.
+ */
+function dailyTotals({ period, usage, people }: DayRows): PeriodTotals {
+  const totals: PeriodTotals = {
+    ...emptyTotals(),
+    sessions: people.reduce((sum, row) => sum + row.sessions, 0),
+    callers: 0,
+    counted: "daily",
+  };
   const all = emptyHistogram();
+  for (const row of usage) {
+    totals.calls += row.calls;
+    totals.errors += row.errors;
+    addHistogram(all, row.latency);
+  }
+  percentilesOf(totals, all);
+  const days = Math.ceil((period.to.getTime() - period.from.getTime()) / dayMs);
+  if (days)
+    totals.callers = people.reduce((sum, row) => sum + row.callers, 0) / days;
+  return totals;
+}
+
+/** A period read by day, as `dailyTotals`, with each day, tool and client. */
+function dailyStats(rows: DayRows): Stats {
+  const stats = emptyStats();
+  stats.totals = dailyTotals(rows);
   const byDay = new Map<number, number[]>();
   const byTool = new Map<string, number[]>();
   const byClient = new Map<string, number[]>();
-  for (const row of [...stored, ...fresh]) {
+  for (const row of rows.usage) {
     const start = Date.parse(`${row.day}T00:00:00Z`);
-    stats.totals.calls += row.calls;
-    stats.totals.errors += row.errors;
-    addHistogram(all, row.latency);
-    const day = stats.series.get(start) ?? {
-      calls: 0,
-      errors: 0,
-      p50Ms: null,
-      p95Ms: null,
-    };
+    const day = stats.series.get(start) ?? emptyTotals();
     day.calls += row.calls;
     day.errors += row.errors;
     stats.series.set(start, day);
@@ -388,17 +393,6 @@ async function rollupStats(
       row.latency,
     );
   }
-  percentilesOf(stats.totals, all);
-  const people = [
-    ...storedPeople,
-    ...freshPeople.filter((row) => row.harness === (harness ?? allHarnesses)),
-  ];
-  const days = Math.ceil((period.to.getTime() - period.from.getTime()) / dayMs);
-  stats.totals.counted = "daily";
-  stats.totals.sessions = people.reduce((sum, row) => sum + row.sessions, 0);
-  stats.totals.callers = days
-    ? people.reduce((sum, row) => sum + row.callers, 0) / days
-    : 0;
   for (const [start, day] of stats.series) percentilesOf(day, byDay.get(start));
   for (const [name, tool] of stats.tools) percentilesOf(tool, byTool.get(name));
   for (const [id, client] of stats.clients)
@@ -475,19 +469,6 @@ type ReportOptions = {
 
 export function createReport(db: Database, options: ReportOptions) {
   const { now } = options;
-
-  /** A period from each call if the log still holds it, else by day. */
-  function statsFor(
-    period: Period,
-    size: number,
-    at: Date,
-    through: string | null,
-    harness?: string,
-  ) {
-    return period.from >= rawFrom(at)
-      ? rawStats(db, period, size, harness)
-      : rollupStats(db, period, through, harness);
-  }
 
   /** The last error of each tool in a period, from the calls still kept. */
   async function lastErrors(period: Period, at: Date, harness?: string) {
@@ -581,18 +562,29 @@ export function createReport(db: Database, options: ReportOptions) {
       const window = windowOf(query.range, at);
       const { comparison } = window;
       const harness = query.harness;
-      const through = await rolledThrough(db);
+      // Older than the call log keeps, the range is read by day.
+      const byDay = window.current.from < rawFrom(at);
+      const through =
+        byDay || comparison.daily ? await rolledThrough(db) : null;
+      const days = byDay ? dayRows(db, window.current, through, harness) : null;
       const totalsOf = (period: Period) =>
         comparison.daily
-          ? rollupStats(db, period, through, harness).then(
-              (stats) => stats.totals,
-            )
+          ? dayRows(db, period, through, harness).then(dailyTotals)
           : rawTotals(db, period, harness);
       const [stats, compared, previous, errors, seen, listed, harnesses] =
         await Promise.all([
-          statsFor(window.current, window.size, at, through, harness),
-          // From each call, the range's own totals are the comparison's.
-          comparison.daily ? totalsOf(comparison.current) : null,
+          days
+            ? days.then(dailyStats)
+            : rawStats(db, window.current, window.size, harness),
+          // From each call, the range's own totals are the comparison's; by
+          // day, its whole days are, from the rows already read if it was.
+          !comparison.daily
+            ? null
+            : days
+              ? days.then((rows) =>
+                  dailyTotals(daysUntil(rows, comparison.current.to)),
+                )
+              : totalsOf(comparison.current),
           totalsOf(comparison.previous),
           lastErrors(window.current, at, harness),
           lastSeen(window.current, at, harness),
@@ -601,12 +593,10 @@ export function createReport(db: Database, options: ReportOptions) {
         ]);
       const tools = cap(
         [...stats.tools.entries()]
-          .sort(([a, x], [b, y]) => y.calls - x.calls || a.localeCompare(b))
+          .sort(([a, x], [b, y]) => busiest([a, x.calls], [b, y.calls]))
           .map(([tool, entry]): McpToolUsage => {
             const last = errors.get(tool);
-            const top = [...entry.harnesses.entries()].sort(
-              ([a, x], [b, y]) => y - x || a.localeCompare(b),
-            )[0];
+            const top = [...entry.harnesses].sort(busiest)[0];
             return {
               tool,
               known: options.isTool(tool),
@@ -651,9 +641,7 @@ export function createReport(db: Database, options: ReportOptions) {
         [...stats.clients.values()]
           .map((entry): McpClientUsage => {
             const id = clientId(entry.harness, entry.version);
-            const failing = [...entry.toolErrors.entries()].sort(
-              ([a, x], [b, y]) => y - x || a.localeCompare(b),
-            )[0];
+            const failing = [...entry.toolErrors].sort(busiest)[0];
             const last = seen.get(id);
             return {
               harness: entry.harness,
@@ -699,13 +687,13 @@ export function createReport(db: Database, options: ReportOptions) {
         from: window.current.from.toISOString(),
         to: window.current.to.toISOString(),
         bucket: window.bucket,
-        fromRollups: stats.totals.counted === "daily",
         totals: totalsFor(stats.totals),
         comparison: {
+          from: comparison.current.from.toISOString(),
+          to: comparison.current.to.toISOString(),
           current: totalsFor(compared ?? stats.totals),
           previous: totalsFor(previous),
         },
-        listsSince: dayOf(window.current.from),
         series: window.starts.map((start) => {
           const bucket = stats.series.get(start);
           return {
@@ -781,7 +769,7 @@ export function createReport(db: Database, options: ReportOptions) {
         ]);
       // Old calls (a code, no type) join the type their code gives.
       const errors = new Map<
-        string,
+        McpErrorType,
         { count: number; lastAt: Date; lastMessage: string | null }
       >();
       for (const row of failures) {
@@ -809,7 +797,7 @@ export function createReport(db: Database, options: ReportOptions) {
         errors: [...errors.entries()]
           .sort(([, a], [, b]) => b.count - a.count)
           .map(([type, error]) => ({
-            type: errorTypeOfRow(type, null),
+            type,
             count: error.count,
             lastMessage: error.lastMessage,
             lastAt: error.lastAt.toISOString(),

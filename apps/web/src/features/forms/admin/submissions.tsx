@@ -678,8 +678,6 @@ export function Submissions({ form }: { form: FormDetail }) {
         case "/":
           event.preventDefault();
           return searchBox.current?.focus();
-        case "Escape":
-          return open(undefined);
         case "x":
           if (!current) return;
           return setChecked((prev) => {

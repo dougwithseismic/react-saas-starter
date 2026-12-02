@@ -1208,7 +1208,7 @@ async function mcpUsage(db: Database, adminId: string, now: Date) {
     });
   // Every seeded day again, not just the last two: a second seed changes
   // days already rolled up.
-  await rollUp(db, now, { from: new Date(now.getTime() - 20 * 86_400_000) });
+  await rollUp(db, now, { from: new Date(now.getTime() - 20 * day) });
 }
 
 /**

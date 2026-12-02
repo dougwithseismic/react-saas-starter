@@ -14,6 +14,7 @@ import {
   type McpClientUsage,
   type McpRange,
   type McpSession,
+  type McpSessionList,
   type McpToolUsage,
   type McpTotals,
   type McpUsage,
@@ -42,7 +43,12 @@ import {
   TableRow,
   TrendChart,
 } from "@repo/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type UseQueryResult,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
@@ -144,16 +150,15 @@ function ErrorTypeBadge({ type }: { type: McpCall["errorType"] }) {
 
 /**
  * What the range is compared with. Up to 7 days, the same length of time
- * just before it, from each call; past that, its whole days (today isn't
- * over) against as many days before, from daily totals.
+ * just before it, from each call; past that, the whole days the server
+ * compared (today isn't over) against as many days before, from daily
+ * totals.
  */
-function comparedWith(usage: McpUsage) {
-  if (usage.comparison.current.counted !== "daily")
-    return { before: `the ${mcpRangeInfo[usage.range].label} before`, days: 0 };
+function comparedWith({ range, comparison }: McpUsage) {
+  if (comparison.current.counted !== "daily")
+    return { before: `the ${mcpRangeInfo[range].label} before`, days: 0 };
   const days = Math.round(
-    (Date.parse(`${usage.to.slice(0, 10)}T00:00:00Z`) -
-      Date.parse(usage.from)) /
-      dayMs,
+    (Date.parse(comparison.to) - Date.parse(comparison.from)) / dayMs,
   );
   return { before: `the ${days} days before`, days };
 }
@@ -310,14 +315,14 @@ function Overview({
             </Button>
           </div>
           <ClientsTable
-            usage={usage}
+            from={usage.from}
             clients={usage.clients.slice(0, 5)}
             compact
             onSelect={(harness) => navigate((prev) => ({ ...prev, harness }))}
           />
         </section>
       </div>
-      {usage.fromRollups && (
+      {usage.totals.counted === "daily" && (
         <p className="text-(--fr-text-muted) leading-[1.6]">
           Older than {mcpAnalyticsLimits.rawDays} days, calls are kept as daily
           totals, which don't say who called: over 90 days callers are the
@@ -698,22 +703,22 @@ function ToolDrawer({
 // ------------------------------------------------------------------ Clients
 
 function ClientsTable({
-  usage,
+  from,
   clients,
   compact,
   onSelect,
 }: {
-  usage: McpUsage;
+  // When the range starts.
+  from: string;
   clients: McpClientUsage[];
   compact?: boolean;
   onSelect: (harness: string) => void;
 }) {
   const wide = compact ? "hidden" : "";
-  // Listings are counted by UTC day, so 24 hours' start at midnight UTC.
-  const since =
-    Date.parse(usage.from) === Date.parse(`${usage.listsSince}T00:00:00Z`)
-      ? ""
-      : ` since ${shortDay(usage.listsSince)}`;
+  // Listings are counted by UTC day, so from the start of `from`'s.
+  const since = from.endsWith("T00:00:00.000Z")
+    ? ""
+    : ` since ${shortDay(from.slice(0, 10))}`;
   return (
     <Table>
       <TableHeader>
@@ -814,17 +819,14 @@ const callerOf = (session: McpSession) =>
   session.user ? session.user.email : "Visitor";
 
 function Sessions({
-  query,
+  sessions,
   search,
   navigate,
 }: {
-  query: McpUsageQuery;
+  sessions: UseQueryResult<McpSessionList>;
   search: AgentAnalyticsSearch;
   navigate: Navigate;
 }) {
-  const sessions = useQuery(
-    mcpSessionsOptions({ ...query, tool: search.tool }),
-  );
   if (sessions.isError)
     return (
       <div className="p-5">
@@ -848,7 +850,7 @@ function Sessions({
           The latest {mcpAnalyticsLimits.sessionsPageSize}: the client's own
           conversation, or one caller's calls from one harness less than 30
           minutes apart
-          {query.range === "90d" ? ` (last ${sessions.data.days} days)` : ""}.
+          {search.range === "90d" ? ` (last ${sessions.data.days} days)` : ""}.
         </span>
         {search.tool && (
           <Badge variant="neutral" className="gap-1">
@@ -1147,7 +1149,7 @@ export default function AdminAgentAnalyticsPage() {
   };
   const usage = useQuery(mcpUsageOptions(query));
   // Sessions load beside the totals, not after them.
-  useQuery({
+  const sessions = useQuery({
     ...mcpSessionsOptions({ ...query, tool: search.tool }),
     enabled: view === "sessions",
   });
@@ -1249,7 +1251,7 @@ export default function AdminAgentAnalyticsPage() {
           ) : empty ? (
             <EmptyState range={query.range} />
           ) : view === "sessions" ? (
-            <Sessions query={query} search={search} navigate={navigate} />
+            <Sessions sessions={sessions} search={search} navigate={navigate} />
           ) : (
             <div
               aria-busy={usage.isPlaceholderData}
@@ -1264,7 +1266,7 @@ export default function AdminAgentAnalyticsPage() {
               ) : view === "clients" ? (
                 <section aria-label="Clients" className="pt-2.5">
                   <ClientsTable
-                    usage={data}
+                    from={data.from}
                     clients={data.clients}
                     onSelect={(harness) =>
                       navigate((prev) => ({ ...prev, harness }))

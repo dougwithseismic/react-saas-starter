@@ -50,9 +50,10 @@ export function cleanClientText(value: unknown, max = 100) {
 export const mcpInvalidName = "(invalid name)";
 /** Names past the day's `namesKept`, rolled into one. */
 export const mcpOtherName = "(other)";
-const toolNamePattern = /^[a-z0-9_.-]{1,64}$/;
+const { toolNameMax } = mcpAnalyticsLimits;
+const toolNamePattern = new RegExp(`^[a-z0-9_.-]{1,${toolNameMax}}$`);
 // Keys keep their case: agents send camelCase.
-const keyNamePattern = /^[A-Za-z0-9_.-]{1,64}$/;
+const keyNamePattern = new RegExp(`^[A-Za-z0-9_.-]{1,${toolNameMax}}$`);
 /** The tool name an agent called, or "(invalid name)". */
 export const safeToolName = (name: unknown) =>
   typeof name === "string" && toolNamePattern.test(name)
@@ -71,7 +72,7 @@ export const adminHarness = "Admin panel";
 /** Nothing to read: no client name and no user agent. */
 export const unknownHarness = "Unknown";
 /** The `x-agent-client` values the site's own clients send. */
-export const ownClients: ReadonlyMap<string, string> = new Map([
+const ownClients: ReadonlyMap<string, string> = new Map([
   ["webmcp", webMcpHarness],
   ["admin", adminHarness],
 ]);
@@ -340,7 +341,8 @@ export const mcpClientUsageSchema = z.object({
   errorRate: z.number(),
   p50Ms: ms,
   p95Ms: ms,
-  // tools/list, server/discover and initialize requests.
+  // tools/list, server/discover and initialize requests. They're counted
+  // by UTC day, so from the start of the day the range's `from` falls on.
   lists: int,
   // The tool it failed on most, when it failed.
   failingTool: z.object({ tool: z.string(), errors: int }).nullable(),
@@ -354,20 +356,19 @@ export const mcpUsageSchema = z.object({
   from: z.string(),
   to: z.string(),
   bucket: z.enum(["hour", "day"]),
-  // Read from the daily rollups (90 days) rather than each call.
-  fromRollups: z.boolean(),
+  // Over 90 days, read from the daily rollups: `counted: "daily"`.
   totals: mcpTotalsSchema,
   // The range against the same length of time ending where it starts, both
   // counted the same way: from each call when the log still holds both (24
   // hours, 7 days), else (30 and 90 days) whole UTC days on both sides,
-  // today left out, counted by day as the rollups count them.
+  // today left out, counted by day as the rollups count them. `from` and
+  // `to` are the period `current` covers; `previous` is as long, just before.
   comparison: z.object({
+    from: z.string(),
+    to: z.string(),
     current: mcpTotalsSchema,
     previous: mcpTotalsSchema,
   }),
-  // The UTC day the clients' list counts start on: they're counted by day,
-  // so for 24 hours they include the start of yesterday.
-  listsSince: z.string(),
   series: z.array(
     z.object({ at: z.string(), calls: int, errors: int, p95Ms: ms }),
   ),

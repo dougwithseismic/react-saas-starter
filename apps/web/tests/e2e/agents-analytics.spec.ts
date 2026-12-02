@@ -166,9 +166,10 @@ function usage(range: string, harness: string | null) {
     from,
     to: now,
     bucket: range === "24h" ? "hour" : "day",
-    fromRollups: range === "90d",
     totals: totals(calls, errors, 1240, range === "90d" ? "daily" : "distinct"),
     comparison: {
+      from,
+      to: daily ? "2026-12-02T00:00:00.000Z" : now,
       current: daily
         ? totals(calls - 10, errors, 1200, "daily")
         : totals(calls, errors, 1240),
@@ -179,7 +180,6 @@ function usage(range: string, harness: string | null) {
         daily ? "daily" : "distinct",
       ),
     },
-    listsSince: from.slice(0, 10),
     series: Array.from({ length: days }, (_, i) => ({
       at: new Date(
         Date.parse(now) - (days - 1 - i) * (range === "24h" ? 3.6e6 : 8.64e7),
@@ -257,6 +257,7 @@ async function analyticsApi(page: BrowserPage, { empty = false } = {}) {
         Object.assign(body, {
           totals: totals(0, 0, null),
           comparison: {
+            ...body.comparison,
             current: totals(0, 0, null),
             previous: totals(0, 0, null),
           },
