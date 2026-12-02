@@ -418,3 +418,22 @@ Decisions made while building:
   (`pinnedIn(240)`), so `position: fixed` stays inside the frame.
 
 Open for C2: visual baselines for these states, the public Components page, and the Map graph.
+
+### Part C1 in production (2026-12-02)
+
+Merged as 310768d5 (#152), deployed 22:34Z (server and web SUCCESS). No migration, no site patch.
+Gated locally: `pnpm verify` had one web vitest timeout under load (`ssr-store.test.tsx`), and
+each step re-run alone passed (web 951/951 with a 30 s timeout, server 886/886, build, site
+styles). The whole e2e suite had 1182 passed and 2 failures that fail the same way on main at
+d52d6329: `design-compare.spec.ts:313` (Difference lights pixels on an unchanged page) and
+`workshop.spec.ts:354` (Enter on a card doesn't open it). Those are being fixed separately.
+
+Checked read-only in production as the demo viewer:
+- `/admin/design?view=components&kind=feature` lists 25 feature components in 8 groups (Admin 8,
+  Affiliates 1, Agent tools 4, Answers 3, Audience 2, Media 2, Store 5), with usage counts from
+  EmptyRow's 27 files down to EmailForm's 5, drawn live once zoomed in.
+- `/admin/design/c/feature:MediaPicker` draws its default, empty and loading states. The default
+  frame shows the six sample images from its own query cache, and the frame's resource timing
+  lists no `/api/` request.
+
+Open: part C2 (`pnpm test:visual` baselines, the public Components page, the Map graph).
