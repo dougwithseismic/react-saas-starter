@@ -444,7 +444,7 @@ Nineteen findings, none high. What changed:
 - **Lock checks use the paywall field**: `lock-check` and answers pass the rule to `paywallFor`,
   so an email lock never falls back to a members' paywall.
 
-Lifecycle moments app code may want to hook (for PRD 105's catalogue, not added here):
-`paywall.meterRead`, `paywall.meterExhausted`, `paywall.emailGiven`, `paywall.emailConfirmed`,
-`paywall.deviceLinkSent`, `paywall.deviceOpened`, `paywall.earlyAccessOpened`,
-`paywall.meterSettingsChanged` and `answer.accessChanged`.
+Lifecycle moments app code may want to hook (for PRD 105's catalogue, in its snake_case names,
+not added here): `paywall.free_read_used`, `paywall.free_reads_used_up`, `paywall.email_given`,
+`paywall.email_confirmed`, `paywall.device_link_sent`, `paywall.device_opened`,
+`paywall.early_access_ended`, `paywall.free_reads_changed` and `answer.access_changed`.
