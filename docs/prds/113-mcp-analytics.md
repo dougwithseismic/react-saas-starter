@@ -1,0 +1,205 @@
+# PRD 113: MCP analytics — what agents do with your MCP server
+
+## Goal
+
+The user, 2026-12-02: "new prd btw". They sent PostHog's MCP Analytics announcement (out of beta
+from 1 December). Its pitch: "If you have an MCP, you should know what agents are actually doing
+when they call your server."
+
+The announcement lists five things to know:
+- each tool call: who's calling, how long it took, and the harness behind it;
+- tool quality: error rates and latency;
+- session intent: what the end user was trying to do;
+- missing capabilities: what agents wish they could do;
+- opinionated dashboards, plus the option to ask an agent "summarize the agent intents behind my
+  top 5 tools".
+
+Every site built on the starter ships an MCP server (PRD 32's agent tools, served over MCP and
+WebMCP; PRD 105C1 adds the buyer's own tools). Today an admin can see how many calls each tool got,
+how many failed, and a 30-day call log (Admin → Agents). They can't see which agents call, how
+slow each tool is, what the agents were trying to do, or what they went looking for and couldn't
+find.
+
+This PRD answers all of that **inside the product, with no third party**. When the site has PostHog
+set up, the same events also go to PostHog's MCP Analytics in its own format, so its dashboards and
+AI work too. That matches how analytics already works here: built in first, PostHog optional
+(`docs/handbook/13-analytics.md`).
+
+## What's out there (December 2026)
+
+- **PostHog MCP Analytics** (`@posthog/mcp` with `posthog-node`). It wraps an MCP server and
+  captures:
+  - `$mcp_tool_call` with tool, duration, error type and message, client name and version, harness,
+    protocol version and session;
+  - lists, resource reads and initialize;
+  - an injected `context` argument for intent;
+  - a virtual `get_more_tools` tool for missing capabilities and `send_feedback` for feedback;
+  - parameters and responses, with automatic redaction.
+
+  It's a hosted analytics product: the data lives in PostHog, and the server needs its key.
+- **Generic APM** (Datadog, Sentry, OpenTelemetry) sees HTTP requests to `/mcp`. It doesn't see
+  tools, harnesses or intent.
+- **Framer, Webflow and Shopify** don't give site owners an MCP server with analytics at all.
+
+**Our edge:**
+- it works with nothing to sign up for;
+- the numbers sit beside the rest of the admin;
+- the agent that uses the tools can ask for its own summary over MCP;
+- PostHog is one setting away for teams that live there.
+
+## Locked decisions
+
+### Capture: the call log grows, it isn't replaced
+
+- `agent_tool_calls` stays the single record of tool calls, written in the same place as today
+  (`modules/agent-tools/service.ts`). It gains these columns:
+  - `client_name`, `client_version` and `harness`;
+  - `protocol_version`;
+  - `error_type` and a redacted `error_message` (at most 500 characters);
+  - `session_key` (below);
+  - `intent` and `intent_source` (part B).
+
+  A migration adds them, nullable, so old rows stay valid.
+- **The caller is read, never guessed.**
+  - The client name and version come from the request's MCP metadata where the revision carries
+    it. A legacy client gives them in the `initialize` handshake. The server is stateless, so it
+    keeps nothing between requests: for legacy calls the name comes from the `User-Agent`.
+  - **Harness** is a known name (Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, ChatGPT,
+    Codex, Gemini CLI, Goose, Zed and so on). It's matched from the client name first, then the
+    user agent. A small table in `packages/contracts` does the matching, with tests.
+  - Anything unrecognised is stored as "Other (`<client name>`)". If there's nothing to read at
+    all, it's "Unknown".
+  - WebMCP calls from the browser record their harness as "Browser (WebMCP)".
+- **Sessions without server sessions.** The server keeps no MCP sessions, so an agent session is
+  derived:
+  - Calls with the same caller and harness, less than 30 minutes apart, share a `session_key`.
+  - The caller is the signed-in user, or for public tools a hashed network key (the same hashing
+    as analytics; never the raw IP).
+  - When a client sends `Mcp-Session-Id` or a conversation id in its metadata, that's used instead.
+- **Lists and misses count too.** `tools/list` and `server/discover` are counted per harness per
+  day. Calls to an unknown tool, or to a tool the caller's audience can't use, are logged as
+  `error_type = "unknown_tool"` or `"forbidden"` (part A). Today these are silent.
+- Arguments and responses are **not stored by default**. Only the argument key names are kept, so
+  "which parameters do agents use" can be answered. Full capture is an admin setting (off), which
+  stores them truncated to 2 KB with tokens, passwords, emails and phone numbers redacted, and is
+  never on for admin-audience tools.
+- Retention follows the call log's 30-day prune. Daily rollups (calls, errors, p50 and p95 per tool
+  and harness) are kept for 13 months, so trends survive the prune.
+
+### Intent and missing capabilities (part B)
+
+- **Intent.**
+  - Every tool's input schema gains an optional `context` string (at most 300 characters). Its
+    description asks the agent for a 15–25 word summary of what the person is trying to do, the
+    same convention PostHog uses, so agents already know it.
+  - The tool never sees `context`: it's taken off before the handler runs, so no tool changes.
+  - Stored as `intent` with `intent_source = "context_parameter"`.
+  - With no `context`, nothing is inferred and nothing is invented. Intent stays empty.
+  - An admin setting turns the `context` argument off.
+- **Missing capabilities.**
+  - A built-in `request_capability` tool (public audience, rate-limited) takes "what you were
+    trying to do" and "what tool or data would have helped". It answers with the closest existing
+    tools, matched by name and description, so the agent may still finish.
+  - The request is stored in a new `agent_capability_requests` table and grouped by similar wording.
+  - Unknown-tool calls from part A join the same feed.
+  - When PostHog is on, this tool is named `get_more_tools`, so PostHog's missing-capability view
+    fills.
+- **Feedback.** The same tool takes an optional rating and note about the server.
+
+### Admin → Agents → Analytics
+
+A new Analytics tab beside the call log, on desktop and at 390px. It has a range picker (24 hours,
+7 days, 30 days, 90 days from rollups), kept in the URL with its filters.
+- **Overview:** calls, error rate, p95 latency, active agent sessions and distinct callers, each
+  against the previous period. Real numbers only: an empty state explains how to connect an agent
+  (the existing setup snippet).
+- **Tools:** a sortable table of each tool's calls, error rate, p50, p95, last error and top
+  harness, with a sparkline. A row opens a drawer with the tool's errors grouped by type, its
+  slowest calls, the harnesses and parameters used, and (part B) its top intents.
+- **Clients:** calls, errors and latency by harness and client version, so "Cursor 2.3 fails on
+  `create_page`" is visible.
+- **Sessions:** recent agent sessions as a timeline of calls with durations and errors, and its
+  intent in part B. A session opens from any call in the log.
+- **Intents** (part B): intents clustered by shared wording, each with its count, top tools and
+  example sessions.
+- **Missing** (part B): requested capabilities and unknown tools, grouped and counted. Each can be
+  marked "planned", "built" (with the tool it became) or "won't do".
+- Admin-only, checked on the server. Every setting change is audited.
+
+### Agents can ask too
+
+- An admin-audience MCP tool, `get_mcp_usage`, returns the Analytics numbers for a range: tools,
+  harnesses, errors, latency, and (part B) intents and missing capabilities. So "summarize the
+  agent intents behind my top 5 tools" works from Claude, Cursor or any MCP client, with no model
+  on our server.
+
+### PostHog, when it's set up
+
+- With `POSTHOG_PROJECT_KEY` set and "Send MCP events to PostHog" on (Settings → Analytics,
+  default on when the key exists), each call is also sent to PostHog in its MCP Analytics format:
+  - `$mcp_tool_call`, `$mcp_tools_list`, `$mcp_missing_capability`, `$mcp_feedback`;
+  - `$mcp_tool_name`, `$mcp_duration_ms`, `$mcp_is_error`, `$mcp_error_type`, `$mcp_client_name`,
+    `$mcp_client_version`, `$mcp_vendor_client`, `$mcp_protocol_version`, `$session_id`, and
+    `$mcp_intent` with `$mcp_intent_source`.
+
+  PostHog's dashboards light up without its wizard.
+- Sending uses `@posthog/mcp`'s custom-server hooks (`prepareToolCall`, `captureToolCall`) if the
+  builder confirms they fit the stateless JSON server. Otherwise it uses the `posthog-node` client
+  the server already has, with the same event names. Either way:
+  - the built-in log is written first, and PostHog failures never fail a call;
+  - the same redaction applies (parameters and responses go only if full capture is on);
+  - one `beforeSend` hook in `defineApp` (PRD 105) lets the buyer's code drop or scrub events.
+- The distinct id is the user id for signed-in callers, or the hashed caller key, so it's never an
+  email.
+- Without a key, nothing leaves the server. The setting explains what turning it on sends.
+
+## Acceptance criteria
+
+- WHEN an agent calls a tool over MCP THEN the call log SHALL record its client, harness, protocol
+  version, duration, outcome, error type and agent session, AND SHALL NOT store arguments or
+  responses unless full capture is on.
+- WHEN a legacy client calls without metadata THEN the harness SHALL come from the user agent, AND
+  SHALL be "Unknown" when there's nothing to read.
+- WHEN an agent calls an unknown tool, or one its audience can't use THEN it SHALL be logged with
+  `unknown_tool` or `forbidden`.
+- WHEN an admin opens Agents → Analytics on desktop or a 390px phone THEN they SHALL see calls,
+  error rate, p95 and sessions for the range, with tools, clients and sessions, all in the URL,
+  AND a non-admin SHALL get 403 from the server.
+- WHEN calls are older than 30 days THEN they SHALL be pruned, AND the daily rollups SHALL keep
+  the trend for 13 months.
+- WHEN an agent fills the `context` argument THEN the tool SHALL run unchanged, AND the intent
+  SHALL show on the call, its session, the tool's drawer and the Intents view (part B).
+- WHEN an agent calls `request_capability` THEN the request SHALL appear in Missing, grouped with
+  similar ones, AND the agent SHALL get the closest existing tools back (part B).
+- WHEN an admin asks their agent for MCP usage THEN `get_mcp_usage` SHALL return the same numbers
+  as the Analytics tab.
+- WHEN PostHog is configured and sending is on THEN each call SHALL reach PostHog as
+  `$mcp_tool_call` with PostHog's property names, AND a PostHog outage SHALL NOT fail or slow a
+  call. Tests use a fake client.
+- WHEN PostHog isn't configured THEN no MCP data SHALL leave the server.
+
+## Parts
+
+- **Part A: capture, analytics and PostHog.** After PRD 105C1 (#134) merges, since it changes how
+  MCP tools are registered and served.
+  - The log columns, migration and rollups.
+  - Client and harness detection with its table and tests.
+  - Derived agent sessions.
+  - Unknown and forbidden calls logged.
+  - Agents → Analytics: Overview, Tools, Clients, Sessions.
+  - `get_mcp_usage`.
+  - Sending to PostHog with `beforeSend`.
+  - Handbook pages 32 and 13.
+  - Its catalogue entry, feature page and clip recipe (PRD 104's definition of done).
+  - The changelog.
+- **Part B: intent and missing capabilities.**
+  - The `context` argument and its setting.
+  - `request_capability` (`get_more_tools` under PostHog) with feedback.
+  - The capability-requests table.
+  - The Intents and Missing views.
+  - Intents in drawers, sessions and `get_mcp_usage`.
+  - Its clip.
+
+## Implementation Notes
+
+(Filled in as each part ships.)

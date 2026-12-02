@@ -355,6 +355,14 @@ folder, so it stays out of the editor, store and newsletter lanes.
 
 - [~] PRD 105 (part A LIVE 2026-12-02 ffc04c6 (#123, migrations 0074_hooks and 0075_hooks-payment-first-backfill; site patch added /features/hooks, refreshed /, /features and /pricing): the event catalogue, the outbox and worker, `defineApp({ hooks, guards })` with switched-off examples, Admin → Developers, `pnpm hooks:fire`, the test helper and read-only agent tools; part B1 LIVE 2026-12-02 db6be44 (#126, migration 0078_app-jobs; site patch refreshed /, /features and /features/hooks): scheduled jobs with a lease and run log, the buyer's own `/api/app` routes with the admin step-up and audit, and replay with limits; part B2 LIVE 2026-12-02 424ac44 (#130, migration 0081_deliveries-on-outbox; site patch refreshed /features and /features/hooks): webhooks, the publish notification and automations run on the hooks outbox with the same wire format, one delivery log in Admin → Developers, replay to hooks and to integrations that got the original, and the `site.status_changed` event (23 events); no rollback past 0081; part C1 (agent tools registered in code through `defineApp({ tools })`, served over MCP and WebMCP with the built-in tools' auth) building since 2026-12-02, autopilot builder: ports 8460/8461, test DBs starter_gate_105d/starter_dev_105d, branch `autopilot/105c1-tools-in-code`, any migration regenerated at merge; part C2 (page-editor blocks registered in code) after the other lead's editor PRs land) — Your code, wired in: one typed event catalogue, `defineApp({ hooks, guards })` in the buyer's own `apps/server/src/app/` folder, after hooks run durably from an outbox with retries and a run log, `beforeSignUp` and `beforeOrganizationCreate` guards, Admin → Developers → Hooks with Retry now and Send a test event, `pnpm hooks:fire`, a test helper and read-only agent tools (part A); scheduled jobs, the buyer's own API routes, one delivery log for webhooks and automations, replay (part B); editor blocks and agent tools registered in code (part C). Spec in `docs/prds/105-code-hooks.md`.
 
+- [ ] PRD 113 — MCP analytics: what agents do with your MCP server (user ask 2026-12-02, after
+  PostHog's MCP Analytics). Part A: client and harness on every call, derived agent sessions,
+  unknown and forbidden calls logged, Agents → Analytics (tools, clients, sessions, p50/p95, error
+  rates, 13-month rollups), `get_mcp_usage` for agents, and the same events sent to PostHog as
+  `$mcp_*` when its key is set. Part B: intent from an optional `context` argument,
+  `request_capability` for missing capabilities, Intents and Missing views. Starts after #134
+  (105C1) merges, since both touch MCP serving; autopilot lane after 97B and 78A.
+
 ### Wave: the design workspace (planned 2026-12-02, user's brief)
 
 The user, 2026-12-02, after showing Hexby (hexby.ai): maps of "the entire app and all of the pages
