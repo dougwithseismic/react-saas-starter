@@ -437,9 +437,11 @@ test("the editor schedules a publish of the draft as it is then, and cancels it"
   const nine = new Date();
   nine.setDate(nine.getDate() + 1);
   nine.setHours(9, 0, 0, 0);
+  // The page has no components, so none are published with it.
   expect(sent.find((item) => item.path === "schedule")?.body).toEqual({
     action: "publish",
     at: nine.toISOString(),
+    components: [],
   });
   const month = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[
     nine.getMonth()
