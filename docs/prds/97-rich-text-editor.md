@@ -364,7 +364,7 @@ beside it. Open: the server-side `javascript:` refusal above.
 
 **Part B (built 2026-12-02)**
 
-- **Data.** One migration, `0084_short-text-formats.sql`: `authors.bio_format` and
+- **Data.** One migration, `0086_short-text-formats.sql`: `authors.bio_format` and
   `topics.description_format`, both nullable text. Everything else is a prop or a JSON field
   beside the text it describes: a Text block's `format`, a form Paragraph's `format`, a step's
   `descriptionFormat` and an auto-reply's `format`. The only value is `"markdown"`; absent means
@@ -453,8 +453,9 @@ beside it. Open: the server-side `javascript:` refusal above.
     tests find it) as it did with plain editing. On iOS ProseMirror lets Enter through and
     replays it without Shift, which closed a heading on Shift+Enter; the inline editor handles
     Shift+Enter in `handleDOMEvents` first.
-  - The migration was generated as 0082 and renamed to 0084 when main took 0082 and 0083 during
-    the rebase (main's meta kept, ours regenerated with `drizzle-kit generate`).
+  - The migration was generated as 0082, then regenerated as 0084 and again as 0086 as main took
+    those numbers during rebases (main's meta kept each time, ours deleted and regenerated with
+    `pnpm db:generate`).
 - **390px.** In-place editing works at the editor's Phone width breakpoint, where the canvas is
   at full size; at Desktop width on a phone the canvas is zoomed to about a fifth and isn't
   practical to type into, as for any canvas edit. The answers and short fields work at 390px; the
