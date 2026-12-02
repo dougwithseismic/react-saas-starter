@@ -8,7 +8,7 @@ import { parseVtt } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
 import { seeded } from "./director";
 import { clipManifest } from "./manifest";
-import { recipes } from "./recipes";
+import { lessonRecipes, recipes } from "./recipes";
 import {
   captionsVtt,
   clipClock,
@@ -114,7 +114,7 @@ describe("the recording's details", () => {
 
   it("writes a manifest demos:publish accepts for every recipe", () => {
     const features = new Set<string>();
-    for (const recipe of recipes) {
+    for (const recipe of [...recipes, ...lessonRecipes]) {
       expect(features.has(recipe.feature)).toBe(false);
       features.add(recipe.feature);
       const manifest = clipManifest(

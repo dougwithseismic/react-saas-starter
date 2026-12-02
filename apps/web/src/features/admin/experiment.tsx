@@ -9,7 +9,6 @@ import {
   experimentSchema,
   isSampleData,
   type Page,
-  pagePath,
   sampleDataCopy,
   toEventGoal,
   variantKeys,
@@ -117,6 +116,7 @@ import {
 } from "../experiments/queries";
 import { ScheduleFields } from "../experiments/schedule";
 import { AudienceLeaders, SegmentResults } from "../experiments/segments";
+import { useTestPath } from "../experiments/test-path";
 import { ExperimentStatusBadge } from "./experiments";
 import { pageOptions } from "./queries";
 import { VariantSpeed } from "./speed-report";
@@ -519,8 +519,9 @@ function ResultsPanel({ experiment }: { experiment: Experiment }) {
   );
 }
 
-const previewHref = (experiment: Experiment, key: string) =>
-  `${pagePath(experiment.pageSlug)}?experiment=${encodeURIComponent(experiment.id)}&variant=${key}`;
+/** A variant on its page; `path` is where the page shows (useTestPath). */
+const previewHref = (path: string, experiment: Experiment, key: string) =>
+  `${path}?experiment=${encodeURIComponent(experiment.id)}&variant=${key}`;
 
 const listFormat = new Intl.ListFormat("en-GB", { type: "conjunction" });
 const nameList = (list: { name: string }[]) =>
@@ -625,6 +626,7 @@ function DraftPanel({
   page: Page | undefined;
 }) {
   const isPage = experiment.kind === "page";
+  const shown = useTestPath([experiment.pageSlug]);
   const unchanged = unchangedVariants(experiment);
   const stale = staleVariants(experiment);
   const splitFound = !!page && hasSplitTest(page.content, experiment.id);
@@ -894,7 +896,11 @@ function DraftPanel({
                         title="Preview on the site"
                       >
                         <a
-                          href={previewHref(experiment, variant.key)}
+                          href={previewHref(
+                            shown.path(experiment.pageSlug),
+                            experiment,
+                            variant.key,
+                          )}
                           target="_blank"
                           rel="noreferrer"
                           aria-label={`Preview ${variant.name}`}
@@ -1046,6 +1052,7 @@ function DraftPanel({
 
 /** A started test's variants, locked, with a preview of each. */
 function VariantsSection({ experiment }: { experiment: Experiment }) {
+  const shown = useTestPath([experiment.pageSlug]);
   return (
     <PanelSection title="Variants">
       <div className="grid gap-1.5 px-2.5">
@@ -1066,7 +1073,11 @@ function VariantsSection({ experiment }: { experiment: Experiment }) {
               title="Preview on the site"
             >
               <a
-                href={previewHref(experiment, variant.key)}
+                href={previewHref(
+                  shown.path(experiment.pageSlug),
+                  experiment,
+                  variant.key,
+                )}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -1275,6 +1286,7 @@ export default function ExperimentPage() {
       }),
     onDeleted: () => void navigate({ to: "/admin/experiments" }),
   });
+  const shown = useTestPath([experiment?.pageSlug, promoted?.pageSlug]);
   const run = (action: ExperimentAction) =>
     act.mutate(
       { id: experimentId, action },
@@ -1389,7 +1401,7 @@ export default function ExperimentPage() {
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <a
-                  href={pagePath(experiment.pageSlug)}
+                  href={shown.path(experiment.pageSlug)}
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -1436,7 +1448,7 @@ export default function ExperimentPage() {
                 <Button asChild className="ml-auto">
                   {promoted.published ? (
                     <a
-                      href={pagePath(promoted.pageSlug)}
+                      href={shown.path(promoted.pageSlug)}
                       target="_blank"
                       rel="noreferrer"
                     >

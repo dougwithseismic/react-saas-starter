@@ -34,6 +34,15 @@ what it changes from the page in words ("Text › Text: “Pricing” → “Pri
 page is edited after a variant was copied from it, the variant says so and can catch up while
 keeping its edits. Compare shows two variants side by side, at desktop or phone width.
 
+The **Course page** (`courses/course`, PRD 99 part B2) can be tested too, though it has no
+address of its own: it's how every course's page at `/courses/<course>` looks, so a test on it
+runs on all of them (`GET /api/pages?path=/courses/<course>` lists its tests as for any page). New
+experiment lists it as "Course (every course, e.g. /courses/growth)"
+(`pageIsTestable`, `testPageLabel`). A published course's address stands in for it in View
+page, previews, Compare and the baseline estimate (`useTestPath` in
+`features/experiments/test-path.ts`), or `/courses` while there's none. A goal of "Enrolled in
+a course" (`course.enrolled`) measures which version gets more people started.
+
 Admin → Experiments opens on a dashboard: tests running, visitors and conversions over 30 days,
 how many finished tests shipped a variant, and a "Needs a decision" list.
 

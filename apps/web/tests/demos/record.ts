@@ -1,6 +1,7 @@
 /*
  * pnpm demos:record [feature…] (PRD 89): records a clip of each feature
- * (recipes.ts) from a local production build, on a freshly staged copy of
+ * (recipes.ts), and of each sample-course lesson (`lessonRecipes`, PRD 99
+ * part B2), from a local production build, on a freshly staged copy of
  * the demo organisation's sample data, and writes it to
  * demos/out/<feature>/: an H.264 MP4 and a VP9 WebM, 1080 lines high, a
  * JPEG poster, WebVTT captions and manifest.json. demos/out is git-ignored;
@@ -26,9 +27,12 @@ import { chromium } from "@playwright/test";
 import { demoFiles } from "@repo/contracts";
 import { Director } from "./director";
 import { clipManifest } from "./manifest";
-import { recipes } from "./recipes";
+import { recipes as featureRecipes, lessonRecipes } from "./recipes";
 import { clipSize, Recorder } from "./recorder";
 import { build, demoSite, repoRoot, type Session, startStack } from "./stack";
+
+// The feature clips, then the sample course's lesson clips (PRD 99, part B2).
+const recipes = [...featureRecipes, ...lessonRecipes];
 
 async function main() {
   const args = process.argv.slice(2);

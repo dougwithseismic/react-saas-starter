@@ -52,6 +52,7 @@ export const editorSampleCourse: PublicCourse = {
   outcomes: sampleCourse.outcomes,
   faq: sampleCourse.faq,
   followUp: sampleCourse.followUp,
+  certificates: sampleCourse.certificates,
   access: sampleCourse.access,
   seoTitle: "",
   seoDescription: "",

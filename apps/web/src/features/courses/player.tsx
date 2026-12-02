@@ -31,7 +31,7 @@ import {
   type SiteCourse,
   watchedShare,
 } from "@repo/contracts";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -55,6 +55,7 @@ import {
   useState,
 } from "react";
 import { siteOptions } from "../site/queries";
+import { CertificateOffer, certificateShown } from "./certificate-offer";
 import { LessonQuiz } from "./lesson-quiz";
 import { clock, useCourseProgress } from "./offer";
 import {
@@ -807,6 +808,8 @@ function Completion({
     ref.current?.showModal();
   }, []);
   const follow = course.followUp;
+  // Its certificate (part B2), when the course gives one.
+  const progress = useQuery(courseProgressOptions(course.slug)).data;
   return (
     <dialog
       ref={ref}
@@ -826,6 +829,13 @@ function Completion({
           {progressWords(course.totals.lessons, course.totals.lessons)} done.
           Your progress stays here whenever you want to come back to a lesson.
         </p>
+        {progress && certificateShown(course, progress) && (
+          <CertificateOffer
+            course={course}
+            progress={progress}
+            align="center"
+          />
+        )}
         {follow && (
           <div className="co-done-next">
             <p className="t-h6">{follow.heading}</p>

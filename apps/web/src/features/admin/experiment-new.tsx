@@ -16,8 +16,7 @@ import {
   experimentSchema,
   experimentTemplates,
   homeSlug,
-  pageHasAddress,
-  pagePath,
+  pageIsTestable,
 } from "@repo/contracts";
 import {
   Button,
@@ -41,6 +40,7 @@ import { BanditSettings } from "../experiments/bandit-settings";
 import { GoalBuilder, goalProblem } from "../experiments/goal-builder";
 import { count, experimentsKey, percent } from "../experiments/queries";
 import { type Schedule, ScheduleFields } from "../experiments/schedule";
+import { testPageLabel, useTestPath } from "../experiments/test-path";
 import { SampleSizeEstimate } from "./experiment-estimate";
 import { selectClass } from "./experiments";
 import { pagesOptions } from "./queries";
@@ -146,7 +146,7 @@ export default function NewExperimentPage() {
   const queryClient = useQueryClient();
   const pages = useQuery(pagesOptions);
   const testable =
-    pages.data?.pages.filter((page) => pageHasAddress(page.slug)) ?? [];
+    pages.data?.pages.filter((page) => pageIsTestable(page.slug)) ?? [];
   const templatePage = (id: ExperimentTemplateId | "") => {
     const slug = id === "pricing" ? "pricing" : id ? homeSlug : null;
     return testable.find((item) => item.slug === slug)?.id ?? "";
@@ -181,6 +181,9 @@ export default function NewExperimentPage() {
     testable[0]?.id ||
     "";
   const page = testable.find((item) => item.id === pageId);
+  // The course page is every course's: a published one's address stands
+  // in for it (PRD 99, part B2).
+  const shown = useTestPath(testable.map((item) => item.slug));
   const ctaGoal = templateId === "cta";
 
   // The page's conversion rate for this goal, measured over the last four
@@ -196,7 +199,7 @@ export default function NewExperimentPage() {
     conversionOptions(
       measurable
         ? {
-            path: pagePath(page.slug),
+            path: shown.path(page.slug),
             goal: { match: measuredGoal.match, events: measuredGoal.events },
             days: analyticsLimits.baselineDays,
           }
@@ -357,7 +360,7 @@ export default function NewExperimentPage() {
                 >
                   {testable.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.title} ({pagePath(item.slug)})
+                      {testPageLabel(item, shown.course)}
                     </option>
                   ))}
                 </select>
@@ -494,7 +497,7 @@ export default function NewExperimentPage() {
                         : "Enter the rate the page converts at today."
                       : usable
                         ? `Measured over the last ${measured.days} days: ${percent(measured.rate)} of ${count(measured.visitors)} visitors, about ${count(Math.round(measured.visitorsPerDay))} a day. Change it if you know better.`
-                        : `Only ${count(measured.visitors)} ${measured.visitors === 1 ? "visitor" : "visitors"} seen on ${pagePath(page.slug)} in ${measured.days} days, too few to measure (${analyticsLimits.baselineMinVisitors} needed), so this starts at 3%.`}
+                        : `Only ${count(measured.visitors)} ${measured.visitors === 1 ? "visitor" : "visitors"} seen on ${shown.path(page.slug)} in ${measured.days} days, too few to measure (${analyticsLimits.baselineMinVisitors} needed), so this starts at 3%.`}
                 </span>
               </SampleSizeEstimate>
             </section>

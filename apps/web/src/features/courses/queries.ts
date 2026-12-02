@@ -8,9 +8,11 @@ import {
   addedLessonSchema,
   adminCourseListSchema,
   adminCourseSchema,
+  type CertificateIssueInput,
   type CohortInput,
   type CohortUpdate,
   type CourseCreate,
+  type CourseFunnelQuery,
   type CourseInput,
   type CourseJoinInput,
   type CourseOutline,
@@ -19,6 +21,7 @@ import {
   type CourseStudentsQuery,
   cohortlessMovedSchema,
   cohortSchema,
+  courseFunnelSchema,
   courseJoinSchema,
   courseProgressSchema,
   courseRemindersSchema,
@@ -27,7 +30,9 @@ import {
   type LessonCreate,
   type LessonProgressInput,
   type LessonUpdate,
+  ownCertificateSchema,
   pageLessonSchema,
+  publicCertificateSchema,
   type StudentEnrolInput,
 } from "@repo/contracts";
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
@@ -173,6 +178,29 @@ export const joinCourse = (slug: string, input: CourseJoinInput) =>
 export const setCourseReminders = (input: CourseRemindersInput) =>
   post("/api/courses/reminders", courseRemindersSchema, input);
 
+// --- Certificates (part B2) -----------------------------------------------
+
+/** The learner's certificate of a course they've finished, issued once. */
+export const issueCertificate = (slug: string, input: CertificateIssueInput) =>
+  post(
+    `/api/courses/${encodeURIComponent(slug)}/certificate`,
+    ownCertificateSchema,
+    input,
+  );
+
+/** A certificate as anyone with its link sees it. */
+export const certificateOptions = (id: string) =>
+  queryOptions({
+    queryKey: ["certificates", id],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/certificates/${encodeURIComponent(id)}`,
+        publicCertificateSchema,
+        signal,
+      ),
+    staleTime: 60_000,
+  });
+
 // --- Admin → Courses -----------------------------------------------------
 
 export const adminCoursesOptions = queryOptions({
@@ -286,4 +314,16 @@ export const courseStudentsOptions = (id: string, query: CourseStudentsQuery) =>
         signal,
       );
     },
+  });
+
+/** The completion funnel and revenue on the Analytics tab (part B2). */
+export const courseFunnelOptions = (id: string, query: CourseFunnelQuery) =>
+  queryOptions({
+    queryKey: ["admin", "courses", id, "funnel", query.days ?? "all"],
+    queryFn: ({ signal }) =>
+      api(
+        `${courseUrl(id)}/funnel${query.days ? `?days=${query.days}` : ""}`,
+        courseFunnelSchema,
+        signal,
+      ),
   });

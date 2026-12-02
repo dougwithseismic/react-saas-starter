@@ -27,6 +27,7 @@ import { sessionOptions } from "../auth/queries";
 import { SiteLink } from "../site/kit/editable";
 import { signInHref, signUpHref } from "../site/paywall/actions";
 import { LockOffer } from "../site/paywall/view";
+import { CertificateOffer, certificateShown } from "./certificate-offer";
 import {
   courseProgressKey,
   courseProgressOptions,
@@ -96,6 +97,7 @@ export function CourseOfferBox({
   sample = false,
   path,
   align = "start",
+  certificate = true,
 }: {
   course: PublicCourse;
   /** The editor's sample, or the editor itself: buttons that do nothing. */
@@ -104,6 +106,8 @@ export function CourseOfferBox({
   path?: string;
   /** Centred in the offer band; at the start in the hero and a lesson. */
   align?: "start" | "center";
+  /** A finished learner's certificate (part B2): once per page, in the hero. */
+  certificate?: boolean;
 }) {
   const progress = useCourseProgress(course, { enabled: !sample });
   const back = path ?? coursePath(course.slug);
@@ -147,6 +151,9 @@ export function CourseOfferBox({
         </div>
       ) : (
         <OfferActions course={course} progress={state} back={back} />
+      )}
+      {certificate && state && certificateShown(course, state) && (
+        <CertificateOffer course={course} progress={state} align={align} />
       )}
       {preview && state?.state !== "open" && !empty && (
         <SiteLink href={preview.path} className="co-offer-preview">

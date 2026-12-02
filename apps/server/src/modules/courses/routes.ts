@@ -3,6 +3,8 @@ import {
   addedLessonSchema,
   adminCourseListSchema,
   adminCourseSchema,
+  certificateIdSchema,
+  certificateIssueInputSchema,
   cohortInputSchema,
   cohortlessMovedSchema,
   cohortSchema,
@@ -10,6 +12,8 @@ import {
   courseAddress,
   courseCatalogueSchema,
   courseCreateSchema,
+  courseFunnelQuerySchema,
+  courseFunnelSchema,
   courseInputSchema,
   courseJoinInputSchema,
   courseJoinSchema,
@@ -29,7 +33,9 @@ import {
   lessonProgressInputSchema,
   lessonUpdateSchema,
   opensAdmin,
+  ownCertificateSchema,
   pageLessonSchema,
+  publicCertificateSchema,
   type SiteCourse,
   studentEnrolInputSchema,
   studentUpdateInputSchema,
@@ -50,6 +56,7 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { Pages } from "../pages/service.js";
 import type { Viewers } from "../paywalls/access.js";
+import { createCertificateFiles } from "./certificates.js";
 import { readReminderToken } from "./mail.js";
 import type { Courses } from "./service.js";
 
@@ -80,6 +87,20 @@ const studentParams = courseParams.extend({
 });
 const enrolmentSchema = z.object({ enrolmentId: z.string() });
 const slugParams = z.object({ slug: z.string().min(1).max(80) });
+// Any other shape is answered like an unknown certificate (404), so the
+// route says nothing about what a link looks like.
+const certificateParams = z.object({
+  certificateId: z.string().min(1).max(100),
+});
+const binary = (type: string) => ({
+  [type]: { schema: z.string().openapi({ format: "binary" }) },
+});
+// The funnel's window as the API reference can describe it; read with
+// courseFunnelQuerySchema, which takes 7, 30 or 90 and reads others as 30,
+// as Admin → Analytics' routes do.
+const funnelQuery = z.object({
+  days: z.string().optional().openapi({ example: "30" }),
+});
 const learnerParams = z.object({ lessonId: z.string().min(1).max(200) });
 
 /** Whether the request comes from someone who may see drafts: an admin or viewer. */
@@ -153,6 +174,11 @@ export function courseRoutes(
   viewers: Viewers,
   /** Checks the reminders' one-click links (BETTER_AUTH_SECRET). */
   secret: string,
+  /**
+   * The site certificates name as their issuer (part B2): its address
+   * (APP_ORIGIN) and its name, the saved one when `name` isn't given.
+   */
+  site: { origin: string; name?: () => Promise<string> },
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -166,6 +192,47 @@ export function courseRoutes(
     "/courses/:slug/join",
     rateLimit({ limit: 10, windowMs: 10 * 60 * 1000 }),
   );
+  // Drawing a certificate's PDF or image takes a moment of the server's
+  // time; a second ask for the same one is answered from memory.
+  const drawing = rateLimit({ limit: 30, windowMs: 60 * 1000 });
+  app.use("/certificates/:certificateId/pdf", drawing);
+  app.use("/certificates/:certificateId/image", drawing);
+  const files = createCertificateFiles();
+  /** The certificate a public link names, or 404 for any other. */
+  const certificateFor = async (id: string) => {
+    const found = certificateIdSchema.safeParse(id).success
+      ? await courses.publicCertificate(id, site)
+      : null;
+    if (!found)
+      throw new HTTPException(404, {
+        message: "There's no certificate at this link",
+      });
+    return found;
+  };
+  /** A certificate's PDF or image, with its ETag. */
+  const certificateFile = async (c: Context<AppEnv>, kind: "pdf" | "png") => {
+    const certificate = await certificateFor(
+      c.req.param("certificateId") ?? "",
+    );
+    const { file, etag } = files[kind](certificate);
+    const headers: Record<string, string> = {
+      "Content-Type": kind === "pdf" ? "application/pdf" : "image/png",
+      ETag: etag,
+      // A removed student's certificate stops answering within minutes.
+      "Cache-Control": "public, max-age=300",
+      "X-Robots-Tag": "noindex",
+      ...(kind === "pdf"
+        ? {
+            "Content-Disposition": `inline; filename="certificate-${certificate.id}.pdf"`,
+          }
+        : {}),
+    };
+    if (c.req.header("If-None-Match") === etag) {
+      file.catch(() => {});
+      return c.body(null, 304, headers);
+    }
+    return c.body(new Uint8Array(await file), 200, headers);
+  };
   const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
     c.get("session").user.id;
   /** The signed-in learner, or 401. */
@@ -363,6 +430,109 @@ export function courseRoutes(
             });
           return c.json(saved, 200);
         },
+      )
+      // --- Certificates (part B2) --------------------------------------
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/courses/{slug}/certificate",
+          tags,
+          security: signedIn,
+          request: {
+            params: slugParams,
+            body: {
+              required: false,
+              content: json(certificateIssueInputSchema),
+            },
+          },
+          responses: {
+            200: {
+              description:
+                "The signed-in learner's certificate of a course they've finished: issued the first time (once per enrolment), with the name on their account or the `name` given. Asking again with another name changes it on the same certificate and link.",
+              content: json(ownCertificateSchema),
+            },
+            400: errorResponse("Enter the name to put on it"),
+            401: errorResponse("Sign in to continue"),
+            403: errorResponse("This course doesn't give certificates"),
+            404: errorResponse("No published course has that address"),
+            409: errorResponse("Finish every lesson to get the certificate"),
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "private, no-store");
+          const user = await learner(c);
+          return c.json(
+            await courses.certificate(
+              c.req.valid("param").slug,
+              await viewers.of(c),
+              user,
+              c.req.valid("json") ?? {},
+            ),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/certificates/{certificateId}",
+          tags,
+          request: { params: certificateParams },
+          responses: {
+            200: {
+              description:
+                "A certificate of completion, for anyone with its link: the name on it, the course, its teachers and length, when it was finished and issued, and the site that issued it. Nothing else about the student. Public; not indexed.",
+              content: json(publicCertificateSchema),
+            },
+            404: errorResponse("There's no certificate at this link"),
+          },
+        }),
+        async (c) => {
+          const certificate = await certificateFor(
+            c.req.valid("param").certificateId,
+          );
+          c.header("Cache-Control", "public, max-age=60");
+          c.header("X-Robots-Tag", "noindex");
+          return c.json(certificate, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/certificates/{certificateId}/pdf",
+          tags,
+          request: { params: certificateParams },
+          responses: {
+            200: {
+              description:
+                "The certificate as a one-page A4 PDF, linking to its page. Public; not indexed.",
+              content: binary("application/pdf"),
+            },
+            304: { description: "Unchanged since the ETag sent" },
+            404: errorResponse("There's no certificate at this link"),
+            429: errorResponse("Too many requests; try again shortly"),
+          },
+        }),
+        (c) => certificateFile(c, "pdf") as never,
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/certificates/{certificateId}/image",
+          tags,
+          request: { params: certificateParams },
+          responses: {
+            200: {
+              description:
+                "The certificate as a 1200-pixel-wide PNG, for share cards. Public; not indexed.",
+              content: binary("image/png"),
+            },
+            304: { description: "Unchanged since the ETag sent" },
+            404: errorResponse("There's no certificate at this link"),
+            429: errorResponse("Too many requests; try again shortly"),
+          },
+        }),
+        (c) => certificateFile(c, "png") as never,
       )
       // --- Admin -------------------------------------------------------
       .openapi(
@@ -663,6 +833,32 @@ export function courseRoutes(
             await courses.students(
               c.req.valid("param").courseId,
               c.req.valid("query"),
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/courses/{courseId}/funnel",
+          tags,
+          security: signedIn,
+          request: { params: courseParams, query: funnelQuery },
+          responses: {
+            200: {
+              description:
+                "The course's completion funnel for the people who enrolled in the last `days` (7, 30 or 90; all time when left out), the team (admins and viewers) left out: enrolled, started, each published lesson completed and finished, with the lesson most people stop at. And what it brought in: the subscriptions its offer started with their new monthly revenue, and how the people enrolled got in.",
+              content: json(courseFunnelSchema),
+            },
+            404: errorResponse("No course has that id"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await courses.funnel(
+              c.req.valid("param").courseId,
+              courseFunnelQuerySchema.parse(c.req.valid("query")),
             ),
             200,
           ),

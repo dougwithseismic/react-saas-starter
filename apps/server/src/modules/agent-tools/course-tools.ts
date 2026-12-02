@@ -6,7 +6,8 @@
  * Agent tools, and each call is audited as the admin's change would be. A
  * lesson's words are a page's: write them with the page tools by its page id.
  * Part B1 adds timed release, a quiz that completes a lesson, and cohorts
- * (read here; made in Admin → Courses).
+ * (read here; made in Admin → Courses). Part B2 adds course_funnel, the
+ * completion funnel and revenue on the course's Analytics tab, read only.
  */
 import {
   courseAccessSentence,
@@ -42,6 +43,22 @@ const getInputSchema = z
       .optional()
       .describe(
         "A course's id or address (its slug). Leave out to list every course.",
+      ),
+  })
+  .strict();
+
+const funnelInputSchema = z
+  .object({
+    course: z
+      .string()
+      .min(1)
+      .max(200)
+      .describe("The course's id or address (its slug)"),
+    days: z
+      .union([z.literal(7), z.literal(30), z.literal(90)])
+      .optional()
+      .describe(
+        "Only the people who enrolled in the last 7, 30 or 90 days. Leave out for all time.",
       ),
   })
   .strict();
@@ -179,6 +196,41 @@ export function courseTools({ courses }: { courses?: Courses }): AgentTool[] {
                 : releaseWords(lesson.release ?? module.release, iso),
             })),
           })),
+        };
+      },
+    }),
+    defineTool({
+      name: "course_funnel",
+      title: "Course funnel",
+      description:
+        "A course's completion funnel and revenue, as its Analytics tab shows them (id or slug; `days` 7, 30 or 90, or all time). The funnel follows the people who enrolled in the window, the team (admins and viewers) left out: how many enrolled, started (opened a lesson), completed each published lesson in order (the first time counts) and finished, each step with its share of those enrolled and how many fewer got that far than the step before. `dropOff` is the lesson most people stop at. Revenue is only what's recorded: the subscriptions the course's own offer started (`subscriptions`, `trials`, and their new monthly revenue `mrr` by currency, in the smallest unit), and how the people enrolled got in (`students`: plan, free, email, admin, purchase). A plan's revenue isn't split across what it includes, and store orders aren't tied to a course. Also how many certificates were issued. Reads only.",
+      audience: "admin",
+      input: funnelInputSchema,
+      annotations: readOnly,
+      async handler(input) {
+        const list = await service().list();
+        const found = list.courses.find(
+          (course) =>
+            course.id === input.course || course.slug === input.course,
+        );
+        if (!found)
+          throw new AgentToolFailure(
+            "NOT_FOUND",
+            "No course has that id or address",
+            404,
+          );
+        const funnel = await asTool(() =>
+          service().funnel(found.id, { days: input.days }),
+        );
+        return {
+          course: {
+            id: found.id,
+            title: found.title,
+            path: coursePath(found.slug),
+            status: found.status,
+            analytics: `/admin/courses/${encodeURIComponent(found.id)}?tab=analytics`,
+          },
+          ...funnel,
         };
       },
     }),

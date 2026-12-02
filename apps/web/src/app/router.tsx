@@ -183,6 +183,15 @@ const GlossaryNotFound = lazyRouteComponent(
   () => import("../features/glossary/not-found"),
   "GlossaryNotFound",
 );
+// A course's certificate of completion (PRD 99, part B2), on the server.
+const CertificatePage = closedOr(
+  lazyRouteComponent(() => import("../features/courses/certificate-page")),
+  SiteView,
+);
+const CertificateNotFound = lazyRouteComponent(
+  () => import("../features/courses/certificate-page"),
+  "CertificateNotFound",
+);
 // The store's cart and checkout (PRD 93, part B), drawn in the browser.
 const CartPage = closedOr(
   lazyRouteComponent(() => import("../features/store/cart/cart-page")),
@@ -255,6 +264,10 @@ import {
 } from "../features/auth/search";
 import { StepUpDialog } from "../features/auth/step-up-dialog";
 import { billingSearch } from "../features/billing/search";
+import {
+  certificateHead,
+  loadCertificate,
+} from "../features/courses/certificate-route";
 import { adminCourseSearch } from "../features/courses/search";
 import { docHead, docsHead, loadDoc, loadDocs } from "../features/docs/routes";
 import { docsSearch as publicDocsSearch } from "../features/docs/search";
@@ -1280,6 +1293,20 @@ const emailDownload = createRoute({
   head: emailHead("Your download", "Open the download you asked for."),
   component: landing("DownloadPage"),
 });
+// A certificate of completion (PRD 99, part B2): its link is the proof,
+// rendered whole on the server for share previews, never indexed.
+const certificateRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/certificates/$certificateId",
+  component: CertificatePage,
+  notFoundComponent: CertificateNotFound,
+  pendingMs: 60_000,
+  ...closedSite,
+  loader: ({ context, params }) =>
+    context.siteClosed ? undefined : loadCertificate(params.certificateId),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? certificateHead(loaderData),
+});
 // The store's cart and checkout (PRD 93, part B): a visitor's own, so the
 // server sends the shell and nothing here is indexed.
 const cartRoute = createRoute({
@@ -1475,6 +1502,7 @@ const routeTree = root.addChildren([
   emailConfirm,
   emailUnsubscribe,
   emailDownload,
+  certificateRoute,
   cartRoute,
   checkoutRoute,
   checkoutCompleteRoute,

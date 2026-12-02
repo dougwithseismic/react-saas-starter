@@ -145,6 +145,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "draft_glossary_term",
     "find_missing_terms",
     "get_course",
+    "course_funnel",
     "create_course",
     "add_lesson",
     "draft_post",

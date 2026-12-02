@@ -53,6 +53,8 @@ export const courses = pgTable(
       label: string;
       href: string;
     } | null>(),
+    // Whoever finishes it can get a certificate of completion (part B2).
+    certificates: boolean("certificates").notNull().default(false),
     seoTitle: text("seo_title").notNull().default(""),
     seoDescription: text("seo_description").notNull().default(""),
     // draft or published.
@@ -250,6 +252,39 @@ export const courseEmails = pgTable(
     index("course_emails_due_idx")
       .on(t.status, t.nextAt)
       .where(sql`${t.status} in ('retry', 'claimed')`),
+  ],
+);
+
+// A certificate of completion (part B2): one per enrolment, issued when
+// someone who finished every lesson asks for it, on a course with
+// certificates on. Its id is its public link (16 random bytes, base64url),
+// so a link can't be guessed or walked to another's. What it says is kept as
+// it was issued; removing the student (or the course, or the account)
+// withdraws it.
+export const courseCertificates = pgTable(
+  "course_certificates",
+  {
+    id: text("id").primaryKey(),
+    enrolmentId: text("enrolment_id")
+      .notNull()
+      .references(() => courseEnrolments.id, { onDelete: "cascade" }),
+    courseId: text("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    // The name on it: their account's when issued, or one they gave.
+    name: text("name").notNull(),
+    courseTitle: text("course_title").notNull(),
+    // The teachers' names when it was issued.
+    teachers: jsonb("teachers").$type<string[]>().notNull().default([]),
+    lessons: integer("lessons").notNull().default(0),
+    minutes: integer("minutes").notNull().default(0),
+    // When they first finished the course.
+    completedAt: at("completed_at").notNull(),
+    issuedAt: at("issued_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("course_certificates_enrolment_idx").on(t.enrolmentId),
+    index("course_certificates_course_idx").on(t.courseId, t.issuedAt),
   ],
 );
 

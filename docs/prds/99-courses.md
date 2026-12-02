@@ -396,3 +396,99 @@ Open:
 - Open: part B2 (certificates, the Analytics funnel and revenue per course, the A/B target,
   narrated clips) and `removeSampleCourse` from part A.
 
+
+### Part B2 (2026-12-02)
+
+Where things live:
+
+- **Contracts**: `packages/contracts/src/course-results.ts` (the certificate's paths, id,
+  issue input, own and public shapes, `certificateSentence`; the funnel's query, steps, revenue,
+  `courseFunnelSchema` and `funnelDropOff`); `certificates` on the course shapes and
+  `certificate` in `CourseProgress`; `pageIsTestable` in `pages.ts`; "certificates" reserved in
+  `site.ts`; `sampleLessonClip` and each sample lesson's `narration` in the site template.
+- **Database**: migration `0080_course-certificates.sql`: `courses.certificates` and
+  `course_certificates` (one per enrolment, cascading with the enrolment and the course).
+- **Server**: `modules/courses/certificates.ts` (ids, the public view, the drawing and the
+  hand-written PDF, the file cache); `modules/courses/funnel.ts`; `certificate`,
+  `publicCertificate` and `funnel` in `service.ts`; `POST /api/courses/{slug}/certificate`,
+  `GET /api/certificates/{id}` with `/pdf` and `/image`, and `GET
+  /api/admin/courses/{courseId}/funnel` in `routes.ts`; `course_funnel` in
+  `agent-tools/course-tools.ts`; `demos-stage.ts` installs the sample course.
+- **Web**: `features/courses/certificate-offer.tsx` (the completion screen's and the offer's
+  name and button), `certificate-page.tsx`, `certificate-route.ts` and `certificate.css`
+  (`/certificates/$certificateId`, rendered on the server, noindex), `admin/analytics.tsx` (the
+  Analytics tab, `?tab=analytics&days=`), the certificates switch in Details, What's included;
+  `features/experiments/test-path.ts` (`testPath`, `testPageLabel`, `useTestPath`) used by New
+  experiment, the experiment page, the list and Compare; the poster stand-in for an unpublished
+  clip in `site/primitives/embeds.tsx`; `lessonRecipes` in `tests/demos/recipes.ts`.
+- **Docs**: handbook 40, with notes in 00, 24 and 32; the public A/B tests and Analytics pages.
+
+Decisions made while building:
+
+- A certificate is issued on the student's ask, not automatically, so they choose the name on
+  it (their account's to start with). It's once per enrolment: asking again with another name
+  renames the same certificate, and the link never changes. What it says (course title,
+  teachers, lessons, minutes, first finish) is kept as it was issued, so editing the course
+  doesn't rewrite certificates already out.
+- It needs `first_completed_at`, so unticking a lesson after finishing doesn't block it.
+  Turning certificates off refuses new ones and leaves issued ones working. Removing the
+  student (or deleting the account or the course) deletes it, and the link answers 404.
+- The id is 16 random bytes in base64url. An unknown id and a malformed one get the same 404,
+  so the route says nothing about what a real link looks like. The public view names the site
+  (its name and `APP_ORIGIN`) and never the email, the account or the enrolment.
+- The PDF and image reuse the share-card renderer (`seo/og.ts`: satori and resvg) and add no
+  dependency: the PDF is a one-page document written by hand around a JPEG of the drawing
+  (sharp, already a dependency), with a link over its foot to the certificate's page. Drawn
+  files are cached in memory by an ETag of what they say (the last 100) and rate limited to 30
+  a minute per IP.
+- The funnel follows the people who enrolled in the window, so every step is a share of one
+  group. A lesson step counts each person's first completion even if they unticked it since.
+  Only published lessons are steps. The drop-off is the lesson with the biggest absolute drop;
+  the earliest wins a tie.
+- The team is left out by role as well as by staff enrolment: on a free course an admin is
+  enrolled as `free`, so counting sources alone would have counted them (found while testing).
+- **What revenue counts.** Only what the product records about the course:
+  - subscriptions started from the course's own offer, from the `paywall_converted` events
+    Stripe's webhook writes for paywall checkouts, matched by the course's page or a lesson's
+    path, with their trials and new monthly revenue by currency. Nothing calls Stripe;
+  - how the people enrolled got in (plan, free, email, admin; purchase and bundle for part C).
+  - It doesn't split a plan's revenue across the courses it includes. It has no store orders
+    (none is tied to a course until part C sells courses). It doesn't subtract refunds or
+    cancellations: those are per subscription in Admin → Subscriptions, and a subscription
+    isn't linked back to the course that started it beyond that first event.
+- The windows (7, 30, 90 days, or all time) start at the first UTC day, as Admin → Analytics
+  counts them, and reuse its `windowDays`. Another `days` reads as 30 on the route (as
+  Analytics does) and is refused by the agent tool. The route declares `days` as a string for
+  the API reference, since the coercing window schema can't be described in OpenAPI.
+- The Course page is a system page with no address, so a test on it runs on every course's
+  page. The server already listed its tests for `/courses/<course>`; the admin only needed to
+  offer it (`pageIsTestable`) and to open it somewhere real: a published course's address
+  stands in for it in links, previews, Compare and the baseline, or `/courses` without one.
+- Builder 93C owns Admin → Analytics, so the funnel lives on the course's own Analytics tab and
+  nothing in Admin → Analytics changed.
+
+Narrated clips: what shipped and what's missing.
+
+- Every sample lesson now opens with a Video block for its own clip (`course-<lesson>`,
+  `sampleLessonClip`) with the lesson's poster, and has three to five lines of `narration`. The
+  recipes (`lessonRecipes`) open each lesson, scroll through it and caption each line. Until a
+  clip is published, the site shows the poster in its place.
+- **There's no audio.** No text-to-speech is available here that we can ship with: macOS `say`
+  is licensed for personal use only, espeak sounds robotic, and no neural model (Piper or
+  similar) is installed. The recorder also has no step to add an audio track. Rather than fake
+  a voice, the narration ships as the captions. Adding a voice needs a TTS we're licensed to
+  use and an audio step in `tests/demos/record.ts` (or the publish step).
+- **The clips aren't recorded or published yet.** That's `pnpm demos:record course-<lesson>`
+  for each of the 11, then `pnpm demos:publish`. Neither was run in this PR.
+- Sites installed before part B2 keep their sample lessons as installed: the template adds the
+  course only where there are none, so existing sites (production included) get neither the
+  clip blocks nor `certificates` turned on. An admin can turn certificates on in Details; the
+  clip blocks would need the course removed and reinstalled, or a site patch.
+
+Open:
+
+- Refunds and cancellations beside the funnel, which the market gap above calls for: needs the
+  subscription that a course's offer started to be linked to it (its id on `paywall_converted`)
+  and read from billing.
+- A voice for the clips, and recording and publishing them (above).
+- `removeSampleCourse` from part A still has no admin action.

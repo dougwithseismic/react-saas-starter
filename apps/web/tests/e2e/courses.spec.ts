@@ -2,13 +2,16 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   type AdminCourse,
   type AdminCourseList,
+  type CourseFunnel,
   type CourseProgress,
   type CourseStudents,
   courseTotals,
   defaultFormSettings,
   type FormDefinition,
   lockedPageNode,
+  type OwnCertificate,
   type PageContent,
+  type PublicCertificate,
   type PublicCourse,
   type PublicForm,
   type PublicModule,
@@ -23,10 +26,15 @@ import { stubShell } from "./shell";
 // moves. An admin: the course list, the outline, and an Access save that
 // changes the access and nothing else. Part B1: a lesson on a timer says
 // when it opens, a quiz lesson completes when its quiz is passed, and the
-// Students tab and the outline's timing fit a phone. Who passes, what's
-// sealed, the enrolment and progress rules are tested against a database
-// in apps/server.
+// Students tab and the outline's timing fit a phone. Part B2: finishing
+// earns a certificate, whose page shows what it says (and an unknown link
+// says so); the Analytics tab shows the funnel, the lesson most people stop
+// at and the revenue, its window in the address. Who passes, what's sealed,
+// the enrolment, progress, certificate and funnel rules are tested against
+// a database in apps/server.
 const now = "2026-12-01T10:00:00.000Z";
+// Part B2: a certificate's link, as the server makes them.
+const certificateId = "Zk3v9QpLmN2xR7tYb4WcAe";
 
 const modules: PublicModule[] = [
   {
@@ -181,12 +189,21 @@ async function learner(
     opensAt = undefined as string | undefined,
     // Part B1: the lesson is completed by passing this quiz.
     quizFormId = undefined as string | undefined,
+    // Part B2: the course gives certificates, and these lessons are done.
+    certificates = false,
+    done = [] as string[],
   } = {},
 ) {
-  const state = { completed: [] as string[], writes: [] as unknown[] };
+  const state = {
+    completed: [...done],
+    writes: [] as unknown[],
+    certificate: null as OwnCertificate | null,
+    issued: [] as unknown[],
+  };
   const open = signedIn && !unverified && !opensAt;
   const timed: PublicCourse = {
     ...course,
+    ...(certificates ? { certificates: true } : {}),
     modules: course.modules.map((module) => ({
       ...module,
       lessons: module.lessons.map((one) =>
@@ -223,6 +240,13 @@ async function learner(
           ...progressOf(signedIn, completed),
           ...(opensAt ? { opensAt: { lesson_2: opensAt } } : {}),
           ...(quizFormId && open ? { quizzes: { lesson_2: quizFormId } } : {}),
+          ...(certificates
+            ? {
+                completedAt:
+                  completed.length === course.totals.lessons ? now : null,
+                certificate: state.certificate,
+              }
+            : {}),
         };
 
   await stubShell(page);
@@ -282,9 +306,24 @@ async function learner(
       seconds?: number;
     };
     state.writes.push(body);
-    if (body.complete === true) state.completed = ["lesson_2"];
-    if (body.complete === false) state.completed = [];
+    if (body.complete === true)
+      state.completed = [
+        ...state.completed.filter((id) => id !== "lesson_2"),
+        "lesson_2",
+      ];
+    if (body.complete === false)
+      state.completed = state.completed.filter((id) => id !== "lesson_2");
     return route.fulfill({ json: progress(state.completed) });
+  });
+  await page.route("**/api/courses/growth/certificate", (route) => {
+    const body = route.request().postDataJSON() as { name?: string };
+    state.issued.push(body);
+    state.certificate = {
+      id: certificateId,
+      name: body.name ?? "Ada",
+      issuedAt: now,
+    };
+    return route.fulfill({ json: state.certificate });
   });
   return state;
 }
@@ -393,6 +432,7 @@ const adminCourse: AdminCourse = {
   outcomes: ["Price an offer"],
   faq: [],
   followUp: null,
+  certificates: false,
   seoTitle: "",
   seoDescription: "",
   status: "published",
@@ -884,5 +924,287 @@ test("an admin times a lesson and reads the course's students and cohorts", asyn
   await expect(page).toHaveURL(/cohort=none/);
   await expect(students.getByText("Ada Lovelace")).toHaveCount(0);
   await expect(students.getByText("grace@example.com")).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+// --- Part B2: certificates and the funnel ----------------------------------
+
+const certificate: PublicCertificate = {
+  id: certificateId,
+  name: "Ada Lovelace",
+  course: { title: course.title, path: "/courses/growth" },
+  teachers: ["Sam Rivera"],
+  lessons: 2,
+  minutes: 17,
+  completedAt: now,
+  issuedAt: now,
+  site: { name: "Northwind", url: "https://northwind.example" },
+};
+
+/** The site around a certificate's page, signed out. */
+async function certificateSite(page: Page, found: boolean) {
+  await stubShell(page);
+  await page
+    .context()
+    .route("**/api/events", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/site/consent", (route) =>
+    route.fulfill({ json: { mode: "off", regional: false, required: false } }),
+  );
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ contentType: "application/json", body: "null" }),
+  );
+  await page.route(`**/api/certificates/*`, (route) =>
+    found
+      ? route.fulfill({ json: certificate })
+      : route.fulfill({
+          status: 404,
+          json: {
+            error: {
+              code: "NOT_FOUND",
+              message: "There's no certificate at this link",
+            },
+          },
+        }),
+  );
+}
+
+test("a student who finishes gets a certificate, and its page shows what it says", async ({
+  page,
+}) => {
+  const state = await learner(page, true, {
+    certificates: true,
+    done: ["lesson_1"],
+  });
+  await page.goto("/courses/growth/price");
+  await expect(page.getByText("Set the price on value")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Mark complete" })
+    .filter({ visible: true })
+    .first()
+    .click();
+  const done = page.getByRole("dialog", {
+    name: "You finished Growth for challengers",
+  });
+  await expect(done).toBeVisible();
+  await expect(
+    done.getByText("You've earned a certificate of completion"),
+  ).toBeVisible();
+  // Their account's name to start with; the name they want on it instead.
+  const name = done.getByLabel("The name to put on it");
+  await expect(name).toHaveValue("Ada");
+  await name.fill("Ada Lovelace");
+  await done.getByRole("button", { name: "Get your certificate" }).click();
+  await expect.poll(() => state.issued).toEqual([{ name: "Ada Lovelace" }]);
+  await expect(
+    done.getByText(
+      "Your certificate of completion, in the name of Ada Lovelace",
+    ),
+  ).toBeVisible();
+  await expect(
+    done.getByRole("link", { name: "Download the PDF" }),
+  ).toHaveAttribute("href", `/api/certificates/${certificateId}/pdf`);
+  expect(await overflowsSideways(page)).toBe(false);
+
+  // Its page: what it says, how to check it, and nothing else about them.
+  await page.route(`**/api/certificates/${certificateId}`, (route) =>
+    route.fulfill({ json: certificate }),
+  );
+  await done.getByRole("link", { name: "View your certificate" }).click();
+  await expect(page).toHaveURL(`/certificates/${certificateId}`);
+  const paper = page.getByRole("article", {
+    name: "Certificate of completion",
+  });
+  await expect(
+    paper.getByRole("heading", { name: "Ada Lovelace", level: 1 }),
+  ).toBeVisible();
+  await expect(paper.getByRole("link", { name: course.title })).toHaveAttribute(
+    "href",
+    "/courses/growth",
+  );
+  await expect(paper.getByText("2 lessons · 17 min")).toBeVisible();
+  await expect(paper.getByText("Sam Rivera")).toBeVisible();
+  await expect(page.getByText("Verified certificate")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "How to check it" }),
+  ).toBeVisible();
+  await expect(page.getByText("ada@example.com")).toHaveCount(0);
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("a certificate's link opens on its own, and an unknown one says so", async ({
+  page,
+}) => {
+  await certificateSite(page, true);
+  await page.goto(`/certificates/${certificateId}`);
+  await expect(
+    page.getByRole("heading", { name: "Ada Lovelace", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Download the PDF" }),
+  ).toHaveAttribute("href", `/api/certificates/${certificateId}/pdf`);
+  const linkedIn = page.getByRole("link", { name: "Add it to LinkedIn" });
+  await expect(linkedIn).toHaveAttribute(
+    "href",
+    new RegExp(
+      `certUrl=${encodeURIComponent(`https://northwind.example/certificates/${certificateId}`)}`,
+    ),
+  );
+  await expect(
+    page.getByRole("button", { name: "Copy the link" }),
+  ).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await certificateSite(page, false);
+  await page.goto("/certificates/AAAAAAAAAAAAAAAAAAAAAA");
+  await expect(
+    page.getByRole("heading", { name: "There's no certificate at this link" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Go to the site" }),
+  ).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+const funnelOf = (days: number | null): CourseFunnel => {
+  const recent = days !== null;
+  const steps: CourseFunnel["steps"] = [
+    ["enrolled", null, "Enrolled", recent ? 30 : 120, 0],
+    ["started", null, "Started", recent ? 26 : 100, recent ? 4 : 20],
+    [
+      "lesson",
+      "lesson_1",
+      "Pick the customer",
+      recent ? 22 : 84,
+      recent ? 4 : 16,
+    ],
+    ["lesson", "lesson_2", "Price on value", recent ? 9 : 30, recent ? 13 : 54],
+    ["completed", null, "Completed", recent ? 9 : 30, 0],
+  ].map(([kind, lessonId, label, people, dropped]) => ({
+    kind: kind as CourseFunnel["steps"][number]["kind"],
+    lessonId: lessonId as string | null,
+    label: label as string,
+    people: people as number,
+    share: (people as number) / (recent ? 30 : 120),
+    dropped: dropped as number,
+  }));
+  return {
+    courseId: course.id,
+    days,
+    since: recent ? "2026-11-02T00:00:00.000Z" : null,
+    steps,
+    dropOff: {
+      lessonId: "lesson_2",
+      label: "Price on value",
+      dropped: recent ? 13 : 54,
+      share: recent ? 13 / 22 : 54 / 84,
+    },
+    completion: recent ? 9 / 30 : 30 / 120,
+    certificates: recent ? 6 : 21,
+    revenue: {
+      subscriptions: recent ? 5 : 18,
+      trials: recent ? 1 : 3,
+      mrr: [{ currency: "usd", amount: recent ? 11600 : 43500 }],
+      students: {
+        plan: recent ? 20 : 90,
+        free: 0,
+        email: 0,
+        admin: recent ? 10 : 30,
+        purchase: 0,
+      },
+    },
+  };
+};
+
+test("an admin reads a course's funnel, where people stop and what it earned", async ({
+  page,
+}) => {
+  const asked: (string | null)[] = [];
+  const saves: Record<string, unknown>[] = [];
+  let current: AdminCourse = adminCourse;
+  await stubShell(page);
+  await page.route("**/api/admin/**", (route) =>
+    route.fulfill({ status: 404, json: { message: "Not stubbed" } }),
+  );
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({ json: session("admin") }),
+  );
+  await page.route("**/api/admin/courses", (route) =>
+    route.fulfill({ json: list }),
+  );
+  await page.route(`**/api/admin/courses/${course.id}`, (route) => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      saves.push(body);
+      current = { ...current, ...body, updatedAt: "2026-12-01T10:05:00.000Z" };
+    }
+    return route.fulfill({ json: current });
+  });
+  await page.route(
+    (url) => url.pathname === `/api/admin/courses/${course.id}/funnel`,
+    (route) => {
+      const days = new URL(route.request().url()).searchParams.get("days");
+      asked.push(days);
+      return route.fulfill({ json: funnelOf(days ? Number(days) : null) });
+    },
+  );
+
+  // Details: certificates on, saved with the rest.
+  await page.goto(`/admin/courses/${course.id}?tab=details`);
+  const give = page.getByRole("switch", {
+    name: "Give a certificate of completion",
+  });
+  await expect(give).not.toBeChecked();
+  await give.click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0]).toMatchObject({ certificates: true });
+  await expect(give).toBeChecked();
+
+  // Analytics: all time to start with.
+  await page.getByRole("tab", { name: "Analytics" }).click();
+  await expect(page).toHaveURL(/tab=analytics/);
+  await expect(
+    page.getByText("Everyone who has enrolled, and how far they got."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Most people stop at Price on value"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("54 of the 84 people who reached it didn't complete it.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  const funnel = page.getByRole("list", {
+    name: "From enrolling to finishing",
+  });
+  await expect(funnel.getByRole("listitem")).toHaveCount(5);
+  const worst = funnel.locator("[data-worst]");
+  await expect(worst).toHaveCount(1);
+  await expect(worst).toContainText("Price on value");
+  await expect(worst).toContainText("(where most people stop)");
+  await expect(worst).toContainText("−54 (64%)");
+  await expect(page.getByText("Given to people who finished")).toBeVisible();
+  await expect(page.getByText("$435.00")).toBeVisible();
+  await expect(page.getByText("15 paid, 3 trials")).toBeVisible();
+  await expect(
+    page.getByText("90 with a plan · 30 added by you"),
+  ).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+
+  // The last 30 days: in the address, and asked of the server.
+  await page.getByRole("radio", { name: "30 days" }).click();
+  await expect(page).toHaveURL(/days=30/);
+  await expect(page.getByText(/^People who enrolled since /)).toBeVisible();
+  await expect(
+    page.getByText("13 of the 22 people who reached it didn't complete it.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  // All time first, then 30 days (React's development double mount can
+  // ask for all time twice).
+  expect(asked[0]).toBeNull();
+  expect(asked.at(-1)).toBe("30");
+  expect([...new Set(asked)]).toEqual([null, "30"]);
   expect(await overflowsSideways(page)).toBe(false);
 });

@@ -12,12 +12,14 @@ import {
   type AdminCourseSummary,
   type AdminLesson,
   buildContent,
+  type CertificateIssueInput,
   type Cohort,
   type CohortInput,
   type CohortUpdate,
   type CourseCard,
   type CourseClock,
   type CourseCreate,
+  type CourseFunnelQuery,
   type CourseInput,
   type CourseOfferState,
   type CourseOutline,
@@ -44,6 +46,7 @@ import {
   lessonReleasedFor,
   lessonSlug,
   nextLesson,
+  type OwnCertificate,
   opensCourse,
   opensOn,
   type PageContent,
@@ -86,6 +89,12 @@ import type { Pages } from "../pages/service.js";
 import { draftState } from "../pages/service.js";
 import { recordFirstVersions } from "../pages/versions.js";
 import { plansOf } from "../paywalls/access.js";
+import {
+  newCertificateId,
+  publicCertificate,
+  savedSiteName,
+} from "./certificates.js";
+import { funnelOf } from "./funnel.js";
 import { type LessonLocks, siteTimeZone } from "./locks.js";
 
 const {
@@ -95,6 +104,7 @@ const {
   courseEnrolments,
   courseProgress,
   courseCohorts,
+  courseCertificates,
   formQuizAttempts,
   forms,
   user: users,
@@ -480,6 +490,7 @@ export function createCourses(
       outcomes: row.outcomes,
       faq: row.faq,
       followUp: row.followUp ?? null,
+      certificates: row.certificates,
       seoTitle: row.seoTitle,
       seoDescription: row.seoDescription,
       status: row.status === "published" ? "published" : "draft",
@@ -694,6 +705,7 @@ export function createCourses(
         outcomes: row.outcomes,
         faq: row.faq,
         followUp: base.followUp,
+        certificates: row.certificates,
         access: base.access,
         seoTitle: row.seoTitle,
         seoDescription: row.seoDescription,
@@ -974,12 +986,15 @@ export function createCourses(
         ),
       quizLessonRows([row.id]),
     ]);
-    const [cohort] = enrolment?.cohortId
-      ? await db
-          .select()
-          .from(courseCohorts)
-          .where(eq(courseCohorts.id, enrolment.cohortId))
-      : [];
+    const [[cohort], certificate] = await Promise.all([
+      enrolment?.cohortId
+        ? db
+            .select()
+            .from(courseCohorts)
+            .where(eq(courseCohorts.id, enrolment.cohortId))
+        : [],
+      enrolment ? certificateOf(enrolment.id) : null,
+    ]);
     const shown = new Set(
       course.modules.flatMap((module) => module.lessons.map((one) => one.id)),
     );
@@ -1060,7 +1075,23 @@ export function createCourses(
           }
         : null,
       quizzes,
+      certificate,
     };
+  }
+
+  /** The certificate issued for an enrolment (part B2), or null. */
+  async function certificateOf(
+    enrolmentId: string,
+  ): Promise<OwnCertificate | null> {
+    const [row] = await db
+      .select({
+        id: courseCertificates.id,
+        name: courseCertificates.name,
+        issuedAt: courseCertificates.issuedAt,
+      })
+      .from(courseCertificates)
+      .where(eq(courseCertificates.enrolmentId, enrolmentId));
+    return row ? { ...row, issuedAt: row.issuedAt.toISOString() } : null;
   }
 
   /**
@@ -1968,6 +1999,100 @@ export function createCourses(
     },
 
     /**
+     * The learner's certificate of a course they've finished (part B2):
+     * issued the first time, once per enrolment, with the course's title,
+     * teachers and length as they are now and the date they first finished
+     * it. The name is their account's, or one they give; asking again with
+     * a name changes it on the same certificate. Refused while the course
+     * gives no certificates or they haven't finished every lesson.
+     */
+    async certificate(
+      slug: string,
+      viewer: AccessViewer,
+      user: Learner,
+      input: CertificateIssueInput,
+    ): Promise<OwnCertificate> {
+      const { row, course } = await shownCourse(slug, viewer.staff);
+      if (!row.certificates)
+        throw new HTTPException(403, {
+          message: "This course doesn't give certificates",
+        });
+      const enrolment = await enrolmentOf(row.id, user.id);
+      if (!enrolment?.firstCompletedAt)
+        throw new HTTPException(409, {
+          message: "Finish every lesson to get the certificate",
+        });
+      const existing = await certificateOf(enrolment.id);
+      if (existing) {
+        if (!input.name || input.name === existing.name) return existing;
+        await db
+          .update(courseCertificates)
+          .set({ name: input.name })
+          .where(eq(courseCertificates.id, existing.id));
+        return { ...existing, name: input.name };
+      }
+      const [account] = await db
+        .select({ name: users.name })
+        .from(users)
+        .where(eq(users.id, user.id));
+      const name = input.name ?? account?.name?.trim();
+      if (!name)
+        throw new HTTPException(400, {
+          message: "Enter the name to put on it",
+        });
+      await db
+        .insert(courseCertificates)
+        .values({
+          id: newCertificateId(),
+          enrolmentId: enrolment.id,
+          courseId: row.id,
+          name: name.slice(0, 120),
+          courseTitle: course.title,
+          teachers: course.teachers.map((teacher) => teacher.name),
+          lessons: course.totals.lessons,
+          minutes: course.totals.minutes,
+          completedAt: enrolment.firstCompletedAt,
+          issuedAt: now(),
+        })
+        // Asked twice at once: the first one stands.
+        .onConflictDoNothing({ target: courseCertificates.enrolmentId });
+      return (await certificateOf(enrolment.id)) as OwnCertificate;
+    },
+
+    /**
+     * A certificate as anyone with its link sees it (part B2), issued by
+     * the site at `origin` under its name (the saved one when `name` isn't
+     * given), or null.
+     */
+    publicCertificate(
+      id: string,
+      site: { origin: string; name?: () => Promise<string> },
+    ) {
+      return publicCertificate(db, id, async () => ({
+        name: await (site.name ?? (() => savedSiteName(db)))(),
+        url: site.origin.replace(/\/+$/, ""),
+      }));
+    },
+
+    /**
+     * The course's completion funnel and revenue (part B2), over its
+     * published lessons: in the last 7, 30 or 90 days, or all time.
+     */
+    async funnel(courseId: string, query: CourseFunnelQuery = {}) {
+      const row = await rowById(courseId);
+      const outline = await publishedOutline([row.id]);
+      return funnelOf(db, {
+        courseId: row.id,
+        slug: row.slug,
+        lessons: (outline.get(row.id) ?? []).flatMap((module) =>
+          module.lessons.map(({ id, title }) => ({ id, title })),
+        ),
+        days: query.days ?? null,
+        now: now(),
+      });
+    },
+
+    /**
      * A lesson opened in the player: enrols someone who may take the course
      * (once), and keeps it as where they are.
      */
@@ -2590,6 +2715,7 @@ export async function installSampleCourse(
     outcomes: sampleCourse.outcomes,
     faq: sampleCourse.faq,
     followUp: sampleCourse.followUp,
+    certificates: sampleCourse.certificates,
     status: "published",
     access: sampleCourse.access,
     createdBy: actorId,

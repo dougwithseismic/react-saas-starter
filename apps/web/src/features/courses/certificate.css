@@ -1,0 +1,265 @@
+/*
+ * A certificate's page (PRD 99, part B2), in the site's language and drawn
+ * like its PDF (apps/server/src/modules/courses/certificates.ts): warm
+ * paper in a hairline frame, the name in Tanker over an orange rule, Inter
+ * for the rest. A4 landscape from 768px; below it the paper grows to fit.
+ */
+@layer components {
+  .cert-page {
+    min-height: 100dvh;
+    background: var(--card);
+    color: var(--ink);
+  }
+  .cert-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 72px;
+  }
+  .cert-home {
+    color: var(--neutral);
+    transition: color 0.2s var(--ease-out-quad);
+  }
+  .cert-home:hover {
+    color: var(--primary);
+  }
+  .cert-verified {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 999px;
+    padding: 4px 12px 4px 8px;
+    background: var(--leaf);
+    color: var(--neutral);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .cert-verified svg {
+    width: 16px;
+    height: 16px;
+  }
+  .cert-main {
+    display: grid;
+    gap: 24px;
+    padding-bottom: 80px;
+  }
+
+  /* The certificate */
+  .cert-paper {
+    container-type: inline-size;
+    aspect-ratio: 1123 / 794;
+    width: 100%;
+    max-width: 1040px;
+    margin-inline: auto;
+    padding: 2.5cqi;
+    background: #fbfaf7;
+    box-shadow:
+      0 1px 2px rgb(17 17 17 / 0.06),
+      0 18px 50px rgb(17 17 17 / 0.1);
+  }
+  .cert-frame {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    border: 2px solid var(--neutral);
+    padding: 3.6cqi 5cqi 2.8cqi;
+  }
+  .cert-top,
+  .cert-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .cert-issuer {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.25cqi;
+    font-family: "Tanker", var(--font-body, sans-serif);
+    font-size: max(16px, 2.3cqi);
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .cert-mark {
+    display: grid;
+    place-items: center;
+    width: max(22px, 3cqi);
+    height: max(22px, 3cqi);
+    border-radius: 999px;
+    background: var(--primary);
+  }
+  .cert-mark span {
+    width: 35%;
+    height: 35%;
+    background: var(--secondary);
+  }
+  .cert-label {
+    display: block;
+    color: #5c5c5c;
+    font-size: max(10px, 1.1cqi);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  .cert-body {
+    display: grid;
+    gap: 1.6cqi;
+    justify-items: center;
+    text-align: center;
+  }
+  .cert-lead {
+    color: #5c5c5c;
+    font-size: max(14px, 1.6cqi);
+  }
+  .cert-name {
+    max-width: 84cqi;
+    font-family: "Tanker", var(--font-body, sans-serif);
+    font-size: max(30px, 7.4cqi);
+    font-weight: 400;
+    line-height: 1;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+  .cert-rule {
+    width: 10.7cqi;
+    height: max(3px, 0.36cqi);
+    background: var(--primary);
+  }
+  .cert-course {
+    max-width: 78cqi;
+    font-size: max(18px, 3.2cqi);
+    line-height: 1.2;
+  }
+  .cert-course a {
+    text-decoration: underline;
+    text-decoration-color: var(--stroke);
+    text-underline-offset: 0.2em;
+  }
+  .cert-length {
+    color: #5c5c5c;
+    font-size: max(13px, 1.4cqi);
+  }
+  .cert-foot {
+    align-items: flex-end;
+    border-top: 1px solid #d8d6d0;
+    padding-top: 1.6cqi;
+    font-size: max(13px, 1.5cqi);
+  }
+  .cert-foot > div {
+    display: grid;
+    gap: 4px;
+  }
+  .cert-foot-mid {
+    justify-items: center;
+    text-align: center;
+  }
+  .cert-foot-end {
+    justify-items: end;
+    text-align: end;
+  }
+  .cert-id {
+    color: #5c5c5c;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: max(11px, 1.2cqi);
+  }
+
+  /* Under it */
+  .cert-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px 16px;
+  }
+  .cert-actions .site-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+  .cert-text-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--stroke);
+    text-underline-offset: 4px;
+  }
+  .cert-proof {
+    display: grid;
+    gap: 10px;
+    width: 100%;
+    max-width: 680px;
+    margin-inline: auto;
+    border-radius: var(--radius-m);
+    padding: 24px 28px;
+    background: #fff;
+  }
+  .cert-proof h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .cert-proof .t-h6 svg {
+    width: 20px;
+    height: 20px;
+    color: var(--primary);
+  }
+  .cert-proof .t-body {
+    color: var(--dark-text);
+  }
+
+  /* An unknown link */
+  .cert-missing {
+    justify-items: start;
+    max-width: 560px;
+    padding-top: 12vh;
+  }
+  .cert-missing-mark {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 4px;
+    background: var(--pink);
+    color: var(--neutral);
+  }
+
+  /* A phone: the paper grows to fit its words. */
+  @container page (max-width: 767px) {
+    .cert-paper {
+      aspect-ratio: auto;
+      padding: 10px;
+    }
+    .cert-frame {
+      gap: 28px;
+      padding: 22px 18px 18px;
+    }
+    .cert-top {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .cert-body {
+      gap: 12px;
+    }
+    .cert-foot {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 14px;
+    }
+    .cert-foot-mid,
+    .cert-foot-end {
+      justify-items: start;
+      text-align: start;
+    }
+    .cert-id {
+      overflow-wrap: anywhere;
+    }
+    .cert-proof {
+      padding: 20px;
+    }
+  }
+}

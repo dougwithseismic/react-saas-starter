@@ -13,6 +13,7 @@ import type { PageContent } from "../pages.js";
 import { buildContent } from "./build.js";
 import { sampleCourseCopy } from "./course-copy.js";
 import { img } from "./pages/common.js";
+import { section, sx } from "./presets/kit.js";
 
 export type SampleCourseLesson = {
   id: string;
@@ -22,6 +23,8 @@ export type SampleCourseLesson = {
   description: string;
   minutes: number;
   preview: boolean;
+  /** What its clip says, one caption a line (part B2). */
+  narration: string[];
   content: PageContent;
 };
 export type SampleCourseModule = {
@@ -29,6 +32,13 @@ export type SampleCourseModule = {
   title: string;
   lessons: SampleCourseLesson[];
 };
+
+/**
+ * A sample lesson's clip (part B2): the demo key its Video block names, so
+ * the clip recorded for it (apps/web/tests/demos, `lessonRecipes`) plays
+ * there once it's published. Until then the lesson's poster shows.
+ */
+export const sampleLessonClip = (name: string) => `course-${name}`;
 
 const slug = "zero-to-one-growth";
 const cover = img(
@@ -72,7 +82,22 @@ const modules: SampleCourseModule[] = sampleCourseCopy.modules.map(
         minutes: lesson.minutes,
         // The first module is free to anyone.
         preview: m === 0,
+        narration: lesson.narration,
         content: buildContent([
+          // The lesson's clip (part B2), its poster until it's recorded.
+          section({ name: "Clip", style: sx({ paddingBottom: 24 }) }, [
+            {
+              block: "VideoEmbed",
+              name: "Lesson clip",
+              props: {
+                demo: sampleLessonClip(lesson.slug),
+                ratio: "16 / 9",
+                title: lesson.title,
+                poster: { src: poster.src, alt: poster.alt },
+                style: sx({ width: "100%", borderRadius: "var(--radius-m)" }),
+              },
+            },
+          ]),
           {
             block: "Article",
             name: "Lesson",
@@ -80,7 +105,7 @@ const modules: SampleCourseModule[] = sampleCourseCopy.modules.map(
               kicker: `Module ${m + 1} · Lesson ${l + 1}`,
               title: lesson.title,
               lead: lesson.lead,
-              markdown: `![${poster.alt}](${poster.src})\n\n${lesson.markdown}`,
+              markdown: lesson.markdown,
               contents: true,
               readingTime: false,
             },
@@ -101,6 +126,8 @@ export const sampleCourse = {
   outcomes: sampleCourseCopy.outcomes,
   faq: sampleCourseCopy.faq,
   followUp,
+  // Finishing it earns a certificate of completion (part B2).
+  certificates: true,
   access,
   // The template's sample author (answers library).
   teacher: "sam-rivera",

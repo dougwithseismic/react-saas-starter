@@ -50,12 +50,12 @@ const fontFiles = [
       ] as const,
   ),
 ] as const;
-const display = '"Tanker", "Inter", "Inter Ext"';
-const body = '"Inter", "Inter Ext"';
+export const display = '"Tanker", "Inter", "Inter Ext"';
+export const body = '"Inter", "Inter Ext"';
 
 type Fonts = Parameters<typeof satori>[1]["fonts"];
 let fonts: Promise<Fonts> | null = null;
-function loadFonts() {
+export function loadFonts() {
   if (!fonts) {
     const loading = Promise.all(
       fontFiles.map(async ([name, file]) => ({
@@ -75,7 +75,7 @@ function loadFonts() {
 }
 
 // kit/site.css's tokens.
-const palette = {
+export const palette = {
   neutral: "#111111",
   secondary: "#1e1e1e",
   primary: "#ff5600",
@@ -88,7 +88,10 @@ type Node = {
   type: string;
   props: { style?: Record<string, unknown>; children?: unknown };
 };
-const box = (style: Record<string, unknown>, children?: unknown): Node => ({
+export const box = (
+  style: Record<string, unknown>,
+  children?: unknown,
+): Node => ({
   type: "div",
   props: { style: { display: "flex", ...style }, children },
 });

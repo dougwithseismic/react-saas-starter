@@ -2,7 +2,7 @@
 title: Analytics and the audience
 summary: First-party analytics stored in your own database, the content report and funnel, real visitors' page speed, PostHog as an option, and email sign-ups, enquiries and gated downloads.
 section: Growth
-updated: 2026-11-30
+updated: 2026-12-02
 ---
 
 The starter stores every analytics event in your own Postgres, from the browser and the server, so you can see traffic, bounces, sources and conversions with no third-party account. It also collects an audience without a form tool: email sign-ups with double opt-in, contact enquiries and gated downloads.
@@ -30,6 +30,18 @@ Admin → Analytics → Content answers which pages bring in customers.
 - The **funnel** follows first visits through taking a step (a tool, a booking, a download or the newsletter) to signing up and paying. Choose a page to see the funnel for visitors who landed there.
 
 The user and organisation panels in Admin show where each one first came from. Experiments count their goals from the same stored events. See [A/B and bandit tests](/docs/ab-and-bandit-tests).
+
+## A course's funnel and revenue
+
+Each course in Admin → Courses has an **Analytics** tab. It follows the people who enrolled, over all time or the last 7, 30 or 90 days: how many enrolled, opened a lesson, completed each lesson in turn and finished. The lesson where most people stop is highlighted, so you know which one to look at first. Your own team, admins and viewers, isn't counted. It also shows how many certificates of completion were given.
+
+Below that is what the course brought in, counted only from what your site records:
+
+- **Subscriptions from the course**: the ones started at the course's own offer, on its page or a lesson's, with how many are trials.
+- **New monthly revenue** from those subscriptions, by currency. A trial adds none until it's paid.
+- **How students got in**: with a plan that includes the course, free, from your email list, or added by you.
+
+A plan that includes several courses isn't split between them. Store orders aren't counted until a course can be sold on its own. Refunds and cancellations aren't taken off here; they're in Admin → Subscriptions. Agents read the same numbers with the `course_funnel` tool.
 
 ## Speed
 

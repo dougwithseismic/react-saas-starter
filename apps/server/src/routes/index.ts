@@ -568,7 +568,10 @@ export function apiRoutes(
     .route("/api", orderRoutes(auth, storeOrders))
     .route(
       "/api",
-      courseRoutes(auth, courses, pages, viewers, env.BETTER_AUTH_SECRET),
+      courseRoutes(auth, courses, pages, viewers, env.BETTER_AUTH_SECRET, {
+        origin: env.APP_ORIGIN,
+        name: () => site.identity().then((identity) => identity.name),
+      }),
     )
     .route(
       "/api",

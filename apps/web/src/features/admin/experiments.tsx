@@ -4,7 +4,6 @@ import {
   type ExperimentSummary,
   experimentLimits,
   isSampleData,
-  pagePath,
 } from "@repo/contracts";
 import {
   Badge,
@@ -82,6 +81,7 @@ import {
   signedPercent,
   statusCopy,
 } from "../experiments/queries";
+import { useTestPath } from "../experiments/test-path";
 import { EmptyRow, ListToolbar, SelectableRow } from "./list";
 import type { ExperimentSortKey } from "./search";
 
@@ -377,6 +377,7 @@ function RowActions({
     enabled: open && pageDraft,
   });
   const live = test.status === "running" || test.status === "paused";
+  const shown = useTestPath([test.pageSlug]);
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
@@ -476,7 +477,7 @@ function RowActions({
           </DropdownMenuItem>
         )}
         <DropdownMenuItem asChild>
-          <a href={pagePath(test.pageSlug)} target="_blank" rel="noreferrer">
+          <a href={shown.path(test.pageSlug)} target="_blank" rel="noreferrer">
             <ExternalLink />
             View page
           </a>
