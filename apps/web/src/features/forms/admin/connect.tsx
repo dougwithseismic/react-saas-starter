@@ -1157,6 +1157,13 @@ export function ConnectTab({ form }: { form: FormDetail }) {
             Set things up now. Answers start once the form is live.
           </Alert>
         )}
+        {(form.published ?? form.draft).settings.sandbox && (
+          <Alert tone="info" title="A sandbox form">
+            It's for trying forms out. Its answers stay in its inbox: nothing
+            below, and no webhook or hook, hears of them, so none reaches your
+            audience.
+          </Alert>
+        )}
         {empty ? (
           <SettingsCard
             title="Send answers somewhere"

@@ -856,7 +856,8 @@ export function createForms(
   /**
    * Tells everyone who listens that an answer arrived: the stored
    * `form.submitted` event (experiment goals) and the form's listeners
-   * (destinations and webhooks). Never throws.
+   * (destinations and webhooks). A sandbox form's answers (PRD 106) stop
+   * at the event: they stay in its inbox and go nowhere else. Never throws.
    */
   async function announce(
     form: FormSubmitted["form"],
@@ -878,6 +879,7 @@ export function createForms(
         occurredAt: entry.createdAt,
       },
     ]);
+    if (form.definition.settings.sandbox) return;
     const { visitorId: _visitor, userId: _user, ...submission } = entry;
     for (const listener of listeners) {
       try {

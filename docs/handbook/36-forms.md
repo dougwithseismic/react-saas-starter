@@ -509,6 +509,15 @@ the reply template, the newsletter, the download email and the alerts channel ar
 before an admin adds a step that would only be skipped. Viewers get webhook addresses masked and
 no controls that change anything.
 
+**Sandbox forms (PRD 106).** A definition whose `settings.sandbox` is true is for trying forms out,
+like the marketing site's "Try it here" form. Its answers are stored in its own inbox like any
+form's, and the `form.submitted` event still goes out (it's analytics), but `announce` in
+`modules/forms/service.ts` stops there: no listener hears of them, so no destination (the
+newsletter's included, which is how answers reach the audience), webhook or hook does. The
+Connect tab says so on a sandbox form. Ask nothing personal in one: the read-only demo account
+can read its inbox. There's no switch for it in the builder; the site template's showcase form
+sets it (`showcase_form_try`, see [Site editor](site-editor)).
+
 ### Results
 
 `GET /admin/forms/{formId}/results?days=7|30|90` counts distinct visitors from the analytics

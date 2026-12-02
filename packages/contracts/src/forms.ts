@@ -419,6 +419,11 @@ export const formSettingsSchema = z.object({
   closedMessage: line(formLimits.help),
   dailyCap: z.number().int().min(1).max(formLimits.maxDailyCap),
   progress: z.enum(["bar", "steps", "none"]),
+  // A sandbox (PRD 106): a form for trying forms out, like the site's own
+  // "Try it here". Its answers stay in its own inbox: no destination,
+  // webhook or hook hears of them, so none reaches the audience. Ask no
+  // personal details in one; anyone who can read the inbox sees them.
+  sandbox: z.boolean().optional(),
 });
 export type FormSettings = z.infer<typeof formSettingsSchema>;
 
