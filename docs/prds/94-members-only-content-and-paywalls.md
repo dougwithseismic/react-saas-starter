@@ -303,7 +303,7 @@ leak through the normal flows. What changed, and the choices made:
 
 ### Part B (2026-12-01)
 
-Built on part A and PRD 99's grant rule. Migration `0074_paywall-meter.sql` (self-contained,
+Built on part A and PRD 99's grant rule. Migration `0082_paywall-meter.sql` (self-contained,
 so it regenerates with one `drizzle-kit generate` if another lands first) adds
 `paywall_readers` (`id`, `user_id` with `cascade`, `subscriber_id` with `set null`, `email_at`,
 `email_paywall`, `bound_at`; indexed by user, and by subscriber where set), `paywall_reads`
