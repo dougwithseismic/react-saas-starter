@@ -275,6 +275,22 @@ can follow any part.
   feature catalogue (PRD 104: its index entry and copy, a public docs page, a clip recipe) is
   for when the feature is complete; until then it has no feature page or menu entry.
 
+### Part A1 follow-up (sample spaces)
+
+- **Sample spaces.** The site patch, `site:reset` and demo staging add Announcements, Introductions
+  and Questions (everyone signed in) to a community with no spaces, with a pinned welcome post
+  and a starter thread in each of the other two, posted by the first admin (the oldest admin who
+  isn't banned; demo staging names Avery). The copy is `templateCommunity` in
+  `packages/contracts/src/site-template/community.ts`; the add is `installCommunitySamples` in
+  `apps/server/src/modules/community/samples.ts`. Spaces have `sample_space_` ids and posts fixed
+  UUIDs (a thread's address needs one), so no migration. Once only: a `community.samples_added`
+  audit entry, a `community.space_created` or `community.space_deleted` entry, or any space keeps
+  them out, and the patch says which. With no admin, the spaces come without posts. No removal
+  action: courses have none, so the store's audited Remove sample products isn't a pattern every
+  sample follows. A space holding a post can't be deleted, as before. Tests:
+  `apps/server/tests/integration/community-samples.test.ts` and a case in
+  `tests/unit/community.test.ts`.
+
 ### Part A1 in production
 
 Live 2026-12-02 as b5f4bc46 (#143). Migration 0087_community; the site patch added the community

@@ -1,6 +1,6 @@
 ---
 title: Community
-summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators.
+summary: The members' community at /community (an address Site settings can change), in the site's look. Spaces of discussion, announcements or a course's students, readable by plan, feature or enrolment. Posts with replies one level deep, quotes, @mentions, answers, reactions, unread markers and search. Version history, and soft delete a moderator can undo for 30 days. The header's bell. Moderators per space or for all, checked on the server and audited. Admin → Community for spaces, groups and moderators. Sample spaces and a welcome post for a community with none.
 area: Product
 order: 45
 ---
@@ -66,6 +66,16 @@ read one of its spaces.
 Admin → Site settings → Community (`/admin/site/community`) changes the address, to one or
 two parts the app doesn't use (`/club` or `/talk/members`). It's refused while a page has that
 address or one under it, and once it's moved Admin → Pages refuses a page there or under it.
+
+**Sample spaces.** A new site's community isn't empty. The site patch, `site:reset` and demo
+staging add three spaces to a community that has none: Announcements (only admins and
+moderators post), Introductions and Questions, all for everyone signed in. Announcements has a
+pinned welcome post, and the other two a starter thread each, posted by the site's first admin,
+who can edit them as their own. Nothing else is made up: no replies, reactions or members. They
+come once. A community with spaces, or where an admin has added or deleted one, never gets them,
+and spaces an owner removes don't come back. With no admin yet, the spaces come without the
+posts. Like any space, one holding a post can't be deleted: move the post first, or lock the
+space to admins.
 
 The community's page is a system page designed in the editor, like the newsletter's: the
 Community block with its heading and intro. The pages list badges it Community, and it can't be
@@ -174,6 +184,17 @@ who moderates nowhere gets that same 404 unaudited, like any member. Successful 
 audited by the audit middleware's rules in `audit/actions.ts` (`everyone: true`, since
 moderators aren't admins), and so is every Admin → Community write.
 
+**Sample spaces** (the A1 follow-up). `templateCommunity` in `site-template/community.ts` holds
+them: spaces with `sample_space_` ids, and posts with fixed UUIDs, since a thread's address needs
+one. `installCommunitySamples` in `samples.ts` adds them in one transaction, under an advisory
+lock, with a `community.samples_added` audit entry. It adds nothing when that entry, a
+`community.space_created` or `community.space_deleted` entry, or any space is there. The posts
+are by the oldest admin who isn't banned (demo staging names its admin), and are marked read for
+them, as their own posts are; with no admin, there are none. The site patch runs it where the
+template is or is being added, like the sample products, and prints one line ("Community: added
+3 sample spaces, a welcome post and 2 starter threads, posted by …", or "Community: no sample
+spaces added, because …"). `--skip community-samples` leaves them out.
+
 **Limits.** Each member's writes are rate limited per server: 20 posts, 60 replies, 300
 reactions, 30 images and 200 moderation actions per 10 minutes. The Mention box's lookups
 (`GET /api/community/members`) are limited to 60 a minute. The read-only middleware refuses
@@ -187,12 +208,16 @@ every write from the demo account.
   schema, and the bell's sentences.
 - `packages/contracts/src/site-template/pages/community.ts`: the template's `community/home`
   page.
+- `packages/contracts/src/site-template/community.ts`: the sample spaces and posts.
 - `packages/db/src/schema/community.ts` and migration `0087_community.sql`: settings, groups,
   spaces, posts, versions, reactions, mentions, moderators, reads, visits and notifications.
 - `apps/server/src/modules/community/service.ts`: everything above, and Admin → Community.
 - `apps/server/src/modules/community/routes.ts`: `/api/community/...` for members and
   `/api/admin/community/...` for admins, the rate limits and the audited refusals.
 - `apps/server/src/modules/community/link-preview.ts`: link previews.
+- `apps/server/src/modules/community/samples.ts`: adding the sample spaces and posts, and the
+  site patch's line about them; `site-patch.ts`, `scripts/site-reset.ts` and
+  `scripts/demos-stage.ts` call it.
 - `apps/server/src/modules/pages/routes.ts`: the community hook in the pages API;
   `pages/service.ts`: `checkCommunityBase`, no page at or under the base.
 - `apps/server/src/modules/audit/actions.ts`: the `community.*` audit rules.
@@ -239,7 +264,7 @@ every write from the demo account.
 - Lock the row (`FOR UPDATE`) before writing what depends on it: the thread for a reply, the
   post for a move or an edit.
 - Never invent activity: counts are counted, empty states say so, and the editor shows no sample
-  posts.
+  posts. The sample spaces' posts are the first admin's, with nothing around them.
 - Don't hand-edit the migration journal. Generate migrations with `pnpm db:generate`.
 - Part A2 adds email to `community_notifications` rows (`emailed_at`); don't send mail from
   part A1's code.
@@ -248,7 +273,8 @@ every write from the demo account.
 
 - `pnpm --filter @repo/server exec tsx --test tests/unit/community.test.ts`: addresses, who a
   space opens for, mentions, bodies (nesting and formatting marks, thousands deep refused
-  without throwing), the bell's sentences, link previews.
+  without throwing), the bell's sentences, link previews, the sample spaces' copy and the site
+  patch's line about them.
 - `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test --test-concurrency=1
   tests/integration/community.test.ts`: Admin → Community, pages refused under a moved base,
   who reads what, a locked space's posts kept out of every route (a moderator's probe a 404,
@@ -257,6 +283,11 @@ every write from the demo account.
   another, and audited), a reply sent mid-move, a reply judged by its thread's space, soft
   delete and restore (gone for moderators too after 30 days), the members lookup limit, and the
   demo account.
+- `TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test
+  tests/integration/community-samples.test.ts`: the sample spaces, on a database of their own:
+  kept out by spaces already there or added or deleted before, the spaces without posts when
+  there's no admin, the site patch's dry run and line, the add by the first admin, a member's
+  view, a second run adding nothing, and the owner's spaces left alone.
 - `pnpm --filter @repo/web exec playwright test community`: a member posts, another replies and
   mentions them and the bell shows it; a moderator hides a post; a body that can't be drawn and
   a made-up mention; a locked space; desktop and mobile, with no sideways scrolling at 390px.

@@ -3,9 +3,9 @@
  * 89): drops and recreates it, migrates it, installs the site template
  * and its sample course, signs up an admin and the demo account (Jordan
  * Ellis, a viewer who owns Northwind Studio), and adds the demo
- * organisation's sample data (PRD 56 and 85) and the store's sample
- * products (PRD 93). Then it writes both accounts' session cookies to
- * --out, for the
+ * organisation's sample data (PRD 56 and 85), the store's sample
+ * products (PRD 93) and the community's sample spaces and posts (PRD 102).
+ * Then it writes both accounts' session cookies to --out, for the
  * recorder (apps/web/tests/demos/record.ts), which runs this with the same
  * variables as the server it starts.
  *
@@ -35,6 +35,7 @@ import { migrateDatabase } from "@repo/db/migrate";
 import { readEnvironment } from "../src/config/env.js";
 import { createAnswers } from "../src/modules/answers/service.js";
 import { createAuth } from "../src/modules/auth/auth.js";
+import { installCommunitySamples } from "../src/modules/community/samples.js";
 import { installSampleCourse } from "../src/modules/courses/service.js";
 import {
   applySampleData,
@@ -164,6 +165,14 @@ try {
   await applySampleData(db, plan);
   // The store's sample products, added by the admin as site:reset adds them.
   await createStoreSamples(db).installFor(ids.admin ?? "");
+  // The community's sample spaces and posts, posted by the admin.
+  await installCommunitySamples(db, {
+    authorId: ids.admin,
+    actor: {
+      actorId: ids.admin ?? "",
+      actorEmail: demoAccounts.admin.email,
+    },
+  });
   await stageSite(db, ids.admin ?? "");
   await stageBusinessClips(db, { adminId: ids.admin ?? "" });
   // The demo account opens on its organisation, Northwind Studio.

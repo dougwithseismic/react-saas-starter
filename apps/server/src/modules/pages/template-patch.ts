@@ -37,7 +37,8 @@
  *   named with --skip): left alone and listed.
  *
  * A site without courses also gets the sample course (PRD 99), its lessons
- * published, unless an admin deleted it before.
+ * published, unless an admin deleted it before. A community with no spaces
+ * gets the sample spaces and posts (PRD 102, part A1 follow-up), once.
  *
  * Every page it adds, replaces or drafts is in the audit log, by the "Site
  * patch" actor, in the same transaction: page.published for adds and
@@ -801,6 +802,8 @@ export type SitePatch = {
   store?: string;
   /** The sample course it adds (PRD 99), by address: only to a site without courses. */
   courses?: string[];
+  /** Its line about the community's sample spaces (PRD 102, part A1 follow-up), if it looked. */
+  community?: string;
 };
 
 /**
@@ -823,6 +826,7 @@ export async function runSitePatch(
     glossary,
     store,
     courses,
+    community,
     onPublished,
     at = new Date(),
   }: {
@@ -869,6 +873,16 @@ export async function runSitePatch(
       tx: Transaction,
       options: { apply: boolean; at: Date },
     ) => Promise<string[]>;
+    /**
+     * Adds the sample community spaces and posts (PRD 102, part A1
+     * follow-up) to a community with no spaces, once; with `apply` false,
+     * says whether it would. Returns the report's line. Like the sample
+     * products, only on a site the template is on or is being added to.
+     */
+    community?: (
+      tx: Transaction,
+      options: { apply: boolean; at: Date },
+    ) => Promise<string>;
     /**
      * Hears each page it publishes (one it adds, one it replaces), in the
      * transaction: the command raises `page.published` (PRD 105), as a
@@ -968,6 +982,12 @@ export async function runSitePatch(
       store && (installed || actions.some((action) => action.kind === "add"))
         ? store
         : undefined;
+    // And so do the community's sample spaces.
+    const withCommunity =
+      community &&
+      (installed || actions.some((action) => action.kind === "add"))
+        ? community
+        : undefined;
     if (!apply)
       return {
         actions,
@@ -978,6 +998,9 @@ export async function runSitePatch(
         ...(withGlossary ? { glossary: await withGlossary(tx, false) } : {}),
         ...(withStore ? { store: await withStore(tx, false) } : {}),
         courses: (await courses?.(tx, { apply, at })) ?? [],
+        ...(withCommunity
+          ? { community: await withCommunity(tx, { apply, at }) }
+          : {}),
       };
 
     const bySlug = new Map(template.map((page) => [page.slug, page]));
@@ -1111,6 +1134,9 @@ export async function runSitePatch(
     // The sample course before the store, whose sample bundle holds it.
     const course = (await courses?.(tx, { apply, at })) ?? [];
     const shop = withStore ? await withStore(tx, true) : undefined;
+    const talk = withCommunity
+      ? await withCommunity(tx, { apply, at })
+      : undefined;
     if (course.length)
       await tx.insert(schema.auditLog).values(
         course.map((path) => ({
@@ -1133,6 +1159,7 @@ export async function runSitePatch(
       ...(terms ? { glossary: terms } : {}),
       ...(shop ? { store: shop } : {}),
       courses: course,
+      ...(talk ? { community: talk } : {}),
     };
   });
 }
@@ -1149,6 +1176,7 @@ export function describeSitePatch(
     hidden = [],
     store,
     courses = [],
+    community,
   }: {
     apply: boolean;
     installed?: boolean;
@@ -1158,6 +1186,7 @@ export function describeSitePatch(
     hidden?: string[];
     store?: string;
     courses?: string[];
+    community?: string;
   },
 ): string {
   const count = (kind: PatchAction["kind"]) =>
@@ -1231,6 +1260,8 @@ export function describeSitePatch(
   }
   // The store's sample products (PRD 98), in one line.
   if (store) lines.push(store);
+  // The community's sample spaces (PRD 102, part A1 follow-up), in one line.
+  if (community) lines.push(community);
   lines.push(
     apply
       ? "Done. Pages with new sections in the draft wait for a person to publish them."

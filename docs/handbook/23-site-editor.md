@@ -1924,7 +1924,8 @@ pnpm --filter @repo/server site:patch --apply         # do it, in one transactio
 On a site the template is on, or is being added to, the patch also adds the template's glossary
 terms whose names and addresses are free (see [Glossary](glossary)); `--skip glossary` leaves
 them out. It lists any published page at `glossary` or under it as hidden, since the glossary
-answers at those addresses.
+answers at those addresses. It also adds the community's sample spaces and posts to a community
+with no spaces, once (see [Community](community)); `--skip community-samples` leaves them out.
 
 In production it runs in the server's container: see [Deployment](deployment).
 

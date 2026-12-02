@@ -2,6 +2,21 @@
 
 ## 2026-12-02
 
+### The community starts with sample spaces and a welcome post (PRD 102, part A1 follow-up) · Improved
+- A community with no spaces now gets three to start with: Announcements, where only you and
+  your moderators post and members reply, Introductions and Questions. Everyone signed in can
+  read them.
+- Announcements opens with a pinned welcome post that explains the spaces, and Introductions and
+  Questions each have a starter thread. They're posted by your site's first admin, who can edit
+  them like any of their own posts. No replies, reactions or members are made up.
+- They come once, with the next site update. If your community already has spaces, or you've
+  added or deleted any in Admin → Community, it's left as it is, and spaces you remove don't
+  come back.
+- Rename them, change who reads them or put them in groups in Admin → Community, as with any
+  space. A space with a post in it can't be deleted, so move the post to another space first,
+  or lock the space to admins.
+- Try it: open `/community` and read the welcome post in Announcements.
+
 ### Sell a course in the store (PRD 99, part C1) · New
 - On a course's Access tab in Admin → Courses, turn on **Sold in the store** and give it a price.
   The course gets a store product of kind Course, with a link each way between Admin → Courses
