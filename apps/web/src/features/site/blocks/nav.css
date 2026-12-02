@@ -4,6 +4,13 @@
  * can't say. The panel fades and drops in, morphs its height between menus,
  * and slides the menus past each other in the direction of travel.
  */
+/* The Features menu's fade, animated by its scroll (see .nav-fm-cols). */
+@property --nav-fm-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @layer components {
   .nav-header {
     padding-block: var(--nav-pad);
@@ -179,6 +186,20 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  /* On a short screen the last rows fade out until they're scrolled to,
+     so the panel shows there's more. Where scroll timelines aren't
+     supported, or nothing overflows, there's no fade. */
+  @supports (animation-timeline: scroll()) {
+    .nav-fm-cols {
+      mask-image: linear-gradient(
+        to bottom,
+        #000 calc(100% - var(--nav-fm-fade)),
+        transparent
+      );
+      animation: nav-fm-fade linear both;
+      animation-timeline: scroll(self);
+    }
+  }
   .nav-fm-col {
     display: flex;
     min-width: 0;
@@ -311,6 +332,14 @@
     }
   }
 
+  @keyframes nav-fm-fade {
+    from {
+      --nav-fm-fade: 48px;
+    }
+    to {
+      --nav-fm-fade: 0px;
+    }
+  }
   @keyframes nav-rise {
     from {
       opacity: 0;
