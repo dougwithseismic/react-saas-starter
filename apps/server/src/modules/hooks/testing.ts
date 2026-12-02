@@ -74,14 +74,14 @@ export async function fireAppEvent<N extends AppEventName>(
             fired.tracked.push({ event: tracked, properties, userId });
           },
           entitlements,
-          event: { ...event, attempt, test },
+          event: { ...event, attempt, test, replay: false },
           signal,
         }),
       hook.timeoutMs,
     );
-    const { thrown, ...outcome } = result;
-    fired.results.push({ hook: hook.name, ...outcome });
-    if (outcome.outcome !== "succeeded") throw thrown;
+    const { outcome, durationMs, error, stack, thrown } = result;
+    fired.results.push({ hook: hook.name, outcome, durationMs, error, stack });
+    if (outcome !== "succeeded") throw thrown;
   }
   return fired;
 }

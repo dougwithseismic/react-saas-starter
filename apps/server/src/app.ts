@@ -93,6 +93,7 @@ import { glossaryLinkSources } from "./modules/glossary/sources.js";
 import { referenceMarkdown } from "./modules/handbook/reference.js";
 import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
+import { appRoutes } from "./modules/hooks/app-routes.js";
 import { type AppEvents, createAppEvents } from "./modules/hooks/service.js";
 import { isMediaFile, isUpload } from "./modules/media/routes.js";
 import { createMedia } from "./modules/media/service.js";
@@ -569,6 +570,15 @@ export function createApp(
       feeds: givenFeeds,
     }),
   );
+  // The buyer's own routes (PRD 105, part B) under /api/app, if any.
+  const buyerRoutes = appRoutes(appEvents.app, {
+    auth,
+    db,
+    env,
+    logger,
+    entitlements: (organizationId) => billing.entitlements(organizationId),
+  });
+  if (buyerRoutes) app.route("/api/app", buyerRoutes);
   app.route("/api", handbookRoutes(auth, handbook));
   const changelog = createChangelog({
     reload: env.NODE_ENV === "development",

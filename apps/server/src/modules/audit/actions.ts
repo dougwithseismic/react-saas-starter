@@ -1038,6 +1038,18 @@ export const auditRules: AuditRule[] = [
     action: "hook.test_sent",
     target: { type: "app_event", body: "event" },
   },
+  {
+    method: "POST",
+    path: "/api/admin/developers/events/{eventId}/replay",
+    action: "hook.replayed",
+    target: { type: "app_event", param: "eventId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/developers/jobs/{job}/run",
+    action: "job.run_now",
+    target: { type: "app_job", param: "job" },
+  },
   // Forms (PRD 73). Bulk changes to submissions name the form; deleting
   // submissions is one of the bulk actions.
   {

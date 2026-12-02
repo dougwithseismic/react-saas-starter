@@ -61,6 +61,33 @@ function refuse(
 }
 
 /**
+ * The refusal for an admin's change without a passkey sign-in in the last
+ * `adminStepUpMinutes`, or null when it may go ahead (the check is off, or
+ * the session isn't an admin's, or it stepped up). Shared by the admin
+ * routes' middleware below and the buyer's `requireAdmin` (PRD 105), so
+ * both refuse the same way.
+ */
+export async function stepUpRefusal(
+  c: Context<AppEnv>,
+  db: Database,
+  env: Pick<Environment, "ADMIN_PASSKEY_STEP_UP">,
+  session: Session | null,
+): Promise<Response | null> {
+  if (env.ADMIN_PASSKEY_STEP_UP === "off") return null;
+  if (session?.user.role !== "admin") return null;
+  if (steppedUp(session)) return null;
+  const [row] = await db
+    .select({ n: count() })
+    .from(schema.passkey)
+    .where(eq(schema.passkey.userId, session.user.id));
+  const passkeys = row?.n ?? 0;
+  if (passkeys > 0) return refuse(c, "passkeyRequired");
+  // Registering the first passkey is how an admin gets one.
+  if (passkeyChanges.test(c.req.path)) return null;
+  return refuse(c, "passkeySetupRequired");
+}
+
+/**
  * Refuses an admin's change unless a passkey opened their session in the last
  * `adminStepUpMinutes`. The web app catches the code, asks for the passkey
  * and retries. Signed-out requests and non-admins pass through to the
@@ -74,18 +101,13 @@ export function requirePasskeyStepUp(
   return createMiddleware<AppEnv>(async (c, next) => {
     if (env.ADMIN_PASSKEY_STEP_UP === "off") return next();
     if (!needsStepUp(c.req.method, c.req.path)) return next();
-    const session = await requestSession(c, auth);
-    if (session?.user.role !== "admin") return next();
-    if (steppedUp(session)) return next();
-    const [row] = await db
-      .select({ n: count() })
-      .from(schema.passkey)
-      .where(eq(schema.passkey.userId, session.user.id));
-    const passkeys = row?.n ?? 0;
-    if (passkeys > 0) return refuse(c, "passkeyRequired");
-    // Registering the first passkey is how an admin gets one.
-    if (passkeyChanges.test(c.req.path)) return next();
-    return refuse(c, "passkeySetupRequired");
+    const refusal = await stepUpRefusal(
+      c,
+      db,
+      env,
+      await requestSession(c, auth),
+    );
+    return refusal ?? next();
   });
 }
 

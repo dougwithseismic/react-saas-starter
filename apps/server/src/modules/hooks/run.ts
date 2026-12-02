@@ -1,7 +1,9 @@
 /*
- * Running the buyer's code with a deadline (PRD 105): a hook or a guard
- * gets an AbortSignal that fires when its time is up, and whatever it was
- * doing stops counting. Shared by the worker and the test helper.
+ * Running the buyer's code with a deadline (PRD 105): a hook, a guard or a
+ * job gets an AbortSignal that fires when its time is up (or, for a job,
+ * when the server shuts down), and whatever it was doing stops counting.
+ * The code itself can't be stopped, so `ended` says when it really ends.
+ * Shared by the worker, the jobs and the test helper.
  */
 import { hookLimits } from "@repo/contracts";
 
@@ -12,12 +14,20 @@ class TimedOut extends Error {
   }
 }
 
-/** Runs `task`, rejecting with TimedOut (and aborting) after `ms`. */
-async function withDeadline<T>(
+/**
+ * Runs `task`, rejecting with TimedOut (and aborting) after `ms`. `stop`
+ * aborts its signal early (a job's at shutdown). `ended` settles when the
+ * task itself does, which may be after the deadline.
+ */
+function withDeadline<T>(
   task: (signal: AbortSignal) => T | Promise<T>,
   ms: number,
-): Promise<Awaited<T>> {
+  stop?: AbortSignal,
+): { result: Promise<Awaited<T>>; ended: Promise<void> } {
   const controller = new AbortController();
+  const stopped = () => controller.abort(stop?.reason);
+  if (stop?.aborted) stopped();
+  else stop?.addEventListener("abort", stopped, { once: true });
   let timer: NodeJS.Timeout | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
@@ -26,14 +36,18 @@ async function withDeadline<T>(
       reject(error);
     }, ms);
   });
-  try {
-    return await Promise.race([
-      Promise.resolve().then(() => task(controller.signal)),
-      deadline,
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+  const running = Promise.resolve().then(() => task(controller.signal));
+  const ended = running.then(
+    () => {},
+    () => {},
+  );
+  void ended.finally(() => stop?.removeEventListener("abort", stopped));
+  return {
+    result: Promise.race([running, deadline]).finally(() =>
+      clearTimeout(timer),
+    ),
+    ended,
+  };
 }
 
 /** The error's message for the log, cut short. */
@@ -64,20 +78,26 @@ export type Outcome = {
   stack: string | null;
 };
 
-/** Runs one hook or guard and says how it went; never throws. */
+/**
+ * Runs one hook, guard or job and says how it went; never throws. After a
+ * time out, `ended` settles when the code really stops.
+ */
 export async function attemptTask(
   task: (signal: AbortSignal) => unknown,
   timeoutMs: number,
-): Promise<Outcome & { thrown?: unknown }> {
+  { stop }: { stop?: AbortSignal } = {},
+): Promise<Outcome & { thrown?: unknown; ended: Promise<void> }> {
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
+  const { result, ended } = withDeadline(task, timeoutMs, stop);
   try {
-    await withDeadline(task, timeoutMs);
+    await result;
     return {
       outcome: "succeeded",
       durationMs: elapsed(),
       error: null,
       stack: null,
+      ended,
     };
   } catch (thrown) {
     const timedOut = thrown instanceof TimedOut;
@@ -87,6 +107,7 @@ export async function attemptTask(
       error: timedOut ? thrown.message : describeError(thrown),
       stack: timedOut ? null : trimStack(thrown),
       thrown,
+      ended,
     };
   }
 }

@@ -282,10 +282,12 @@ export const auditActions = {
   "newsletter.suppression_added": "Suppressed an address",
   "newsletter.suppression_removed": "Removed an address's suppression",
   "newsletter.pages_added": "Added the newsletter's pages",
-  // Hooks (PRD 105): the code is the buyer's, so only these two are admin
-  // writes.
+  // Hooks and jobs (PRD 105): the code is the buyer's, so only running it
+  // from the admin is an admin write.
   "hook.retried": "Retried a hook run",
   "hook.test_sent": "Sent a test event to hooks",
+  "hook.replayed": "Replayed an event to its hooks",
+  "job.run_now": "Ran a scheduled job now",
   // Product feeds and Meta's events (PRD 103, part A).
   "store.feed_created": "Added a product feed",
   "store.feed_updated": "Changed a product feed",
@@ -356,9 +358,11 @@ export const auditTargetTypes = [
   // Product feeds (PRD 103).
   "feed",
   "request",
-  // Hooks (PRD 105): a run, and an event by its name.
+  // Hooks (PRD 105): a run, an event by its name (or by its id in the
+  // outbox, for a replay), and a scheduled job by its name.
   "hook_run",
   "app_event",
+  "app_job",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;

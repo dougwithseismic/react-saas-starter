@@ -602,6 +602,8 @@ export const hookLimits = {
   retentionDays: 30,
   /** Retry now's limit per run. */
   manualRetries: 20,
+  /** Replays an event can have, like Retry now's limit (part B). */
+  replaysPerEvent: 20,
   /** Runs the log lists at once. */
   recentRuns: 50,
   /** How far back a hook's failures are counted. */
@@ -673,6 +675,8 @@ export const hookRunSchema = z.object({
   status: z.enum(hookRunStatuses),
   /** Sent from Send a test event, or `pnpm hooks:fire`. */
   test: z.boolean(),
+  /** Made by replaying the event from the outbox (part B). */
+  replay: z.boolean(),
   /** A worker holds it right now. */
   running: z.boolean(),
   attemptCount: z.number().int(),
@@ -689,6 +693,11 @@ export const hookRunDetailSchema = hookRunSchema.extend({
   attempts: z.array(hookAttemptSchema),
   /** Whether Retry now is open: not succeeded, not held, under the limit. */
   canRetry: z.boolean(),
+  /**
+   * The event is raised once for what it's about (a first payment, once
+   * per organisation), so its hooks may expect never to run twice.
+   */
+  once: z.boolean(),
 });
 export type HookRunDetail = z.infer<typeof hookRunDetailSchema>;
 
@@ -763,3 +772,133 @@ export const hookTestResultSchema = z.object({
   runs: z.array(hookRunSchema),
 });
 export type HookTestResult = z.infer<typeof hookTestResultSchema>;
+
+/* The outbox and replays (part B) ---------------------------------------- */
+
+/** An event as the outbox holds it, with how its runs went. */
+export const outboxEventSchema = z.object({
+  id: z.string(),
+  name: appEventNameSchema,
+  occurredAt: z.string(),
+  test: z.boolean(),
+  /** Its runs by status, replays included. */
+  runs: z.object({
+    pending: z.number().int(),
+    succeeded: z.number().int(),
+    failed: z.number().int(),
+  }),
+  /** Runs made by replaying it. */
+  replays: z.number().int(),
+  /**
+   * Raised once for what it's about (a first payment, once per
+   * organisation), so its hooks may expect never to run twice.
+   */
+  once: z.boolean(),
+});
+export type OutboxEvent = z.infer<typeof outboxEventSchema>;
+export const outboxEventListSchema = z.object({
+  events: z.array(outboxEventSchema),
+});
+export type OutboxEventList = z.infer<typeof outboxEventListSchema>;
+export const outboxQuerySchema = z.object({
+  event: appEventNameSchema.optional(),
+});
+export type OutboxQuery = z.infer<typeof outboxQuerySchema>;
+/** Replaying an event: the new runs, one per hook registered for it now. */
+export const hookReplayResultSchema = hookTestResultSchema;
+export type HookReplayResult = HookTestResult;
+
+/* Scheduled jobs (part B) ------------------------------------------------ */
+
+export const jobLimits = {
+  /** A job's time limit: the same rules as a hook's. */
+  defaultTimeoutMs: hookLimits.defaultTimeoutMs,
+  minTimeoutMs: hookLimits.minTimeoutMs,
+  maxTimeoutMs: hookLimits.maxTimeoutMs,
+  /** How often each server looks for a job that's due. */
+  checkEveryMs: 15_000,
+  /** Runs the log lists at once. */
+  recentRuns: 50,
+  failureWindowDays: hookLimits.failureWindowDays,
+  /** Days a run stays in the log. */
+  retentionDays: hookLimits.retentionDays,
+  /**
+   * A server finding another schedule for a job takes it back after this
+   * long (at once if it was written before the server started).
+   */
+  scheduleHealMs: 5 * 60_000,
+} as const;
+
+export const jobRunStatuses = [
+  "running",
+  "succeeded",
+  "failed",
+  "timed_out",
+] as const;
+export type JobRunStatus = (typeof jobRunStatuses)[number];
+
+export const jobRunSchema = z.object({
+  id: z.string(),
+  job: z.string(),
+  status: z.enum(jobRunStatuses),
+  /** Run now in Admin → Developers, or `pnpm jobs:run`, not the schedule. */
+  manual: z.boolean(),
+  /** The due time it ran for; when it was asked for, for a manual run. */
+  dueAt: z.string(),
+  startedAt: z.string(),
+  finishedAt: z.string().nullable(),
+  durationMs: z.number().int().nullable(),
+  /** Admins only; null for viewers. */
+  error: z.string().nullable(),
+  stack: z.string().nullable(),
+  /**
+   * Its code is still going after its time limit: the job stays held, so
+   * nothing starts a second copy, until it ends or its lease runs out.
+   */
+  stillGoing: z.boolean(),
+});
+export type JobRun = z.infer<typeof jobRunSchema>;
+export const jobRunListSchema = z.object({ runs: z.array(jobRunSchema) });
+export type JobRunList = z.infer<typeof jobRunListSchema>;
+
+export const appJobSchema = z.object({
+  name: z.string(),
+  cron: z.string(),
+  timeZone: z.string(),
+  /** The schedule in plain words: "At 03:00 (UTC)". */
+  schedule: z.string(),
+  timeoutMs: z.number().int(),
+  /**
+   * When it next falls due; null while the database has another server's
+   * schedule for it.
+   */
+  nextRunAt: z.string().nullable(),
+  /**
+   * The schedule the database has when it isn't this server's: another
+   * server (an older or newer deploy) wrote it. This server doesn't run
+   * the job until it takes the schedule back.
+   */
+  scheduleMismatch: z
+    .object({ cron: z.string(), timeZone: z.string() })
+    .nullable(),
+  /** A server is running it right now. */
+  running: z.boolean(),
+  lastRun: z
+    .object({
+      id: z.string(),
+      status: z.enum(jobRunStatuses),
+      manual: z.boolean(),
+      at: z.string(),
+    })
+    .nullable(),
+  /** Runs that failed or timed out in the last 7 days. */
+  failures: z.number().int(),
+});
+export type AppJob = z.infer<typeof appJobSchema>;
+export const appJobListSchema = z.object({ jobs: z.array(appJobSchema) });
+export type AppJobList = z.infer<typeof appJobListSchema>;
+export const jobRunQuerySchema = z.object({
+  job: z.string().max(100).optional(),
+  status: z.enum(jobRunStatuses).optional(),
+});
+export type JobRunQuery = z.infer<typeof jobRunQuerySchema>;

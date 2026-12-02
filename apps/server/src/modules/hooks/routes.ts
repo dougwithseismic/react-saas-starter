@@ -1,11 +1,18 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  appJobListSchema,
   developersOverviewSchema,
+  hookReplayResultSchema,
   hookRunDetailSchema,
   hookRunListSchema,
   hookRunQuerySchema,
   hookTestInputSchema,
   hookTestResultSchema,
+  jobRunListSchema,
+  jobRunQuerySchema,
+  jobRunSchema,
+  outboxEventListSchema,
+  outboxQuerySchema,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
@@ -25,11 +32,14 @@ const adminErrors = {
 };
 const tags = ["Admin"];
 const runParams = z.object({ runId: z.string().max(200) });
+const eventParams = z.object({ eventId: z.string().max(200) });
+const jobParams = z.object({ job: z.string().max(100) });
 
 /**
  * Admin → Developers (PRD 105): the hooks registered in code, their runs
- * and the guards. Viewers read it all but payloads, errors and what a
- * guard was given; only admins retry or send a test event.
+ * and the guards; the jobs and their runs, and the outbox (part B).
+ * Viewers read it all but payloads, errors and what a guard was given;
+ * only admins retry, send a test event, replay an event or run a job.
  */
 export function hookRoutes(auth: Auth, appEvents: AppEvents) {
   const app = new OpenAPIHono<AppEnv>({
@@ -143,5 +153,109 @@ export function hookRoutes(auth: Auth, appEvents: AppEvents) {
       }),
       async (c) =>
         c.json(await appEvents.sendTest(c.req.valid("json").event), 201),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/developers/events",
+        tags,
+        security: signedIn,
+        request: { query: outboxQuerySchema },
+        responses: {
+          200: {
+            description:
+              "The latest 50 events in the outbox, newest first, hooked or not, with their runs by status",
+            content: json(outboxEventListSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await appEvents.outbox(c.req.valid("query")), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/developers/events/{eventId}/replay",
+        tags,
+        security: signedIn,
+        request: { params: eventParams },
+        responses: {
+          201: {
+            description:
+              "Replays the event to the hooks registered for it now: a new run each, marked as a replay, in the background. Its first runs stay as they were, and no webhook is sent",
+            content: json(hookReplayResultSchema),
+          },
+          400: errorResponse("No hook runs on that event"),
+          404: errorResponse("The event isn't in the outbox"),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(await appEvents.replay(c.req.valid("param").eventId), 201),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/developers/jobs",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "The scheduled jobs in apps/server/src/app/index.ts: each one's schedule in plain words, next and last run, and failures in the last 7 days",
+            content: json(appJobListSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await appEvents.jobs.overview(), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/developers/jobs/runs",
+        tags,
+        security: signedIn,
+        request: { query: jobRunQuerySchema },
+        responses: {
+          200: {
+            description:
+              "The latest 50 job runs, newest first. Viewers get no errors or stacks",
+            content: json(jobRunListSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(
+          await appEvents.jobs.runs(
+            c.req.valid("query"),
+            full(c.get("session").user.role),
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/developers/jobs/{job}/run",
+        tags,
+        security: signedIn,
+        request: { params: jobParams },
+        responses: {
+          201: {
+            description:
+              "Runs the job now, once, marked manual, in the background; its schedule doesn't move. The run comes back running",
+            content: json(jobRunSchema),
+          },
+          404: errorResponse("No job by that name on this server"),
+          409: errorResponse(
+            "The job is running right now, or this server is shutting down",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) =>
+        c.json(await appEvents.jobs.runNow(c.req.valid("param").job), 201),
     );
 }

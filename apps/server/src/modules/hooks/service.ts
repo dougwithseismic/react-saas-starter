@@ -31,6 +31,8 @@ import {
   type HookRunStatus,
   hookLimits,
   isWebhookEvent,
+  type OutboxEvent,
+  type OutboxQuery,
   parseAppEventPayload,
   signUpRefusedCode,
 } from "@repo/contracts";
@@ -72,6 +74,7 @@ import {
   type HookContext,
   type RegisteredHook,
 } from "./define.js";
+import { createAppJobs } from "./jobs.js";
 import {
   type ApprovedAffiliate,
   type CourseMoment,
@@ -354,6 +357,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
   function contextFor(
     hook: RegisteredHook,
     event: typeof events.$inferSelect,
+    run: RunRow,
     attempt: number,
     signal: AbortSignal,
   ): HookContext {
@@ -364,13 +368,17 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
         event: event.name,
         eventId: event.id,
         attempt,
+        ...(run.replay ? { replay: run.id } : {}),
       }),
       email: {
         send: (template, to, data = {}) =>
           sendEmail(template, to, data, {
             signal,
+            // A replay is meant to send again, so its key is its own.
             idempotencyKey: createHash("sha256")
-              .update(`${event.id}\n${hook.name}\n${template}\n${to}`)
+              .update(
+                `${event.id}\n${hook.name}\n${template}\n${to}${run.replay ? `\n${run.id}` : ""}`,
+              )
               .digest("hex"),
           }),
       },
@@ -382,6 +390,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
         occurredAt: event.occurredAt,
         attempt,
         test: event.test,
+        replay: run.replay,
       },
       signal,
     };
@@ -411,7 +420,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
             hook.run(
               (options.beforeRun?.(event.name as AppEventName, event.payload) ??
                 event.payload) as AppEventPayload<AppEventName>,
-              contextFor(hook, event, tried + 1, signal),
+              contextFor(hook, event, row, tried + 1, signal),
             ),
           hook.timeoutMs,
         )
@@ -615,6 +624,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       hook: row.hook,
       status: row.status as HookRunStatus,
       test: row.test,
+      replay: row.replay,
       running: isRunning(row),
       attemptCount: row.attempts,
       nextAttemptAt: row.status === "pending" ? iso(row.nextAttemptAt) : null,
@@ -662,10 +672,24 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     return { eventId: saved.eventId, rows: saved.rows };
   }
 
+  // Scheduled jobs (part B), with the same email, analytics and plans.
+  const jobs = createAppJobs(db, {
+    app,
+    logger,
+    now,
+    sendEmail,
+    track,
+    entitlements,
+  });
+
   const appEvents = {
     raise,
     /** Runs what's due now, in the background. */
     kick,
+    /** The buyer's checked definition: hooks, guards, jobs and routes. */
+    app,
+    /** Scheduled jobs: the server ticks them; Admin → Developers lists them. */
+    jobs,
 
     /**
      * Claims one batch of due runs and waits for them (tests; the server
@@ -695,29 +719,44 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       return { eventId, runs: ended };
     },
 
-    /** Waits for the worker and any Retry now still going (tests). */
+    /** Waits for the worker, Retry now and jobs still going (tests). */
     async settled() {
       while (claiming || active.size || retries.size)
         await Promise.allSettled([claiming, ...active, ...retries]);
+      await jobs.settled();
     },
 
     /**
-     * Claims nothing more and waits for what's running, for at most
-     * `limitMs` (shutdown). A hook still going is claimed again once its
-     * lease runs out.
+     * Claims nothing more and waits for what's running, hooks and jobs, for
+     * at most `limitMs` (shutdown), then a second for jobs told to stop. A
+     * hook still going is claimed again once its lease runs out; a job
+     * still going has its signal aborted and is failed, and its due time
+     * isn't run again.
      */
     async drain(limitMs?: number) {
       stopped = true;
+      jobs.stop();
       const settled = appEvents.settled();
       if (limitMs === undefined) return settled;
-      let timer: NodeJS.Timeout | undefined;
-      await Promise.race([
-        settled,
-        new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, limitMs);
-        }),
-      ]);
-      clearTimeout(timer);
+      const wait = (ms: number) => {
+        let timer: NodeJS.Timeout | undefined;
+        return {
+          over: new Promise<"over">((resolve) => {
+            timer = setTimeout(() => resolve("over"), ms);
+          }),
+          cancel: () => clearTimeout(timer),
+        };
+      };
+      const limit = wait(limitMs);
+      const ended = await Promise.race([settled, limit.over]);
+      limit.cancel();
+      if (ended !== "over") return;
+      // Time's up: a job still going is told to stop, and gets a moment to
+      // record how it ended. Its due time isn't run again.
+      jobs.abort();
+      const grace = wait(1_000);
+      await Promise.race([jobs.settled(), grace.over]);
+      grace.cancel();
     },
 
     /**
@@ -759,6 +798,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
         runs: gone.rowCount ?? 0,
         events: orphans.rowCount ?? 0,
         guards: guarded.rowCount ?? 0,
+        jobRuns: await jobs.prune(cutoff),
       };
     },
 
@@ -903,6 +943,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
           }),
         ),
         canRetry: !isRunning(row) && !retryRefusal(row, manual),
+        once: event.key !== null,
       };
     },
 
@@ -949,6 +990,126 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
           message: `No hook runs on ${name} yet: register one in apps/server/src/app/index.ts`,
         });
       const { eventId, rows } = await insertTest(name, catalogue[name].sample);
+      kick();
+      return { eventId, runs: rows.map(runDto) };
+    },
+
+    /**
+     * The outbox, newest first: every event raised in the last 30 days,
+     * hooked or not, with how its runs went.
+     */
+    async outbox(query: OutboxQuery = {}): Promise<{ events: OutboxEvent[] }> {
+      const rows = await db
+        .select()
+        .from(events)
+        .where(query.event ? eq(events.name, query.event) : undefined)
+        .orderBy(desc(events.occurredAt), desc(events.id))
+        .limit(hookLimits.recentRuns);
+      const tallies = rows.length
+        ? await db
+            .select({
+              eventId: runs.eventId,
+              status: runs.status,
+              replay: runs.replay,
+              total: count(),
+            })
+            .from(runs)
+            .where(
+              inArray(
+                runs.eventId,
+                rows.map((row) => row.id),
+              ),
+            )
+            .groupBy(runs.eventId, runs.status, runs.replay)
+        : [];
+      return {
+        events: rows.map((row) => {
+          const mine = tallies.filter((tally) => tally.eventId === row.id);
+          const total = (status: HookRunStatus) =>
+            mine
+              .filter((tally) => tally.status === status)
+              .reduce((sum, tally) => sum + tally.total, 0);
+          return {
+            id: row.id,
+            name: row.name as AppEventName,
+            occurredAt: row.occurredAt.toISOString(),
+            test: row.test,
+            runs: {
+              pending: total("pending"),
+              succeeded: total("succeeded"),
+              failed: total("failed"),
+            },
+            replays: mine
+              .filter((tally) => tally.replay)
+              .reduce((sum, tally) => sum + tally.total, 0),
+            once: row.key !== null,
+          };
+        }),
+      };
+    },
+
+    /**
+     * Replays an event from the outbox: a new run, marked as a replay, for
+     * each hook registered for it now, run in the background like any
+     * other (a test event's are tried once). Its first runs stay as they
+     * were. Only hooks: webhooks and automations aren't sent again. Not
+     * while an earlier replay of it is still waiting or retrying, and at
+     * most `hookLimits.replaysPerEvent` times, like Retry now. The event's
+     * row is locked while it's checked, so two replays can't both pass.
+     */
+    async replay(eventId: string) {
+      const rows = await db.transaction(async (tx) => {
+        const [event] = await tx
+          .select()
+          .from(events)
+          .where(eq(events.id, eventId))
+          .for("update");
+        if (!event)
+          throw new HTTPException(404, {
+            message: "That event isn't in the outbox (it keeps 30 days)",
+          });
+        const name = event.name as AppEventName;
+        const hooks = app.forEvent(name);
+        if (!hooks.length)
+          throw new HTTPException(400, {
+            message: `No hook runs on ${name} yet: register one in apps/server/src/app/index.ts`,
+          });
+        const earlier = await tx
+          .select({ hook: runs.hook, status: runs.status, total: count() })
+          .from(runs)
+          .where(and(eq(runs.eventId, event.id), eq(runs.replay, true)))
+          .groupBy(runs.hook, runs.status);
+        if (earlier.some((each) => each.status === "pending"))
+          throw new HTTPException(409, {
+            message:
+              "This event's last replay is still running or retrying; replay it again once that's done",
+          });
+        // Each replay is one run per hook, so the most a hook has is how
+        // many times the event was replayed.
+        const perHook = new Map<string, number>();
+        for (const each of earlier)
+          perHook.set(each.hook, (perHook.get(each.hook) ?? 0) + each.total);
+        if (Math.max(0, ...perHook.values()) >= hookLimits.replaysPerEvent)
+          throw new HTTPException(409, {
+            message: `This event has been replayed ${hookLimits.replaysPerEvent} times, the most it can be`,
+          });
+        const at = now();
+        return tx
+          .insert(runs)
+          .values(
+            hooks.map((hook) => ({
+              id: prefixed("hkr"),
+              eventId: event.id,
+              eventName: name,
+              hook: hook.name,
+              test: event.test,
+              replay: true,
+              nextAttemptAt: at,
+              createdAt: at,
+            })),
+          )
+          .returning();
+      });
       kick();
       return { eventId, runs: rows.map(runDto) };
     },

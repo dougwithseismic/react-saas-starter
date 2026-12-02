@@ -7,6 +7,7 @@ import {
   adminUserDetailSchema,
   adminUserListSchema,
   alertSettingsSchema,
+  appJobListSchema,
   auditListSchema,
   automationListSchema,
   automationRunListSchema,
@@ -17,6 +18,10 @@ import {
   handbookSearchSchema,
   hookRunDetailSchema,
   hookRunListSchema,
+  type JobRunQuery,
+  jobRunListSchema,
+  type OutboxQuery,
+  outboxEventListSchema,
   overlayLinkersSchema,
   overlayListSchema,
   overlayResultsSchema,
@@ -201,6 +206,54 @@ export const hookRunOptions = (runId: string) =>
         signal,
       ),
     refetchInterval: (state) => (state.state.data?.running ? 1000 : false),
+  });
+
+const queryString = (query: Record<string, string | undefined>) => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query))
+    if (value) params.set(key, value);
+  return params.size ? `?${params}` : "";
+};
+
+/**
+ * Admin → Developers, part B: the scheduled jobs in code, refreshed while
+ * one is running so Run now settles on screen.
+ */
+export const jobsOptions = queryOptions({
+  queryKey: [...adminKey, "developers", "jobs"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/developers/jobs", appJobListSchema, signal),
+  refetchInterval: (state) =>
+    state.state.data?.jobs.some((job) => job.running) ? 2000 : false,
+});
+
+export const jobRunsOptions = (query: JobRunQuery) =>
+  queryOptions({
+    queryKey: [...adminKey, "developers", "job-runs", query],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/developers/jobs/runs${queryString(query)}`,
+        jobRunListSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+    refetchInterval: (state) =>
+      state.state.data?.runs.some((run) => run.status === "running")
+        ? 2000
+        : false,
+  });
+
+/** The outbox: the latest events, hooked or not, to replay one. */
+export const outboxOptions = (query: OutboxQuery) =>
+  queryOptions({
+    queryKey: [...adminKey, "developers", "outbox", query],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/developers/events${queryString(query)}`,
+        outboxEventListSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
   });
 
 /** Audiences shown a variant instead of a page (PRD 49). */

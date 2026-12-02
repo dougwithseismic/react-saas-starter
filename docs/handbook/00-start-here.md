@@ -45,7 +45,7 @@ Platform
 - [Auth and organisations](auth-and-organisations): Better Auth sessions, organisations, members, invitations and the app-wide `role`.
 - [Email](email): Loops transactional templates for reset, verification, sign-in links, invitations and audience emails.
 - [Analytics](analytics): PostHog in the browser and on the server.
-- [Hooks and guards](hooks): the buyer's own code in `apps/server/src/app`, run on the app's events through an outbox with retries, guards before sign-up and new organisations, and Admin → Developers.
+- [Hooks and guards](hooks): the buyer's own code in `apps/server/src/app`, run on the app's events through an outbox with retries, guards before sign-up and new organisations, scheduled jobs, the buyer's own routes under `/api/app`, replaying an event, and Admin → Developers.
 
 Product
 
