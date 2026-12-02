@@ -353,7 +353,7 @@ test("a site block shows the site's dark mode where it has one", async ({
 
 test("Components cards draw live once zoomed in, and open the component's view", async ({
   page,
-}) => {
+}, testInfo) => {
   await signedIn(page);
   // One kind fits the canvas at 100%, past the zoom cards draw live at.
   await page.goto("/admin/design?kind=ui");
@@ -371,7 +371,22 @@ test("Components cards draw live once zoomed in, and open the component's view",
     await page.getByRole("button", { name: "Zoom out" }).click();
   await expect(page.locator("[data-live-render] iframe")).toHaveCount(0);
 
-  await button.getByRole("link", { name: "Open Button" }).click();
+  const open = button.getByRole("link", { name: "Open Button" });
+  if (testInfo.project.name === "desktop") {
+    // A pan with the middle button ends without a click, and doesn't take
+    // the next one: Enter on a card opens it.
+    const canvas = await page
+      .getByRole("region", { name: "Components", exact: true })
+      .boundingBox();
+    if (!canvas) throw new Error("The canvas isn't on screen");
+    const from = { x: canvas.x + canvas.width - 40, y: canvas.y + 40 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down({ button: "middle" });
+    await page.mouse.move(from.x - 60, from.y + 40, { steps: 4 });
+    await page.mouse.up({ button: "middle" });
+    await open.focus();
+    await page.keyboard.press("Enter");
+  } else await open.click();
   await expect(page).toHaveURL(/\/admin\/design\/c\/ui:Button$/);
   await expect(page.getByRole("heading", { name: "Button" })).toBeVisible();
   await page.getByRole("link", { name: "Back to Design" }).click();

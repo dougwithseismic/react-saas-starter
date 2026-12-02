@@ -376,7 +376,14 @@ export function DesignCanvas({
           view: current.current,
         }
       : null;
-    if (!left) setPan(space.current ? "ready" : null);
+    if (!left) {
+      setPan(space.current ? "ready" : null);
+      // The click a pan ends with comes before this runs; a later one (a
+      // middle-button or touch pan ends without one) is the user's.
+      setTimeout(() => {
+        panned.current = false;
+      });
+    }
   }
 }
 
