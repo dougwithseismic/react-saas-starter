@@ -38,7 +38,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { Loading, QueryError } from "../../components/query-state";
 import { siteStylesOptions } from "../site-styles/queries";
 import { LiveFrame, useAppTheme } from "./live-frame";
 import { designManifestOptions } from "./queries";
@@ -61,16 +60,10 @@ const clampWidth = (width: number) =>
 // which include this page.
 export default function WorkshopComponentPage(): ReactNode {
   const { id } = useParams({ from: "/admin/design/c/$id" });
+  // Only for where it's declared: the view doesn't wait for it.
   const manifest = useQuery(designManifestOptions);
   const entry = useMemo(() => workshopEntry(id), [id]);
 
-  if (manifest.isPending) return <Loading />;
-  if (manifest.isError)
-    return (
-      <Missing>
-        <QueryError error={manifest.error} retry={() => manifest.refetch()} />
-      </Missing>
-    );
   if (!entry)
     return (
       <Missing>
@@ -93,7 +86,7 @@ export default function WorkshopComponentPage(): ReactNode {
         )}
       </Missing>
     );
-  const record = manifest.data.records.find((item) => item.id === id);
+  const record = manifest.data?.records.find((item) => item.id === id);
   return (
     <ComponentView
       entry={entry}

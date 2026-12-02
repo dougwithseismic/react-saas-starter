@@ -159,6 +159,10 @@ test("the Button at three widths in every state, hover and focus forced, all of 
   await signedIn(page);
   await page.goto("/admin/design/c/ui:Button");
   await expect(page.getByRole("heading", { name: "Button" })).toBeVisible();
+  // Where it's declared, from the design manifest (wide screens show it).
+  await expect(
+    page.getByText("packages/ui/src/components/Button.tsx:1"),
+  ).toHaveCount(1);
   for (const width of [390, 768, 1280])
     await expect(
       page.locator(`iframe[title="Button at ${width} px"][data-ready]`),
@@ -348,6 +352,19 @@ test("a record with no workshop says where to look instead", async ({
   await expect(
     page.getByRole("combobox", { name: "Page to draw" }),
   ).toBeVisible();
+});
+
+test("the view doesn't wait for the design manifest", async ({ page }) => {
+  await signedIn(page);
+  // Until a build writes it, the server has no manifest to give.
+  await page.route("**/api/admin/design/manifest", (route) =>
+    route.fulfill({ status: 503, json: { error: "No design manifest" } }),
+  );
+  await page.goto("/admin/design/c/ui:Badge");
+  await expect(
+    page.locator('iframe[title="Badge at 390 px"][data-ready]'),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("packages/ui/src/components/")).toHaveCount(0);
 });
 
 test("a member gets no frame, by address either", async ({ page }) => {
