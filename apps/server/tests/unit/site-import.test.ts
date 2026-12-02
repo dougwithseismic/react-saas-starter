@@ -262,3 +262,20 @@ test("an imported page gets the header over its dark first band", () => {
   assert.equal(nav("FaqList"), "light");
   assert.equal(importNav({ sections: [], nav: "light" } as never), "light");
 });
+
+test("each built page owns its props: editing one never changes the spec or another page", () => {
+  const links = [{ label: "Pricing", href: "/pricing" }];
+  const spec: Parameters<typeof buildContent>[0] = [
+    { block: "Heading", props: { text: "Hello", links } },
+  ];
+  const first = buildContent(spec);
+  const second = buildContent(spec);
+  const props = first["heading-1"]?.props as { links: unknown[]; text: string };
+  props.text = "Changed";
+  props.links.push({ label: "Changelog", href: "/changelog" });
+  assert.deepEqual(spec[0]?.props, {
+    text: "Hello",
+    links: [{ label: "Pricing", href: "/pricing" }],
+  });
+  assert.deepEqual(second["heading-1"]?.props, spec[0]?.props);
+});

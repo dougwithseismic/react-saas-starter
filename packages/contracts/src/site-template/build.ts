@@ -46,7 +46,9 @@ export function buildContent(
     const node: PageContent[string] = {
       type: { resolvedName: spec.block },
       isCanvas: spec.children !== undefined,
-      props: spec.props ?? {},
+      // A copy: each page owns its props, so editing one page's never
+      // changes the template's or another page's.
+      props: structuredClone(spec.props ?? {}),
       displayName: spec.block,
       custom: spec.name ? { displayName: spec.name } : {},
       hidden: false,
