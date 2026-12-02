@@ -61,10 +61,9 @@ test("a feature's page opens with its name, then what it does, how it works with
     featureTryHref(forms) ?? "",
   );
   const steps = page.locator("#demo");
-  await steps.scrollIntoViewIfNeeded();
-  await expect(
-    steps.getByRole("heading", { name: "How it works" }),
-  ).toBeInViewport();
+  const how = steps.getByRole("heading", { name: "How it works" });
+  await how.scrollIntoViewIfNeeded();
+  await expect(how).toBeInViewport();
   await expect(
     steps.getByRole("link", { name: forms.tryIt?.label }),
   ).toHaveAttribute("href", featureTryHref(forms) ?? "");
