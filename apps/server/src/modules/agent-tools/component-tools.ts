@@ -4,7 +4,11 @@
  * is PRD 109's. An instance an agent places is checked here against the
  * component it names, so a page is never saved with one that can't render.
  */
-import { componentInstanceBlock, instanceIssue } from "@repo/contracts";
+import {
+  activeProps,
+  componentInstanceBlock,
+  instanceIssue,
+} from "@repo/contracts";
 import { z } from "zod";
 import type { Components } from "../components/service.js";
 import {
@@ -64,7 +68,10 @@ export async function checkPlacedInstances(
     };
     const component = known.get(props.component);
     const issue = component
-      ? instanceIssue(component, props)
+      ? instanceIssue(
+          { props: activeProps(component), variants: component.variants },
+          props,
+        )
       : `There's no component "${props.component}": use an id from list_components`;
     if (issue)
       throw new AgentToolFailure(
@@ -81,7 +88,7 @@ export function componentTools({ components }: Deps): AgentTool[] {
       name: "list_components",
       title: "List components",
       description:
-        "Lists the site's reusable components (in the page editor, Insert → Components): each one's id and name, its props (the fields an instance sets, by key, with their kind and options), its variants (id, name, whether it's still a draft that live pages don't show, its note and how many settings it changes), whether its draft has changes not yet published, and the pages its instances are on (each page's instances, and whether the live page has one). Place one on a page you draft with import_page as a ComponentInstance section. Read one's layers with get_component.",
+        "Lists the site's reusable components (in the page editor, Insert → Components): each one's id and name, its props (the fields an instance sets, by key, with their kind and options), its variants (id, name, whether it's still a draft that live pages don't show, its note and how many settings it changes), whether its draft has changes not yet published, the pages its instances are on (each page's instances, and whether the live page has one), and how many split tests (running or finished, and draft), audiences and page templates hold one. Place one on a page you draft with import_page as a ComponentInstance section. Read one's layers with get_component.",
       audience: "admin",
       input: noInput,
       annotations: readOnly,
@@ -91,12 +98,14 @@ export function componentTools({ components }: Deps): AgentTool[] {
           components: list.map((component) => ({
             id: component.id,
             name: component.name,
-            props: component.props.map(({ key, label, kind, options }) => ({
-              key,
-              label,
-              kind,
-              ...(options ? { options } : {}),
-            })),
+            props: activeProps(component).map(
+              ({ key, label, kind, options }) => ({
+                key,
+                label,
+                kind,
+                ...(options ? { options } : {}),
+              }),
+            ),
             variants: component.variants.map((variant) => ({
               id: variant.id,
               name: variant.name,
@@ -107,6 +116,7 @@ export function componentTools({ components }: Deps): AgentTool[] {
             publishedAt: component.publishedAt,
             hasUnpublishedChanges: component.hasUnpublishedChanges,
             usage: component.usage,
+            elsewhere: component.elsewhere,
           })),
         };
       },
@@ -124,7 +134,8 @@ export function componentTools({ components }: Deps): AgentTool[] {
         const component = list.find((each) => each.id === input.componentId);
         if (!component)
           throw new AgentToolFailure("NOT_FOUND", "No such component", 404);
-        return { component };
+        // A prop whose layer was removed waits for the next publish, unused.
+        return { component: { ...component, props: activeProps(component) } };
       },
     }),
   ];

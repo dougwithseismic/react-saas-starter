@@ -66,25 +66,27 @@ export function scheduleRoutes(auth: Auth, schedules: PageSchedulesService) {
         responses: {
           200: {
             description:
-              "Scheduled: at that time the page's draft, as it is then, is published (or the page unpublished) as you, and the schedule clears. Scheduling the same action again moves it; publishing (or unpublishing) by hand before then cancels it.",
+              "Scheduled: at that time the page's draft, as it is then, is published (or the page unpublished) as you, and the schedule clears. A publish's `components` publish with it then (those still on the page). Scheduling the same action again moves it; publishing (or unpublishing) by hand before then cancels it.",
             content: json(pageScheduleSchema),
           },
           400: errorResponse(
-            "The time is under a minute away, over a year away, or out of order with the page's other schedule",
+            "The time is under a minute away, over a year away, or out of order with the page's other schedule, or a component named isn't on the page",
           ),
           404: errorResponse("No such page"),
           ...adminErrors,
         },
       }),
-      async (c) =>
-        c.json(
-          await schedules.set(
-            actor(c),
-            c.req.valid("param").pageId,
-            c.req.valid("json"),
-          ),
-          200,
-        ),
+      async (c) => {
+        const input = c.req.valid("json");
+        const saved = await schedules.set(
+          actor(c),
+          c.req.valid("param").pageId,
+          input,
+        );
+        if (saved.components.length)
+          c.set("auditDetails", { components: saved.components });
+        return c.json(saved, 200);
+      },
     )
     .openapi(
       createRoute({

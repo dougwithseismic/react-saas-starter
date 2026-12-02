@@ -27,7 +27,15 @@ import {
 } from "./pages.js";
 import { lockBlockNames } from "./paywalls.js";
 import { sitePartBlockNames } from "./site.js";
-import { settingKeys } from "./text-fields.js";
+import {
+  parseFieldKey,
+  setTextAt,
+  settingKeys,
+  subtree,
+  type TextField,
+  type TextTree,
+  textFields,
+} from "./text-fields.js";
 import { sameTree } from "./tree-diff.js";
 
 export * from "./component-instance.js";
@@ -174,6 +182,24 @@ export function variantNameIssue(
   return null;
 }
 
+/**
+ * `name`, or "name 2", "name 3"…: the first that nothing in `taken` has, in
+ * any case, kept to a name's length. For a new component or variant, and a
+ * variant whose name a restored one took.
+ */
+export function freeName(
+  name: string,
+  taken: readonly { name: string }[],
+): string {
+  const used = new Set(taken.map((each) => each.name.trim().toLowerCase()));
+  const base = name.trim() || "Component";
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? "" : ` ${n}`;
+    const next = `${base.slice(0, componentLimits.name - suffix.length).trimEnd()}${suffix}`;
+    if (!used.has(next.toLowerCase())) return next;
+  }
+}
+
 /** What a component's draft, or its published copy, holds. */
 export type ComponentData = {
   tree: Tree;
@@ -241,9 +267,33 @@ export const componentUsageSchema = z.object({
 });
 export type ComponentUsage = z.infer<typeof componentUsageSchema>;
 
+/**
+ * Where else the component shows, besides pages: split tests' variants (a
+ * running or finished test's change what visitors see when it's published,
+ * a draft test's don't yet), audiences' content and page templates.
+ */
+export const componentElsewhereSchema = z.object({
+  liveTests: z.number().int(),
+  draftTests: z.number().int(),
+  audiences: z.number().int(),
+  templates: z.number().int(),
+});
+export type ComponentElsewhere = z.infer<typeof componentElsewhereSchema>;
+
+/** A component held nowhere besides pages. */
+export const nothingElsewhere: ComponentElsewhere = Object.freeze({
+  liveTests: 0,
+  draftTests: 0,
+  audiences: 0,
+  templates: 0,
+});
+
 export const componentListSchema = z.object({
   components: z.array(
-    siteComponentSchema.extend({ usage: z.array(componentUsageSchema) }),
+    siteComponentSchema.extend({
+      usage: z.array(componentUsageSchema),
+      elsewhere: componentElsewhereSchema,
+    }),
   ),
 });
 export type ComponentList = z.infer<typeof componentListSchema>;
@@ -266,9 +316,10 @@ export const componentCreateSchema = z.object({
 export type ComponentCreate = z.input<typeof componentCreateSchema>;
 
 /**
- * A change to a component's draft. Props and variants whose layer is gone
- * are dropped on save. `baseUpdatedAt` works as a page's does: a draft
- * changed since is refused with CONFLICT.
+ * A change to a component's draft. Props and variant overrides whose layer
+ * is gone stay in the draft, so an undo brings them back; a publish drops
+ * them. `baseUpdatedAt` works as a page's does: a draft changed since is
+ * refused with CONFLICT.
  */
 export const componentUpdateSchema = z
   .object({
@@ -285,12 +336,16 @@ export const componentUpdateSchema = z
   );
 export type ComponentUpdate = z.infer<typeof componentUpdateSchema>;
 
-/** A component's publish: its draft variants to publish with it, by id. */
+/**
+ * A component's publish: its draft variants to publish with it, by id, and
+ * the draft forms (PRD 88) its layers show, to publish in the same go.
+ */
 export const componentPublishSchema = z.strictObject({
   variants: z
     .array(z.string().min(1).max(100))
     .max(componentLimits.variants)
     .optional(),
+  forms: z.array(z.string().min(1).max(200)).max(20).optional(),
 });
 export type ComponentPublish = z.infer<typeof componentPublishSchema>;
 
@@ -298,6 +353,8 @@ export type ComponentPublish = z.infer<typeof componentPublishSchema>;
 export const componentDeletedSchema = z.object({
   pages: z.array(z.object({ id: z.string(), title: z.string() })),
   instances: z.number().int(),
+  /** Split tests, audiences and templates whose copies were detached too. */
+  elsewhere: componentElsewhereSchema,
 });
 export type ComponentDeleted = z.infer<typeof componentDeletedSchema>;
 
@@ -407,16 +464,20 @@ function writeList(
 }
 
 /**
- * Whether a value may replace what's there: a string, number or switch only
- * by its own kind (or null, to unset it), so an override can't turn a
- * heading's text into a list the block can't draw.
+ * Whether a value may replace what's there (or null, to unset it): a
+ * string, number or switch only by its own kind, a list by a list, a set of
+ * settings by a set. Where the main has nothing, only a string, number or
+ * switch goes: an override can't put a list or an object where a block
+ * draws words. (An instance's prop values are checked by the prop's kind,
+ * `valueFits`, before they get here.)
  */
 function fits(current: unknown, value: unknown) {
   if (value === null) return true;
-  const kind = typeof current;
-  if (kind === "string" || kind === "number" || kind === "boolean")
-    return typeof value === kind;
-  return true;
+  if (current === undefined || current === null)
+    return ["string", "number", "boolean"].includes(typeof value);
+  if (Array.isArray(current)) return Array.isArray(value);
+  if (isRecord(current)) return isRecord(value);
+  return typeof value === typeof current;
 }
 
 /** Whether a layer's settings pass the checks a saved page's do. */
@@ -501,13 +562,35 @@ export function variantFor(
   );
 }
 
+/**
+ * Whether a value is the prop's kind: a switch for a toggle, one of its
+ * choices for an option, text for the rest. A value of another shape (a
+ * list where words go) is never applied, whatever the main has there.
+ */
+export function valueFits(prop: ComponentProp, value: unknown) {
+  if (prop.kind === "toggle") return typeof value === "boolean";
+  if (prop.kind === "option")
+    return typeof value === "string" && !!prop.options?.includes(value);
+  return typeof value === "string";
+}
+
+/**
+ * The props whose layer is in the main. One whose layer was removed stays
+ * in the draft (an undo brings the layer back) until the component is
+ * published, but sets nothing and isn't offered.
+ */
+export const activeProps = (data: Pick<ComponentData, "tree" | "props">) =>
+  data.props.filter((prop) => prop.layer !== "ROOT" && !!data.tree[prop.layer]);
+
 /** An instance's prop values as overrides, by each prop's layer and path. */
 export function valueOverrides(
   props: readonly ComponentProp[],
   values: Record<string, unknown>,
 ): ComponentOverride[] {
   return props.flatMap((prop) =>
-    Object.hasOwn(values, prop.key) && values[prop.key] !== undefined
+    Object.hasOwn(values, prop.key) &&
+    values[prop.key] !== undefined &&
+    (values[prop.key] === null || valueFits(prop, values[prop.key]))
       ? [{ layer: prop.layer, prop: prop.prop, value: values[prop.key] }]
       : [],
   );
@@ -518,8 +601,8 @@ export function variantTree(
   data: ComponentData,
   variant: ComponentVariant | null,
 ): Tree {
-  const defaults = data.props.flatMap((prop) =>
-    prop.default === undefined
+  const defaults = activeProps(data).flatMap((prop) =>
+    prop.default === undefined || !valueFits(prop, prop.default)
       ? []
       : [{ layer: prop.layer, prop: prop.prop, value: prop.default }],
   );
@@ -545,7 +628,7 @@ export function resolveInstance(
   const variant = variantFor(data, instance.variant ?? null, options);
   const base = variantTree(data, variant);
   const applied = applyOverrides(base, [
-    ...valueOverrides(data.props, instance.values),
+    ...valueOverrides(activeProps(data), instance.values),
     ...instance.overrides,
   ]);
   return { ...applied, variant };
@@ -708,12 +791,21 @@ export function expandInstances(
         out[layerId] = layer;
   }
   if (removed.size > 0)
-    for (const [id, node] of Object.entries(out))
-      if (node.nodes.some((child) => removed.has(child)))
-        out[id] = {
-          ...node,
-          nodes: node.nodes.filter((child) => !removed.has(child)),
-        };
+    for (const [id, node] of Object.entries(out)) {
+      const linked = Object.entries(node.linkedNodes ?? {});
+      if (
+        !node.nodes.some((child) => removed.has(child)) &&
+        !linked.some(([, child]) => removed.has(child))
+      )
+        continue;
+      out[id] = {
+        ...node,
+        nodes: node.nodes.filter((child) => !removed.has(child)),
+        linkedNodes: Object.fromEntries(
+          linked.filter(([, child]) => !removed.has(child)),
+        ),
+      };
+    }
   return out;
 }
 
@@ -970,6 +1062,126 @@ export function componentTreeFrom(content: Tree, layerId: string): Tree | null {
     stack.push(...node.nodes, ...Object.values(node.linkedNodes ?? {}));
   }
   return tree;
+}
+
+/* Translating instances (PRD 54) ------------------------------------------ */
+
+/** A component as translating reads it: its draft, and its name for labels. */
+export type NamedComponent = ComponentData & { name?: string };
+
+/**
+ * The words an instance shows, as text fields: a text prop's by
+ * `<instance>:values.<key>`, any other words of the main by the layer
+ * they're in, `<instance>--<layer>:<path>`. `setInstanceText` writes them
+ * back into the page's copy as the instance's values and overrides, so a
+ * translation keeps its own words and the main stays shared.
+ */
+function instanceTextFields(
+  id: string,
+  node: TreeNode,
+  components: ReadonlyMap<string, NamedComponent>,
+): TextField[] {
+  const parsed = componentInstanceSchema.safeParse(node.props);
+  if (!parsed.success) return [];
+  const data = components.get(parsed.data.component);
+  if (!data) return [];
+  const { tree } = resolveInstance(data, parsed.data, { drafts: true });
+  const main = mainLayerOf(tree);
+  if (!main) return [];
+  const props = activeProps(data);
+  const name = data.name?.trim() || "Component";
+  return textFields(tree, { ids: subtree(tree, main) }).map((field) => {
+    const path = field.path.join(".");
+    const prop = props.find(
+      (each) =>
+        each.layer === field.nodeId &&
+        each.prop === path &&
+        (each.kind === "text" || each.kind === "richtext"),
+    );
+    // A value is read as the layer it fills reads it (PRD 97 part B).
+    if (prop)
+      return {
+        ...(field.format ? { format: field.format } : {}),
+        key: `${id}:values.${prop.key}`,
+        nodeId: id,
+        path: ["values", prop.key],
+        label: `${name} ${prop.label}`,
+        text: field.text,
+      };
+    const layer = instanceLayerId(id, field.nodeId);
+    return {
+      ...field,
+      key: `${layer}:${path}`,
+      nodeId: layer,
+      label: `${name} ${field.label}`,
+    };
+  });
+}
+
+/**
+ * Every string of words on a page, in reading order, with the words its
+ * instances show (their props' and the main's) as their own fields.
+ */
+export function pageTextFields(
+  tree: Tree,
+  components: ReadonlyMap<string, NamedComponent>,
+): TextField[] {
+  return subtree(tree, "ROOT").flatMap((id) => {
+    const node = tree[id];
+    if (node?.type.resolvedName !== componentInstanceBlock)
+      return textFields(tree, { ids: [id] });
+    return instanceTextFields(id, node, components);
+  });
+}
+
+/**
+ * Puts a translated instance field (from `pageTextFields`) into the page's
+ * tree, in place: a prop's as the instance's value, the main's as one of
+ * its overrides. Returns whether the key was an instance's.
+ */
+export function setInstanceText(tree: Tree, key: string, text: string) {
+  const field = parseFieldKey(key);
+  if (!field) return false;
+  const own = tree[field.nodeId];
+  const [first, prop, ...rest] = field.path;
+  // A layer of the page's own is no instance's.
+  if (own) {
+    if (own.type.resolvedName !== componentInstanceBlock) return false;
+    if (first !== "values" || !prop || rest.length > 0) return false;
+    const props = own.props as ComponentInstance;
+    own.props = { ...props, values: { ...props.values, [prop]: text } };
+    return true;
+  }
+  const at = Object.keys(tree).find(
+    (id) =>
+      field.nodeId.startsWith(`${id}--`) &&
+      tree[id]?.type.resolvedName === componentInstanceBlock,
+  );
+  const instance = at ? tree[at] : undefined;
+  const path = field.path.join(".");
+  if (!at || !instance || !isOverridePath(path)) return false;
+  const layer = field.nodeId.slice(at.length + 2);
+  const props = instance.props as ComponentInstance;
+  const overrides = (props.overrides ?? []).filter(
+    (each) => !(each.layer === layer && each.prop === path),
+  );
+  if (overrides.length >= componentLimits.overrides) return false;
+  instance.props = {
+    ...props,
+    overrides: [...overrides, { layer, prop: path, value: text }],
+  };
+  return true;
+}
+
+/**
+ * Puts a field from `pageTextFields` into the page's tree, in place: an
+ * instance's words into the instance, the rest where they are. Returns
+ * whether it did.
+ */
+export function setPageText(tree: Tree, key: string, text: string) {
+  return (
+    setInstanceText(tree, key, text) || setTextAt(tree as TextTree, key, text)
+  );
 }
 
 /** The props of a new instance of a component: Default, nothing set. */

@@ -8,6 +8,7 @@
  */
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  type ComponentData,
   componentCreateSchema,
   componentDeletedSchema,
   componentListSchema,
@@ -15,11 +16,14 @@ import {
   componentUpdateSchema,
   componentVersionListSchema,
   componentVersionSchema,
+  formIdsIn,
   pagePresenceSchema,
   presenceBeatSchema,
   presenceTabSchema,
   siteComponentSchema,
 } from "@repo/contracts";
+import type { Transaction } from "@repo/db";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import {
@@ -31,6 +35,7 @@ import {
 } from "../../lib/openapi.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
+import type { Forms } from "../forms/service.js";
 import type { ComponentPresence } from "./presence.js";
 import type { Components } from "./service.js";
 
@@ -52,6 +57,7 @@ export function componentRoutes(
   auth: Auth,
   components: Components,
   presence: ComponentPresence,
+  { forms }: { forms?: Pick<Forms, "publishWithin"> } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -131,9 +137,12 @@ export function componentRoutes(
         responses: {
           200: {
             description:
-              "The saved draft. Props and overrides whose layer is gone are dropped; live pages change with a publish.",
+              "The saved draft. Props and overrides whose layer is gone stay until a publish; live pages change with a publish.",
             ...component,
           },
+          400: errorResponse(
+            "The change leaves the component in a shape it can't have (two variants of a name)",
+          ),
           404: errorResponse("No such component"),
           409: errorResponse(
             "The draft changed since baseUpdatedAt (CONFLICT), or the name is taken",
@@ -165,24 +174,54 @@ export function componentRoutes(
         responses: {
           200: {
             description:
-              "Live pages now render the draft (without its draft variants, except those named in `variants`, which go live too). Kept as a version.",
+              "Live pages now render the draft (without its draft variants, except those named in `variants`, which go live too), with props and overrides whose layer is gone dropped. `forms` names draft forms its layers show, to publish in the same transaction. Kept as a version.",
             ...component,
           },
-          404: errorResponse("No such component"),
+          400: errorResponse(
+            "A form named in `forms` isn't in the component, or the draft can't be published as it is",
+          ),
+          404: errorResponse("No such component, or a form named is gone"),
+          409: errorResponse("A form named isn't ready to publish"),
           ...adminErrors,
         },
       }),
       async (c) => {
-        const variants = c.req.valid("json")?.variants ?? [];
-        if (variants.length) c.set("auditDetails", { variants });
-        return c.json(
-          await components.publish(
-            actor(c),
-            c.req.valid("param").componentId,
-            variants,
-          ),
-          200,
+        const id = c.req.valid("param").componentId;
+        const body = c.req.valid("json");
+        const variants = body?.variants ?? [];
+        const wanted = body?.forms ?? [];
+        const published: { id: string; name: string }[] = [];
+        const alongside = wanted.length
+          ? async (tx: Transaction, draft: ComponentData) => {
+              const inIt = formIdsIn([draft.tree]);
+              if (!forms || wanted.some((form) => !inIt.has(form)))
+                throw new HTTPException(400, {
+                  message:
+                    "A form to publish with it isn't in it any more. Reload, then publish again.",
+                });
+              published.push(...(await forms.publishWithin(tx, wanted)));
+            }
+          : undefined;
+        const saved = await components.publish(
+          actor(c),
+          id,
+          variants,
+          alongside,
         );
+        if (variants.length) c.set("auditDetails", { variants });
+        // Each form's own entry, as its Publish would have written.
+        if (published.length)
+          c.set(
+            "auditAlso",
+            published.map((form) => ({
+              action: "form.published" as const,
+              targetType: "form" as const,
+              targetId: form.id,
+              targetLabel: form.name,
+              details: { withComponent: id },
+            })),
+          );
+        return c.json(saved, 200);
       },
     )
     .openapi(
@@ -195,7 +234,7 @@ export function componentRoutes(
         responses: {
           200: {
             description:
-              "Detach all and delete: every instance became plain layers that look the same, then the component was deleted. Lists the pages it touched.",
+              "Detach all and delete: every instance became plain layers that look the same, then the component was deleted (its row and versions are kept, hidden). Lists the pages it touched, and counts the split tests, audiences and templates.",
             content: json(componentDeletedSchema),
           },
           404: errorResponse("No such component"),
@@ -204,11 +243,15 @@ export function componentRoutes(
       }),
       async (c) => {
         const deleted = await components.remove(
+          actor(c),
           c.req.valid("param").componentId,
         );
         c.set("auditDetails", {
           instances: deleted.instances,
           pages: deleted.pages.map((page) => page.title),
+          ...Object.fromEntries(
+            Object.entries(deleted.elsewhere).filter(([, count]) => count > 0),
+          ),
         });
         return c.json(deleted, 200);
       },
@@ -266,9 +309,12 @@ export function componentRoutes(
         responses: {
           200: {
             description:
-              "The component with the version in its draft (draft variants made since are kept). Live pages change once it's published.",
+              "The component with the version in its draft (draft variants made since are kept, one named like a restored variant renamed). Live pages change once it's published.",
             ...component,
           },
+          400: errorResponse(
+            "The draft variants kept would pass the variant limit",
+          ),
           404: errorResponse("No such component or version"),
           ...adminErrors,
         },

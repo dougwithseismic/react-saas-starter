@@ -3,30 +3,36 @@
  * site's other languages, with its own draft and published copy, exactly
  * like the page's. A translation starts as a copy of the page's draft and is
  * edited in the page editor; visitors see it at `/<language>/<slug>` once
- * it's published and the language is on in Site settings.
+ * it's published and the language is on in Site settings. An instance of a
+ * component (PRD 78) is translated in the copy: its text props as its
+ * values, the main's other words as its overrides, so the main stays shared.
  */
 import {
   hasLockedBlocks,
   isOverlaySlug,
+  type NamedComponent,
   overlayLockedMessage,
   type PageContent,
   type PageTranslation,
   type PageTranslationSummary,
   type PageTranslationUpdate,
   pageLimits,
+  pageTextFields,
   parseFieldKey,
   type SiteLanguageCode,
   type SiteLanguagesInput,
   sameLinks,
-  setTextAt,
+  setPageText,
   siteLanguage,
   type TextField,
   type TextTree,
-  textFields,
   translationHeadKeys,
 } from "@repo/contracts";
 import { and, type Database, eq, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { componentIdsInTrees } from "../components/live.js";
+import type { Components } from "../components/service.js";
+import { settleDeleted } from "../components/settle.js";
 import { refuseUnsafeLinks, unsafeFieldLink } from "./links.js";
 import { assertStoriesApproved, draftState, publishedCopy } from "./service.js";
 
@@ -49,13 +55,17 @@ function summary(row: Row): PageTranslationSummary {
 
 /**
  * A page's words as fields, its title and description first under keys no
- * block has, for translating with an agent.
+ * block has, for translating with an agent. The words its instances show
+ * are fields too, given their components.
  */
-export function translationFields(source: {
-  title: string;
-  description: string;
-  content: unknown;
-}): Pick<TextField, "key" | "label" | "text" | "format">[] {
+export function translationFields(
+  source: {
+    title: string;
+    description: string;
+    content: unknown;
+  },
+  components: ReadonlyMap<string, NamedComponent> = new Map(),
+): Pick<TextField, "key" | "label" | "text" | "format">[] {
   return [
     { key: translationHeadKeys.title, label: "Page title", text: source.title },
     ...(source.description.trim()
@@ -67,7 +77,7 @@ export function translationFields(source: {
           },
         ]
       : []),
-    ...textFields(source.content as TextTree).map(
+    ...pageTextFields(source.content as PageContent, components).map(
       ({ key, label, text, format }) => ({
         key,
         label,
@@ -107,10 +117,13 @@ export function createPageTranslations(
   db: Database,
   {
     languages,
+    components,
     now = () => new Date(),
   }: {
     /** The site's languages, from Site settings. */
     languages: () => Promise<SiteLanguagesInput>;
+    /** Components' drafts, for the words their instances show (PRD 78). */
+    components?: Pick<Components, "drafts">;
     now?: () => Date;
   },
 ) {
@@ -140,6 +153,13 @@ export function createPageTranslations(
     if (!row)
       throw new HTTPException(404, { message: "That page doesn't exist" });
     return row;
+  }
+  /** The components the trees' instances use, with their names. */
+  async function partsOf(...contents: unknown[]) {
+    const ids = componentIdsInTrees(contents);
+    return components && ids.size
+      ? components.drafts(ids)
+      : new Map<string, NamedComponent>();
   }
   async function assertOffered(language: string) {
     const site = await languages();
@@ -211,6 +231,9 @@ export function createPageTranslations(
           throw new HTTPException(400, { message: overlayLockedMessage });
       }
       refuseUnsafeLinks(input.content);
+      // An editor open from before a component's delete can't put its
+      // instances back (PRD 78).
+      if (input.content) input.content = await settleDeleted(db, input.content);
       const [row] = await db
         .update(pageTranslations)
         .set({ ...input, updatedBy: actorId, updatedAt: now() })
@@ -231,14 +254,15 @@ export function createPageTranslations(
         .select()
         .from(pageTranslations)
         .where(which(pageId, language));
+      const parts = await partsOf(source.content, current?.content);
       const original = new Map(
-        translationFields(source).map((field) => [field.key, field]),
+        translationFields(source, parts).map((field) => [field.key, field]),
       );
       // The translation's own fields: its blocks can differ from the page's.
       return {
         translation: current ? summary(current) : null,
         baseUpdatedAt: current?.updatedAt.toISOString() ?? null,
-        fields: translationFields(current ?? source).map((field) => {
+        fields: translationFields(current ?? source, parts).map((field) => {
           const from = original.get(field.key);
           const text = from?.text ?? field.text;
           // Inline Markdown rather than plain words (PRD 97 part B), as the
@@ -284,9 +308,12 @@ export function createPageTranslations(
               : "The translation was deleted after you read it. Read it again with get_page_text.",
           });
         const draft = current ?? { ...source };
-        const own = new Map(translationFields(draft).map((f) => [f.key, f]));
+        const parts = await partsOf(source.content, draft.content);
+        const own = new Map(
+          translationFields(draft, parts).map((f) => [f.key, f]),
+        );
         const original = new Map(
-          translationFields(source).map((f) => [f.key, f]),
+          translationFields(source, parts).map((f) => [f.key, f]),
         );
         // A field's format is the page's, as `text` gave it with the words;
         // a block only the translation has keeps its own.
@@ -335,16 +362,17 @@ export function createPageTranslations(
           formatOf,
         );
         if (unsafe) throw new HTTPException(400, { message: unsafe });
-        const content = structuredClone(draft.content) as TextTree;
+        const content = structuredClone(draft.content) as PageContent;
+        // An instance's words go into its values and overrides.
         for (const field of blocks) {
-          setTextAt(content, field.key, field.text);
-          setFormatAt(content, field.key, formatOf(field.key));
+          setPageText(content, field.key, field.text);
+          setFormatAt(content as TextTree, field.key, formatOf(field.key));
         }
         const at = now();
         const values = {
           title,
           description,
-          content,
+          content: await settleDeleted(tx, content),
           updatedBy: actorId,
           updatedAt: at,
         };
@@ -369,11 +397,20 @@ export function createPageTranslations(
     },
     // Visitors see the draft as it is now, like a page's publish.
     async publish(actorId: string, pageId: string, language: string) {
-      const current = await find(pageId, language);
+      const found = await find(pageId, language);
+      // An instance of a deleted component goes live as plain layers.
+      const current = {
+        ...found,
+        content: await settleDeleted(db, found.content),
+      };
       assertStoriesApproved(current.content);
       const [row] = await db
         .update(pageTranslations)
-        .set({ ...publishedCopy(current, now()), updatedBy: actorId })
+        .set({
+          ...publishedCopy(current, now()),
+          content: current.content,
+          updatedBy: actorId,
+        })
         .where(which(pageId, language))
         .returning();
       if (!row) throw notFound();

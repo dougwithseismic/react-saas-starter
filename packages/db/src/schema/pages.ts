@@ -291,6 +291,9 @@ export const pageSchedules = pgTable(
     failedAt: at("failed_at"),
     failure: text("failure"),
     attempts: integer("attempts").default(0).notNull(),
+    // The components (PRD 78) to publish with a scheduled publish, as
+    // Publish asks: their ids, chosen when it was scheduled.
+    components: jsonb("components").$type<string[]>().default([]).notNull(),
   },
   (t) => [
     uniqueIndex("page_schedules_page_action_idx").on(t.pageId, t.action),

@@ -66,6 +66,7 @@ import type {
   InvoicePaid,
   InvoiceRefunded,
 } from "../billing/hooks.js";
+import { settleDeleted } from "../components/settle.js";
 import { keepOverlayPause } from "../overlays/site.js";
 import { refuseUnsafeLinks } from "../pages/links.js";
 import { groupCountries } from "./country.js";
@@ -549,9 +550,10 @@ export function createExperiments(
         .returning({ id: experiments.id });
       if (!still)
         throw conflict("Variants are locked once the test has started");
+      // An instance of a deleted component is kept as plain layers (PRD 78).
       await tx
         .update(variants)
-        .set({ ...change, updatedAt: at })
+        .set({ ...(await settleDeleted(tx, change)), updatedAt: at })
         .where(eq(variants.id, variantId));
     });
   }
@@ -579,7 +581,11 @@ export function createExperiments(
       await tx
         .update(schema.pages)
         .set({
-          content: keepOverlayPause(stored.slug, stored.overlay, content),
+          content: keepOverlayPause(
+            stored.slug,
+            stored.overlay,
+            await settleDeleted(tx, content),
+          ),
           updatedBy: actorId,
           updatedAt: now(),
         })
@@ -1853,8 +1859,10 @@ export function createExperiments(
         // Replaced as a set, so keys can move between variants. A draft has
         // no assignments to lose.
         await tx.delete(variants).where(eq(variants.experimentId, id));
+        // An instance of a deleted component is kept as plain layers (PRD 78).
+        const chosen = await settleDeleted(tx, input.variants);
         await tx.insert(variants).values(
-          input.variants.map((variant, position) => {
+          chosen.map((variant, position) => {
             const previous = variant.id ? byId.get(variant.id) : undefined;
             const pageVariant =
               experiment.kind === "page" && variant.key !== controlKey;

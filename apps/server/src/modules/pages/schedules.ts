@@ -6,12 +6,16 @@
  * function inside the same transaction: a version is stored and today's
  * checks apply. It runs as the admin who scheduled it and is audited as
  * theirs. A refused one is kept, failed, with the reason: today's checks,
- * or a form on the page that's still a draft (PRD 88). One that hits an
+ * or a form on the page that's still a draft (PRD 88). A publish takes the
+ * components (PRD 78) its scheduler chose to publish with it, as Publish
+ * asks, and publishes them in the same transaction. One that hits an
  * error (the database, a bug) is tried again the next minute, and fails
  * after `errorAttempts` tries; either way the rest of the check goes on.
  */
 import {
+  componentIdsIn,
   formIdsIn,
+  type PageContent,
   type PageSchedule,
   type PageScheduleAction,
   type PageScheduleInput,
@@ -34,9 +38,11 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
 import type { Audit } from "../audit/service.js";
+import { type Components, partsShownOn } from "../components/service.js";
+import { dataOf } from "../components/settle.js";
 import type { Pages } from "./service.js";
 
-const { forms, pages, pageSchedules, user } = schema;
+const { forms, pages, pageSchedules, siteComponents, user } = schema;
 
 /** Runs that hit an error before a schedule is kept as failed. */
 export const errorAttempts = 3;
@@ -46,6 +52,7 @@ const columns = {
   runAt: pageSchedules.runAt,
   failedAt: pageSchedules.failedAt,
   failure: pageSchedules.failure,
+  components: pageSchedules.components,
   scheduledById: pageSchedules.createdBy,
   scheduledByName: user.name,
 };
@@ -54,6 +61,7 @@ type Row = {
   runAt: Date;
   failedAt: Date | null;
   failure: string | null;
+  components: string[];
   scheduledById: string | null;
   scheduledByName: string | null;
 };
@@ -68,6 +76,7 @@ function scheduleOf(row: Row): PageSchedule {
         : null,
     failedAt: row.failedAt?.toISOString() ?? null,
     failure: row.failure,
+    components: row.components,
   };
 }
 
@@ -83,9 +92,30 @@ const bannedNow = (
  * A scheduled publish can't ask whether to publish the draft forms on the
  * page with it, as Publish does (PRD 88, part A), so it's refused while
  * one is a draft or gone: its Form block would have nothing to fill in.
+ * A form inside a component the page shows counts: in its draft for one
+ * publishing with it, in its published copy for the rest.
  */
-async function assertFormsLive(tx: Transaction, content: unknown) {
-  const ids = [...formIdsIn([content])];
+async function assertFormsLive(
+  tx: Transaction,
+  content: PageContent,
+  publishing: ReadonlySet<string>,
+) {
+  const used = [...componentIdsIn(content)];
+  const parts = used.length
+    ? await tx
+        .select({
+          id: siteComponents.id,
+          draft: siteComponents.draft,
+          published: siteComponents.published,
+        })
+        .from(siteComponents)
+        .where(inArray(siteComponents.id, used))
+    : [];
+  const trees = parts.flatMap((part) => {
+    const data = dataOf(publishing.has(part.id) ? part.draft : part.published);
+    return data?.tree ? [data.tree] : [];
+  });
+  const ids = [...formIdsIn([content, ...trees])];
   if (!ids.length) return;
   const found = await tx
     .select({ id: forms.id, name: forms.name, status: forms.status })
@@ -122,11 +152,14 @@ export function createPageSchedules(
   db: Database,
   {
     pages: pagesService,
+    components,
     audit,
     logger,
     now = () => new Date(),
   }: {
     pages: Pick<Pages, "publish" | "unpublish">;
+    /** Publishes the components a scheduled publish chose (PRD 78). */
+    components?: Pick<Components, "publishWithin">;
     audit?: Pick<Audit, "record">;
     logger?: Pick<Logger, "info" | "warn">;
     now?: () => Date;
@@ -134,9 +167,14 @@ export function createPageSchedules(
 ) {
   const listeners = new Set<() => void>();
 
-  async function findPage(pageId: string) {
+  /** The page, with its draft's content only for `set`, which checks it. */
+  async function findPage(pageId: string, withContent = false) {
     const [page] = await db
-      .select({ id: pages.id, publishedAt: pages.publishedAt })
+      .select({
+        id: pages.id,
+        publishedAt: pages.publishedAt,
+        content: withContent ? pages.content : sql<null>`null`,
+      })
       .from(pages)
       .where(eq(pages.id, pageId));
     if (!page)
@@ -230,11 +268,40 @@ export function createPageSchedules(
         if (bannedNow(actor, at))
           return fail("Whoever scheduled it is banned. Schedule it again.");
         let changed = true;
+        const shared: { id: string; name: string }[] = [];
         try {
           if (schedule.action === "publish")
             await pagesService.publish(actor.id, page.id, {
               within: tx,
-              alongside: assertFormsLive,
+              alongside: async (tx, content) => {
+                // The chosen components still on the page and not deleted,
+                // each with the draft variants its instances there show.
+                const used = componentIdsIn(content);
+                const chosen = components
+                  ? schedule.components.filter((id) => used.has(id))
+                  : [];
+                const ready = chosen.length
+                  ? await tx
+                      .select({ id: siteComponents.id })
+                      .from(siteComponents)
+                      .where(
+                        and(
+                          inArray(siteComponents.id, chosen),
+                          isNull(siteComponents.deletedAt),
+                        ),
+                      )
+                  : [];
+                const publishing = new Set(ready.map((row) => row.id));
+                await assertFormsLive(tx, content, publishing);
+                if (components && publishing.size)
+                  shared.push(
+                    ...(await components.publishWithin(
+                      tx,
+                      actor.id,
+                      partsShownOn(content, publishing),
+                    )),
+                  );
+              },
             });
           // A page already taken down has nothing to unpublish.
           else if (page.publishedAt)
@@ -254,6 +321,7 @@ export function createPageSchedules(
           actor,
           page: { id: page.id, slug: page.slug },
           runAt: schedule.runAt,
+          components: shared,
         };
       });
     } catch (error) {
@@ -309,14 +377,16 @@ export function createPageSchedules(
     },
     /**
      * Schedules a publish or unpublish, moving one already there. It runs as
-     * `actorId`, with the draft as it is at the time.
+     * `actorId`, with the draft as it is at the time, and a publish with
+     * the components in `components` (on the page now) published too.
+     * Without `components`, a publish moved keeps the ones it had.
      */
     async set(
       actorId: string,
       pageId: string,
       input: PageScheduleInput,
     ): Promise<PageSchedule> {
-      const page = await findPage(pageId);
+      const page = await findPage(pageId, true);
       const current = await read(pageId);
       const pending = (item: PageSchedule | null) =>
         item && !item.failedAt ? item.at : null;
@@ -327,6 +397,14 @@ export function createPageSchedules(
         unpublishAt: pending(current.unpublish),
       });
       if (problem) throw new HTTPException(400, { message: problem });
+      const chosen =
+        input.action === "publish" ? [...new Set(input.components ?? [])] : [];
+      const used = componentIdsIn(page.content as PageContent);
+      if (chosen.some((id) => !used.has(id)))
+        throw new HTTPException(400, {
+          message:
+            "A component to publish with it isn't on the page. Reload, then schedule it again.",
+        });
       const at = now();
       const runAt = new Date(input.at);
       await db
@@ -336,6 +414,7 @@ export function createPageSchedules(
           pageId,
           action: input.action,
           runAt,
+          components: chosen,
           createdBy: actorId,
           createdAt: at,
         })
@@ -343,6 +422,7 @@ export function createPageSchedules(
           target: [pageSchedules.pageId, pageSchedules.action],
           set: {
             runAt,
+            ...(input.components ? { components: chosen } : {}),
             createdBy: actorId,
             createdAt: at,
             failedAt: null,
@@ -421,6 +501,17 @@ export function createPageSchedules(
                 scheduledFor: result.runAt.toISOString(),
               },
             });
+            // Each component's own entry, as the page's Publish writes.
+            for (const part of result.components)
+              await audit?.record({
+                actorId: result.actor.id,
+                actorEmail: result.actor.email,
+                action: "component.published",
+                targetType: "component",
+                targetId: part.id,
+                targetLabel: part.name,
+                details: { with: result.page.id, scheduled: true },
+              });
           } catch (error) {
             // The change is made; the log entry alone is lost.
             logger?.warn(

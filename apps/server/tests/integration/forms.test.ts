@@ -622,29 +622,70 @@ test("forms are built, published, submitted with their context and worked in the
     formIds.push(...copies.map((item) => item.id));
     assert.equal(new Set(copies.map((item) => item.slug)).size, 3);
 
-    // A page with a Form block showing the form is listed on it.
+    // A page with a Form block showing the form is listed on it, and so is
+    // one holding a reusable component whose main shows it (PRD 78), named
+    // with the component; a deleted component's pages aren't.
     const pageId = crypto.randomUUID();
+    const holderId = crypto.randomUUID();
+    const componentId = crypto.randomUUID();
     await db.insert(schema.pages).values({
       id: pageId,
       slug: `forms-${suffix}`,
       title: "Talk to us",
       content: { ROOT: { props: { formId: copy.id } } },
     });
+    await db.insert(schema.siteComponents).values({
+      id: componentId,
+      name: `Contact card ${suffix}`,
+      draft: {
+        tree: {
+          ROOT: { type: { resolvedName: "Page" }, props: {}, nodes: ["form"] },
+          form: { type: { resolvedName: "Form" }, props: { formId: copy.id } },
+        },
+        props: [],
+        variants: [],
+      },
+    });
+    await db.insert(schema.pages).values({
+      id: holderId,
+      slug: `forms-card-${suffix}`,
+      title: "Contact",
+      content: {
+        ROOT: { type: { resolvedName: "Page" }, props: {}, nodes: ["card"] },
+        card: {
+          type: { resolvedName: "ComponentInstance" },
+          props: { component: componentId, values: {}, overrides: [] },
+        },
+      },
+    });
     try {
-      const used = await ok<FormDetail>(
-        await call(
-          "GET",
-          `/api/admin/forms/${copy.id}`,
-          undefined,
-          boss.cookie,
-        ),
-      );
-      assert.deepEqual(
-        used.pages.map((page) => page.path),
-        [`/forms-${suffix}`],
-      );
+      const usedOn = async () =>
+        (
+          await ok<FormDetail>(
+            await call(
+              "GET",
+              `/api/admin/forms/${copy.id}`,
+              undefined,
+              boss.cookie,
+            ),
+          )
+        ).pages.map((page) => [page.path, page.title]);
+      assert.deepEqual(await usedOn(), [
+        [`/forms-${suffix}`, "Talk to us"],
+        [`/forms-card-${suffix}`, `Contact (in Contact card ${suffix})`],
+      ]);
+      await db
+        .update(schema.siteComponents)
+        .set({ deletedAt: new Date() })
+        .where(eq(schema.siteComponents.id, componentId));
+      assert.deepEqual(await usedOn(), [[`/forms-${suffix}`, "Talk to us"]]);
     } finally {
-      await db.delete(schema.pages).where(eq(schema.pages.id, pageId));
+      await db
+        .delete(schema.pages)
+        .where(inArray(schema.pages.id, [pageId, holderId]));
+      await db
+        .delete(schema.siteComponents)
+        .where(eq(schema.siteComponents.id, componentId));
     }
     await ok(
       await call(

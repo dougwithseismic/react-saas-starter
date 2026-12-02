@@ -45,7 +45,7 @@ import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
-import type { Components } from "../components/service.js";
+import { type Components, partsShownOn } from "../components/service.js";
 import type { Forms } from "../forms/service.js";
 import type { SiteInfo } from "../seo/sources.js";
 import { modePageAnswer, type SiteGate } from "../site-status/gate.js";
@@ -115,7 +115,7 @@ export function pageRoutes(
     // Draft forms that publish with a page or overlay (PRD 88, part A).
     forms?: Pick<Forms, "publishWithin">;
     // Components whose changes publish with a page (PRD 78).
-    components?: Pick<Components, "publishWithin">;
+    components?: Pick<Components, "publishWithin" | "drafts" | "live">;
     // Coming soon and maintenance mode (PRD 92): what this visitor sees
     // while the site isn't live.
     siteGate?: Pick<SiteGate, "viewOf">;
@@ -755,28 +755,45 @@ export function pageRoutes(
             alongside:
               wanted.length || parts.length
                 ? async (tx, content) => {
-                    const onIt = formIdsIn([content]);
-                    if (wanted.some((id) => !forms || !onIt.has(id)))
-                      throw new HTTPException(400, {
-                        message:
-                          "A form to publish with it isn't on it any more. Reload, then publish again.",
-                      });
                     const used = componentIdsIn(content);
                     if (parts.some((id) => !components || !used.has(id)))
                       throw new HTTPException(400, {
                         message:
                           "A component to publish with it isn't on it any more. Reload, then publish again.",
                       });
+                    // A form inside a component it shows is on it too.
+                    const [drafts, live] =
+                      components && used.size
+                        ? await Promise.all([
+                            components.drafts(used),
+                            components.live(),
+                          ])
+                        : [new Map(), new Map()];
+                    const onIt = formIdsIn([
+                      content,
+                      ...[...used].flatMap((id) =>
+                        [drafts.get(id), live.get(id)].flatMap((data) =>
+                          data ? [data.tree] : [],
+                        ),
+                      ),
+                    ]);
+                    if (wanted.some((id) => !forms || !onIt.has(id)))
+                      throw new HTTPException(400, {
+                        message:
+                          "A form to publish with it isn't on it any more. Reload, then publish again.",
+                      });
                     if (forms && wanted.length)
                       published.push(
                         ...(await forms.publishWithin(tx, wanted)),
                       );
+                    // Each with the draft variants the page's instances
+                    // show, so they look live as they do in the editor.
                     if (components && parts.length)
                       shared.push(
                         ...(await components.publishWithin(
                           tx,
                           actor(c),
-                          parts,
+                          partsShownOn(content, parts),
                         )),
                       );
                   }

@@ -5,7 +5,7 @@
  * and others see a soft lock with the editor's name.
  */
 import type { PagePresence, PresencePerson } from "@repo/contracts";
-import { and, type Database, eq, gt, ne, schema, sql } from "@repo/db";
+import { and, type Database, eq, gt, isNull, ne, schema, sql } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import {
   addTab,
@@ -20,11 +20,14 @@ export function createComponentPresence(
   db: Database,
   { now = () => new Date() }: { now?: () => Date } = {},
 ) {
+  // A deleted component (its row kept) is gone to a tab still beating.
+  const live = (componentId: string) =>
+    and(eq(siteComponents.id, componentId), isNull(siteComponents.deletedAt));
   async function componentOf(componentId: string) {
     const [found] = await db
       .select({ updatedAt: siteComponents.updatedAt })
       .from(siteComponents)
-      .where(eq(siteComponents.id, componentId));
+      .where(live(componentId));
     if (!found)
       throw new HTTPException(404, { message: "That component doesn't exist" });
     return found;
@@ -102,7 +105,7 @@ export function createComponentPresence(
       const [found] = await db
         .select({ id: siteComponents.id })
         .from(siteComponents)
-        .where(eq(siteComponents.id, componentId));
+        .where(live(componentId));
       if (!found) return;
       await db
         .insert(presence)

@@ -129,6 +129,8 @@ export const pageScheduleSchema = z.object({
   // Set when it was due and refused; it isn't tried again.
   failedAt: z.string().nullable(),
   failure: z.string().nullable(),
+  // A publish's components (PRD 78) to publish with it, as Publish asks.
+  components: z.array(z.string()),
 });
 export type PageSchedule = z.infer<typeof pageScheduleSchema>;
 
@@ -141,6 +143,12 @@ export type PageSchedules = z.infer<typeof pageSchedulesSchema>;
 export const pageScheduleInputSchema = z.object({
   action: z.enum(pageScheduleActions),
   at: z.string().datetime({ offset: true }),
+  /**
+   * For a publish: the components (PRD 78) its instances use to publish
+   * with it when it runs, as Publish asks. One no longer on the page then,
+   * or deleted, is left out.
+   */
+  components: z.array(z.string().min(1).max(200)).max(50).optional(),
 });
 export type PageScheduleInput = z.infer<typeof pageScheduleInputSchema>;
 

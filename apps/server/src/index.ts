@@ -32,6 +32,7 @@ import { createAutomations } from "./modules/automations/service.js";
 import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { createBilling } from "./modules/billing/service.js";
+import { createComponents } from "./modules/components/service.js";
 import { createCourseImports } from "./modules/courses/imports.js";
 import { createCourseMail, pruneCourseEmails } from "./modules/courses/mail.js";
 import { courseOrderGrants } from "./modules/courses/service.js";
@@ -121,6 +122,8 @@ const pageSchedules = createPageSchedules(db, {
   pages: createPages(db, {
     onPublished: (...args) => appEvents.pagePublished(...args),
   }),
+  // The components a publish was scheduled with (PRD 78).
+  components: createComponents(db, { logger }),
   audit: createAudit(db, { logger }),
   logger,
 });

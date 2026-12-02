@@ -283,6 +283,7 @@ export function apiRoutes(
       secret: env.BETTER_AUTH_SECRET,
       publicUrl: env.S3_PUBLIC_URL,
       logger: createLogger(env),
+      components,
     }),
     destinations = createDestinations(db, env, { webhooks, audience, alerts }),
     automations = createAutomations(db, env, { alerts }),
@@ -297,7 +298,7 @@ export function apiRoutes(
       secure: env.NODE_ENV === "production",
     }),
     seoSources = [],
-    pageSchedules = createPageSchedules(db, { pages, audit }),
+    pageSchedules = createPageSchedules(db, { pages, components, audit }),
     siteStatus = createSiteStatus(db, {
       audit,
       timeZone: () => siteSettings.current().then((saved) => saved.timeZone),
@@ -483,6 +484,7 @@ export function apiRoutes(
     siteSettings.current().then((saved) => saved.countryHeader);
   const translations = createPageTranslations(db, {
     languages: () => siteSettings.current(),
+    components,
   });
   // Pages saved to start new pages from (PRD 80, part H).
   const pageTemplates = createPageTemplates(db);
@@ -734,7 +736,9 @@ export function apiRoutes(
     .route("/api", siteStylesRoutes(auth, siteStyles, googleFonts))
     .route(
       "/api",
-      componentRoutes(auth, components, createComponentPresence(db)),
+      componentRoutes(auth, components, createComponentPresence(db), {
+        forms,
+      }),
     )
     .route("/api", pageTemplateRoutes(auth, pageTemplates))
     .route("/api", pageVersionRoutes(auth, pageVersions))
@@ -762,7 +766,7 @@ export function apiRoutes(
       }),
     )
     .route("/api", scheduleRoutes(auth, pageSchedules))
-    .route("/api", overlayRoutes(auth, overlays, { countryHeader }))
+    .route("/api", overlayRoutes(auth, overlays, { countryHeader, components }))
     .route("/api", translationRoutes(auth, translations))
     .route("/api", pageEditRoutes(auth, pageEdits))
     .route(

@@ -562,6 +562,7 @@ test("admins make, edit, publish, restore and delete components, and live pages 
         { id: imported.body.result.page.id, title: "Plans" },
       ],
       instances: 2,
+      elsewhere: { liveTests: 0, draftTests: 0, audiences: 0, templates: 0 },
     });
     const audit = await lastAudit("component.deleted", created.id);
     assert.deepEqual(audit?.details, {

@@ -4,7 +4,8 @@
  * audience's content, a preview) has its instances expanded into plain
  * layers, so the HTML is the same as for layers placed by hand and nothing
  * is fetched in the browser. Live answers use published components (never
- * a draft variant); a preview of a draft uses the components' drafts.
+ * a draft variant); a preview link shows what publishing the page would put
+ * live: the components' drafts, with their draft variants as Default.
  */
 import {
   type ComponentData,
@@ -15,7 +16,7 @@ import {
 import type { Pages } from "../pages/service.js";
 import type { Components, LiveComponents } from "./service.js";
 
-type Options = { drafts: boolean };
+type Options = { drafts: boolean; only?: ReadonlySet<string> };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -57,6 +58,16 @@ function mapTrees<T>(
     }
   }
   return (out ?? value) as T;
+}
+
+/** The ids of the components used in every page tree in `value`. */
+export function componentIdsInTrees(value: unknown): Set<string> {
+  const ids = new Set<string>();
+  mapTrees(value, (tree) => {
+    for (const id of componentIdsIn(tree)) ids.add(id);
+    return tree;
+  });
+  return ids;
 }
 
 /** Every page tree in `value`, at any depth, with its instances expanded. */
@@ -106,7 +117,8 @@ export function withLiveComponents(
         pages.publishedPages(),
         components.live(),
       ]);
-      if (found.size === 0) return list;
+      // Expanded even with no component published, so an instance left on
+      // a page reads the same (as nothing) to search, llms and the sitemap.
       return list.map((page) => {
         const expanded = expandTrees(page, found, live);
         const trees = page.translations.map((copy) => copy.content);
@@ -144,16 +156,16 @@ export async function expandLive<T>(
   return expandTrees(value, await components.live(), { drafts: false });
 }
 
-/** Expands a preview's trees with the drafts of the components in them. */
+/**
+ * Expands a preview's trees as publishing the page would put them live:
+ * with the drafts of the components in them, a draft variant as Default
+ * (the editor and the component's own canvas show draft variants).
+ */
 export async function expandDrafts<T>(
   value: T,
   components: Pick<Components, "drafts">,
 ): Promise<T> {
-  const ids = new Set<string>();
-  mapTrees(value, (tree) => {
-    for (const id of componentIdsIn(tree)) ids.add(id);
-    return tree;
-  });
+  const ids = componentIdsInTrees(value);
   if (ids.size === 0) return value;
-  return expandTrees(value, await components.drafts(ids), { drafts: true });
+  return expandTrees(value, await components.drafts(ids), { drafts: false });
 }

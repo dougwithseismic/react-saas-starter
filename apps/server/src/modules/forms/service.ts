@@ -64,6 +64,7 @@ import {
   eq,
   inArray,
   isNotNull,
+  isNull,
   ne,
   or,
   type SQL,
@@ -505,8 +506,7 @@ export function createForms(
     // Pages whose draft or live content has a Form block showing this form.
     // jsonb prints as `"key": "value"`, with a space after the colon.
     const needle = `%"formId": "${form.id}"%`;
-    const [tallies, pages] = await Promise.all([
-      counts([form.id]),
+    const holding = (pattern: string) =>
       db
         .select({
           id: schema.pages.id,
@@ -515,10 +515,42 @@ export function createForms(
         })
         .from(schema.pages)
         .where(
-          sql`${schema.pages.content}::text like ${needle} or ${schema.pages.published}::text like ${needle}`,
+          sql`${schema.pages.content}::text like ${pattern} or ${schema.pages.published}::text like ${pattern}`,
         )
-        .limit(20),
+        .limit(20);
+    const { siteComponents } = schema;
+    const [tallies, own, held] = await Promise.all([
+      counts([form.id]),
+      holding(needle),
+      // Reusable components (PRD 78) whose draft or published main shows
+      // it, a deleted one left out: it's on every page they're placed on.
+      db
+        .select({ id: siteComponents.id, name: siteComponents.name })
+        .from(siteComponents)
+        .where(
+          and(
+            isNull(siteComponents.deletedAt),
+            sql`(${siteComponents.draft}::text like ${needle} or ${siteComponents.published}::text like ${needle})`,
+          ),
+        )
+        .orderBy(siteComponents.name),
     ]);
+    // Those pages, named with the component, after the pages that show
+    // it themselves.
+    const placed = await Promise.all(
+      held.map(async (component) =>
+        (await holding(`%"component": "${component.id}"%`)).map((page) => ({
+          ...page,
+          title: `${page.title} (in ${component.name})`,
+        })),
+      ),
+    );
+    const pages = [...own, ...placed.flat()]
+      .filter(
+        (page, index, all) =>
+          all.findIndex((other) => other.id === page.id) === index,
+      )
+      .slice(0, 20);
     const draft = definitionOf(form.draft);
     const published = form.published ? definitionOf(form.published) : null;
     // Each layout is read once (PRD 87, part B).

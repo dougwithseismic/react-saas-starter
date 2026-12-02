@@ -82,6 +82,7 @@ import {
 } from "@repo/db";
 import { hashPassword } from "better-auth/crypto";
 import { HTTPException } from "hono/http-exception";
+import { settleDeleted } from "../components/settle.js";
 import {
   createLessonLocks,
   type LessonLockMap,
@@ -724,7 +725,11 @@ export function createPages(
             slug: input.slug,
             title: input.title,
             description: draft.description ?? "",
-            content: draft.content ?? starterPageContent(input.title),
+            // A template or copy holding an instance of a deleted
+            // component starts with its layers (PRD 78).
+            content: draft.content
+              ? await settleDeleted(tx, draft.content)
+              : starterPageContent(input.title),
             agentDraftedAt: draft.byAgent ? at : null,
             importedFrom: draft.importedFrom ?? null,
             ...draft.settings,
@@ -800,12 +805,18 @@ export function createPages(
     alongside?: PublishAlongside,
   ) {
     const work = async (tx: Transaction) => {
-      const [current] = await tx
+      const [found] = await tx
         .select()
         .from(pages)
         .where(eq(pages.id, id))
         .for("update");
-      if (!current) throw notFound();
+      if (!found) throw notFound();
+      // An instance of a deleted component goes live as plain layers, its
+      // last published look (PRD 78), and the draft has them too.
+      const current = {
+        ...found,
+        content: await settleDeleted(tx, found.content),
+      };
       assertStoriesApproved(current.content);
       // An overlay has its settings (PRD 79, part C).
       assertOverlaySettings(current.slug, current.content);
@@ -814,7 +825,12 @@ export function createPages(
       const copy = publishedCopy(current, at);
       const [row] = await tx
         .update(pages)
-        .set({ ...copy, agentDraftedAt: null, updatedBy: actorId })
+        .set({
+          ...copy,
+          content: current.content,
+          agentDraftedAt: null,
+          updatedBy: actorId,
+        })
         .where(eq(pages.id, id))
         .returning();
       if (!row) throw notFound();
@@ -981,6 +997,11 @@ export function createPages(
             .where(eq(pages.id, id))
             .for("update");
           if (!before) return [];
+          // An instance of a deleted component (an old version restored,
+          // an editor open from before the delete) is saved as plain
+          // layers, never put back (PRD 78).
+          if (input.content)
+            input.content = await settleDeleted(tx, input.content);
           // Pause and Resume (PRD 88, part C) own an overlay's paused
           // state: a save from an editor opened before either keeps it.
           if (input.content)

@@ -9,6 +9,7 @@ import {
   answerPath,
   authorPath,
   categoryPath,
+  componentIdsIn,
   demoClipIdsIn,
   formIdsIn,
   isOverlaySlug,
@@ -36,6 +37,7 @@ import {
   mediaTypes,
   mediaVideoLinkKinds,
   mediaVideoLinks,
+  type PageContent,
   pagePath,
   parseVtt,
   productPath,
@@ -44,6 +46,7 @@ import {
 } from "@repo/contracts";
 import {
   and,
+  asc,
   count,
   type Database,
   desc,
@@ -51,6 +54,7 @@ import {
   gt,
   ilike,
   inArray,
+  isNull,
   ne,
   or,
   type SQL,
@@ -60,6 +64,8 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Logger } from "../../lib/logger.js";
+import { expandTrees } from "../components/live.js";
+import type { Components } from "../components/service.js";
 import { prepareImage, UnreadableImageError } from "./images.js";
 import { sniff, svgRefusal } from "./sniff.js";
 import type { MediaStorage } from "./storage.js";
@@ -89,6 +95,11 @@ export type MediaOptions = {
   now?: () => Date;
   /** The public docs' videos, read when "Used on" is worked out. */
   docVideos?: () => DocVideoUse[] | Promise<DocVideoUse[]>;
+  /**
+   * The published components (PRD 78), to find the images their instances
+   * show in tests' variants and audiences' content.
+   */
+  components?: Pick<Components, "live">;
 };
 
 /** Each companion's column on a video's row. */
@@ -464,10 +475,36 @@ export function createMedia(db: Database, options: MediaOptions) {
     return toAsset(row, used.get(row.id) ?? [], uploader ?? null, companions);
   }
 
+  /** A page holding an instance of each of these components, by component. */
+  async function pagesWith(componentIds: string[]) {
+    const found = new Map<string, string>();
+    if (!componentIds.length) return found;
+    const { pages } = schema;
+    // A cheap text match first; the tree says which.
+    const rows = await db
+      .select({ id: pages.id, content: pages.content })
+      .from(pages)
+      .where(
+        or(
+          ...componentIds.map(
+            (id) => sql`${pages.content}::text like ${`%${id}%`}`,
+          ),
+        ),
+      )
+      .orderBy(asc(pages.createdAt), asc(pages.id));
+    // The first page for each, in that order.
+    const wanted = new Set(componentIds);
+    for (const row of rows)
+      for (const id of componentIdsIn(row.content as PageContent))
+        if (wanted.has(id) && !found.has(id)) found.set(id, row.id);
+    return found;
+  }
+
   /**
    * Where library assets show or are about to, by asset id: pages (draft,
    * published, each translation, test variants, audience content and agents'
-   * pending edits), answers and their translations, the site's share image,
+   * pending edits), reusable components (draft and published; a deleted
+   * one's left out), answers and their translations, the site's share image,
    * downloads, forms (drafts and published), authors, and agents' proposals
    * waiting for approval. A regular expression over the stored text and JSON,
    * naming only the ids asked about, picks the rows; the ids are read from
@@ -513,6 +550,7 @@ export function createMedia(db: Database, options: MediaOptions) {
       storeVariants,
       storeCategories,
       siteStyles,
+      siteComponents,
     } = schema;
     const proposalsSince = new Date(
       now().getTime() - agentProposalLimits.days * 24 * 60 * 60 * 1000,
@@ -558,6 +596,7 @@ export function createMedia(db: Database, options: MediaOptions) {
       variantRows,
       categoryRows,
       styleRows,
+      componentRows,
     ] = await Promise.all([
       db
         .select({
@@ -790,6 +829,22 @@ export function createMedia(db: Database, options: MediaOptions) {
         .select({ draft: siteStyles.draft, published: siteStyles.published })
         .from(siteStyles)
         .where(or(has(siteStyles.draft), has(siteStyles.published))),
+      // Reusable components (PRD 78): every instance shows the main, so a
+      // file in one is on every page it's placed on, or will be.
+      db
+        .select({
+          id: siteComponents.id,
+          name: siteComponents.name,
+          draft: siteComponents.draft,
+          published: siteComponents.published,
+        })
+        .from(siteComponents)
+        .where(
+          and(
+            isNull(siteComponents.deletedAt),
+            or(has(siteComponents.draft), has(siteComponents.published)),
+          ),
+        ),
     ]);
     for (const row of own)
       add([row.content, row.published, row.shareImage], page(row));
@@ -917,6 +972,21 @@ export function createMedia(db: Database, options: MediaOptions) {
         path: "/",
         edit: "/admin/pages",
       });
+    // A component opens from the editor of a page it's on; one on no page
+    // yet, from the pages list.
+    const placed = await pagesWith(componentRows.map((row) => row.id));
+    for (const row of componentRows) {
+      const holder = placed.get(row.id);
+      add([row.draft, row.published], {
+        type: "page",
+        id: row.id,
+        title: `${row.name} (component)`,
+        path: "",
+        edit: holder
+          ? `/admin/pages/${encodeURIComponent(holder)}/edit`
+          : "/admin/pages",
+      });
+    }
     for (const doc of docRows)
       for (const id of doc.ids)
         addId(id, {
@@ -1429,11 +1499,12 @@ export function createMedia(db: Database, options: MediaOptions) {
      * Sizes, alt text and placeholders for every public asset a public page
      * may show: its content, header and footer, and the variants of its
      * running tests and its audiences' content, which replace it in the
-     * browser.
+     * browser, with their components' instances as the published layers
+     * they show (the page's own come expanded already).
      */
     async siteManifest(site: SitePage): Promise<MediaManifest> {
       const { experimentVariants, forms, pageRules, pages } = schema;
-      const [variants, rules] = await Promise.all([
+      const [storedVariants, storedRules] = await Promise.all([
         site.experiments?.length
           ? db
               .select({ content: experimentVariants.content })
@@ -1448,6 +1519,15 @@ export function createMedia(db: Database, options: MediaOptions) {
               .where(eq(pages.slug, site.page.slug))
           : [],
       ]);
+      const live =
+        options.components && (storedVariants.length || storedRules.length)
+          ? await options.components.live()
+          : null;
+      const [variants, rules] = live
+        ? expandTrees([storedVariants, storedRules] as const, live, {
+            drafts: false,
+          })
+        : [storedVariants, storedRules];
       // Overlays' images too (PRD 79, part C), the screens and the blocks
       // between the fields of the forms it shows (PRD 87), and the product
       // or category a store page shows (PRD 93).

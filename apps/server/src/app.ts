@@ -407,7 +407,7 @@ export function createApp(
   const personalRenders = fixedWindow({ limit: 30, windowMs: 60_000 });
   // Reusable components (PRD 78): every public answer from pages has their
   // instances expanded into plain layers.
-  const components = createComponents(db);
+  const components = createComponents(db, { logger });
   const pages = withLiveComponents(
     createPages(db, {
       languages: () => siteSettings.current(),
@@ -499,6 +499,9 @@ export function createApp(
     pages.forgetFolderPasswords();
     pages.folderAccess.forget();
     pages.lessons.forget();
+    // A component published or deleted inside a page's publish, or by a
+    // schedule, shows on the next render.
+    components.forget();
     // A page renamed or kept open changes what stays open.
     siteStatus.forget();
   };
@@ -508,7 +511,8 @@ export function createApp(
   };
   // A scheduled publish changes the site as a click does.
   const pageSchedules =
-    givenPageSchedules ?? createPageSchedules(db, { pages, audit, logger });
+    givenPageSchedules ??
+    createPageSchedules(db, { pages, components, audit, logger });
   pageSchedules.onRun(clearSite);
   siteStatus.onChange(clearSite);
   // A change of status is news to hooks and the publish notification.
@@ -580,6 +584,7 @@ export function createApp(
     publicUrl: env.S3_PUBLIC_URL,
     logger,
     docVideos: () => publicDocs.videoUses(),
+    components,
   });
   // The store's catalogue (PRD 93), with its images' sizes for the lists.
   const store = createStore(db, {

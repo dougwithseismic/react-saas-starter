@@ -528,7 +528,8 @@ export function createOverlays(
      * and an editor opened before it is refused rather than saving the old
      * name back. Says which of those are live, so their visitors' links
      * keep the old name until they're published. Page tests' variants and
-     * audiences' content have no publish step, so they follow at once.
+     * audiences' content have no publish step, so they follow at once, and
+     * so does a component's published copy (its draft as an edit).
      */
     async rename(
       actorId: string,
@@ -624,6 +625,44 @@ export function createOverlays(
               .update(schema.pageRules)
               .set({ content: overlayRelinked(rule.content, from, to).content })
               .where(eq(schema.pageRules.id, rule.id));
+          // Components (PRD 78): every instance shows its main's links, so
+          // the published copy follows at once, on every live page, and the
+          // draft as an edit by `actorId`, so an editor opened before it is
+          // refused rather than saving the old name back.
+          const { siteComponents } = schema;
+          const held = await tx
+            .select({
+              id: siteComponents.id,
+              name: siteComponents.name,
+              draft: siteComponents.draft,
+              published: siteComponents.published,
+              deletedAt: siteComponents.deletedAt,
+            })
+            .from(siteComponents)
+            // A deleted one's kept copy follows too: an old page version
+            // restored gets its layers.
+            .where(
+              linksTo(from, siteComponents.draft, siteComponents.published),
+            )
+            .orderBy(asc(siteComponents.id))
+            .for("update");
+          for (const component of held) {
+            const draft = overlayRelinked(component.draft, from, to);
+            const published = overlayRelinked(component.published, from, to);
+            if (!draft.changed && !published.changed) continue;
+            await tx
+              .update(siteComponents)
+              .set({
+                published: published.content,
+                ...(draft.changed ? { draft: draft.content, ...edited } : {}),
+              })
+              .where(eq(siteComponents.id, component.id));
+            if (!component.deletedAt)
+              rewritten.push({
+                id: component.id,
+                title: `${component.name} (component)`,
+              });
+          }
           return {
             rewritten,
             publish,

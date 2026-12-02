@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   index,
   integer,
@@ -22,26 +23,41 @@ type ComponentData = {
 // Reusable components (PRD 78). `draft` is what the editor shows (draft
 // variants included); `published` is what live pages render, set only by
 // publishing, with draft variants left out. Pages hold instances by id,
-// never a copy. The name isn't a draft: renaming shows at once.
-export const siteComponents = pgTable("site_components", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  draft: jsonb("draft").$type<ComponentData>().notNull(),
-  published: jsonb("published").$type<ComponentData>(),
-  publishedAt: at("published_at"),
-  publishedBy: text("published_by").references(() => user.id, {
-    onDelete: "set null",
-  }),
-  createdBy: text("created_by").references(() => user.id, {
-    onDelete: "set null",
-  }),
-  updatedBy: text("updated_by").references(() => user.id, {
-    onDelete: "set null",
-  }),
-  createdAt: at("created_at").defaultNow().notNull(),
-  // Moves on draft edits only, so publishing doesn't look like a change.
-  updatedAt: at("updated_at").defaultNow().notNull(),
-});
+// never a copy. The name isn't a draft: renaming shows at once. A deleted
+// component keeps its row and versions, `deleted_at` set: an instance met
+// later (an old page version restored) becomes its last published layers.
+export const siteComponents = pgTable(
+  "site_components",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    draft: jsonb("draft").$type<ComponentData>().notNull(),
+    published: jsonb("published").$type<ComponentData>(),
+    publishedAt: at("published_at"),
+    publishedBy: text("published_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    updatedBy: text("updated_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    // Moves on draft edits only, so publishing doesn't look like a change.
+    updatedAt: at("updated_at").defaultNow().notNull(),
+    deletedAt: at("deleted_at"),
+    deletedBy: text("deleted_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+  },
+  (t) => [
+    // One component of a name at a time; a deleted one's name is free.
+    uniqueIndex("site_components_name_idx")
+      .on(sql`lower(${t.name})`)
+      .where(sql`${t.deletedAt} is null`),
+  ],
+);
 
 // Every publish of a component, as page versions keep a page's (PRD 81):
 // the published copy as it was, numbered per component. Restoring copies a

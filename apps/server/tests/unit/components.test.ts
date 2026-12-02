@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  activeProps,
   applyOverrides,
   buildContent,
   type ComponentData,
@@ -15,12 +16,15 @@ import {
   layerSettings,
   type PageContent,
   pageContentSchema,
+  pageTextFields,
   publishedCopy,
   readPath,
   readyVariants,
   resolveInstance,
+  setInstanceText,
   structureChanged,
   tidyComponent,
+  valueFits,
 } from "@repo/contracts";
 
 // Reusable components (PRD 78): what an instance shows, built from the main,
@@ -421,4 +425,110 @@ test("an imported page can place an instance, which builds as a leaf", () => {
     }).success,
     false,
   );
+});
+
+test("where the main has nothing, an override sets words, a number or a switch, never a list or a set", () => {
+  const { tree, refused } = applyOverrides(card().tree, [
+    { layer: "title", prop: "eyebrow", value: ["a", "list"] },
+    { layer: "cta", prop: "extra", value: { nested: true } },
+    { layer: "title", prop: "style.desktop.color", value: "#ff0000" },
+    { layer: "cta", prop: "label", value: null },
+  ]);
+  assert.deepEqual(
+    refused.map((each) => each.prop),
+    ["eyebrow", "extra"],
+  );
+  assert.equal(tree.title?.props.eyebrow, undefined);
+  assert.equal(readPath(tree.title?.props, "style.desktop.color"), "#ff0000");
+  assert.equal(tree.cta?.props.label, undefined, "null unsets it");
+});
+
+test("an instance in a linked slot goes from the slot too when its component is gone", () => {
+  const page: PageContent = {
+    ROOT: node("Page", {}, null, ["hero"]),
+    hero: node("Section", {}, "ROOT"),
+    gone: node(
+      "ComponentInstance",
+      { component: "missing", variant: null, values: {}, overrides: [] },
+      "hero",
+    ),
+  };
+  page.hero = { ...page.hero, linkedNodes: { aside: "gone" } } as never;
+  const out = expandInstances(page, new Map(), { drafts: false });
+  assert.equal(out.gone, undefined);
+  assert.deepEqual(out.hero?.linkedNodes, {});
+});
+
+test("a prop's value is its kind: words for text, a switch for a toggle, a choice for an option", () => {
+  const prop = (kind: string, options?: string[]) =>
+    ({
+      key: "p",
+      label: "P",
+      kind,
+      layer: "title",
+      prop: "text",
+      ...(options ? { options } : {}),
+    }) as ComponentData["props"][number];
+  assert.ok(valueFits(prop("text"), "Hello"));
+  assert.ok(!valueFits(prop("text"), ["Hello"]));
+  assert.ok(valueFits(prop("toggle"), false));
+  assert.ok(!valueFits(prop("toggle"), "false"));
+  assert.ok(valueFits(prop("option", ["s", "m"]), "m"));
+  assert.ok(!valueFits(prop("option", ["s", "m"]), "xl"));
+});
+
+test("a prop whose layer is gone stays in the draft but isn't offered", () => {
+  const data = card();
+  delete data.tree.title;
+  data.tree.card = { ...data.tree.card, nodes: ["cta"] } as never;
+  assert.deepEqual(activeProps(data), []);
+  assert.equal(data.props.length, 1, "kept for an undo");
+  assert.deepEqual(
+    activeProps(card()).map((prop) => prop.key),
+    ["title"],
+  );
+});
+
+test("an instance's words are fields of the page, and a translation writes them back to the instance", () => {
+  const page: PageContent = {
+    ROOT: node("Page", {}, null, ["intro", "inst"]),
+    intro: node("Text", { text: "Welcome", tag: "p" }, "ROOT"),
+    inst: node(
+      "ComponentInstance",
+      {
+        component: "c1",
+        variant: null,
+        values: { title: "Team" },
+        overrides: [],
+      },
+      "ROOT",
+    ),
+  };
+  const parts = new Map([["c1", { ...card(), name: "Plan card" }]]);
+  const fields = pageTextFields(page, parts);
+  assert.deepEqual(
+    fields.map((field) => [field.key, field.text]),
+    [
+      ["intro:text", "Welcome"],
+      ["inst:values.title", "Team"],
+      ["inst--cta:label", "Buy"],
+    ],
+  );
+  assert.equal(fields[1]?.label, "Plan card Title");
+  const copy = structuredClone(page);
+  assert.ok(setInstanceText(copy, "inst:values.title", "Équipe"));
+  assert.ok(setInstanceText(copy, "inst--cta:label", "Acheter"));
+  assert.ok(
+    !setInstanceText(copy, "intro:text", "Bienvenue"),
+    "not an instance's",
+  );
+  assert.deepEqual(copy.inst?.props, {
+    component: "c1",
+    variant: null,
+    values: { title: "Équipe" },
+    overrides: [{ layer: "cta", prop: "label", value: "Acheter" }],
+  });
+  const shown = expandInstances(copy, parts, { drafts: false });
+  assert.equal(shown["inst--title"]?.props.text, "Équipe");
+  assert.equal(shown["inst--cta"]?.props.label, "Acheter");
 });
