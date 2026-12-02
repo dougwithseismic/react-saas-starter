@@ -138,7 +138,10 @@ so the sign-in page signs into the read-only demo by itself and opens the screen
 `FeaturesMenuContent`) and the drawer's Features fold have the "What's built in?" switch, as the
 footer does. It turns on Feature spotting, which outlines each live feature on the page with a
 link to its page here (see [Site editor](site-editor)). The first Escape closes the menu, the
-next turns spotting off.
+next turns spotting off. The menu's switches follow the footer's setting: with the footer's
+switch off, the site has no spotting. A menu that holds the changelog gets the "new" dot on its
+name while the changelog has entries this browser hasn't seen (`useChangelogNews`), as a
+top-level Changelog link does.
 
 **Waiting for a feature.** Whatever names a feature reads the index as the page renders, and a
 feature that isn't live draws nothing: a "Built with" mark, a spotting label, and a header link

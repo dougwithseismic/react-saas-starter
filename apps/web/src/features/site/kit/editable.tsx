@@ -517,21 +517,31 @@ const siteInlineLink: InlineLink = ({ href, children }) => (
 
 const isInternal = (href: string) => /^\/(?![/\\])/.test(href);
 
+type SiteLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
+  href: string;
+  children?: ReactNode;
+  ref?: Ref<HTMLAnchorElement>;
+};
+
 /**
  * A link on the site. Addresses on this site navigate in the app (with the
  * view transition); in the editor no link navigates.
  */
-export function SiteLink({
+export function SiteLink(props: SiteLinkProps) {
+  return <PageLink {...props} still={useEditing()} />;
+}
+
+/**
+ * A site link outside the page's editors (the spotting layer, beside the
+ * page): it navigates unless `still`.
+ */
+export function PageLink({
   href,
   children,
   onClick,
+  still: enabled = false,
   ...rest
-}: AnchorHTMLAttributes<HTMLAnchorElement> & {
-  href: string;
-  children?: ReactNode;
-  ref?: Ref<HTMLAnchorElement>;
-}) {
-  const enabled = useEditing();
+}: SiteLinkProps & { still?: boolean }) {
   const router = useRouter();
   const external = /^https?:\/\//i.test(href);
   // The app's own screens aren't for search engines to follow: a feature

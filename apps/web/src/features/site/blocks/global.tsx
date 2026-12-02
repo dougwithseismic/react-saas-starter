@@ -16,7 +16,7 @@ import type { Field } from "../kit/fields";
 import { LanguageSwitcher } from "../kit/languages";
 import { SocialMark, socialIconOptions } from "../kit/social";
 import { Block, defineBlock } from "../kit/ui";
-import { SpotHost, SpotSwitch } from "../spotting/switch";
+import { SpotSwitch } from "../spotting/switch";
 
 import { signup } from "./audience";
 import "./footer.css";
@@ -134,8 +134,6 @@ function SiteFooterView({
           {spotting && <SpotSwitch className="site-footer-spot" />}
         </div>
       </div>
-      {/* Feature spotting's outlines, once it's on (PRD 106). */}
-      <SpotHost />
     </Block>
   );
 }

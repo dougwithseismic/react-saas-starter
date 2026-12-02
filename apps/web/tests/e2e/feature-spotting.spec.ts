@@ -26,7 +26,24 @@ const part = (slug: string, title: string) => {
   );
 };
 
-async function site(page: BrowserPage, path = "/pricing") {
+/** The template's footer, with Feature spotting off. */
+function footerWithoutSpotting() {
+  const footer = part("site-footer", "Footer");
+  if (!footer) return footer;
+  const content = structuredClone(footer.content) as Record<
+    string,
+    { type: { resolvedName: string }; props: Record<string, unknown> }
+  >;
+  for (const node of Object.values(content))
+    if (node.type.resolvedName === "SiteFooter") node.props.spotting = false;
+  return { ...footer, content };
+}
+
+async function site(
+  page: BrowserPage,
+  path = "/pricing",
+  { spotting = true }: { spotting?: boolean } = {},
+) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/api/auth/get-session*", (route) =>
@@ -45,7 +62,9 @@ async function site(page: BrowserPage, path = "/pricing") {
             publishedAt: now,
           },
           header: part("site-header", "Header"),
-          footer: part("site-footer", "Footer"),
+          footer: spotting
+            ? part("site-footer", "Footer")
+            : footerWithoutSpotting(),
         },
       }),
   );
@@ -149,10 +168,114 @@ test("the footer's What's built in? switch turns it on and off in the address", 
     barBox?.y ?? 0,
   );
 
+  // The list button names the list, there while it's folded away.
+  const list = bar(page).getByRole("button", { name: "List them" });
+  const listId = await list.getAttribute("aria-controls");
+  await expect(page.locator(`[id="${listId}"]`)).toBeAttached();
+  await expect(page.locator(`[id="${listId}"]`)).toBeHidden();
+
   await bar(page).getByRole("button", { name: "Turn off" }).click();
   await expect(bar(page)).toBeHidden();
   await expect(page).toHaveURL(/\/pricing$/);
   await expect(toggle).toHaveAttribute("aria-checked", "false");
+  // Focus goes back to the switch that turned it on.
+  await expect(toggle).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test("a site whose footer has spotting off offers no switch, and ?spot=1 turns nothing on", async ({
+  page,
+}) => {
+  const errors = await site(page, "/pricing?spot=1", { spotting: false });
+  await expect(page.locator(".site-footer")).toBeVisible();
+  await expect(
+    page.getByRole("switch", { name: "What's built in?" }),
+  ).toHaveCount(0);
+  await expect(bar(page)).toHaveCount(0);
+  await expect(page.locator(".spot-box")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("the drawer's switch turns it on and closes the drawer over the outlines", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The drawer is the phone's menu");
+  const errors = await site(page);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("button", { name: "Features" }).click();
+  const toggle = page
+    .locator("header")
+    .getByRole("switch", { name: "What's built in?" });
+  await toggle.click();
+  await expect(page).toHaveURL(/\?spot=1$/);
+  await expect(page.getByRole("button", { name: "Open menu" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await expect(bar(page)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("on a 360px phone the bar's count and buttons fit on one row", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The narrowest phone");
+  await page.setViewportSize({ width: 360, height: 740 });
+  const errors = await site(page, "/pricing?spot=1");
+  await expect(bar(page).getByRole("status")).toContainText(/\d+ features?/);
+  const fit = await bar(page)
+    .locator(".spot-bar-row")
+    .evaluate((row) => {
+      const box = row.getBoundingClientRect();
+      const parts = [...row.children].map((child) =>
+        child.getBoundingClientRect(),
+      );
+      return {
+        inside: box.left >= 0 && box.right <= window.innerWidth,
+        oneRow: parts.every(
+          (part) => Math.abs(part.top - (parts[0]?.top ?? 0)) < 12,
+        ),
+        noOverflow: [...row.querySelectorAll("p, button")].every(
+          (part) => part.scrollWidth <= part.clientWidth + 1,
+        ),
+        tall: box.height,
+      };
+    });
+  expect(fit).toEqual({
+    inside: true,
+    oneRow: true,
+    noOverflow: true,
+    tall: expect.any(Number),
+  });
+  expect(fit.tall).toBeLessThan(64);
+  expect(errors).toEqual([]);
+});
+
+test("something new in the changelog marks the menu that holds it", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "The drawer shows it beside the menu's name");
+  await page.route("**/api/changelog", (route) =>
+    route.fulfill({
+      json: {
+        days: [
+          {
+            date: new Date().toISOString().slice(0, 10),
+            entries: [
+              { title: "Something", kind: "New", points: [], tryIt: null },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  const errors = await site(page);
+  await expect(
+    page.getByRole("button", { name: /^Resources\s*\(something new in it\)$/ }),
+  ).toBeVisible();
   expect(errors).toEqual([]);
 });
 

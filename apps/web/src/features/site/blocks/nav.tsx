@@ -61,7 +61,7 @@ import { MediaImg } from "../kit/media";
 import { Block, defineBlock } from "../kit/ui";
 import { useScrollLock } from "../scroll-lock";
 import { NavSearchButton } from "../search/dialog";
-import { SpotSwitch } from "../spotting/switch";
+import { MenuSpotSwitch } from "../spotting/switch";
 import "./nav.css";
 
 type MenuItem = LinkValue & { text?: string; icon?: string };
@@ -150,6 +150,9 @@ const isMenuActive = (pathname: string, link: NavLink) =>
 // Links to the changelog carry a "New" marker until it's been read.
 // In a menu the item carries it, not the menu's trigger.
 const isChangelog = (href = "") => href.split("#")[0] === sitemap.changelog;
+/** A menu with the changelog among its links. */
+const holdsChangelog = (link: NavLink) =>
+  (link.items ?? []).some((item) => isChangelog(item.href));
 
 const OPEN_DELAY = 70;
 const CLOSE_DELAY = 200;
@@ -173,13 +176,13 @@ function Brand() {
   );
 }
 
-function NewDot() {
+function NewDot({ label = "(new)" }: { label?: string }) {
   return (
     <span
       className="-top-1 -right-2.5 absolute size-1.5 rounded-full bg-(--lime)"
       style={{ boxShadow: "0 0 0 1.5px var(--ink-2)" }}
     >
-      <span className="sr-only">(new)</span>
+      <span className="sr-only">{label}</span>
     </span>
   );
 }
@@ -409,7 +412,7 @@ function FeaturesMenuContent({
             </SiteLink>
           )}
           {/* Feature spotting: what's built in, on the page behind (PRD 106). */}
-          <SpotSwitch className="nav-fm-link nav-fm-spot" />
+          <MenuSpotSwitch className="nav-fm-link nav-fm-spot" />
         </div>
       </div>
     </div>
@@ -424,10 +427,13 @@ function FeaturesFold({
   link,
   id,
   pathname,
+  onSpot,
 }: {
   link: NavLink;
   id: string;
   pathname: string;
+  /** Feature spotting turned on or off from the drawer. */
+  onSpot: () => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
@@ -509,7 +515,11 @@ function FeaturesFold({
             {link.demos.label || "Watch the demos"}
           </SiteLink>
         )}
-        <SpotSwitch className="t-btn min-h-11 text-(--off-white)" />
+        <MenuSpotSwitch
+          className="t-btn min-h-11 text-(--off-white)"
+          // The drawer would cover the outlines.
+          onToggle={onSpot}
+        />
       </div>
     </div>
   );
@@ -743,11 +753,20 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                 {links.map((link, index) => {
                   if (offMenu(link)) return null;
                   const current = isMenuActive(pathname, link);
-                  const dot = news && !hasMenu(link) && isChangelog(link.href);
+                  // Something shipped: on the changelog's link, or on the
+                  // menu it's in.
+                  const menu = hasMenu(link);
+                  const dot =
+                    news &&
+                    (menu ? holdsChangelog(link) : isChangelog(link.href));
                   const label = (
                     <span className="relative">
                       <EText path={`links.${index}.label`} />
-                      {dot && <NewDot />}
+                      {dot && (
+                        <NewDot
+                          label={menu ? "(something new in it)" : "(new)"}
+                        />
+                      )}
                     </span>
                   );
                   const itemClass = "nav-link";
@@ -925,7 +944,14 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                             className="t-h4 flex w-full items-center gap-3 py-4 text-left"
                           >
                             {isMenuActive(pathname, link) && <CurrentMark />}
-                            <span className="flex-1">{link.label}</span>
+                            <span className="flex-1">
+                              {link.label}
+                              {news && holdsChangelog(link) && (
+                                <span className="relative ml-1 inline-block align-top">
+                                  <NewDot label="(something new in it)" />
+                                </span>
+                              )}
+                            </span>
                             <span
                               aria-hidden="true"
                               className="grid size-9 place-items-center rounded-full border border-[#ffffff26] transition-[transform,background-color,border-color] duration-[400ms] ease-(--ease-out-quad)"
@@ -958,6 +984,7 @@ function SiteNavView({ links = [], search = false }: NavProps) {
                                   link={link}
                                   id={id}
                                   pathname={pathname}
+                                  onSpot={() => setOpen(false)}
                                 />
                               </div>
                             ) : (

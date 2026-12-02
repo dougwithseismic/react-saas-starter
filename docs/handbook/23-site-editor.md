@@ -2238,20 +2238,32 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   or a layout it's just the line. A feature that isn't live draws nothing (the editor says why).
   Every showcase carries one.
 - **Feature spotting** (`features/site/spotting/`). `?spot=1` turns it on (`useSpotting` in
-  `state.ts`; turning it on or off replaces the history entry and keeps the scroll), as do the
-  footer's "What's built in?" switch and the Features menu's (`SpotSwitch` in `switch.tsx`). The
-  footer's `SpotHost` loads `layer.tsx` only once it's on. The layer outlines each element with
+  `state.ts`; turning it on or off replaces the history entry and keeps the scroll and the other
+  params), as do the footer's "What's built in?" switch and the Features menu's (`SpotSwitch` in
+  `switch.tsx`; the drawer's closes the drawer). Whether the site has it at all is the footer's
+  `spotting` setting: `footerSpotting` reads it from the published footer, and the page provides
+  it (`SpottingContext`) to the Features menu's switches (`MenuSpotSwitch`) and to `SpotHost`, so
+  with it off there's no switch anywhere and `?spot=1` does nothing. `SpotHost` sits beside the
+  page's parts, outside their editors, and loads `layer.tsx` only once it's on (never while
+  editing); its links are `PageLink`, the editor-free `SiteLink`. The layer outlines each element with
   `data-spot="<feature>"`: a block's section gets it from `spotOf` (`blocks.ts`, which block
   shows which feature), and parts that aren't blocks carry it themselves (an overlay's box, the
   search button, the cookie banner, the languages, the lock, the cart button, the course
   player). Each outline's name links to the feature's page; a key that isn't live is ignored.
   Outlines are drawn on layers over the page, a page layer and a screen layer for fixed parts,
   so nothing moves; a fixed part out of sight still counts but isn't outlined, and with a dialog
-  open only what's in it is marked. A bar at the foot (a region, "Feature spotting") counts them,
-  lists them under the page editor, with Show to scroll to each, and turns it off. Escape closes
-  the list, then turns spotting off; a menu's Escape goes first. On a phone the names would cover
-  what they mark, so the outlines show alone and the list is a sheet that closes on Show. The
-  footer leaves room under itself for the bar.
+  open only what's in it is marked. The outlines are measured again on a scroll or a resize, a
+  size change (`ResizeObserver`), a change to the page's markup or a part's look
+  (`MutationObserver`, ignoring the layer's own) and the end of a transition, at most once a
+  frame, and re-render only when one moved. A bar at the foot (a region, "Feature spotting")
+  counts them, lists them under the page editor, with Show to scroll to each, and turns it off.
+  The count is a live region that's there, empty, before it speaks, so spotting starting is
+  heard; the list is in the page, hidden, while it's folded, so the button's `aria-controls`
+  names it. Escape closes the list, then turns spotting off; a menu's Escape goes first. Ending
+  it sends focus back to the switch that turned it on (`focusOpener`), or the footer's. On a
+  phone the names would cover what they mark, so the outlines show alone and the list is a sheet
+  that closes on Show; at 360px the bar is one row. The footer leaves room under itself for the
+  bar.
 
 **Languages (PRD 54).** The site's languages are a site setting (Admin → Site settings →
 Languages): a default language, which keeps today's addresses, and up to 20 others from

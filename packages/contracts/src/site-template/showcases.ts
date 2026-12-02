@@ -334,7 +334,7 @@ const showcases: Showcase[] = [
     blocks: [
       bar("What's new", [
         line(
-          "New: every feature runs live on this site. Switch on “What's built in?” in the footer to spot them.",
+          "New: every feature now runs live on this site, from this bar to the shop.",
         ),
         button(
           { label: "See what's changed", href: sitemap.changelog },

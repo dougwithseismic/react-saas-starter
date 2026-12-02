@@ -56,7 +56,7 @@ The template's `/guides/write-an-article` and `/guides/get-found` are written th
 
 The **Built with** block (Insert → Sections) is a small line, such as "Built with Overlays →", that links to that feature's page under `/features`. Pick the feature and how it lines up. Between sections it sits under the one above like a footnote; inside an overlay or a layout it's just the line. If the feature isn't live, it shows nothing.
 
-The footer's **What's built in?** switch (also in the header's Features menu) outlines every feature running on the page, each with its name linking to its page, and a bar at the foot counts and lists them. It's off until a visitor turns it on, and it's in the address (`?spot=1`), so a link can share it. Escape or **Turn off** ends it. On a phone the outlines show without names, and the list opens as a sheet.
+The footer's **What's built in?** switch (also in the header's Features menu) outlines every feature running on the page, each with its name linking to its page, and a bar at the foot counts and lists them. It's off until a visitor turns it on, and it's in the address (`?spot=1`), so a link can share it. Escape or **Turn off** ends it. On a phone the outlines show without names, and the list opens as a sheet. It's one setting, the footer's: turn **What's built in?** off in the footer and neither switch shows, and `?spot=1` does nothing.
 
 ## Drafts and publishing
 

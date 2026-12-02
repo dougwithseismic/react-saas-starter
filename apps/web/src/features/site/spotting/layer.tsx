@@ -4,7 +4,8 @@
  * feature's page, and a small bar at the foot says how many there are,
  * lists them and turns it off. Nothing on the page moves: the outlines
  * are drawn over it, from the elements that carry `data-spot` (see
- * blocks.ts), and follow them as the page changes. Escape turns it off.
+ * blocks.ts), and follow them as the page changes. Escape turns it off,
+ * and focus goes back to the switch that turned it on.
  *
  * On a phone the names would cover what they mark, so the outlines show
  * alone and the bar's list says what each is. With a dialog open, only
@@ -15,7 +16,7 @@ import { type FeatureSummary, featureHref, liveSummary } from "@repo/contracts";
 import { X } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { SiteLink } from "../kit/editable";
+import { PageLink } from "../kit/editable";
 import { prefersReducedMotion } from "../kit/motion";
 import "./layer.css";
 
@@ -121,9 +122,17 @@ const signature = (spots: Spot[]) =>
     )
     .join("|");
 
+/** What the layer changes itself, which never moves a spot. */
+const ours = (node: Node) =>
+  !!(node instanceof Element ? node : node.parentElement)?.closest(
+    ".spot-root",
+  );
+
 /**
- * The spots, kept up to date each frame (images load, menus open, the
- * header hides), re-rendering only when one has moved.
+ * The spots, measured again when something may have moved them: a scroll
+ * or a resize, a size that changed (an image loaded), the page's markup
+ * or a part's look (a menu opened, the header hid), at most once a frame;
+ * re-rendering only when one has moved.
  */
 function useSpots() {
   const [spots, setSpots] = useState<Spot[]>([]);
@@ -131,17 +140,50 @@ function useSpots() {
     const cache = new WeakMap<HTMLElement, boolean>();
     let last = "";
     let frame = 0;
-    const tick = () => {
+    const update = () => {
+      frame = 0;
       const next = measure(cache);
       const sign = signature(next);
-      if (sign !== last) {
-        last = sign;
-        setSpots(next);
-      }
-      frame = requestAnimationFrame(tick);
+      if (sign === last) return;
+      last = sign;
+      setSpots(next);
     };
-    tick();
-    return () => cancelAnimationFrame(frame);
+    const soon = () => {
+      frame ||= requestAnimationFrame(update);
+    };
+    update();
+    const events = ["transitionend", "animationend", "load"] as const;
+    window.addEventListener("scroll", soon, { passive: true });
+    window.addEventListener("resize", soon);
+    for (const name of events) document.addEventListener(name, soon, true);
+    const sizes = new ResizeObserver(soon);
+    sizes.observe(document.body);
+    const changes = new MutationObserver((records) => {
+      if (records.some((record) => !ours(record.target))) soon();
+    });
+    changes.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: [
+        "class",
+        "style",
+        "hidden",
+        "open",
+        "inert",
+        "aria-expanded",
+        "aria-modal",
+        "data-state",
+      ],
+    });
+    return () => {
+      window.removeEventListener("scroll", soon);
+      window.removeEventListener("resize", soon);
+      for (const name of events) document.removeEventListener(name, soon, true);
+      sizes.disconnect();
+      changes.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, []);
   return spots;
 }
@@ -162,7 +204,7 @@ function Outline({ spot, flash }: { spot: Spot; flash: boolean }) {
         height: spot.height,
       }}
     >
-      <SiteLink
+      <PageLink
         href={featureHref(spot.feature)}
         className="spot-label"
         data-place={small ? (top ? "below" : "above") : "inside"}
@@ -170,7 +212,7 @@ function Outline({ spot, flash }: { spot: Spot; flash: boolean }) {
       >
         {spot.feature.name}
         <span aria-hidden="true"> ↗</span>
-      </SiteLink>
+      </PageLink>
     </div>
   );
 }
@@ -178,6 +220,13 @@ function Outline({ spot, flash }: { spot: Spot; flash: boolean }) {
 export default function SpotLayer({ onClose }: { onClose: () => void }) {
   const spots = useSpots();
   const [open, setOpen] = useState(false);
+  // The count's live region is there, empty, before it says anything, so a
+  // screen reader hears it as spotting starts.
+  const [said, setSaid] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSaid(true), 150);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [flash, setFlash] = useState<HTMLElement | null>(null);
   const listId = useId();
 
@@ -258,49 +307,50 @@ export default function SpotLayer({ onClose }: { onClose: () => void }) {
         {outlines(true)}
       </div>
       <section className="spot-bar" aria-label="Feature spotting">
-        {open && (
-          <div id={listId} className="spot-list">
-            <ul>
-              {pageEditor && (
-                <li>
-                  <SiteLink
-                    href={featureHref(pageEditor)}
-                    className="spot-item-name"
-                  >
-                    {pageEditor.name}
-                  </SiteLink>
-                  <span className="spot-item-note">The whole page</span>
-                </li>
-              )}
-              {features.map(({ feature, element, count: places }) => (
-                <li key={feature.key}>
-                  <SiteLink
-                    href={featureHref(feature)}
-                    className="spot-item-name"
-                  >
-                    {feature.name}
-                  </SiteLink>
-                  <span className="spot-item-note">{feature.short}</span>
-                  <button
-                    type="button"
-                    className="spot-item-show"
-                    onClick={() => show(element)}
-                  >
-                    Show
-                    {places > 1 ? ` (${places})` : ""}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        {/* Hidden rather than absent, so the list button names it. */}
+        <div id={listId} className="spot-list" hidden={!open}>
+          <ul>
+            {pageEditor && (
+              <li>
+                <PageLink
+                  href={featureHref(pageEditor)}
+                  className="spot-item-name"
+                >
+                  {pageEditor.name}
+                </PageLink>
+                <span className="spot-item-note">The whole page</span>
+              </li>
+            )}
+            {features.map(({ feature, element, count: places }) => (
+              <li key={feature.key}>
+                <PageLink
+                  href={featureHref(feature)}
+                  className="spot-item-name"
+                >
+                  {feature.name}
+                </PageLink>
+                <span className="spot-item-note">{feature.short}</span>
+                <button
+                  type="button"
+                  className="spot-item-show"
+                  onClick={() => show(element)}
+                >
+                  Show
+                  {places > 1 ? ` (${places})` : ""}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
         <div className="spot-bar-row">
           <p className="spot-count" role="status">
             <span className="spot-dot" aria-hidden="true" />
-            <span>
-              {count === 1 ? "1 feature" : `${count} features`}
-              <span className="spot-count-where"> on this page</span>
-            </span>
+            {said && (
+              <span>
+                {count === 1 ? "1 feature" : `${count} features`}
+                <span className="spot-count-where"> on this page</span>
+              </span>
+            )}
           </p>
           <button
             type="button"
