@@ -217,6 +217,19 @@ they take no `push`, so a new feed never sends and sending changes to Meta's cat
 with an admin, as does sending again after a hold (no tool can). See
 [Product feeds and Meta](product-feeds).
 
+The store tools (PRD 93, part C, `modules/agent-tools/store-tools.ts`) call the store and its
+orders, as Admin → Store does. `list_products` (the admin list's `q`, `status` and `page`) and
+`get_product` (`{ product }`, an id or a slug) read the catalogue, with whether a digital product
+has a file but never its address. `orders_summary` (`{ days? }`, 30 by default) returns orders
+paid and takings less refunds by currency, how many wait to be fulfilled (and how many of those
+oversold), bank payments processing and the ten latest orders by number, never who bought them.
+The write `draft_product` is off until an admin turns it on: without `productId` it starts a new
+draft product (title, description, kind, price, tags; audited `store.product_created`), and with
+one it keeps the description as a suggestion beside the product's own (audited
+`store.product_suggested`), which the editor shows for a person to use or dismiss. No store tool
+publishes, prices an existing product, or refunds, cancels or fulfils an order. See
+[Store](store).
+
 The content tools (PRD 59) let an agent research and write answers and articles; nothing they
 write is published. `list_answers` (`{ filter?: all|drafts|published|agent|stale, q?, limit? }`)
 lists the library with each answer's staleness and marker, every topic with its counts, and the

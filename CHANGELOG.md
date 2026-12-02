@@ -2,6 +2,41 @@
 
 ## 2026-12-02
 
+### Run the store's orders: send, cancel and refund, with emails, downloads and Account → Orders (PRD 93, part C) · New
+- Admin → Store → Orders lists every paid order, newest first, with search by number, name or
+  email and filters for To fulfil, Fulfilled, Refunded and Cancelled. An order's page shows its
+  items and totals, the customer and their address, the payment with a link to it in Stripe, and
+  a timeline of what happened to it, where your team can leave notes the buyer never sees.
+- Mark an order fulfilled, with a tracking number and link if you have them, and the buyer gets
+  an email saying it's on its way. An order of downloads only is fulfilled as soon as it's paid.
+- Refund all or part of an order. You see the amount and who it goes to before anything is
+  sent; Stripe sends the money back, the order shows it once Stripe confirms, and the buyer gets
+  an email. Until Stripe confirms, the order shows the refund as pending and won't refund that
+  money again, and clicking twice makes one refund. If Stripe doesn't answer, the order says it
+  isn't known yet whether it refunded, and trying again is safe.
+- Cancel an order that hasn't been sent, refunding what's left and putting its items back in
+  stock if you choose. Only the stock the order actually took goes back, and a cancel and a
+  fulfil at the same moment can't both happen.
+- Only admins can change an order, and every change is in the audit log. Viewers can read them.
+- A digital product can carry a file from the media library. Buyers get a download link with
+  their confirmation, and fresh ones in their account, each working for 7 days. Someone who
+  checked out without an account is told to reply for fresh links, and **Send download links**
+  on their order emails them new ones. Links stop once an order is cancelled or refunded in
+  full. Set the files to private in Media.
+- Account → Orders shows a signed-in buyer their own orders: where each is, its tracking, its
+  items and totals, and its downloads.
+- Analytics → Store shows how many visitors viewed a product, added to their cart, started
+  checkout and paid, with the orders, takings less refunds, the average order and the most
+  viewed products.
+- Hooks and webhooks get `order.fulfilled` and `order.cancelled`.
+- Agents can list and read products, start a draft product, suggest a new description that
+  waits in the product's editor for a person to use or dismiss, and read a summary of the orders.
+  No agent can publish, refund, cancel or fulfil.
+- The demo sample data adds eight orders of the sample products, and removes them with
+  `--remove`.
+- The emails use the order template you already set for confirmations,
+  `LOOPS_ORDER_TEMPLATE_ID`, so there's nothing new to set up.
+
 ### Run your own jobs and API routes, and replay events (PRD 105, part B1) · New
 - Jobs run your code on a schedule: add one under `jobs` in `apps/server/src/app/index.ts` with
   a cron line (`0 3 * * *`) and, if you like, a time zone. With more than one server, each due

@@ -16,6 +16,7 @@ import {
   speedQuerySchema,
   speedSummarySchema,
   speedWindowSchema,
+  storeFunnelSchema,
   vitalsIngestSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
@@ -230,6 +231,31 @@ export function analyticsRoutes(
       async (c) => {
         const days = analyticsWindowSchema.parse(c.req.valid("query").days);
         return c.json(await metrics.overview(days), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/analytics/store",
+        tags,
+        security: signedIn,
+        request: {
+          query: z.object({
+            days: z.string().optional().openapi({ example: "30" }),
+          }),
+        },
+        responses: {
+          200: {
+            description:
+              "The store's funnel over the last 7, 30 or 90 UTC days (PRD 93, part C): visitors who viewed a product, added to their cart, started checkout and bought; the orders paid and their takings less refunds, by currency; and the ten most viewed products with how often each was added and sold",
+            content: json(storeFunnelSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const days = analyticsWindowSchema.parse(c.req.valid("query").days);
+        return c.json(await metrics.store(days), 200);
       },
     )
     .openapi(

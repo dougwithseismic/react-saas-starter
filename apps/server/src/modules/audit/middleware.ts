@@ -139,7 +139,7 @@ export function auditChanges(auth: Auth, audit: Audit) {
     const startedAt = impersonator ? session.session.createdAt : null;
 
     await next();
-    if (c.res.status >= 400) return;
+    if (c.res.status >= 400 || c.get("auditSkip")) return;
     if (plan.ifAdminRoute && !c.get("adminRoute")) return;
 
     let response: Promise<unknown> | undefined;

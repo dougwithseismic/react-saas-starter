@@ -4,7 +4,8 @@
  * approval. Since PRD 85 it also gives the demo account an organisation and
  * an approved affiliate account with its history (see sample-affiliate.ts).
  * Since PRD 88, part B, three draft overlays with their rules, two with a
- * draft form (see sample-overlays.ts).
+ * draft form (see sample-overlays.ts). Since PRD 93, part C, eight orders
+ * of the sample products (see sample-orders.ts).
  * Every row has a fixed id from `sampleTour` or starting `sample_`, which
  * makes a second run insert nothing and lets the screens label it.
  *
@@ -31,6 +32,14 @@ import {
   type SampleAffiliatePlan,
   type SampleAffiliateResult,
 } from "./sample-affiliate.js";
+import {
+  applySampleOrders,
+  describeSampleOrders,
+  planSampleOrders,
+  removeSampleOrders,
+  type SampleOrdersPlan,
+  type SampleOrdersResult,
+} from "./sample-orders.js";
 import {
   applySampleOverlays,
   describeSampleOverlays,
@@ -81,6 +90,10 @@ export type SampleDataPlan = {
   affiliate: SampleAffiliatePlan;
   /** Three draft overlays and their forms (PRD 88, part B). */
   overlays: SampleOverlaysPlan;
+  /** Orders of the sample products (PRD 93, part C). */
+  orders: SampleOrdersPlan;
+  /** For billing's webhook code, which pays the sample orders. */
+  env: Environment;
   /** What is already stored under the sample ids. */
   existing: {
     experiment: boolean;
@@ -340,6 +353,7 @@ export async function planSampleData(
     sampleDataError,
   );
   const overlays = await planSampleOverlays(db, { now });
+  const orders = await planSampleOrders(db, { now });
 
   return {
     demoUser: { id: demoUser.id, email: demoUser.email },
@@ -350,6 +364,8 @@ export async function planSampleData(
     proposal,
     affiliate,
     overlays,
+    orders,
+    env: options.env,
     existing: {
       experiment: Boolean(storedExperiment),
       variants: storedVariants?.count ?? 0,
@@ -372,6 +388,8 @@ export type SampleDataResult = {
   affiliate: SampleAffiliateResult;
   /** Draft overlays and forms written (PRD 88, part B). */
   overlays: SampleOverlaysResult;
+  /** Sample orders written, paid, refunded, fulfilled and cancelled. */
+  orders: SampleOrdersResult;
 };
 
 /**
@@ -430,7 +448,8 @@ export async function applySampleData(
     plan.affiliate,
     sampleDataError,
   );
-  return { ...tour, affiliate };
+  const orders = await applySampleOrders(db, plan.orders, plan.env);
+  return { ...tour, affiliate, orders };
 }
 
 /**
@@ -518,12 +537,14 @@ export async function removeSampleData(db: Database) {
       .returning({ id: schema.agentToolProposals.id });
     const overlays = await removeSampleOverlays(tx);
     const affiliate = await removeSampleAffiliate(tx);
+    const orders = await removeSampleOrders(tx);
     return {
       experiments: experiments.length,
       proposals: proposals.length,
       overlays: overlays.overlays,
       overlayForms: overlays.forms,
       ...affiliate,
+      storeOrders: orders.orders,
     };
   });
 }
@@ -573,6 +594,8 @@ export function describeSampleData(plan: SampleDataPlan) {
     describeSampleAffiliate(plan.affiliate),
     "",
     describeSampleOverlays(plan.overlays),
+    "",
+    describeSampleOrders(plan.orders),
   ];
   return lines.join("\n");
 }

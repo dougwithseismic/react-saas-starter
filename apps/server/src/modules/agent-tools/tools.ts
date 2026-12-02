@@ -95,6 +95,8 @@ import type { PageTranslations } from "../pages/translations.js";
 import type { Paywalls } from "../paywalls/service.js";
 import type { PageRules } from "../personalisation/service.js";
 import type { SiteStatusService } from "../site-status/service.js";
+import type { OrderAdmin } from "../store/order-admin.js";
+import type { Store } from "../store/service.js";
 import { courseTools } from "./course-tools.js";
 import { feedTools } from "./feed-tools.js";
 import { glossaryTools } from "./glossary-tools.js";
@@ -110,6 +112,7 @@ import {
   inputJsonSchema,
   noInput,
 } from "./registry.js";
+import { storeTools } from "./store-tools.js";
 
 /** The services tools call, so authorization and rules stay in their modules. */
 export type AgentToolServices = {
@@ -161,6 +164,13 @@ export type AgentToolServices = {
   // read their health and the events' status.
   feeds?: Feeds;
   meta?: MetaEventsService;
+  // The store (PRD 93, part C): read products, draft one or a
+  // description, summarise the orders. No tool touches an order.
+  store?: Pick<
+    Store,
+    "listProducts" | "product" | "draftProduct" | "suggestDescription"
+  >;
+  storeOrders?: Pick<OrderAdmin, "summary">;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1649,5 +1659,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...hookTools({ appEvents: services.appEvents }),
     // Product feeds and Meta's events (PRD 103).
     ...feedTools({ feeds: services.feeds, meta: services.meta }),
+    // The store (PRD 93, part C).
+    ...storeTools({ store: services.store, orders: services.storeOrders }),
   ];
 }

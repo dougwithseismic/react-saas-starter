@@ -53,6 +53,7 @@ import { refreshStore, storeOverviewOptions } from "../queries";
 
 const tabs = [
   { to: "/admin/store", label: "Products" },
+  { to: "/admin/store/orders", label: "Orders" },
   { to: "/admin/store/categories", label: "Categories" },
   { to: "/admin/store/discounts", label: "Discounts" },
   { to: "/admin/store/feeds", label: "Feeds" },
@@ -61,8 +62,8 @@ const tabs = [
 export type StoreTab = (typeof tabs)[number]["to"];
 
 /**
- * Products, Categories, Discounts, Feeds and Settings, as links (each has its own
- * address). On a phone they scroll sideways inside the toolbar rather than
+ * Products, Orders, Categories, Discounts, Feeds and Settings, as links
+ * (each has its own address). On a phone they scroll sideways inside the toolbar rather than
  * widening the page.
  */
 export function StoreTabs({ current }: { current: StoreTab }) {

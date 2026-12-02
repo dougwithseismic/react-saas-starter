@@ -161,6 +161,10 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "update_feed_rules",
     "feed_health",
     "events_status",
+    "list_products",
+    "get_product",
+    "draft_product",
+    "orders_summary",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -178,6 +182,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "draft_form",
     "draft_glossary_term",
     "draft_post",
+    "draft_product",
     "import_page",
     "propose_page_edit",
     "propose_section_test",
@@ -195,6 +200,13 @@ test("the starting tools are valid, and only the writers are off by default", ()
   ]);
   // No tool calls a model from the server.
   assert.equal(names.includes("write_variants"), false);
+  // No agent can refund, cancel, fulfil or publish in the store (PRD 93,
+  // part C): its one writer drafts.
+  for (const name of names)
+    assert.doesNotMatch(
+      name,
+      /refund|cancel|fulfil|publish_product|set_product_status/,
+    );
   for (const name of writers)
     assert.equal(registry.get(name)?.audience, "admin");
 });

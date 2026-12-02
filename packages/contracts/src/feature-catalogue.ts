@@ -624,6 +624,23 @@ export const featureCatalogue: CatalogueFeature[] = [
     lead: true,
   },
   {
+    key: "store",
+    name: "Store",
+    pitch:
+      "Sell physical and digital products from your own pages, with Stripe's checkout and orders you run.",
+    group: "run",
+    docs: "the-store",
+    clip: "store",
+    pages: [],
+    points: [
+      "Products with options and stock, and categories, each with its own page.",
+      "A cart and Stripe's form on your own checkout page, marked paid only by Stripe.",
+      "Fulfil with tracking, cancel or refund, with emails and expiring download links.",
+      "Buyers follow their orders in their account, and a funnel shows where visitors drop off.",
+    ],
+    icon: "bag",
+  },
+  {
     key: "admin-panel",
     name: "Admin panel",
     pitch: "Users, teams, subscriptions, pages and tests, run from one panel.",

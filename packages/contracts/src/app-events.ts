@@ -349,6 +349,59 @@ export const appEvents = {
       },
     },
   }),
+  "order.fulfilled": appEvent({
+    label: "A store order was fulfilled",
+    description:
+      "A paid store order was marked fulfilled: sent, with its tracking when there is some, or its downloads delivered.",
+    sentWhen:
+      "An admin marks a paid order fulfilled, or an order of downloads only is paid. Once per order.",
+    schema: z.object({
+      order: publicOrderSchema,
+      fulfilment: z.object({
+        trackingNumber: z.string(),
+        trackingUrl: z.string(),
+        fulfilledAt: z.string(),
+        /** The admin who marked it, or null when payment fulfilled it. */
+        by: z.string().nullable(),
+      }),
+    }),
+    sample: {
+      order: sampleOrder,
+      fulfilment: {
+        trackingNumber: "JD014600006281234567",
+        trackingUrl: "https://www.royalmail.com/track-your-item",
+        fulfilledAt: "2026-12-02T09:15:00.000Z",
+        by: samplePerson.id,
+      },
+    },
+  }),
+  "order.cancelled": appEvent({
+    label: "A store order was cancelled",
+    description:
+      "An admin cancelled a paid store order before it was fulfilled, with why and whether the rest of the payment is being refunded.",
+    sentWhen:
+      "An admin cancels a paid order that isn't fulfilled. Once per order; the refund itself arrives as order.refunded.",
+    schema: z.object({
+      order: publicOrderSchema,
+      cancellation: z.object({
+        reason: z.string(),
+        refunding: z.boolean(),
+        restocked: z.boolean(),
+        cancelledAt: z.string(),
+        by: z.string(),
+      }),
+    }),
+    sample: {
+      order: sampleOrder,
+      cancellation: {
+        reason: "Customer changed their mind",
+        refunding: true,
+        restocked: true,
+        cancelledAt: "2026-12-01T16:40:00.000Z",
+        by: samplePerson.id,
+      },
+    },
+  }),
   "form.submitted": appEvent({
     label: "A form was sent",
     description:

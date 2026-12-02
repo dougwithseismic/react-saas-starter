@@ -460,6 +460,12 @@ export const recipes: Recipe[] = [
     "plans-and-billing",
   ),
   stub(
+    "store",
+    "Store",
+    "A product page with its options, Add to cart and checkout, then the order in Admin → Store → Orders marked fulfilled with tracking, and the buyer's Account → Orders.",
+    "the-store",
+  ),
+  stub(
     "admin-panel",
     "Admin panel",
     "The admin panel's users and organisations searched and opened, then the audit log.",

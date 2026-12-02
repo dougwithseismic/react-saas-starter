@@ -324,8 +324,10 @@ The screens, in `apps/web/src/features/`:
   user can hide (`checklistHidden` in the UI store, per user id), and team, plan and security
   cards. The banner, the verify step and the account page's "send verification email" only
   show when `/api/auth-methods` says the verification email can be sent.
-- **Account** (`account/`, `/account?tab=profile|security|sessions|tokens`). Profile: name, email
-  (verify, change) and deletion. Security: password (or "email me a link to set one" for
+- **Account** (`account/`, `/account?tab=profile|orders|security|sessions|tokens`). Profile: name, email
+  (verify, change) and deletion. Orders (`orders.tsx`, PRD 93): the signed-in buyer's own store
+  orders, newest first; `?order=<id>` opens one with its tracking and download links (see
+  [Store](39-store.md)). Security: password (or "email me a link to set one" for
   accounts without one), two-factor (password, QR code and secret, confirm a code, then save
   the backup codes), passkeys (add, rename, remove) and connected Google or GitHub accounts.
   Sessions: accounts signed in on this browser (switch, sign out, add) and devices (revoke one

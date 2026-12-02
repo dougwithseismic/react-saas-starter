@@ -268,6 +268,9 @@ export function createApp(
           logger,
           onPaid: appEvents.orderPaid,
           onRefunded: appEvents.orderRefunded,
+          onFulfilled: appEvents.orderFulfilled,
+          downloadSecret: env.BETTER_AUTH_SECRET,
+          db,
         }),
         appEvents.hooks,
         // Meta's Purchase (PRD 103), once the order writer has marked it paid.

@@ -279,6 +279,30 @@ export function createAudit(
           .where(eq(schema.storeDiscounts.id, id));
         return row ? { label: row.code, state: { active: row.active } } : null;
       }
+      // Orders (PRD 93, part C): its number, and where it stands after.
+      case "order": {
+        const [row] = await db
+          .select({
+            number: schema.storeOrders.number,
+            status: schema.storeOrders.status,
+            fulfilledAt: schema.storeOrders.fulfilledAt,
+            cancelledAt: schema.storeOrders.cancelledAt,
+            amountRefunded: schema.storeOrders.amountRefunded,
+          })
+          .from(schema.storeOrders)
+          .where(eq(schema.storeOrders.id, id));
+        return row
+          ? {
+              label: `#${row.number}`,
+              state: {
+                status: row.status,
+                fulfilled: !!row.fulfilledAt,
+                cancelled: !!row.cancelledAt,
+                amountRefunded: row.amountRefunded,
+              },
+            }
+          : null;
+      }
       case "hook_run": {
         const [row] = await db
           .select({

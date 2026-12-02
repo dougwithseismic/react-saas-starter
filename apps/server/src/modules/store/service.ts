@@ -234,6 +234,14 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       trackStock: row.trackStock,
       sellWhenOut: row.sellWhenOut,
       categoryIds,
+      download: row.download,
+      suggestion:
+        row.suggestedDescription !== null && row.suggestedAt
+          ? {
+              description: row.suggestedDescription,
+              at: row.suggestedAt.toISOString(),
+            }
+          : null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       publishedAt: iso(row.publishedAt),
@@ -747,6 +755,82 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
     },
 
     /**
+     * A draft product an agent started (PRD 93, part C), with its words,
+     * price and tags. It's a draft, so it's on sale only once a person
+     * adds a cover and publishes it from Admin → Store.
+     */
+    async draftProduct(
+      actorId: string,
+      input: {
+        title: string;
+        slug: string;
+        description: string;
+        kind: AdminProduct["kind"];
+        price: number | null;
+        tags: string[];
+      },
+    ) {
+      const id = crypto.randomUUID();
+      const at = new Date();
+      try {
+        await db.transaction(async (tx) => {
+          await tx.insert(products).values({
+            id,
+            title: input.title,
+            slug: input.slug,
+            description: input.description,
+            kind: input.kind,
+            price: input.price,
+            tags: [...new Set(input.tags)],
+            createdBy: actorId,
+            updatedBy: actorId,
+            createdAt: at,
+            updatedAt: at,
+          });
+          await tx.insert(variants).values({
+            id: crypto.randomUUID(),
+            productId: id,
+            position: 0,
+            createdAt: at,
+            updatedAt: at,
+          });
+        });
+      } catch (error) {
+        if (slugTaken(error, "products"))
+          throw new HTTPException(409, {
+            message: `Another product already uses /products/${input.slug}`,
+          });
+        throw error;
+      }
+      return findProduct(id);
+    },
+
+    /**
+     * A description an agent drafted for a product (PRD 93, part C): kept
+     * beside the product's own until a person uses or dismisses it, so
+     * nothing a visitor reads changes. A newer one replaces it.
+     */
+    async suggestDescription(id: string, description: string) {
+      const [row] = await db
+        .update(products)
+        .set({ suggestedDescription: description, suggestedAt: new Date() })
+        .where(eq(products.id, id))
+        .returning({ id: products.id });
+      if (!row) throw notFound("product");
+      return findProduct(id);
+    },
+
+    async dismissSuggestion(id: string) {
+      const [row] = await db
+        .update(products)
+        .set({ suggestedDescription: null, suggestedAt: null })
+        .where(eq(products.id, id))
+        .returning({ id: products.id });
+      if (!row) throw notFound("product");
+      return findProduct(id);
+    },
+
+    /**
      * Saves the whole product: a variant per combination of its options
      * (see mergeVariants: each keeps its id, SKU, prices and stock), the
      * categories it's in, and its status, which can only be active with a
@@ -850,6 +934,14 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
               options: input.options,
               trackStock: input.trackStock,
               sellWhenOut: input.sellWhenOut,
+              ...(input.download === undefined
+                ? {}
+                : { download: input.download }),
+              // Using an agent's suggested description settles it.
+              ...(existing.suggestedDescription !== null &&
+              input.description === existing.suggestedDescription
+                ? { suggestedDescription: null, suggestedAt: null }
+                : {}),
               updatedBy: actorId,
               updatedAt: at,
               publishedAt:

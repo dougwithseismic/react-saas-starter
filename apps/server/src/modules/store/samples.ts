@@ -42,7 +42,12 @@ const {
   storeProductCategories: links,
   auditLog,
 } = schema;
-type ProductRow = typeof products.$inferSelect;
+// A description an agent suggested (PRD 93, part C) isn't the product's
+// content until someone uses it.
+type ProductRow = Omit<
+  typeof products.$inferSelect,
+  "suggestedDescription" | "suggestedAt"
+>;
 type VariantRow = typeof variants.$inferSelect;
 type CategoryRow = typeof categories.$inferSelect;
 type LinkRow = { productId: string; categoryId: string; position: number };
@@ -96,6 +101,7 @@ function productShape(
     row.options.map((option) => [option.name, option.values]),
     row.trackStock,
     row.sellWhenOut,
+    row.download,
     rows.map((variant) => [
       variant.id,
       variant.options,
@@ -130,6 +136,7 @@ export function sampleProductRow(sample: SampleProduct) {
       options: input.options,
       trackStock: input.trackStock,
       sellWhenOut: input.sellWhenOut,
+      download: input.download ?? "",
     },
     variants: input.variants.map((variant, position) => ({
       id: variant.id ?? `${sample.id}_${position}`,

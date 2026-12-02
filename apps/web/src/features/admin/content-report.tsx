@@ -41,7 +41,7 @@ export function staleFor(days: number) {
   return years === 1 ? "1 year" : `${years} years`;
 }
 
-function Step({
+export function Step({
   label,
   value,
   of,

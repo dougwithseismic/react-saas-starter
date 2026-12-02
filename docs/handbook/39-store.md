@@ -1,6 +1,6 @@
 ---
 title: Store
-summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid.
+summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel.
 area: Product
 order: 39
 ---
@@ -10,8 +10,10 @@ order: 39
 The store sells from the site itself, shaped like Shopify's. Part A of PRD 93 is the
 catalogue: what an admin sells and what a visitor browses. Part B is the cart and checkout:
 a visitor puts items in a cart and pays with Stripe's form inline on the site's own
-`/checkout` page. Orders in the admin, refunds from there and the outbound `order.paid` event
-come in part C.
+`/checkout` page. Part C runs the orders: Admin → Store → Orders (fulfil, cancel, refund,
+notes), the shipped and refunded emails, digital products' download links, Account → Orders for
+buyers, the `order.fulfilled` and `order.cancelled` events, the store funnel in Admin →
+Analytics, agent tools and demo orders (see Orders below).
 
 Admins can, in Admin → Store (`/admin/store`):
 
@@ -33,7 +35,11 @@ Admins can, in Admin → Store (`/admin/store`):
   tax out; whether the cart takes discount codes; and whether it asks for a phone number
   (Store → Settings → Checkout);
 - make discount codes (a percentage or an amount off, a smallest order, a number of uses, a
-  last day) and switch each on or off (Store → Discounts).
+  last day) and switch each on or off (Store → Discounts);
+- give a digital product a file to download, a PDF from the media library (best set to private);
+- run the orders in Store → Orders: search and filter them, open one to see its items,
+  customer, address, payment and timeline, add notes, mark it fulfilled with tracking, cancel
+  it, or refund all or part of it after a confirmation that states the amount.
 
 A product can't be made active without a price and a cover image, and the editor and the
 server both say which is missing: "Add a price and a cover image before making this product
@@ -64,7 +70,10 @@ Visitors get:
   field under the order (changing the code opens a fresh form). Stripe takes the address, the
   shipping rate and the payment;
 - `/checkout/complete`: waits for Stripe's webhook, then thanks the buyer with the order's
-  number, items, totals and address. A confirmation email goes out with the same.
+  number, items, totals and address. A confirmation email goes out with the same, and with a
+  download link for each digital item that has a file;
+- Account → Orders (`/account?tab=orders`) once signed in: their own orders, each with where
+  it is, its tracking, items, totals, address and fresh download links.
 
 Draft and archived products, and draft categories, answer 404. An admin, or a viewer, who opens
 one at its address sees it with a "This product is a draft." note, never indexed.
@@ -431,9 +440,10 @@ invoice) through the `storeSession` and `storeRefunded` listeners (`billing/hook
 the webhook's transaction. So a replayed event changes nothing, and a failure rolls back for
 Stripe to send again. `checkout.session.completed` (or `async_payment_succeeded`) marks it
 paid with Stripe's totals, address, rate and codes, takes the stock (never below zero), takes
-what was bought out of the cart, and books revenue tests (`experiments.creditOrder`). If a
-variant had less stock left than the order took (an earlier session that couldn't be ended,
-say), it logs a warning and marks the order `oversold`. Any refund Stripe sent before the
+what was bought out of the cart, and books revenue tests (`experiments.creditOrder`). Each
+tracked line records in `stock_taken` how much it actually took, so a cancel puts back only
+that. If a variant had less stock left than the order took (an earlier session that couldn't
+be ended, say), it logs a warning and marks the order `oversold`. Any refund Stripe sent before the
 payment is applied then, so an order paid after a full refund ends refunded. After the
 commit it records `store.purchased` and emails the confirmation through Loops
 (`LOOPS_ORDER_TEMPLATE_ID`; without it the email is logged and skipped). Inside the same
@@ -487,6 +497,153 @@ pixel and the Conversions API live in Admin → Store → Feeds: see
 - Keep the CSS (`cart.css`, `buttons.css`) out of anything `router.tsx` imports directly:
   stylesheets in the entry's static graph land before Tailwind's and its base layer wins.
 
+## Orders
+
+Part C of PRD 93. Nothing here writes an order's payment: Stripe's webhook stays the only writer
+of paid, refunded and the amounts. What admins change is the order's own fulfilment (sent,
+cancelled, tracking) and its timeline.
+
+**Storage** (`packages/db/src/schema/store.ts`, migration `0079_store-orders`):
+
+- `store_orders` gains the buyer's `note` (copied from the cart at checkout), `fulfilled_at`,
+  `tracking_number`, `tracking_url` and `cancelled_at`. An order's stage (`orderStage`) comes
+  from those and its status: not paid, unfulfilled, fulfilled or cancelled.
+- `store_order_items` gains `stock_taken`: what paying took from the variant (less than the
+  quantity on an oversold order). It's null on a line paid before it was recorded; a cancel
+  then puts back the quantity, or nothing on an oversold order.
+- `store_order_events`: the timeline (`orderEventKinds`). The order writer adds `paid` and
+  `refunded` as Stripe's events are applied, and `email` once a confirmation or refund email
+  has gone; admins add `fulfilled`, `cancelled`, `refund_requested` and `note`, with who
+  (`actor_id`). A `refund_requested` row keeps Stripe's refund id (`stripe_refund_id`, unique
+  per order), its `amount` and `refunded_after`: what Stripe's refunds on the payment add up to
+  once it lands. The order's page shows `placed` from its creation time. Events at the same
+  moment sort by kind's order, so a cancel's refund request reads just before the cancel.
+- `store_products` gains `download` (a media library address, or "") and an agent's
+  `suggested_description` with `suggested_at`.
+
+**Admin → Store → Orders** (`modules/store/order-admin.ts`, `order-routes.ts`; every route
+behind `requireAdmin`, so viewers read and writes need an admin with a passkey step-up, each
+audited):
+
+- `GET /api/admin/store/orders` (`q`, `status`, `page`): pending and expired checkouts are
+  left out. `q` matches `#1042` or `1042`, the email, the name or the id. The filters are
+  `orderFilters`: `paid` ("To fulfil": paid or partly refunded, neither fulfilled nor
+  cancelled), `fulfilled`, `refunded` (any amount back) and `cancelled`, each counted.
+- `GET /api/admin/store/orders/{orderId}`: items (with whether each has a file), totals,
+  `refundPending` and what's refundable, the customer (with their paid orders, by account or
+  else email), address, the buyer's note, Stripe's payment page (test or live), tracking, the
+  timeline and what can be done now (`orderActions`, plus `resendDownloads`; the server checks
+  again).
+- **Pending refunds.** Stripe's `charge.refunded` carries only its running total, so a refund
+  asked for but not yet confirmed is worked out from the timeline: the highest
+  `refunded_after`, less what Stripe has confirmed (`amount_refunded` less the disputed part),
+  never below 0 or above what's left. Until Stripe confirms, that amount is `refundPending`:
+  `orderRefundable` (total, less refunded, less pending) leaves it out, the refund check on the
+  server leaves it out, and the order's page says "Refund pending".
+- `POST …/fulfil` (`trackingNumber`, `trackingUrl` as https, `notify`): only a paid order that
+  isn't fulfilled or cancelled (409 otherwise). It marks it, adds the timeline entry, raises
+  `order.fulfilled` in the same transaction, and after the commit emails the buyer (`notify`,
+  on by default). Audited `store.order_fulfilled`.
+- `POST …/refund` (`amount` in minor units, `reason`, `note`, `key`): at most what's left, less
+  pending refunds (400 "You can refund at most £44.50: £10.00 is already on its way back,
+  waiting for Stripe to confirm"). It asks Stripe through billing's store gateway (`refund`),
+  keyed `store-refund-<order>-<key>-<amount>-<reason>`. The dialog sends its own `key` (a new
+  one each time it opens), so sending it again (a double click, a retry after Stripe didn't
+  answer) is the same refund to Stripe; without one, the key counts the refunds asked so far.
+  Then it records the request with Stripe's refund id: the same refund again adds nothing to the
+  timeline, answers "That refund was already asked for", and sets `auditSkip` so the audit log
+  has it once. What Stripe says:
+  - a refusal (`StripeInvalidRequestError`, `StripeCardError`, or a refund that comes back
+    failed or canceled) is a 400 saying nothing was refunded;
+  - `StripeIdempotencyError` (the key already used for different details, or in flight) is a 409;
+  - its keys refused or too many requests is a 502 saying nothing was refunded;
+  - no answer (a dropped connection, a timeout, Stripe's own error) is a 502 that says it isn't
+    known whether it refunded, and that trying again is safe;
+  - without Stripe's keys it's a 503.
+
+  The order changes when `charge.refunded` arrives through the order writer, which then emails
+  the buyer. Audited `store.order_refund_requested`.
+- `POST …/cancel` (`reason`, `refund`, `restock`, both on by default): only a paid order that
+  isn't fulfilled or cancelled. It claims the order first: one guarded update sets
+  `cancelled_at` only while it's paid, not fulfilled and not cancelled (409 otherwise), so a
+  fulfil racing it finds it cancelled. Then it asks Stripe for what's left, less pending refunds
+  (keyed `store-cancel-<order>-<amount>`). If Stripe refuses or doesn't answer, the claim is
+  undone (only if it's still this claim) and the error is the refund's, as above. Then, in one
+  transaction, it puts back what each tracked line's payment took (`stock_taken`, capped at
+  `storeLimits.stock`), notes the cancel and the refund request, and raises `order.cancelled`.
+  Audited `store.order_cancelled`.
+- `POST …/notes`: a note on the timeline, never shown to the buyer. Audited
+  `store.order_note_added`.
+- `POST …/downloads`: emails the buyer fresh download links through the order template, for an
+  order whose downloads are open, that has a file and an email (409 otherwise; 503 without the
+  template, 502 if the email fails). It's for a guest, who has no account to get fresh links
+  from; the order's page offers it as **Send download links** in the Customer card. Notes the
+  email on the timeline. Audited `store.order_downloads_sent`.
+
+Each write answers `orderChangeSchema`: the whole order and a sentence for the admin.
+
+**Emails** (`order-emails.ts`) go through the order template (`LOOPS_ORDER_TEMPLATE_ID`), as
+the confirmation does: shipped (with the tracking number; its link is the tracking page, or the
+order: Account → Orders for an account holder, the completion page for a guest), refunded
+(what came back and the total so far, linking to the order the same way), the downloads email
+(`downloadsEmail`, fresh links) and the confirmation, which lists download links. A download
+part tells an account holder their orders page always has fresh links, and a guest to reply to
+the email for fresh ones. Each adds an `email` entry to the timeline only once it has gone, so
+"Emailed the confirmation, with the download link, to …" means it did. Without the template
+id, each is logged as skipped, and the fulfil answer says the buyer wasn't emailed. A lost
+chargeback sends nothing.
+
+**Downloads** (`downloads.ts`). A digital product's file is any PDF in the media library (the
+only document type it takes). A link is `/api/store/downloads/<token>`: the order, the line and
+an expiry 7 days on (`orderLimits.downloadDays`), signed with HMAC-SHA256 under
+`BETTER_AUTH_SECRET` and checked with `timingSafeEqual`. `GET` (and `HEAD`) checks the
+signature (404) and reads the order again. An expired link is a 410 that sends an account
+holder to Account → Orders and tells a guest to reply to their order email for fresh links; a
+cancelled or fully refunded order's links answer 410 too. The file comes from storage whatever its
+visibility, as an attachment with `private, no-store` and `noindex`, so admins should set
+download files to private in Media. An order of downloads only (every line digital with a file)
+is fulfilled by the order writer when it's paid, raising `order.fulfilled` with `by: null`. The
+file counts as a use in Media's "Used on".
+
+**Account → Orders** (`GET /api/account/orders`, `GET /api/account/orders/{orderId}`, signed in):
+only orders whose `user_id` is the caller's (paid, processing or refunded); another buyer's is a
+404. The order answers fresh download links while it stands. A guest's order isn't listed: its
+emails carry its links, the completion page stays by Stripe's session id, and once the links
+expire an admin sends fresh ones (`POST …/downloads`).
+
+**Product suggestions.** The `draft_product` agent tool, given a product, keeps its description
+in `suggested_description` without touching what visitors read. The editor shows it above the
+description with **Use it** (into the editor; the next save clears the suggestion, since the
+saved description then matches it) and **Dismiss** (`DELETE
+/api/admin/store/products/{productId}/suggestion`, audited
+`store.product_suggestion_dismissed`).
+
+**Events.** `order.fulfilled` and `order.cancelled` are in the hooks catalogue (see
+[Hooks](42-hooks.md)), once per order. Analytics adds `store.product_viewed` from the browser
+(`blocks/product-details.tsx`, beside Meta's ViewContent), and Admin → Analytics → Store shows
+the funnel (see [Analytics](analytics)).
+
+**Agent tools** (`agent-tools/store-tools.ts`): `list_products`, `get_product`, `draft_product`
+and `orders_summary`. No tool publishes, refunds, cancels or fulfils (see
+[Agent tools](agent-tools)).
+
+**Demo orders** (`modules/demo/sample-orders.ts`, part of `pnpm --filter @repo/server
+demo:sample-data`): eight orders of the sample products over three weeks (two to fulfil, four
+fulfilled, two of them with tracking, one partly refunded, one cancelled and refunded), each put
+in as a pending checkout, then paid and refunded through `applyStripeEvent` with the store's order
+writer as sample events. Fulfilling and cancelling are written as an admin's would be. Nothing
+calls Stripe, sends email or takes stock. Ids start `sample_order_`, so a second run inserts
+nothing and `--remove` deletes them. Without the sample products there are no orders to add.
+
+**The web app:**
+
+- `features/store/admin/orders.tsx` (the list; `q`, `status` and `page` in the address,
+  `storeOrdersSearch`) and `order.tsx` (an order's page, with the fulfil, cancel and refund
+  dialogs; the refund asks again with the amount and who gets it before anything is sent).
+- `features/store/order-queries.ts`: the admin, account and funnel query options.
+- `features/account/orders.tsx`: Account → Orders, with the open order in `?order=`.
+- `features/store/admin/product.tsx`: the file to download and the suggested description.
+
 ## Where it lives
 
 - `packages/contracts/src/store.ts`: `storeLimits`, statuses, kinds, sorts, `storeCurrencies`,
@@ -521,6 +678,15 @@ pixel and the Conversions API live in Admin → Store → Feeds: see
 - `apps/server/src/modules/store/samples.ts`: `createStoreSamples` (install, untouched,
   remove, the patch's line) and `untouchedSamples`. The site patch's `store` hook is in
   `site-patch.ts` and `modules/pages/template-patch.ts`; `scripts/site-reset.ts` adds them too.
+- `packages/contracts/src/store-orders.ts` (part C): `orderLimits`, `orderFilters`,
+  `orderStages`, `orderStage`, `orderActions`, `orderActionRules`, the admin and account order
+  schemas, the fulfil, cancel, refund and note inputs, `orderChangeSchema`, `storeDownloadPath`
+  and `storeFunnelSchema`.
+- `apps/server/src/modules/store/order-admin.ts` (`createOrderAdmin`: the list, an order,
+  fulfil, cancel, refund, notes, the buyer's orders, downloads and the agents' summary),
+  `order-routes.ts`, `downloads.ts` (the signed links), `order-emails.ts` (shipped, refunded,
+  the confirmation's downloads) and `timeline.ts` (`recordOrderEvent`);
+  `analytics/store-funnel.ts`; `agent-tools/store-tools.ts`; `demo/sample-orders.ts`.
 - `apps/server/src/modules/store/cart.ts`, `checkout.ts`, `orders.ts` and `checkout-routes.ts`
   (the cart, checkout, order and discount routes and the `store_cart` cookie);
   `billing/stripe.ts` (`createStripeStoreCheckout`), `billing/webhook.ts` and `billing/hooks.ts`
@@ -541,13 +707,16 @@ pixel and the Conversions API live in Admin → Store → Feeds: see
   `SamplesNotice`, `MoneyInput`, `GroupField`, `TagInput` with renaming in place).
 - `apps/web/src/features/store/cart/`: the cart, checkout and order pages, the drawer and the
   header's cart button (see Checkout above).
+- `apps/web/src/features/store/admin/orders.tsx`, `order.tsx`, `features/store/order-queries.ts`,
+  `features/account/orders.tsx` and `features/admin/store-report.tsx` (see Orders above).
 - `apps/web/src/features/store/blocks/`: the four blocks, `purchase.tsx` (Add to cart, Buy now),
   `summary.ts`, `shared.tsx`, `sample.ts` and `index.ts`.
 - `apps/web/src/features/store/queries.ts` (public and admin query options, `prefetchStore`,
   `gridQuery`), `search.ts`, `pick-field.tsx` and `store.css`.
 - `apps/web/src/app/router.tsx` (`/admin/store`, `/admin/store/categories`,
   `/admin/store/discounts`, `/admin/store/settings`, `/admin/store/products/$productId`,
-  `/cart`, `/checkout`, `/checkout/complete`) and `features/admin/nav.ts`.
+  `/admin/store/orders`, `/admin/store/orders/$orderId`, `/cart`, `/checkout`,
+  `/checkout/complete`) and `features/admin/nav.ts`.
 - `apps/web/src/features/site/head.ts`, `registry.ts`, `queries.ts`, `page.tsx`,
   `live-editor.tsx`, `kit/editable.tsx`, `kit/fields.tsx`; `features/editor/blocks.tsx` (the
   Store group); `features/admin/pages.tsx` (the badge).
@@ -582,6 +751,18 @@ pixel and the Conversions API live in Admin → Store → Feeds: see
 3. Add a fixture under `tests/fixtures/stripe/` and send it signed in the integration test.
 4. Add the event to the endpoint's list in [Billing](billing) and [New business](new-business).
 
+### Add something an admin does with an order
+
+1. Add its input schema and rule to `store-orders.ts`, and to `orderActions` if it depends on
+   the order's stage.
+2. Do it in `createOrderAdmin` inside `committed()`, with the order locked (`for("update")`),
+   and add a timeline entry with `recordOrderEvent`. Never write the payment's status or
+   amounts: ask Stripe and let the webhook mark it.
+3. Add the route to `order-routes.ts` (it's behind `requireAdmin` already) and an audit rule in
+   `audit/actions.ts` with its action in the contracts.
+4. Add the button and dialog to `admin/order.tsx` through `useOrderChange`.
+5. Cover it in `tests/integration/store-orders.test.ts`, with Stripe faked.
+
 ### Add a block to the store
 
 1. Build it in `features/store/blocks/` with `defineBlock`, reading the page's product or
@@ -612,6 +793,19 @@ pixel and the Conversions API live in Admin → Store → Feeds: see
   session.
 - Stripe's webhook is the only writer of an order's payment state. Checkout makes it pending;
   nothing else marks it paid, failed, expired or refunded.
+- A cancel claims the order with a guarded update before it asks Stripe, and undoes the claim
+  if Stripe refuses or doesn't answer; never call Stripe before the order is claimed.
+- When Stripe doesn't answer, say it isn't known whether it refunded; "nothing was refunded" is
+  only for a refusal.
+- An admin's refund or cancel asks Stripe and notes the request; only `charge.refunded`
+  through the order writer changes the order's status and amounts. Ask Stripe before changing
+  anything here, so a refusal leaves the order as it was, and always with an idempotency key.
+- A download link is checked with `timingSafeEqual` and the order is read again on every
+  download; never serve a file by its media address to a buyer, and never put the file's address
+  in an email or the account page.
+- Account → Orders answers only the caller's own orders, by the session's user id; never take a
+  user id from the request.
+- No agent tool refunds, cancels, fulfils or publishes, and none sees who bought what.
 - Tests never call Stripe: the server tests use a faked gateway and signed fixtures, the
   browser tests a fake Stripe.js.
 - The cart is found by its signed cookie or the account; never trust a cart id the browser
@@ -635,6 +829,9 @@ TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test te
 pnpm --filter @repo/server exec tsx --test tests/unit/store-samples.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store-samples.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/store-samples.spec.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/store-orders.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store-orders.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/store-orders.spec.ts
 ```
 
 - `apps/server/tests/unit/store.test.ts`: a variant per combination in order; ids, SKUs, prices
@@ -743,3 +940,38 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-samples.spec.ts
   quantity, the tee's sold-out Bone XXL; an admin's badges, the notice and Remove sample
   products with Cancel and confirm; a viewer's note without the button; on desktop and at
   375px, with no side scroll.
+- `apps/server/tests/unit/store-orders.test.ts`: a download token's round trip, a tampered
+  claim or signature, another secret and an expired one refused; the link's address; the
+  shipped and refunded emails (escaped, with tracking); the confirmation's downloads part with
+  its earliest expiry, for an account holder and a guest; the downloads email; `orderActions`
+  and `orderStage` for every state.
+- `apps/server/tests/integration/store-orders.test.ts`: 401 signed out and 403 for members on
+  every order route, viewers reading and refused every write; the list's counts, search by
+  `#number` and email and a bad filter; an order's page (Stripe's test page, the customer's
+  paid orders, the timeline); fulfil (a bad tracking link refused, the shipped email, the
+  timeline's admin, one `order.fulfilled`, a second fulfil 409); the confirmation noted on the
+  timeline only once sent, with or without download links, and not when it bounces; each
+  line's `stock_taken`; refunds (over the rest refused with how much is left, Stripe not
+  answering 502 saying it isn't known, refusing 400, an idempotency clash 409, the faked
+  gateway's call and its key, the order still paid but the amount pending and not refundable
+  again until the signed `charge.refunded` arrives, the same request twice one Stripe refund,
+  one timeline entry and one audit entry, then partly refunded with the refunded email, the next
+  refund's new key); cancel (the rest refunded, stock back, the timeline, `order.cancelled`,
+  then 409s; a refusal or no answer undoing the claim; a fulfil during Stripe's call losing
+  with 409; an oversold order of two against one in stock putting back one); notes; the audit
+  log; downloads (valid with its headers, `HEAD`, tampered, another secret, expired 410 worded
+  for an account holder and a guest, junk 404, closed after a full refund); a guest's download
+  links sent again (401 signed out, 403 for a viewer and the buyer, the email with a working
+  link, the timeline, `store.order_downloads_sent`, 409 with nothing to download); Account →
+  Orders between two buyers (another's order 404, signed out 401) with tracking and fresh
+  links; the funnel's steps, products sold without cancelled orders and
+  a bad window read as 30; demo orders planned, applied through the webhook code, applied again
+  writing nothing and removed leaving nothing.
+- `apps/web/tests/e2e/store-orders.spec.ts`: the orders list's filter and search in the address,
+  an order's page, fulfilling with tracking (a bad link refused), a refund over the rest refused
+  then confirmed with its amount and who gets it (sent with its key, then shown as pending and
+  left out of the next refund), a guest's download links sent again by an admin and not
+  offered to a viewer, a viewer's page without actions, Account →
+  Orders with tracking and downloads, and Admin → Analytics → Store, on desktop and at 375px.
+  `store-admin.spec.ts` adds a digital product's file from Media and an agent's suggestion used
+  and dismissed.

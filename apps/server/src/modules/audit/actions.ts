@@ -635,6 +635,44 @@ export const auditRules: AuditRule[] = [
     action: "store.discount_updated",
     target: { type: "discount", param: "discountId" },
   },
+  // Running the orders (PRD 93, part C). A refund here is the request to
+  // Stripe; the webhook marks the order refunded.
+  {
+    method: "POST",
+    path: "/api/admin/store/orders/{orderId}/fulfil",
+    action: "store.order_fulfilled",
+    target: { type: "order", param: "orderId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/store/orders/{orderId}/cancel",
+    action: "store.order_cancelled",
+    target: { type: "order", param: "orderId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/store/orders/{orderId}/refund",
+    action: "store.order_refund_requested",
+    target: { type: "order", param: "orderId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/store/orders/{orderId}/notes",
+    action: "store.order_note_added",
+    target: { type: "order", param: "orderId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/store/orders/{orderId}/downloads",
+    action: "store.order_downloads_sent",
+    target: { type: "order", param: "orderId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/store/products/{productId}/suggestion",
+    action: "store.product_suggestion_dismissed",
+    target: { type: "product", param: "productId" },
+  },
   // The newsletter (PRD 100, part A): every post change, send, schedule,
   // cancel and suppression change. A send that starts on publish, or
   // pauses, is recorded by the service as well (`newsletter.send_*`).

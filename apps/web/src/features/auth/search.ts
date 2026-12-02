@@ -34,6 +34,7 @@ export const onboardingSearch = redirectSearch.extend({
 
 export const accountTabs = [
   "profile",
+  "orders",
   "security",
   "sessions",
   "tokens",
@@ -41,6 +42,8 @@ export const accountTabs = [
 export type AccountTab = (typeof accountTabs)[number];
 export const accountSearch = z.object({
   tab: z.enum(accountTabs).optional().catch(undefined),
+  // The store order open in Orders (PRD 93, part C), from its email.
+  order: z.string().max(200).optional().catch(undefined),
 });
 
 export const dashboardSearch = z.object({

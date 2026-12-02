@@ -181,8 +181,8 @@ translations, test variants, audience content, agents' page edits waiting for re
 (text, next step, sources and an agent's pending revision) and their translations, the site's
 share image, downloads (address and description), forms (drafts and published copies: images,
 links and where they send people after, and their designed screens, draft and live), authors (photo, bio and links), store
-products (images, share image, description and each variant's image, as "<title> (product)",
-linking to `/admin/store/products/<id>`) and categories (image and description, linking to
+products (images, share image, description, each variant's image and a digital product's file,
+as "<title> (product)", linking to `/admin/store/products/<id>`) and categories (image and description, linking to
 `/admin/store/categories?category=<id>`), and agents' tool calls
 waiting for approval (within their expiry), videos it's the poster, captions or other format of
 (`media`), and public docs whose `::video` lines play it (`doc`, from `publicDocs.videoUses()`,

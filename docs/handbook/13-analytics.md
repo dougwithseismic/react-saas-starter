@@ -258,6 +258,18 @@ for half a second and nobody noticed).
   metric, keyed `speed.poor:<path>:<day>` so it goes once per page and day.
 - **Admin.** Admin → Analytics → Speed (`features/admin/speed-report.tsx`; `view=speed`, with
   `range=7` and `device` in the address): a tile per metric, the page table and a table per test.
+
+### The store funnel (PRD 93, part C)
+
+Admin → Analytics → Store (`features/admin/store-report.tsx`, `view=store` with the same
+`days`) reads `GET /api/admin/analytics/store?days=7|30|90` (`analytics/store-funnel.ts`,
+admin and viewer). The four steps count distinct visitors in the window, from the store's
+events: `store.product_viewed` (sent by the browser with Meta's ViewContent, once per product
+page, with the product, the variant in the address and its price), then `store.added_to_cart`,
+`store.checkout_started` and `store.purchased` from the server. Orders and takings (total less
+refunds, by currency) come from `store_orders` paid in the window, so they count buyers analytics
+didn't. The products table is the ten most viewed, with how often each was added, and units sold
+from paid orders less cancelled ones. A bad `days` reads as 30, as everywhere else here.
 - **The stylesheet guard.** `pnpm verify` ends with `pnpm check:site-styles`
   (`apps/server/scripts/check-site-styles.ts`), after the build. It composes a page the way the
   server's renderer does (`composePage` and `stylesFor`) from the built `apps/web/dist/index.html`
@@ -287,6 +299,7 @@ for half a second and nobody noticed).
 - Consent: `packages/contracts/src/consent.ts`, `apps/server/src/modules/consent/`,
   `apps/web/src/lib/consent.ts`, `apps/web/src/features/site/consent/banner.tsx`,
   `apps/web/src/features/admin/site-consent.tsx`.
+- `apps/server/src/modules/analytics/store-funnel.ts` and `apps/web/src/features/admin/store-report.tsx`: the store funnel (PRD 93, part C).
 - `apps/web/src/features/admin/analytics.tsx`, `content-report.tsx`, `first-touch.tsx`,
   `features/analytics/queries.ts`.
 

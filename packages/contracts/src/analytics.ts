@@ -428,6 +428,16 @@ export const analyticsEvents = {
     goal: true,
     properties: ["course"],
   },
+  // The store's funnel starts in the browser (PRD 93, part C).
+  "store.product_viewed": {
+    label: "Viewed a product",
+    description:
+      "A visitor opened a product's page, with the product, the variant in the address if any, and its price.",
+    source: "client",
+    category: "store",
+    goal: true,
+    properties: ["product", "variant", "amount", "currency"],
+  },
   // The store (PRD 93, part B), from the server: what the browser can't fake.
   "store.added_to_cart": {
     label: "Added to cart",

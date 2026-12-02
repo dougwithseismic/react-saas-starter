@@ -382,6 +382,29 @@ export function storeRoutes(
           return c.body(null, 204);
         },
       )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/store/products/{productId}/suggestion",
+          tags,
+          security: signedIn,
+          request: { params: productParams },
+          responses: {
+            200: {
+              description:
+                "Drops the description an agent suggested (PRD 93, part C), leaving the product's own as it is",
+              content: json(adminProductSchema),
+            },
+            404: errorResponse("No such product"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await store.dismissSuggestion(c.req.valid("param").productId),
+            200,
+          ),
+      )
       // --- Admin: categories --------------------------------------------
       .openapi(
         createRoute({
