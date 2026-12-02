@@ -287,7 +287,7 @@ Where things live:
   `jobRunSchema`, `jobRunQuerySchema`), the outbox's (`outboxEventSchema`, `outboxQuerySchema`)
   and `replay` on a hook run. Audit actions `hook.replayed` and `job.run_now`, and the target
   type `app_job`, in `audit.ts`.
-- **Database**: migration `0076_app-jobs.sql`: `app_jobs` (one row per job: the next due time and
+- **Database**: migration `0078_app-jobs.sql`: `app_jobs` (one row per job: the next due time and
   the lease), `app_job_runs` (the run log, unique per job and due time for scheduled runs, with
   a partial index on running runs for the sweep) and `hook_runs.replay`. The unique
   `(event_id, hook)` constraint became a unique index for runs that aren't replays, with a plain

@@ -308,7 +308,7 @@ step-up like every admin write.
   (migration `0074_hooks`), and `0075_hooks-payment-first-backfill.sql`, a custom migration.
   Keep it after the schema migration if that one is regenerated. Part B1 adds `app_jobs`,
   `app_job_runs`, `hook_runs.replay`, `hook_runs_event_idx` and the partial
-  `app_job_runs_running_idx` (migration `0076_app-jobs.sql`).
+  `app_job_runs_running_idx` (migration `0078_app-jobs.sql`).
 - `apps/server/src/app/index.ts`: the buyer's file, with the examples.
 - `apps/server/src/modules/hooks/`: `define.ts` (`defineApp`, the `Hook`, `Guard`, `Job` and
   `AppRoutes` types, cron checks), `service.ts` (outbox, worker, guards, listeners, replay, the
