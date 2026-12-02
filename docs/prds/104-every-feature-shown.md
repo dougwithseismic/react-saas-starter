@@ -205,7 +205,9 @@ re-rendered at the end.
   folds, with 44px rows. It's a disclosure: Escape closes it and puts focus back on its button
   (or the burger on a phone).
 - **Home and /features.** A `FeatureBand` per live group, each feature linking to its page;
-  `/features` has `FeatureSections` for the same groups.
+  `/features` has `FeatureSections` for the same groups. A link to a card
+  (`/features#webhooks`) lands below the header again once the web fonts are in, because the
+  reflow they cause could leave the card under the header in Safari.
 - **/demos.** The `DemoLibrary` block: every live feature's clip by group, filter chips kept in
   `?group=`, a dialog player with sound, and a link to each feature's page. Until clips are
   published it says they're on their way.

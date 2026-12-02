@@ -304,6 +304,11 @@ Needs ffmpeg and ffprobe (`brew install ffmpeg`), Playwright's Chromium
 
 1. Run `WEB_PORT=4310 pnpm test:e2e`. Vite and Playwright both read `WEB_PORT`.
 2. Install browsers once: `pnpm --filter @repo/web exec playwright install chromium webkit`.
+3. If you reuse a dev server, start it with nothing behind its proxy, as in CI:
+   `WEB_PORT=4310 API_URL=http://127.0.0.1:1 pnpm --filter @repo/web dev`. When a dev API is
+   running, a call a spec doesn't stub gets that API's 401, and the app sends the page to
+   sign-in. A few admin calls in the docs and page comments specs aren't stubbed, and those
+   specs fail that way.
 
 ## Rules
 
