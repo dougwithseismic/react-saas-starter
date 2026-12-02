@@ -867,6 +867,11 @@ async function audience(db: Database, now: Date) {
     })),
   );
 
+  // The site template brought its own launch checklist (PRD 106); the
+  // clips show this one, with its requests.
+  await db
+    .delete(schema.downloads)
+    .where(eq(schema.downloads.slug, "launch-checklist"));
   await db.insert(schema.downloads).values({
     id: "sample_download_launch_checklist",
     slug: "launch-checklist",
