@@ -246,9 +246,19 @@ async function scrollOf(page: BrowserPage, which: "before" | "after") {
   const frame = await sideFrame(page, which);
   return frame?.evaluate(() => Math.round(window.scrollY));
 }
+// Each side boots a whole copy of the app in its frame.
 async function ready(page: BrowserPage) {
-  await expect(box(page, "before")).toHaveAttribute("data-status", "ready");
-  await expect(box(page, "after")).toHaveAttribute("data-status", "ready");
+  const booted = { timeout: 15_000 };
+  await expect(box(page, "before")).toHaveAttribute(
+    "data-status",
+    "ready",
+    booted,
+  );
+  await expect(box(page, "after")).toHaveAttribute(
+    "data-status",
+    "ready",
+    booted,
+  );
 }
 
 /** What the pair draws, inside the edges of the frames' box. */

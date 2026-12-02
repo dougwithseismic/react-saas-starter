@@ -141,6 +141,12 @@ Decisions made while building:
   Form block, which runs its preview as on a preview link.
 - **A failed refetch keeps what's drawn.** The sides aren't refetched on window focus, and the
   view only shows an error when it has nothing to draw.
+- **Its frames share PRD 107 part B's turns, not its draft frame.** Each side waits for a
+  `frameLoads` turn and lends the admin's session (`lendsSession`), as previews do. `DraftFrame`
+  draws only a draft, through the workshop's frame route and its own draft query; the live and
+  version sides need the compare route's data, so compare keeps its own frame route. Its frames
+  take no place from `useFramePlace` and don't stop at `tooLong`, since the two of them are the
+  whole view.
 
 Open items:
 

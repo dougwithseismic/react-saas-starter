@@ -69,6 +69,7 @@ import {
 import { Loading, QueryError } from "../../../components/query-state";
 import { pageOptions, pageVersionsOptions } from "../../admin/queries";
 import { siteStylesOptions } from "../../site-styles/queries";
+import { frameLoads, lendsSession } from "../frames";
 import {
   type CompareFrameMessage,
   type CompareMode,
@@ -255,6 +256,10 @@ function SidePicker({
  * One side's frame in its box on the stage. Its address is set once: a
  * frame that changes side is a new frame (keyed by its side), and the
  * state goes to it as a message so switching keeps its place.
+ *
+ * Both frames fill the view, so they always draw, but each waits for one
+ * of Admin → Design's turns to load (`frames.ts`) and gives it back once
+ * it's drawn, and reads the admin's session from this page.
  */
 const SideFrame = memo(function SideFrame({
   index,
@@ -291,6 +296,16 @@ const SideFrame = memo(function SideFrame({
   const [src] = useState(() => compareFrameSrc({ page, side, state }));
   const frame = useRef<HTMLIFrameElement | null>(null);
   const [status, setStatus] = useState<FrameStatus>("loading");
+  const [turn, setTurn] = useState(false);
+  const giveBack = useRef<() => void>(() => {});
+  useEffect(() => {
+    const release = frameLoads(
+      () => setTurn(true),
+      () => true,
+    );
+    giveBack.current = release;
+    return release;
+  }, []);
   const ref = useCallback(
     (element: HTMLIFrameElement | null) => {
       frame.current = element;
@@ -307,9 +322,13 @@ const SideFrame = memo(function SideFrame({
         return;
       if (!isCompareMessage<CompareFrameMessage>(event.data)) return;
       if (event.data.type === "ready") {
+        giveBack.current();
         setStatus("ready");
         onReady(index);
-      } else if (event.data.type === "error") setStatus("error");
+      } else if (event.data.type === "error") {
+        giveBack.current();
+        setStatus("error");
+      }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -337,20 +356,23 @@ const SideFrame = memo(function SideFrame({
         ...style,
       }}
     >
-      <iframe
-        ref={ref}
-        src={src}
-        title={title}
-        onLoad={(event) => onLoad(index, event.currentTarget)}
-        className="block border-0 bg-white"
-        style={{
-          width,
-          height,
-          transform: scale === 1 ? undefined : `scale(${scale})`,
-          transformOrigin: "top left",
-          pointerEvents: still ? "none" : undefined,
-        }}
-      />
+      {turn && (
+        <iframe
+          ref={ref}
+          src={src}
+          {...lendsSession}
+          title={title}
+          onLoad={(event) => onLoad(index, event.currentTarget)}
+          className="block border-0 bg-white"
+          style={{
+            width,
+            height,
+            transform: scale === 1 ? undefined : `scale(${scale})`,
+            transformOrigin: "top left",
+            pointerEvents: still ? "none" : undefined,
+          }}
+        />
+      )}
       {status === "loading" && (
         <div
           role="status"

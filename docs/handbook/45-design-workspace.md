@@ -504,7 +504,11 @@ contexts, and split tests on their first variant. It follows no links, and forms
 Form block runs its preview, as on a preview link). It tells the view `ready` (two animation
 frames after drawing) or `error` by `postMessage`, and the view sends the scheme back as a `view`
 message, so switching it doesn't reload the frame. Both directions check `event.origin` and
-`event.source`, and post only to the app's own origin.
+`event.source`, and post only to the app's own origin. The two frames fill the view, so they
+always draw and take no place from `useFramePlace`, like a component view's kept frames, but each
+waits for a `frameLoads` turn and gives it back once it says `ready` or `error`. They carry
+`lendsSession`, so neither asks the server for the session. A frame that never answers keeps its
+spinner rather than stopping at `tooLong`: it's the whole view, and a slow machine still draws it.
 
 **The view** (`compare/view.tsx`) is full window, like the page editor. A frame's address is set
 once: changing a side keys a new frame, and the mode, width and scheme change only its box. So
@@ -693,7 +697,9 @@ mistakes there.
   itself with `useOnScreen`, draws only with a place from `useFramePlace`, loads in a
   `frameLoads` turn (passing whether it can be seen) and stops at `tooLong` (`frames.ts`), so a
   long list never boots dozens of copies of the app at once, and never in a frame. Spread
-  `lendsSession` on its iframe too, so it never asks the server for the session.
+  `lendsSession` on its iframe too, so it never asks the server for the session. Compare's two
+  frames are the exception that fills the view: they take a turn and lend the session, but no place
+  and no `tooLong`.
 - **Ids from the address are only the page's own.** `instanceContent` looks a node up with
   `Object.hasOwn`, so `?node=constructor` or `__proto__` finds nothing.
 - **The workshop draws what's in the bundle.** Workshop files ship with the admin's code, like the
