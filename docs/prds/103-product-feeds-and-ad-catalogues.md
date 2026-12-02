@@ -397,3 +397,9 @@ Open (C2 and later):
 - A Google category given as a number isn't recognised as clothing, so its gender, age group
   and colour check only runs for categories given by name.
 
+### Part C1 in production (2026-12-02)
+
+- Merged as #131 (f21d571), deployed 07:48Z. No migration.
+- Site patch replaced `/`, `/features` and `/features/product-feeds`; `/store/product` was left alone (unpublished changes).
+- Checked read-only as the demo viewer: `/features/product-feeds` names Google Merchant Center, Pinterest and TikTok; the admin Feeds page shows the four-platform empty state; `GET /api/admin/store/feeds` returns 200 with no feeds yet.
+- Open: part B (ad spend next to revenue) and part C2 (Pinterest and TikTok server events, Google's Merchant API push).

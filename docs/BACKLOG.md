@@ -277,7 +277,7 @@ a cut."
     - the site patch.
   - Part B: the basket and checkout preview (with 104B), the meter (94B), and the newsletter,
     members' home, community and bundles as each ships.
-- [~] PRD 103 (part A LIVE 2026-12-02 0d3f60e (#124, migration 0076_meta-feeds; site patch added /features/product-feeds, refreshed /, /features and /pricing); Meta stays off until the ids and token below are set; part C1 (Google Merchant Center, Pinterest and TikTok feed presets from the same builder, no new keys) building since 2026-12-02, autopilot builder: ports 8480/8481, test DBs starter_gate_103c/starter_dev_103c, branch `autopilot/103c1-feed-presets`, any migration regenerated at merge; part B and part C2 (Pinterest and TikTok server events, Google's Merchant API push) next) — Product feeds and ad catalogues:
+- [~] PRD 103 (part A LIVE 2026-12-02 0d3f60e (#124, migration 0076_meta-feeds; site patch added /features/product-feeds, refreshed /, /features and /pricing); Meta stays off until the ids and token below are set; part C1 LIVE 2026-12-02 f21d571 (#131, no migration; site patch refreshed /, /features and /features/product-feeds): Google Merchant Center, Pinterest and TikTok feed presets from the same builder, no new keys; part B and part C2 (Pinterest and TikTok server events, Google's Merchant API push) next) — Product feeds and ad catalogues:
   - Part A:
     - a Meta feed with one row per variant (XML and CSV at an unguessable URL), every required
       field, `item_group_id` and UTM-tagged links;
