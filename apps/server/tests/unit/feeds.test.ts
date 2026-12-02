@@ -33,6 +33,7 @@ import {
   fbcFrom,
   hashEmail,
   hashPhone,
+  orderContentsOf,
   sitePage,
   userData,
 } from "../../src/modules/feeds/events.js";
@@ -1052,4 +1053,91 @@ test("Google leaves out item_group_id for a product with one variant", () => {
       "prod_tee",
       destination,
     );
+});
+
+test("Meta's order contents leave a bundle's own line out, as the feed does", () => {
+  const line = {
+    kind: "physical",
+    sku: "",
+    variantId: "v1",
+    quantity: 1,
+    unitPrice: 1000,
+    bundleLineId: null,
+  };
+  const data = orderContentsOf(
+    [
+      { ...line, sku: "MUG", variantId: "mug_0", quantity: 2 },
+      // A bundle, bought twice: its own line, then what it holds at 0.
+      {
+        ...line,
+        kind: "bundle",
+        variantId: "bundle_0",
+        quantity: 2,
+        unitPrice: 3900,
+      },
+      {
+        ...line,
+        kind: "digital",
+        variantId: "guide_0",
+        quantity: 2,
+        unitPrice: 0,
+        bundleLineId: "b",
+      },
+      {
+        ...line,
+        sku: "TEE-M",
+        variantId: "tee_1",
+        quantity: 2,
+        unitPrice: 0,
+        bundleLineId: "b",
+      },
+      // A course it holds has no variant, so no catalogue id.
+      {
+        ...line,
+        kind: "course",
+        variantId: null,
+        quantity: 2,
+        unitPrice: 0,
+        bundleLineId: "b",
+      },
+    ],
+    { total: 9800, currency: "gbp" },
+  );
+  assert.deepEqual(data, {
+    content_ids: ["MUG", "guide_0", "TEE-M"],
+    content_type: "product",
+    contents: [
+      { id: "MUG", quantity: 2, item_price: 10 },
+      { id: "guide_0", quantity: 2 },
+      { id: "TEE-M", quantity: 2 },
+    ],
+    value: 98,
+    currency: "GBP",
+    num_items: 6,
+  });
+  // A bundle of courses only names nothing, and still counts its value.
+  assert.deepEqual(
+    orderContentsOf(
+      [
+        { ...line, kind: "bundle", variantId: "bundle_0" },
+        {
+          ...line,
+          kind: "course",
+          variantId: null,
+          unitPrice: 0,
+          bundleLineId: "b",
+        },
+      ],
+      { total: 3900, currency: "gbp" },
+    ),
+    {
+      content_ids: [],
+      content_type: "product",
+      contents: [],
+      value: 39,
+      currency: "GBP",
+      num_items: 0,
+    },
+  );
+  assert.equal(orderContentsOf([], { total: 0, currency: "gbp" }), null);
 });

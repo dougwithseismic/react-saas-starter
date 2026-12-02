@@ -1,10 +1,12 @@
 /*
  * Admin → Store → a product (PRD 93, part A): its title and address,
  * images, prices, options and the variants they make, stock, status,
- * categories and how it looks in search and when shared. Everything saves
+ * categories and how it looks in search and when shared. A bundle (part
+ * D1) has its items instead of options, stock and a file. Everything saves
  * at once; leaving with unsaved changes asks first, and ⌘S saves.
  */
 import {
+  type AdminBundleItem,
   type AdminProduct,
   activationIssues,
   activationMessage,
@@ -62,6 +64,7 @@ import {
   adminProductOptions,
   refreshStore,
 } from "../queries";
+import { BundleItemsEditor } from "./bundle-items";
 import { MediaEditor } from "./media";
 import { ProductStatusBadge } from "./products";
 import {
@@ -105,6 +108,8 @@ type Draft = {
   categoryIds: string[];
   /** A digital product's file, from the media library (part C). */
   download: string;
+  /** A bundle's items, as its editor shows them (part D1). */
+  bundleItems: AdminBundleItem[];
 };
 
 /** Options with values make combinations; one still being typed doesn't yet. */
@@ -138,6 +143,7 @@ function fromProduct(product: AdminProduct): Draft {
     sellWhenOut: product.sellWhenOut,
     categoryIds: product.categoryIds,
     download: product.download,
+    bundleItems: product.bundle?.items ?? [],
   };
 }
 
@@ -147,8 +153,21 @@ function fromProduct(product: AdminProduct): Draft {
  * holds back a save or marks the form as changed.
  */
 function toInput(draft: Draft, categories?: { id: string }[]): ProductInput {
+  const bundle = draft.kind === "bundle";
   return {
     ...draft,
+    // A bundle's "was" is what its items cost separately, never typed.
+    compareAtPrice: bundle ? null : draft.compareAtPrice,
+    bundleItems: bundle
+      ? draft.bundleItems.map(
+          ({ productId, variantId, courseId, quantity }) => ({
+            productId,
+            variantId,
+            courseId,
+            quantity,
+          }),
+        )
+      : undefined,
     categoryIds: categories
       ? draft.categoryIds.filter((id) =>
           categories.some((category) => category.id === id),
@@ -349,7 +368,11 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
             path.every((part, index) => each.path[index] === part),
         )?.message ?? null)
       : null;
-  const missing = activationIssues(draft);
+  const bundle = draft.kind === "bundle";
+  const missing = activationIssues({
+    ...draft,
+    bundleItems: bundle ? draft.bundleItems : undefined,
+  });
   const blockedActive = draft.status === "active" && missing.length > 0;
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
@@ -690,7 +713,7 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                 <Segmented
                   type="single"
                   aria-label="Kind"
-                  className="max-w-70"
+                  className="max-w-96"
                   value={draft.kind}
                   disabled={readOnly}
                   onValueChange={(value) =>
@@ -699,8 +722,16 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                 >
                   <SegmentedItem value="physical">Physical</SegmentedItem>
                   <SegmentedItem value="digital">Digital</SegmentedItem>
+                  <SegmentedItem value="bundle">Bundle</SegmentedItem>
                 </Segmented>
               </GroupField>
+              {bundle && (
+                <p className="text-muted-foreground">
+                  Sold at its own price, with the products, downloads and
+                  courses in it. Paying ships its products together and gives
+                  its downloads and courses at once.
+                </p>
+              )}
               {draft.kind === "digital" && (
                 <DownloadField
                   value={draft.download}
@@ -709,6 +740,23 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                 />
               )}
             </SettingsCard>
+
+            {bundle && (
+              <SettingsCard
+                title="What's included"
+                description="The buyer picks the variant of a product with several, unless you fix one. It's in stock while every product in it is."
+              >
+                <BundleItemsEditor
+                  items={draft.bundleItems}
+                  onChange={(items) => set("bundleItems", items)}
+                  exclude={saved.id}
+                  price={draft.price}
+                  currency={currency}
+                  disabled={readOnly}
+                  error={issue("bundleItems")}
+                />
+              </SettingsCard>
+            )}
 
             <SettingsCard
               title="Status"
@@ -784,65 +832,78 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                     onValidity={validity("price")}
                   />
                 </Field>
-                <Field
-                  label="Compare-at price"
-                  htmlFor={ids.compare}
-                  optional
-                  hint="Shown struck through when it's above the price, with a Sale badge."
-                  error={moneyError("compare") ?? issue("compareAtPrice")}
-                >
-                  <MoneyInput
-                    id={ids.compare}
-                    currency={currency}
-                    value={draft.compareAtPrice}
-                    onChange={(value) => set("compareAtPrice", value)}
-                    onValidity={validity("compare")}
-                  />
-                </Field>
+                {!bundle && (
+                  <Field
+                    label="Compare-at price"
+                    htmlFor={ids.compare}
+                    optional
+                    hint="Shown struck through when it's above the price, with a Sale badge."
+                    error={moneyError("compare") ?? issue("compareAtPrice")}
+                  >
+                    <MoneyInput
+                      id={ids.compare}
+                      currency={currency}
+                      value={draft.compareAtPrice}
+                      onChange={(value) => set("compareAtPrice", value)}
+                      onValidity={validity("compare")}
+                    />
+                  </Field>
+                )}
               </div>
             </SettingsCard>
 
-            <SettingsCard title="Options">
-              <OptionsEditor
-                options={draft.options}
-                onChange={setOptions}
-                disabled={readOnly}
-                issue={(index, field) =>
-                  issue("options", index, field) ??
-                  (field === "name" && index === 0 ? issue("options") : null)
-                }
-              />
-              {!single && (
-                <VariantsTable
-                  variants={draft.variants}
-                  onChange={(variants) => set("variants", variants)}
-                  media={draft.media}
-                  currency={currency}
-                  productPrice={draft.price}
-                  trackStock={draft.trackStock}
+            {!bundle && (
+              <SettingsCard title="Options">
+                <OptionsEditor
+                  options={draft.options}
+                  onChange={setOptions}
                   disabled={readOnly}
-                  validity={validity}
-                  invalid={invalid}
+                  issue={(index, field) =>
+                    issue("options", index, field) ??
+                    (field === "name" && index === 0 ? issue("options") : null)
+                  }
                 />
-              )}
-            </SettingsCard>
+                {!single && (
+                  <VariantsTable
+                    variants={draft.variants}
+                    onChange={(variants) => set("variants", variants)}
+                    media={draft.media}
+                    currency={currency}
+                    productPrice={draft.price}
+                    trackStock={draft.trackStock}
+                    disabled={readOnly}
+                    validity={validity}
+                    invalid={invalid}
+                  />
+                )}
+              </SettingsCard>
+            )}
 
-            <SettingsCard title="Inventory">
-              <div className="flex items-start justify-between gap-3">
-                <label htmlFor={ids.track} className="grid gap-0.5">
-                  <span className="text-foreground">Track stock</span>
-                  <span className="text-muted-foreground">
-                    Count units per variant and show “Only 3 left” or “Sold
-                    out”.
-                  </span>
-                </label>
-                <Switch
-                  id={ids.track}
-                  checked={draft.trackStock}
-                  onCheckedChange={(value) => set("trackStock", value)}
-                />
-              </div>
-              {draft.trackStock && (
+            <SettingsCard
+              title="Inventory"
+              description={
+                bundle
+                  ? "Stock is counted on the products in it: paying takes from each."
+                  : undefined
+              }
+            >
+              {!bundle && (
+                <div className="flex items-start justify-between gap-3">
+                  <label htmlFor={ids.track} className="grid gap-0.5">
+                    <span className="text-foreground">Track stock</span>
+                    <span className="text-muted-foreground">
+                      Count units per variant and show “Only 3 left” or “Sold
+                      out”.
+                    </span>
+                  </label>
+                  <Switch
+                    id={ids.track}
+                    checked={draft.trackStock}
+                    onCheckedChange={(value) => set("trackStock", value)}
+                  />
+                </div>
+              )}
+              {draft.trackStock && !bundle && (
                 <div className="flex items-start justify-between gap-3">
                   <label htmlFor={ids.sellOut} className="grid gap-0.5">
                     <span className="text-foreground">
@@ -871,7 +932,7 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                       onChange={(event) => setOnly({ sku: event.target.value })}
                     />
                   </Field>
-                  {draft.trackStock && (
+                  {draft.trackStock && !bundle && (
                     <Field label="In stock" htmlFor={ids.stock}>
                       <StockInput
                         id={ids.stock}
@@ -882,7 +943,7 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                   )}
                 </div>
               )}
-              {!only && draft.trackStock && (
+              {!only && draft.trackStock && !bundle && (
                 <p className="text-muted-foreground">
                   Set each variant's stock in the table under Options.
                 </p>

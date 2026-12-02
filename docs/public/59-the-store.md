@@ -1,6 +1,6 @@
 ---
 title: The store
-summary: Sell physical and digital products from your own site, with product and category pages, a cart, Stripe's checkout on your own page, and orders you fulfil, cancel and refund from Admin → Store, with emails, download links and Account → Orders for buyers.
+summary: Sell physical and digital products, and bundles of them with courses, from your own site, with product and category pages, a cart, Stripe's checkout on your own page, and orders you fulfil, cancel and refund from Admin → Store, with emails, download links and Account → Orders for buyers.
 section: Billing
 updated: 2026-12-02
 ---
@@ -18,6 +18,19 @@ Categories group products one level deep (Clothing → T-shirts), each with its 
 A digital product can carry a file to download: in its editor, **File to download** picks a PDF from the media library. Set that file to **Private** in Media, so only buyers with a link can open it.
 
 A new store gets the template's sample products, so the pages have something to show. **Remove sample products** takes them out again.
+
+## Bundles
+
+A bundle sells several things as one, at its own price: whole products (the buyer picks the size or colour), one particular variant, digital downloads and courses, each with a quantity. In a product's editor, set **Kind** to **Bundle**, then search for what to include, set how many of each, and fix a variant or leave it to the buyer. A bundle has its own title, images, description, price and page, like any product.
+
+- **If bought separately** is worked out from the items' prices today, so it's never out of date. It shows on the bundle's page only when it's more than the bundle's price, and the editor tells you what buyers save as you go.
+- A bundle is in stock only while every physical item in it is, and it has as many left as its scarcest item allows.
+- A bundle's page lists what's included, with a picker for each item whose option the buyer chooses, before or in the cart. A buyer who's signed in sees which items they already have. Every other product's page offers **Get it in a bundle** with the bundles that hold it.
+- Nothing is granted until Stripe confirms the payment. Then stock comes off each physical item, downloads appear in the order, and courses open on the buyer's account for good, so a bundle with a course asks the buyer to sign in before checkout. Physical items ship together.
+- **Account → Orders** shows what each bundle granted, with links to its courses.
+- A refund in full or a cancel takes back what the bundle granted: course access ends and download links stop. As with any order, stock goes back only when you cancel. On a partial refund you pick what to take back in the refund dialog. Taking back never removes a course the buyer has another way, such as through their plan.
+
+A bundle can't hold another bundle, and a product or course that's in a bundle can't be deleted until you take it out. An item that's a draft, or a course that isn't published, shows on the bundle's page as no longer sold, without its picture or price. The sample store includes a bundle of two PDFs and the sample course. Product feeds leave bundles out for now.
 
 ## Checkout
 
@@ -48,10 +61,10 @@ The store's emails go through Loops with one template, set as `LOOPS_ORDER_TEMPL
 
 ## The funnel
 
-**Analytics → Store** shows how many visitors viewed a product, added to their cart, started checkout and paid, over 7, 30 or 90 days, beside the orders, takings less refunds, the average order and the most viewed products with how often each was added and sold.
+**Analytics → Store** shows how many visitors viewed a product, added to their cart, started checkout and paid, over 7, 30 or 90 days, beside the orders, takings less refunds, the average order and the most viewed products with how often each was added and sold. A Bundles row shows how many paid orders had a bundle, their share of all paid orders and what the bundles sold for.
 
 ## Agents and events
 
-Agents can list and read products, start a draft product, and suggest a new description for one, which waits in the product's editor until a person uses or dismisses it. They can also read a summary of the orders. No agent can publish a product, refund, cancel or fulfil an order.
+Agents can list and read products, start a draft product or a draft bundle, read how bundles sell, and suggest a new description for a product, which waits in the product's editor until a person uses or dismisses it. They can also read a summary of the orders. No agent can publish a product, grant or take back what a bundle gave, or refund, cancel or fulfil an order.
 
 Hooks and webhooks get `order.paid`, `order.refunded`, `order.fulfilled` and `order.cancelled`. See [Hooks](/docs/hooks).

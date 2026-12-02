@@ -651,6 +651,7 @@ export function courseRoutes(
               content: json(courseRemovedSchema),
             },
             404: errorResponse("No course has that id"),
+            409: errorResponse("A store bundle includes the course"),
             ...adminErrors,
           },
         }),

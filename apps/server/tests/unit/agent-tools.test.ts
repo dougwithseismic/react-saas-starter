@@ -168,6 +168,8 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "list_products",
     "get_product",
     "draft_product",
+    "create_bundle",
+    "bundle_results",
     "orders_summary",
   ])
     assert.ok(names.includes(expected), expected);
@@ -176,6 +178,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     .map((entry) => entry.name);
   assert.deepEqual(writers.sort(), [
     "add_lesson",
+    "create_bundle",
     "create_course",
     "create_experiment",
     "create_feed",
@@ -206,12 +209,12 @@ test("the starting tools are valid, and only the writers are off by default", ()
   ]);
   // No tool calls a model from the server.
   assert.equal(names.includes("write_variants"), false);
-  // No agent can refund, cancel, fulfil or publish in the store (PRD 93,
-  // part C): its one writer drafts.
+  // No agent can refund, cancel, fulfil, publish or grant in the store
+  // (PRD 93, parts C and D1): its writers draft.
   for (const name of names)
     assert.doesNotMatch(
       name,
-      /refund|cancel|fulfil|publish_product|set_product_status/,
+      /refund|cancel|fulfil|publish_product|set_product_status|grant|revoke/,
     );
   for (const name of writers)
     assert.equal(registry.get(name)?.audience, "admin");

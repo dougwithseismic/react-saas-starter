@@ -165,10 +165,15 @@ export type AgentToolServices = {
   feeds?: Feeds;
   meta?: MetaEventsService;
   // The store (PRD 93, part C): read products, draft one or a
-  // description, summarise the orders. No tool touches an order.
+  // description, draft a bundle and read how bundles sell (part D1),
+  // summarise the orders. No tool touches an order.
   store?: Pick<
     Store,
-    "listProducts" | "product" | "draftProduct" | "suggestDescription"
+    | "listProducts"
+    | "product"
+    | "draftProduct"
+    | "suggestDescription"
+    | "bundleResults"
   >;
   storeOrders?: Pick<OrderAdmin, "summary">;
 };

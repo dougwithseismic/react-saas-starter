@@ -14,6 +14,14 @@
  * rows' updatedAt (a product saved into a category moves the category's).
  * Opening and saving a sample without changing it leaves it a sample;
  * changing anything makes it the admin's.
+ *
+ * The sample bundle (PRD 93, part D1) comes with them, holding two of the
+ * guides and the sample course (when the site has it). Untouched, it goes
+ * with the rest; a sample product a kept bundle holds stays with it. A
+ * store that had the samples before the bundle existed gets it from the
+ * site patch (addMissingBundles), unless its samples were removed: on sale
+ * when everything it holds is still an untouched sample, and as a draft
+ * when an admin has made any of it their own.
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -22,9 +30,11 @@ import {
   type SampleCategory,
   type SampleProduct,
   type StoreSamplesRemoved,
+  sampleCourse,
   templateStore,
 } from "@repo/contracts";
 import {
+  and,
   asc,
   count,
   type Database,
@@ -40,6 +50,8 @@ const {
   storeVariants: variants,
   storeCategories: categories,
   storeProductCategories: links,
+  storeBundleItems: bundleItems,
+  courses,
   auditLog,
 } = schema;
 // A description an agent suggested (PRD 93, part C) isn't the product's
@@ -51,18 +63,38 @@ type ProductRow = Omit<
 type VariantRow = typeof variants.$inferSelect;
 type CategoryRow = typeof categories.$inferSelect;
 type LinkRow = { productId: string; categoryId: string; position: number };
+type BundleItemRow = Pick<
+  typeof bundleItems.$inferSelect,
+  "bundleId" | "position" | "productId" | "variantId" | "courseId" | "quantity"
+>;
 
 export type SampleCounts = { products: number; categories: number };
 export type SampleCatalogue = {
   products: SampleProduct[];
   categories: SampleCategory[];
+  /** Sample bundles (PRD 93, part D1), counted as products. */
+  bundles?: SampleProduct[];
 };
 /** Who added the samples, for the audit log. */
 export type SampleActor = { actorId: string; actorEmail: string };
 
 const day = 24 * 60 * 60 * 1000;
 const productIds = (catalogue: SampleCatalogue) =>
-  catalogue.products.map((product) => product.id);
+  [...catalogue.products, ...(catalogue.bundles ?? [])].map(
+    (product) => product.id,
+  );
+const bundleKey = (item: {
+  productId?: string | null;
+  variantId?: string | null;
+  courseId?: string | null;
+  quantity?: number;
+}) =>
+  [
+    item.productId ?? "",
+    item.variantId ?? "",
+    item.courseId ?? "",
+    item.quantity ?? 1,
+  ].join("|");
 const categoryIds = (catalogue: SampleCatalogue) =>
   catalogue.categories.map((category) => category.id);
 
@@ -202,11 +234,13 @@ export function untouchedSamples(
     variants: VariantRow[];
     categories: CategoryRow[];
     links: LinkRow[];
+    /** The items of the sample bundles and of any bundle holding a sample. */
+    bundleItems?: BundleItemRow[];
   },
   catalogue: SampleCatalogue = templateStore,
 ): { products: Set<string>; categories: Set<string> } {
   const untouchedProducts = new Set<string>();
-  for (const sample of catalogue.products) {
+  for (const sample of [...catalogue.products, ...(catalogue.bundles ?? [])]) {
     const row = rows.products.find((each) => each.id === sample.id);
     if (!row) continue;
     const expected = sampleProductRow(sample);
@@ -231,8 +265,25 @@ export function untouchedSamples(
       inCategories.some((id) => !expectedCategories.includes(id))
     )
       continue;
+    // A bundle holds the template's items, in order: its course only
+    // where the site had the sample course when it was added.
+    if (sample.input.kind === "bundle") {
+      const held = (rows.bundleItems ?? [])
+        .filter((item) => item.bundleId === row.id)
+        .sort((a, b) => a.position - b.position)
+        .map(bundleKey);
+      const expected = (sample.input.bundleItems ?? [])
+        .filter((item) => !item.courseId || held.includes(bundleKey(item)))
+        .map(bundleKey);
+      if (held.join() !== expected.join()) continue;
+    }
     untouchedProducts.add(row.id);
   }
+  // A sample a bundle holds stays while the bundle does: an edited sample
+  // bundle, or the admin's own.
+  for (const item of rows.bundleItems ?? [])
+    if (item.productId && !untouchedProducts.has(item.bundleId))
+      untouchedProducts.delete(item.productId);
   // A category's own fields, and that it holds the template's products in
   // the template's order (less any deleted since), each an untouched
   // sample; then that every category under it passes too.
@@ -293,6 +344,22 @@ export function createStoreSamples(
       .where(inArray(variants.productId, productList))
       .orderBy(asc(variants.productId), asc(variants.position));
     const categoryRows = await within.select().from(categories);
+    const itemRows = await within
+      .select({
+        bundleId: bundleItems.bundleId,
+        position: bundleItems.position,
+        productId: bundleItems.productId,
+        variantId: bundleItems.variantId,
+        courseId: bundleItems.courseId,
+        quantity: bundleItems.quantity,
+      })
+      .from(bundleItems)
+      .where(
+        or(
+          inArray(bundleItems.bundleId, productList),
+          inArray(bundleItems.productId, productList),
+        ),
+      );
     const linkRows = await within
       .select({
         productId: links.productId,
@@ -311,7 +378,96 @@ export function createStoreSamples(
       variants: variantRows,
       categories: categoryRows,
       links: linkRows,
+      bundleItems: itemRows,
     };
+  }
+
+  /**
+   * Adds a sample bundle with its variant and items: each product item
+   * (that's there), and its course where the site has it. Returns false,
+   * adding nothing, when fewer than two of its items are there. `draft`
+   * adds it as a draft whatever the template says.
+   */
+  async function addBundle(
+    tx: Database,
+    sample: SampleProduct,
+    {
+      at,
+      createdBy,
+      draft = false,
+    }: { at: Date; createdBy: string | null; draft?: boolean },
+  ) {
+    const wanted = sample.input.bundleItems ?? [];
+    const productList = wanted.flatMap((item) =>
+      item.productId ? [item.productId] : [],
+    );
+    const courseList = wanted.flatMap((item) =>
+      item.courseId ? [item.courseId] : [],
+    );
+    const [haveProducts, haveVariants, haveCourses] = await Promise.all([
+      productList.length
+        ? tx
+            .select({ id: products.id })
+            .from(products)
+            .where(inArray(products.id, productList))
+        : [],
+      productList.length
+        ? tx
+            .select({ id: variants.id })
+            .from(variants)
+            .where(inArray(variants.productId, productList))
+        : [],
+      courseList.length
+        ? tx
+            .select({ id: courses.id })
+            .from(courses)
+            .where(inArray(courses.id, courseList))
+        : [],
+    ]);
+    const there = new Set(
+      [...haveProducts, ...haveVariants, ...haveCourses].map((row) => row.id),
+    );
+    const items = wanted.filter((item) =>
+      item.courseId
+        ? there.has(item.courseId)
+        : !!item.productId &&
+          there.has(item.productId) &&
+          (!item.variantId || there.has(item.variantId)),
+    );
+    if (items.length < 2) return false;
+    const row = sampleProductRow(sample);
+    const status = draft ? "draft" : row.product.status;
+    const added = new Date(at.getTime() - sample.daysAgo * day);
+    await tx.insert(products).values({
+      id: sample.id,
+      ...row.product,
+      status,
+      createdBy,
+      updatedBy: createdBy,
+      createdAt: added,
+      updatedAt: added,
+      publishedAt: status === "active" ? added : null,
+    });
+    await tx.insert(variants).values(
+      row.variants.map((variant) => ({
+        ...variant,
+        productId: sample.id,
+        createdAt: added,
+        updatedAt: added,
+      })),
+    );
+    await tx.insert(bundleItems).values(
+      items.map((item, position) => ({
+        id: `${sample.id}_item_${position}`,
+        bundleId: sample.id,
+        position,
+        productId: item.productId ?? null,
+        variantId: item.variantId ?? null,
+        courseId: item.courseId ?? null,
+        quantity: item.quantity ?? 1,
+      })),
+    );
+    return true;
   }
 
   /**
@@ -342,7 +498,7 @@ export function createStoreSamples(
   }
 
   const counts: SampleCounts = {
-    products: catalogue.products.length,
+    products: productIds(catalogue).length,
     categories: catalogue.categories.length,
   };
 
@@ -415,21 +571,172 @@ export function createStoreSamples(
         })),
       );
       if (linkRows.length) await tx.insert(links).values(linkRows);
+      // The bundles, once what they hold is in.
+      let bundled = 0;
+      for (const sample of catalogue.bundles ?? [])
+        if (await addBundle(within, sample, { at, createdBy })) bundled++;
+      const added = {
+        ...counts,
+        products: counts.products - (catalogue.bundles?.length ?? 0) + bundled,
+      };
       await tx.insert(auditLog).values({
         id: randomUUID(),
         actorId: actor.actorId,
         actorEmail: actor.actorEmail,
         action: "store.samples_added",
         targetType: null,
-        details: { ...counts },
+        details: { ...added },
       });
-      return { added: counts, reason: null };
+      return { added, reason: null };
+    });
+  }
+
+  /**
+   * The site patch's step for a store that had the samples before the
+   * sample bundles existed (PRD 93, part D1): adds each one that isn't
+   * there, if the samples were added and never removed, the bundle was
+   * never deleted, and what it holds is there. It goes on sale only while
+   * each item it holds is an untouched sample (the sample course
+   * included); otherwise it's a draft, so nothing an admin made their own
+   * is sold in it without them saying so. Returns the titles added (or
+   * that would be, with `apply` false), each draft saying so.
+   */
+  async function addMissingBundles(
+    actor: SampleActor,
+    { apply = true, at = new Date() }: { apply?: boolean; at?: Date } = {},
+  ): Promise<string[]> {
+    const wanted = catalogue.bundles ?? [];
+    if (!wanted.length) return [];
+    return db.transaction(async (tx) => {
+      const within = tx as unknown as Database;
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext('store-samples'))`,
+      );
+      const history = await tx
+        .select({ action: auditLog.action, targetId: auditLog.targetId })
+        .from(auditLog)
+        .where(
+          or(
+            inArray(auditLog.action, [
+              "store.samples_added",
+              "store.samples_removed",
+            ]),
+            and(
+              eq(auditLog.action, "store.product_deleted"),
+              inArray(
+                auditLog.targetId,
+                wanted.map((sample) => sample.id),
+              ),
+            ),
+          ),
+        );
+      if (
+        !history.some((entry) => entry.action === "store.samples_added") ||
+        history.some((entry) => entry.action === "store.samples_removed")
+      )
+        return [];
+      const taken = await tx
+        .select({ id: products.id, slug: products.slug })
+        .from(products)
+        .where(
+          or(
+            inArray(
+              products.id,
+              wanted.map((sample) => sample.id),
+            ),
+            inArray(
+              products.slug,
+              wanted.map((sample) => sample.input.slug),
+            ),
+          ),
+        );
+      // What's still the template's: the untouched sample products, and
+      // the sample course while it's published as the template has it.
+      const rows = await sampleRows(within);
+      const fresh = untouchedSamples(rows, catalogue);
+      const courseList = wanted.flatMap((sample) =>
+        (sample.input.bundleItems ?? []).flatMap((item) =>
+          item.courseId ? [item.courseId] : [],
+        ),
+      );
+      const courseRows = courseList.length
+        ? await tx
+            .select({
+              id: courses.id,
+              slug: courses.slug,
+              title: courses.title,
+              summary: courses.summary,
+              status: courses.status,
+            })
+            .from(courses)
+            .where(inArray(courses.id, courseList))
+        : [];
+      const untouchedItem = (item: {
+        productId?: string | null;
+        courseId?: string | null;
+      }) => {
+        if (item.courseId) {
+          const course = courseRows.find((row) => row.id === item.courseId);
+          return (
+            !course ||
+            (course.id === sampleCourse.id &&
+              course.status === "published" &&
+              course.slug === sampleCourse.slug &&
+              course.title === sampleCourse.title &&
+              course.summary === sampleCourse.summary)
+          );
+        }
+        // One that isn't there isn't added (see addBundle).
+        return (
+          !item.productId ||
+          !rows.products.some((row) => row.id === item.productId) ||
+          fresh.products.has(item.productId)
+        );
+      };
+      const added: string[] = [];
+      for (const sample of wanted) {
+        if (
+          history.some((entry) => entry.targetId === sample.id) ||
+          taken.some(
+            (row) => row.id === sample.id || row.slug === sample.input.slug,
+          )
+        )
+          continue;
+        const draft = !(sample.input.bundleItems ?? []).every(untouchedItem);
+        const title = draft
+          ? `${sample.input.title} (as a draft, as some of what it holds was edited)`
+          : sample.input.title;
+        if (!apply) {
+          added.push(title);
+          continue;
+        }
+        if (!(await addBundle(within, sample, { at, createdBy: null, draft })))
+          continue;
+        added.push(title);
+        await tx.insert(auditLog).values({
+          id: randomUUID(),
+          actorId: actor.actorId,
+          actorEmail: actor.actorEmail,
+          action: "store.product_created",
+          targetType: "product",
+          targetId: sample.id,
+          targetLabel: sample.input.title,
+          details: {
+            slug: sample.input.slug,
+            status: draft ? "draft" : sample.input.status,
+            sample: true,
+            sitePatch: true,
+          },
+        });
+      }
+      return added;
     });
   }
 
   return {
     counts,
     install,
+    addMissingBundles,
 
     /** Install, by the admin who installed the site template. */
     async installFor(userId: string) {
@@ -473,6 +780,10 @@ export function createStoreSamples(
         const rows = await sampleRows(within);
         const gone = untouchedSamples(rows, catalogue);
         const removedProducts = [...gone.products];
+        // A bundle first, then what it held (its items go with it).
+        const removedBundles = (catalogue.bundles ?? [])
+          .map((sample) => sample.id)
+          .filter((id) => gone.products.has(id));
         const removedCategories = [...gone.categories];
         // Categories that stay but lose a product.
         const losing = [
@@ -501,6 +812,8 @@ export function createStoreSamples(
             .set({ updatedAt: savedAt })
             .where(inArray(categories.id, losing));
         }
+        if (removedBundles.length)
+          await tx.delete(products).where(inArray(products.id, removedBundles));
         if (removedProducts.length)
           await tx
             .delete(products)
@@ -529,9 +842,13 @@ export function createStoreSamples(
     describe(
       result: { added: SampleCounts | null; reason: string | null },
       apply: boolean,
+      bundles: string[] = [],
     ) {
+      const extra = bundles.length
+        ? ` ${apply ? "Added" : "Adds"} the sample bundle${bundles.length > 1 ? "s" : ""} ${bundles.join(", ")}.`
+        : "";
       if (!result.added)
-        return `Store: no sample products added, because ${result.reason}.`;
+        return `Store: no sample products added, because ${result.reason}.${extra}`;
       const what = `${result.added.products} sample products in ${result.added.categories} categories`;
       return apply
         ? `Store: added ${what}. Admin → Store can remove them.`

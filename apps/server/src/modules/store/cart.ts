@@ -8,9 +8,15 @@
  * Stock: a variant's `stock` is what's on the shelf. Checkout holds what an
  * order takes for 30 minutes (and while a slow payment settles), so what's
  * free to buy is the stock less what other carts' open orders hold.
+ *
+ * A bundle (part D1) is one line, with the buyer's picks for its items;
+ * its stock is its items'. Lines take stock in the order they were added,
+ * so a bundle and a line of one of its items never both count the last one.
  */
 import {
+  type BundleChoices,
   type Cart,
+  type CartBundleItem,
   type CartChange,
   type CartDiscount,
   type CartIssue,
@@ -34,6 +40,15 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { BillingTransaction } from "../billing/hooks.js";
+import {
+  bundleUnits,
+  type Component,
+  cleanChoices,
+  type LoadedItem,
+  loadBundles,
+  perBundle,
+  resolveBundle,
+} from "./bundles.js";
 
 const {
   storeCarts: carts,
@@ -145,6 +160,137 @@ export async function heldStock(
   for (const row of rows)
     if (row.variantId) held.set(row.variantId, Number(row.quantity));
   return held;
+}
+
+type CartRows = {
+  item: typeof items.$inferSelect;
+  variant: VariantRow | null;
+  product: ProductRow | null;
+}[];
+
+/** A cart's line priced now, with a bundle's items as its picks make them. */
+export type PricedRow = {
+  row: CartRows[number];
+  priced: Omit<ReturnType<typeof priceLine>, "issue"> & {
+    issue: CartIssue | null;
+  };
+  bundle: { items: LoadedItem[]; components: Component[] } | null;
+};
+
+/**
+ * Prices a cart's lines now, in the order they were added: each takes its
+ * stock from what's left after other carts' holds and the lines before it.
+ * A bundle sells while its own variant is on sale and every item is (a
+ * course on the site, a product on sale as its picked variant); it's as
+ * short as its scarcest item.
+ */
+export async function priceRows(
+  executor: Executor,
+  rows: CartRows,
+  cartId: string | null,
+) {
+  const bundles = await loadBundles(
+    executor,
+    rows.flatMap((row) =>
+      row.product?.kind === "bundle" ? [row.product.id] : [],
+    ),
+  );
+  const variantIds = new Set(rows.map((row) => row.item.variantId));
+  for (const list of bundles.values())
+    for (const loaded of list)
+      for (const variant of loaded.variants) variantIds.add(variant.id);
+  const held = await heldStock(executor, [...variantIds], cartId);
+  const used = new Map<string, number>();
+  const taken = (id: string) => (held.get(id) ?? 0) + (used.get(id) ?? 0);
+  const take = (id: string, quantity: number) =>
+    used.set(id, (used.get(id) ?? 0) + quantity);
+  const lines = rows.map((row): PricedRow => {
+    const { item, variant, product } = row;
+    if (product?.kind !== "bundle") {
+      const priced = priceLine(
+        product,
+        variant,
+        item.quantity,
+        taken(item.variantId),
+        item.seenPrice,
+      );
+      take(item.variantId, priced.buyable);
+      return { row, priced, bundle: null };
+    }
+    const loaded = bundles.get(product.id) ?? [];
+    const components = resolveBundle(loaded, item.choices);
+    const own = priceLine(product, variant, item.quantity, 0, item.seenPrice);
+    const stock = new Map(
+      components.flatMap((each) =>
+        each.variant ? [[each.variant.id, each.variant.stock] as const] : [],
+      ),
+    );
+    const units = bundleUnits(components, (id) => stock.get(id) ?? 0, taken);
+    const issue: CartIssue | null =
+      own.issue === "unavailable" ||
+      !loaded.length ||
+      components.some((each) => each.issue === "unavailable")
+        ? "unavailable"
+        : units === 0
+          ? "sold_out"
+          : units !== null && item.quantity > units
+            ? "short"
+            : components.some((each) => each.issue === "choose")
+              ? "choose"
+              : null;
+    const buyable =
+      issue === null ? item.quantity : issue === "short" ? (units ?? 0) : 0;
+    for (const [id, need] of perBundle(components)) take(id, need * buyable);
+    return {
+      row,
+      priced: {
+        price: own.price,
+        available: issue === "unavailable" ? null : units,
+        issue,
+        wasPrice: issue === "unavailable" ? null : own.wasPrice,
+        buyable,
+      },
+      bundle: { items: loaded, components },
+    };
+  });
+  return { lines, held };
+}
+
+/** A bundle line's items as the cart shows them, with what to pick from. */
+function bundleItemsOf(
+  components: Component[],
+  held: Map<string, number>,
+): CartBundleItem[] {
+  return components.map(({ loaded, variant, choosable, issue }) => {
+    const { item, product, course } = loaded;
+    const counted = !!product?.trackStock && !product.sellWhenOut;
+    const free = (id: string, stock: number) =>
+      !counted || stock - (held.get(id) ?? 0) >= item.quantity;
+    return {
+      id: item.id,
+      kind: item.courseId ? "course" : "product",
+      title: course?.title ?? product?.title ?? "An item no longer sold",
+      quantity: item.quantity,
+      variantTitle: variant ? variantTitle(variant) : "",
+      variantId: variant?.id ?? null,
+      choose:
+        choosable && product
+          ? {
+              options: product.options,
+              variants: loaded.variants
+                .filter((each) => each.available)
+                .map((each) => ({
+                  id: each.id,
+                  options: each.options,
+                  available: free(each.id, each.stock),
+                })),
+            }
+          : null,
+      issue:
+        issue ??
+        (variant && !free(variant.id, variant.stock) ? "sold_out" : null),
+    };
+  });
 }
 
 /** Paid orders that used a discount code. */
@@ -391,23 +537,23 @@ export function createCart(db: Database, deps: CartDeps) {
         shipping: false,
         discount: null,
       };
-    const rows = await rowsOf(db, cart.id);
-    const held = await heldStock(
+    const { lines: pricedRows, held } = await priceRows(
       db,
-      rows.map((row) => row.item.variantId),
+      await rowsOf(db, cart.id),
       cart.id,
     );
     const lines: CartLine[] = [];
     let subtotal = 0;
-    for (const { item, variant, product } of rows) {
-      const priced = priceLine(
-        product,
-        variant,
-        item.quantity,
-        held.get(item.variantId) ?? 0,
-        item.seenPrice,
-      );
+    let shipping = false;
+    for (const { row, priced, bundle } of pricedRows) {
+      const { item, variant, product } = row;
       subtotal += priced.price * priced.buyable;
+      if (priced.issue !== "unavailable")
+        shipping ||=
+          product?.kind === "physical" ||
+          !!bundle?.components.some(
+            (each) => each.loaded.product?.kind === "physical",
+          );
       lines.push({
         variantId: item.variantId,
         productId: product?.id ?? null,
@@ -422,6 +568,16 @@ export function createCart(db: Database, deps: CartDeps) {
         wasPrice: priced.wasPrice,
         available: priced.available,
         issue: priced.issue,
+        ...(bundle
+          ? {
+              bundle: {
+                items: bundleItemsOf(bundle.components, held),
+                needsAccount: bundle.items.some(
+                  (loaded) => !!loaded.item.courseId,
+                ),
+              },
+            }
+          : {}),
       });
     }
     return {
@@ -430,21 +586,57 @@ export function createCart(db: Database, deps: CartDeps) {
       count: lines.reduce((sum, line) => sum + line.quantity, 0),
       subtotal,
       note: cart.note,
-      shipping: lines.some(
-        (line) => line.kind === "physical" && line.issue !== "unavailable",
-      ),
+      shipping,
       discount: (await discountOf(cart, subtotal, saved))?.shown ?? null,
     };
   }
 
-  /** A variant on sale, with its product, and how many are free to buy. */
-  async function sellable(variantId: string, cartId: string | null) {
+  /**
+   * A variant on sale, with its product, and how many are free to buy. A
+   * bundle's picks are checked (`choices`: only real picks are kept), and
+   * how many it has is its scarcest item's.
+   */
+  async function sellable(
+    variantId: string,
+    cartId: string | null,
+    choices?: BundleChoices,
+  ) {
     const [row] = await db
       .select({ variant: variants, product: products })
       .from(variants)
       .innerJoin(products, eq(products.id, variants.productId))
       .where(eq(variants.id, variantId));
     if (!row) throw notForSale();
+    if (row.product.kind === "bundle") {
+      const loaded =
+        (await loadBundles(db, [row.product.id])).get(row.product.id) ?? [];
+      const kept = cleanChoices(loaded, choices);
+      const components = resolveBundle(loaded, kept);
+      const priced = priceLine(row.product, row.variant, 0, 0, null);
+      if (
+        priced.issue === "unavailable" ||
+        !loaded.length ||
+        components.some((each) => each.issue === "unavailable")
+      )
+        throw notForSale();
+      const needs = perBundle(components);
+      const held = await heldStock(db, [...needs.keys()], cartId);
+      const stock = new Map(
+        components.flatMap((each) =>
+          each.variant ? [[each.variant.id, each.variant.stock] as const] : [],
+        ),
+      );
+      return {
+        ...row,
+        price: priced.price,
+        available: bundleUnits(
+          components,
+          (id) => stock.get(id) ?? 0,
+          (id) => held.get(id) ?? 0,
+        ),
+        choices: kept,
+      };
+    }
     const held = await heldStock(db, [variantId], cartId);
     const priced = priceLine(
       row.product,
@@ -454,15 +646,20 @@ export function createCart(db: Database, deps: CartDeps) {
       null,
     );
     if (priced.issue === "unavailable") throw notForSale();
-    return { ...row, price: priced.price, available: priced.available };
+    return {
+      ...row,
+      price: priced.price,
+      available: priced.available,
+      choices: undefined,
+    };
   }
 
-  async function quantityIn(cartId: string, variantId: string) {
+  async function lineIn(cartId: string, variantId: string) {
     const [row] = await db
-      .select({ quantity: items.quantity })
+      .select({ quantity: items.quantity, choices: items.choices })
       .from(items)
       .where(and(eq(items.cartId, cartId), eq(items.variantId, variantId)));
-    return row?.quantity ?? 0;
+    return row ?? null;
   }
 
   /** "Only 2 left", when the line was cut to what's free. */
@@ -525,12 +722,26 @@ export function createCart(db: Database, deps: CartDeps) {
       return { ...found, value: await read(found.cart) };
     },
 
-    /** Adds to a line, up to what's free and the per-item limit. */
-    async add(owner: CartOwner, variantId: string, quantity: number) {
+    /**
+     * Adds to a line, up to what's free and the per-item limit. A bundle's
+     * picks replace the line's; without any, the line keeps its own.
+     */
+    async add(
+      owner: CartOwner,
+      variantId: string,
+      quantity: number,
+      choices?: BundleChoices,
+    ) {
       const found = await ensure(owner);
       const cartId = found.cart.id;
-      const { price, available, product } = await sellable(variantId, cartId);
-      const had = await quantityIn(cartId, variantId);
+      const line = await lineIn(cartId, variantId);
+      const {
+        price,
+        available,
+        product,
+        choices: kept,
+      } = await sellable(variantId, cartId, choices ?? line?.choices);
+      const had = line?.quantity ?? 0;
       if (!had) {
         const [{ lines } = { lines: 0 }] = await db
           .select({ lines: sql<number>`count(*)::int` })
@@ -551,10 +762,20 @@ export function createCart(db: Database, deps: CartDeps) {
         notice = `You can buy ${cartLimits.quantity} at most`;
       await db
         .insert(items)
-        .values({ cartId, variantId, quantity: wanted, seenPrice: price })
+        .values({
+          cartId,
+          variantId,
+          quantity: wanted,
+          seenPrice: price,
+          ...(kept ? { choices: kept } : {}),
+        })
         .onConflictDoUpdate({
           target: [items.cartId, items.variantId],
-          set: { quantity: wanted, seenPrice: price },
+          set: {
+            quantity: wanted,
+            seenPrice: price,
+            ...(kept ? { choices: kept } : {}),
+          },
         });
       await touch(cartId);
       const cart = await byId(cartId);
@@ -567,10 +788,19 @@ export function createCart(db: Database, deps: CartDeps) {
       };
     },
 
-    /** Sets a line's quantity (0 takes it out), up to what's free. */
-    async set(owner: CartOwner, variantId: string, quantity: number) {
+    /**
+     * Sets a line's quantity (0 takes it out), up to what's free, and a
+     * bundle line's picks when they're sent.
+     */
+    async set(
+      owner: CartOwner,
+      variantId: string,
+      quantity: number,
+      choices?: BundleChoices,
+    ) {
       const found = await find(owner);
-      if (!found.cart || !(await quantityIn(found.cart.id, variantId)))
+      const line = found.cart ? await lineIn(found.cart.id, variantId) : null;
+      if (!found.cart || !line)
         throw new HTTPException(404, { message: "That isn't in your cart" });
       const cartId = found.cart.id;
       let notice: string | null = null;
@@ -579,8 +809,12 @@ export function createCart(db: Database, deps: CartDeps) {
           .delete(items)
           .where(and(eq(items.cartId, cartId), eq(items.variantId, variantId)));
       else {
-        const { price, available } = await sellable(variantId, cartId).catch(
-          () => ({ price: null, available: null }),
+        const {
+          price,
+          available,
+          choices: kept,
+        } = await sellable(variantId, cartId, choices ?? line.choices).catch(
+          () => ({ price: null, available: null, choices: undefined }),
         );
         let wanted = quantity;
         if (available !== null && wanted > available) {
@@ -596,6 +830,7 @@ export function createCart(db: Database, deps: CartDeps) {
             .set({
               quantity: wanted,
               ...(price !== null ? { seenPrice: price } : {}),
+              ...(choices && kept ? { choices: kept } : {}),
             })
             .where(
               and(eq(items.cartId, cartId), eq(items.variantId, variantId)),
@@ -626,24 +861,15 @@ export function createCart(db: Database, deps: CartDeps) {
       const found = await find(owner);
       if (!found.cart) return { ...found, value: await read(null) };
       const cartId = found.cart.id;
-      const rows = await rowsOf(db, cartId);
-      const held = await heldStock(
-        db,
-        rows.map((row) => row.item.variantId),
-        cartId,
-      );
-      for (const { item, variant, product } of rows) {
-        const priced = priceLine(
-          product,
-          variant,
-          item.quantity,
-          held.get(item.variantId) ?? 0,
-          item.seenPrice,
-        );
+      const { lines } = await priceRows(db, await rowsOf(db, cartId), cartId);
+      for (const { row, priced } of lines) {
+        const { item } = row;
         const where = and(
           eq(items.cartId, cartId),
           eq(items.variantId, item.variantId),
         );
+        // A bundle waiting for its picks stays: the buyer makes them.
+        if (priced.issue === "choose") continue;
         if (priced.buyable === 0) await db.delete(items).where(where);
         else
           await db

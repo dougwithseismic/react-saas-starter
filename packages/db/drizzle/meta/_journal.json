@@ -589,6 +589,13 @@
       "when": 1796200398447,
       "tag": "0083_paywall-meter",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796205936576,
+      "tag": "0084_store-bundles",
+      "breakpoints": true
     }
   ]
 }

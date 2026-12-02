@@ -2,8 +2,9 @@
  * Admin → Analytics → Store (PRD 93, part C): how many visitors looked at a
  * product, put something in their cart, started checking out and paid, in
  * the window, with the orders and takings behind the last step and the most
- * viewed products. Every number comes from the server; paid orders come
- * from the store's own records, the rest from analytics events.
+ * viewed products, and how often a paid order had a bundle in it and what
+ * bundles sold for (part D1). Every number comes from the server; paid
+ * orders come from the store's own records, the rest from analytics events.
  */
 import {
   type AnalyticsWindow,
@@ -102,6 +103,38 @@ function Totals({ data }: { data: StoreFunnel }) {
   );
 }
 
+function Bundles({ data }: { data: StoreFunnel }) {
+  const { bundles } = data;
+  return (
+    <section
+      aria-label="Bundles"
+      className="grid grid-cols-4 gap-2.5 max-xl:grid-cols-2 max-sm:grid-cols-1"
+    >
+      <Tile
+        label="Orders with a bundle"
+        value={count(bundles.orders)}
+        hint="Paid in the window"
+      />
+      <Tile
+        label="Bundle attach rate"
+        value={data.orders ? percent(bundles.attachRate, 1) : "—"}
+        hint="Of paid orders"
+      />
+      <Tile
+        label="Bundle sales"
+        value={
+          bundles.revenue.length === 0
+            ? "—"
+            : bundles.revenue
+                .map((sum) => formatPrice(sum.amount, sum.currency))
+                .join(" + ")
+        }
+        hint="Bundle lines, before discounts"
+      />
+    </section>
+  );
+}
+
 function Products({ data }: { data: StoreFunnel }) {
   const navigate = useNavigate();
   return (
@@ -174,6 +207,7 @@ export function StoreView({ days }: { days: AnalyticsWindow }) {
       <div className="grid gap-6 p-5">
         <Funnel data={data} />
         <Totals data={data} />
+        <Bundles data={data} />
         <p className="text-(--fr-text-muted)">
           Each step counts a visitor once, however often they did it. Orders and
           takings come from the store's own records, so they include orders from

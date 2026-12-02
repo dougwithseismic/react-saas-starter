@@ -6,6 +6,7 @@
 // of the store's currency (GBP by default). The copy claims nothing the
 // store couldn't back up: no reviews, ratings, sales counts or testimonials.
 import type { z } from "zod";
+import { sampleCourseId } from "../courses.js";
 import type {
   CategoryInput,
   ProductInput,
@@ -883,7 +884,71 @@ const products: SampleProduct[] = drafts.map((product) => ({
 /** The ids sample rows start with. */
 export const sampleIdPrefix = "sample_";
 
-export const templateStore = { products, categories };
+/**
+ * The sample bundle (PRD 93, part D1): the guide, the pricing playbook and
+ * the sample course, at less than the two guides cost separately. Its
+ * course is left out where the sample course isn't there.
+ */
+const bundles: SampleProduct[] = [
+  {
+    id: productId("fit_for_business_bundle"),
+    daysAgo: 1,
+    input: {
+      title: "The Fit for Business bundle",
+      slug: "fit-for-business-bundle",
+      description: `Fit for Business, The Pricing Playbook and the course Zero to One Growth for Challenger Brands, together.
+
+## What's included
+
+- **Fit for Business** (the guide as a PDF): know your numbers, price for value and build a company a buyer would pay more for.
+- **The Pricing Playbook** (PDF): choose what to charge for, build plans people can tell apart and raise your prices.
+- **Zero to One Growth for Challenger Brands**: the course, on your account for good once you've paid.
+
+The guides download from your order as soon as it's paid, and the course opens on your account: sign in before you check out.`,
+      status: "active",
+      kind: "bundle",
+      media: [
+        {
+          src: art("fit-for-business-cover"),
+          alt: "Fit for Business standing against a wall: a deep teal cover with the title in large type, over a path winding up a hillside towards a lime-green sun.",
+        },
+        {
+          src: art("pricing-playbook-cover"),
+          alt: "The cover of The Pricing Playbook: the title over an illustration of three stepped blocks of rising height.",
+        },
+      ],
+      price: 3900,
+      compareAtPrice: null,
+      seoTitle: "",
+      seoDescription:
+        "Fit for Business and The Pricing Playbook as PDFs, with the course Zero to One Growth for Challenger Brands, in one bundle.",
+      shareImage: "",
+      tags: ["bundle", "guide"],
+      options: [],
+      variants: [
+        {
+          id: variantId("fit_for_business_bundle", 1),
+          options: [],
+          sku: "FFB-BUNDLE",
+        },
+      ],
+      trackStock: false,
+      sellWhenOut: false,
+      categoryIds: [],
+      bundleItems: [
+        {
+          productId: productId("fit_for_business"),
+          variantId: variantId("fit_for_business", 1),
+          quantity: 1,
+        },
+        { productId: productId("pricing_playbook"), quantity: 1 },
+        { courseId: sampleCourseId, quantity: 1 },
+      ],
+    },
+  },
+];
+
+export const templateStore = { products, categories, bundles };
 
 // Alt text for the images no product lists: the categories' and the share
 // image.

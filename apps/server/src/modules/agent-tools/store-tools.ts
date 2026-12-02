@@ -5,9 +5,12 @@
  * a visitor reads, or touches an order: no agent can refund, cancel, fulfil
  * or publish. The draft tool is off until an admin turns it on in Admin →
  * Agent tools, and each call is audited as the admin's change would be.
+ * Bundles (part D1): create_bundle drafts one (unpublished), and
+ * bundle_results reads how they sell; none can publish, refund or grant.
  */
 import {
   adminProductListQuerySchema,
+  bundleItemInputSchema,
   productKinds,
   productPath,
   storeLimits,
@@ -74,7 +77,11 @@ const draftInputSchema = z
       .min(1, "Write the description")
       .max(storeLimits.description)
       .describe("The description, in Markdown"),
-    kind: z.enum(productKinds).default("physical"),
+    kind: z
+      .enum(productKinds)
+      .exclude(["bundle"])
+      .default("physical")
+      .describe("Physical or digital; draft a bundle with create_bundle"),
     price: z
       .number()
       .int()
@@ -89,6 +96,58 @@ const draftInputSchema = z
       .array(z.string().trim().min(1).max(storeLimits.tag))
       .max(storeLimits.tags)
       .default([]),
+  })
+  .strict();
+
+const bundleInputSchema = z
+  .object({
+    title: z.string().trim().min(1).max(storeLimits.title),
+    slug: storeSlugSchema
+      .optional()
+      .describe(
+        "The bundle's address, /products/<slug>; made from the title when left out",
+      ),
+    description: z
+      .string()
+      .trim()
+      .max(storeLimits.description)
+      .default("")
+      .describe("What the bundle is, in Markdown"),
+    price: z
+      .number()
+      .int()
+      .min(0)
+      .max(storeLimits.price)
+      .nullable()
+      .default(null)
+      .describe(
+        "The bundle's own price in the smallest unit (pence, cents), or null to leave it for a person. What its items cost separately is worked out, never set.",
+      ),
+    items: z
+      .array(bundleItemInputSchema)
+      .min(1, "Give the bundle at least one item")
+      .max(storeLimits.bundleItems)
+      .describe(
+        "Its items: a product (productId, and variantId to fix one of its variants, else the buyer picks) or a course (courseId), each with a quantity. Find ids with list_products and get_product. A bundle can't hold another bundle.",
+      ),
+  })
+  .strict();
+
+const bundleResultsInputSchema = z
+  .object({
+    days: z
+      .number()
+      .int()
+      .min(1)
+      .max(365)
+      .default(30)
+      .describe("How far back to count paid orders"),
+    bundle: z
+      .string()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe("One bundle's id or address; every bundle when left out"),
   })
   .strict();
 
@@ -138,7 +197,11 @@ export function storeTools({
 }: {
   store?: Pick<
     Store,
-    "listProducts" | "product" | "draftProduct" | "suggestDescription"
+    | "listProducts"
+    | "product"
+    | "draftProduct"
+    | "suggestDescription"
+    | "bundleResults"
   >;
   orders?: Pick<OrderAdmin, "summary">;
 }): AgentTool[] {
@@ -272,6 +335,78 @@ export function storeTools({
             admin: editor(product.id),
           };
         });
+      },
+    }),
+    defineTool({
+      name: "create_bundle",
+      title: "Draft a bundle",
+      description:
+        "Starts a new draft bundle: a product sold at its own price that gives several products (or a fixed variant of one), downloads and courses together. It stays a draft, off the shop, until a person adds images and publishes it in Admin → Store. Returns what its items cost bought separately now. Can't publish, refund or grant anything.",
+      audience: "admin",
+      input: bundleInputSchema,
+      annotations: drafts,
+      async handler(input, { session, auditAlso }) {
+        return asTool(async () => {
+          const slug = input.slug ?? slugOf(input.title);
+          if (!slug)
+            throw new AgentToolFailure(
+              "INVALID_INPUT",
+              "Give the bundle an address (slug) in letters and numbers",
+              400,
+            );
+          const product = await catalogue().draftProduct(session.user.id, {
+            title: input.title,
+            slug,
+            description: input.description,
+            kind: "bundle",
+            price: input.price,
+            tags: [],
+            bundleItems: input.items,
+          });
+          auditAlso({
+            action: "store.product_created",
+            targetType: "product",
+            targetId: product.id,
+            targetLabel: product.title,
+            details: {
+              slug: product.slug,
+              draft: true,
+              bundle: product.bundle?.items.length ?? 0,
+            },
+          });
+          return {
+            id: product.id,
+            title: product.title,
+            path: productPath(product.slug),
+            status: product.status,
+            price: product.price,
+            items: product.bundle?.items.map((item) => ({
+              kind: item.kind,
+              title: item.title,
+              variantTitle: item.variantTitle,
+              quantity: item.quantity,
+              buyerPicks: item.choice,
+            })),
+            separately: product.bundle?.separately ?? 0,
+            note: "A draft: a person adds images and publishes it in Admin → Store.",
+            admin: editor(product.id),
+          };
+        });
+      },
+    }),
+    defineTool({
+      name: "bundle_results",
+      title: "Bundle results",
+      description:
+        "How the store's bundles sell over the last N days: each bundle's status, price, what its items cost separately, paid orders, units, what its lines took (by currency, in the smallest unit, less orders refunded in full or cancelled) and orders taken back; and the share of paid orders with a bundle. Reads only.",
+      audience: "admin",
+      input: bundleResultsInputSchema,
+      annotations: readOnly,
+      async handler(input) {
+        const bundleId = input.bundle
+          ? (await find(input.bundle)).id
+          : undefined;
+        return catalogue().bundleResults({ days: input.days, bundleId });
       },
     }),
     defineTool({

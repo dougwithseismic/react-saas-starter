@@ -61,7 +61,7 @@ import { changelogRoutes } from "./modules/changelog/routes.js";
 import { changelogFeedRoutes } from "./modules/changelog/rss.js";
 import { createChangelog } from "./modules/changelog/service.js";
 import { courseOpens } from "./modules/courses/routes.js";
-import { createCourses } from "./modules/courses/service.js";
+import { courseOrderGrants, createCourses } from "./modules/courses/service.js";
 import { courseSources } from "./modules/courses/sources.js";
 import { docsSource, publicDocsRoutes } from "./modules/docs/public-routes.js";
 import {
@@ -270,6 +270,12 @@ export function createApp(
           onRefunded: appEvents.orderRefunded,
           onFulfilled: appEvents.orderFulfilled,
           downloadSecret: env.BETTER_AUTH_SECRET,
+          // A bundle's courses (PRD 93, part D1).
+          enrolCourses: courseOrderGrants({
+            events,
+            onMoment: (moment, userId, properties) =>
+              appEvents.courseMoment(moment, userId, properties),
+          }),
           db,
         }),
         appEvents.hooks,

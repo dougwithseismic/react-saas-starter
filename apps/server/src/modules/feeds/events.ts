@@ -148,6 +148,40 @@ export function userData(input: {
   return data;
 }
 
+/**
+ * An order's lines as Meta's custom data, by the feed's ids. A bundle's
+ * own line is left out, as the feed leaves bundles out (PRD 93, part D1);
+ * the products it held go in at their quantities, with no price of their
+ * own (the order's value carries what was paid). A bundle of courses
+ * names nothing, and still counts with its value.
+ */
+export function orderContentsOf(
+  items: Pick<
+    typeof storeOrderItems.$inferSelect,
+    "kind" | "sku" | "variantId" | "quantity" | "unitPrice" | "bundleLineId"
+  >[],
+  order: { total: number; currency: string },
+): MetaCustomData | null {
+  const contents = items
+    .filter((item) => item.variantId && item.kind !== "bundle")
+    .map((item) => ({
+      id: feedItemId({ sku: item.sku, id: item.variantId ?? "" }),
+      quantity: item.quantity,
+      ...(item.bundleLineId
+        ? {}
+        : { item_price: majorUnits(item.unitPrice, order.currency) }),
+    }));
+  if (!items.length) return null;
+  return {
+    content_ids: contents.map((item) => item.id),
+    content_type: "product",
+    contents,
+    value: majorUnits(order.total, order.currency),
+    currency: order.currency.toUpperCase(),
+    num_items: contents.reduce((sum, item) => sum + item.quantity, 0),
+  };
+}
+
 type Deps = {
   graph?: MetaGraph | null;
   logger?: Pick<Logger, "warn">;
@@ -387,22 +421,7 @@ export function createMetaEvents(
       .from(storeOrderItems)
       .where(eq(storeOrderItems.orderId, order.id))
       .orderBy(asc(storeOrderItems.position));
-    const contents = items
-      .filter((item) => item.variantId)
-      .map((item) => ({
-        id: feedItemId({ sku: item.sku, id: item.variantId ?? "" }),
-        quantity: item.quantity,
-        item_price: majorUnits(item.unitPrice, order.currency),
-      }));
-    if (!contents.length) return null;
-    return {
-      content_ids: contents.map((item) => item.id),
-      content_type: "product",
-      contents,
-      value: majorUnits(order.total, order.currency),
-      currency: order.currency.toUpperCase(),
-      num_items: contents.reduce((sum, item) => sum + item.quantity, 0),
-    };
+    return orderContentsOf(items, order);
   }
 
   // --- Delivery ---------------------------------------------------------

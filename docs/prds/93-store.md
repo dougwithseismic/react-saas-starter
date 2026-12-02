@@ -140,6 +140,14 @@ CMS collections.
 - **Part C — Orders and growth**: Admin → Store → Orders (fulfil, refund, cancel), shipped and
   refunded emails, digital downloads, Account → Orders, events, the store funnel, agent tools,
   the demo store, the feature catalogue entry and clip recipe, CHANGELOG.
+- **Part D1 — Bundles of store products and courses**: the `bundle` kind and its items
+  (products, fixed variants, downloads, courses), the editor, the page with "What's included"
+  and "If bought separately", picks in the cart, granting on the paid webhook, revoking on
+  refund and cancel, "You already have", attach rate and revenue, "Get it in a bundle", the
+  agent tools, the sample bundle, docs. No plans, entitlements or subscriptions.
+- **Part D2 — Plans in bundles and a fair upgrade price**: plan items ("starts the
+  subscription" and "N months of the plan"), revoking a plan, the fair upgrade price, bundles in
+  feeds, A/B tests of a bundle's page, and members' home (PRD 101) listing grants.
 
 ## Part D: Bundles (planned 2026-12-01)
 
@@ -149,6 +157,17 @@ Bundles are how creators raise order value ("the course, the guide and three mon
 community"), and how Kajabi and Podia sell their offers. Here a bundle is a store product, so it
 uses the cart, checkout, orders, refunds, analytics, A/B tests and affiliates everything else
 uses.
+
+**Split (2026-12-02).** Part D is built in two:
+
+- **D1** is bundles of store products, variants, downloads and courses: everything below except
+  plan items, the fair upgrade price and A/B tests of a bundle's page. It never touches billing's
+  entitlements or subscriptions. Grants show in Account → Orders until members' home (PRD 101)
+  exists. Feeds leave bundles out.
+- **D2** adds the plan items ("starts the subscription", "N months of the plan") with their
+  checkout mode and revoking, the fair upgrade price for a buyer who owns some items, bundles in
+  product feeds, A/B tests of a bundle's page, and the grants in members' home. The acceptance
+  criteria about plans and the subscription are D2's.
 
 ### Locked decisions
 
@@ -201,7 +220,9 @@ uses.
 - WHEN a bundle is fully refunded THEN its grants SHALL be revoked, AND the refund SHALL appear in
   Analytics and in experiments' revenue.
 
-Part D follows parts B and C. PRD 99 part C sells courses in bundles.
+Part D follows parts B and C. PRD 99 part C sells courses in bundles. Of these, D1 meets the
+price, stock and full-refund criteria and the download and course in the first; the plan with
+its end date, members' home and "starts the subscription" are D2's.
 
 ## Implementation Notes
 
@@ -400,3 +421,77 @@ zero orders, `GET /api/account/orders` 200, `GET /api/admin/analytics/store` 200
 funnel, and `/features` lists the Store. There are no orders in production until the Stripe keys
 in Needs you are set; the shipped, refunded and download-link emails go out once
 `LOOPS_ORDER_TEMPLATE_ID` is set. Part D (bundles) is next.
+
+### Part D1 — Bundles of store products and courses (2026-12-02)
+
+- **Data.** Migration `0084_store-bundles`, additive: `store_bundle_items` (a bundle's items in
+  order: `product_id` with an optional `variant_id`, or `course_id`, and a `quantity`; deleted
+  with the bundle, a deleted variant clearing to "buyer picks", a product or course in use
+  refused deletion), `choices` on `store_cart_items` (a bundle line's picks), and on
+  `store_order_items` `bundle_line_id`, `course_id` and `revoked_at`. Contracts are in
+  `store.ts`, `store-checkout.ts` and `store-orders.ts`; the module is
+  `apps/server/src/modules/store/bundles.ts`, with small hook-in points in the service, cart,
+  checkout, order writer and order admin.
+- **A bundle is one product with one variant.** The save forces off its options, stock,
+  compare-at price and file. Its price is its own; "If bought separately" is worked out from its
+  items' current prices (a picked or fixed variant, else the cheapest on sale; a course counts
+  nothing as it isn't sold alone) and shown only when higher. Stock is the smallest any
+  physical item allows; any item off sale stops the bundle. A bundle holding a bundle, or an item
+  becoming a bundle, is a 400, checked in the save's transaction with the products
+  share-locked.
+- **Order lines.** At checkout a bundle is one line on Stripe's form at its price (its items in
+  the line's description). On the order it is its own line plus one line per item under it
+  (`bundle_line_id`, priced at 0), so holds, stock, downloads and courses reuse the per-line
+  code. Revenue, the funnel's products and refunds read charged lines only. Meta's
+  InitiateCheckout and Purchase leave the bundle's line out and name its items (as the feed
+  does), with no price of their own. A signed-out buyer with a course in a bundle is refused
+  on the cart and again in the transaction that prices the order.
+- **Granting** happens only in the paid webhook's transaction: stock comes off each tracked item
+  and `stock_taken` records it; downloads link as any digital line; a course opens because
+  `courseGrants` reads the buyer's paid, standing order line for it, and `courseOrderGrants` adds
+  a `bundle` enrolment (progress, cohort, emails) unless one exists. The `bundle` source no longer
+  opens a course by itself. An order of downloads and courses only is fulfilled when paid.
+- **Revoking** (`revokeGrants`) marks `revoked_at` once per line, so it's idempotent. It never
+  restocks: a bundle's items follow plain lines, whose stock goes back only on a cancel (its
+  loop puts back each line's `stock_taken` when chosen, grants taken back earlier included). A
+  cancel revokes everything; a full refund revokes on `charge.refunded`; a partial refund
+  revokes the grants the admin picked (`revoke` on the refund request), only after Stripe
+  accepts it. A course closes because
+  its line stops counting, so access from a plan, an admin or free stays. Each revoke is on the
+  timeline and in the audit entry's `revoked` (a repeated refund request is audited when it
+  revoked something).
+- **Page and cart.** The bundle's page lists "What's included" with pickers; `GET
+  /api/store/products/{ref}/owned` gives "You already have" (a note only). Other products show
+  "Get it in a bundle". An item that isn't live (a draft product, an unpublished course) shows a
+  placeholder title, with no image, price or link. The cart line carries the picks
+  (`choices` on add and change), the `choose` issue holds checkout back, and a bundle with a
+  course needs an account (401). A failed bank payment puts the bundle back with its picks,
+  fixed items matched first.
+- **Analytics.** The store funnel adds `bundles` (orders with one, attach rate, bundle lines'
+  sales by currency, without cancelled or fully refunded orders); products sold count a
+  bundle's units for the bundle.
+- **Agent tools.** `create_bundle` (a draft, off until an admin turns it on, audited
+  `store.product_created`) and `bundle_results` (read only). `draft_product` can't make a
+  bundle. No tool publishes, refunds, cancels, fulfils, grants or revokes.
+- **Samples.** "The Fit for Business bundle": the guide's first edition, The Pricing Playbook
+  and the sample course, at £39.00, active. The template patch installs the
+  course before the store; where the course isn't there the bundle leaves it out. The site
+  patch adds the bundle (`addMissingBundles`) to a store that had the samples and never removed
+  them: active when each item is an untouched sample (the course published as the template has
+  it), and a draft otherwise.
+- **Decisions where the PRD was silent.**
+  - Store orders, bundles included, earn no affiliate commission: commissions are written only
+    by billing's invoice listener, and store checkout is a one-off payment with no invoice.
+    "Affiliates earn on bundles like other orders" holds; the test checks no commission is
+    written.
+  - A bundle has no compare-at price; its "was" is "If bought separately".
+  - A product or course in a bundle can't be deleted (409, "take it out of the bundle first, or
+    archive it" / "or unpublish it").
+  - No new hook events: a bundle order raises the order events any order does, so the outbox
+    catalogue is unchanged.
+  - The refund dialog lists the grants only for a partial refund; a full refund revokes them all
+    when Stripe confirms it.
+- **Open for D2.** Plan items and their checkout mode, revoking a plan, the fair upgrade price,
+  bundles in product feeds, A/B tests of a bundle's page, and members' home (PRD 101) listing
+  grants. `removeSampleCourse` (no caller today) would hit the bundle's reference to the sample
+  course; whoever wires it should take the course out of bundles first.

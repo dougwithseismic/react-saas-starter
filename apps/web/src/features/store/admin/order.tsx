@@ -5,11 +5,13 @@
  * to the buyer), cancel it (refunding the rest and putting stock back),
  * refund all or part (confirmed with the amount, and shown as pending until
  * Stripe confirms), send a guest's download links again, and add notes.
- * Viewers read it all and change nothing; the server checks again either
- * way.
+ * A bundle's line lists what it granted; a partial refund can take back
+ * the grants picked (part D1). Viewers read it all and change nothing; the
+ * server checks again either way.
  */
 import {
   type AdminOrder,
+  type AdminOrderGrant,
   formatPrice,
   type OrderEventKind,
   orderChangeSchema,
@@ -81,6 +83,20 @@ function useOrderChange(order: AdminOrder, path: string) {
 
 const money = (order: AdminOrder, amount: number) =>
   formatPrice(amount, order.currency);
+
+/** "2 × Tote, Sand": a grant as the admin reads it. */
+const grantName = (grant: AdminOrderGrant) =>
+  `${grant.quantity > 1 ? `${grant.quantity} × ` : ""}${grant.title}${
+    grant.variantTitle ? `, ${grant.variantTitle}` : ""
+  }`;
+
+/** What taking a grant back does, in the refund dialog. */
+function grantEffect(grant: AdminOrderGrant) {
+  if (grant.kind === "course")
+    return "Their access to the course ends, unless they have it another way (a plan, another purchase, or free).";
+  if (grant.kind === "digital") return "Its download links stop working.";
+  return "Noted as taken back. Stock stays as it is, as for any refunded item: cancelling the order puts it back.";
+}
 
 function FulfilDialog({
   order,
@@ -321,6 +337,8 @@ function RefundDialog({
   // This refund's own id: sent again (a retry after Stripe didn't answer),
   // it's the same refund to Stripe, never a second one.
   const [key, setKey] = useState(() => crypto.randomUUID());
+  // A bundle's grants to take back with a partial refund (part D1).
+  const [revoke, setRevoke] = useState<string[]>([]);
   const refund = useOrderChange(order, "refund");
   const close = (next: boolean) => {
     if (!next) {
@@ -330,10 +348,16 @@ function RefundDialog({
       setError(null);
       setConfirming(false);
       setKey(crypto.randomUUID());
+      setRevoke([]);
     }
     onOpenChange(next);
   };
   const whole = amount === order.refundable;
+  const grants = order.items.flatMap((item) =>
+    (item.grants ?? []).filter((grant) => !grant.revokedAt),
+  );
+  // A full refund takes back every grant once Stripe confirms it.
+  const taking = whole ? [] : revoke;
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent>
@@ -352,6 +376,12 @@ function RefundDialog({
                   : `, leaving ${money(order, order.refundable - amount)} on the order`}
                 . It can't be undone. The buyer gets an email once Stripe
                 confirms.
+                {whole && grants.length > 0
+                  ? " Everything the bundles granted is taken back then."
+                  : ""}
+                {taking.length > 0
+                  ? ` It takes back ${taking.length === 1 ? "1 thing" : `${taking.length} things`} the bundles granted.`
+                  : ""}
               </DialogDescription>
             </div>
             <DialogFooter>
@@ -368,7 +398,13 @@ function RefundDialog({
                 loading={refund.isPending}
                 onClick={() =>
                   refund.mutate(
-                    { amount, reason, note, key },
+                    {
+                      amount,
+                      reason,
+                      note,
+                      key,
+                      ...(taking.length ? { revoke: taking } : {}),
+                    },
                     {
                       onSuccess: (change) => {
                         toast.success(change.message);
@@ -480,6 +516,36 @@ function RefundDialog({
                 onChange={(event) => setNote(event.target.value)}
               />
             </Field>
+            {grants.length > 0 && (
+              <fieldset className="grid gap-2.5">
+                <legend className="mb-2 font-[550] text-foreground">
+                  Take back from the bundles
+                </legend>
+                {whole ? (
+                  <p className="text-muted-foreground">
+                    A full refund takes back everything the bundles granted once
+                    Stripe confirms it: courses close and downloads stop. Stock
+                    stays as it is, as for the order's other items.
+                  </p>
+                ) : (
+                  grants.map((grant) => (
+                    <CheckboxField
+                      key={grant.id}
+                      checked={revoke.includes(grant.id)}
+                      onCheckedChange={(value) =>
+                        setRevoke((now) =>
+                          value === true
+                            ? [...now, grant.id]
+                            : now.filter((id) => id !== grant.id),
+                        )
+                      }
+                      label={grantName(grant)}
+                      description={grantEffect(grant)}
+                    />
+                  ))
+                )}
+              </fieldset>
+            )}
             <DialogFooter>
               <Button
                 type="button"
@@ -536,8 +602,43 @@ function Items({ order }: { order: AdminOrder }) {
                 {[item.variantTitle, item.sku && `SKU ${item.sku}`]
                   .filter(Boolean)
                   .join(" · ") ||
-                  (item.kind === "digital" ? "Digital" : "Physical")}
+                  (item.kind === "digital"
+                    ? "Digital"
+                    : item.kind === "bundle"
+                      ? "Bundle"
+                      : "Physical")}
               </span>
+              {item.grants?.length ? (
+                <ul
+                  className="mt-1 grid gap-0.5"
+                  aria-label={`What ${item.title} granted`}
+                >
+                  {item.grants.map((grant) => (
+                    <li
+                      key={grant.id}
+                      className="flex min-w-0 flex-wrap items-center gap-x-2 text-(--fr-text-muted)"
+                    >
+                      <span
+                        className={
+                          grant.revokedAt ? "truncate line-through" : "truncate"
+                        }
+                      >
+                        {grantName(grant)}
+                      </span>
+                      <span>
+                        {grant.kind === "course"
+                          ? "Course"
+                          : grant.kind === "digital"
+                            ? "Download"
+                            : "Ships"}
+                      </span>
+                      {grant.revokedAt && (
+                        <Badge variant="outline">Taken back</Badge>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </span>
             <span className="shrink-0 text-right tabular-nums">
               <span className="block text-foreground">
@@ -601,6 +702,7 @@ const eventDot: Record<OrderEventKind, string> = {
   cancelled: "bg-destructive",
   note: "bg-tint",
   email: "bg-muted-foreground",
+  revoked: "bg-(--fr-warning)",
 };
 
 function Timeline({

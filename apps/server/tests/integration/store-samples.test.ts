@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { templateStore } from "@repo/contracts";
+import { sampleCourse, templateStore } from "@repo/contracts";
 import { count, createDatabase, eq, inArray, schema } from "@repo/db";
 import { migrateDatabase } from "@repo/db/migrate";
 import { createApp } from "../../src/app.js";
@@ -88,7 +88,9 @@ test("the sample store: added with the template to an empty store, once, and rem
     const app = createApp(db, auth, env);
     const samples = createStoreSamples(db);
     const { products, categories } = templateStore;
-    const sampleIds = products.map((product) => product.id);
+    // With the sample bundle (PRD 93, part D1), a product too.
+    const { bundles } = templateStore;
+    const sampleIds = [...products, ...bundles].map((product) => product.id);
     const hardback = "sample_product_fit_for_business_hardback";
 
     async function call(
@@ -208,7 +210,7 @@ test("the sample store: added with the template to an empty store, once, and rem
     const dry = await runSitePatch(db, { apply: false, store: patchStore });
     assert.equal(
       dry.store,
-      "Store: adds 12 sample products in 5 categories. Admin → Store can remove them.",
+      "Store: adds 13 sample products in 5 categories. Admin → Store can remove them.",
     );
     const report = describeSitePatch(dry.actions, {
       apply: false,
@@ -230,7 +232,7 @@ test("the sample store: added with the template to an empty store, once, and rem
       403,
     );
     await ok(await call("POST", "/api/admin/pages/template", admin.cookie));
-    const variantCount = products.reduce(
+    const variantCount = [...products, ...bundles].reduce(
       (sum, product) => sum + product.input.variants.length,
       0,
     );
@@ -239,7 +241,7 @@ test("the sample store: added with the template to an empty store, once, and rem
       0,
     );
     assert.deepEqual(await tally(), {
-      products: 12,
+      products: 13,
       variants: variantCount,
       categories: 5,
       links: linkCount,
@@ -250,7 +252,7 @@ test("the sample store: added with the template to an empty store, once, and rem
     const [added, ...moreAdded] = await audited("store.samples_added");
     assert.equal(moreAdded.length, 0);
     assert.equal(added?.actorId, admin.id);
-    assert.deepEqual(added?.details, { products: 12, categories: 5 });
+    assert.deepEqual(added?.details, { products: 13, categories: 5 });
     // Guides keeps Fit for Business first.
     const guides = await db
       .select({ productId: schema.storeProductCategories.productId })
@@ -268,14 +270,123 @@ test("the sample store: added with the template to an empty store, once, and rem
       patched.store,
       "Store: no sample products added, because they were added before.",
     );
-    assert.equal((await tally()).products, 12);
+    assert.equal((await tally()).products, 13);
     assert.equal((await audited("store.samples_added")).length, 1);
+
+    // The sample bundle holds the two guides and the sample course. A store
+    // that had the samples before the bundle existed gets it from the site
+    // patch, once.
+    const bundleId = bundles[0]?.id as string;
+    const bundleItems = () =>
+      db
+        .select()
+        .from(schema.storeBundleItems)
+        .where(eq(schema.storeBundleItems.bundleId, bundleId))
+        .orderBy(schema.storeBundleItems.position);
+    assert.deepEqual(
+      (await bundleItems()).map((item) => item.productId ?? item.courseId),
+      [
+        "sample_product_fit_for_business",
+        "sample_product_pricing_playbook",
+        "sample_course_zero_to_one",
+      ],
+    );
+    assert.deepEqual(await samples.addMissingBundles(sitePatchActor), []);
+    await db
+      .delete(schema.storeProducts)
+      .where(eq(schema.storeProducts.id, bundleId));
+    assert.deepEqual(
+      await samples.addMissingBundles(sitePatchActor, { apply: false }),
+      ["The Fit for Business bundle"],
+    );
+    const late = await runSitePatch(db, {
+      apply: true,
+      store: async (tx, write) => {
+        const within = createStoreSamples(tx as unknown as typeof db);
+        const result = await within.install(sitePatchActor, { apply: write });
+        return within.describe(
+          result,
+          write,
+          result.added
+            ? []
+            : await within.addMissingBundles(sitePatchActor, { apply: write }),
+        );
+      },
+    });
+    assert.equal(
+      late.store,
+      "Store: no sample products added, because they were added before. Added the sample bundle The Fit for Business bundle.",
+    );
+    assert.equal((await bundleItems()).length, 3);
+    assert.equal((await audited("store.product_created")).length, 1);
+    assert.deepEqual(await samples.addMissingBundles(sitePatchActor), []);
+    const bundleRow = async () => {
+      const [row] = await db
+        .select({
+          status: schema.storeProducts.status,
+          publishedAt: schema.storeProducts.publishedAt,
+        })
+        .from(schema.storeProducts)
+        .where(eq(schema.storeProducts.id, bundleId));
+      return row;
+    };
+    // Everything it holds was an untouched sample: it went on sale.
+    assert.equal((await bundleRow())?.status, "active");
+    // A guide an admin made their own: the bundle comes as a draft, so it
+    // isn't sold in it without them saying so.
+    const guideId = "sample_product_pricing_playbook";
+    const [guide] = await db
+      .select({ title: schema.storeProducts.title })
+      .from(schema.storeProducts)
+      .where(eq(schema.storeProducts.id, guideId));
+    const renameGuide = (title: string) =>
+      db
+        .update(schema.storeProducts)
+        .set({ title })
+        .where(eq(schema.storeProducts.id, guideId));
+    await db
+      .delete(schema.storeProducts)
+      .where(eq(schema.storeProducts.id, bundleId));
+    await renameGuide("Our pricing handbook");
+    const asDraft = [
+      "The Fit for Business bundle (as a draft, as some of what it holds was edited)",
+    ];
+    assert.deepEqual(
+      await samples.addMissingBundles(sitePatchActor, { apply: false }),
+      asDraft,
+    );
+    assert.deepEqual(await samples.addMissingBundles(sitePatchActor), asDraft);
+    assert.deepEqual(await bundleRow(), { status: "draft", publishedAt: null });
+    assert.equal((await bundleItems()).length, 3);
+    // So is an edited sample course.
+    await db
+      .delete(schema.storeProducts)
+      .where(eq(schema.storeProducts.id, bundleId));
+    await renameGuide(guide?.title ?? "");
+    await db
+      .update(schema.courses)
+      .set({ summary: "Our own course now." })
+      .where(eq(schema.courses.id, "sample_course_zero_to_one"));
+    assert.deepEqual(await samples.addMissingBundles(sitePatchActor), asDraft);
+    assert.equal((await bundleRow())?.status, "draft");
+    // Back as the template has it, it goes on sale again.
+    await db
+      .delete(schema.storeProducts)
+      .where(eq(schema.storeProducts.id, bundleId));
+    await db
+      .update(schema.courses)
+      .set({ summary: sampleCourse.summary })
+      .where(eq(schema.courses.id, "sample_course_zero_to_one"));
+    assert.deepEqual(await samples.addMissingBundles(sitePatchActor), [
+      "The Fit for Business bundle",
+    ]);
+    assert.equal((await bundleRow())?.status, "active");
 
     // Admin → Store shows them as samples.
     const overview = await ok(
       await call("GET", "/api/admin/store", admin.cookie),
     );
-    assert.deepEqual(overview.samples, { products: 12, categories: 5 });
+    assert.deepEqual(overview.samples, { products: 13, categories: 5 });
     const listed = async () =>
       (await ok(await call("GET", "/api/admin/store/products", admin.cookie)))
         .items as { id: string; sample?: boolean }[];
@@ -320,7 +431,7 @@ test("the sample store: added with the template to an empty store, once, and rem
     const afterEdit = await ok(
       await call("GET", "/api/admin/store", admin.cookie),
     );
-    assert.deepEqual(afterEdit.samples, { products: 11, categories: 2 });
+    assert.deepEqual(afterEdit.samples, { products: 12, categories: 2 });
 
     // Removing them: admins only.
     assert.equal(
@@ -332,12 +443,12 @@ test("the sample store: added with the template to an empty store, once, and rem
         (await call("DELETE", "/api/admin/store/samples", who.cookie)).status,
         403,
       );
-    assert.equal((await tally()).products, 12);
+    assert.equal((await tally()).products, 13);
     const removed = await ok(
       await call("DELETE", "/api/admin/store/samples", admin.cookie),
     );
     const expected = {
-      removed: { products: 11, categories: 2 },
+      removed: { products: 12, categories: 2 },
       kept: { products: 1, categories: 3 },
     };
     assert.deepEqual(removed, expected);

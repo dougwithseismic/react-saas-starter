@@ -10,6 +10,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
+import { courses } from "./courses.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -30,7 +31,8 @@ export const storeProducts = pgTable(
     description: text("description").notNull().default(""),
     // draft, active or archived.
     status: text("status").notNull().default("draft"),
-    // physical or digital.
+    // physical, digital or bundle (part D1: its items are in
+    // store_bundle_items).
     kind: text("kind").notNull().default("physical"),
     media: jsonb("media")
       .$type<{ src: string; alt: string }[]>()
@@ -100,6 +102,34 @@ export const storeVariants = pgTable(
     updatedAt: at("updated_at").defaultNow().notNull(),
   },
   (t) => [index("store_variants_product_idx").on(t.productId, t.position)],
+);
+
+// What a bundle (a product of kind bundle, PRD 93 part D1) holds, in order:
+// a product (the buyer picks its variant when it has several), one variant
+// of it, or a course. A product or course in a bundle can't be deleted
+// until it's taken out (no action, so deleting the bundle and its items in
+// one statement still works); a variant that goes leaves the whole product,
+// for the buyer to pick. A bundle never holds a bundle (the service checks).
+export const storeBundleItems = pgTable(
+  "store_bundle_items",
+  {
+    id: text("id").primaryKey(),
+    bundleId: text("bundle_id")
+      .notNull()
+      .references(() => storeProducts.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    productId: text("product_id").references(() => storeProducts.id),
+    variantId: text("variant_id").references(() => storeVariants.id, {
+      onDelete: "set null",
+    }),
+    courseId: text("course_id").references(() => courses.id),
+    quantity: integer("quantity").notNull().default(1),
+  },
+  (t) => [
+    index("store_bundle_items_bundle_idx").on(t.bundleId, t.position),
+    index("store_bundle_items_product_idx").on(t.productId),
+    index("store_bundle_items_course_idx").on(t.courseId),
+  ],
 );
 
 // Categories nest one level (Clothing → T-shirts), in the admins' order.
@@ -209,6 +239,12 @@ export const storeCartItems = pgTable(
       .references(() => storeVariants.id, { onDelete: "cascade" }),
     quantity: integer("quantity").notNull(),
     seenPrice: integer("seen_price"),
+    // A bundle's picks (part D1): its item's id → the variant chosen, for
+    // items that are a whole product with several variants.
+    choices: jsonb("choices")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
     addedAt: at("added_at").defaultNow().notNull(),
   },
   (t) => [
@@ -346,10 +382,23 @@ export const storeOrderItems = pgTable(
     // than its quantity when the shelf ran short, since stock stops at
     // zero. Cancelling puts back this much. Null before part C recorded it.
     stockTaken: integer("stock_taken"),
+    // A bundle's items (part D1) are lines of their own under the bundle's
+    // line (its id here), priced at 0: each is what the bundle grants (a
+    // product to ship or download, or a course, `course_id`). Only top-level
+    // lines are charged.
+    bundleLineId: text("bundle_line_id"),
+    courseId: text("course_id").references(() => courses.id, {
+      onDelete: "set null",
+    }),
+    // When an admin's refund or cancel took the grant back: its download
+    // stops, its course closes (unless another grant opens it) and its stock
+    // went back. Set once.
+    revokedAt: at("revoked_at"),
   },
   (t) => [
     index("store_order_items_order_idx").on(t.orderId, t.position),
     index("store_order_items_variant_idx").on(t.variantId),
+    index("store_order_items_course_idx").on(t.courseId),
   ],
 );
 

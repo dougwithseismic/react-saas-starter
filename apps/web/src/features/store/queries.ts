@@ -8,6 +8,8 @@ import {
   adminCategoryListSchema,
   adminProductListSchema,
   adminProductSchema,
+  bundleCandidatesSchema,
+  bundleOwnedSchema,
   categoryListSchema,
   type ProductListQuery,
   productListSchema,
@@ -69,6 +71,20 @@ export const productOptions = (ref: string) =>
       api(
         `/api/store/products/${encodeURIComponent(ref)}`,
         productResponseSchema,
+        signal,
+      ),
+    staleTime: 60_000,
+    retry: false,
+  });
+
+/** What a signed-in buyer already has of a bundle's items (part D1). */
+export const bundleOwnedOptions = (ref: string) =>
+  queryOptions({
+    queryKey: ["store-bundle-owned", ref],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/store/products/${encodeURIComponent(ref)}/owned`,
+        bundleOwnedSchema,
         signal,
       ),
     staleTime: 60_000,
@@ -293,6 +309,19 @@ export const adminProductOptions = (id: string) =>
       ),
   });
 
+/** The bundle editor's search: products and courses to add (part D1). */
+export const bundleCandidatesOptions = (q: string, exclude?: string) =>
+  queryOptions({
+    queryKey: ["admin-store-bundle-items", q, exclude ?? ""],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/store/bundle-items${queryString({ q, exclude })}`,
+        bundleCandidatesSchema,
+        signal,
+      ),
+    placeholderData: (previous) => previous,
+  });
+
 export const adminCategoriesOptions = queryOptions({
   queryKey: ["admin-store-categories"],
   queryFn: ({ signal }) =>
@@ -306,6 +335,7 @@ export function refreshStore() {
     "admin-store-products",
     "admin-store-product",
     "admin-store-categories",
+    "admin-store-bundle-items",
     "store-products",
     "store-product-pages",
     "store-product",

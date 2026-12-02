@@ -33,6 +33,7 @@ import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { createBilling } from "./modules/billing/service.js";
 import { createCourseMail, pruneCourseEmails } from "./modules/courses/mail.js";
+import { courseOrderGrants } from "./modules/courses/service.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { visitorCountry } from "./modules/experiments/country.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
@@ -178,6 +179,12 @@ const billing = createBilling(db, env, {
       onRefunded: appEvents.orderRefunded,
       onFulfilled: appEvents.orderFulfilled,
       downloadSecret: env.BETTER_AUTH_SECRET,
+      // A bundle's courses (PRD 93, part D1).
+      enrolCourses: courseOrderGrants({
+        events,
+        onMoment: (moment, userId, properties) =>
+          appEvents.courseMoment(moment, userId, properties),
+      }),
       db,
     }),
     // Meta's Purchase (PRD 103), once the order writer has marked it paid.

@@ -4,6 +4,7 @@
  * cached one, so the drawer, the header's count and the cart page agree.
  */
 import {
+  type BundleChoices,
   type Cart,
   type CartChange,
   type CheckoutStart,
@@ -92,8 +93,11 @@ export function useCartActions() {
     writeHint(cart.count);
   };
   const add = useMutation({
-    mutationFn: (input: { variantId: string; quantity: number }) =>
-      post("/api/store/cart/items", cartChangeSchema, input),
+    mutationFn: (input: {
+      variantId: string;
+      quantity: number;
+      choices?: BundleChoices;
+    }) => post("/api/store/cart/items", cartChangeSchema, input),
     onSuccess: (change: CartChange, input) => {
       settle(change.cart);
       // Meta's AddToCart (PRD 103), when it went in.
@@ -111,9 +115,12 @@ export function useCartActions() {
     mutationFn: ({
       variantId,
       quantity,
+      choices,
     }: {
       variantId: string;
       quantity: number;
+      /** A bundle line's picks, changed in the cart. */
+      choices?: BundleChoices;
     }) =>
       quantity === 0
         ? remove(
@@ -123,7 +130,7 @@ export function useCartActions() {
         : post(
             `/api/store/cart/items/${encodeURIComponent(variantId)}`,
             cartChangeSchema,
-            { quantity },
+            { quantity, ...(choices ? { choices } : {}) },
             "PATCH",
           ),
     onSuccess: (change) => settle(change.cart),

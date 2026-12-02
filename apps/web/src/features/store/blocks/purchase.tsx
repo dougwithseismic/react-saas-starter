@@ -4,9 +4,11 @@
  * to checkout. Without Stripe's keys the store either shows its checkout
  * preview (PRD 104, part B: both work, checkout is labelled and can't be
  * paid through, and so is this) or neither shows. ProductDetails works out
- * how buying works once and renders this under the quantity.
+ * how buying works once and renders this under the quantity. A bundle goes
+ * in with the buyer's picks for its items (PRD 93, part D1).
  */
 import {
+  type BundleChoices,
   checkoutPath,
   type PublicProduct,
   type PublicVariant,
@@ -69,6 +71,8 @@ export type PurchaseProps = {
   /** In the editor: show what's there without acting on it. */
   editing: boolean;
   mode: PurchaseMode;
+  /** A bundle's picks for its items. */
+  choices?: BundleChoices;
 };
 
 const failure = (error: unknown) =>
@@ -82,6 +86,7 @@ export function ProductPurchase({
   available,
   editing,
   mode,
+  choices,
 }: PurchaseProps): ReactNode {
   const labelId = useId();
   const router = useRouter();
@@ -95,7 +100,11 @@ export function ProductPurchase({
     setBusy(how);
     setError(null);
     try {
-      const change = await add.mutateAsync({ variantId: variant.id, quantity });
+      const change = await add.mutateAsync({
+        variantId: variant.id,
+        quantity,
+        ...(choices ? { choices } : {}),
+      });
       if (how === "buy" && !change.notice) {
         await router.navigate({ to: checkoutPath });
         return;

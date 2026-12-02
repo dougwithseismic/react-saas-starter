@@ -1,6 +1,6 @@
 ---
 title: Store
-summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel; until Stripe is connected, the cart works and checkout shows a labelled preview that can't take a payment.
+summary: Admin → Store holds products with options and a variant per combination, categories one level deep, the store's currency, shipping, tax and discount codes; every product and category gets a server-rendered page at /products/… and /shop/…, designed once in the editor, with Product and BreadcrumbList structured data, the sitemap and site search; an empty store gets the template's sample products, which an admin can remove; visitors buy through a cart drawer, /cart and Stripe's embedded form on /checkout, and only Stripe's webhook marks an order paid or refunded; admins fulfil, cancel and refund orders in Admin → Store → Orders, buyers follow theirs in Account → Orders with expiring download links, and Admin → Analytics → Store shows the funnel; until Stripe is connected, the cart works and checkout shows a labelled preview that can't take a payment; a bundle sells products, variants, downloads and courses as one at its own price, granted on Stripe's paid webhook and taken back by a refund or cancel.
 area: Product
 order: 39
 ---
@@ -13,7 +13,9 @@ a visitor puts items in a cart and pays with Stripe's form inline on the site's 
 `/checkout` page. Part C runs the orders: Admin → Store → Orders (fulfil, cancel, refund,
 notes), the shipped and refunded emails, digital products' download links, Account → Orders for
 buyers, the `order.fulfilled` and `order.cancelled` events, the store funnel in Admin →
-Analytics, agent tools and demo orders (see Orders below).
+Analytics, agent tools and demo orders (see Orders below). Part D1 adds bundles: one product
+that sells several products, variants, downloads and courses at its own price (see Bundles
+below).
 
 Admins can, in Admin → Store (`/admin/store`):
 
@@ -38,6 +40,8 @@ Admins can, in Admin → Store (`/admin/store`):
 - make discount codes (a percentage or an amount off, a smallest order, a number of uses, a
   last day) and switch each on or off (Store → Discounts);
 - give a digital product a file to download, a PDF from the media library (best set to private);
+- make a product a bundle: pick what it includes (products, a fixed variant of one, downloads,
+  courses) with a quantity each, and see what they'd cost bought separately;
 - run the orders in Store → Orders: search and filter them, open one to see its items,
   customer, address, payment and timeline, add notes, mark it fulfilled with tracking, cancel
   it, or refund all or part of it after a confirmation that states the amount.
@@ -96,7 +100,8 @@ one at its address sees it with a "This product is a draft." note, never indexed
 **Sample products (PRD 98, part A).** A store with nothing in it gets the site template's
 sample store: twelve products in five categories (Guides, Templates and tools, Merch, and
 Apparel and Desk under Merch), led by the Fit for Business guide with three editions, its cover
-and its ten chapters. Between them they show every state a shop has: a bundle with a "was"
+and its ten chapters, plus The Fit for Business bundle (part D1, see Bundles below). Between
+them they show every state a shop has: a bundle with a "was"
 price, a sold-out combination (the tee in Bone, XXL), a sold-out product (the mug), low stock
 (the lined notebook) and a draft (The Hiring Handbook). Admin → Store and Categories
 badge each untouched sample "Sample", with a note at the top; an admin's **Remove sample
@@ -675,9 +680,9 @@ saved description then matches it) and **Dismiss** (`DELETE
 (`blocks/product-details.tsx`, beside Meta's ViewContent), and Admin → Analytics → Store shows
 the funnel (see [Analytics](analytics)).
 
-**Agent tools** (`agent-tools/store-tools.ts`): `list_products`, `get_product`, `draft_product`
-and `orders_summary`. No tool publishes, refunds, cancels or fulfils (see
-[Agent tools](agent-tools)).
+**Agent tools** (`agent-tools/store-tools.ts`): `list_products`, `get_product`, `draft_product`,
+`orders_summary`, and part D1's `create_bundle` and `bundle_results` (see Bundles below). No
+tool publishes, refunds, cancels, fulfils or grants (see [Agent tools](agent-tools)).
 
 **Demo orders** (`modules/demo/sample-orders.ts`, part of `pnpm --filter @repo/server
 demo:sample-data`): eight orders of the sample products over three weeks (two to fulfil, four
@@ -695,6 +700,124 @@ nothing and `--remove` deletes them. Without the sample products there are no or
 - `features/store/order-queries.ts`: the admin, account and funnel query options.
 - `features/account/orders.tsx`: Account → Orders, with the open order in `?order=`.
 - `features/store/admin/product.tsx`: the file to download and the suggested description.
+
+## Bundles
+
+Part D1 of PRD 93 sells several things as one. A bundle is a product of kind `bundle`, with its
+own title, address, images, description, price and page, and a list of what's included: whole
+products (the buyer picks the variant), one variant of a product, digital downloads and
+courses, each with a quantity. Plan items and a fair upgrade price are part D2; D1 never touches
+billing's entitlements or subscriptions.
+
+**Storage** (migration `0084_store-bundles.sql`):
+
+- `store_bundle_items`: one row per item, in `position` order, with the bundle (deleted with
+  it), a `product_id` and optional `variant_id` (a fixed variant; deleting the variant clears
+  it, so the buyer picks), or a `course_id`, and a `quantity` (1 to 99). A bundle holds 20 items
+  at most (`storeLimits.bundleItems`). A product or course that's an item can't be deleted (no
+  action at the database; the routes answer 409 "take it out of the bundle first").
+- `store_cart_items.choices`: a bundle line's picks, the item's id → the variant chosen.
+- `store_order_items`: `bundle_line_id` (an item's line points at its bundle's line),
+  `course_id` (a course the line grants) and `revoked_at` (taken back by a refund or cancel).
+
+**The bundle itself.** A bundle has one variant and no options, stock, file or compare-at price
+of its own: the save forces them off. Its "was" price is "If bought separately", worked out
+from its items' current prices (`bundleSeparately`: each product's variant as fixed or picked,
+else its cheapest on sale, times the quantity; a course counts nothing, as it isn't sold on its
+own) and shown only when it's more than the bundle's price (`bundleSaving`). It's never typed or
+stored. A bundle is in stock only when every physical item is, and how many are left is the
+smallest number its items' stock allows (`bundleUnits`, `bestUnits`). An item that's a draft,
+archived or deleted, or a course that isn't published, stops the bundle selling. A bundle can't
+hold a bundle, and a product that's an item can't become one (400 either way; the editor's
+search leaves bundles out).
+
+**The editor** (`admin/bundle-items.tsx`, inside the product editor once Kind is Bundle):
+search products and courses by title, address or SKU (`GET /api/admin/store/bundle-items?q=…
+&exclude=<bundle>`, viewers and admins), add one, set how many, fix a variant or leave it to the
+buyer, take items out, and watch "If bought separately" and what buyers save change as you go.
+The items save with the product (`bundleItems` on the product's save, behind `requireAdmin`
+with the passkey step-up, audited `store.product_updated`). `saveBundleItems` checks each item
+again in the save's transaction, share-locking the products, so one can't become a bundle while
+it's being added; an item kept keeps its id, so carts' picks for it still stand.
+
+**The page.** A bundle's page (`blocks/bundle.tsx`, inside `ProductDetails`) lists "What's
+included": each item with its image, quantity and variant, a picker for each one the buyer
+chooses, Download for a digital item, and "Course, on your account for good" with a link for a
+course. An item that isn't live (a draft, archived or deleted product, or a course that isn't
+published) shows only "A product no longer sold" or "A course no longer offered", with no image,
+price or link. "If bought separately" shows above the price when it's more. Add to cart waits until
+every pick is made ("Choose for Linen tee to buy the bundle."). A bundle with a course says
+the buyer must sign in to check out. A signed-in buyer who already has some of it (a course
+they can open in any way, a download from an order that stands) sees "You already have: …"
+from `GET /api/store/products/{ref}/owned` (`private, no-store`); it's a note and never stops a
+sale. Any other product's page offers **Get it in a bundle** with the active bundles that hold
+it (`inBundles`). Feeds leave bundles out for now.
+
+**Cart and checkout.** A bundle goes in the cart with its picks (`choices` on `POST
+/api/store/cart/items`, and on `PATCH …/items/{variantId}` to change them in the drawer or on
+`/cart`). The line lists its items, a picker for each one still to choose, and its stock
+counts against each item's variant, shared with other lines. A line still missing a pick has
+the issue `choose` and holds checkout back. A bundle with a course needs an account: checkout
+answers 401 for a signed-out buyer, checked on the cart and again in the transaction that
+prices the order. At checkout the bundle is one line on Stripe's form at its
+own price, its items named in the description; the order gets the bundle's line and a line of
+its own under it for each item, priced at 0, so holds and stock work per item. Meta's
+InitiateCheckout and Purchase name the items' variants (as the feed lists them), without a
+price of their own, and leave the bundle's line out; the order's value is what was paid. A
+failed bank payment puts the bundle back in the cart with its picks (a fixed item's line is
+matched first, so a pick of the same product comes back as picked).
+
+**Granting.** Only Stripe's paid webhook grants, through the order writer in its transaction:
+each physical item's stock is taken and recorded in its line's `stock_taken`; a download links
+from the order (the confirmation email and Account → Orders) as any digital line does; a course
+opens for the buyer, because `courseGrants` reads a paid, standing order's course line that
+isn't revoked, and `courseOrderGrants` adds a `bundle` enrolment (their place in the course:
+progress, cohort, emails) unless they're already enrolled. Physical items ship together when
+the order is fulfilled; an order with nothing to ship (downloads and courses only) is fulfilled
+when it's paid. Account → Orders and the completion page list what each bundle granted, with a
+link to each course.
+
+**Taking back.**
+
+- A cancel takes back every grant, then puts back each item's `stock_taken` when restock is
+  chosen, with the order's other lines.
+- A full refund (`charge.refunded` for the whole payment) takes back every grant on the
+  webhook. Stock stays as it is, as for the order's plain lines.
+- On a partial refund the admin picks grants to take back in the refund dialog, each saying
+  what it does (the course closes unless they have it another way; the links stop; stock
+  stays). They're sent as `revoke` (the grants' line ids, 400 for an id that isn't one of this
+  order's) and taken back only after Stripe accepts the refund.
+
+Stock goes back only on a cancel, for a bundle's items as for plain lines. `revokeGrants` sets
+`revoked_at` once per line, so doing it again changes nothing, and leaves `stock_taken`, so a
+cancel after a partial refund puts back what was taken back too. A course
+closes because its line no longer counts; the enrolment stays, so access from another source (a
+plan, an admin's, free) is untouched. Each is on the order's timeline ("Taken back with a
+refund: took back 2 × Mug, the course …") and in the audit entry's `revoked`. The order's page shows each grant under its
+bundle with "Taken back" once it is.
+
+**Analytics and affiliates.** Admin → Analytics → Store adds a Bundles row: paid orders with a
+bundle, their share of paid orders (attach rate) and what bundle lines sold for, by currency,
+leaving out cancelled and fully refunded orders. Products sold count a bundle's units for the
+bundle. Store checkout is a one-off payment with no invoice, and commissions are written only
+by billing's invoice listener, so a bundle earns affiliates what any store order does: no
+commission today.
+
+**Agent tools.** `create_bundle` (off until an admin turns it on) drafts a bundle with its
+items and price, refusing a nested bundle and any status: a person adds images and publishes it.
+`bundle_results` (read only) returns each bundle's orders, units, takings and orders taken
+back, and the attach rate, over `days`. Neither publishes, refunds or grants. `draft_product`
+can't make a bundle.
+
+**Samples.** The sample store has "The Fit for Business bundle" (`templateStore.bundles`): the
+guide's first edition, The Pricing Playbook and the sample course, at £39.00. The course is
+installed before the store, and left out where it isn't there. A site that had the samples
+before the bundle gets it from the site patch (`addMissingBundles`), unless its samples were
+removed or the bundle was deleted. It goes on sale only when everything it holds is still the
+template's (each guide an untouched sample, the course published with the template's title,
+address and summary); otherwise it's added as a draft, so nothing an admin made their own is
+sold in it until they publish it. Removing samples removes an untouched bundle, and a sample
+that a kept bundle holds stays (a draft bundle counts as the admin's).
 
 ## Where it lives
 
@@ -721,7 +844,7 @@ nothing and `--remove` deletes them. Without the sample products there are no or
   settings (shipping zones, `unshippableCountries`, `taxMode`) are in `store.ts` with the rest
   of `storeSettingsSchema`.
 - `packages/db/src/schema/store.ts`, `packages/db/drizzle/0067_store.sql`,
-  `0071_store-checkout.sql` and `0082_store-checkout-preview.sql`.
+  `0071_store-checkout.sql`, `0082_store-checkout-preview.sql` and `0084_store-bundles.sql`.
 - `apps/server/src/modules/store/service.ts`: `createStore` (settings, overview, adding the
   pages, products, variants, categories, the pages API's `page` and `hidden`, the public
   lists, `catalogue` and `livePages` for the sources).
@@ -740,6 +863,16 @@ nothing and `--remove` deletes them. Without the sample products there are no or
   `order-routes.ts`, `downloads.ts` (the signed links), `order-emails.ts` (shipped, refunded,
   the confirmation's downloads) and `timeline.ts` (`recordOrderEvent`);
   `analytics/store-funnel.ts`; `agent-tools/store-tools.ts`; `demo/sample-orders.ts`.
+- Bundles (part D1): `packages/contracts/src/store.ts` (`productKinds`, `bundleItemInputSchema`,
+  the admin, public and candidate bundle schemas, `bundleVariantFor`, `bundleSeparately`,
+  `bundleSaving`, `bundleReady`), `store-checkout.ts` (`bundleChoicesSchema`, the `choose`
+  issue, `cartBundleItemSchema`) and `store-orders.ts` (`orderGrantKinds`, `orderIncludedSchema`,
+  `adminOrderGrantSchema`, the refund's `revoke`, `bundleOwnedSchema`, the funnel's `bundles`);
+  `apps/server/src/modules/store/bundles.ts` (loading, picks, stock, the editor's save, the
+  search, `bundlesHolding`, `bundleResults`, `ownedOf`, `revokeGrants`), with the hook-in points
+  in `service.ts`, `cart.ts`, `checkout.ts`, `orders.ts` and `order-admin.ts`;
+  `courses/service.ts` (`courseGrants` reading order lines, `courseOrderGrants`), wired in
+  `index.ts`; `features/store/blocks/bundle.tsx`, `admin/bundle-items.tsx`, `cart/lines.tsx`.
 - `apps/server/src/modules/store/cart.ts`, `checkout.ts`, `orders.ts` and `checkout-routes.ts`
   (the cart, checkout, order and discount routes and the `store_cart` cookie);
   `billing/stripe.ts` (`createStripeStoreCheckout`), `billing/webhook.ts` and `billing/hooks.ts`
@@ -875,6 +1008,16 @@ nothing and `--remove` deletes them. Without the sample products there are no or
 - Samples go only into a store with no products and no categories, and only once. Removing
   them deletes only untouched rows with a `sample_` id, never anything an admin made or
   changed, and is audited.
+- A bundle's "If bought separately" is worked out from its items' current prices, never typed
+  or stored, and shown only when it's more than the bundle's price.
+- A bundle grants only on Stripe's paid webhook, and only `revokeGrants` takes a grant back,
+  once per line. Its items' stock goes back only on a cancel, as for any line. A course opens from the order's
+  line, so taking it back never touches access from another source; never delete an enrolment
+  to close a bundle's course.
+- A bundle never holds a bundle, and a product in a bundle never becomes one; the server checks
+  on every save, not only the editor.
+- A bundle never touches billing's plans, entitlements or subscriptions (part D2 adds plan
+  items).
 
 ## Check it
 
@@ -892,6 +1035,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-samples.spec.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/store-orders.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store-orders.test.ts
 pnpm --filter @repo/web test:e2e tests/e2e/store-orders.spec.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/store-bundles.test.ts
+pnpm --filter @repo/web test:e2e tests/e2e/store-bundles.spec.ts
 ```
 
 - `apps/server/tests/unit/store.test.ts`: a variant per combination in order; ids, SKUs, prices
@@ -1018,7 +1163,8 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-orders.spec.ts
   the admin's with the categories holding it; removal 401 signed out and 403 for members and
   viewers, then the counts removed and kept, one `store.samples_removed` entry with them, the
   edited hardback kept in its categories without the badge; removing again removes nothing,
-  and an emptied store never gets them back.
+  and an emptied store never gets them back; the sample bundle from the site patch on sale
+  when what it holds is untouched, and a draft when a guide or the course was edited.
 - `apps/web/tests/e2e/store-samples.spec.ts`: `/shop` with the samples (cards the same width,
   no "Sample" for visitors), Fit for Business's editions with their prices, its chapters and no
   quantity, the tee's sold-out Bone XXL; an admin's badges, the notice and Remove sample
@@ -1059,3 +1205,29 @@ pnpm --filter @repo/web test:e2e tests/e2e/store-orders.spec.ts
   Orders with tracking and downloads, and Admin → Analytics → Store, on desktop and at 375px.
   `store-admin.spec.ts` adds a digital product's file from Media and an agent's suggestion used
   and dismissed.
+- `apps/server/tests/unit/feeds.test.ts` ("Meta's order contents leave a bundle's own line
+  out"): the items' ids and quantities, no price of their own, a bundle of courses naming
+  nothing but keeping its value.
+- `apps/server/tests/integration/store-bundles.test.ts` (part D1, Stripe faked, signed webhook
+  payloads): a bundle saved (compare-at dropped, "If bought separately" worked out, audited),
+  401, 403 for viewers and members on its save, a nested bundle and an item becoming a bundle
+  refused; a product and a course it holds refused deletion (409); the editor's search; the
+  page (picks, how many are left, the saving shown only when it's more, "Get it in a bundle"); `/owned`; a signed-out checkout refused; the cart's picks
+  and the `choose` issue, its quantity capped by an item's stock; one Stripe line and nothing
+  granted before payment; once paid, each item's stock taken and recorded, the course open with
+  a `bundle` enrolment beside an admin's, Account → Orders with what it granted and a working
+  download, no commission; a partial refund taking back a download and a mug (401, 403, a
+  foreign id refused before Stripe is called, the link 410, stock left as it is, the timeline
+  and audit, again changing nothing); a full refund closing the bundle's course but not the
+  admin's, stock left, a replay changing nothing; a cancel doing the same and putting back the
+  stock of a grant taken back with a refund before it; a draft product and an unpublished course
+  shown as placeholders; a failed bank payment putting a bundle back with its pick of a product
+  it also holds fixed; the
+  agent tools (a draft with its price, a status or a nested bundle refused, the results, a
+  member refused).
+- `apps/web/tests/e2e/store-bundles.spec.ts`: "Get it in a bundle" to a bundle's page, What's
+  included, "If bought separately", the sign-in note, Add to cart waiting for a pick and sending
+  it, the drawer's pick changed; `/cart` holding checkout until a pick; the admin editor (search
+  and add, quantities, a fixed variant, the live total and saving, the saved body); on desktop
+  and at 375px with no side scroll. `store-orders.spec.ts` adds the Bundles row in Admin →
+  Analytics → Store.

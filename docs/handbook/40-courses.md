@@ -56,7 +56,9 @@ Admins can, in Admin → Courses (`/admin/courses`):
   The lesson with the biggest drop is highlighted with "Most people stop at …". Beside it:
   certificates given, and the revenue the course is credited with (below). The team (admins and
   viewers) isn't counted;
-- publish, unpublish, preview or delete the course. Deleting it deletes its lesson pages.
+- publish, unpublish, preview or delete the course. Deleting it deletes its lesson pages. A
+  course that's an item in a store bundle can't be deleted (409: take it out of the bundle
+  first, or unpublish it).
 
 The tab is in the address (`?tab=details`), and so are the Students tab's search and cohort
 (`?tab=students&q=ada&cohort=none`), and the Analytics tab's window (`?tab=analytics&days=30`). A course page or Course list page missing from the site
@@ -117,7 +119,8 @@ to people the team enrols for a closed one.
   a module that still has lessons can't be deleted (`no action`, checked at the end of the
   statement, so deleting a course still takes its modules and lessons together);
 - `course_enrolments`: one per person and course, with how they came in (`source`: free,
-  email, plan, staff, or admin, purchase and bundle for the parts to come), the last lesson
+  email, plan, staff, admin, bundle (a store bundle's order, PRD 93 part D1), or purchase for
+  the part to come), the last lesson
   they opened, when they finished (`completed_at`, cleared when a lesson is unticked) and when
   they first did (`first_completed_at`, which stays);
 - `course_progress`: one per person and lesson, with the video's place in seconds, when it
@@ -179,7 +182,18 @@ course's id) and none of the lesson's content: not in the HTML, the API, search,
 a test's variant or a preview link. A draft course's lessons open to staff only. `opensCourse`
 decides: the access rules as a paywall reads them (an account, plans, a feature), or the
 person's own grants (an email enrolment, an admin's, a purchase). When a plan ends, the lessons
-lock again and the progress rows stay. Locks are cached for ten seconds; this server's own
+lock again and the progress rows stay.
+
+**Bought in a store bundle** (PRD 93, part D1; see [Store](store)). A bundle can include a
+course. Its order has a line for the course (`store_order_items.course_id`), and
+`courseGrants` opens the course for the buyer while that order is paid (or partly refunded),
+isn't cancelled and the line isn't taken back. Stripe's paid webhook adds a `bundle` enrolment
+through `courseOrderGrants` (with the enrolling cohort and `course.enrolled`, `how: "bundle"`),
+unless the buyer is already enrolled, whose enrolment stays as it was. A `bundle` enrolment
+opens nothing on its own (it isn't in `grantingSources`): it's their place in the course
+(progress, cohort, emails). So a refund or cancel that takes the course back closes it by
+marking the line, leaving the enrolment and any other grant (a plan, an admin's, free) alone. A
+bundle with a course needs an account at checkout. Locks are cached for ten seconds; this server's own
 writes forget them at once, and a page at a lesson address the cached copy doesn't know (a
 lesson another process added, such as the site patch) reads them again before deciding. It
 fails closed: a page in an existing course's folder that no lesson owns opens to staff alone.
@@ -337,7 +351,7 @@ Revenue is only what the product records about the course:
   monthly revenue (a trial with none until it's paid), so nothing here calls Stripe. `mrr` is by
   currency, in the smallest unit;
 - `students`: how the people followed got in (plan, free, email, admin, and purchase, which
-  counts bundle, for part C).
+  counts a store bundle's enrolments).
 
 A plan's revenue isn't split across the courses it includes, store orders aren't tied to a
 course until one can be sold on its own (part C), and refunds and cancellations aren't
@@ -461,4 +475,6 @@ the admin's outline and an access-only save, a timed lesson's "Opens on", a quiz
 refused try, fail and pass, and timing a lesson, moving everyone in no cohort and the Students
 tab on a phone; part B2: getting a certificate from the completion screen and its page, a
 certificate's link on its own and an unknown one, and turning certificates on and reading the
-funnel by window).
+funnel by window). A store bundle's course (opened on payment with a `bundle` enrolment, closed
+by a refund or cancel while an admin's enrolment keeps another course open, and a course in a
+bundle refused deletion) is covered by `apps/server/tests/integration/store-bundles.test.ts`.

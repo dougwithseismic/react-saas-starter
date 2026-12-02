@@ -300,6 +300,8 @@ function ruledOut(
   spec: DestinationSpec,
 ) {
   if (product.status === "draft") return "A draft: it isn't on sale yet";
+  if (product.kind === "bundle")
+    return "A bundle: feeds leave bundles out for now (its price and stock come from its items)";
   if (product.kind === "digital") {
     if (!feedTakesDigital(spec.destination))
       return "Digital: Google's Shopping policy doesn't allow it, so it never goes in a Google feed";

@@ -14,6 +14,7 @@ import {
   activationIssues,
   activationMessage,
   adminProductPageSize,
+  type BundleItemInput,
   type CategoryCard,
   type categoryInputSchema,
   categoryPath,
@@ -66,6 +67,21 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
+import {
+  adminBundle,
+  bundleCandidates,
+  bundleResults,
+  bundlesHolding,
+  bundleVariant,
+  inAnyBundle,
+  type LoadedItem,
+  loadBundles,
+  ownedOf,
+  publicBundle,
+  publicVariantOf,
+  resolveItem,
+  saveBundleItems,
+} from "./bundles.js";
 import { createStoreSamples } from "./samples.js";
 
 const {
@@ -213,6 +229,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
     row: ProductRow,
     rows: VariantRow[],
     categoryIds: string[],
+    items?: LoadedItem[],
   ): AdminProduct {
     return {
       id: row.id,
@@ -251,6 +268,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
               at: row.suggestedAt.toISOString(),
             }
           : null,
+      ...(items ? { bundle: adminBundle(items) } : {}),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       publishedAt: iso(row.publishedAt),
@@ -260,47 +278,58 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
   async function findProduct(id: string) {
     const [row] = await db.select().from(products).where(eq(products.id, id));
     if (!row) throw notFound("product");
-    const [rows, linked] = await Promise.all([
+    const [rows, linked, bundles] = await Promise.all([
       variantsOf([id]).then((map) => map.get(id) ?? []),
       db
         .select({ categoryId: links.categoryId })
         .from(links)
         .where(eq(links.productId, id)),
+      row.kind === "bundle" ? loadBundles(db, [id]) : null,
     ]);
     return adminProduct(
       row,
       rows,
       linked.map((link) => link.categoryId),
+      bundles ? (bundles.get(id) ?? []) : undefined,
     );
   }
 
-  function publicVariant(row: ProductRow, variant: VariantRow): PublicVariant {
-    const inStock = variantInStock(row, variant);
-    return {
-      id: variant.id,
-      options: variant.options,
-      sku: variant.sku,
-      price: variant.price,
-      compareAtPrice: variant.compareAtPrice,
-      image: variant.image,
-      available: variant.available,
-      inStock,
-      left:
-        row.trackStock && variant.stock <= storeLimits.lowStock
-          ? variant.stock
-          : null,
-    };
-  }
-
-  /** A product as a card shows it (productSummary). */
-  const summary = (row: ProductRow, rows: VariantRow[]): ProductSummary =>
-    productSummary(
-      row,
-      rows.map((variant) => ({
-        ...variant,
-        inStock: variantInStock(row, variant),
-      })),
+  /** Bundles' items, for those of these products that are bundles (part D1). */
+  const bundlesAmong = (rows: ProductRow[]) =>
+    loadBundles(
+      db,
+      rows.filter((row) => row.kind === "bundle").map((row) => row.id),
     );
+
+  /**
+   * A product's variants as its page and cards show them: a bundle's one
+   * is in stock when its items are.
+   */
+  const shownVariants = (
+    row: ProductRow,
+    rows: VariantRow[],
+    items: LoadedItem[] | undefined,
+  ): PublicVariant[] =>
+    rows.map((variant) =>
+      items
+        ? bundleVariant(row, variant, items)
+        : publicVariantOf(row, variant),
+    );
+
+  /**
+   * A product as a card shows it (productSummary). A bundle whose items
+   * need picking has no quick add: its page has the pickers.
+   */
+  const summary = (
+    row: ProductRow,
+    rows: VariantRow[],
+    items?: LoadedItem[],
+  ): ProductSummary => {
+    const card = productSummary(row, shownVariants(row, rows, items));
+    return items?.some((loaded) => resolveItem(loaded, undefined).choosable)
+      ? { ...card, variantId: null }
+      : card;
+  };
 
   /** The active categories a product is in: under a parent first, for its trail. */
   async function categoriesOf(productId: string) {
@@ -344,9 +373,14 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
   }
 
   async function publicProduct(row: ProductRow): Promise<PublicProduct> {
-    const [rows, inCategories] = await Promise.all([
+    const bundle = row.kind === "bundle";
+    const [rows, inCategories, items, holding] = await Promise.all([
       variantsOf([row.id]).then((map) => map.get(row.id) ?? []),
       categoriesOf(row.id),
+      bundle
+        ? loadBundles(db, [row.id]).then((map) => map.get(row.id) ?? [])
+        : undefined,
+      bundle ? [] : bundlesHolding(db, row.id),
     ]);
     return {
       id: row.id,
@@ -359,13 +393,15 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       price: row.price,
       compareAtPrice: row.compareAtPrice,
       options: row.options,
-      variants: rows.map((variant) => publicVariant(row, variant)),
+      variants: shownVariants(row, rows, items),
       tags: row.tags,
       seoTitle: row.seoTitle,
       seoDescription: row.seoDescription,
       shareImage: row.shareImage,
       sellWhenOut: row.sellWhenOut,
       categories: inCategories,
+      ...(items ? { bundle: publicBundle(items) } : {}),
+      ...(holding.length ? { inBundles: holding } : {}),
       updatedAt: row.updatedAt.toISOString(),
     };
   }
@@ -691,9 +727,10 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
           .where(matching)
           .groupBy(products.status),
       ]);
-      const [byProduct, untouched] = await Promise.all([
+      const [byProduct, untouched, bundles] = await Promise.all([
         variantsOf(rows.map((row) => row.id)),
         samplesAmong(rows.map((row) => row.id)),
+        bundlesAmong(rows),
       ]);
       const tally = (status: string) =>
         totals.find((row) => row.status === status)?.value ?? 0;
@@ -715,7 +752,11 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
             stock: row.trackStock
               ? list.reduce((sum, variant) => sum + variant.stock, 0)
               : null,
-            issues: activationIssues({ ...row, variants: list }),
+            issues: activationIssues({
+              ...row,
+              variants: list,
+              bundleItems: bundles.get(row.id),
+            }),
             updatedAt: row.updatedAt.toISOString(),
             ...(untouched?.products.has(row.id) ? { sample: true } : {}),
           };
@@ -783,6 +824,8 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         kind: AdminProduct["kind"];
         price: number | null;
         tags: string[];
+        /** A bundle's items (part D1), checked as the editor's are. */
+        bundleItems?: BundleItemInput[];
       },
     ) {
       const id = crypto.randomUUID();
@@ -809,6 +852,8 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
             createdAt: at,
             updatedAt: at,
           });
+          if (input.kind === "bundle")
+            await saveBundleItems(tx, id, input.bundleItems ?? []);
         });
       } catch (error) {
         if (slugTaken(error, "products"))
@@ -819,6 +864,10 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       }
       return findProduct(id);
     },
+
+    /** How the bundles have sold (part D1): for the agents' bundle_results. */
+    bundleResults: (input: { days: number; bundleId?: string }) =>
+      bundleResults(db, input),
 
     /**
      * A description an agent drafted for a product (PRD 93, part C): kept
@@ -914,18 +963,69 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
             .for("update");
           const at = savedAt(existing, ...lockedCategories);
           const known = new Set(current.map((variant) => variant.id));
+          // A bundle (part D1) sells as one variant at its own price, with
+          // no options, file, stock or compare-at price of its own.
+          const bundle = input.kind === "bundle";
+          if (
+            bundle &&
+            existing.kind !== "bundle" &&
+            (await inAnyBundle(tx, id))
+          )
+            throw new HTTPException(400, {
+              message:
+                "It's an item in a bundle, so it can't be a bundle itself: take it out of that bundle first",
+            });
+          if (bundle) {
+            input.options = [];
+            // Its "was" is what its items cost separately, never typed.
+            input.compareAtPrice = null;
+            input.trackStock = false;
+            input.sellWhenOut = false;
+            input.download = "";
+          }
           // Ids that aren't this product's start afresh.
-          const sent = input.variants.map((variant) =>
-            variant.id && !known.has(variant.id)
-              ? { ...variant, id: undefined }
-              : variant,
-          );
+          const sent = input.variants
+            .map((variant) =>
+              variant.id && !known.has(variant.id)
+                ? { ...variant, id: undefined }
+                : variant,
+            )
+            .map((variant) =>
+              bundle
+                ? {
+                    ...variant,
+                    options: [],
+                    price: null,
+                    compareAtPrice: null,
+                    available: true,
+                  }
+                : variant,
+            )
+            .slice(0, bundle ? 1 : undefined);
           const next = mergeVariants(input.options, sent, {
             options: existing.options,
             variants: current.map(storedVariant),
           });
+          // Its items: the ones sent, else the ones it has; none unless
+          // it's a bundle.
+          if (bundle && input.bundleItems)
+            await saveBundleItems(tx, id, input.bundleItems);
+          else if (!bundle && existing.kind === "bundle")
+            await saveBundleItems(tx, id, []);
+          const itemCount = bundle
+            ? ((
+                await tx
+                  .select({ value: count() })
+                  .from(schema.storeBundleItems)
+                  .where(eq(schema.storeBundleItems.bundleId, id))
+              )[0]?.value ?? 0)
+            : 0;
           if (input.status === "active") {
-            const issues = activationIssues({ ...input, variants: next });
+            const issues = activationIssues({
+              ...input,
+              variants: next,
+              ...(bundle ? { bundleItems: new Array(itemCount) } : {}),
+            });
             if (issues.length)
               throw new HTTPException(400, {
                 message: activationMessage(issues),
@@ -1081,54 +1181,90 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       return findProduct(id);
     },
 
+    /** What the bundle editor's search finds to add (part D1). */
+    bundleCandidates: (q: string | undefined, exclude?: string) =>
+      bundleCandidates(db, q, exclude),
+
+    /**
+     * What a signed-in buyer already has of an active bundle's items (part
+     * D1): courses they can open, downloads they bought.
+     */
+    async owned(ref: string, userId: string) {
+      const [row] = await db
+        .select()
+        .from(products)
+        .where(
+          and(
+            or(eq(products.id, ref), eq(products.slug, ref)),
+            eq(products.status, "active"),
+          ),
+        )
+        .limit(1);
+      if (!row) throw notFound("product");
+      if (row.kind !== "bundle") return { owned: [] };
+      const items = (await loadBundles(db, [row.id])).get(row.id) ?? [];
+      return { owned: await ownedOf(db, userId, items) };
+    },
+
     /**
      * Deletes a product. The categories it was in count as saved (their
      * updatedAt moves), so a category editor still listing it gets CONFLICT
      * and Reloads; they're locked before the product, as every save does.
      */
     async deleteProduct(id: string) {
-      await db.transaction(async (tx) => {
-        const linkedTo = () =>
-          tx
-            .select({ categoryId: links.categoryId })
-            .from(links)
-            .where(eq(links.productId, id));
-        const before = (await linkedTo()).map((link) => link.categoryId);
-        const lockedCategories = before.length
-          ? await tx
-              .select({ id: categories.id, updatedAt: categories.updatedAt })
-              .from(categories)
-              .where(inArray(categories.id, before))
-              .orderBy(asc(categories.id))
-              .for("no key update")
-          : [];
-        const [row] = await tx
-          .select({ id: products.id })
-          .from(products)
-          .where(eq(products.id, id))
-          .for("update");
-        if (!row) throw notFound("product");
-        // A category save that added it in between locked the product
-        // first; its category wasn't locked here, so start again.
-        const after = (await linkedTo()).map((link) => link.categoryId);
-        if (after.some((cat) => !before.includes(cat)))
-          throw new HTTPException(409, {
-            message:
-              "Its categories changed while deleting. Reload and try again.",
-            cause: { code: "CONFLICT" },
-          });
-        if (lockedCategories.length)
-          await tx
-            .update(categories)
-            .set({ updatedAt: savedAt(...lockedCategories) })
-            .where(
-              inArray(
-                categories.id,
-                lockedCategories.map((row) => row.id),
-              ),
-            );
-        await tx.delete(products).where(eq(products.id, id));
-      });
+      await db
+        .transaction(async (tx) => {
+          const linkedTo = () =>
+            tx
+              .select({ categoryId: links.categoryId })
+              .from(links)
+              .where(eq(links.productId, id));
+          const before = (await linkedTo()).map((link) => link.categoryId);
+          const lockedCategories = before.length
+            ? await tx
+                .select({ id: categories.id, updatedAt: categories.updatedAt })
+                .from(categories)
+                .where(inArray(categories.id, before))
+                .orderBy(asc(categories.id))
+                .for("no key update")
+            : [];
+          const [row] = await tx
+            .select({ id: products.id })
+            .from(products)
+            .where(eq(products.id, id))
+            .for("update");
+          if (!row) throw notFound("product");
+          // A category save that added it in between locked the product
+          // first; its category wasn't locked here, so start again.
+          const after = (await linkedTo()).map((link) => link.categoryId);
+          if (after.some((cat) => !before.includes(cat)))
+            throw new HTTPException(409, {
+              message:
+                "Its categories changed while deleting. Reload and try again.",
+              cause: { code: "CONFLICT" },
+            });
+          if (lockedCategories.length)
+            await tx
+              .update(categories)
+              .set({ updatedAt: savedAt(...lockedCategories) })
+              .where(
+                inArray(
+                  categories.id,
+                  lockedCategories.map((row) => row.id),
+                ),
+              );
+          await tx.delete(products).where(eq(products.id, id));
+        })
+        .catch((error: unknown) => {
+          // A bundle's item (part D1): the bundle says what it holds.
+          if (missingReference(error))
+            throw new HTTPException(409, {
+              message:
+                "It's an item in a bundle: take it out of the bundle first, or archive it",
+              cause: { code: "CONFLICT" },
+            });
+          throw error;
+        });
     },
 
     // --- Categories (admin) -------------------------------------------
@@ -1574,7 +1710,10 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       const rows = query.exclude
         ? source.rows.filter((row) => row.id !== query.exclude)
         : source.rows;
-      const byProduct = await variantsOf(rows.map((row) => row.id));
+      const [byProduct, bundles] = await Promise.all([
+        variantsOf(rows.map((row) => row.id)),
+        bundlesAmong(rows),
+      ]);
       const facets = new Map<string, { name: string; values: Set<string> }>();
       const prices: number[] = [];
       const items = rows.map((row) => {
@@ -1590,12 +1729,18 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
               facet.values.add(variant.options[index]);
           facets.set(key, facet);
         }
-        const card = summary(row, list);
+        const items = bundles.get(row.id);
+        const card = summary(row, list, items);
         if (card.price !== null) prices.push(card.price);
-        return { row, list, card };
+        return { row, list, card, bundled: items };
       });
       const filters = parseOptionFilter(query.options);
-      const matches = ({ row, list, card }: (typeof items)[number]) => {
+      const matches = ({
+        row,
+        list,
+        card,
+        bundled,
+      }: (typeof items)[number]) => {
         if (query.min !== undefined && (card.price ?? 0) < query.min)
           return false;
         if (query.max !== undefined && (card.price ?? 0) > query.max)
@@ -1603,7 +1748,8 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         const wanted = list.filter(
           (variant) =>
             variant.available &&
-            (query.stock !== "in" || variantInStock(row, variant)),
+            (query.stock !== "in" ||
+              (bundled ? !card.soldOut : variantInStock(row, variant))),
         );
         if (wanted.length === 0) return false;
         if (!filters.length) return true;

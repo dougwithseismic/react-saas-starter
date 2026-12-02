@@ -7,13 +7,19 @@
  * cart, books test revenue, and after the commit records the purchase and
  * emails the confirmation. Refunds are kept by payment intent whatever the
  * order's state, so one Stripe sends before the payment still counts.
+ *
+ * A bundle's items (part D1) are lines under its line: paying grants each
+ * (stock taken, a course opened for the buyer, a download linked), and a
+ * refund in full takes them back.
  */
 import {
   addressLines,
   cartLimits,
   checkoutCompletePath,
+  coursePath,
   escapeHtml,
   formatPrice,
+  type OrderGrantKind,
   type OrderStatus,
   orderPaid,
   type ProductKind,
@@ -46,6 +52,7 @@ import type {
   StoreSessionEvent,
 } from "../billing/hooks.js";
 import type { Experiments } from "../experiments/service.js";
+import { loadBundles, revokeGrants } from "./bundles.js";
 import { lineText } from "./cart.js";
 import { downloadUrl } from "./downloads.js";
 import {
@@ -65,6 +72,7 @@ const {
   storeVariants: variants,
   storeDiscounts: discounts,
   storeSettings: settingsTable,
+  courses,
 } = schema;
 type OrderRow = typeof orders.$inferSelect;
 type OrderItemRow = typeof orderItems.$inferSelect;
@@ -110,11 +118,37 @@ export const orderUrlFor = (
       ? completionUrl(origin, order.stripeSessionId)
       : origin;
 
-/** An order as its buyer sees it. Unknown codes and coupons are left out. */
+/** The lines an order charged for: a bundle's items are inside its line. */
+export const chargedLines = <T extends Pick<OrderItemRow, "bundleLineId">>(
+  items: T[],
+) => items.filter((item) => !item.bundleLineId);
+
+/** The published courses an order's bundles granted, and their pages. */
+export async function courseLinks(
+  runner: Pick<BillingTransaction, "select">,
+  items: Pick<OrderItemRow, "courseId">[],
+) {
+  const ids = [
+    ...new Set(items.flatMap((item) => (item.courseId ? [item.courseId] : []))),
+  ];
+  if (!ids.length) return new Map<string, string>();
+  const rows = await runner
+    .select({ id: courses.id, slug: courses.slug })
+    .from(courses)
+    .where(and(inArray(courses.id, ids), eq(courses.status, "published")));
+  return new Map(rows.map((row) => [row.id, coursePath(row.slug)]));
+}
+
+/**
+ * An order as its buyer sees it: the lines charged, a bundle's with what
+ * it granted (`links`: course pages to open). Unknown codes and coupons
+ * are left out.
+ */
 export function publicOrder(
   order: OrderRow,
   items: OrderItemRow[],
   pricesIncludeTax: boolean,
+  links = new Map<string, string>(),
 ): PublicOrder {
   const address = order.shippingAddress;
   return {
@@ -122,16 +156,34 @@ export function publicOrder(
     number: order.number,
     status: order.status as OrderStatus,
     currency: order.currency,
-    items: items.map((item) => ({
-      title: item.title,
-      variantTitle: item.variantTitle,
-      image: item.image,
-      slug: null,
-      kind: item.kind as ProductKind,
-      unitPrice: item.unitPrice,
-      quantity: item.quantity,
-      total: item.unitPrice * item.quantity,
-    })),
+    items: chargedLines(items).map((item) => {
+      const parts = items.filter((each) => each.bundleLineId === item.id);
+      return {
+        title: item.title,
+        variantTitle: item.variantTitle,
+        image: item.image,
+        slug: null,
+        kind: item.kind as ProductKind,
+        unitPrice: item.unitPrice,
+        quantity: item.quantity,
+        total: item.unitPrice * item.quantity,
+        ...(item.kind === "bundle"
+          ? {
+              includes: parts.map((part) => ({
+                title: part.title,
+                variantTitle: part.variantTitle,
+                kind: part.kind as OrderGrantKind,
+                quantity: part.quantity,
+                revoked: !!part.revokedAt,
+                href:
+                  part.courseId && !part.revokedAt
+                    ? (links.get(part.courseId) ?? null)
+                    : null,
+              })),
+            }
+          : {}),
+      };
+    }),
     subtotal: order.subtotal,
     shipping: order.shipping,
     discount: order.discount,
@@ -166,7 +218,13 @@ export function confirmationEmail(
   const money = (amount: number) => formatPrice(amount, order.currency);
   const rows: [string, string][] = [
     ...order.items.map(
-      (item) => [lineText(item), money(item.total)] as [string, string],
+      (item) =>
+        [
+          item.includes?.length
+            ? `${lineText(item)}, with ${item.includes.map((part) => (part.kind === "course" ? part.title : lineText(part))).join(", ")}`
+            : lineText(item),
+          money(item.total),
+        ] as [string, string],
     ),
     ["Subtotal", money(order.subtotal)],
     ...(order.discount
@@ -257,6 +315,16 @@ export type OrderWriterDeps = {
   /** Signs digital items' download links (part C); unset, none are sent. */
   downloadSecret?: string;
   /**
+   * Opens the courses a paid bundle granted for its buyer (part D1): their
+   * enrolment, inside this transaction. Access itself comes from the
+   * order's line, so the enrolment is a record (progress, emails).
+   */
+  enrolCourses?: (
+    tx: BillingTransaction,
+    input: { userId: string; courseIds: string[] },
+    context: BillingHookContext,
+  ) => Promise<void>;
+  /**
    * Notes on the order's timeline that the confirmation went, once it has
    * (after the webhook's transaction): unset, nothing is noted.
    */
@@ -265,11 +333,14 @@ export type OrderWriterDeps = {
 
 /**
  * The lines of an order whose product has a file to download, with the
- * file: only digital items count.
+ * file: only digital items count, and none a refund took back (part D1).
  */
 export async function downloadableItems<
-  T extends Pick<OrderItemRow, "productId" | "kind">,
->(runner: Pick<BillingTransaction, "select">, items: T[]) {
+  T extends Pick<OrderItemRow, "productId" | "kind"> & {
+    revokedAt?: Date | null;
+  },
+>(runner: Pick<BillingTransaction, "select">, all: T[]) {
+  const items = all.filter((item) => !item.revokedAt);
   const ids = [
     ...new Set(
       items.flatMap((item) =>
@@ -440,17 +511,58 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       .where(and(eq(carts.id, order.cartId), gt(carts.expiresAt, sql`now()`)))
       .for("update");
     if (!cart) return;
-    const lines = await tx
+    const all = await tx
       .select()
       .from(orderItems)
       .where(eq(orderItems.orderId, order.id))
       .orderBy(asc(orderItems.position));
-    const back = new Map<string, { quantity: number; price: number }>();
+    const lines = chargedLines(all);
+    const back = new Map<
+      string,
+      { quantity: number; price: number; choices: Record<string, string> }
+    >();
+    // A bundle's picks, from its items' lines: each whole product's
+    // variant, in the items' order.
+    const bundles = await loadBundles(
+      tx,
+      lines.flatMap((line) =>
+        line.kind === "bundle" && line.productId ? [line.productId] : [],
+      ),
+    );
+    const picksOf = (line: OrderItemRow) => {
+      const parts = all.filter((part) => part.bundleLineId === line.id);
+      const items = (bundles.get(line.productId ?? "") ?? []).map(
+        (loaded) => loaded.item,
+      );
+      const take = (match: (part: OrderItemRow) => boolean) => {
+        const index = parts.findIndex(match);
+        return index >= 0 ? parts.splice(index, 1)[0] : undefined;
+      };
+      // The fixed items' lines first, so a pick of the same product is
+      // matched to what's left.
+      for (const item of items)
+        if (item.productId && item.variantId)
+          take(
+            (part) =>
+              part.productId === item.productId &&
+              part.variantId === item.variantId,
+          );
+      const choices: Record<string, string> = {};
+      for (const item of items) {
+        if (!item.productId || item.variantId) continue;
+        const part = take(
+          (part) => part.productId === item.productId && !!part.variantId,
+        );
+        if (part?.variantId) choices[item.id] = part.variantId;
+      }
+      return choices;
+    };
     for (const line of lines)
       if (line.variantId)
         back.set(line.variantId, {
           quantity: (back.get(line.variantId)?.quantity ?? 0) + line.quantity,
           price: line.unitPrice,
+          choices: line.kind === "bundle" ? picksOf(line) : {},
         });
     if (!back.size) return;
     // The larger quantity when it's in the cart again, as carts join.
@@ -462,6 +574,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
           variantId,
           quantity: Math.min(line.quantity, cartLimits.quantity),
           seenPrice: line.price,
+          choices: line.choices,
         })),
       )
       .onConflictDoUpdate({
@@ -480,11 +593,16 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
   async function takeFromCart(
     tx: BillingTransaction,
     order: OrderRow,
-    items: { variantId: string | null; quantity: number }[],
+    items: {
+      variantId: string | null;
+      quantity: number;
+      bundleLineId: string | null;
+    }[],
   ) {
     if (!order.cartId) return;
     const bought = new Map<string, number>();
-    for (const item of items)
+    // The cart had the bundle, not its items.
+    for (const item of chargedLines(items))
       if (item.variantId)
         bought.set(
           item.variantId,
@@ -636,16 +754,36 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       now = (await applyRefunds(tx, now, ledger)).order;
       await refundTests(tx, now, ledger);
     }
+    // A bundle's courses open for the buyer (part D1), unless it's already
+    // all come back. A buyer signed out at checkout can't have one: a
+    // course needs an account.
+    const courseIds = [
+      ...new Set(
+        items.flatMap((item) =>
+          item.bundleLineId && item.courseId ? [item.courseId] : [],
+        ),
+      ),
+    ];
+    if (now.userId && courseIds.length && now.status !== "refunded")
+      await deps.enrolCourses?.(tx, { userId: now.userId, courseIds }, context);
+    await revokeIfRefunded(tx, now, event.at);
     await recordOrderEvent(tx, {
       orderId: now.id,
       kind: "paid",
       message: `Paid ${formatPrice(now.total, now.currency)} through Stripe`,
       at: event.at,
     });
-    // Downloads only, each with its file: paying delivers them, so the
-    // order is fulfilled now (part C).
+    // Downloads only, each with its file (and courses, which open now):
+    // paying delivers them, so the order is fulfilled now (part C). A
+    // bundle's line is what its items are.
     const files = await downloadableItems(tx, items);
-    if (items.length && files.length === items.length && !now.fulfilledAt) {
+    const delivered = new Set(files.map((file) => file.item.id));
+    const goods = items.filter((item) => item.kind !== "bundle");
+    if (
+      goods.length &&
+      goods.every((item) => item.kind === "course" || delivered.has(item.id)) &&
+      !now.fulfilledAt
+    ) {
       const [fulfilled] = await tx
         .update(orders)
         .set({ fulfilledAt: event.at, updatedAt: new Date() })
@@ -655,11 +793,18 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       await recordOrderEvent(tx, {
         orderId: now.id,
         kind: "fulfilled",
-        message: "Fulfilled when paid: every item is a download",
+        message: goods.some((item) => item.kind === "course")
+          ? "Fulfilled when paid: every item is a download or a course"
+          : "Fulfilled when paid: every item is a download",
         at: event.at,
       });
     }
-    const shown = publicOrder(now, items, settings.pricesIncludeTax);
+    const shown = publicOrder(
+      now,
+      items,
+      settings.pricesIncludeTax,
+      await courseLinks(tx, items),
+    );
     await deps.onPaid?.(
       tx,
       { order: shown, name: now.name, userId: now.userId },
@@ -700,6 +845,25 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
         },
       ]);
       void confirm(shown, now, session.id, links);
+    });
+  }
+
+  /**
+   * An order refunded in full takes back what its bundles granted (part
+   * D1): courses close and downloads stop. Stock stays, as for its other
+   * lines.
+   */
+  async function revokeIfRefunded(
+    tx: BillingTransaction,
+    order: OrderRow,
+    at: Date,
+  ) {
+    if (order.status !== "refunded") return;
+    await revokeGrants(tx, {
+      orderId: order.id,
+      ids: null,
+      why: "Refunded in full",
+      at,
     });
   }
 
@@ -883,6 +1047,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
                 .select({
                   variantId: orderItems.variantId,
                   quantity: orderItems.quantity,
+                  bundleLineId: orderItems.bundleLineId,
                 })
                 .from(orderItems)
                 .where(eq(orderItems.orderId, order.id)),
@@ -961,6 +1126,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
           return;
         const { order: now, changed } = await applyRefunds(tx, order, ledger);
         if (!changed) return;
+        await revokeIfRefunded(tx, now, event.refundedAt);
         const money = (amount: number) => formatPrice(amount, now.currency);
         const back = now.amountRefunded - order.amountRefunded;
         await recordOrderEvent(tx, {

@@ -2,6 +2,37 @@
 
 ## 2026-12-02
 
+### Bundles: sell products, downloads and courses together at one price (PRD 93, part D1) · New
+- In Admin → Store, set a product's **Kind** to **Bundle** and choose what's included: whole
+  products (the buyer picks the size or colour), one particular variant, digital downloads and
+  courses, each with a quantity. Search as you type, fix a variant or leave it to the buyer, and
+  the editor shows what the items would cost on their own and what buyers save. A bundle can't
+  hold another bundle.
+- A bundle has its own title, images, description, price and page. Its page lists what's
+  included, with a picker for each item whose option the buyer chooses, and **If bought
+  separately**, worked out from today's prices and shown only when it's more than the bundle's.
+  It's in stock only while every physical item is, with as many left as the scarcest allows.
+  Every other product's page offers **Get it in a bundle**, and a signed-in buyer sees which
+  items they already have.
+- The cart lets buyers pick or change a bundle's options and won't check out until they have.
+  Stripe's form shows the bundle as one line with what's in it.
+- Nothing is granted until Stripe confirms the payment. Then stock comes off each physical item,
+  downloads appear in the order, and courses open on the buyer's account for good, so a bundle
+  with a course asks them to sign in first. Account → Orders shows what each bundle granted.
+- A refund in full or a cancel takes it all back: the course closes and download links stop.
+  As with any order, stock goes back when you cancel. On a partial refund, pick what to take
+  back in the refund dialog. A course
+  the buyer has another way, such as through their plan, stays open, and taking something back
+  twice changes nothing. Each is on the order's timeline and in the audit log.
+- Analytics → Store shows how many paid orders had a bundle, their share and what bundles sold
+  for. Agents can draft a bundle (off until you turn the tool on) and read how bundles sell; none
+  can publish one, refund or grant anything.
+- The sample store gains a bundle of the Fit for Business guide, The Pricing Playbook and the
+  sample course. Sites that already have the samples get it from the next site patch, on sale
+  if those samples are untouched and as a draft if you've changed any of them. Product feeds
+  leave bundles out for now, and Meta's checkout and purchase events name the items in a
+  bundle, as the feed lists them.
+
 ### Your own agent tools, in your code beside your hooks (PRD 105, part C1) · New
 - Give the AI agents you connect tools of your own. Write one with `defineTool` in
   `apps/server/src/app/index.ts` and list it under `tools`: Claude or Cursor connected over MCP

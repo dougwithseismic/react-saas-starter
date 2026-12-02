@@ -10,11 +10,16 @@
  * refunds the same money twice. Fulfilling and cancelling change only the
  * order's own fulfilment, and raise the app's `order.fulfilled` and
  * `order.cancelled` events in the same transaction.
+ *
+ * What a bundle granted (part D1) is taken back by a cancel, and by a
+ * refund for the grants the admin picks (a refund in full takes back every
+ * one when Stripe confirms it: see orders.ts).
  */
 import {
   type AccountOrder,
   type AccountOrderList,
   type AdminOrder,
+  type AdminOrderGrant,
   type AdminOrderList,
   type AdminOrderRow,
   type adminOrderListQuerySchema,
@@ -68,9 +73,12 @@ import type {
 } from "../billing/hooks.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import type { Media } from "../media/service.js";
+import { grantText, revokeGrants } from "./bundles.js";
 import { readDownloadToken } from "./downloads.js";
 import { downloadsEmail, shippedEmail } from "./order-emails.js";
 import {
+  chargedLines,
+  courseLinks,
   downloadableItems,
   downloadLinks,
   orderUrlFor,
@@ -170,13 +178,14 @@ const refused = (message: string) =>
 
 // An order's lines, per row of a select from store_orders. The tables are
 // named outright: Drizzle leaves a single-table select's columns
-// unqualified, so the order's `id` would read as the line's own.
+// unqualified, so the order's `id` would read as the line's own. A
+// bundle's items are inside its line (part D1), so only charged lines count.
 const unitsOf = () =>
-  sql<number>`(select coalesce(sum(i.quantity), 0) from store_order_items i where i.order_id = store_orders.id)`;
+  sql<number>`(select coalesce(sum(i.quantity), 0) from store_order_items i where i.order_id = store_orders.id and i.bundle_line_id is null)`;
 const firstItem = (column: "title" | "image") =>
   sql<
     string | null
-  >`(select i.${sql.raw(column)} from store_order_items i where i.order_id = store_orders.id order by i.position limit 1)`;
+  >`(select i.${sql.raw(column)} from store_order_items i where i.order_id = store_orders.id and i.bundle_line_id is null order by i.position limit 1)`;
 
 /** A list filter as SQL. */
 function filterCondition(filter: string | undefined): SQL | undefined {
@@ -417,6 +426,28 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
     const files = await downloadableItems(db, items);
     const withFile = new Set(files.map((each) => each.item.id));
     const shown = publicOrder(order, items, includeTax);
+    const charged = chargedLines(items);
+    // What a bundle's line granted, each revocable (part D1).
+    const grantsOf = (line: ItemRow): AdminOrderGrant[] =>
+      items
+        .filter((part) => part.bundleLineId === line.id)
+        .map((part) => ({
+          id: part.id,
+          kind: part.kind as AdminOrderGrant["kind"],
+          title: part.title,
+          variantTitle: part.variantTitle,
+          sku: part.sku,
+          quantity: part.quantity,
+          productId: part.productId,
+          variantId: part.variantId,
+          courseId: part.courseId,
+          download:
+            part.kind === "digital" &&
+            !!part.productId &&
+            files.some((each) => each.item.productId === part.productId),
+          stockTaken: part.tracked ? part.stockTaken : null,
+          revokedAt: iso(part.revokedAt),
+        }));
     const intent = order.stripePaymentIntentId;
     return {
       id: order.id,
@@ -424,7 +455,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
       status: order.status as OrderStatus,
       stage: stageOf(order),
       currency: order.currency,
-      items: items.map((item, index) => ({
+      items: charged.map((item, index) => ({
         ...(shown.items[index] as PublicOrder["items"][number]),
         slug: null,
         id: item.id,
@@ -432,6 +463,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         productId: item.productId,
         variantId: item.variantId,
         download: withFile.has(item.id),
+        ...(item.kind === "bundle" ? { grants: grantsOf(item) } : {}),
       })),
       subtotal: order.subtotal,
       shipping: order.shipping,
@@ -650,8 +682,14 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         );
         return { order: now, items };
       });
+      // What went in the box: not a bundle's line (its items are), a
+      // course, or anything taken back.
+      const shipped = done.items.filter(
+        (item) =>
+          item.kind !== "bundle" && item.kind !== "course" && !item.revokedAt,
+      );
       const told = input.notify
-        ? await sendShipped(done.order, done.items)
+        ? await sendShipped(done.order, shipped)
         : "The buyer wasn't emailed.";
       return {
         order: await adminOrder(done.order),
@@ -713,6 +751,15 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
           .for("update");
         if (!order) throw notFound();
         const at = claimedAt;
+        // What its bundles granted is taken back; their stock goes back
+        // with the rest below, when chosen.
+        const { revoked } = await revokeGrants(tx, {
+          orderId: id,
+          ids: null,
+          why: "Cancelled",
+          actorId,
+          at,
+        });
         const items = await itemsOf(tx, id);
         // Back goes what paying took, in id order. A line paid before
         // part C recorded that counts its quantity, unless the order was
@@ -775,13 +822,14 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
           },
           context,
         );
-        return order;
+        return { order, revoked: revoked.length };
       });
       return {
-        order: await adminOrder(done),
+        order: await adminOrder(done.order),
+        revoked: done.revoked,
         message: made
-          ? `Order #${done.number} is cancelled, and Stripe is refunding ${money(made.amount)}. The order shows the refund once Stripe confirms it.`
-          : `Order #${done.number} is cancelled.`,
+          ? `Order #${done.order.number} is cancelled, and Stripe is refunding ${money(made.amount)}. The order shows the refund once Stripe confirms it.`
+          : `Order #${done.order.number} is cancelled.`,
       };
     },
 
@@ -806,6 +854,25 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
             ? `You can refund at most ${money(left)}: ${money(pending)} is already on its way back, waiting for Stripe to confirm`
             : `You can refund at most ${money(left)}: the rest has come back already`,
         });
+      // The grants to take back (part D1): only this order's bundles' items.
+      const revoke = [...new Set(input.revoke)];
+      if (revoke.length) {
+        const found = await db
+          .select({ id: orderItems.id })
+          .from(orderItems)
+          .where(
+            and(
+              eq(orderItems.orderId, id),
+              isNotNull(orderItems.bundleLineId),
+              inArray(orderItems.id, revoke),
+            ),
+          );
+        if (found.length !== revoke.length)
+          throw new HTTPException(400, {
+            message:
+              "Only what this order's bundles granted can be taken back. Reload the order and try again.",
+          });
+      }
       // The dialog's own id makes a resent request the same request to
       // Stripe (with its amount and reason, so changing either after a
       // refusal is a new request, not a clash). Without one, a later
@@ -818,6 +885,18 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         );
       const key = `store-refund-${order.id}-${input.key ?? Number(asked?.value ?? 0)}-${input.amount}-${input.reason}`;
       const made = await stripeRefund(order, input.amount, input.reason, key);
+      // Taken back once Stripe has the refund: never for one it refused.
+      // Stock stays, as for a plain line (a cancel puts it back).
+      const { revoked } = revoke.length
+        ? await db.transaction((tx) =>
+            revokeGrants(tx, {
+              orderId: id,
+              ids: revoke,
+              why: "Taken back with a refund",
+              actorId,
+            }),
+          )
+        : { revoked: [] };
       const added = await recordRefundRequest(db, {
         orderId: id,
         refundId: made.id,
@@ -831,12 +910,16 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
           .join(": "),
         actorId,
       });
+      const took = revoked.length
+        ? ` Took back ${revoked.map(grantText).join(", ")}.`
+        : "";
       return {
         order: await adminOrder(await row(id)),
         message: added
-          ? `Stripe is refunding ${money(made.amount)}. The order shows it once Stripe confirms, usually within a minute.`
-          : `That refund was already asked for: Stripe is refunding ${money(made.amount)}.`,
+          ? `Stripe is refunding ${money(made.amount)}. The order shows it once Stripe confirms, usually within a minute.${took}`
+          : `That refund was already asked for: Stripe is refunding ${money(made.amount)}.${took}`,
         repeated: !added,
+        revoked: revoked.map((line) => line.id),
       };
     },
 
@@ -942,10 +1025,16 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
     async mineOne(userId: string, id: string): Promise<AccountOrder> {
       const order = await buyerOrder(userId, id);
       const items = await itemsOf(db, id);
-      const shown = publicOrder(order, items, await pricesIncludeTax());
       const open =
         (order.status === "paid" || order.status === "partially_refunded") &&
         !order.cancelledAt;
+      // A bundle's courses link to their pages while the order stands.
+      const shown = publicOrder(
+        order,
+        items,
+        await pricesIncludeTax(),
+        open ? await courseLinks(db, items) : undefined,
+      );
       const files = open ? await downloadableItems(db, items) : [];
       return {
         ...shown,
@@ -995,6 +1084,10 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         throw new HTTPException(410, {
           message:
             "This order was cancelled or refunded, so its downloads are closed",
+        });
+      if (item.revokedAt)
+        throw new HTTPException(410, {
+          message: "This download was taken back with a refund",
         });
       const [file] = await downloadableItems(db, [item]);
       const mediaId = mediaIdOf(file?.file);

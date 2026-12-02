@@ -5,6 +5,9 @@ import {
   adminProductListQuerySchema,
   adminProductListSchema,
   adminProductSchema,
+  bundleCandidatesQuerySchema,
+  bundleCandidatesSchema,
+  bundleOwnedSchema,
   categoryInputSchema,
   categoryListQuerySchema,
   categoryListSchema,
@@ -157,6 +160,34 @@ export function storeRoutes(
           c.header("Cache-Control", "public, max-age=60");
           return c.json(
             await store.publicProduct(c.req.valid("param").ref),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/store/products/{ref}/owned",
+          tags,
+          security: signedIn,
+          request: { params: z.object({ ref: z.string().min(1).max(200) }) },
+          responses: {
+            200: {
+              description:
+                "What the signed-in buyer already has of an active bundle's items (PRD 93, part D1): courses they can open and downloads they bought. A note for the bundle's page; it changes nothing.",
+              content: json(bundleOwnedSchema),
+            },
+            401: errorResponse("Sign in to continue"),
+            404: errorResponse("No active product has that id or address"),
+          },
+        }),
+        async (c) => {
+          const session = await requestSession(c, auth);
+          if (!session)
+            throw new HTTPException(401, { message: "Sign in to continue" });
+          c.header("Cache-Control", "private, no-store");
+          return c.json(
+            await store.owned(c.req.valid("param").ref, session.user.id),
             200,
           );
         },
@@ -381,6 +412,27 @@ export function storeRoutes(
         async (c) => {
           await store.deleteProduct(c.req.valid("param").productId);
           return c.body(null, 204);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/store/bundle-items",
+          tags,
+          security: signedIn,
+          request: { query: bundleCandidatesQuerySchema },
+          responses: {
+            200: {
+              description:
+                "What the bundle editor can add (PRD 93, part D1): products that aren't bundles, with their variants, and courses, by title, address or SKU",
+              content: json(bundleCandidatesSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { q, exclude } = c.req.valid("query");
+          return c.json(await store.bundleCandidates(q, exclude), 200);
         },
       )
       .openapi(

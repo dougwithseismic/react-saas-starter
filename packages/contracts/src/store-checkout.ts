@@ -11,8 +11,10 @@ import { countryName } from "./countries.js";
 import {
   moneySchema,
   productKinds,
+  productOptionSchema,
   type ShippingZone,
   type StoreSettings,
+  storeLimits,
 } from "./store.js";
 
 export const cartLimits = {
@@ -32,14 +34,30 @@ export const checkoutCompletePath = "/checkout/complete";
 
 const variantIdSchema = z.string().min(1).max(100);
 
+/**
+ * A bundle's picks (part D1): its item's id → the variant chosen, for each
+ * item that's a whole product with several variants.
+ */
+export const bundleChoicesSchema = z
+  .record(z.string().min(1).max(100), variantIdSchema)
+  .refine(
+    (choices) => Object.keys(choices).length <= storeLimits.bundleItems,
+    "Too many picks",
+  );
+export type BundleChoices = z.infer<typeof bundleChoicesSchema>;
+
 export const cartAddSchema = z.object({
   variantId: variantIdSchema,
   quantity: z.number().int().min(1).max(cartLimits.quantity).default(1),
+  /** A bundle's picks; they replace the line's when it's in the cart already. */
+  choices: bundleChoicesSchema.optional(),
 });
 export type CartAdd = z.input<typeof cartAddSchema>;
 export const cartQuantitySchema = z.object({
   /** 0 takes the item out. */
   quantity: z.number().int().min(0).max(cartLimits.quantity),
+  /** A bundle line's picks, changed in the cart. */
+  choices: bundleChoicesSchema.optional(),
 });
 export const cartNoteSchema = z.object({
   note: z.string().trim().max(cartLimits.note),
@@ -52,11 +70,43 @@ export type CartCode = z.infer<typeof cartCodeSchema>;
 
 /**
  * What stands between a line and checkout: the item is no longer sold
- * (deleted, archived or switched off), none are left, or fewer are left
- * than the line asks for.
+ * (deleted, archived or switched off), none are left, fewer are left than
+ * the line asks for, or a bundle's item still needs its variant picked.
  */
-export const cartIssues = ["unavailable", "sold_out", "short"] as const;
+export const cartIssues = [
+  "unavailable",
+  "sold_out",
+  "short",
+  "choose",
+] as const;
 export type CartIssue = (typeof cartIssues)[number];
+
+/** One of a bundle line's items (part D1), as the cart shows it. */
+export const cartBundleItemSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["product", "course"]),
+  title: z.string(),
+  /** How many each bundle gives. */
+  quantity: z.number().int(),
+  /** The variant it comes as, "M / Blue"; empty before a pick or without options. */
+  variantTitle: z.string(),
+  variantId: z.string().nullable(),
+  /** The buyer picks from these: a whole product with several variants. */
+  choose: z
+    .object({
+      options: z.array(productOptionSchema),
+      variants: z.array(
+        z.object({
+          id: z.string(),
+          options: z.array(z.string()),
+          available: z.boolean(),
+        }),
+      ),
+    })
+    .nullable(),
+  issue: z.enum(cartIssues).nullable(),
+});
+export type CartBundleItem = z.infer<typeof cartBundleItemSchema>;
 
 export const cartLineSchema = z.object({
   variantId: z.string(),
@@ -77,6 +127,14 @@ export const cartLineSchema = z.object({
   /** How many can be bought now; null when there's no limit. */
   available: z.number().int().nullable(),
   issue: z.enum(cartIssues).nullable(),
+  /** A bundle's items, with their picks (part D1). */
+  bundle: z
+    .object({
+      items: z.array(cartBundleItemSchema),
+      /** It grants a course, so checkout needs the buyer signed in. */
+      needsAccount: z.boolean(),
+    })
+    .optional(),
 });
 export type CartLine = z.infer<typeof cartLineSchema>;
 
@@ -245,6 +303,23 @@ export const orderAddressSchema = z.object({
 });
 export type OrderAddress = z.infer<typeof orderAddressSchema>;
 
+/** What a bundle's line grants (part D1): a product to ship or download, or a course. */
+export const orderGrantKinds = ["physical", "digital", "course"] as const;
+export type OrderGrantKind = (typeof orderGrantKinds)[number];
+
+/** One thing a bundle on an order granted, as its buyer sees it. */
+export const orderIncludedSchema = z.object({
+  title: z.string(),
+  variantTitle: z.string(),
+  kind: z.enum(orderGrantKinds),
+  quantity: z.number().int(),
+  /** Taken back by a refund or cancel. */
+  revoked: z.boolean(),
+  /** Where to open it: a course's page, for its buyer; else null. */
+  href: z.string().nullable(),
+});
+export type OrderIncluded = z.infer<typeof orderIncludedSchema>;
+
 export const orderItemSchema = z.object({
   title: z.string(),
   variantTitle: z.string(),
@@ -254,6 +329,8 @@ export const orderItemSchema = z.object({
   unitPrice: z.number().int(),
   quantity: z.number().int(),
   total: z.number().int(),
+  /** A bundle's line: what it granted (part D1). */
+  includes: z.array(orderIncludedSchema).optional(),
 });
 export type OrderItem = z.infer<typeof orderItemSchema>;
 
