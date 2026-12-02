@@ -328,6 +328,7 @@ starter threads, once, to a community with no spaces. They never come back after
   fields had no border, because the sections' bare-controls reset in `pages.css`
   (`.site .pages-block :where(input, select, textarea):not(…)`, specificity 0,3,0) beat the
   community's own rules (0,2,0 and 0,2,1). The fix leaves `.cm-root *` out of that reset, as the
-  Form block and the store already are.
+  Form block and the store already are. Live as c86f0a4d (#150): in production the search field
+  now has 36px left padding, a 1px border and its 40px height.
 - Open: a space holding a post still can't be deleted, so an owner can only move, edit or lock
   the samples; Admin → Pages → Install site template doesn't add them.
