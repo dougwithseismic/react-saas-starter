@@ -8,6 +8,11 @@
  * - Details: title, address, summary, cover, teacher, outcomes, FAQ, the
  *   completion screen's next step, and search.
  * - Access: free, free with email, plans or a feature.
+ * - Students (part B1): who's enrolled, their cohort and progress, and
+ *   the course's cohorts.
+ *
+ * Part B1 adds, in the outline's menus, when a module or lesson opens and
+ * how a lesson is completed (its tick, or passing a quiz).
  *
  * Every write goes to the server, which checks the role and audits it.
  */
@@ -103,6 +108,14 @@ import {
 } from "../queries";
 import type { CourseTab } from "../search";
 import { CourseStatusBadge, refreshCourses } from "./list";
+import { StudentsTab } from "./students";
+import {
+  CompletionDialog,
+  QuizBadge,
+  ReleaseBadge,
+  ReleaseDialog,
+  type TimingCourse,
+} from "./timing";
 
 /** The course as the server now has it, everywhere it's shown. */
 function keep(course: AdminCourse) {
@@ -258,6 +271,7 @@ function CourseScreen({ course }: { course: AdminCourse }) {
               <TabsTrigger value="outline">Outline</TabsTrigger>
               <TabsTrigger value="details">Details</TabsTrigger>
               <TabsTrigger value="access">Access</TabsTrigger>
+              <TabsTrigger value="students">Students</TabsTrigger>
             </TabsList>
           </Tabs>
           {tab === "outline" ? (
@@ -268,6 +282,8 @@ function CourseScreen({ course }: { course: AdminCourse }) {
               course={course}
               readOnly={readOnly}
             />
+          ) : tab === "students" ? (
+            <StudentsTab course={course} readOnly={readOnly} />
           ) : (
             <AccessTab
               key={course.updatedAt}
@@ -341,8 +357,12 @@ const outlineOf = (modules: AdminModule[]) =>
   modules.map((module) => ({
     ...(module.id.startsWith("new:") ? {} : { id: module.id }),
     title: module.title.trim() || "Untitled module",
+    // Left out keeps what the server has.
+    ...(module.release === undefined ? {} : { release: module.release }),
     lessons: module.lessons.map((lesson) => lesson.id),
   }));
+
+type LessonInput = Parameters<typeof adminCourses.updateLesson>[2];
 
 function Outline({
   course,
@@ -419,7 +439,7 @@ function Outline({
       input,
     }: {
       lessonId: string;
-      input: Parameters<typeof adminCourses.updateLesson>[2];
+      input: LessonInput;
     }) =>
       inTurn(() => adminCourses.updateLesson(course.id, lessonId, input), same),
     onSuccess: keep,
@@ -454,6 +474,21 @@ function Outline({
     onError: (error) => toast.error(failed(error)),
   });
   const [deleting, setDeleting] = useState<AdminLesson | null>(null);
+  // The module or lesson whose timing (or completion) is being set.
+  const [timingModule, setTimingModule] = useState<string | null>(null);
+  const [timingLesson, setTimingLesson] = useState<string | null>(null);
+  const [completing, setCompleting] = useState<string | null>(null);
+  const changeLesson = (lessonId: string, input: LessonInput) => {
+    setModules((current) =>
+      current.map((one) => ({
+        ...one,
+        lessons: one.lessons.map((item) =>
+          item.id === lessonId ? { ...item, ...input } : item,
+        ),
+      })),
+    );
+    updateLesson.mutate({ lessonId, input });
+  };
   const flat = modules.flatMap((module) =>
     module.lessons.map((lesson, index) => ({
       lesson,
@@ -541,6 +576,7 @@ function Outline({
                 )
               }
             />
+            <ReleaseBadge rule={module.release} />
             <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px] tabular-nums">
               {module.lessons.length}{" "}
               {module.lessons.length === 1 ? "lesson" : "lessons"}
@@ -557,6 +593,10 @@ function Outline({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => setTimingModule(module.id)}>
+                    When it opens…
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem
                     disabled={moduleIndex === 0}
                     onSelect={() => moveModule(moduleIndex, -1)}
@@ -632,17 +672,9 @@ function Outline({
                     })
                   }
                   onStep={(by) => step(lesson.id, by)}
-                  onUpdate={(input) => {
-                    setModules((current) =>
-                      current.map((one) => ({
-                        ...one,
-                        lessons: one.lessons.map((item) =>
-                          item.id === lesson.id ? { ...item, ...input } : item,
-                        ),
-                      })),
-                    );
-                    updateLesson.mutate({ lessonId: lesson.id, input });
-                  }}
+                  onUpdate={(input) => changeLesson(lesson.id, input)}
+                  onTiming={() => setTimingLesson(lesson.id)}
+                  onCompletion={() => setCompleting(lesson.id)}
                   onDelete={() => setDeleting(lesson)}
                 />
               );
@@ -701,6 +733,30 @@ function Outline({
           </Button>
         </div>
       )}
+      <OutlineTiming
+        modules={modules}
+        course={{
+          id: course.id,
+          cohorts: course.cohorts ?? [],
+          withoutCohort: course.withoutCohort ?? 0,
+        }}
+        timingModule={timingModule}
+        timingLesson={timingLesson}
+        completing={completing}
+        onClose={() => {
+          setTimingModule(null);
+          setTimingLesson(null);
+          setCompleting(null);
+        }}
+        onModule={(moduleId, release) =>
+          commit(
+            modules.map((one) =>
+              one.id === moduleId ? { ...one, release } : one,
+            ),
+          )
+        }
+        onLesson={changeLesson}
+      />
       <AlertDialog
         open={!!deleting}
         onOpenChange={(open) => !open && setDeleting(null)}
@@ -741,6 +797,8 @@ function LessonRow({
   onDragOver,
   onStep,
   onUpdate,
+  onTiming,
+  onCompletion,
   onDelete,
 }: {
   lesson: AdminLesson;
@@ -754,11 +812,9 @@ function LessonRow({
   onDragEnd: () => void;
   onDragOver: (after: boolean) => void;
   onStep: (by: -1 | 1) => void;
-  onUpdate: (input: {
-    title?: string;
-    preview?: boolean;
-    minutes?: number | null;
-  }) => void;
+  onUpdate: (input: LessonInput) => void;
+  onTiming: () => void;
+  onCompletion: () => void;
   onDelete: () => void;
 }) {
   const minutesId = useId();
@@ -822,6 +878,11 @@ function LessonRow({
         onSave={(title) => onUpdate({ title })}
       />
       <LessonState lesson={lesson} />
+      {!lesson.preview && <ReleaseBadge rule={lesson.release} />}
+      <QuizBadge
+        completeWhen={lesson.completeWhen}
+        problem={lesson.quizProblem}
+      />
       <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] text-muted-foreground">
         <Switch
           id={previewId}
@@ -872,6 +933,13 @@ function LessonRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={onTiming}>
+              When it opens…
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onCompletion}>
+              How it's completed…
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem disabled={first} onSelect={() => onStep(-1)}>
               Move up
             </DropdownMenuItem>
@@ -886,6 +954,79 @@ function LessonRow({
         </DropdownMenu>
       )}
     </li>
+  );
+}
+
+/** The outline's timing and completion dialogs, for whichever one is open. */
+function OutlineTiming({
+  modules,
+  course,
+  timingModule,
+  timingLesson,
+  completing,
+  onClose,
+  onModule,
+  onLesson,
+}: {
+  modules: AdminModule[];
+  course: TimingCourse;
+  timingModule: string | null;
+  timingLesson: string | null;
+  completing: string | null;
+  onClose: () => void;
+  onModule: (moduleId: string, release: AdminModule["release"]) => void;
+  onLesson: (lessonId: string, input: LessonInput) => void;
+}) {
+  const module = modules.find((one) => one.id === timingModule);
+  const lessonAt = (id: string | null) => {
+    for (const one of modules) {
+      const lesson = one.lessons.find((item) => item.id === id);
+      if (lesson) return { lesson, module: one };
+    }
+    return null;
+  };
+  const timed = lessonAt(timingLesson);
+  const completed = lessonAt(completing)?.lesson;
+  return (
+    <>
+      <ReleaseDialog
+        open={!!module}
+        of="module"
+        name={module?.title ?? "this module"}
+        rule={module?.release}
+        course={course}
+        onClose={onClose}
+        onSave={(release) => {
+          if (module) onModule(module.id, release);
+          onClose();
+        }}
+      />
+      <ReleaseDialog
+        open={!!timed}
+        of="lesson"
+        name={timed?.lesson.title ?? "this lesson"}
+        rule={timed?.lesson.release}
+        inherited={timed?.module.release ?? null}
+        course={course}
+        onClose={onClose}
+        onSave={(release) => {
+          if (timed) onLesson(timed.lesson.id, { release });
+          onClose();
+        }}
+      />
+      <CompletionDialog
+        open={!!completed}
+        name={completed?.title ?? "this lesson"}
+        completeWhen={completed?.completeWhen}
+        quizFormId={completed?.quizFormId}
+        problem={completed?.quizProblem}
+        onClose={onClose}
+        onSave={(input) => {
+          if (completed) onLesson(completed.id, input);
+          onClose();
+        }}
+      />
+    </>
   );
 }
 

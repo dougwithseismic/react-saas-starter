@@ -36,6 +36,7 @@ import { EText, SiteLink, useEditing, useSite } from "../site/kit/editable";
 import { MediaImg } from "../site/kit/media";
 import { defineBlock, Kicker } from "../site/kit/ui";
 import { CourseOfferBox, useCourseProgress } from "./offer";
+import { opensLabel } from "./release";
 import { editorSampleCourse, editorSampleSite } from "./sample";
 import "./courses.css";
 
@@ -243,6 +244,8 @@ function CourseSyllabusView({ open = "first" }: SyllabusProps) {
   const { course, editing } = shown;
   const done = new Set(progress.data?.completed ?? []);
   const opens = progress.data?.state === "open";
+  // Lessons on a timer not open to them yet (part B1), with when.
+  const opensAt = progress.data?.opensAt ?? {};
   let number = 0;
   return (
     <Section className="co-section" id="syllabus">
@@ -300,7 +303,8 @@ function CourseSyllabusView({ open = "first" }: SyllabusProps) {
                       {module.lessons.map((lesson) => {
                         number += 1;
                         const complete = done.has(lesson.id);
-                        const playable = opens || lesson.preview;
+                        const waiting = lesson.id in opensAt;
+                        const playable = (opens || lesson.preview) && !waiting;
                         const body = (
                           <>
                             <span
@@ -309,6 +313,8 @@ function CourseSyllabusView({ open = "first" }: SyllabusProps) {
                             >
                               {complete ? (
                                 <CircleCheck aria-label="Done" />
+                              ) : waiting ? (
+                                <Clock aria-label="Not open yet" />
                               ) : playable ? (
                                 <PlayCircle aria-hidden="true" />
                               ) : (
@@ -321,6 +327,11 @@ function CourseSyllabusView({ open = "first" }: SyllabusProps) {
                             </span>
                             {lesson.preview && !opens && (
                               <span className="co-chip">Free preview</span>
+                            )}
+                            {waiting && (
+                              <span className="co-lesson-opens">
+                                {opensLabel(opensAt[lesson.id] ?? null)}
+                              </span>
                             )}
                             {lesson.minutes ? (
                               <span className="co-lesson-minutes">

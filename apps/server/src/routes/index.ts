@@ -414,7 +414,17 @@ export function apiRoutes(
   // paywalls, for the page answers and the admin alike.
   const viewers = createViewers(db, auth, {
     courses: (user) => courses.grantsOf(user),
+    // When each course's clock started for them (PRD 99, part B1), for
+    // lessons that open on a timer.
+    clocks: (userId) => courses.clocksOf(userId),
   });
+  // A quiz passed completes the lessons it's set to complete (part B1).
+  forms.onQuizScored(async (scored) => {
+    if (scored.passed) await courses.quizPassed(scored.formId, scored.userId);
+  });
+  // A lesson's quiz opens with the lesson: its questions can't be read or
+  // taken before then (admins excepted).
+  forms.gateQuizzes((formId, userId) => courses.quizOpenTo(formId, userId));
   const paywalls = createPaywalls(db, { pages, viewers, billing });
   // The store's cart and checkout (PRD 93, part B), on billing's Stripe.
   const cart = createCart(db, {
@@ -537,7 +547,10 @@ export function apiRoutes(
       }),
     )
     .route("/api", storeRoutes(auth, store, pages))
-    .route("/api", courseRoutes(auth, courses, pages, viewers))
+    .route(
+      "/api",
+      courseRoutes(auth, courses, pages, viewers, env.BETTER_AUTH_SECRET),
+    )
     .route(
       "/api",
       checkoutRoutes(auth, cart, checkout, {

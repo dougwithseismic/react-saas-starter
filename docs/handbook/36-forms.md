@@ -21,7 +21,7 @@ visitors saw it, started it and sent it.
 | Build | the Screens switcher (Form, Thank you, Error, Closed), each a page-editor canvas; Form holds the steps and fields, with any block between them, and the selected field's or step's settings on the right |
 | Submissions | the inbox: filter, search, star, archive, mark spam, bulk actions, the detail drawer and CSV export |
 | Results | views, starts, sends, conversion, where people stop between steps, each day, and sources |
-| Settings | slug, button words, what happens after sending (the Thank you screen or a page), the daily cap and where the form is used |
+| Settings | slug, button words, what happens after sending (the Thank you screen or a page), quiz mode (right answers, explanations, pass mark and tries), the daily cap and where the form is used |
 | Connect | where answers go next: email the team, Slack, an auto-reply, the newsletter and the form's webhooks, each with a test send |
 
 The three fixed forms (signup, contact and download, see [Audience](audience)) still exist. This
@@ -286,8 +286,10 @@ the definition by id, with any site block between them.
 attempt?, context }`. `{form}` is the id or the slug, so other sites and scripts can post to the slug. The
 route:
 
-1. Rate-limits by IP. The IP is used as a salted hash and never stored.
-2. Loads the published definition and refuses if the form isn't live.
+1. Loads the published definition and refuses if the form isn't live.
+2. Rate-limits by IP, or a signed-in quiz try by person (30 per 10 minutes, `quizTryLimit`), so
+   a class behind one address isn't held back. The IP is used as a salted hash and never
+   stored.
 3. Runs `checkFormAnswers` and answers `400` with field errors, keyed by field id.
 4. Checks for spam. Suspect answers are kept with `status = 'spam'` and a reason, and the
    visitor still sees success. The reasons:
@@ -299,6 +301,12 @@ route:
    event and calls the `forms.onSubmitted` listeners.
 
 Spam returns `{ ok: true, id: null }` and fires no event or listener.
+
+A live quiz (see "Quizzes" below) is never answered like spam: it answers `401` to someone
+signed out, `403` when it completes course lessons none of which is open to them or Turnstile
+fails, `400` when the honeypot is filled, `409` once their tries are used and `429` past the
+per-person limit, and a real answer comes back with `quiz`, its mark. Its tries skip the fill
+timer and the daily cap, and the public form isn't `full` at the cap.
 
 The context on every answer:
 
@@ -526,6 +534,41 @@ it ("What would make it a 10?"), their answers grouped by the scored answer (up 
 (`FormScoresSection` in `features/forms/admin/scores.tsx`), and an overlay's results page shows
 the same for the answers sent from it (`overlay=<id>`, matching `context.overlay.id`).
 
+### Quizzes (PRD 99, part B1)
+
+Settings → Quiz turns a form into a quiz (`QuizSettingsCard` in `features/forms/admin/quiz.tsx`).
+Each radio, select, checkboxes, short text or number question can have its right answers and an
+explanation, and the form has a pass mark (percent) and a number of tries (blank for any). The
+quiz is `formQuizSchema` in `packages/contracts/src/form-quiz.ts` (`{ enabled, passMark,
+attempts, answers }`, answers by field id). It's saved with the draft in `forms.quiz`, kept out
+of the definition, and Publish copies it to `forms.published_quiz` with the fields.
+
+The answers never leave the server before a try is scored. The public form
+(`GET /api/forms/{form}`) carries `quiz: { passMark, attempts, questions }` and nothing else.
+`GET /api/forms/{form}/quiz` (`private, no-store`) tells the signed-in person where they stand:
+their tries, tries left, best score and whether they've passed.
+
+A form is a live quiz only when it's live, in quiz mode where it's published, and has at least
+one question with its right answer set (`scorableQuiz`, `liveQuizOf`); a form in quiz mode with
+nothing to score is an ordinary form. A quiz is taken signed in, so tries count per person.
+The submit route scores every question that has a right answer set (`scoreQuiz`): one a show-if
+rule hid comes back unanswered and counts as wrong, so steering the rules can't raise a score.
+A choice is right if it's one of the right answers, a checkboxes question only with exactly the
+right set, text ignores case and spacing, and a number compares as a number. Questions without
+an answer set aren't scored. Each try is a row in `form_quiz_attempts` (score, passed and the
+mark), written under a lock per person and form, so two tries at once can't both take the last
+one. The try count is per form, so a form used by two courses shares one count. The answer carries the
+mark (`quizResultSchema`): the score, each question right or wrong with its explanation, and the
+right answer only once they've passed or have no tries left (`withheldAnswers`), so a retake
+can't be copied. Sending the same `attempt` again returns the same mark. The renderer shows it
+in place of the Thank you screen (`QuizResultView` in `features/forms/quiz-result.tsx`), with
+Retake while tries remain. A refused try (any 4xx but 404) shows its reason above the button,
+answers kept, and an answer without a mark says the try wasn't counted; neither shows Thank
+you. Listeners registered with `forms.onQuizScored` hear each scored try: courses complete a
+lesson on a pass (see [Courses](courses)). Courses also gate a quiz that completes their
+lessons (`forms.gateQuizzes`): the public form and its submit answer `403` to anyone none of
+those lessons is open to, with `private, no-store` on the form.
+
 ### Tests
 
 `form.submitted` is in the analytics registry with `goalFilter: "form"`. An experiment's goal
@@ -550,6 +593,13 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
     migration `0045_form-destinations.sql`.
   - `form_files` (PRD 75, part B): id, form, submission (null until sent), field key, name,
     mime, size, storage key. Migration `0048_form-files.sql`.
+  - Quizzes (PRD 99, part B1): `forms.quiz` and `forms.published_quiz`, and
+    `form_quiz_attempts` (form, person, submission, score, passed, the mark). Migration
+    `0077_courses-run-themselves.sql`.
+- Quizzes: `packages/contracts/src/form-quiz.ts` (`formQuizSchema`, `publicQuizSchema`,
+  `quizResultSchema`, `quizStandingSchema`, `quizQuestions`, `scoreQuiz`, `withheldAnswers`),
+  `forms.quizStanding` and `forms.onQuizScored` in the service, `features/forms/admin/quiz.tsx`
+  (Settings → Quiz) and `features/forms/quiz-result.tsx` (the mark and the line above a quiz).
 - Scores (PRD 95): `packages/contracts/src/form-scores.ts` (`formScoreOptions`,
   `formFieldScore`, `formFollowUps`, `computeFormScores`, `npsOf`, `formScoresSchema`), the
   rating styles and Other in `forms.ts`, `forms.scores` in the service, and
@@ -609,6 +659,8 @@ counts a conversion for the visitor's variant. See [Experiments](experiments).
 
 - The server validates every answer against the published definition. Never trust the client's
   checks.
+- A quiz is scored on the server alone. Its right answers stay out of the definition and every
+  public answer, and a mark shows them only after a pass or the last try.
 - Hidden fields' values are dropped on the server, not just hidden in the browser.
 - Spam is kept and filed, never thrown away, and the visitor always sees success.
 - Never store the raw IP.

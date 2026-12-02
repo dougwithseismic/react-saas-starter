@@ -13,6 +13,7 @@ import {
   formUpdateSchema,
   okSchema,
   publicFormSchema,
+  quizStandingSchema,
   submissionBulkSchema,
   submissionListQuerySchema,
   submissionListSchema,
@@ -31,7 +32,7 @@ import {
 } from "../../lib/openapi.js";
 import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
-import { rateLimit } from "../../middleware/rate-limit.js";
+import { fixedWindow, rateLimit } from "../../middleware/rate-limit.js";
 import { publicFormLimit } from "../audience/routes.js";
 import type { Auth } from "../auth/auth.js";
 import { type CountryHeader, visitorCountry } from "../experiments/country.js";
@@ -68,6 +69,10 @@ const binary = {
 };
 // Each address may upload this many files to forms per ten minutes.
 export const formFileLimit = { limit: 30, windowMs: 10 * 60 * 1000 };
+// Each signed-in person may send this many quiz tries per ten minutes
+// (PRD 99, part B1), wherever they are: a class behind one address isn't
+// held back by the per-address limit.
+export const quizTryLimit = { limit: 30, windowMs: 10 * 60 * 1000 };
 const exportQuery = submissionListQuerySchema.omit({
   page: true,
   pageSize: true,
@@ -79,17 +84,22 @@ export function formRoutes(
   {
     limits = publicFormLimit,
     fileLimits = formFileLimit,
+    quizLimits = quizTryLimit,
     countryHeader,
   }: {
     limits?: typeof publicFormLimit;
     fileLimits?: typeof formFileLimit;
+    quizLimits?: typeof quizTryLimit;
     countryHeader?: CountryHeader;
   } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
-  app.use("/forms/:form/submissions", rateLimit(limits));
+  // Sends are counted once the service knows what they are: a signed-in
+  // quiz try per person, anything else per address.
+  const sends = fixedWindow(limits);
+  const quizTries = fixedWindow(quizLimits);
   app.use("/forms/:form/files", rateLimit(fileLimits));
   app.use("/admin/forms", requireAdmin(auth));
   app.use("/admin/forms/*", requireAdmin(auth));
@@ -111,14 +121,48 @@ export function formRoutes(
           responses: {
             200: {
               description:
-                "A form as visitors see it: the published definition (null while it is a draft) and its status. Public.",
+                "A form as visitors see it: the published definition (null while it is a draft) and its status. Public. A quiz (PRD 99, part B1) never carries its answers, and one that completes course lessons is answered only to someone one of those lessons is open to (`private, no-store`).",
               content: json(publicFormSchema),
             },
+            403: errorResponse(
+              "A quiz for course lessons none of which is open to this person",
+            ),
             ...notFound,
           },
         }),
-        async (c) =>
-          c.json(await forms.publicForm(c.req.valid("param").form), 200),
+        async (c) => {
+          const form = await forms.publicForm(
+            c.req.valid("param").form,
+            async () => (await requestSession(c, auth))?.user.id ?? null,
+          );
+          if (form.quiz) c.header("Cache-Control", "private, no-store");
+          return c.json(form, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/forms/{form}/quiz",
+          tags,
+          request: { params: publicParam },
+          responses: {
+            200: {
+              description:
+                "Where the signed-in person stands with a live quiz (PRD 99, part B1): their tries, tries left, best score and whether they've passed. Never the answers. Answered to them alone (`private, no-store`).",
+              content: json(quizStandingSchema),
+            },
+            404: errorResponse("Form not found, or not a live quiz"),
+          },
+        }),
+        async (c) => {
+          const session = await requestSession(c, auth);
+          const standing = await forms.quizStanding(
+            c.req.valid("param").form,
+            session?.user.id ?? null,
+          );
+          c.header("Cache-Control", "private, no-store");
+          return c.json(standing, 200);
+        },
       )
       .openapi(
         createRoute({
@@ -132,18 +176,27 @@ export function formRoutes(
           responses: {
             200: {
               description:
-                "Checks the answers against the published form. `ok: false` carries a message per field key. Suspected spam (the honeypot, a form sent too fast, a failed Turnstile check or the daily limit) is answered like a success and stored as spam. Public.",
+                "Checks the answers against the published form. `ok: false` carries a message per field key. Suspected spam (the honeypot, a form sent too fast, a failed Turnstile check or the daily limit) is answered like a success and stored as spam. A quiz (PRD 99, part B1) is scored here, on the server, against every question with an answer set (one a rule hid counts as wrong), and `quiz` carries the mark: each question's explanation, and its right answer only once the person has passed or has no tries left. A quiz needs a signed-in account; its tries skip the daily cap and the fill timer, are limited per person rather than per address, and a failed bot check is refused with an error, never answered like a success. Public.",
               content: json(formSubmitResultSchema),
             },
             400: errorResponse("The request is not valid"),
-            409: errorResponse("The form isn't taking answers right now"),
-            429: errorResponse("Too many forms sent from this address"),
+            401: errorResponse("Sign in to take this quiz"),
+            403: errorResponse(
+              "A quiz for course lessons none of which is open to this person, or a quiz try that failed the Turnstile check",
+            ),
+            409: errorResponse(
+              "The form isn't taking answers right now, or every try at the quiz is used",
+            ),
+            429: errorResponse(
+              "Too many forms sent from this address, or quiz tries from this account",
+            ),
             ...notFound,
           },
         }),
         async (c) => {
           const headers = c.req.raw.headers;
           const session = await requestSession(c, auth);
+          const ip = headers.get(CLIENT_IP_HEADER);
           const result = await forms.submit(
             c.req.valid("param").form,
             c.req.valid("json"),
@@ -153,7 +206,20 @@ export function formRoutes(
               userEmail: session?.user.email ?? null,
               userAgent: headers.get("user-agent"),
               country: await visitorCountry(headers, countryHeader),
-              ip: headers.get(CLIENT_IP_HEADER),
+              ip,
+              limit: (quizTry) => {
+                const taken =
+                  quizTry && session
+                    ? quizTries.take(session.user.id)
+                    : sends.take(ip ?? "unknown");
+                if (taken.ok) return;
+                c.header("Retry-After", String(taken.retryAfter));
+                throw new HTTPException(429, {
+                  message: quizTry
+                    ? "Too many tries in a row. Wait a few minutes, then try again."
+                    : "Too many requests; try again shortly",
+                });
+              },
             },
           );
           return c.json(result, 200);

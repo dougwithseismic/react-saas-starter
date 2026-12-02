@@ -56,6 +56,7 @@ function LiveForm({
       screens={data.screens}
       layout={data.layout}
       resolver={query.getOptions().resolver}
+      quiz={data.quiz}
     />
   );
   return preview ? (

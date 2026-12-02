@@ -579,6 +579,49 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/course-pages",
     action: "course.pages_added",
   },
+  // Courses (PRD 99, part B1): a course's cohorts and its students.
+  {
+    method: "POST",
+    path: "/api/admin/courses/{courseId}/cohorts",
+    action: "course.cohort_created",
+    target: { type: "cohort", response: "id" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/courses/{courseId}/cohorts/{cohortId}",
+    action: "course.cohort_updated",
+    target: { type: "cohort", param: "cohortId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/courses/{courseId}/cohorts/{cohortId}",
+    action: "course.cohort_deleted",
+    target: { type: "cohort", param: "cohortId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/courses/{courseId}/students",
+    action: "course.student_enrolled",
+    target: { type: "enrolment", response: "enrolmentId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/courses/{courseId}/students/{enrolmentId}",
+    action: "course.student_updated",
+    target: { type: "enrolment", param: "enrolmentId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/courses/{courseId}/students/{enrolmentId}",
+    action: "course.student_removed",
+    target: { type: "enrolment", param: "enrolmentId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/courses/{courseId}/cohorts/{cohortId}/cohortless",
+    action: "course.students_moved",
+    target: { type: "cohort", param: "cohortId" },
+  },
   // Checkout (PRD 93, part B): discount codes.
   {
     method: "POST",

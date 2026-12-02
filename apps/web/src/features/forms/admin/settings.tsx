@@ -3,7 +3,8 @@
  * how much it takes in a day, spam protection and the pages showing it.
  * Settings are part of the draft, so they go live with Publish like fields.
  * What visitors read after sending, on a failure and while closed is
- * designed on Build's screens (PRD 87, part A); this links there.
+ * designed on Build's screens (PRD 87, part A); this links there. Quiz
+ * mode (PRD 99, part B1) is set here too: its card is in ./quiz.
  */
 import {
   type FormDefinition,
@@ -29,6 +30,7 @@ import { ArrowRight, FileText, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { publicFormOptions } from "../api";
 import type { Problem } from "./draft";
+import { QuizSettingsCard } from "./quiz";
 
 /** A line about one of the form's screens, with the way to design it. */
 function ScreenLink({
@@ -291,6 +293,13 @@ export function FormSettingsTab({
             text="When you close the form from its menu, or it's had its most answers for the day, visitors see the Closed screen."
           />
         </SettingsCard>
+
+        <QuizSettingsCard
+          key={form.id}
+          form={form}
+          definition={definition}
+          onSave={onSave}
+        />
 
         <SettingsCard title="Spam protection">
           <div className="flex gap-2.5">

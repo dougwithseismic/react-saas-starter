@@ -494,8 +494,8 @@ search, assistants or the share card.
   folder's with its `scope`). Admin → Pages badges a locked page or folder "Members".
 - A course's lesson (a page at `courses/<course>/<lesson>`, PRD 99) is locked by its course, not
   by Page settings: on a lesson, Page settings shows a Lesson section (`LessonSettings` in
-  `features/courses/admin/lesson-settings.tsx`: the course and module, free preview, length) in
-  place of Password and Access. See [Courses](courses).
+  `features/courses/admin/lesson-settings.tsx`: the course and module, free preview, length,
+  when it opens and how it's completed) in place of Password and Access. See [Courses](courses).
 - The Locked block (`Locked` in `features/site/paywall/locked.tsx`, settings in
   `features/editor/locked-block.tsx`) is a plain Craft canvas node with `rule`, `paywall` (null
   for the default) and `otherwise` (`paywall` or `hide`). It's in the Insert tab's Members group

@@ -22,6 +22,7 @@ import {
   paidPlanIds,
   plans,
 } from "./billing.js";
+import { cohortSchema, releaseRuleSchema } from "./course-release.js";
 import {
   type AccessRule,
   type AccessViewer,
@@ -342,6 +343,15 @@ export const lessonMinutesSchema = z
   .min(1, "Use 1 to 600 minutes")
   .max(courseLimits.minutes, "Use 1 to 600 minutes");
 
+/**
+ * How a lesson is completed (PRD 99, part B1): ticked (or 90% of its
+ * video watched), or by passing its quiz, a form in quiz mode the player
+ * shows under the lesson.
+ */
+export const lessonCompletions = ["marked", "quiz"] as const;
+export const lessonCompletionSchema = z.enum(lessonCompletions);
+export type LessonCompletion = z.infer<typeof lessonCompletionSchema>;
+
 export const adminLessonSchema = z.object({
   id: z.string(),
   moduleId: z.string(),
@@ -356,11 +366,23 @@ export const adminLessonSchema = z.object({
   // Its page: draft, published, or published with unpublished changes.
   status: z.enum(["draft", "published"]),
   hasUnpublishedChanges: z.boolean(),
+  // When it opens (PRD 99, part B1): its own rule; null (or left out)
+  // follows its module's. Optional so older answers still read.
+  release: releaseRuleSchema.nullable().optional(),
+  completeWhen: lessonCompletionSchema.optional(),
+  // The form in quiz mode that completes it.
+  quizFormId: z.string().nullable().optional(),
+  // Why that quiz can't be taken right now (the form is closed, out of
+  // quiz mode or has no question with an answer set), while the lesson is
+  // ticked as usual; null when it's fine.
+  quizProblem: z.string().nullable().optional(),
 });
 export type AdminLesson = z.infer<typeof adminLessonSchema>;
 export const adminModuleSchema = z.object({
   id: z.string(),
   title: z.string(),
+  // When its lessons open; null (or left out) is when someone enrols.
+  release: releaseRuleSchema.nullable().optional(),
   lessons: z.array(adminLessonSchema),
 });
 export type AdminModule = z.infer<typeof adminModuleSchema>;
@@ -370,6 +392,11 @@ export const adminCourseSchema = courseDetailsSchema.extend({
   status: courseStatusSchema,
   access: courseAccessSchema,
   modules: z.array(adminModuleSchema),
+  // Its cohorts (PRD 99, part B1), by start date.
+  cohorts: z.array(cohortSchema).optional(),
+  // Students in no cohort, whose cohort timers count from when they
+  // enrolled.
+  withoutCohort: z.number().int().nonnegative().optional(),
   // Sample content the template installed (`sample_`), until edited.
   sample: z.boolean(),
   enrolments: z.number().int().nonnegative(),
@@ -422,6 +449,8 @@ export const courseOutlineSchema = z.object({
           .trim()
           .min(1, "Name the module")
           .max(courseLimits.moduleTitle),
+        // When its lessons open; left out keeps what it has.
+        release: releaseRuleSchema.nullable().optional(),
         lessons: z.array(z.string().min(1).max(200)).max(courseLimits.lessons),
       }),
     )
@@ -441,9 +470,15 @@ export const lessonCreateSchema = z.object({
   name: lessonNameSchema.optional(),
   preview: z.boolean().default(false),
   minutes: lessonMinutesSchema.nullable().default(null),
+  release: releaseRuleSchema.nullable().default(null),
+  completeWhen: lessonCompletionSchema.default("marked"),
+  quizFormId: z.string().min(1).max(200).nullable().default(null),
 });
 export type LessonCreate = z.input<typeof lessonCreateSchema>;
-/** Renames a lesson or sets it as a free preview, inline or in its page's settings. */
+/**
+ * Renames a lesson, sets it as a free preview, times it or sets how it's
+ * completed, inline or in its page's settings.
+ */
 export const lessonUpdateSchema = z
   .object({
     title: z
@@ -453,6 +488,9 @@ export const lessonUpdateSchema = z
       .max(courseLimits.lessonTitle),
     preview: z.boolean(),
     minutes: lessonMinutesSchema.nullable(),
+    release: releaseRuleSchema.nullable(),
+    completeWhen: lessonCompletionSchema,
+    quizFormId: z.string().min(1).max(200).nullable(),
   })
   .partial()
   .refine((value) => Object.keys(value).length > 0, "Nothing to change");
@@ -501,6 +539,12 @@ export const publicLessonSchema = z.object({
   path: z.string(),
   minutes: z.number().int().nullable(),
   preview: z.boolean(),
+  // The rule that times it (its own, else its module's); each learner's
+  // date is in their progress. Left out, it's open (and marked done).
+  release: releaseRuleSchema.nullable().optional(),
+  // "quiz" while its quiz can be taken; the quiz's form is named only in
+  // the progress of someone it's open to (`quizzes`), never here.
+  completeWhen: lessonCompletionSchema.optional(),
 });
 export type PublicLesson = z.infer<typeof publicLessonSchema>;
 export const publicModuleSchema = z.object({
@@ -624,6 +668,16 @@ export const courseProgressSchema = z.object({
     })
     .nullable(),
   completedAt: z.string().nullable(),
+  // Lessons not open to them yet (PRD 99, part B1), by id: when each
+  // opens (null was a cohort they didn't have; no longer sent).
+  opensAt: z.record(z.string(), z.string().nullable()).optional(),
+  cohort: z
+    .object({ id: z.string(), name: z.string(), startsAt: z.string() })
+    .nullable()
+    .optional(),
+  // The quiz form of each lesson open to them that completes by its quiz,
+  // by lesson id. A lesson not open to them names none.
+  quizzes: z.record(z.string(), z.string()).optional(),
 });
 export type CourseProgress = z.infer<typeof courseProgressSchema>;
 
@@ -647,10 +701,87 @@ export type CourseJoinInput = z.infer<typeof courseJoinInputSchema>;
 export const courseJoinSchema = z.object({
   state: z.enum(courseOfferStates),
 });
+
+/**
+ * A course's reminders (the nudge and lesson openings) turned off, or back
+ * on, from the link in one of them (PRD 99, part B1). The token is the
+ * link's; the welcome and completion emails aren't reminders.
+ */
+export const courseRemindersInputSchema = z.object({
+  token: z.string().trim().min(16).max(200),
+  on: z.boolean().default(false),
+});
+export type CourseRemindersInput = z.input<typeof courseRemindersInputSchema>;
+export const courseRemindersSchema = z.object({
+  course: z.string(),
+  on: z.boolean(),
+});
+export type CourseReminders = z.infer<typeof courseRemindersSchema>;
 /** The published courses, for the agent and the list block. */
 export const courseCatalogueSchema = z.object({
   courses: z.array(courseCardSchema),
 });
+
+/* Students (PRD 99, part B1) ---------------------------------------------- */
+
+export const courseStudentLimit = 200;
+
+/** One person enrolled, as Admin → Courses → Students lists them. */
+export const courseStudentSchema = z.object({
+  enrolmentId: z.string(),
+  userId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  source: z.enum(enrolmentSources),
+  cohortId: z.string().nullable(),
+  enrolledAt: z.string(),
+  lastActiveAt: z.string(),
+  completedAt: z.string().nullable(),
+  // Published lessons they've done.
+  done: z.number().int().nonnegative(),
+  // Each quiz lesson they've tried: their best score and whether they
+  // passed.
+  quizzes: z.array(
+    z.object({
+      lessonId: z.string(),
+      best: z.number().int(),
+      passed: z.boolean(),
+      attempts: z.number().int(),
+    }),
+  ),
+});
+export type CourseStudent = z.infer<typeof courseStudentSchema>;
+
+export const courseStudentsSchema = z.object({
+  students: z.array(courseStudentSchema),
+  // Everyone who matches, of whom the first 200 are listed.
+  total: z.number().int().nonnegative(),
+  // The published lessons progress counts.
+  lessons: z.number().int().nonnegative(),
+  cohorts: z.array(cohortSchema),
+  // The lessons completed by a quiz, for the results column.
+  quizLessons: z.array(z.object({ id: z.string(), title: z.string() })),
+});
+export type CourseStudents = z.infer<typeof courseStudentsSchema>;
+
+export const courseStudentsQuerySchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  // A cohort's id, or "none" for people in none.
+  cohort: z.string().max(200).optional(),
+});
+export type CourseStudentsQuery = z.infer<typeof courseStudentsQuerySchema>;
+
+/** An admin enrolling someone by their account's email. */
+export const studentEnrolInputSchema = z.object({
+  email: z.string().trim().toLowerCase().email("Enter their account's email"),
+  cohortId: z.string().max(200).nullable().optional(),
+});
+export type StudentEnrolInput = z.infer<typeof studentEnrolInputSchema>;
+/** Moves someone to a cohort, or out of every one. */
+export const studentUpdateInputSchema = z.object({
+  cohortId: z.string().max(200).nullable(),
+});
+export type StudentUpdateInput = z.infer<typeof studentUpdateInputSchema>;
 
 /* Totals, resume and words ------------------------------------------------ */
 

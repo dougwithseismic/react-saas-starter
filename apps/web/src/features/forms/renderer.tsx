@@ -7,7 +7,9 @@
  * sending, when sending fails and while it's closed, the form shows its
  * designed screens (PRD 87, part A). A form laid out in the builder (part
  * B) draws each step from its layout, with the blocks between its fields;
- * the steps, rules and checks still come from the definition.
+ * the steps, rules and checks still come from the definition. A form in
+ * quiz mode (PRD 99, part B1) is scored on the server and shows its mark
+ * in place of the Thank you screen, with a retake while tries remain.
  */
 import { Editor, Frame, type Resolver } from "@craftjs/core";
 import {
@@ -30,6 +32,8 @@ import {
   isOtherAnswer,
   layoutHasBlocks,
   type PageContent,
+  type PublicQuiz,
+  type QuizResult,
   ratingPointLabel,
   ratingRange,
   ratingStyle,
@@ -69,6 +73,7 @@ import { upgradeContent } from "../site/primitives";
 import { clickIds, submitForm } from "./api";
 import { FileField, type FileItem } from "./file-field";
 import { FormRunContext, layoutResolver } from "./layout";
+import { QuizIntro, QuizResultView } from "./quiz-result";
 import { FormScreen } from "./screen";
 import "./forms.css";
 
@@ -99,6 +104,10 @@ type Props = {
   resolver?: Resolver;
   /** Preview only: a send fails, to show the Error screen. */
   failSends?: boolean;
+  /** Quiz mode (PRD 99, part B1): its pass mark and tries, never answers. */
+  quiz?: PublicQuiz | null;
+  /** A try was scored: the lesson player hears it to update progress. */
+  onQuizScored?: (result: QuizResult) => void;
 };
 
 export function FormRenderer({
@@ -112,6 +121,8 @@ export function FormRenderer({
   layout,
   resolver,
   failSends = false,
+  quiz = null,
+  onQuizScored,
 }: Props) {
   const id = useId();
   // In an overlay (PRD 79, part C), answers name it; its preview sends nothing.
@@ -131,6 +142,10 @@ export function FormRenderer({
   const [closedNow, setClosedNow] = useState(false);
   // A preview's Try again, each time (it fails again while failing is on).
   const [retries, setRetries] = useState(0);
+  // A quiz's mark after a try, and why a try was refused (signed out, no
+  // tries left), said above the button rather than as the Closed screen.
+  const [scored, setScored] = useState<QuizResult | null>(null);
+  const [quizProblem, setQuizProblem] = useState<string | null>(null);
   // Turnstile's token is good for one send: each send spends it, and the
   // widget starts again (a new key) for the next one.
   const [token, setToken] = useState<string>();
@@ -327,6 +342,18 @@ export function FormRenderer({
       },
       onError: (error) => {
         moved.current = true;
+        // A quiz try refused (sign in first, every try used, too many at
+        // once, its lesson not open): said in the quiz, answers kept,
+        // never the Thank you screen.
+        if (
+          quiz &&
+          error instanceof ApiError &&
+          error.status < 500 &&
+          error.status !== 404
+        ) {
+          setQuizProblem(error.message);
+          return;
+        }
         // Closed (or deleted) while they were filling it in: say so, not
         // "try again".
         if (
@@ -354,6 +381,23 @@ export function FormRenderer({
         // For overlays opened by a sent form, or shown to those who sent one
         // (PRD 88, part B).
         if (formId) noteFormSent(formId);
+        // A quiz shows its mark here, not the Thank you screen.
+        if (result.quiz) {
+          moved.current = true;
+          setQuizProblem(null);
+          setScored(result.quiz);
+          onQuizScored?.(result.quiz);
+          return;
+        }
+        // A quiz try that came back without a mark wasn't counted: say
+        // so, rather than thank them for it.
+        if (quiz) {
+          moved.current = true;
+          setQuizProblem(
+            "That try wasn't counted. Reload the page and send your answers again.",
+          );
+          return;
+        }
         overlay?.onSubmitted();
         if (settings.redirectUrl && !overlay?.goesTo) {
           window.location.assign(settings.redirectUrl);
@@ -399,7 +443,33 @@ export function FormRenderer({
     started.current = false;
   }
 
+  /** A quiz again, from the start, while tries remain. */
+  function retake() {
+    moved.current = true;
+    mutation.reset();
+    setScored(null);
+    setQuizProblem(null);
+    attempt.current = undefined;
+    setAnswers(defaults(definition));
+    setErrors({});
+    setStepIndex(0);
+    uploads.current.clear();
+    setBusy({});
+    started.current = false;
+  }
+
   const failCheck = useCallback(() => setCheckFailed(true), []);
+  if (scored)
+    return (
+      <QuizResultView
+        ref={root}
+        result={scored}
+        tone={tone}
+        onRetake={
+          !scored.passed && scored.attemptsLeft !== 0 ? retake : undefined
+        }
+      />
+    );
   const shown = closedProp || closedNow ? "closed" : screen;
   if (shown && resolver)
     return (
@@ -538,6 +608,7 @@ export function FormRenderer({
       )}
       <form noValidate onSubmit={submit} className="relative">
         <Honeypot />
+        {quiz && index === 0 && <QuizIntro quiz={quiz} />}
         {drawn ? (
           <FormRunContext.Provider value={{ stepId: step.id, cell, body }}>
             <Editor key={drawn.data} resolver={drawn.resolver} enabled={false}>
@@ -558,6 +629,11 @@ export function FormRenderer({
             onFail={failCheck}
             tone={tone}
           />
+        )}
+        {quizProblem && (
+          <p className="fm-error t-sm" role="alert">
+            {quizProblem}
+          </p>
         )}
         <div className="fm-actions">
           <button

@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { createDatabase } from "@repo/db";
+import { createDatabase, eq, schema } from "@repo/db";
 import buyerApp from "./app/index.js";
 import { createApp } from "./app.js";
 import { readEnvironment } from "./config/env.js";
@@ -31,6 +31,7 @@ import { createAutomations } from "./modules/automations/service.js";
 import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { createBilling } from "./modules/billing/service.js";
+import { createCourseMail, pruneCourseEmails } from "./modules/courses/mail.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { visitorCountry } from "./modules/experiments/country.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
@@ -278,6 +279,8 @@ async function pruneEvents() {
   try {
     await events.prune();
     await speed.prune();
+    // Course emails' claims past 180 days (PRD 99, part B1).
+    await pruneCourseEmails(db);
   } catch (error) {
     logger.warn(
       { errorName: error instanceof Error ? error.name : "Error" },
@@ -531,6 +534,52 @@ async function tickNewsletter() {
 }
 const newsletterTicks = setInterval(tickNewsletter, 20 * 1000);
 newsletterTicks.unref();
+// Courses' emails to students (PRD 99, part B1), every five minutes:
+// welcomes, lessons that opened on their timer, a nudge after a quiet
+// week and completions. Each is claimed on a unique row before it's sent,
+// so a second replica, or an overlapping run, sends none of them again.
+// Without LOOPS_COURSE_TEMPLATE_ID it does nothing.
+const courseMail = createCourseMail(db, {
+  send: createEmailSender(env),
+  ready: emailConfigured(env, "course"),
+  appOrigin: env.APP_ORIGIN,
+  secret: env.BETTER_AUTH_SECRET,
+  logger,
+});
+// Loops set up without the course template: a published course's
+// students get none of its emails, so say so once at start-up.
+if (env.LOOPS_API_KEY && !env.LOOPS_COURSE_TEMPLATE_ID)
+  void db
+    .select({ id: schema.courses.id })
+    .from(schema.courses)
+    .where(eq(schema.courses.status, "published"))
+    .limit(1)
+    .then(([published]) => {
+      if (published)
+        logger.warn(
+          { missing: ["LOOPS_COURSE_TEMPLATE_ID"] },
+          "Course emails are off: set LOOPS_COURSE_TEMPLATE_ID to send welcomes, lesson openings, nudges and completions",
+        );
+    })
+    .catch(() => undefined);
+let courseMailTicking = false;
+async function tickCourseMail() {
+  if (courseMailTicking) return;
+  courseMailTicking = true;
+  try {
+    const done = await courseMail.tick();
+    if (done.sent || done.failed) logger.info(done, "Course emails ran");
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "Course emails failed; the next run retries",
+    );
+  } finally {
+    courseMailTicking = false;
+  }
+}
+const courseMailTicks = setInterval(tickCourseMail, 5 * 60 * 1000);
+courseMailTicks.unref();
 async function watchReadyTests() {
   try {
     await alertReadyTests(alerts, experiments);
@@ -615,6 +664,7 @@ async function shutdown() {
   clearInterval(webhookPruning);
   clearInterval(pageVersionPruning);
   clearInterval(pageScheduleRuns);
+  clearInterval(courseMailTicks);
   clearInterval(readyTests);
   clearInterval(slowPages);
   clearInterval(feedBuilds);

@@ -3,6 +3,10 @@ import {
   addedLessonSchema,
   adminCourseListSchema,
   adminCourseSchema,
+  cohortInputSchema,
+  cohortlessMovedSchema,
+  cohortSchema,
+  cohortUpdateSchema,
   courseAddress,
   courseCatalogueSchema,
   courseCreateSchema,
@@ -13,7 +17,11 @@ import {
   coursePageSlugs,
   coursePath,
   courseProgressSchema,
+  courseRemindersInputSchema,
+  courseRemindersSchema,
   courseRemovedSchema,
+  courseStudentsQuerySchema,
+  courseStudentsSchema,
   coursesPath,
   type Learner,
   lessonAddress,
@@ -23,6 +31,8 @@ import {
   opensAdmin,
   pageLessonSchema,
   type SiteCourse,
+  studentEnrolInputSchema,
+  studentUpdateInputSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -40,6 +50,7 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { Pages } from "../pages/service.js";
 import type { Viewers } from "../paywalls/access.js";
+import { readReminderToken } from "./mail.js";
 import type { Courses } from "./service.js";
 
 const tags = ["Courses"];
@@ -61,6 +72,13 @@ const courseParams = z.object({ courseId: z.string().min(1).max(200) });
 const lessonParams = courseParams.extend({
   lessonId: z.string().min(1).max(200),
 });
+const cohortParams = courseParams.extend({
+  cohortId: z.string().min(1).max(200),
+});
+const studentParams = courseParams.extend({
+  enrolmentId: z.string().min(1).max(200),
+});
+const enrolmentSchema = z.object({ enrolmentId: z.string() });
 const slugParams = z.object({ slug: z.string().min(1).max(80) });
 const learnerParams = z.object({ lessonId: z.string().min(1).max(200) });
 
@@ -133,6 +151,8 @@ export function courseRoutes(
   courses: Courses,
   pages: Pick<Pages, "installTemplate">,
   viewers: Viewers,
+  /** Checks the reminders' one-click links (BETTER_AUTH_SECRET). */
+  secret: string,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -253,10 +273,11 @@ export function courseRoutes(
           responses: {
             200: {
               description:
-                "Where the lesson's video is (whole seconds), or whether it's done. Finishing the last lesson finishes the course, once. Returns their progress.",
+                "Where the lesson's video is (whole seconds), or whether it's done. Finishing the last lesson finishes the course, once. A lesson not open to them yet (timed release) answers 403 with the date it opens; a lesson completed by its quiz answers 409 to `complete`. Returns their progress.",
               content: json(courseProgressSchema),
             },
             ...learnerErrors,
+            409: errorResponse("This lesson completes when its quiz is passed"),
           },
         }),
         async (c) => {
@@ -307,6 +328,40 @@ export function courseRoutes(
             ),
             200,
           );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/courses/reminders",
+          tags,
+          request: {
+            body: { required: true, content: json(courseRemindersInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Turns a course's reminders (the nudge after a quiet week and the lesson-opening emails) off for the enrolment the link was emailed to, or back on with `on: true`, without signing in. The welcome and completion emails aren't reminders. Idempotent. Public.",
+              content: json(courseRemindersSchema),
+            },
+            400: errorResponse("The request is not valid"),
+            404: errorResponse(
+              "The link isn't valid. It may have been mistyped.",
+            ),
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "private, no-store");
+          const { token, on } = c.req.valid("json");
+          const enrolmentId = readReminderToken(secret, token);
+          const saved = enrolmentId
+            ? await courses.setReminders(enrolmentId, on)
+            : null;
+          if (!saved)
+            throw new HTTPException(404, {
+              message: "The link isn't valid. It may have been mistyped.",
+            });
+          return c.json(saved, 200);
         },
       )
       // --- Admin -------------------------------------------------------
@@ -583,6 +638,224 @@ export function courseRoutes(
           });
           c.set("auditDetails", { added });
           return c.json(await courses.list(), 200);
+        },
+      )
+      // --- Cohorts and students (part B1) -------------------------------
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/courses/{courseId}/students",
+          tags,
+          security: signedIn,
+          request: { params: courseParams, query: courseStudentsQuerySchema },
+          responses: {
+            200: {
+              description:
+                "Who's enrolled, newest first (the first 200 that match `q`, a name or email, and `cohort`, a cohort's id or `none`): each one's cohort, enrolled date, lessons done, last active time and quiz results, with the course's cohorts and quiz lessons.",
+              content: json(courseStudentsSchema),
+            },
+            404: errorResponse("No course has that id"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await courses.students(
+              c.req.valid("param").courseId,
+              c.req.valid("query"),
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/courses/{courseId}/students",
+          tags,
+          security: signedIn,
+          request: {
+            params: courseParams,
+            body: { required: true, content: json(studentEnrolInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Enrols someone by their account's email, which opens the course for them whatever its rules say, in a cohort (or the enrolling one when `cohortId` is left out). Someone already enrolled keeps their progress.",
+              content: json(enrolmentSchema),
+            },
+            404: errorResponse("No account uses that email, or no such cohort"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await courses.enrolStudent(
+              c.req.valid("param").courseId,
+              c.req.valid("json"),
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/courses/{courseId}/students/{enrolmentId}",
+          tags,
+          security: signedIn,
+          request: {
+            params: studentParams,
+            body: { required: true, content: json(studentUpdateInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Moves someone to one of the course's cohorts (`null` for none). Lessons timed to the cohort follow its start date.",
+              content: json(enrolmentSchema),
+            },
+            404: errorResponse("They aren't enrolled, or no such cohort"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { courseId, enrolmentId } = c.req.valid("param");
+          return c.json(
+            await courses.updateStudent(
+              courseId,
+              enrolmentId,
+              c.req.valid("json"),
+            ),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/courses/{courseId}/students/{enrolmentId}",
+          tags,
+          security: signedIn,
+          request: { params: studentParams },
+          responses: {
+            200: {
+              description:
+                "Takes someone off the course: their enrolment (and an admin's grant) goes, their lesson progress stays.",
+              content: json(enrolmentSchema),
+            },
+            404: errorResponse("They aren't enrolled"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { courseId, enrolmentId } = c.req.valid("param");
+          return c.json(
+            await courses.removeStudent(courseId, enrolmentId),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/courses/{courseId}/cohorts",
+          tags,
+          security: signedIn,
+          request: {
+            params: courseParams,
+            body: { required: true, content: json(cohortInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Adds a cohort with its own start date. `enrolling` makes it the one new enrolments join (one per course).",
+              content: json(cohortSchema),
+            },
+            404: errorResponse("No course has that id"),
+            409: errorResponse("Another cohort just became the enrolling one"),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await courses.createCohort(
+              c.req.valid("param").courseId,
+              c.req.valid("json"),
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/courses/{courseId}/cohorts/{cohortId}",
+          tags,
+          security: signedIn,
+          request: {
+            params: cohortParams,
+            body: { required: true, content: json(cohortUpdateSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Renames a cohort, moves its start date (its timed lessons move with it) or makes it the enrolling one.",
+              content: json(cohortSchema),
+            },
+            404: errorResponse("No cohort has that id"),
+            409: errorResponse("Another cohort just became the enrolling one"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { courseId, cohortId } = c.req.valid("param");
+          return c.json(
+            await courses.updateCohort(courseId, cohortId, c.req.valid("json")),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/courses/{courseId}/cohorts/{cohortId}",
+          tags,
+          security: signedIn,
+          request: { params: cohortParams },
+          responses: {
+            200: {
+              description:
+                "Deletes a cohort. Its students stay enrolled, in no cohort, so lessons timed to a cohort count from when each of them enrolled.",
+              content: json(z.object({ cohorts: z.array(cohortSchema) })),
+            },
+            404: errorResponse("No cohort has that id"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { courseId, cohortId } = c.req.valid("param");
+          return c.json(await courses.removeCohort(courseId, cohortId), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/courses/{courseId}/cohorts/{cohortId}/cohortless",
+          tags,
+          security: signedIn,
+          request: { params: cohortParams },
+          responses: {
+            200: {
+              description:
+                "Moves every student in no cohort into this one, so lessons timed to a cohort count from its start for them too. Returns how many moved and the cohorts. Audited.",
+              content: json(cohortlessMovedSchema),
+            },
+            404: errorResponse("No cohort has that id"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { courseId, cohortId } = c.req.valid("param");
+          const moved = await courses.moveCohortless(courseId, cohortId);
+          c.set("auditDetails", { moved: moved.moved });
+          return c.json(moved, 200);
         },
       )
   );

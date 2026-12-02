@@ -8,21 +8,31 @@ import {
   addedLessonSchema,
   adminCourseListSchema,
   adminCourseSchema,
+  type CohortInput,
+  type CohortUpdate,
   type CourseCreate,
   type CourseInput,
   type CourseJoinInput,
   type CourseOutline,
   type CourseProgress,
+  type CourseRemindersInput,
+  type CourseStudentsQuery,
+  cohortlessMovedSchema,
+  cohortSchema,
   courseJoinSchema,
   courseProgressSchema,
+  courseRemindersSchema,
   courseRemovedSchema,
+  courseStudentsSchema,
   type LessonCreate,
   type LessonProgressInput,
   type LessonUpdate,
   pageLessonSchema,
+  type StudentEnrolInput,
 } from "@repo/contracts";
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
+import { z } from "zod";
 import { api, post, remove } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 
@@ -156,6 +166,13 @@ export const joinCourse = (slug: string, input: CourseJoinInput) =>
     input,
   );
 
+/**
+ * A course's reminders off (or back on) from the link in one of them
+ * (part B1): no sign-in, the token is the proof.
+ */
+export const setCourseReminders = (input: CourseRemindersInput) =>
+  post("/api/courses/reminders", courseRemindersSchema, input);
+
 // --- Admin → Courses -----------------------------------------------------
 
 export const adminCoursesOptions = queryOptions({
@@ -187,6 +204,8 @@ export const lessonPageOptions = (pageId: string) =>
       ),
   });
 
+const enrolmentSchema = z.object({ enrolmentId: z.string() });
+
 const courseUrl = (id: string) =>
   `/api/admin/courses/${encodeURIComponent(id)}`;
 
@@ -214,4 +233,57 @@ export const adminCourses = {
     ),
   addPages: () =>
     post("/api/admin/course-pages", adminCourseListSchema, undefined),
+  // Cohorts and students (part B1).
+  createCohort: (id: string, input: CohortInput) =>
+    post(`${courseUrl(id)}/cohorts`, cohortSchema, input),
+  updateCohort: (id: string, cohortId: string, input: CohortUpdate) =>
+    post(
+      `${courseUrl(id)}/cohorts/${encodeURIComponent(cohortId)}`,
+      cohortSchema,
+      input,
+      "PUT",
+    ),
+  removeCohort: (id: string, cohortId: string) =>
+    remove(
+      `${courseUrl(id)}/cohorts/${encodeURIComponent(cohortId)}`,
+      z.object({ cohorts: z.array(cohortSchema) }),
+    ),
+  // Everyone in no cohort, into this one.
+  moveCohortless: (id: string, cohortId: string) =>
+    post(
+      `${courseUrl(id)}/cohorts/${encodeURIComponent(cohortId)}/cohortless`,
+      cohortlessMovedSchema,
+      undefined,
+    ),
+  enrolStudent: (id: string, input: StudentEnrolInput) =>
+    post(`${courseUrl(id)}/students`, enrolmentSchema, input),
+  moveStudent: (id: string, enrolmentId: string, cohortId: string | null) =>
+    post(
+      `${courseUrl(id)}/students/${encodeURIComponent(enrolmentId)}`,
+      enrolmentSchema,
+      { cohortId },
+      "PUT",
+    ),
+  removeStudent: (id: string, enrolmentId: string) =>
+    remove(
+      `${courseUrl(id)}/students/${encodeURIComponent(enrolmentId)}`,
+      enrolmentSchema,
+    ),
 };
+
+/** A course's students (part B1), filtered by the URL's search and cohort. */
+export const courseStudentsOptions = (id: string, query: CourseStudentsQuery) =>
+  queryOptions({
+    queryKey: ["admin", "courses", id, "students", query],
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams();
+      if (query.q) params.set("q", query.q);
+      if (query.cohort) params.set("cohort", query.cohort);
+      const search = params.size ? `?${params}` : "";
+      return api(
+        `${courseUrl(id)}/students${search}`,
+        courseStudentsSchema,
+        signal,
+      );
+    },
+  });

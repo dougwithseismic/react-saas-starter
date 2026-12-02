@@ -6,6 +6,7 @@
  */
 import {
   type AccessViewer,
+  type CourseClock,
   everyoneViewer,
   type FolderAccess,
   foldersOver,
@@ -230,6 +231,7 @@ export function createViewers(
   auth: Auth,
   {
     courses,
+    clocks,
   }: {
     /**
      * The courses a person's own grants open (PRD 99): an admin's
@@ -241,6 +243,11 @@ export function createViewers(
       email: string;
       emailVerified: boolean;
     }) => Promise<string[]>;
+    /**
+     * When their clock started in each course they're enrolled in (PRD 99,
+     * part B1), for timed lessons.
+     */
+    clocks?: (userId: string) => Promise<Record<string, CourseClock>>;
   } = {},
 ) {
   async function of(
@@ -261,15 +268,17 @@ export function createViewers(
         : { signedIn: true, plans: [], staff: true };
     }
     if (preview) return everyoneViewer;
-    const [plans, granted] = await Promise.all([
+    const [plans, granted, started] = await Promise.all([
       plansOf(db, session.user.id),
       courses?.(session.user) ?? [],
+      clocks?.(session.user.id) ?? {},
     ]);
     return {
       signedIn: true,
       plans,
       staff: false,
       ...(granted.length ? { courses: granted } : {}),
+      ...(Object.keys(started).length ? { courseClocks: started } : {}),
     };
   }
   return { of };

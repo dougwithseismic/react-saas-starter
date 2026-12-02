@@ -43,6 +43,11 @@ export const forms = pgTable(
     // as the definition lists them.
     layout: jsonb("layout").$type<Json>(),
     publishedLayout: jsonb("published_layout").$type<Json>(),
+    // Quiz mode (PRD 99, part B1), formQuizSchema in @repo/contracts: the
+    // right answers, pass mark and tries. Kept out of the definition, so
+    // nothing visitors load carries the answers; Publish copies it.
+    quiz: jsonb("quiz").$type<Json>(),
+    publishedQuiz: jsonb("published_quiz").$type<Json>(),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -88,6 +93,33 @@ export const formSubmissions = pgTable(
     uniqueIndex("form_submissions_attempt_idx")
       .on(t.formId, sql`(${t.context} ->> 'attempt')`)
       .where(sql`(${t.context} ->> 'attempt') is not null`),
+  ],
+);
+
+// Each try at a quiz (PRD 99, part B1), scored on the server when it was
+// sent: the score in percent, whether it passed, and each question's mark
+// (quizResultSchema in @repo/contracts). Counted for the tries left.
+export const formQuizAttempts = pgTable(
+  "form_quiz_attempts",
+  {
+    id: text("id").primaryKey(),
+    formId: text("form_id")
+      .notNull()
+      .references(() => forms.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    submissionId: text("submission_id").references(() => formSubmissions.id, {
+      onDelete: "set null",
+    }),
+    score: integer("score").notNull(),
+    passed: boolean("passed").notNull(),
+    result: jsonb("result").$type<Json>().notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("form_quiz_attempts_user_idx").on(t.formId, t.userId),
+    index("form_quiz_attempts_submission_idx").on(t.submissionId),
   ],
 );
 

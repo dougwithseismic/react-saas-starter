@@ -2,6 +2,11 @@ import { z } from "zod";
 import { adminListQuerySchema } from "./admin.js";
 import { visitContextSchema } from "./audience.js";
 import { formLayoutSchema } from "./form-layout.js";
+import {
+  formQuizSchema,
+  publicQuizSchema,
+  quizResultSchema,
+} from "./form-quiz.js";
 import { formScreenKinds, formScreensSchema } from "./form-screens.js";
 import { isSafeUrl } from "./pages.js";
 
@@ -955,6 +960,8 @@ export const formSummarySchema = z.object({
   publishedAt: z.string().nullable(),
   // The questions its draft asks (PRD 88's form picker).
   fields: z.number().int().nonnegative().default(0),
+  // In quiz mode, drafted or live (PRD 99, part B1's lesson quiz picker).
+  quiz: z.boolean().optional(),
 });
 export type FormSummary = z.infer<typeof formSummarySchema>;
 export const formListSchema = z.object({ forms: z.array(formSummarySchema) });
@@ -978,6 +985,9 @@ export const formDetailSchema = formSummarySchema.extend({
   // A draft layout stored in a shape this version can't read: the form
   // shows its fields as the definition lists them until it's changed.
   unreadableLayout: z.boolean().optional(),
+  // Quiz mode (PRD 99, part B1): the draft's right answers, pass mark and
+  // tries. Publish puts it live with the definition.
+  quiz: formQuizSchema.nullable().optional(),
   // Pages whose Form block shows this form.
   pages: z.array(
     z.object({ id: z.string(), title: z.string(), path: z.string() }),
@@ -999,6 +1009,8 @@ export const formUpdateSchema = z.object({
   screens: formScreensSchema.optional(),
   // The Form screen's layout, saved with the definition it was derived from.
   layout: formLayoutSchema.optional(),
+  // Quiz mode (PRD 99, part B1).
+  quiz: formQuizSchema.optional(),
   // The draft the change was based on, to catch two people editing at once.
   updatedAt: z.string().optional(),
 });
@@ -1018,6 +1030,9 @@ export const publicFormSchema = z.object({
   full: z.boolean().default(false),
   // Set when Turnstile is on; the block loads the widget with it.
   turnstileSiteKey: z.string().nullable(),
+  // A live quiz (PRD 99, part B1): its pass mark and tries, never its
+  // answers. Taking it needs an account.
+  quiz: publicQuizSchema.nullable().optional(),
 });
 export type PublicForm = z.infer<typeof publicFormSchema>;
 
@@ -1041,7 +1056,12 @@ export const formSubmitInputSchema = visitContextSchema.extend({
 export type FormSubmitInput = z.input<typeof formSubmitInputSchema>;
 
 export const formSubmitResultSchema = z.discriminatedUnion("ok", [
-  z.object({ ok: z.literal(true), id: z.string().nullable() }),
+  z.object({
+    ok: z.literal(true),
+    id: z.string().nullable(),
+    // A quiz's mark (PRD 99, part B1), scored on the server.
+    quiz: quizResultSchema.optional(),
+  }),
   z.object({ ok: z.literal(false), errors: z.record(z.string(), z.string()) }),
 ]);
 export type FormSubmitResult = z.infer<typeof formSubmitResultSchema>;
