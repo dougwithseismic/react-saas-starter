@@ -86,5 +86,9 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   subscription state, TanStack Query owns remote data, navigable state in router URLs.
 - Gate: `TEST_DATABASE_URL=postgresql://starter:starter@127.0.0.1:5499/starter_test pnpm verify`,
   plus `cd apps/web && npx playwright test tests/e2e` for UI changes.
+- 2026-12-02, the user: GitHub Actions is out of billing and won't run ("Actions wont ever recover
+  becuse we're out of billing"). The gate above, run locally on the PR's head, is the merge gate,
+  and every PR runs the whole e2e suite (desktop and mobile WebKit) before it merges. A PR's report
+  carries the tail of both logs. Nobody waits for CI checks on GitHub.
 - Charts use the dataviz reference palette as `--chart-1..8` tokens in `@repo/ui`.
 - Commits: one feature per commit, explicit paths, plain messages, no co-author trailers.
