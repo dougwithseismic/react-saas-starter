@@ -18,7 +18,7 @@ export const growRecipes: Recipe[] = [
       d.caption(
         "Every test on the site, with its leader and how sure the result is.",
       );
-      await d.hold(1200);
+      await d.hold(1900);
       await d.point(page.getByText("Visitors in tests"));
       await d.hold(700);
       d.caption("Open a test to read its results.");
@@ -26,17 +26,17 @@ export const growRecipes: Recipe[] = [
       await d.waitFor(page.getByText("Over time", { exact: true }));
       await d.hold(900);
       d.caption(
-        "Visitors, conversions and the rate, with a plain answer on whether there's a winner yet.",
+        "Visitors, conversions and the rate, with a plain answer: is there a winner yet?",
       );
       await d.point(page.getByText(/chance to be best/));
-      await d.hold(1600);
+      await d.hold(3000);
       d.caption(
         "Day by day, so a lead that held is easy to tell from a fluke.",
       );
       await d.point(page.getByText("Over time", { exact: true }));
       await d.moveTo(780, 470);
       d.poster();
-      await d.hold(1500);
+      await d.hold(1900);
       d.caption(
         "Each variant's traffic, conversions, uplift and chance of being best.",
       );
@@ -65,7 +65,7 @@ export const growRecipes: Recipe[] = [
         "start",
       );
       await d.point(page.getByRole("radio", { name: "Device" }));
-      await d.hold(1200);
+      await d.hold(1700);
       d.caption("On desktops, the control leads.");
       await d.point(page.getByRole("region", { name: "Desktop" }));
       await d.hold(1600);
@@ -287,7 +287,7 @@ export const growRecipes: Recipe[] = [
         }),
       );
       d.caption("The short definition first, then how to work it out.");
-      await d.hold(1400);
+      await d.hold(2700);
       d.caption("Other terms it mentions link to theirs, with a card to read.");
       const link = page.locator("a.term-link").first();
       await d.scrollTo(link);
@@ -404,14 +404,12 @@ export const growRecipes: Recipe[] = [
         page.getByRole("heading", { name: "Last 30 days" }),
       );
       d.caption(
-        "Refer and earn: customers share a link and earn a commission on what the people they bring go on to pay.",
+        "Customers share a link and earn on what the people they bring pay.",
       );
-      await d.hold(1400);
+      await d.hold(2800);
       await d.point(page.getByText("Visits", { exact: true }));
-      d.caption(
-        "Visits, sign-ups, paying customers and earnings for the last 30 days, day by day.",
-      );
-      await d.hold(900);
+      d.caption("Visits, sign-ups, paying customers and earnings, day by day.");
+      await d.hold(1100);
       await d.point(page.getByText("Earnings", { exact: true }));
       d.poster();
       await d.hold(1300);
@@ -424,7 +422,7 @@ export const growRecipes: Recipe[] = [
         "Commission waits, is approved, then paid on the next payout date.",
       );
       await d.point(page.getByText(/^Next payout:/));
-      await d.hold(1600);
+      await d.hold(2600);
     },
   },
   {

@@ -270,7 +270,7 @@ export const runRecipes: Recipe[] = [
         "This demo has no Stripe keys, so billing is switched off and it says so.",
       );
       await d.point(page.getByText(/Billing is switched off/));
-      await d.hold(2400);
+      await d.hold(3000);
       d.caption(
         "Each organisation's billing page: its plan, what it includes and the seats taken.",
       );
@@ -306,7 +306,7 @@ export const runRecipes: Recipe[] = [
         "The admin panel: everyone and everything in the product, at a glance.",
       );
       await d.point(page.getByText("Payment failing").first());
-      await d.hold(2300);
+      await d.hold(2900);
       d.caption("Find anyone by name or email.");
       await d.click(page.getByRole("link", { name: /^Users/ }).first());
       const search = page.getByRole("searchbox").first();
@@ -321,7 +321,7 @@ export const runRecipes: Recipe[] = [
       );
       await d.point(impersonate);
       d.poster();
-      await d.hold(2200);
+      await d.hold(3000);
       d.caption("Every organisation, with its plan and members.");
       await d.click(page.getByRole("link", { name: /^Organisations/ }).first());
       await d.waitFor(page.getByRole("table"));
@@ -396,7 +396,7 @@ export const runRecipes: Recipe[] = [
       d.caption(
         "Three automations: a weekly report, a note when someone publishes, and a site audit.",
       );
-      await d.hold(3400);
+      await d.hold(4200);
       d.caption("Each is off until you turn it on and pick when it runs.");
       await d.click(weekly);
       await d.waitFor(page.getByText("Weekly report is on"));
