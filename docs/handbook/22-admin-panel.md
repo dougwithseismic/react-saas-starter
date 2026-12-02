@@ -493,7 +493,13 @@ work. Viewers see every screen with the controls disabled; the server refuses th
   doesn't act on the row, so controls in rows need no `stopPropagation`;
 - `tickState` (a group's tick box: ticked, a dash or empty) and `withIds` (a Set with ids added
   or taken out), for lists with tick boxes;
-- `Inspector`: the right-hand panel for the selected row, an overlay below 1100px;
+- `Inspector`: the right-hand panel for the selected row, an overlay below 1100px. It takes
+  focus when it covers the page. Escape closes it, except from a text field, menu or dialog, or
+  while a layer opened after it is open: the app's own layers (this drawer, the app's navigation
+  drawer on small screens) are a stack in `lib/layers.ts`, and one Escape closes only the top
+  one. On close, focus goes to the shown item's row (`aria-selected`), else to what opened it,
+  else to the table. A drawer re-keyed to show another item (Next, Previous) isn't a close: the
+  new one inherits the opener and focuses the same control, without scrolling;
 - `Fact` and `EmptyRow`.
 
 Search, page and selected row live in the URL, validated by `adminListSearch` in

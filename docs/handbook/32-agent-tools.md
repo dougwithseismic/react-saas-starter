@@ -815,7 +815,8 @@ server caches the row for 10 seconds, so a change reaches the others within that
 - Sessions is a list, with a drawer showing the calls in order.
 - Drawers (`Inspector` in `list.tsx`, shared with the other admin lists) take focus when they
   cover the page (fixed, under 1100 px), close on Escape outside a text field, menu or dialog,
-  and hand focus back to the row that opened them. Lists leave Escape to them.
+  and hand focus to the shown item's row (see [Admin panel](admin-panel)). Lists leave Escape
+  to them.
 - The call log on Admin → Agents keeps its Client column, the link to the call's session, at
   every width.
 - With no calls, the page shows the Connect panel.

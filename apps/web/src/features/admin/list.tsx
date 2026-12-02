@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { openLayer, openLayers } from "../../lib/layers";
 
 /** The 51px bar above a table: title, count, search and actions. */
 export function ListToolbar({
@@ -184,12 +185,54 @@ export function withIds<T>(set: ReadonlySet<T>, ids: Iterable<T>, on: boolean) {
 // Escape in these is theirs.
 const ownEscape =
   "input, textarea, select, [contenteditable], [role=dialog], [role=menu], [role=listbox], dialog";
+// The shown item's row in the list beside the drawer.
+const shownRow = 'tr[aria-selected="true"], [role=row][aria-selected="true"]';
+const focusable = "a[href], button, input, select, textarea, [tabindex]";
+
+// Next and Previous show another item by putting a new drawer in the old
+// one's place. It inherits what opened the first one and, when focus was in
+// the drawer, focus on the same control.
+let handoff: {
+  slot: Element;
+  opener: Element | null;
+  focus: string | null;
+} | null = null;
+
+/** The first match outside the drawer, in the nearest container that has one. */
+function besideDrawer(drawer: Element, selector: string) {
+  for (let at = drawer.parentElement; at; at = at.parentElement) {
+    for (const match of at.querySelectorAll(selector))
+      if (!drawer.contains(match)) return match;
+    if (at.matches("main, body")) return null;
+  }
+  return null;
+}
+
+/** A control's name, to find the same one in the next drawer. */
+const nameOf = (element: Element) =>
+  `${element.tagName} ${element.getAttribute("aria-label") ?? element.textContent?.trim() ?? ""}`;
+
+/** Focuses the first of these that's in the page and takes focus. */
+function focusFirst(
+  elements: (Element | null | undefined)[],
+  options?: FocusOptions,
+) {
+  for (const element of elements) {
+    if (!(element instanceof HTMLElement) || !element.isConnected) continue;
+    if (element.tagName === "TABLE" && !element.hasAttribute("tabindex"))
+      element.tabIndex = -1;
+    element.focus(options);
+    if (document.activeElement === element) return;
+  }
+}
 
 /**
  * The right-hand panel for the selected item. Where it covers the page it
  * takes focus when it opens. Escape closes it, from the panel or the list
- * (not from a text field, menu or dialog), and focus goes back to what
- * opened it.
+ * (not from a text field, menu or dialog, nor while a layer opened after it
+ * is open), and focus goes to the shown item's row, else to what opened it,
+ * else to the list. Showing another item in it (Next, Previous) leaves
+ * focus where it was.
  */
 export function Inspector({
   title,
@@ -206,32 +249,98 @@ export function Inspector({
   const heading = useRef<HTMLHeadingElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
-  useEffect(() => {
-    const opener = document.activeElement;
+  const opener = useRef<Element | null>(null);
+  const started = useRef(false);
+  // Where focus goes when it closes, noted while it's open.
+  const back = useRef<{ row: Element | null; table: Element | null }>({
+    row: null,
+    table: null,
+  });
+  const note = () => {
     const node = panel.current;
-    // Narrow, it covers the page (fixed) instead of sitting beside the list.
-    if (node && getComputedStyle(node).position === "fixed")
-      heading.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      // Radix menus and dialogs take theirs first and mark it.
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      const target = event.target instanceof Element ? event.target : null;
-      const owner = target?.closest(ownEscape);
-      if (owner && !owner.contains(node)) return;
-      event.preventDefault();
-      close.current();
+    if (!node) return;
+    const row = besideDrawer(node, shownRow);
+    back.current = {
+      row,
+      table: row?.closest("table") ?? besideDrawer(node, "table"),
     };
-    document.addEventListener("keydown", onKeyDown);
+  };
+  const closeNow = () => {
+    note();
+    close.current();
+  };
+  // Opened over another layer, it's drawn over it too.
+  const [over, setOver] = useState(false);
+  // After every render: the list beside it renders with it.
+  useEffect(note);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per drawer; closeNow reads refs
+  useEffect(() => {
+    const node = panel.current;
+    if (!node) return;
+    const slot = node.parentElement;
+    const title = heading.current;
+    const inherited = handoff && handoff.slot === slot ? handoff : null;
+    if (inherited) handoff = null;
+    setOver(openLayers() > 0);
+    // The control focused in this drawer, if focus is in it.
+    let inside: Element | null = null;
+    const onFocusIn = (event: FocusEvent) => {
+      inside =
+        event.target instanceof Element && node.contains(event.target)
+          ? event.target
+          : null;
+    };
+    document.addEventListener("focusin", onFocusIn);
+    // Once, though Strict Mode runs effects twice.
+    if (!started.current) {
+      started.current = true;
+      opener.current = inherited ? inherited.opener : document.activeElement;
+      const wanted = inherited?.focus;
+      if (wanted) {
+        const same = [...node.querySelectorAll(focusable)].find(
+          (element) => nameOf(element) === wanted,
+        );
+        focusFirst([same, title], { preventScroll: true });
+      } else if (!inherited && getComputedStyle(node).position === "fixed")
+        // Narrow, it covers the page instead of sitting beside the list.
+        focusFirst([title], { preventScroll: true });
+    }
+    if (node.contains(document.activeElement)) inside = document.activeElement;
+    const removeLayer = openLayer({
+      close: closeNow,
+      takes: (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        const owner = target?.closest(ownEscape);
+        return !owner || owner.contains(node);
+      },
+    });
     return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      // Unless focus has moved on to something else on the page.
+      removeLayer();
+      document.removeEventListener("focusin", onFocusIn);
+      // Still in the page: Strict Mode checking the effect.
+      if (node.isConnected) return;
       const focused = document.activeElement;
-      if (
-        opener instanceof HTMLElement &&
-        opener.isConnected &&
-        (!focused || focused === document.body || node?.contains(focused))
-      )
-        opener.focus();
+      const lost = !focused || focused === document.body;
+      const next = [...(slot?.children ?? [])].find((child) =>
+        child.matches("[data-inspector]"),
+      );
+      if (slot && next) {
+        handoff = {
+          slot,
+          opener: opener.current,
+          focus: lost && inside ? nameOf(inside) : null,
+        };
+        // The new drawer takes it in this same pass, or nothing does.
+        queueMicrotask(() => {
+          handoff = null;
+        });
+        return;
+      }
+      // Closed. Focus moves if it was lost, or is still on the list's row
+      // that opened it; not if it's moved on to something else.
+      const { row, table } = back.current;
+      if (lost || (focused === opener.current && table?.contains(focused)))
+        focusFirst([row, opener.current, table]);
     };
   }, []);
   return (
@@ -239,8 +348,10 @@ export function Inspector({
       ref={panel}
       side="right"
       aria-label="Details"
+      data-inspector=""
       className={cn(
         "max-[1099px]:fixed max-[1099px]:inset-y-0 max-[1099px]:right-0 max-[1099px]:z-20 max-[1099px]:shadow-popover",
+        over && "max-[1099px]:z-50",
         className,
       )}
     >
@@ -256,7 +367,7 @@ export function Inspector({
           variant="ghost"
           size="icon"
           aria-label="Close details"
-          onClick={onClose}
+          onClick={closeNow}
         >
           <X />
         </Button>
