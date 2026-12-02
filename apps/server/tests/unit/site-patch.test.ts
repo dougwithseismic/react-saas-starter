@@ -293,6 +293,115 @@ test("the features page gains its clip and every group in the template's order",
   ]);
 });
 
+/**
+ * The page as the release before Sell and Teach left it: those groups'
+ * sections gone, the store's card under Run, the newsletter's, members-only
+ * content's and product feeds' under Grow, and no courses.
+ */
+function beforeSellAndTeach(page: TemplatePageRow, block: string) {
+  const content = structuredClone(page.content) as Record<string, Node>;
+  const root = content.ROOT as Node;
+  const section = (anchor: string) =>
+    Object.values(content).find(
+      (node) =>
+        node.type.resolvedName === block && node.props.anchor === anchor,
+    ) as Node;
+  const cards = (node: Node) => node.props.items as { demo: string }[];
+  for (const anchor of ["sell", "teach"]) {
+    const node = section(anchor);
+    for (const card of cards(node))
+      if (card.demo !== "courses")
+        cards(section(card.demo === "store" ? "run" : "grow")).push(card);
+    const id = root.nodes.find((each) => content[each] === node) as string;
+    root.nodes = root.nodes.filter((each) => each !== id);
+    delete content[id];
+  }
+  return content as PageContent;
+}
+
+/** Every clip's card on a page, counted across the block's sections. */
+const cardCounts = (content: PageContent, block: string) => {
+  const counts = new Map<string, number>();
+  for (const node of Object.values(nodesOf(content)))
+    if (node.type.resolvedName === block)
+      for (const card of node.props.items as { demo: string }[])
+        counts.set(card.demo, (counts.get(card.demo) ?? 0) + 1);
+  return counts;
+};
+
+test("a feature that moved group leaves its old group's section in the same draft", () => {
+  for (const [slug, block] of [
+    ["features", "FeatureSections"],
+    ["home", "FeatureBand"],
+  ] as const) {
+    const page = row(slug);
+    const next = withNewSections(beforeSellAndTeach(page, block), page.content);
+    assert.ok(next, slug);
+    assert.ok(next.added.includes("Sell features"), slug);
+    assert.ok(next.added.includes("Teach and community features"), slug);
+    // Each feature once, so each anchor once on /features.
+    const counts = cardCounts(next.content, block);
+    assert.deepEqual(
+      [...counts].filter(([, count]) => count > 1),
+      [],
+      slug,
+    );
+    // Courses, new, arrives with Teach: the template's cards, each once.
+    assert.deepEqual(
+      [...counts].sort(),
+      [...cardCounts(page.content, block)].sort(),
+      slug,
+    );
+    assert.ok(next.moved.includes("Store from Run features to Sell features"));
+    assert.ok(
+      next.moved.includes(
+        "Newsletter from Grow features to Teach and community features",
+      ),
+    );
+    assert.equal(next.moved.length, 4, slug);
+    assert.deepEqual(next.kept, [], slug);
+  }
+});
+
+test("a moved feature's card a person edited stays, and the report says so", () => {
+  const page = row("features");
+  const old = beforeSellAndTeach(page, "FeatureSections");
+  const grow = Object.values(nodesOf(old)).find(
+    (node) => node.props.anchor === "grow",
+  ) as Node;
+  const card = (grow.props.items as { demo: string; text: string }[]).find(
+    (each) => each.demo === "newsletter",
+  );
+  assert.ok(card);
+  card.text = "Our weekly letter, written by hand.";
+  const stored = storedFrom(page, { content: old });
+  stored.published = {
+    title: stored.title,
+    description: stored.description,
+    content: structuredClone(old),
+  };
+  const actions = planSitePatch({
+    template: [page],
+    stored: [stored],
+    known: {},
+    installed: true,
+  });
+  const action = actions[0] as Extract<PatchAction, { kind: "draft" }>;
+  assert.equal(action.kind, "draft");
+  assert.deepEqual(action.kept, ["Newsletter in Grow features"]);
+  assert.equal(
+    cardCounts(action.content, "FeatureSections").get("newsletter"),
+    2,
+  );
+  assert.equal(cardCounts(action.content, "FeatureSections").get("store"), 1);
+  const report = describeSitePatch(actions, { apply: false });
+  assert.match(report, /moves .*Store from Run features to Sell features/);
+  assert.match(
+    report,
+    /leaves the edited cards for Newsletter in Grow features/,
+  );
+});
+
 test("new sections find their place when the page's ids aren't the template's", () => {
   const home = row("home");
   const old = withoutClips(home).content as Record<string, Node>;

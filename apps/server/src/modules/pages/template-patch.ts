@@ -28,6 +28,10 @@
  *   its draft only, each beside the section it follows in the template,
  *   for a person to look over and publish. A section the patch offered a
  *   page before isn't offered again, so one the owner removed stays gone.
+ *   A feature that moved group (the store, from Run to Sell) arrives in
+ *   its new group's section, and its card goes from the old group's in
+ *   the same draft, unless a person edited that card: then it stays, and
+ *   the report says so.
  * - Anything else (unpublished changes, a test running or set up, audience
  *   rules, translations, an agent's edits waiting, a scheduled publish, or
  *   named with --skip): left alone and listed.
@@ -105,6 +109,12 @@ const newSectionBlocks = new Set([
   "FeatureSections",
 ]);
 
+/** Blocks whose cards are features, each feature's card once on a page. */
+const featureCardBlocks = new Set(["FeatureBand", "FeatureSections"]);
+
+/** A feature's card in a FeatureBand or FeatureSections, known by its clip. */
+type Card = { name?: unknown; text?: unknown; demo?: unknown };
+
 /** JSON with every object's keys sorted, as Postgres's jsonb doesn't keep their order. */
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
@@ -175,6 +185,10 @@ export type PatchAction =
       added: string[];
       /** And by key, for the audit log. */
       keys: string[];
+      /** Features whose card went from their old group's section to the new one's. */
+      moved: string[];
+      /** Features whose old card a person edited, so it stays beside the new one. */
+      kept: string[];
       content: PageContent;
     }
   | { kind: "current"; slug: string }
@@ -282,7 +296,13 @@ export function withNewSections(
   stored: PageContent,
   template: PageContent,
   offered: Iterable<string> = [],
-): { content: PageContent; added: string[]; keys: string[] } | null {
+): {
+  content: PageContent;
+  added: string[];
+  keys: string[];
+  moved: string[];
+  kept: string[];
+} | null {
   const storedRoot = stored.ROOT as Node | undefined;
   const templateRoot = template.ROOT as Node | undefined;
   if (!storedRoot?.nodes || !templateRoot?.nodes) return null;
@@ -293,6 +313,7 @@ export function withNewSections(
   const placed = counterparts(content, root.nodes, template, order);
   const added: string[] = [];
   const keys: string[] = [];
+  const fresh: string[] = [];
   order.forEach((id, index) => {
     const node = template[id] as Node | undefined;
     if (!isNewSection(node) || skip.has(sectionKey(node))) return;
@@ -306,16 +327,73 @@ export function withNewSections(
       : before
         ? root.nodes.indexOf(placed.get(before) as string)
         : root.nodes.length;
-    let fresh = id;
-    for (let n = 2; content[fresh]; n++) fresh = `${id}-${n}`;
-    content[fresh] = { ...structuredClone(node), parent: "ROOT", nodes: [] };
-    root.nodes.splice(position, 0, fresh);
-    placed.set(id, fresh);
+    let into = id;
+    for (let n = 2; content[into]; n++) into = `${id}-${n}`;
+    content[into] = { ...structuredClone(node), parent: "ROOT", nodes: [] };
+    root.nodes.splice(position, 0, into);
+    placed.set(id, into);
+    fresh.push(into);
     skip.add(sectionKey(node));
     added.push(sectionName(node));
     keys.push(sectionKey(node));
   });
-  return added.length ? { content: content as PageContent, added, keys } : null;
+  if (!added.length) return null;
+  return {
+    content: content as PageContent,
+    added,
+    keys,
+    ...moveCards(content, fresh),
+  };
+}
+
+/**
+ * A feature that moved group comes with its new group's section (`fresh`,
+ * just added); its card in another section of the same block on the page
+ * goes, so the feature is listed, and its anchor used, once. A card a
+ * person edited (its name or words aren't the template's) stays, and is
+ * named in `kept` for the report.
+ */
+function moveCards(
+  content: Record<string, Node>,
+  fresh: string[],
+): { moved: string[]; kept: string[] } {
+  const moved: string[] = [];
+  const kept: string[] = [];
+  for (const id of fresh) {
+    const node = content[id] as Node;
+    const block = node.type?.resolvedName ?? "";
+    if (!featureCardBlocks.has(block)) continue;
+    const arriving = new Map<string, Card>();
+    for (const card of (node.props?.items as Card[] | undefined) ?? [])
+      if (typeof card.demo === "string" && card.demo)
+        arriving.set(card.demo, card);
+    for (const [otherId, other] of Object.entries(content)) {
+      const items = other?.props?.items;
+      if (
+        fresh.includes(otherId) ||
+        other?.type?.resolvedName !== block ||
+        !Array.isArray(items)
+      )
+        continue;
+      const stays = (items as Card[]).filter((card) => {
+        const theirs =
+          typeof card.demo === "string" ? arriving.get(card.demo) : undefined;
+        if (!theirs) return true;
+        const name = String(card.name || card.demo);
+        if (card.name === theirs.name && card.text === theirs.text) {
+          moved.push(
+            `${name} from ${sectionName(other)} to ${sectionName(node)}`,
+          );
+          return false;
+        }
+        kept.push(`${name} in ${sectionName(other)}`);
+        return true;
+      });
+      if (stays.length !== items.length)
+        other.props = { ...other.props, items: stays };
+    }
+  }
+  return { moved, kept };
 }
 
 /** Why a template page missing from the site stays missing, if it does. */
@@ -440,6 +518,8 @@ export function planSitePatch({
       id: row.id,
       added: next.added,
       keys: next.keys,
+      moved: next.moved,
+      kept: next.kept,
       content: next.content,
     };
   });
@@ -1014,7 +1094,12 @@ export async function runSitePatch(
         note(
           "page.updated",
           { id: action.id, slug: action.slug },
-          { change: "draft", sections: action.keys, added: action.added },
+          {
+            change: "draft",
+            sections: action.keys,
+            added: action.added,
+            ...(action.moved.length ? { moved: action.moved } : {}),
+          },
         );
       }
     }
@@ -1121,9 +1206,15 @@ export function describeSitePatch(
             ? `  replace  ${where}: named with --replace, so its edits go (its history keeps them)`
             : `  replace  ${where}`,
         );
-      else if (action.kind === "draft")
+      else if (action.kind === "draft") {
         lines.push(`  draft    ${where}: adds ${action.added.join(", ")}`);
-      else if (action.kind === "leave")
+        if (action.moved.length)
+          lines.push(`           and moves ${action.moved.join("; ")}`);
+        if (action.kept.length)
+          lines.push(
+            `           and leaves the edited cards for ${action.kept.join("; ")}, so those features are listed twice until a person removes one`,
+          );
+      } else if (action.kind === "leave")
         lines.push(`  leave    ${where}: ${action.reason}`);
     }
   // The glossary (PRD 96): terms whose names and addresses are free.

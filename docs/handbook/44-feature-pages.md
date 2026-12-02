@@ -84,8 +84,11 @@ The older feature pages (`features/authentication`, `organisations`, `billing`, 
 `admin-panel`, `page-editor`, `newsletter`, `hooks`, `product-feeds`) are now made by
 `featurePage` at the same addresses. The site patch replaces one a site never edited, and leaves
 an edited one with its words and says so, since the new page shares none of its sections;
-`--replace features/<slug>` brings the new one in over the edits. An edited `/features` gets the
-new groups' sections in its draft, for a person to publish.
+`--replace features/<slug>` brings the new one in over the edits. An edited `/features` or home
+page gets the new groups' sections in its draft, for a person to publish, and the features that
+moved into them (the store from Run; members-only content, product feeds and the newsletter
+from Grow) leave their old group's section in the same draft, unless a person edited their card
+there. The report lists each move, and each edited card left behind.
 
 A feature's page, `/demos` and a `FeatureClip` describe their published clips to search engines
 as `VideoObject`s; see [Search engines and assistants](seo-and-crawlers). Every feature page is

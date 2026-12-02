@@ -1841,7 +1841,11 @@ template page against the stored one and, per page:
   clip or anchor, the same props, the same layer name, then the same id, as the template's ids
   count blocks of a kind and drift between releases), and a section just added counts, so the
   home bands land build, grow, run. A section the patch put on or offered a page before isn't
-  offered again, so one the owner removed stays gone.
+  offered again, so one the owner removed stays gone. A feature that moved group (the store,
+  from Run to Sell) arrives in its new group's `FeatureBand` or `FeatureSections`, and its card
+  leaves the old group's section in the same draft, so it's listed, and its anchor used, once.
+  A card a person edited (its name or words aren't the template's) stays, and the report says
+  the feature is listed twice until someone removes one (`moveCards` in `template-patch.ts`).
 - **Anything else**: left alone with the reason: unpublished changes, a test running, paused,
   set up or scheduled to start, audience rules, translations, an agent's waiting edits, a
   scheduled change, no published copy, or `--skip <slug>` (repeatable, a slug or an address).
@@ -1871,7 +1875,8 @@ run with `--skip` while missing counts as declined once that run records a later
 Every add, replacement and draft is in the audit log in the same transaction, by the actor
 `site-patch` ("Site patch", `sitePatchActor`): `page.published` for adds and replacements,
 `page.updated` for drafts, each with `details.change`,
-`details.sections`, the keys of the sections it put on the page, and `details.templatePoint`.
+`details.sections`, the keys of the sections it put on the page, `details.moved` for a draft
+that moved cards, and `details.templatePoint`.
 Those keys are how a later run knows what it offered. Each add and replacement also raises the
 app event `page.published` in the same transaction (`onPublished`, by `site-patch`), so the
 buyer's hooks and the publish notification hear of it (see [Hooks](hooks)). It knows an older template's page by fingerprint (`pageFingerprint`,
