@@ -306,6 +306,28 @@ were unedited copies of an older template.
   no spaces; `/community` renders the site's header, "All posts", search, and says the account
   can read but not post. There are no spaces in production yet, so the page says "The community
   has no spaces yet."
-- Open: sample spaces in the site patch (the A1 follow-up), so a buyer sees a working community on
-  day one; an owner can still give members' home an address under a moved community address
+- Open: sample spaces in the site patch (the A1 follow-up, now live; see below), so a buyer sees
+  a working community on day one; an owner can still give members' home an address under a moved community address
   (members' home wins there), left for A2; then part A2.
+
+### Part A1 follow-up in production: sample spaces
+
+Live 2026-12-02 as 606f74a1 (#149), no migration. The site patch, `site:reset` and demo staging
+add three sample spaces (Announcements, Introductions, Questions), a pinned welcome post and two
+starter threads, once, to a community with no spaces. They never come back after a
+`community.samples_added` audit entry, or after an admin added or deleted a space.
+`--skip community-samples` leaves them out.
+
+- Gates ran locally (GitHub Actions is off): `pnpm verify` passed, and the full e2e run passed
+  once 68 timeouts from machine load were re-run on their own.
+- Production: the site patch's dry run said it would add 3 spaces, a welcome post and 2 threads
+  posted by the first admin (the owner's account); `--apply` added them. `/api/community` lists
+  `announcements`, `introductions`, `questions`. As the demo viewer, `/community` shows the three
+  spaces and the welcome post leading the feed, and says the account can read but not post.
+- Found while checking: the search icon sat over the search field's text, and the composer's
+  fields had no border, because the sections' bare-controls reset in `pages.css`
+  (`.site .pages-block :where(input, select, textarea):not(…)`, specificity 0,3,0) beat the
+  community's own rules (0,2,0 and 0,2,1). The fix leaves `.cm-root *` out of that reset, as the
+  Form block and the store already are.
+- Open: a space holding a post still can't be deleted, so an owner can only move, edit or lock
+  the samples; Admin → Pages → Install site template doesn't add them.
