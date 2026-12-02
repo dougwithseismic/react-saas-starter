@@ -697,10 +697,6 @@ export function FieldTag({ field }: { field: FormField }) {
   );
 }
 
-/**
- * A step's title and description above its fields, on a form of several
- * steps. The title shows here only when there's no progress bar to name it.
- */
 /** A Paragraph: its lines as typed, or formatted (PRD 97 part B). */
 function FormParagraph({ field }: { field: FormField }) {
   return (
@@ -715,6 +711,10 @@ function FormParagraph({ field }: { field: FormField }) {
   );
 }
 
+/**
+ * A step's title and description above its fields, on a form of several
+ * steps. The title shows here only when there's no progress bar to name it.
+ */
 export function StepIntro({
   step,
   progress,

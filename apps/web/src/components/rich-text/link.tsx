@@ -38,6 +38,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { keepCanvasKey, keepMenuKey } from "./commands";
 import type { LinkSuggestion, RichTextProviders } from "./index";
 import { matchQuality, rankLinks } from "./rank";
 
@@ -86,6 +87,7 @@ export function LinkPopover({
   onClose,
   providers,
   markdown,
+  onCanvas = false,
 }: {
   editor: Editor;
   state: LinkState;
@@ -93,6 +95,8 @@ export function LinkPopover({
   providers?: RichTextProviders;
   /** The text as Markdown, for its headings. */
   markdown: () => string;
+  /** Over a text on the canvas: its keys stay its own. */
+  onCanvas?: boolean;
 }) {
   const open = state !== null;
   const href = open
@@ -126,6 +130,7 @@ export function LinkPopover({
           if (!editing) event.preventDefault();
         }}
         onCloseAutoFocus={(event) => event.preventDefault()}
+        onKeyDown={onCanvas ? keepCanvasKey : keepMenuKey}
         onEscapeKeyDown={(event) => {
           event.preventDefault();
           onClose(true);

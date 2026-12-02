@@ -49,7 +49,10 @@ A form is a definition: `{ steps, settings }`, typed and validated by `formDefin
   saved as Markdown with `format: "markdown"` (a step's `descriptionFormat`) and rendered on the
   server by `ShortText`; a form saved before keeps plain text, lines as typed, until it's edited.
   The schema refuses a `javascript:` link or the like in either (`checkShortText` in
-  `packages/contracts/src/short-text.ts`).
+  `packages/contracts/src/short-text.ts`), and its limit counts the words people read, so the
+  Markdown a formatted field is saved as never pushes it over (the stored Markdown is capped at
+  four times the limit). A form's designed screens and layout are page trees, refused the same
+  way as a page (400) when a block in them has such a link.
 - **Rating styles (PRD 95).** A rating's `style` (`formRatingStyles`) is `numbers` (a row of
   buttons, 0–10 or 1–5), `stars`, `faces` (always 1–5) or `thumbs` (0 down, 1 up), with
   `lowLabel` and `highLabel` under the ends. Unset, it's stars for 1 to 5 or fewer and numbers
@@ -438,8 +441,12 @@ two kinds of thing to connect, kept in different places:
     `format: "markdown"` and is sent twice over (PRD 97 part B): `body` as plain words (links as
     "words (address)") and `html` as email-safe HTML (`markdownEmailHtml`: paragraphs, lists,
     bold, italic, code and links with inline styles, site paths made absolute, unsafe links as
-    their words). Merge tags are filled in the words only, escaped, so an answer never becomes
-    a link or markup. A reply template shows `html` where it has it; a plain reply sends no `html`.
+    their words). Merge tags are filled in the words, escaped, so an answer never becomes markup,
+    and in a link's address with each answer URL-encoded (`fillFormAddress`; tags written
+    `%7B%7B…%7D%7D` count), so an answer is only ever part of the address: `{{website}}`
+    answered `javascript:…` isn't a scheme, and that link keeps only its words. The text version
+    names only the addresses its HTML links. A reply template shows `html` where it has it; a
+    plain reply sends no `html`.
   - `newsletter`: the key of a checkbox field. A ticked box calls audience's `subscribe`, which
     sends the double opt-in; an unticked one is skipped.
   - `download` (PRD 95): a download's `slug` from Admin → Audience → Downloads. Audience's

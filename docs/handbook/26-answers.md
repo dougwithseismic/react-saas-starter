@@ -38,8 +38,10 @@ without alt text, a link to a page that doesn't exist or isn't published, and a 
 150 words; each is a button that puts the cursor on it. An answer can list its sources (name and web address);
 the page shows them under the answer. Publish and Unpublish are one click. Authors and topics
 are managed on their own tabs, inline. An author's bio and a topic's description are written in
-a compact editor (bold, italic, links and lists); a bio or description saved before stays plain
-text, shown as typed, until it's edited. Admin → Answers sits in the sidebar's SEO group, with
+a compact editor (bold, italic, links and lists, from its toolbar or the keys; Alt+F10 moves to
+the toolbar); a bio or description saved before stays plain text, shown as typed, until it's
+edited. Its limit counts the words people read, not the Markdown. An update changes only the
+fields it sends (a rename keeps the bio, role, photo and links). Admin → Answers sits in the sidebar's SEO group, with
 the [Glossary](glossary).
 
 The first mention of each published glossary term in an answer links to the term's page, with

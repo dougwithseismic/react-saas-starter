@@ -60,7 +60,10 @@ import { isMac } from "../../lib/platform";
 import {
   type BlockAction,
   blockActions,
+  canvasMenuOptions,
   editorDom,
+  keepCanvasKey,
+  keepMenuKey,
   keyLabel,
   menuHost,
   textStyle,
@@ -270,13 +273,48 @@ export function Toolbar({
 }) {
   const roving = useRovingFocus();
   const tools = useScrollEdges();
+  // A short field has no menu over its selection: Alt+F10 moves to these
+  // tools instead, and Escape comes back to the text. A dialog round the
+  // field hears Escape before the toolbar does, and would close: it's
+  // marked as handled first, here.
+  useEffect(() => {
+    if (!compact || !editor) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      const target = event.target instanceof Node ? event.target : null;
+      if (!target) return;
+      if (event.key === "Escape") {
+        if (roving.ref.current?.contains(target)) event.preventDefault();
+        return;
+      }
+      if (!menuShortcut(event) || !editorDom(editor)?.contains(target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const first = toolbarItems(roving.ref.current)[0];
+      if (first) {
+        first.tabIndex = 0;
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [compact, editor, roving.ref]);
   return (
     <div
       ref={roving.ref}
       role="toolbar"
-      aria-label="Formatting"
+      aria-label={compact ? "Formatting (Alt+F10)" : "Formatting"}
       aria-orientation="horizontal"
-      onKeyDown={roving.onKeyDown}
+      onKeyDown={(event) => {
+        keepMenuKey(event);
+        if (compact && editor && event.key === "Escape") {
+          // Back to the text; not the dialog's Escape.
+          event.preventDefault();
+          event.stopPropagation();
+          editor.commands.focus();
+          return;
+        }
+        roving.onKeyDown(event);
+      }}
       onFocus={roving.onFocus}
       className="rich-text-toolbar"
     >
@@ -844,19 +882,6 @@ const allMarks: readonly SelectionMark[] = [
   "link",
 ];
 
-/** The nearest element around this one that scrolls, if any. */
-function scrollParent(element: HTMLElement): HTMLElement | null {
-  for (
-    let node = element.parentElement;
-    node && node !== document.body;
-    node = node.parentElement
-  ) {
-    const { overflowY } = getComputedStyle(node);
-    if (/(auto|scroll|overlay)/.test(overflowY)) return node;
-  }
-  return null;
-}
-
 /** The shortcut that moves focus to the selection's menu: Alt+F10. */
 export const menuShortcut = (event: {
   altKey: boolean;
@@ -955,9 +980,7 @@ export function SelectionMenu({
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once per editor
   const options = useMemo(() => {
     const base = coarse ? selectionMenuBelow : selectionMenuAbove;
-    const dom = onCanvas ? editorDom(editor) : null;
-    const scrollTarget = dom ? scrollParent(dom) : null;
-    return scrollTarget ? { ...base, scrollTarget } : base;
+    return onCanvas ? canvasMenuOptions(editor, base) : base;
   }, [editor, onCanvas]);
   const run = (fn: (chain: ReturnType<Editor["chain"]>) => unknown) => () =>
     fn(editor.chain().focus());
@@ -982,7 +1005,8 @@ export function SelectionMenu({
         onKeyDown={(event) => {
           // The page editor's shortcuts (Delete removes the layer) aren't
           // for the menu's buttons.
-          if (onCanvas) event.stopPropagation();
+          if (onCanvas) keepCanvasKey(event);
+          else keepMenuKey(event);
           if (event.key === "Escape") {
             // Back to the text, the selection kept; not the field's Escape.
             event.preventDefault();

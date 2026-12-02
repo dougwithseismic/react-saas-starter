@@ -12,6 +12,8 @@ import { type WritingCheck, writingReport } from "./checks";
 
 /** Checks shown before "N more". */
 const shownChecks = 2;
+/** How long an answer about a site address holds before it's asked again. */
+const linkAnswerMs = 3 * 60_000;
 
 export function WritingChecks({
   editor,
@@ -30,32 +32,55 @@ export function WritingChecks({
     () => writingReport(editor.state.doc, levels),
     [editor, levels, paused],
   );
-  // What's wrong with each site address, asked once per address.
-  const problems = useRef(new Map<string, string | null>());
+  // What's wrong with each site address, and when it was asked. An answer
+  // holds for a few minutes, or until the window is back in focus (the page
+  // may have been published in another tab); a lookup that fails isn't kept,
+  // so it's asked again after the next pause.
+  const problems = useRef(
+    new Map<string, { problem: string | null; at: number }>(),
+  );
   const [checked, setChecked] = useState(0);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (!checkLink) return;
+    const askAgain = () => {
+      for (const answer of problems.current.values()) answer.at = 0;
+      setRound((count) => count + 1);
+    };
+    window.addEventListener("focus", askAgain);
+    return () => window.removeEventListener("focus", askAgain);
+  }, [checkLink]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks stale answers again
   useEffect(() => {
     if (!checkLink) return;
     const controller = new AbortController();
-    const unknown = report.siteLinks.filter(
-      (link) => !problems.current.has(link.href),
-    );
+    const now = Date.now();
+    const unknown = [
+      ...new Set(report.siteLinks.map((link) => link.href)),
+    ].filter((href) => {
+      const known = problems.current.get(href);
+      return !known || now - known.at > linkAnswerMs;
+    });
     if (!unknown.length) return;
     Promise.all(
-      unknown.map(async ({ href }) => {
-        const problem = await checkLink(href, controller.signal).catch(
-          () => null,
-        );
-        if (!controller.signal.aborted) problems.current.set(href, problem);
+      unknown.map(async (href) => {
+        try {
+          const problem = await checkLink(href, controller.signal);
+          if (!controller.signal.aborted)
+            problems.current.set(href, { problem, at: Date.now() });
+        } catch {
+          // Not kept: asked again next time.
+        }
       }),
     ).then(() => {
       if (!controller.signal.aborted) setChecked((count) => count + 1);
     });
     return () => controller.abort();
-  }, [report, checkLink]);
+  }, [report, checkLink, round]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `checked` says new answers are in
   const all = useMemo<WritingCheck[]>(() => {
     const links = report.siteLinks.flatMap(({ href, pos }) => {
-      const problem = problems.current.get(href);
+      const problem = problems.current.get(href)?.problem;
       if (!problem) return [];
       return [
         {

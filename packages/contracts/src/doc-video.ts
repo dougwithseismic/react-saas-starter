@@ -105,6 +105,13 @@ export function parseDocVideo(
   return { video };
 }
 
+/**
+ * A video's title from other words (a library video's description): one
+ * line, cut to the limit, so the directive always reads and plays.
+ */
+export const docVideoTitle = (words: string) =>
+  words.replace(/\s+/g, " ").trim().slice(0, docVideoLimits.title).trim();
+
 /** A video as its directive line, in the order the docs write it. */
 export function formatDocVideo(video: DocVideo) {
   const parts = [

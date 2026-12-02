@@ -449,8 +449,9 @@ beside it. Open: the server-side `javascript:` refusal above.
     in the text; ⌘B after a click toggled bold twice and appeared to do nothing. Bio and topic
     description were fixed and an e2e test covers it.
   - The inline editor mounts on the block's element, and TipTap gives its element
-    `role="textbox"`; a heading is given back `role="heading"` and its level, so it reads (and
-    tests find it) as it did with plain editing. On iOS ProseMirror lets Enter through and
+    `role="textbox"`. A heading was first given back `role="heading"`; after the review it stays
+    a textbox while it's edited, named "Heading 1" (and so on) with `aria-multiline="false"`, so
+    a screen reader announces editable text. Tests that edit a heading find it by its tag. On iOS ProseMirror lets Enter through and
     replays it without Shift, which closed a heading on Shift+Enter; the inline editor handles
     Shift+Enter in `handleDOMEvents` first.
   - The migration was generated as 0082, then regenerated as 0084 and again as 0086 as main took
@@ -467,9 +468,36 @@ beside it. Open: the server-side `javascript:` refusal above.
   `apps/web/tests/ssr-rich-text.test.tsx`. E2E, desktop and mobile: `canvas-text.spec.ts` (a
   Text's bold from the keyboard, an article typed in place, a bio formatted after a click) and
   `rich-text.spec.ts` (writing checks, a library video from the slash menu).
+- **Review fixes (2026-12-02).** The review found 5 medium and 11 low issues; all are fixed.
+  - One unsafe-link check, `unsafeContentLink`, on every write of a page tree: saves and
+    copies (duplicate, template, translation start), agent tools, proposals, overlays and their
+    tests, split tests (a template's variant included), the site patch, form screens and
+    layouts, and translations. It reads an address on a quote's continuation line or on the line
+    after a reference's label, and so does the rewrite guard (`linkTargets`). A short field's
+    format change alone is checked. `apps/server/tests/integration/unsafe-links.test.ts` proves
+    the refusal on each path. Found while testing it: an author or topic update filled the fields
+    it wasn't sent with their defaults (zod 4's `.partial()` keeps `.default()`), so a rename
+    emptied the bio; update schemas now drop the defaults (`withoutDefaults`). The overlay agent
+    tool answered 500 for a refused tree; it's a 400 now.
+  - The article's menus on the canvas go above the canvas tools and follow its scroll; no key in
+    them or on Done reaches the page editor's shortcuts but Escape and ⌘S. On WebKit, Backspace on
+    a focused menu button deleted the words still selected behind it, which closed the menu and
+    sent the next Delete to the page (the e2e test caught it on mobile): Backspace and Delete on
+    the text's buttons now do nothing.
+  - A short field has no menu over a selection, and no code or strikethrough: its toolbar is the
+    one place to format, reached with Alt+F10. Its limit counts the words people read, the
+    Markdown capped at four times that.
+  - A translation takes the page's format with each field's words, and keeps it in step.
+  - An auto-reply fills merge tags in link addresses, each answer URL-encoded.
+  - A library video's title is cut to one line and 200 characters; a video in a list or a quote
+    is refused there with a reason (the docs play videos at the top level only), and a picked
+    one goes after the list or quote.
+  - ⌘S saves the page while typing anywhere in the editor (this was on main for the panel's
+    field too), never the browser's Save Page As.
+  - The writing checks' link answers hold three minutes or until the window is back in focus,
+    and a failed lookup isn't kept. Without the canvas's editors, formatted Text is never typed
+    into as plain text: a double-click goes to the panel's field.
 - **Open items:**
-  - In a compact field, the bubble menu over a selection on the first line can sit over the
-    field's own toolbar, as the full editor's does in part A.
   - Only the `Text` primitive formats. Section blocks' `EText`s (a card's title, a hero's lead)
     stay plain; turning `formattable` on for one is a prop, plus its text fields' `format` for
     agents.

@@ -169,8 +169,16 @@ function dialectExtensions(
       codeBlock: false,
       link: false,
       underline: false,
-      // A short field has no quotes or dividers (DialectOptions.compact).
-      ...(compact ? { blockquote: false, horizontalRule: false } : {}),
+      // A short field has no quotes, dividers, code or strikethrough
+      // (DialectOptions.compact): bold, italic, links and lists.
+      ...(compact
+        ? {
+            blockquote: false,
+            horizontalRule: false,
+            code: false,
+            strike: false,
+          }
+        : {}),
       // The editor's undo is its own; the page editor's history is separate.
       // Steps a pause apart are separate undos, as the field passes each
       // pause on (`commitDelay`), so one undo matches one change on the page.

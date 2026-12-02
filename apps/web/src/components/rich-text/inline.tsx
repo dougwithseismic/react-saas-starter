@@ -27,6 +27,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { savesPage } from "./commands";
 import type { RichTextProviders } from "./index";
 import { type InlineValue, inlineDoc, inlineValue } from "./inline-convert";
 import { LinkPopover, type LinkState, linkRangeAt } from "./link";
@@ -50,7 +51,7 @@ export type InlineTextEditorProps = {
   attributes?: Record<string, string | undefined>;
   /** The block's own ref (the page editor connects its layer here). */
   rootRef?: (element: HTMLElement | null) => void;
-  /** Its name for screen readers ("Text"); a heading is named by its words. */
+  /** Its name for screen readers ("Text"); a heading is "Heading 1". */
   label: string;
   /** Inside a link already: no links of its own. */
   insideLink?: boolean;
@@ -167,6 +168,11 @@ export function InlineTextEditor(props: InlineTextEditorProps) {
             openLink("edit");
             return true;
           },
+          // ⌘S passes the text on, then carries on to the page's save.
+          "Mod-s": () => {
+            flush();
+            return false;
+          },
         };
       },
     });
@@ -211,15 +217,14 @@ export function InlineTextEditor(props: InlineTextEditorProps) {
       ],
       content: inlineDoc(value, markdown),
       editorProps: {
-        // A heading stays a heading, as it was before it was opened (the
-        // editor would make it a textbox), named by its words.
-        attributes: level
-          ? { role: "heading", "aria-level": level, spellcheck: "true" }
-          : {
-              "aria-label": live.current.label,
-              "aria-multiline": String(multiline),
-              spellcheck: "true",
-            },
+        // Editable text to a screen reader (the editor's textbox), named by
+        // what it is ("Heading 1"); Enter ends a heading, so it's one line.
+        attributes: {
+          role: "textbox",
+          "aria-label": level ? `Heading ${level}` : live.current.label,
+          "aria-multiline": String(multiline && !level),
+          spellcheck: "true",
+        },
         handleDOMEvents: {
           // On iOS ProseMirror lets Enter through and replays it without
           // Shift, which would close a heading rather than break its line.
@@ -353,8 +358,11 @@ export function InlineTextEditor(props: InlineTextEditorProps) {
         style={{ ...style, whiteSpace: "pre-wrap" }}
         data-editing=""
         data-inline-editor=""
-        // The page editor's keys (Delete removes the layer) aren't for the text.
-        onKeyDown={(event: KeyboardEvent) => event.stopPropagation()}
+        // The page editor's keys (Delete removes the layer) aren't for the
+        // text; ⌘S still saves the page.
+        onKeyDown={(event: KeyboardEvent) => {
+          if (!savesPage(event)) event.stopPropagation();
+        }}
         onDoubleClick={(event: MouseEvent) => event.stopPropagation()}
       />
       {editor && (
@@ -373,6 +381,7 @@ export function InlineTextEditor(props: InlineTextEditorProps) {
           state={link}
           providers={providers}
           markdown={noMarkdown}
+          onCanvas
           onClose={(refocus) => {
             setLink(null);
             if (refocus) editor.commands.focus();

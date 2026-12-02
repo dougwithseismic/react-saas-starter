@@ -1472,6 +1472,13 @@ function EditorChrome({
         zoomCanvas(view.current, id as ZoomStep);
         return;
       }
+      // Saving works while typing too (the text on the canvas passes its
+      // words on first), never the browser's Save Page As.
+      if (id === "save") {
+        event.preventDefault();
+        if (!lock.locked) void autosave.save().catch(() => undefined);
+        return;
+      }
       if (isTyping(event.target)) return;
       if (comments.onKey(event)) return;
       // The comments pane keeps its own keys.
@@ -1488,11 +1495,6 @@ function EditorChrome({
         event.preventDefault();
         if (id === "redo") actions.history.redo();
         else actions.history.undo();
-        return;
-      }
-      if (id === "save") {
-        event.preventDefault();
-        void autosave.save().catch(() => undefined);
         return;
       }
       if (comments.mode) return;

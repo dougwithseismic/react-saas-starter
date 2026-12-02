@@ -817,9 +817,11 @@ test.describe("on a desktop", () => {
     await expect(title).toHaveValue("Pricing");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(frame(page).getByRole("heading", { level: 1 })).toHaveCount(1);
-    // Nor while editing text on the canvas.
-    const heading = frame(page).getByRole("heading", { level: 1 });
+    // Nor while editing text on the canvas (where the heading reads as a
+    // textbox, so it's found by its tag).
+    const heading = frame(page).locator("h1");
     await heading.dblclick();
+    await expect(heading).toBeFocused();
     await page.keyboard.press("End");
     await page.keyboard.press("Backspace");
     await expect(heading).toHaveText("Plan");
@@ -1071,8 +1073,10 @@ test.describe("on a desktop", () => {
     await expect(menu).toHaveCount(0);
     await expect(name).toBeVisible();
     await name.press("Escape");
-    const heading = frame(page).getByRole("heading", { level: 1 });
+    // Found by its tag: while it's edited it reads as a textbox.
+    const heading = frame(page).locator("h1");
     await heading.dblclick();
+    await expect(heading).toBeFocused();
     await heading.click({ button: "right" });
     await page.waitForTimeout(300);
     await expect(menu).toHaveCount(0);

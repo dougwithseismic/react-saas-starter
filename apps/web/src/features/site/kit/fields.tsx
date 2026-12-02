@@ -16,6 +16,7 @@ import {
   glossaryTermPath,
   hasPlanTokens,
   imageAccept,
+  isMarkdownFormat,
   isSafeUrl,
   type MediaAsset,
   markdownText,
@@ -301,7 +302,15 @@ function TextField({
   placeholder?: string;
   parse?: FieldParse;
 }) {
-  const id = useId();
+  const ownId = useId();
+  const { id: node, formatted } = useNode((state) => ({
+    // A formatted Text block's words (PRD 97 part B) are inline Markdown.
+    formatted:
+      path === "text" && isMarkdownFormat(state.data.props.format as unknown),
+  }));
+  // The canvas sends a double-click on formatted text here while its
+  // editors can't load, so the field has an id it can find.
+  const id = formatted ? markdownFieldId(node, path) : ownId;
   const [value, setValue] = usePath<string>(path);
   const bound = useBound(path);
   if (bound !== undefined)
@@ -309,6 +318,12 @@ function TextField({
   return (
     <PropertyRow label={label} htmlFor={id}>
       <div className="grid w-full gap-1">
+        {formatted && (
+          <p className="text-[11px] text-(--fr-text-muted)">
+            Formatted: written here as Markdown (**bold**, _italic_,
+            [words](/address)).
+          </p>
+        )}
         <DraftInput
           id={id}
           value={value ?? ""}

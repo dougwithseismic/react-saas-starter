@@ -4,7 +4,12 @@
  * block showing the video as the page plays it (the screen's `VideoPreview`),
  * with its title and whether it plays as a muted loop beside it when chosen.
  */
-import { formatDocVideo, parseDocVideo } from "@repo/contracts";
+import {
+  docVideoLimits,
+  docVideoTitle,
+  formatDocVideo,
+  parseDocVideo,
+} from "@repo/contracts";
 import { type Editor, Node } from "@tiptap/core";
 import {
   NodeViewWrapper,
@@ -27,9 +32,28 @@ export function setVideoPreview(
   if (storage) storage.Preview = Preview ?? null;
 }
 
+/**
+ * Puts a picked video in at the cursor, or after the list or quote the
+ * cursor is in: the page plays a video on a line of its own, as the docs
+ * do. Its title is kept to one line and the limit.
+ */
+export function insertVideo(editor: Editor, video: RichTextVideo) {
+  const { $from } = editor.state.selection;
+  const content = {
+    type: "video",
+    attrs: { ...video, title: docVideoTitle(video.title) },
+  };
+  const chain = editor.chain().focus();
+  return (
+    $from.depth > 1
+      ? chain.insertContentAt($from.after(1), content)
+      : chain.insertContent(content)
+  ).run();
+}
+
 // A title keeps to one line and its own quotes (formatDocVideo curls them).
 const tidyTitle = (title: string) =>
-  title.replace(/[\r\n]+/g, " ").slice(0, 200);
+  title.replace(/[\r\n]+/g, " ").slice(0, docVideoLimits.title);
 
 function VideoView({
   node,

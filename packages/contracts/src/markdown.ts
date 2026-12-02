@@ -35,9 +35,14 @@ export function markdownTree(markdown: string): Root {
 
 type AnyNode = Nodes & { children?: Nodes[] };
 
-function walk(node: Nodes, visit: (node: Nodes) => boolean | undefined) {
-  if (visit(node) === false) return;
-  for (const child of (node as AnyNode).children ?? []) walk(child, visit);
+function walk(
+  node: Nodes,
+  visit: (node: Nodes, parent: Nodes | null) => boolean | undefined,
+  parent: Nodes | null = null,
+) {
+  if (visit(node, parent) === false) return;
+  for (const child of (node as AnyNode).children ?? [])
+    walk(child, visit, node);
 }
 
 const levelMarks = (levels: readonly HeadingLevel[]) =>
@@ -71,9 +76,9 @@ export type DialectOptions = {
    */
   video?: boolean;
   /**
-   * A short field (an author's bio, a form's paragraph): marks, links and
-   * lists only, so no headings, tables, images, quotes, code blocks or
-   * task lists.
+   * A short field (an author's bio, a form's paragraph): bold, italic,
+   * links and lists only, so no headings, tables, images, quotes, code,
+   * strikethrough or task lists.
    */
   compact?: boolean;
 };
@@ -83,6 +88,8 @@ const compactRefusals: Partial<Record<Nodes["type"], string>> = {
   table: "a table",
   image: "an image",
   code: "a code block",
+  inlineCode: "code",
+  delete: "a strikethrough",
   blockquote: "a quote",
   thematicBreak: "a divider",
 };
@@ -112,7 +119,7 @@ export function dialectIssue(
   options: DialectOptions = {},
 ): string | null {
   let issue: string | null = null;
-  walk(tree, (node) => {
+  walk(tree, (node, parent) => {
     if (issue) return false;
     if (options.compact) {
       const refused =
@@ -152,8 +159,12 @@ export function dialectIssue(
       case "paragraph": {
         const first = node.children[0];
         if (first?.type === "text" && /^:{2,3}[a-z]/i.test(first.value)) {
-          if (options.video && isLibraryVideo(markdown, node)) return false;
-          issue = `a directive (${clip(first.value.split(/[\s{[]/)[0] ?? "", 20)})`;
+          const video = options.video && isLibraryVideo(markdown, node);
+          // The page plays a video at the top level only, as the docs do.
+          if (video && parent?.type === "root") return false;
+          issue = video
+            ? "a video inside a list or a quote, which the page only plays on a line of its own: move it out"
+            : `a directive (${clip(first.value.split(/[\s{[]/)[0] ?? "", 20)})`;
         }
         return undefined;
       }

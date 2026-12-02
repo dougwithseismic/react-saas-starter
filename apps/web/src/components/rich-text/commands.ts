@@ -227,10 +227,90 @@ export function textStyle(editor: Editor, levels: readonly HeadingLevel[]) {
 
 /**
  * Where menus over the text go: the field's frame, outside the writing area,
- * whose site styles would otherwise restyle the admin's buttons.
+ * whose site styles would otherwise restyle the admin's buttons. A text on
+ * the page editor's canvas has no frame: its menus go on the page's body,
+ * over the canvas's tools (`onCanvas`, rich-text-bubble-canvas).
  */
 export const menuHost = (editor: Editor): HTMLElement =>
   editorDom(editor)?.closest<HTMLElement>(".rich-text") ?? document.body;
+
+/** The nearest element around this one that scrolls, if any. */
+function scrollParent(element: HTMLElement): HTMLElement | null {
+  for (
+    let node = element.parentElement;
+    node && node !== document.body;
+    node = node.parentElement
+  ) {
+    const { overflowY } = getComputedStyle(node);
+    if (/(auto|scroll|overlay)/.test(overflowY)) return node;
+  }
+  return null;
+}
+
+/**
+ * A menu's options over a text on the canvas: it follows the element the
+ * canvas scrolls in, not the window.
+ */
+export function canvasMenuOptions<Options extends object>(
+  editor: Editor,
+  options: Options,
+): Options & { scrollTarget?: HTMLElement } {
+  const dom = editorDom(editor);
+  const scrollTarget = dom ? scrollParent(dom) : null;
+  return scrollTarget ? { ...options, scrollTarget } : options;
+}
+
+type Keys = {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+};
+type Key = Keys & {
+  target: EventTarget | null;
+  preventDefault: () => void;
+  stopPropagation: () => void;
+};
+
+/** ⌘S (Ctrl+S): the page's save, which a text being edited passes on. */
+export const savesPage = (event: Keys) =>
+  (event.metaKey || event.ctrlKey) &&
+  !event.altKey &&
+  !event.shiftKey &&
+  event.key.toLowerCase() === "s";
+
+const typedIn = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement);
+
+/**
+ * Backspace or Delete on one of the text's buttons (a menu's Bold, the
+ * Done button) does nothing. WebKit would otherwise delete the words still
+ * selected behind the button, and the menu would go with them.
+ */
+export function keepMenuKey(event: Key) {
+  if (
+    (event.key === "Backspace" || event.key === "Delete") &&
+    !typedIn(event.target)
+  )
+    event.preventDefault();
+}
+
+/**
+ * Keeps a key in a text on the canvas, or in its menus, from the page
+ * editor's shortcuts: Backspace on the menu's Bold or the Done button is
+ * the text's, never "delete the layer". Escape (done with the text) and ⌘S
+ * (save the page) go on.
+ */
+export function keepCanvasKey(event: Key) {
+  if (event.key === "Escape" || savesPage(event)) return;
+  event.stopPropagation();
+  keepMenuKey(event);
+}
 
 /**
  * The editor's element, or null before it's mounted or once it's gone: an

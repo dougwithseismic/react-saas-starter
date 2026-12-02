@@ -10,15 +10,19 @@
 - Double-click an Article's body on the canvas to write in it in place, in the page's own type.
   Each pause is one undo step, and typing stays instant even in a 58,000-character article.
 - An author's bio, a topic's description, a form's Paragraph and step intro, and a form's
-  auto-reply now take bold, italic, links and lists. The auto-reply is sent as a formatted email
-  as well as plain text, with your visitor's answers filled in as words.
+  auto-reply now take bold, italic, links and lists, from the field's own toolbar (Alt+F10 gets
+  there from the keyboard). Their limits count the words you see, not the formatting. The
+  auto-reply is sent as a formatted email as well as plain text, with your visitor's answers
+  filled in as words, and in link addresses too.
 - Play a video from your media library in an answer or an article: type `/video` and pick it.
   It plays as your docs' videos do, and the media library counts it as used.
 - Writing checks under an answer and an article count the words and minutes, and point out a
   heading that skips a level, an image without alt text, a link to a page that isn't published
   and a paragraph that runs long. Click one to go to it.
-- A link to a `javascript:` address is now refused when anything is saved, not just in the
-  editor. Closing a store category with unsaved changes asks first.
+- A link to a `javascript:` address is now refused wherever a page is saved or copied, by you or
+  by an agent: pages, templates, translations, overlays, tests and forms' screens. Closing a store
+  category with unsaved changes asks first.
+- ⌘S saves the page while you're typing in it, instead of opening the browser's Save dialog.
 - Try it: open a page in the editor, double-click a Text block, select a word and press ⌘B.
 
 ### The community's search and post fields look right again · Fixed

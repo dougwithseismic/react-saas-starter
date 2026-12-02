@@ -15,8 +15,20 @@ import {
 } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { AlertTriangle, ImageIcon, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { menuHost, useMenuOnPage } from "./commands";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
+import {
+  canvasMenuOptions,
+  keepCanvasKey,
+  keepMenuKey,
+  menuHost,
+  useMenuOnPage,
+} from "./commands";
 import type { RichTextImage, RichTextProviders } from "./index";
 
 /* Uploads in progress, outside the document so progress isn't an edit. */
@@ -255,9 +267,15 @@ const showImageMenu = ({
 export function ImageMenu({
   editor,
   onReplace,
+  onCanvas = false,
 }: {
   editor: Editor;
   onReplace: () => void;
+  /**
+   * Over an Article on the canvas: it follows the canvas as it scrolls,
+   * sits above the editor's panels, and its keys stay its own.
+   */
+  onCanvas?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   // Read on every change: the editor doesn't re-render its children.
@@ -303,6 +321,11 @@ export function ImageMenu({
   const appendTo = useCallback(() => menuHost(editor), [editor]);
   const menu = useRef<HTMLDivElement | null>(null);
   useMenuOnPage(editor, menu, "richTextImageMenu");
+  const options = useMemo(
+    () =>
+      onCanvas ? canvasMenuOptions(editor, imageMenuOptions) : imageMenuOptions,
+    [editor, onCanvas],
+  );
   const setAlt = (value: string) => {
     const { selection: current } = editor.state;
     if (!(current instanceof NodeSelection)) return;
@@ -323,8 +346,13 @@ export function ImageMenu({
       appendTo={appendTo}
       pluginKey="richTextImageMenu"
       shouldShow={showImageMenu}
-      options={imageMenuOptions}
-      className="rich-text-floating z-40 flex w-[min(340px,calc(100vw-16px))] items-center gap-1 rounded-xl bg-(--fr-menu) p-1.5 shadow-(--fr-modal-shadow)"
+      options={options}
+      // The menu's own element hears this with a stand-in for the event
+      // whose key can't be read: the browser's event is read instead.
+      onKeyDown={(event) =>
+        (onCanvas ? keepCanvasKey : keepMenuKey)(event.nativeEvent)
+      }
+      className={`rich-text-floating ${onCanvas ? "rich-text-bubble-canvas" : "z-40"} flex w-[min(340px,calc(100vw-16px))] items-center gap-1 rounded-xl bg-(--fr-menu) p-1.5 shadow-(--fr-modal-shadow)`}
       role="toolbar"
       aria-label="Image"
     >

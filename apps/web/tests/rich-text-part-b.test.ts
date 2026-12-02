@@ -1,5 +1,7 @@
 // @vitest-environment node
 import {
+  docVideoLimits,
+  docVideoTitle,
   inlineMarkdownPlain,
   markdownOutlines,
   plainTextMarkdown,
@@ -128,6 +130,8 @@ describe("short fields in the compact editor", () => {
     ["```\ncode\n```", "a code block"],
     ["- [ ] task", "a task list"],
     ["---", "a divider"],
+    ["Run `pnpm dev`", "code"],
+    ["~~Was~~ is", "a strikethrough"],
   ])("opens what it doesn't have as Markdown: %s", (markdown, what) => {
     const opening = openMarkdown(markdown, compact);
     expect(opening.mode).toBe("markdown");
@@ -151,6 +155,29 @@ describe("library videos in answers and articles", () => {
   it("a field without videos opens one as Markdown", () => {
     const markdown = `::video{src="media:${id}"}`;
     expect(openMarkdown(markdown, without).mode).toBe("markdown");
+  });
+
+  it.each([
+    `- One\n- ::video{src="media:${id}"}`,
+    `> ::video{src="media:${id}"}`,
+  ])(
+    "a video in a list or a quote opens as Markdown, saying why: %s",
+    (markdown) => {
+      const opening = openMarkdown(markdown, withVideo);
+      expect(opening.mode).toBe("markdown");
+      expect(opening.mode === "markdown" && opening.reason).toContain(
+        "inside a list or a quote",
+      );
+    },
+  );
+
+  it("a picked video's title is the description on one line, cut to the limit", () => {
+    expect(docVideoTitle("  A tour\nof  the editor ")).toBe(
+      "A tour of the editor",
+    );
+    const long = docVideoTitle("word ".repeat(100));
+    expect(long.length).toBeLessThanOrEqual(docVideoLimits.title);
+    expect(long).not.toMatch(/\s$/);
   });
 });
 

@@ -151,6 +151,10 @@ test("a Text's words take bold from the menu over a selection, by keyboard", asy
   await page.mouse.dblclick(word.x, word.y);
   const editor = frame.locator("[data-inline-editor]");
   await expect(editor).toBeFocused();
+  // Editable text to a screen reader, named for what it is.
+  await expect(
+    frame.getByRole("textbox", { name: "Text", exact: true }),
+  ).toHaveAttribute("aria-multiline", "true");
   // Writing in place moves nothing.
   expect(await placeIn(frame, editor)).toEqual(before);
 
@@ -181,6 +185,19 @@ test("a Text's words take bold from the menu over a selection, by keyboard", asy
     format: "markdown",
   });
   expect(latest().heading?.props.format).toBeUndefined();
+
+  // A heading being edited is a one-line textbox named for its level.
+  const heading = frame.locator("h1", { hasText: "Write on the canvas" });
+  await heading.click();
+  const title = await wordAt(heading, "canvas");
+  await page.mouse.dblclick(title.x, title.y);
+  await expect(
+    frame.getByRole("textbox", { name: "Heading 1" }),
+  ).toHaveAttribute("aria-multiline", "false");
+  await expect(frame.getByRole("heading", { level: 1 })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(frame.getByRole("heading", { level: 1 })).toHaveCount(1);
 });
 
 test("an article is written in place, one undo step a pause", async ({
@@ -232,6 +249,70 @@ test("an article is written in place, one undo step a pause", async ({
   expect(await placeIn(frame, body)).toEqual(before);
 });
 
+test("Backspace on an article's menu or its Done button leaves the block", async ({
+  page,
+}) => {
+  const guide = siteTemplate.find(
+    (item) => item.slug === "guides/write-an-article",
+  );
+  if (!guide) throw new Error("No guide to write");
+  const { frame, saves, latest } = await openCanvas(
+    page,
+    templateContent(guide),
+  );
+  const articles = () =>
+    Object.values(latest()).filter(
+      (node) => node.type.resolvedName === "Article",
+    ).length;
+  const body = frame.locator(".answer-body").first();
+  const first = body.locator("p").first();
+  await first.scrollIntoViewIfNeeded();
+  await first.click();
+  const opening = (await first.innerText()).split(" ")[1] ?? "";
+  const word = await wordAt(first, opening);
+  await page.mouse.dblclick(word.x, word.y);
+  const article = frame.getByRole("textbox", { name: "Article" });
+  await expect(article).toBeFocused();
+
+  // A word chosen: its menu, over the canvas's own tools.
+  const chosen = await wordAt(article, opening);
+  await page.mouse.dblclick(chosen.x, chosen.y);
+  const menu = page.getByRole("toolbar", {
+    name: "Format the selection (Alt+F10)",
+  });
+  await expect(menu).toBeVisible();
+  expect(
+    await menu.evaluate((element) =>
+      Number(
+        getComputedStyle(element.closest(".rich-text-bubble-canvas") ?? element)
+          .zIndex,
+      ),
+    ),
+  ).toBeGreaterThan(40);
+  await page.keyboard.press("Alt+F10");
+  await expect(menu.getByRole("button", { name: /^Bold/ })).toBeFocused();
+  for (const key of ["Backspace", "Delete"]) await page.keyboard.press(key);
+  await expect(article).toBeVisible();
+  await expect(article).toContainText(opening);
+
+  // The Done button, too.
+  const done = frame.getByRole("button", { name: "Done", exact: true });
+  await done.focus();
+  for (const key of ["Backspace", "Delete"]) await page.keyboard.press(key);
+  await expect(article).toBeVisible();
+  await done.click();
+  await expect(article).toHaveCount(0);
+  await expect(body).toBeVisible();
+  // Saved or not, the page still has its article.
+  expect(articles()).toBe(1);
+  for (const save of saves)
+    expect(
+      Object.values(save.content ?? {}).some(
+        (node) => node.type.resolvedName === "Article",
+      ),
+    ).toBe(true);
+});
+
 test("a short field formats with ⌘B, and a click in it changes nothing", async ({
   page,
 }) => {
@@ -272,10 +353,21 @@ test("a short field formats with ⌘B, and a click in it changes nothing", async
   await expect(bio).toBeFocused();
   await expect(bio.locator("strong")).toHaveCount(0);
 
+  // No menu over the selection, which would cover the field's own tools:
+  // Alt+F10 goes to those, and Escape comes back to the text.
   await page.mouse.dblclick(word.x, word.y);
   await expect(
     page.getByRole("toolbar", { name: "Format the selection (Alt+F10)" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
+  const tools = page.getByRole("toolbar", { name: "Formatting (Alt+F10)" });
+  await expect(tools).toBeVisible();
+  await expect(
+    tools.getByRole("button", { name: /Strikethrough|Code/ }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Alt+F10");
+  await expect(tools.getByRole("button", { name: /^Bold/ })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(bio).toBeFocused();
   await page.keyboard.press("ControlOrMeta+b");
   await expect(bio.locator("strong")).toHaveText("billing");
   await page.getByRole("button", { name: "Save", exact: true }).click();

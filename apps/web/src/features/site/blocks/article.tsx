@@ -38,6 +38,7 @@ import {
 } from "../kit/canvas-text";
 import {
   EText,
+  focusPanelField,
   markdownFieldId,
   useBlockProp,
   useEditing,
@@ -102,14 +103,9 @@ function ArticleView({
   });
 
   // Without the canvas's editors, a double-click on the body puts the
-  // cursor in its text field in the panel (which loads on demand, so it may
-  // take a few frames). Links stay put rather than leaving the editor.
-  const focusBox = (tries = 30) =>
-    requestAnimationFrame(() => {
-      const field = document.getElementById(markdownFieldId(id, markdownPath));
-      if (field) field.focus();
-      else if (tries > 0) focusBox(tries - 1);
-    });
+  // cursor in its text field in the panel. Links stay put rather than
+  // leaving the editor.
+  const focusBox = () => focusPanelField(markdownFieldId(id, markdownPath));
   const openInPlace = (event?: MouseEvent) => {
     if (!canvas) {
       focusBox();

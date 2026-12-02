@@ -37,7 +37,7 @@ import { flushSync } from "react-dom";
 import { useUiStore } from "../../stores/ui-store";
 import { docPosition, markdownOffset } from "./caret";
 import { WritingChecks } from "./checks-view";
-import { blockActions, editorDom } from "./commands";
+import { blockActions, editorDom, keepCanvasKey } from "./commands";
 import { dialectFor, openMarkdown } from "./dialect";
 import {
   ImageMenu,
@@ -57,7 +57,7 @@ import {
 } from "./paste";
 import { slashCommands } from "./slash";
 import { SelectionMenu, Toolbar } from "./toolbar";
-import { setVideoPreview } from "./video";
+import { insertVideo, setVideoPreview } from "./video";
 import "./rich-text.css";
 
 const resetMeta = "richTextReset";
@@ -312,7 +312,9 @@ export default function RichTextEditorChunk({
         name: "richTextKeys",
         addKeyboardShortcuts() {
           return {
-            "Mod-Shift-x": () => this.editor.commands.toggleStrike(),
+            // A short field has no strikethrough.
+            "Mod-Shift-x": () =>
+              !compact && this.editor.commands.toggleStrike(),
             // ⌘S passes the text on first, then carries on to the page's save.
             "Mod-s": () => {
               flushSync(() => flushRef.current());
@@ -725,18 +727,28 @@ export default function RichTextEditorChunk({
       checkLink={providers?.checkLink}
     />
   );
+  // A short field formats from its own toolbar (Alt+F10 goes there): a
+  // menu over the selection would cover it.
   const menus = editor && mode === "visual" && (
     <>
-      <SelectionMenu
+      {!compact && (
+        <SelectionMenu
+          editor={editor}
+          onLink={() => openLinkRef.current("edit")}
+          onCanvas={canvas}
+        />
+      )}
+      <ImageMenu
         editor={editor}
-        onLink={() => openLinkRef.current("edit")}
+        onReplace={() => setPicking("replace")}
+        onCanvas={canvas}
       />
-      <ImageMenu editor={editor} onReplace={() => setPicking("replace")} />
       <LinkPopover
         editor={editor}
         state={link}
         providers={providers}
         markdown={currentMarkdown}
+        onCanvas={canvas}
         onClose={(refocus) => {
           setLink(null);
           if (refocus) editor.commands.focus();
@@ -763,11 +775,7 @@ export default function RichTextEditorChunk({
           open={pickingVideo}
           onOpenChange={setPickingVideo}
           onPick={(picked) => {
-            editor
-              .chain()
-              .focus()
-              .insertContent({ type: "video", attrs: picked })
-              .run();
+            insertVideo(editor, picked);
             setPickingVideo(false);
           }}
         />
@@ -808,7 +816,14 @@ export default function RichTextEditorChunk({
     // and a dock of no height that sticks to the bottom of the view.
     return (
       <TooltipProvider delayDuration={400}>
-        <div className={cn("rich-text-canvas", className)} data-mode={mode}>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: keeps the text's keys from the page editor's shortcuts */}
+        <div
+          className={cn("rich-text-canvas", className)}
+          data-mode={mode}
+          // Backspace on the Done button, or anywhere in the text's bar, is
+          // never "delete the layer".
+          onKeyDown={keepCanvasKey}
+        >
           <div className="rich-text-canvas-surface" hidden={mode !== "visual"}>
             <EditorContent editor={editor} />
           </div>

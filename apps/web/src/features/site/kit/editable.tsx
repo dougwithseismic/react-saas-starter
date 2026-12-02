@@ -157,6 +157,25 @@ export function setPath(target: Props, path: string, value: unknown) {
 export const markdownFieldId = (node: string, path: string) =>
   `markdown-${node}-${path.replaceAll(".", "-")}`;
 
+/**
+ * Puts the cursor in a panel field by id. The panel loads on demand, so it
+ * may take a few frames to be there.
+ */
+export function focusPanelField(id: string, tries = 30) {
+  requestAnimationFrame(() => {
+    const field = document.getElementById(id);
+    if (field) field.focus();
+    else if (tries > 0) focusPanelField(id, tries - 1);
+  });
+}
+
+/** ⌘S (Ctrl+S): the page's save, which text being edited passes on. */
+const savesPage = (event: KeyboardEvent) =>
+  (event.metaKey || event.ctrlKey) &&
+  !event.altKey &&
+  !event.shiftKey &&
+  event.key.toLowerCase() === "s";
+
 /** A prop of the current block by path, and a setter for it. */
 export function useBlockProp<T>(path: string) {
   const { value, actions } = useNode((node) => ({
@@ -204,7 +223,10 @@ type TextEffect = "fill" | "chars" | "count";
  * italic, code and links: on the canvas it edits with a menu over the
  * selection, and once anything is formatted it's kept as inline Markdown with
  * the block's `format: "markdown"`. Without that flag it's plain text, shown
- * as typed. Effects show its words without the formatting.
+ * as typed. Effects show its words without the formatting. Until the
+ * canvas's editors load (or if they can't), formatted text isn't typed into
+ * as plain text, which would show its Markdown: a double-click goes to its
+ * field in the panel instead.
  */
 export function EText({
   path,
@@ -259,6 +281,8 @@ export function EText({
     selected: node.events.selected,
   }));
   const canvasEditors = useCanvasEditors();
+  // Formatted, with no formatting editor to type it in.
+  const panelOnly = markdown && !canvasEditors;
   // "rich" with the canvas's formatting editor, else plain text.
   const [editing, setEditingState] = useState<false | "plain" | "rich">(false);
   const setEditing = (on: boolean) =>
@@ -441,15 +465,28 @@ export function EText({
       data-empty={!text && !editing ? true : undefined}
       data-placeholder={placeholder}
       data-bound={bound !== undefined || undefined}
-      title={bound !== undefined ? "Set by billing.ts" : undefined}
+      title={
+        bound !== undefined
+          ? "Set by billing.ts"
+          : panelOnly
+            ? "Formatted text: edit it in the panel's Text field"
+            : undefined
+      }
       onDoubleClick={(event: MouseEvent) => {
         event.stopPropagation();
         focusAt.current = { x: event.clientX, y: event.clientY };
-        if (bound === undefined) setEditing(true);
+        if (bound !== undefined) return;
+        if (panelOnly) focusPanelField(markdownFieldId(id, path));
+        else setEditing(true);
       }}
       onBlur={() => editing && commit()}
       onKeyDown={(event: KeyboardEvent<HTMLElement>) => {
         if (!editing) return;
+        // ⌘S keeps what was typed and goes on to save the page.
+        if (savesPage(event)) {
+          event.currentTarget.blur();
+          return;
+        }
         event.stopPropagation();
         if (event.key !== "Escape" && event.key !== "Enter") return;
         if (event.key === "Enter" && multiline) {
