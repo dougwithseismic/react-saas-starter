@@ -1,5 +1,5 @@
 /*
- * The store's clip (PRD 104, part B): the shop, the Fit for Business guide
+ * The store's clip (PRD 104, part B): the shop, the Fit for Business book
  * with an edition picked, the cart drawer, then checkout's preview, as a
  * visitor sees them on a site without Stripe's keys (the recorder's stack
  * has none). Its own file, so it can go in whichever list of recipes the
@@ -11,7 +11,7 @@ import type { Recipe } from "./recipes";
 export const storeRecipe: Recipe = {
   feature: "store",
   title: "Store",
-  alt: "The shop, the Fit for Business guide with an edition picked and added to the cart, then checkout's preview: the order beside a payment form that can't be used until Stripe is connected.",
+  alt: "The shop, the Fit for Business book with an edition picked and added to the cart, then checkout's preview: the order beside a payment form that can't be used until Stripe is connected.",
   docs: "the-store",
   as: "demo",
   async run(d) {
