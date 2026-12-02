@@ -252,7 +252,7 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Tabs, FAQ accordions and slideshows that work with the keyboard and a screen reader.",
     ],
     icon: "sparkles",
-    short: "Videos, maps, tabs and slideshows",
+    short: "YouTube, Loom, maps and FAQ accordions",
     steps: [
       {
         title: "Insert a block",
@@ -285,7 +285,7 @@ export const featureCatalogue: CatalogueFeature[] = [
       "No code on the page, so nothing slows it down.",
     ],
     icon: "pointer",
-    short: "Hover, press and scroll motion",
+    short: "Motion with no code on the page",
     steps: [
       {
         title: "Select a layer",
@@ -483,7 +483,7 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Analytics, chat widgets and verification tags on every page, or on one.",
     ],
     icon: "code",
-    short: "Redirects and your own code",
+    short: "Keep old links, add tags and widgets",
     steps: [
       {
         title: "Add a redirect",
@@ -594,7 +594,7 @@ export const featureCatalogue: CatalogueFeature[] = [
       "Search engines told to come back later, not that the site has gone.",
     ],
     icon: "hourglass",
-    short: "A coming soon or maintenance page",
+    short: "A waitlist page and a launch countdown",
     steps: [
       {
         title: "Choose a page",

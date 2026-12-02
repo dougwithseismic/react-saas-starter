@@ -1,5 +1,5 @@
 {
-  "commits": 134,
+  "commits": 135,
   "point": 37,
   "earlier": [
     "about",
@@ -281,9 +281,9 @@
     "features/cookie-banner": ["75bca18ae6c8b50e"],
     "features/courses": ["37a57be47dcbc207"],
     "features/deploy": ["2caa91dc33293eff"],
-    "features/effects": ["c74b425b84352a25"],
+    "features/effects": ["12151c5deae50972", "c74b425b84352a25"],
     "features/email": ["c114811db8b8dbc8"],
-    "features/embeds": ["b02660863d48da00"],
+    "features/embeds": ["0ebba240b473ec54", "b02660863d48da00"],
     "features/forms": ["6c14525c65ec6788"],
     "features/free-tools": ["ec0b544fb3891a3b"],
     "features/glossary": ["c2a890d8f59ecf9f"],
@@ -331,11 +331,11 @@
       "c36220efa8f037cd",
       "c7c7ea9ee8f8a41b"
     ],
-    "features/redirects": ["1032e995223d921d"],
+    "features/redirects": ["1032e995223d921d", "90a2d18e5b29740b"],
     "features/rich-text": ["20e974d764e40a36"],
     "features/seo": ["e989ccc55f0714a8"],
     "features/site-search": ["79846b9f3b909445"],
-    "features/site-status": ["320c33741f890122"],
+    "features/site-status": ["2868589086fb4389", "320c33741f890122"],
     "features/sso": ["2af3ae79c91ed8ca"],
     "features/store": ["43fcf4c14cf8b5b3", "b586b838ee4eb43a"],
     "features/webhooks": ["7de9c7b4bed858ab"],
@@ -705,12 +705,14 @@
       "2caa91dc33293eff": 37
     },
     "features/effects": {
+      "12151c5deae50972": 37,
       "c74b425b84352a25": 37
     },
     "features/email": {
       "c114811db8b8dbc8": 37
     },
     "features/embeds": {
+      "0ebba240b473ec54": 37,
       "b02660863d48da00": 37
     },
     "features/forms": {
@@ -785,7 +787,8 @@
       "c7c7ea9ee8f8a41b": 33
     },
     "features/redirects": {
-      "1032e995223d921d": 37
+      "1032e995223d921d": 37,
+      "90a2d18e5b29740b": 37
     },
     "features/rich-text": {
       "20e974d764e40a36": 37
@@ -797,6 +800,7 @@
       "79846b9f3b909445": 37
     },
     "features/site-status": {
+      "2868589086fb4389": 37,
       "320c33741f890122": 37
     },
     "features/sso": {
