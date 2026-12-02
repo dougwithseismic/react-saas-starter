@@ -223,7 +223,7 @@ re-rendered at the end.
   live feature lacks: its page, its clip on that page, a docs page, its clip there, a written
   recipe or (once clips are published) a published clip. A `building` entry is asked for none of
   it. Added to the definition of done in `docs/DECISIONS.md`.
-- **Site patch.** On a copy seeded like production (main's template at point 36, then a person's
+- **Site patch.** On a copy seeded like production (main's template at point 37, then a person's
   edits), the dry run adds the 34 new feature pages and `/demos`, replaces the header, the footer,
   `/pricing`, `/customers/this-site` and the unedited old feature pages, drafts the new Sell and
   Teach and community sections into an edited `/features`, and leaves the home page (unpublished
