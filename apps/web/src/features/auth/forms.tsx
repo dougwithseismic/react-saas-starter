@@ -33,6 +33,7 @@ import { z } from "zod";
 import { analytics } from "../../lib/analytics";
 import { api } from "../../lib/api";
 import { ApiError, authClient, unwrap } from "../../lib/auth-client";
+import { useUiStore } from "../../stores/ui-store";
 import { landingAfterSignIn, signInCallback } from "../members/landing";
 import { parseTourParam } from "../tour/steps";
 import { friendlyAuthError } from "./errors";
@@ -99,8 +100,12 @@ function useSignedIn() {
         : await landingAfterSignIn(search.redirect),
       window.location.origin,
     );
+    // Someone who left the tour part-way picks it up at that step (PRD 106).
     if (options.demo && (search.tour || !search.redirect))
-      destination.searchParams.set("tour", search.tour ?? "welcome");
+      destination.searchParams.set(
+        "tour",
+        search.tour ?? useUiStore.getState().tourResume ?? "welcome",
+      );
     await navigate({
       to: destination.pathname,
       search: Object.fromEntries(destination.searchParams),

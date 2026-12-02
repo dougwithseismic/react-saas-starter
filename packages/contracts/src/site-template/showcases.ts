@@ -392,9 +392,9 @@ const showcases: Showcase[] = [
         "Welcome back",
         [
           tag("Welcome back"),
-          heading("Take the tour, or pick it up where you left off", "h4"),
+          heading("Pick up where you left off", "h4"),
           body(
-            "Two minutes in the admin, in a read-only demo: nothing to sign up for.",
+            "The two-minute tour of the admin, in a read-only demo with nothing to sign up for. If you started it, it opens where you stopped.",
           ),
           actions([
             button(
