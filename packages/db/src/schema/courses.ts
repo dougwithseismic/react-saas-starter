@@ -71,8 +71,16 @@ export const courses = pgTable(
     updatedAt: at("updated_at").defaultNow().notNull(),
     // When it first went on the site.
     publishedAt: at("published_at"),
+    // Where it came from (part C2): `kajabi:<course>` or
+    // `teachable:<course>`, so importing the same file again finds it.
+    origin: text("origin"),
   },
-  (t) => [index("courses_status_idx").on(t.status, t.updatedAt)],
+  (t) => [
+    index("courses_status_idx").on(t.status, t.updatedAt),
+    uniqueIndex("courses_origin_idx")
+      .on(t.origin)
+      .where(sql`${t.origin} is not null`),
+  ],
 );
 
 // A course's modules, in order.
@@ -87,9 +95,14 @@ export const courseModules = pgTable(
     position: integer("position").notNull().default(0),
     // When its lessons open (part B1); a lesson's own rule wins.
     release: jsonb("release").$type<ReleaseRule | null>(),
+    // Where it came from (part C2), unique in its course.
+    origin: text("origin"),
   },
   (t) => [
     index("course_modules_course_idx").on(t.courseId, t.position),
+    uniqueIndex("course_modules_origin_idx")
+      .on(t.courseId, t.origin)
+      .where(sql`${t.origin} is not null`),
     // For lessons' (module, course) key: a lesson's module is its course's.
     unique("course_modules_id_course_unique").on(t.id, t.courseId),
   ],
@@ -123,9 +136,18 @@ export const courseLessons = pgTable(
     quizFormId: text("quiz_form_id").references(() => forms.id, {
       onDelete: "set null",
     }),
+    // Where the lesson came from (part C2), unique in its course:
+    // `kajabi:<course>/<module>/<lesson>` or `teachable:...` for an
+    // import. A recording that becomes a lesson later can name its own
+    // source the same way (`replay:<id>`), so bringing it in twice finds
+    // the first.
+    origin: text("origin"),
   },
   (t) => [
     index("course_lessons_module_idx").on(t.moduleId, t.position),
+    uniqueIndex("course_lessons_origin_idx")
+      .on(t.courseId, t.origin)
+      .where(sql`${t.origin} is not null`),
     index("course_lessons_course_idx").on(t.courseId),
     // Checked at the end of the statement, so a course's own delete still
     // takes its modules and lessons together.
@@ -313,5 +335,107 @@ export const courseProgress = pgTable(
     primaryKey({ columns: [t.userId, t.lessonId] }),
     index("course_progress_course_idx").on(t.courseId, t.userId),
     index("course_progress_lesson_idx").on(t.lessonId),
+  ],
+);
+
+// A course's translation into one of the site's other languages (part
+// C2): its words by field key (courseTextFields in @repo/contracts), a
+// draft until published, beside the published copy and the original's
+// words when it was last brought up to date (for "Original changed").
+export const courseTranslations = pgTable(
+  "course_translations",
+  {
+    courseId: text("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    language: text("language").notNull(),
+    fields: jsonb("fields")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    published: jsonb("published").$type<Record<string, string> | null>(),
+    source: jsonb("source")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    // Saved last by an agent's tool, until a person saves it.
+    draftedByAgent: boolean("drafted_by_agent").notNull().default(false),
+    updatedBy: text("updated_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+    publishedAt: at("published_at"),
+  },
+  (t) => [primaryKey({ columns: [t.courseId, t.language] })],
+);
+
+// The lesson player's and course pages' fixed words in one of the site's
+// languages (part C2), for every course. Saved is live.
+export const courseWords = pgTable("course_words", {
+  language: text("language").primaryKey(),
+  words: jsonb("words").$type<Record<string, string>>().notNull().default({}),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// An import from Kajabi or Teachable (part C2): a course file, applied in
+// one transaction, or a student file, whose rows are worked through in the
+// background past the first few hundred. A row's data (a name and an
+// address) is cleared once it's done; its outcome and reason stay for the
+// report.
+export const courseImports = pgTable(
+  "course_imports",
+  {
+    id: text("id").primaryKey(),
+    // course or students.
+    kind: text("kind").notNull(),
+    // kajabi or teachable.
+    platform: text("platform").notNull(),
+    courseId: text("course_id").references(() => courses.id, {
+      onDelete: "set null",
+    }),
+    // queued, running, done or failed.
+    status: text("status").notNull().default("queued"),
+    // Whether each student is emailed an invitation (the owner's choice).
+    invite: boolean("invite").notNull().default(false),
+    total: integer("total").notNull().default(0),
+    counts: jsonb("counts")
+      .$type<Record<string, number>>()
+      .notNull()
+      .default({}),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    // A worker's hold on it, so two don't work the same rows at once.
+    lockedAt: at("locked_at"),
+    finishedAt: at("finished_at"),
+  },
+  (t) => [
+    index("course_imports_created_idx").on(t.createdAt),
+    index("course_imports_status_idx").on(t.status, t.createdAt),
+  ],
+);
+
+export const courseImportRows = pgTable(
+  "course_import_rows",
+  {
+    importId: text("import_id")
+      .notNull()
+      .references(() => courseImports.id, { onDelete: "cascade" }),
+    line: integer("line").notNull(),
+    // The row as read, until it's done.
+    data: jsonb("data"),
+    // queued, created, unchanged, skipped or failed.
+    status: text("status").notNull().default("queued"),
+    // Why it was skipped or failed, in words for the owner.
+    reason: text("reason"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.importId, t.line] }),
+    index("course_import_rows_status_idx").on(t.importId, t.status),
   ],
 );

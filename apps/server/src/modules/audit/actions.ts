@@ -643,6 +643,46 @@ export const auditRules: AuditRule[] = [
     action: "course.students_moved",
     target: { type: "cohort", param: "cohortId" },
   },
+  // Courses (PRD 99, part C2). An import records its counts, never the
+  // file: a student file holds names and addresses.
+  {
+    method: "POST",
+    path: "/api/admin/course-imports",
+    action: "course.imported",
+    target: { type: "course_import", response: "id" },
+    routeDetails: true,
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/courses/{courseId}/translations/{language}",
+    action: "course.translation_saved",
+    target: { type: "course", param: "courseId" },
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/courses/{courseId}/translations/{language}/publish",
+    action: "course.translation_published",
+    target: { type: "course", param: "courseId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/courses/{courseId}/translations/{language}/unpublish",
+    action: "course.translation_unpublished",
+    target: { type: "course", param: "courseId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/courses/{courseId}/translations/{language}",
+    action: "course.translation_deleted",
+    target: { type: "course", param: "courseId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/course-words/{language}",
+    action: "course.words_saved",
+    routeDetails: true,
+  },
   // Checkout (PRD 93, part B): discount codes.
   {
     method: "POST",
@@ -1726,6 +1766,8 @@ export const notChanges = [
   /^\/api\/experiments\/(assign|convert)$/,
   /^\/api\/affiliates\/visits$/,
   /^\/api\/admin\/analytics\/conversion$/,
+  // A course import's dry run (PRD 99, part C2) writes nothing.
+  /^\/api\/admin\/course-imports\/check$/,
   // The page editor's heartbeat and unread marks (PRD 83).
   /^\/api\/admin\/pages\/[^/]+\/presence(\/[^/]+)?$/,
   /^\/api\/admin\/pages\/[^/]+\/comments\/read$/,

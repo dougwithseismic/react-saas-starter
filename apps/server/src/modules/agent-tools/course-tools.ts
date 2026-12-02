@@ -8,12 +8,20 @@
  * Part B1 adds timed release, a quiz that completes a lesson, and cohorts
  * (read here; made in Admin → Courses). Part B2 adds course_funnel, the
  * completion funnel and revenue on the course's Analytics tab, read only.
+ * Part C2 adds the course page's translations (get_course_text, then
+ * save_course_translation, which writes a draft a person publishes) and
+ * check_course_import, the import's dry run, which writes nothing.
  */
 import {
   courseAccessSentence,
   courseCreateSchema,
+  courseImportInputSchema,
   courseLimits,
   coursePath,
+  coursesPath,
+  courseTextInputSchema,
+  courseTranslationInstructions,
+  courseTranslationToolSchema,
   lessonCreateSchema,
   pagePath,
   releaseRuleSchema,
@@ -21,7 +29,9 @@ import {
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
+import type { CourseImports } from "../courses/imports.js";
 import type { Courses } from "../courses/service.js";
+import type { CourseTranslations } from "../courses/translations.js";
 import { type AgentTool, AgentToolFailure, defineTool } from "./registry.js";
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -134,7 +144,15 @@ async function asTool<T>(run: () => Promise<T>) {
   }
 }
 
-export function courseTools({ courses }: { courses?: Courses }): AgentTool[] {
+export function courseTools({
+  courses,
+  translations,
+  imports,
+}: {
+  courses?: Courses;
+  translations?: CourseTranslations;
+  imports?: Pick<CourseImports, "check">;
+}): AgentTool[] {
   const service = () => {
     if (!courses)
       throw new AgentToolFailure(
@@ -144,6 +162,35 @@ export function courseTools({ courses }: { courses?: Courses }): AgentTool[] {
       );
     return courses;
   };
+  const available = <T>(part: T | undefined): T => {
+    if (!part)
+      throw new AgentToolFailure(
+        "TOOL_ERROR",
+        "Courses aren't available here",
+        503,
+      );
+    return part;
+  };
+  /** A course by its id, slug or address (/courses/launch-week). */
+  const courseFor = async (given: string) => {
+    const slug = given
+      .replace(/^https?:\/\/[^/]+/, "")
+      .replace(/^\/[a-z]{2}(-[a-z0-9]+)?(?=\/courses\/)/i, "")
+      .replace(new RegExp(`^${coursesPath}/`), "")
+      .replace(/\/+$/, "");
+    const found = (await service().list()).courses.find(
+      (course) => course.id === given || course.slug === slug,
+    );
+    if (!found)
+      throw new AgentToolFailure(
+        "NOT_FOUND",
+        "No course has that id or address",
+        404,
+      );
+    return found;
+  };
+  const translationEditor = (courseId: string, language: string) =>
+    `/admin/courses/${encodeURIComponent(courseId)}?tab=translations&language=${language}`;
   const editor = (pageId: string) =>
     `/admin/pages/${encodeURIComponent(pageId)}/edit`;
   return [
@@ -338,6 +385,85 @@ export function courseTools({ courses }: { courses?: Courses }): AgentTool[] {
             },
           };
         });
+      },
+    }),
+    defineTool({
+      name: "get_course_text",
+      title: "Get a course's text",
+      description:
+        "Returns a course page's words for translating into one of the site's other languages, field by field (key, label, the original, the translation so far and its length limit): the title, summary, about, outcomes, FAQ, the closing call to action, the SEO title and description, and each module's and lesson's title. Also the translation's status, which fields changed since they were translated (`outdated`), and baseUpdatedAt to send back with save_course_translation. Lesson bodies are pages: translate them with get_page_text and save_page_translation.",
+      audience: "admin",
+      input: courseTextInputSchema.strict(),
+      annotations: readOnly,
+      async handler(input) {
+        const course = await courseFor(input.course);
+        const text = await available(translations).get(
+          course.id,
+          input.language,
+        );
+        return {
+          ...text,
+          course: {
+            id: course.id,
+            title: course.title,
+            path: coursePath(course.slug),
+          },
+          instructions: courseTranslationInstructions,
+          editor: translationEditor(course.id, input.language),
+        };
+      },
+    }),
+    defineTool({
+      name: "save_course_translation",
+      title: "Save a course translation",
+      description:
+        "Saves translated text into a course's translation draft in one of the site's other languages, by the keys get_course_text returned, starting the translation if there's none. Keys you don't send keep their text. Never publishes: a person reviews it in Admin → Courses → Translations and publishes it, and the course then shows at /<language>/courses/<slug>. Refused with CONFLICT when the draft changed since get_course_text; read it again and retry.",
+      audience: "admin",
+      input: courseTranslationToolSchema.strict(),
+      annotations: drafts,
+      async handler(input, { session }) {
+        const course = await courseFor(input.course);
+        const saved = await available(translations).save(
+          course.id,
+          input.language,
+          {
+            fields: Object.fromEntries(
+              input.fields.map((field) => [field.key, field.text]),
+            ),
+            baseUpdatedAt: input.baseUpdatedAt,
+          },
+          { actorId: session.user.id, agent: true },
+        );
+        return {
+          translation: {
+            language: saved.language,
+            status: saved.status,
+            translated: saved.translated,
+            total: saved.total,
+            outdated: saved.outdated,
+            updatedAt: saved.updatedAt,
+          },
+          editor: translationEditor(course.id, input.language),
+          message: `Saved ${input.fields.length} field${input.fields.length === 1 ? "" : "s"} to the draft. Nothing is published until a person publishes it in Admin → Courses → Translations.`,
+        };
+      },
+    }),
+    defineTool({
+      name: "check_course_import",
+      title: "Check a course import",
+      description:
+        "The dry run of importing a Kajabi or Teachable export: send the file's text (CSV) and it says what importing would create, with every row it can't use and why. Writes nothing. kind course: a course export, or a list of video links one per line, becomes a draft course with its modules and lessons (title, video, text). kind students: a student export, with courseId the course to enrol them in (match picks the file's course when it lists several); it says how many accounts and enrolments are new and how much progress carries over. Importing is a person's step, in Admin → Courses → Import, where they can choose to invite the students by email.",
+      audience: "admin",
+      input: courseImportInputSchema,
+      annotations: readOnly,
+      // It looks people up by address: not for the read-only demo.
+      viewers: false,
+      async handler(input) {
+        const check = await available(imports).check(input);
+        return {
+          ...check,
+          admin: `/admin/courses/import?platform=${input.platform}&kind=${input.kind}`,
+        };
       },
     }),
   ];

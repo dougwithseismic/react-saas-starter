@@ -1,0 +1,7 @@
+Name,Email,Phone Number,Products,Tags,Created At (UTC),Last Activity (UTC),Sign In Count
+Ada Lovelace,ada@example.com,,"Launch Week, Pricing Clinic",customer,2026-03-01 09:30:00 UTC,2026-11-20 10:00:00 UTC,14
+Grace Hopper,GRACE@Example.com,,Launch Week,,2026-04-12 15:00:00 UTC,,3
+Alan Turing,alan@example.com,,Pricing Clinic,,2026-05-02 08:00:00 UTC,,1
+No Address,,,Launch Week,,2026-05-03 08:00:00 UTC,,0
+Bad Address,not-an-email,,Launch Week,,2026-05-04 08:00:00 UTC,,0
+Ada Again,ada@example.com,,Launch Week,,2026-05-05 08:00:00 UTC,,0

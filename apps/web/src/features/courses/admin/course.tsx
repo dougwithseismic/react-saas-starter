@@ -121,6 +121,7 @@ import {
   ReleaseDialog,
   type TimingCourse,
 } from "./timing";
+import { TranslationsTab } from "./translations";
 
 /** The course as the server now has it, everywhere it's shown. */
 function keep(course: AdminCourse) {
@@ -278,6 +279,7 @@ function CourseScreen({ course }: { course: AdminCourse }) {
               <TabsTrigger value="access">Access</TabsTrigger>
               <TabsTrigger value="students">Students</TabsTrigger>
               <TabsTrigger value="analytics">Analytics</TabsTrigger>
+              <TabsTrigger value="translations">Translations</TabsTrigger>
             </TabsList>
           </Tabs>
           {tab === "outline" ? (
@@ -292,6 +294,12 @@ function CourseScreen({ course }: { course: AdminCourse }) {
             <StudentsTab course={course} readOnly={readOnly} />
           ) : tab === "analytics" ? (
             <CourseAnalyticsTab course={course} />
+          ) : tab === "translations" ? (
+            <TranslationsTab
+              course={course}
+              language={search.language}
+              readOnly={readOnly}
+            />
           ) : (
             <div className="grid gap-7.5">
               <AccessTab

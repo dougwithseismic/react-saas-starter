@@ -76,8 +76,10 @@ import type { Answers } from "../answers/service.js";
 import type { Auth } from "../auth/auth.js";
 import type { Automations } from "../automations/service.js";
 import type { Billing } from "../billing/service.js";
+import type { CourseImports } from "../courses/imports.js";
 import { lessonLockOf } from "../courses/locks.js";
 import type { Courses } from "../courses/service.js";
+import type { CourseTranslations } from "../courses/translations.js";
 import type { Design } from "../design/service.js";
 import type { Opportunities } from "../experiments/opportunities.js";
 import type { Experiments } from "../experiments/service.js";
@@ -157,6 +159,9 @@ export type AgentToolServices = {
   glossary?: Glossary;
   // Courses (PRD 99): read a course, start one, add a lesson.
   courses?: Courses;
+  // A course page's translations, and the import's dry run (PRD 99, part C2).
+  courseTranslations?: CourseTranslations;
+  courseImports?: Pick<CourseImports, "check">;
   // The newsletter (PRD 100): agents draft posts, ask for a send an admin
   // confirms, and read results and sending health.
   newsletter?: Pick<Newsletter, "posts" | "sending">;
@@ -1662,7 +1667,11 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     // The glossary (PRD 96).
     ...glossaryTools({ glossary: services.glossary, answers, checkLinks }),
     // Courses (PRD 99).
-    ...courseTools({ courses: services.courses }),
+    ...courseTools({
+      courses: services.courses,
+      translations: services.courseTranslations,
+      imports: services.courseImports,
+    }),
     ...newsletterTools({ newsletter: services.newsletter, checkLinks }),
     // Hooks (PRD 105).
     ...hookTools({ appEvents: services.appEvents }),

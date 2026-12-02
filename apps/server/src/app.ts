@@ -62,6 +62,7 @@ import { changelogRoutes } from "./modules/changelog/routes.js";
 import { changelogFeedRoutes } from "./modules/changelog/rss.js";
 import { createChangelog } from "./modules/changelog/service.js";
 import { isCommunityUpload } from "./modules/community/routes.js";
+import { isCourseImportUpload } from "./modules/courses/import-routes.js";
 import { courseOpens } from "./modules/courses/routes.js";
 import { courseOrderGrants, createCourses } from "./modules/courses/service.js";
 import { courseSources } from "./modules/courses/sources.js";
@@ -334,11 +335,12 @@ export function createApp(
       ),
   });
   // Uploads to the media library, to forms' file fields and community posts'
-  // images carry their own, larger limits.
+  // images, and course imports' export files, carry their own, larger limits.
   app.use("*", (c, next) =>
     isUpload(c.req.method, c.req.path) ||
     isFormUpload(c.req.method, c.req.path) ||
-    isCommunityUpload(c.req.method, c.req.path)
+    isCommunityUpload(c.req.method, c.req.path) ||
+    isCourseImportUpload(c.req.method, c.req.path)
       ? next()
       : smallBodies(c, next),
   );

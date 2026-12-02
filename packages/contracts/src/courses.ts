@@ -82,7 +82,8 @@ export function coursePageAddress(slug: string) {
     ? "The course list, at /courses"
     : "Every course, at /courses/…";
 }
-const reservedCourseSlugs = ["course", "list"];
+/** Addresses no course takes: the Course and Course list pages' own. */
+export const reservedCourseSlugs = ["course", "list"];
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const courseSlugSchema = z
@@ -590,15 +591,20 @@ export const publicCourseSchema = z.object({
 });
 export type PublicCourse = z.infer<typeof publicCourseSchema>;
 
-export const courseCardSchema = publicCourseSchema.pick({
-  id: true,
-  slug: true,
-  title: true,
-  summary: true,
-  cover: true,
-  access: true,
-  totals: true,
-});
+export const courseCardSchema = publicCourseSchema
+  .pick({
+    id: true,
+    slug: true,
+    title: true,
+    summary: true,
+    cover: true,
+    access: true,
+    totals: true,
+  })
+  .extend({
+    // Its page in the list's language, when it's translated (part C2).
+    path: z.string().optional(),
+  });
 export type CourseCard = z.infer<typeof courseCardSchema>;
 
 /**
@@ -612,6 +618,9 @@ export const siteCourseSchema = z.object({
   lesson: z.object({ id: z.string(), moduleId: z.string() }).optional(),
   courses: z.array(courseCardSchema).optional(),
   preview: z.boolean().optional(),
+  // In one of the site's other languages (part C2): the player's and
+  // course pages' fixed words in it, where the site has them.
+  words: z.record(z.string(), z.string()).optional(),
 });
 export type SiteCourse = z.infer<typeof siteCourseSchema>;
 
@@ -640,6 +649,9 @@ export const enrolmentSources = [
   "bundle",
   // An admin taking the course themselves: tracked, never a grant.
   "staff",
+  // Brought over from Kajabi or Teachable (part C2): a grant once the
+  // account's address is verified, as an email grant is.
+  "import",
 ] as const;
 /**
  * Enrolments that open a course whatever its rules say. A store order's
@@ -647,7 +659,16 @@ export const enrolmentSources = [
  * PRD 99 part C1): its line opens the course while the order stands, so a
  * refund closes it without touching any other grant.
  */
-export const grantingSources: readonly EnrolmentSource[] = ["email", "admin"];
+export const grantingSources: readonly EnrolmentSource[] = [
+  "email",
+  "admin",
+  "import",
+];
+/**
+ * Grants that wait for the account's address to be verified: anyone can
+ * sign up with someone else's address, so it proves nothing until then.
+ */
+export const verifiedSources: readonly EnrolmentSource[] = ["email", "import"];
 export type EnrolmentSource = (typeof enrolmentSources)[number];
 
 /** A signed-in learner, as the course service sees them. */

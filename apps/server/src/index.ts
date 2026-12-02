@@ -32,6 +32,7 @@ import { createAutomations } from "./modules/automations/service.js";
 import { missingBillingSettings } from "./modules/billing/config.js";
 import { combineHooks } from "./modules/billing/hooks.js";
 import { createBilling } from "./modules/billing/service.js";
+import { createCourseImports } from "./modules/courses/imports.js";
 import { createCourseMail, pruneCourseEmails } from "./modules/courses/mail.js";
 import { courseOrderGrants } from "./modules/courses/service.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
@@ -202,12 +203,13 @@ const feeds = feedsFor(db, env, meta, {
     feedSettings.current().then((saved) => saved.name || env.APP_NAME),
   logger,
 });
+const auth = createAuth(db, env, analytics, logger, [], {
+  seats: billing.seats,
+  appEvents,
+});
 const app = createApp(
   db,
-  createAuth(db, env, analytics, logger, [], {
-    seats: billing.seats,
-    appEvents,
-  }),
+  auth,
   env,
   logger,
   billing,
@@ -605,6 +607,18 @@ async function tickCourseMail() {
 }
 const courseMailTicks = setInterval(tickCourseMail, 5 * 60 * 1000);
 courseMailTicks.unref();
+// Student imports (PRD 99, part C2) too large for their request, and any a
+// restart cut short, every minute. Each is held by one worker at a time.
+const courseImports = createCourseImports(db, {
+  auth,
+  invitesReady: emailConfigured(env, "course"),
+  appOrigin: env.APP_ORIGIN,
+  siteName: () =>
+    feedSettings.current().then((saved) => saved.name || env.APP_NAME),
+  logger,
+});
+const courseImportTicks = setInterval(courseImports.kick, 60 * 1000);
+courseImportTicks.unref();
 async function watchReadyTests() {
   try {
     await alertReadyTests(alerts, experiments);
@@ -691,6 +705,7 @@ async function shutdown() {
   clearInterval(pageVersionPruning);
   clearInterval(pageScheduleRuns);
   clearInterval(courseMailTicks);
+  clearInterval(courseImportTicks);
   clearInterval(readyTests);
   clearInterval(slowPages);
   clearInterval(feedBuilds);

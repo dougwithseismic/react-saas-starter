@@ -18,15 +18,22 @@
  * Part B1: a lesson on a timer shows when it opens, here and in the
  * syllabus (the server sends none of it until then); a lesson completed by
  * its quiz has the quiz under it instead of Mark complete.
+ *
+ * Part C2: its words come in the page's language (`site.words`), English
+ * where the site hasn't translated one.
  */
 import {
   type CourseProgress,
+  type CourseWords,
+  countWord,
   courseLessons,
   coursePath,
+  courseWords,
+  fillWord,
   formatMinutes,
   type PublicCourse,
   positionEverySeconds,
-  progressWords,
+  progressWord,
   type QuizResult,
   type SiteCourse,
   watchedShare,
@@ -112,6 +119,7 @@ export function LessonPlayer({
       at={at}
       lesson={lesson}
       sealed={sealed}
+      words={courseWords(site.words)}
     >
       {children}
     </Player>
@@ -124,6 +132,7 @@ function Player({
   at,
   lesson,
   sealed,
+  words,
   children,
 }: {
   course: PublicCourse;
@@ -131,6 +140,7 @@ function Player({
   at: number;
   lesson: Lesson;
   sealed: boolean;
+  words: CourseWords;
   children: ReactNode;
 }) {
   const client = useQueryClient();
@@ -188,15 +198,17 @@ function Player({
           const left = course.totals.lessons - after.completed.length;
           setSaid(
             left > 0
-              ? `Lesson done. ${left} ${left === 1 ? "lesson" : "lessons"} left.`
-              : "Lesson done.",
+              ? fillWord(words.lessonDoneLeft, {
+                  left: countWord(words, left, "lesson"),
+                })
+              : words.lessonDone,
           );
-        } else setSaid("Marked as not done.");
+        } else setSaid(words.markedNotDone);
       } catch {
-        setProblem("That didn't save. Check your connection and try again.");
+        setProblem(words.notSaved);
       }
     },
-    [marks, client, course, lesson.id, writes],
+    [marks, client, course, lesson.id, writes, words],
   );
 
   // A quiz passed completes the lesson on the server: read progress again.
@@ -212,12 +224,12 @@ function Player({
           staleTime: 0,
         });
         if (after.completedAt && !before?.completedAt) setFinished(true);
-        else setSaid("Quiz passed. Lesson done.");
+        else setSaid(words.quizPassed);
       } catch {
         // The tick shows on the next read.
       }
     },
-    [client, course.slug],
+    [client, course.slug, words],
   );
 
   // The video's place: picked up on return, saved as it plays and on leaving.
@@ -376,9 +388,12 @@ function Player({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const where = `Module ${moduleIndex + 1} · Lesson ${lessonIndex + 1}`;
+  const where = fillWord(words.moduleLesson, {
+    module: moduleIndex + 1,
+    lesson: lessonIndex + 1,
+  });
   const count = state?.enrolled
-    ? progressWords(state.completed.length, course.totals.lessons)
+    ? progressWord(words, state.completed.length, course.totals.lessons)
     : null;
   const share = state?.enrolled
     ? state.completed.length / Math.max(1, course.totals.lessons)
@@ -401,9 +416,10 @@ function Player({
       ) : (
         <Check aria-hidden="true" />
       )}
-      {complete ? "Completed" : "Mark complete"}
+      {complete ? words.completed : words.markComplete}
     </button>
   );
+  const more = course.totals.lessons - course.totals.previews;
 
   return (
     <div className="site co-player" data-rail={rail || undefined}>
@@ -418,16 +434,26 @@ function Player({
               <span className="co-frame-lesson">
                 {where}
                 {lesson.minutes ? ` · ${formatMinutes(lesson.minutes)}` : ""}
-                {lesson.preview && !open ? " · Free preview" : ""}
+                {lesson.preview && !open ? ` · ${words.freePreview}` : ""}
               </span>
             </div>
             <div className="co-frame-actions">
-              <NavLink lesson={prev} dir="prev" onPrefetch={prefetch} />
-              <NavLink lesson={next} dir="next" onPrefetch={prefetch} />
+              <NavLink
+                lesson={prev}
+                dir="prev"
+                words={words}
+                onPrefetch={prefetch}
+              />
+              <NavLink
+                lesson={next}
+                dir="next"
+                words={words}
+                onPrefetch={prefetch}
+              />
               {marks && markButton("co-mark")}
               {tracks && quizLesson && complete && (
                 <span className="co-mark" data-done="">
-                  <CircleCheck aria-hidden="true" /> Completed
+                  <CircleCheck aria-hidden="true" /> {words.completed}
                 </span>
               )}
             </div>
@@ -435,19 +461,21 @@ function Player({
           {enrol && (
             <p className="co-enrol" role="note">
               <span>
-                This lesson is a free preview.{" "}
-                {course.totals.lessons - course.totals.previews > 0
-                  ? `Enrol to keep going: ${course.totals.lessons - course.totals.previews} more lessons.`
-                  : "Enrol to keep going."}
+                {words.previewNote}{" "}
+                {more > 0
+                  ? fillWord(words.keepGoingMore, {
+                      count: countWord(words, more, "lesson"),
+                    })
+                  : words.keepGoing}
               </span>
               <Go href={enrolHref} className="co-enrol-link">
-                Enrol <ArrowRight aria-hidden="true" />
+                {words.enrol} <ArrowRight aria-hidden="true" />
               </Go>
             </p>
           )}
           {resumeAt !== null && (
             <p className="co-resumed" role="status">
-              Picked up where you left off, at {clock(resumeAt)}.
+              {fillWord(words.pickedUp, { time: clock(resumeAt) })}
             </p>
           )}
           <div ref={lessonBox} className="co-lesson">
@@ -468,7 +496,9 @@ function Player({
                 {complete
                   ? markButton("co-mark")
                   : markButton("site-btn co-after-btn")}
-                {!complete && <span className="t-sm co-muted">or press M</span>}
+                {!complete && (
+                  <span className="t-sm co-muted">{words.orPressM}</span>
+                )}
               </div>
             )}
             {next ? (
@@ -479,7 +509,7 @@ function Player({
                 onFocus={() => prefetch(next.path)}
               >
                 <span className="t-sm co-muted">
-                  Next lesson
+                  {words.nextLesson}
                   {next.id in opensAt
                     ? ` · ${opensLabel(opensAt[next.id] ?? null)}`
                     : ""}
@@ -489,8 +519,8 @@ function Player({
               </Go>
             ) : (
               <Go href={coursePath(course.slug)} className="co-next-card">
-                <span className="t-sm co-muted">That's the last lesson</span>
-                <span className="t-h6">Back to the course</span>
+                <span className="t-sm co-muted">{words.lastLesson}</span>
+                <span className="t-h6">{words.backToCourse}</span>
                 <ArrowRight aria-hidden="true" className="co-next-arrow" />
               </Go>
             )}
@@ -504,15 +534,21 @@ function Player({
             </p>
           )}
         </div>
-        <aside className="co-rail" aria-label="Syllabus" hidden={!rail}>
+        <aside className="co-rail" aria-label={words.syllabus} hidden={!rail}>
           <div className="co-rail-box">
-            <RailHead course={course} count={count} share={share} />
+            <RailHead
+              course={course}
+              count={count}
+              share={share}
+              words={words}
+            />
             <Syllabus
               course={course}
               current={lesson.id}
               done={done}
               open={open}
               opensAt={opensAt}
+              words={words}
               onPrefetch={prefetch}
             />
           </div>
@@ -528,7 +564,7 @@ function Player({
           <Go
             href={prev.path}
             className="co-bar-btn"
-            aria-label={`Previous lesson: ${prev.title}`}
+            aria-label={`${words.previousLesson}: ${prev.title}`}
           >
             <ChevronLeft aria-hidden="true" />
           </Go>
@@ -537,7 +573,7 @@ function Player({
         )}
         {enrol ? (
           <Go href={enrolHref} className="co-bar-main" data-accent="">
-            Enrol to keep going
+            {words.keepGoing.replace(/\.$/, "")}
           </Go>
         ) : marks && !complete ? (
           <button
@@ -545,7 +581,7 @@ function Player({
             className="co-bar-main"
             onClick={() => void setComplete(true)}
           >
-            <Check aria-hidden="true" /> Mark complete
+            <Check aria-hidden="true" /> {words.markComplete}
           </button>
         ) : next ? (
           <Go
@@ -553,17 +589,17 @@ function Player({
             className="co-bar-main"
             onTouchStart={() => prefetch(next.path)}
           >
-            Next lesson <ChevronRight aria-hidden="true" />
+            {words.nextLesson} <ChevronRight aria-hidden="true" />
           </Go>
         ) : (
           <Go href={coursePath(course.slug)} className="co-bar-main">
-            Back to the course
+            {words.backToCourse}
           </Go>
         )}
         <button
           type="button"
           className="co-bar-btn"
-          aria-label="Syllabus"
+          aria-label={words.syllabus}
           aria-haspopup="dialog"
           onClick={() => setSheet(true)}
         >
@@ -571,21 +607,31 @@ function Player({
         </button>
       </nav>
 
-      <Sheet open={sheet} onClose={() => setSheet(false)} title={course.title}>
-        <RailHead course={course} count={count} share={share} />
+      <Sheet
+        open={sheet}
+        onClose={() => setSheet(false)}
+        title={course.title}
+        words={words}
+      >
+        <RailHead course={course} count={count} share={share} words={words} />
         <Syllabus
           course={course}
           current={lesson.id}
           done={done}
           open={open}
           opensAt={opensAt}
+          words={words}
           onPrefetch={prefetch}
           onPick={() => setSheet(false)}
         />
       </Sheet>
 
       {finished && (
-        <Completion course={course} onClose={() => setFinished(false)} />
+        <Completion
+          course={course}
+          words={words}
+          onClose={() => setFinished(false)}
+        />
       )}
     </div>
   );
@@ -594,13 +640,15 @@ function Player({
 function NavLink({
   lesson,
   dir,
+  words,
   onPrefetch,
 }: {
   lesson: Lesson | null;
   dir: "prev" | "next";
+  words: CourseWords;
   onPrefetch: (path: string) => void;
 }) {
-  const label = dir === "prev" ? "Previous lesson" : "Next lesson";
+  const label = dir === "prev" ? words.previousLesson : words.nextLesson;
   const Icon = dir === "prev" ? ChevronLeft : ChevronRight;
   if (!lesson)
     return (
@@ -627,10 +675,12 @@ function RailHead({
   course,
   count,
   share,
+  words,
 }: {
   course: PublicCourse;
   count: string | null;
   share: number;
+  words: CourseWords;
 }) {
   return (
     <div className="co-rail-head">
@@ -646,7 +696,7 @@ function RailHead({
         </>
       ) : (
         <span className="t-sm co-muted">
-          {progressWords(0, course.totals.lessons).replace(/^0 of /, "")}
+          {countWord(words, course.totals.lessons, "lesson")}
           {course.totals.minutes
             ? ` · ${formatMinutes(course.totals.minutes)}`
             : ""}
@@ -662,6 +712,7 @@ function Syllabus({
   done,
   open,
   opensAt,
+  words,
   onPrefetch,
   onPick,
 }: {
@@ -671,6 +722,7 @@ function Syllabus({
   open: boolean;
   /** Lessons on a timer not open to them yet (part B1), with when. */
   opensAt: Record<string, string | null>;
+  words: CourseWords;
   onPrefetch: (path: string) => void;
   onPick?: () => void;
 }) {
@@ -699,13 +751,13 @@ function Syllabus({
                 const waiting = lesson.id in opensAt;
                 const playable = (open || lesson.preview) && !waiting;
                 const mark = ticked ? (
-                  <CircleCheck aria-label="Done" />
+                  <CircleCheck aria-label={words.done} />
                 ) : waiting ? (
-                  <Clock aria-label="Not open yet" />
+                  <Clock aria-label={words.notOpenYet} />
                 ) : playable ? (
                   <PlayCircle aria-hidden="true" />
                 ) : (
-                  <Lock aria-label="Locked" />
+                  <Lock aria-label={words.locked} />
                 );
                 return (
                   <li key={lesson.id}>
@@ -750,11 +802,13 @@ function Sheet({
   open,
   onClose,
   title,
+  words,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  words: CourseWords;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -768,7 +822,7 @@ function Sheet({
     <dialog
       ref={ref}
       className="co-sheet"
-      aria-label={`${title}: syllabus`}
+      aria-label={`${title}: ${words.syllabus.toLowerCase()}`}
       onClose={onClose}
       onClick={(event) => {
         if (event.target === ref.current) onClose();
@@ -779,11 +833,11 @@ function Sheet({
     >
       <div className="co-sheet-box">
         <div className="co-sheet-top">
-          <span className="t-sm co-muted">Syllabus</span>
+          <span className="t-sm co-muted">{words.syllabus}</span>
           <button
             type="button"
             className="co-bar-btn"
-            aria-label="Close the syllabus"
+            aria-label={words.closeSyllabus}
             onClick={onClose}
           >
             <X aria-hidden="true" />
@@ -798,9 +852,11 @@ function Sheet({
 /** The last lesson done: what's next, honestly. */
 function Completion({
   course,
+  words,
   onClose,
 }: {
   course: PublicCourse;
+  words: CourseWords;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -821,13 +877,18 @@ function Completion({
         <span className="co-done-mark" aria-hidden="true">
           <Check />
         </span>
-        <p className="t-sm co-muted">Course complete</p>
+        <p className="t-sm co-muted">{words.courseComplete}</p>
         <h2 id="co-done-title" className="t-h3">
-          You finished {course.title}
+          {fillWord(words.youFinished, { title: course.title })}
         </h2>
         <p className="t-body co-muted">
-          {progressWords(course.totals.lessons, course.totals.lessons)} done.
-          Your progress stays here whenever you want to come back to a lesson.
+          {fillWord(words.progressStays, {
+            progress: progressWord(
+              words,
+              course.totals.lessons,
+              course.totals.lessons,
+            ),
+          })}
         </p>
         {progress && certificateShown(course, progress) && (
           <CertificateOffer
@@ -847,10 +908,10 @@ function Completion({
         )}
         <div className="co-done-actions">
           <Go href={coursePath(course.slug)} className="co-done-link">
-            Back to the course
+            {words.backToCourse}
           </Go>
           <button type="button" className="co-done-link" onClick={onClose}>
-            Stay on this lesson
+            {words.stayHere}
           </button>
         </div>
       </div>

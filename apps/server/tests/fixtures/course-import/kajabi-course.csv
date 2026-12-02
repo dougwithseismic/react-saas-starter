@@ -1,0 +1,7 @@
+Product,Category,Subcategory,Post Title,Post Body,Video URL,Duration,Preview
+Launch Week,Getting started,,Welcome,"<p>Welcome to <strong>Launch Week</strong>. Here's the plan.</p><ul><li>Pick a date</li><li>Write the page</li></ul>",https://www.youtube.com/watch?v=dQw4w9WgXcQ,5:30,true
+Launch Week,Getting started,,"Your launch, in one page","<h2>One page</h2><p>Read <a href=""https://example.com/guide"">the guide</a> first.</p><script>alert(1)</script>",https://vimeo.com/76979871,12 min,false
+Launch Week,The build,Day one,Setting up,<p>Set up your tools.</p>,https://fast.wistia.net/medias/abc123,1:02:03,
+Launch Week,The build,Day one,,<p>A post with no title.</p>,,,
+Launch Week,The build,Day two,Shipping,"Plain text body
+on two lines.",javascript:alert(1),forever,no

@@ -62,6 +62,11 @@ import { compareRoutes } from "../modules/compare/routes.js";
 import { createCompare } from "../modules/compare/service.js";
 import { consentGate } from "../modules/consent/gate.js";
 import { consentRoutes } from "../modules/consent/routes.js";
+import { courseImportRoutes } from "../modules/courses/import-routes.js";
+import {
+  type CourseImports,
+  createCourseImports,
+} from "../modules/courses/imports.js";
 import { coursePages, courseRoutes } from "../modules/courses/routes.js";
 import {
   type Courses,
@@ -69,6 +74,11 @@ import {
   installSampleCourse,
 } from "../modules/courses/service.js";
 import { courseSources } from "../modules/courses/sources.js";
+import { courseTranslationRoutes } from "../modules/courses/translation-routes.js";
+import {
+  type CourseTranslations,
+  createCourseTranslations,
+} from "../modules/courses/translations.js";
 import { demoRoutes } from "../modules/demo/routes.js";
 import { createDesignManifest } from "../modules/design/manifest.js";
 import { designRoutes } from "../modules/design/routes.js";
@@ -288,6 +298,17 @@ export function apiRoutes(
       events,
       subscribe: (input) => audience.subscribe(input),
     }),
+    courseTranslations = createCourseTranslations(db, {
+      languages: () => siteSettings.current(),
+    }),
+    courseImports = createCourseImports(db, {
+      auth,
+      invitesReady: emailConfigured(env, "course"),
+      appOrigin: env.APP_ORIGIN,
+      siteName: () =>
+        siteSettings.current().then((saved) => saved.name || env.APP_NAME),
+      logger: createLogger(env),
+    }),
     googleFonts = createGoogleFonts({ media }),
     newsletter: givenNewsletter,
     appEvents = createAppEvents(db, { events }),
@@ -364,6 +385,11 @@ export function apiRoutes(
     store?: Store;
     // Courses (PRD 99), sharing the pages' lesson locks.
     courses?: Courses;
+    // Courses in the site's other languages (PRD 99, part C2).
+    courseTranslations?: CourseTranslations;
+    // Course import from Kajabi and Teachable (PRD 99, part C2); tests
+    // give one that does fewer rows in the request.
+    courseImports?: CourseImports;
     // Google families copied into the library (PRD 77); tests stub Google.
     googleFonts?: GoogleFonts;
     // The newsletter (PRD 100); the server's sends from its ticker.
@@ -604,7 +630,10 @@ export function apiRoutes(
         forms,
         siteGate: gate,
         store: storePages(store, auth),
-        course: coursePages(courses, auth),
+        course: coursePages(courses, auth, {
+          translations: courseTranslations,
+          languages: () => siteSettings.current(),
+        }),
         newsletter: newsletterPages(newsletter.posts, auth, (c, access) =>
           paywalls.lockCheck(c, access),
         ),
@@ -648,6 +677,8 @@ export function apiRoutes(
         name: () => site.identity().then((identity) => identity.name),
       }),
     )
+    .route("/api", courseTranslationRoutes(auth, courseTranslations))
+    .route("/api", courseImportRoutes(auth, courseImports))
     .route(
       "/api",
       checkoutRoutes(auth, cart, checkout, {
@@ -797,6 +828,8 @@ export function apiRoutes(
             overlays,
             paywalls,
             courses,
+            courseTranslations,
+            courseImports,
             newsletter,
             appEvents,
             feeds,

@@ -672,3 +672,126 @@ Read-only checks as the demo viewer:
 
 Open: part C2.
 
+### Part C2 (2026-12-02)
+
+Translations of the course page and the player, and the Kajabi and Teachable import. Event
+replays wait for PRD 102's events, which don't exist yet; an imported lesson's `origin` is how a
+replay will become a lesson too (`replay:<id>`).
+
+Where things live:
+
+- **Contracts**: `course-import.ts` (the CSV reader, `parseCourseFile`, `parseStudentFile`,
+  `htmlToMarkdown`, `completedLessonIndexes`, the readers of lengths, percentages, dates and
+  addresses, and the API's schemas) and `course-translations.ts` (`courseTextFields`,
+  `translateCourse`, `outdatedCourseKeys`, the fixed words `courseWordDefaults` with
+  `courseWords`, `fillWord`, `countWord` and `progressWord`, and the API's and agent tools'
+  schemas); `import` in `enrolmentSources` and `grantingSources`, the new `verifiedSources`,
+  `SiteCourse.words` and `CourseCard.path` in `courses.ts`; the audit actions in `audit.ts`.
+- **Database**: migration `0090_course-import.sql`: `origin` on `courses`, `course_modules`
+  and `course_lessons` (unique, partial), `course_imports`, `course_import_rows`,
+  `course_translations` and `course_words`. It's numbered 0090 against main at 68d358fb and
+  will be regenerated with drizzle-kit at merge if 78A's 0090 lands first.
+- **Server**: `modules/courses/imports.ts` (check, apply, the worker and its `tick`, the
+  report) and `import-routes.ts`; `modules/courses/translations.ts` and
+  `translation-routes.ts`; `coursePages` in `courses/routes.ts` reading the language from the
+  address; `orDefault` in `pages.site` for a system page shown in a language it isn't
+  translated into; the import's skip of welcomes and reminders in `courses/mail.ts`; the
+  verify state for an unverified imported enrolment in `courses/service.ts`; the import's own
+  body limit in `app.ts`; the minute tick in `index.ts`; the three agent tools in
+  `agent-tools/course-tools.ts`.
+- **Web**: `features/courses/admin/import.tsx` (`/admin/courses/import`, linked from the
+  courses list), `features/courses/admin/translations.tsx` (the course's Translations tab),
+  `features/courses/words.ts` (the words in context), and the player, offer and course blocks
+  reading their words from it.
+- **Docs**: handbook 40, 32 and 00.
+
+Decisions made while building:
+
+- **A dry run, then the same code applies it.** Check parses the file with the same pure
+  parsers and reads the site the same way the import does, and writes nothing (so it's exempt
+  from the admin step-up and the audit). Import reads the file again rather than trusting the
+  check.
+- **Idempotent by origin and unique keys.** A course, module and lesson carry `origin` (the
+  platform, then the course's, module's and lesson's titles as slugs, with "-2" for a title a
+  module repeats), so a re-run adds only what's missing and never renames or deletes what an
+  admin changed since. Students rely on the enrolment's (person, course) and progress's
+  (person, lesson) keys; progress is only ever added, never taken back.
+- **A new course is a draft** with its lesson pages published, so publishing the course shows
+  everything at once; its access starts closed, as `create_course`'s does. A lesson a re-run
+  adds to a course already on the site is a draft page, so nothing appears on a live course
+  without the owner.
+- **Videos.** YouTube, Vimeo and Loom links become the lesson's Video embed, ahead of its text.
+  Other hosts (Wistia, Kajabi's own player) can't play in a lesson, so the link is kept in the
+  lesson's text and the row says so. Nothing is downloaded or re-hosted.
+- **Lesson text** comes over as Markdown from the export's HTML, with scripts, styles, iframes
+  and unsafe links dropped.
+- **Accounts only through Better Auth.** A student without an account gets one from
+  `auth.api.createUser` with a name and address and no password: no hand-written users row,
+  no password or cookie handling here. They get in with a sign-in link, or set a password with
+  Forgot password.
+- **An imported enrolment opens the course only once the address is verified**, as an email
+  grant does: anyone could sign up with an address from someone else's file. Until then the
+  offer shows the verify step.
+- **No emails unless the owner chooses.** Imported enrolments get no welcome, and no reminder
+  or opening until they've opened a lesson here. Invite them by email is off by default; ticked,
+  each imported enrolment that hasn't started gets one invitation through the course emails'
+  queue (`course_emails`, kind `invite`), with the suppression list and unsubscribes, once (its
+  unique key). It needs course emails set up and the course published; otherwise 400. An owner
+  can import first and invite later: a re-run with Invite ticked invites those not yet invited.
+- **Large files never hold a request.** Up to 200 student rows run in the request; more answer
+  at once as `queued` and the worker carries on (started by the request, and by the server's
+  minute tick), a hundred rows at a time, held with `for update skip locked` so two servers
+  never run the same import. The report polls and fills in.
+- **Personal data.** A row's name and address are kept only until the row is done (then
+  `data` is null); the report names problem rows by line, never by address; the audit entry
+  holds counts, not the file; nothing logs a row. The read-only demo viewer is refused the
+  check and the import by the app's read-only rule (403, tested), and the agent dry run has
+  `viewers: false` (tested). Student addresses leave the import module in one place,
+  `studentLabel` (the dry run's sample), the place to wrap with PRD 114 part A's masking.
+- **Translations.** A course's words are a draft and a published copy per language, by stable
+  field keys, with the original each was translated from, so "Original changed" marks only the
+  fields that changed. A course is served at `/<language>/courses/<slug>` only once its
+  translation is published (404 before). The Course and Course list system pages show in the
+  language where they're translated and in the default where not, so a course can be
+  translated before its page is. The player's and course pages' fixed words are one set per
+  language for the whole site (`course_words`), live when saved, English for any word left
+  empty. Lesson bodies stay page translations (PRD 54), and the syllabus links a lesson to its
+  language's address only once its page is published there.
+- **Agents** translate through `get_course_text` and `save_course_translation` (draft only, off
+  by default) and dry-run an import through `check_course_import`. There's no import tool:
+  importing, and choosing to invite, stays a person's.
+
+Column formats (the source of the fixtures). Nothing was downloaded: the fixtures in
+`apps/server/tests/fixtures/course-import/` were written by hand, matching the platforms'
+export columns as their help centres describe them, from memory, and not checked against a
+real export. Each field takes several names (`courseColumns` and `studentColumns`), so a sheet
+laid out by hand, or a column renamed since, still reads.
+
+- **Kajabi people export** (People → Export, as Kajabi's help centre describes exporting
+  people): Name, Email, Phone Number, Products, Tags, Created At (UTC), Last Activity (UTC),
+  Sign In Count. Products lists the products a person has, so a file can name several courses
+  and the owner picks which one is this. A product's progress report is read through Progress
+  (or Completion) and Completed At.
+- **Teachable student export** (a course's students and its progress report, as Teachable's
+  help centre describes them): Name, Email, Course, Enrolled At, Percent Complete, Completed At.
+- **Courses.** Neither platform exports a course's curriculum as a CSV. The course sheets use
+  each platform's own terms for its structure: Kajabi's Product, Category, Subcategory, Post
+  Title, Post Body, Video URL, Duration, Preview (a product's categories and posts), and
+  Teachable's Course, Section, Lecture, Lecture Text, Video URL, Duration, Free Preview (a
+  course's sections and lectures). A plain list of video links, one per line, works for either.
+
+Left in English, for later:
+
+- The access sentence ("Included with Pro.", `courseAccessSentence`), the offer's sign-up and
+  verify steps, the join between several teachers' names, and the editor's notes in the
+  player. The Course and Course list pages' block headings are page text, translated as pages.
+
+Open:
+
+- Event replays as lessons (after PRD 102).
+- PRD 114 part A's masking of student addresses in the dry run's sample: not merged when this
+  was built, so `studentLabel` is the single place to wrap.
+- `user.signed_up` fires for each account an import makes, so a welcome email hooked to it
+  reaches imported people; a source on the event would let it skip them.
+- A Kajabi or Teachable export checked against a real file, and their columns adjusted if they
+  differ.
