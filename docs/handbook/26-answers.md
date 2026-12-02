@@ -122,7 +122,7 @@ handbook. Installing the template adds them.
 
 | Table | Holds |
 | --- | --- |
-| `authors` | Slug, name, role, photo, bio, up to six links, and an optional `user_id`; from migration `0088_short-text-formats.sql`, `bio_format` (`markdown` once the bio is formatted, else null: plain text) |
+| `authors` | Slug, name, role, photo, bio, up to six links, and an optional `user_id`; from migration `0089_short-text-formats.sql`, `bio_format` (`markdown` once the bio is formatted, else null: plain text) |
 | `topics` | Slug, name, description; from `0086`, `description_format`, as `bio_format` |
 | `answers` | Slug, question, short answer, Markdown body, `status` (`draft` or `published`), author, an optional next step (label, address, text), `published_at`; from migration `0031_agent-drafts.sql`, `sources` (a JSON list of `{ title, url }`), `agent_drafted_at` and `agent_revision`; from migration `0069_glossary.sql`, `term_links` (on by default) and `term_link_skips` (term ids not linked here) |
 | `answer_topics` | Which topics an answer is filed under, in order |
