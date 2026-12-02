@@ -34,7 +34,13 @@ import { upgradeContent } from "./primitives";
 export type DrawnComponent = { name: string; data: ComponentData };
 
 export type EditorComponentsValue = {
-  components: ReadonlyMap<string, DrawnComponent>;
+  /**
+   * A component by id. It reads what the editor knows now, so an instance
+   * made a moment ago draws at once; `version` changes as the list does,
+   * so the instances draw again.
+   */
+  get: (componentId: string) => DrawnComponent | undefined;
+  version: unknown;
   /** Opens the component's main (a double-click on an instance). */
   edit?: (componentId: string, variant: string | null) => void;
 };
@@ -117,7 +123,7 @@ export const ComponentInstance: UserComponent<
   const editing = useEditing();
   const { query } = useEditor();
   const context = useContext(EditorComponents);
-  const drawn = context?.components.get(component);
+  const drawn = context?.get(component);
   const tree = useMemo(
     () =>
       drawn

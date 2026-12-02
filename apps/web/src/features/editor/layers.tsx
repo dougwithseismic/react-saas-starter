@@ -8,6 +8,7 @@
  * the rename dialog for screens without Layers.
  */
 import { type Nodes, ROOT_NODE, useEditor } from "@craftjs/core";
+import { componentInstanceBlock } from "@repo/contracts";
 import {
   Button,
   ContextMenu,
@@ -130,6 +131,8 @@ function LayerRow({
           frame: id === ROOT_NODE && data.props.overlay !== undefined,
           props: badges ? data.props : undefined,
           locked: data.custom?.locked === true,
+          // A component's instance (PRD 78) wears the component colour.
+          instance: data.name === componentInstanceBlock,
           // What a rename starts from: its own name, not its content's hint.
           ownName: givenName(data),
           linked:
@@ -214,7 +217,13 @@ function LayerRow({
         depth={depth}
         selected={selected}
         icon={<Icon />}
-        iconClassName={selected ? undefined : "text-tint"}
+        iconClassName={
+          selected
+            ? undefined
+            : node.instance
+              ? "text-(--fr-component)"
+              : "text-tint"
+        }
         className={cn(
           drop && dropLine[drop],
           tree.dragging?.includes(id) && "opacity-40",

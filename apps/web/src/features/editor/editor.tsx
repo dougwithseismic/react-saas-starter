@@ -84,11 +84,15 @@ import {
   Undo2,
 } from "lucide-react";
 import {
+  createContext,
   createElement,
+  lazy,
   type ReactNode,
   type Ref,
   type RefObject,
+  Suspense,
   useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -151,6 +155,14 @@ import {
   useSoftLock,
 } from "./comments/presence";
 import { useComments } from "./comments/state";
+import { ComponentsGroup } from "./components/insert-group";
+import { knowComponents } from "./components/known";
+import {
+  PageComponents,
+  useComponentsFor,
+  usePublishWithComponents,
+} from "./components/page-components";
+import { componentsKey, componentsOptions } from "./components/queries";
 import { givenName, iconFor } from "./icons";
 import { useImageDrop } from "./image-drop";
 import { ImportedImages } from "./imported-images";
@@ -210,13 +222,62 @@ import {
 import { ViewingAsCanvas, ViewingAsSwitch } from "./viewing-as";
 import { type ViewportId, viewports } from "./viewports";
 
-/** Editing an experiment's variant instead of the page's draft. */
+/**
+ * Editing something other than the page's draft on its canvas: an
+ * experiment's variant, or a reusable component's main (PRD 78), which
+ * brings its own bar, actions and panels.
+ */
 export type VariantMode = {
   title: string;
   backLabel: string;
   back: () => Promise<void> | void;
   persist: Persist;
+  /** After the title, instead of the page's address. */
+  badge?: ReactNode;
+  /** Under the top bar (a component's variants). */
+  bar?: ReactNode;
+  /** In the top bar, before Done (a component's History and Publish). */
+  actions?: ReactNode;
+  /** The right panel's: its title and panel with no layer selected, and what follows a layer's settings. */
+  panels?: { title: string; page: ReactNode; layer?: ReactNode };
+  /** Blocks Insert leaves out. */
+  hide?: ReadonlySet<string>;
+  /** Shown in Insert instead of its blocks (a variant adds no layers). */
+  insert?: ReactNode;
+  /** The draft as it is on the server, to put on the canvas. */
+  reload?: () => Promise<{ content: PageContent; updatedAt: string }>;
+  /** Presence and the soft lock, beating at `path`, over a `noun`. */
+  presence?: { path: string; noun: string };
+  /** What the save status says when it changed elsewhere. */
+  conflict?: string;
+  /** Drawn as tall as it is, as the header and footer are. */
+  fit?: boolean;
+  /** A component's main that isn't a section: drawn at its own width. */
+  main?: { width?: number };
+  /** What Layers and the breadcrumb call the root, for "Page". */
+  rootLabel?: string;
+  /** False: no components are made, placed or drawn here. */
+  components?: false;
+  /** Rendered inside the editor, for what watches the canvas. */
+  inside?: ReactNode;
 };
+
+/** What a variant's own controls reach of the editor around them. */
+export type VariantChrome = {
+  /** Saves what's on the canvas now. */
+  save: () => Promise<void>;
+  /** Puts the draft as it is on the server on the canvas. */
+  reload: () => Promise<void>;
+  /** Nothing on the canvas is waiting to be saved. */
+  saved: boolean;
+};
+
+const VariantChromeContext = createContext<VariantChrome | null>(null);
+export const useVariantChrome = () =>
+  useContext(VariantChromeContext) as VariantChrome;
+
+// The component editor loads when one is opened, and imports this file.
+const ComponentEditor = lazy(() => import("./components/component-editor"));
 
 /** Editing a page's translation into another language (PRD 54). */
 export type TranslationMode = {
@@ -231,7 +292,10 @@ export type TranslationMode = {
   reload?: () => void;
 };
 
-/** The blocks to add; `hide` leaves some out (a form's screens, PRD 87). */
+/**
+ * The blocks to add, and the site's components (PRD 78); `hide` leaves
+ * some out (a form's screens, PRD 87).
+ */
 export function InsertTab({ hide }: { hide?: ReadonlySet<string> } = {}) {
   const { connectors } = useEditor();
   const groups = insertGroups
@@ -243,6 +307,7 @@ export function InsertTab({ hide }: { hide?: ReadonlySet<string> } = {}) {
   const insert = useInsertBlock();
   return (
     <>
+      <ComponentsGroup />
       {groups.map(([title, names]) => (
         <PanelSection key={title} title={title}>
           {names.map((name) => {
@@ -544,11 +609,15 @@ function OverlayPanels({ page }: { page: Page }) {
 function StylePanel({
   page,
   variant,
+  panels,
+  rootLabel,
   translation,
   saveDraft,
 }: {
   page: Page;
   variant?: boolean;
+  panels?: VariantMode["panels"];
+  rootLabel?: string;
   translation?: SiteLanguageCode;
   /** Saves what's typed, before the page is saved as a template. */
   saveDraft: () => Promise<unknown>;
@@ -596,7 +665,7 @@ function StylePanel({
     <SidePanel side="right" aria-label="Style" className="max-[1023px]:hidden">
       <div className="flex h-12.75 shrink-0 items-center justify-between pl-1.25">
         <span className="font-[550] text-foreground">
-          {isPage ? "Page" : selected.name}
+          {isPage ? (panels?.title ?? "Page") : selected.name}
         </span>
         {!isPage && selected.deletable && (
           <Tooltip content={`Delete (${shortcutText("delete")})`}>
@@ -612,7 +681,9 @@ function StylePanel({
           </Tooltip>
         )}
       </div>
-      {!isPage && <Breadcrumb id={selected.id} />}
+      {!isPage && <Breadcrumb id={selected.id} rootLabel={rootLabel} />}
+      {/* First, as what this editor is for (a component's props). */}
+      {!isPage && panels?.layer}
       {isPage && !variant && !translation && (
         // The header, footer and not-found page keep their addresses.
         <PageDetails
@@ -648,7 +719,8 @@ function StylePanel({
           <TranslateWithAgent page={page} language={translation} />
         </>
       )}
-      {isPage && variant && (
+      {isPage && panels?.page}
+      {isPage && variant && !panels && (
         <p className="px-2.5 text-(--fr-text-muted)">
           This variant replaces the whole page for the visitors it is shown to.
           Select a block to style it.
@@ -665,7 +737,10 @@ function StylePanel({
           </PropertyRow>
         </PanelSection>
       )}
-      {selected?.settings ? createElement(selected.settings) : null}
+      {/* A component's root is no page: only its main is drawn. */}
+      {selected?.settings && !(isPage && panels)
+        ? createElement(selected.settings)
+        : null}
       {selected?.section &&
         !variant &&
         !translation &&
@@ -1331,7 +1406,8 @@ function EditorChrome({
   const [initialContent] = useState(() =>
     JSON.stringify(upgradeContent(page.content)),
   );
-  // Comments, presence and the soft lock (PRD 83), on the page's own draft.
+  // Comments, presence and the soft lock (PRD 83), on the page's own draft;
+  // presence and the soft lock on a component's main too (PRD 78).
   const own = !variant && !language;
   const comments = useComments({
     pageId: page.id,
@@ -1339,13 +1415,32 @@ function EditorChrome({
     viewportId,
     setViewportId,
   });
-  const presence = usePagePresence(page.id, own, autosave.state);
+  const watched = own || !!variant?.presence;
+  const presence = usePagePresence(
+    page.id,
+    watched,
+    autosave.state,
+    variant?.presence?.path,
+  );
+  // A variant's draft as it is on the server, put on the canvas.
+  const variantReload = variant?.reload;
+  const { adopt } = autosave;
+  const reloadDraft = useMemo(
+    () =>
+      variantReload
+        ? async () => {
+            const latest = await variantReload();
+            adopt({ ...page, ...latest }, latest.content);
+          }
+        : autosave.reload,
+    [variantReload, adopt, page, autosave.reload],
+  );
   const lock = useSoftLock({
     pageId: page.id,
-    enabled: own,
+    enabled: watched,
     presence,
     saveState: autosave.state,
-    reload: autosave.reload,
+    reload: reloadDraft,
   });
   // In view mode (the soft lock), nothing replaces their draft.
   const lockedOut = lock.locked
@@ -1404,8 +1499,15 @@ function EditorChrome({
     if (reload && autosave.state === "saved") reload();
   }, [reload, autosave.state]);
   const publish = useMutation({
-    // `forms`: draft forms on it that go live with it (PRD 88).
-    mutationFn: async (forms: string[] = []) => {
+    // `forms`: draft forms on it that go live with it (PRD 88); `components`:
+    // components with changes it uses that go live with it (PRD 78).
+    mutationFn: async ({
+      forms = [],
+      components = [],
+    }: {
+      forms?: string[];
+      components?: string[];
+    } = {}) => {
       await settingsSaved();
       await autosave.save();
       if (language) {
@@ -1415,11 +1517,16 @@ function EditorChrome({
       const saved = await post(
         `/api/admin/pages/${encodeURIComponent(page.id)}/publish`,
         pageSchema,
-        forms.length ? { forms } : {},
+        {
+          ...(forms.length ? { forms } : {}),
+          ...(components.length ? { components } : {}),
+        },
       );
       queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
       if (forms.length)
         void queryClient.invalidateQueries({ queryKey: formsQueryKey });
+      if (components.length)
+        void queryClient.invalidateQueries({ queryKey: componentsKey });
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKey });
@@ -1435,6 +1542,10 @@ function EditorChrome({
     stage &&
     Boolean(overlaySettings?.teaser.on) &&
     editorSearch.screen === "teaser";
+  // Its components with changes not yet live are offered with it (PRD 78).
+  const withComponents = usePublishWithComponents(
+    () => JSON.parse(query.serialize()) as PageContent,
+  );
   const checks = usePublishChecks({
     pageId: page.id,
     title: page.title,
@@ -1451,7 +1562,10 @@ function EditorChrome({
         content,
       };
     },
-    publish: (forms) => publish.mutateAsync(forms),
+    publish: (forms) =>
+      withComponents.ask((components) =>
+        publish.mutateAsync({ forms, components }),
+      ),
     fix: (section) => {
       actions.selectNode();
       setSearch({ panel: "overlay", section });
@@ -1490,6 +1604,15 @@ function EditorChrome({
         requestAnimationFrame(start);
       }
     },
+  });
+  // Reusable components (PRD 78): made, placed and detached on a page's own
+  // canvas or a variant's, not a translation's; drawn wherever they're used.
+  const withInstances = variant?.components !== false;
+  const components = useComponentsFor({
+    pageId: page.id,
+    enabled: withInstances && !language,
+    save: autosave.save,
+    layers: tools,
   });
   const editable = enabled && !lock.locked && !comments.mode;
   const clipboardKey = useLayerClipboard(tools, () => editable);
@@ -1582,6 +1705,16 @@ function EditorChrome({
           event.preventDefault();
           tools.rename();
           return;
+        case "createComponent":
+          if (!withInstances) return;
+          event.preventDefault();
+          components.tools.create();
+          return;
+        case "detach":
+          if (!withInstances) return;
+          event.preventDefault();
+          components.tools.detach();
+          return;
         case "moveUp":
         case "moveDown":
           if (onControl) return;
@@ -1671,7 +1804,9 @@ function EditorChrome({
             ) : (
               <>
                 <span className="truncate">{variant?.title ?? page.title}</span>
-                {stage ? (
+                {variant?.badge !== undefined ? (
+                  variant.badge
+                ) : stage ? (
                   <OverlayLinkBadge name={overlayName(page.slug)} />
                 ) : (
                   <Badge
@@ -1707,7 +1842,8 @@ function EditorChrome({
             <SaveStatus
               state={autosave.state}
               error={autosave.error}
-              reload={autosave.reload}
+              reload={reloadDraft}
+              conflict={variant?.conflict}
             />
             {!variant && !language && (
               <EditorHistory
@@ -1732,8 +1868,10 @@ function EditorChrome({
                 <Eye />
               </Button>
             </Tooltip>
+            {variant?.actions}
             {variant && (
               <Button
+                variant={variant.actions ? "secondary" : undefined}
                 onClick={async () => {
                   await autosave.save().catch(() => undefined);
                   await variant.back();
@@ -1767,7 +1905,7 @@ function EditorChrome({
                 page={page}
                 publishing={publish.isPending || checks.pending}
                 upToDate={upToDate}
-                onPublish={language ? () => publish.mutate([]) : checks.start}
+                onPublish={language ? () => publish.mutate({}) : checks.start}
                 beforeSchedule={checks.schedule}
                 // A translation publishes on its own; scheduling and
                 // preview links are the page's (PRD 81, part B).
@@ -1782,13 +1920,16 @@ function EditorChrome({
           </>
         }
       />
-      <SoftLockBanner lock={lock} />
+      <SoftLockBanner lock={lock} noun={variant?.presence?.noun} />
+      {variant?.bar}
       {publishError && (
         <div className="border-border border-b bg-panel px-2.5 py-1.25">
           <Feedback error={publishError.message} />
         </div>
       )}
       {checks.dialog}
+      {withComponents.dialog}
+      {variant?.inside}
       <FormScreenScope.Provider value={page.id}>
         <StyleStateProvider>
           <div className="flex min-h-0 flex-1">
@@ -1814,10 +1955,17 @@ function EditorChrome({
                     <PagesTab current={page.id} onOpen={open} />
                   </TabsContent>
                   <TabsContent value="layers">
-                    <LayersTab />
+                    <LayersTab rootLabel={variant?.rootLabel} />
                   </TabsContent>
                   <TabsContent value="insert">
-                    <InsertTab hide={lockBlocksHidden(overlaySettings?.kind)} />
+                    {variant?.insert ?? (
+                      <InsertTab
+                        hide={
+                          variant?.hide ??
+                          lockBlocksHidden(overlaySettings?.kind)
+                        }
+                      />
+                    )}
                   </TabsContent>
                   <TabsContent value="styles">
                     <StylesTab />
@@ -1898,6 +2046,8 @@ function EditorChrome({
                   <StylePanel
                     page={page}
                     variant={!!variant}
+                    panels={variant?.panels}
+                    rootLabel={variant?.rootLabel}
                     translation={language}
                     saveDraft={autosave.save}
                   />
@@ -2034,7 +2184,7 @@ function EditorChrome({
               variant || lock.locked
                 ? undefined
                 : language
-                  ? () => publish.mutate([])
+                  ? () => publish.mutate({})
                   : checks.start,
             preview: () => setPreview(true),
             previewOnPage:
@@ -2057,9 +2207,23 @@ function EditorChrome({
       )}
     </div>
   );
+  const chromeValue = useMemo<VariantChrome>(
+    () => ({
+      save: autosave.save,
+      reload: reloadDraft,
+      saved: autosave.state === "saved",
+    }),
+    [autosave.save, reloadDraft, autosave.state],
+  );
   return (
     <LayerToolsContext.Provider value={tools}>
-      {chrome}
+      <VariantChromeContext.Provider value={chromeValue}>
+        {withInstances ? (
+          <PageComponents state={components}>{chrome}</PageComponents>
+        ) : (
+          chrome
+        )}
+      </VariantChromeContext.Provider>
     </LayerToolsContext.Provider>
   );
 }
@@ -2162,10 +2326,30 @@ export default function PageEditor() {
     from: "/admin/pages/$pageId/edit",
     select: (search) => search.language,
   });
+  // A component's main opened from it (PRD 78), at one of its variants.
+  const component = useSearch({
+    from: "/admin/pages/$pageId/edit",
+    select: (search) => search.component,
+  });
+  const componentVariant = useSearch({
+    from: "/admin/pages/$pageId/edit",
+    select: (search) => search.variant,
+  });
   const page = useQuery(pageOptions(pageId));
   if (page.isPending) return <Loading />;
   if (page.isError)
     return <EditorError error={page.error} retry={() => page.refetch()} />;
+  if (component)
+    return (
+      <Suspense fallback={<Loading page />}>
+        <ComponentEditor
+          key={component}
+          page={page.data}
+          componentId={component}
+          variantId={componentVariant ?? null}
+        />
+      </Suspense>
+    );
   if (language)
     return (
       <TranslationEditor
@@ -2188,14 +2372,21 @@ export function EditorShell({
   translation?: TranslationMode;
 }) {
   const changes = useRef<Changes | null>(null);
+  // Instances draw from the components (PRD 78): loaded before the canvas,
+  // so none is drawn as missing for a moment. One that failed to load
+  // draws as missing; the list retries.
+  const components = useQuery(componentsOptions);
+  if (components.data) knowComponents(components.data.components);
+  if (components.isPending) return <Loading page />;
   return (
     <TooltipProvider delayDuration={400}>
       <main id="main-content">
         <SiteContext.Provider
           value={{
             nav: "light",
-            part: isPartSlug(page.slug),
+            part: isPartSlug(page.slug) || !!variant?.fit,
             overlay: isOverlaySlug(page.slug),
+            main: variant?.main,
           }}
         >
           <EditorMedia>

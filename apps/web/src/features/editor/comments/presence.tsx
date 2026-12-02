@@ -32,6 +32,8 @@ export function usePagePresence(
   pageId: string,
   enabled: boolean,
   saveState: SaveState,
+  /** Another presence to beat at: a component's main (PRD 78). */
+  path?: string,
 ) {
   const session = useQuery(sessionOptions);
   const role = session.data?.user.role;
@@ -40,7 +42,7 @@ export function usePagePresence(
   if (!tab.current) tab.current = newTab();
   const [answer, setAnswer] = useState<PagePresence | null>(null);
   const viewed = useQuery({
-    ...presenceOptions(pageId),
+    ...presenceOptions(pageId, path),
     enabled: enabled && !!role && role !== "admin",
   });
 
@@ -69,7 +71,7 @@ export function usePagePresence(
       if (gone || document.visibilityState !== "visible") return;
       const now = editing();
       said.current = now;
-      presenceBeat(pageId, tab.current, now).then(
+      presenceBeat(pageId, tab.current, now, path).then(
         (result) => live && !gone && setAnswer(result),
         () => undefined,
       );
@@ -85,7 +87,7 @@ export function usePagePresence(
     const leave = () => {
       if (gone) return;
       gone = true;
-      presenceLeave(pageId, tab.current);
+      presenceLeave(pageId, tab.current, path);
     };
     // Back from the back-forward cache: here again, as a new tab.
     const back = (event: PageTransitionEvent) => {
@@ -108,7 +110,7 @@ export function usePagePresence(
       // Opened again (another page, or Strict Mode), it's a new tab.
       tab.current = newTab();
     };
-  }, [beats, pageId]);
+  }, [beats, pageId, path]);
 
   // The first edit is told at once, so others see it without waiting.
   useEffect(() => {
@@ -288,7 +290,14 @@ export function useSoftLock({
 export type SoftLock = ReturnType<typeof useSoftLock>;
 
 /** The calm banner under the top bar while someone else is editing. */
-export function SoftLockBanner({ lock }: { lock: SoftLock }) {
+export function SoftLockBanner({
+  lock,
+  noun = "page",
+}: {
+  lock: SoftLock;
+  /** What's being edited: "page", or "component" (PRD 78). */
+  noun?: string;
+}) {
   if (lock.locked)
     return (
       <Banner
@@ -306,7 +315,7 @@ export function SoftLockBanner({ lock }: { lock: SoftLock }) {
         }
       >
         {names(lock.editors)} {lock.editors.length === 1 ? "is" : "are"} editing
-        this page — your changes may clash. You're viewing it until they stop.
+        this {noun} — your changes may clash. You're viewing it until they stop.
       </Banner>
     );
   if (lock.warn.length === 0) return null;
@@ -316,8 +325,8 @@ export function SoftLockBanner({ lock }: { lock: SoftLock }) {
       className="border-border border-b"
       onDismiss={lock.dismiss}
     >
-      {names(lock.warn)} {lock.warn.length === 1 ? "is" : "are"} editing this
-      page too — your changes may clash.
+      {names(lock.warn)} {lock.warn.length === 1 ? "is" : "are"} editing this{" "}
+      {noun} too — your changes may clash.
     </Banner>
   );
 }

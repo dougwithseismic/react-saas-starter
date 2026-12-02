@@ -120,6 +120,15 @@ export function pageRoot({
   };
 }
 
+/**
+ * A component's main drawn on its own (PRD 78): at the width it had where
+ * it was made, else its own up to 640px; never wider than the page.
+ */
+export const mainBox = (width?: number): CSSProperties =>
+  width
+    ? { width: `min(100%, ${width}px)` }
+    : { width: "fit-content", maxWidth: "min(100%, 640px)" };
+
 // The page itself. Its width is the container the blocks size against.
 export const Page: UserComponent<{
   background?: string;
@@ -130,7 +139,7 @@ export const Page: UserComponent<{
   const connect = useBlockRoot<HTMLElement>();
   const enabled = useEditing();
   const empty = useEmptyInEditor();
-  const { part, nav, screen, overlay, teaser } = useSite();
+  const { part, nav, screen, overlay, teaser, main } = useSite();
   // The editor's Teaser screen (PRD 88, part C): the teaser canvas alone,
   // made with a starting tab the first time. The site draws it on its own
   // (overlayTeaserContent), never inside the overlay.
@@ -182,7 +191,13 @@ export const Page: UserComponent<{
     >
       {/* Glossary term links in the page's own text (PRD 96). */}
       <TermPlanProvider active={!part && !screen && !overlay}>
-        {children}
+        {main ? (
+          <div className="mx-auto py-10" style={mainBox(main.width)}>
+            {children}
+          </div>
+        ) : (
+          children
+        )}
       </TermPlanProvider>
       {empty && (
         <EmptyHint>
