@@ -209,8 +209,9 @@ export function inlineValue(
   doc: JSONContent,
   { multiline }: { multiline: boolean },
 ): InlineValue {
-  const content = (doc.content ?? []).filter(
-    (node) => multiline || node.type !== "hardBreak",
+  // One-line text: a break (in a value saved before) is a space.
+  const content = (doc.content ?? []).map((node) =>
+    multiline || node.type !== "hardBreak" ? node : { type: "text", text: " " },
   );
   const formatted = content.some(
     (node) =>

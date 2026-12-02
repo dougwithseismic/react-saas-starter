@@ -670,6 +670,67 @@ test("answers reach email, Slack, auto-replies, the newsletter and webhooks once
     );
     assert.equal(replyTest.status, "sent");
     assert.equal(emails.at(-1)?.email, boss.email);
+    assert.equal(emails.at(-1)?.html, undefined, "plain text has no HTML");
+
+    // Formatted (PRD 97 part B): HTML with the answers as words, a text
+    // version with the addresses, and no unsafe links.
+    assert.equal(
+      (
+        await call(
+          "PATCH",
+          `${base}/destinations/${reply.id}`,
+          {
+            config: {
+              kind: "reply",
+              subject: "Thanks, {{name}}",
+              body: "Hi [there](javascript:alert(1))",
+              format: "markdown",
+            },
+          },
+          boss.cookie,
+        )
+      ).status,
+      400,
+    );
+    const formatted = await ok<FormDestination>(
+      await call(
+        "PATCH",
+        `${base}/destinations/${reply.id}`,
+        {
+          config: {
+            kind: "reply",
+            subject: "Thanks, {{name}}",
+            body: "Hi {{name}},\n\nWe got **your note**. Our [pricing](/pricing) has more.\n\n- One\n- Two",
+            format: "markdown",
+          },
+        },
+        boss.cookie,
+      ),
+    );
+    assert.ok(
+      formatted.config.kind === "reply" &&
+        formatted.config.format === "markdown",
+    );
+    emails.length = 0;
+    await ok<FormDestinationTest>(
+      await call(
+        "POST",
+        `${base}/destinations/${reply.id}/test`,
+        {},
+        boss.cookie,
+      ),
+    );
+    const formattedReply = emails.at(-1);
+    assert.match(formattedReply?.html ?? "", /<strong>your note<\/strong>/);
+    assert.match(
+      formattedReply?.html ?? "",
+      /href="http:\/\/localhost:4300\/pricing"/,
+    );
+    assert.match(formattedReply?.html ?? "", /<ul style="[^"]+"><li/);
+    assert.match(
+      formattedReply?.body ?? "",
+      /We got your note\. Our pricing \(http:\/\/localhost:4300\/pricing\) has more\.\n\n- One\n- Two/,
+    );
     const slackTest = await ok<FormDestinationTest>(
       await call(
         "POST",

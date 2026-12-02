@@ -1417,6 +1417,13 @@ export function createAnswers(
     },
 
     async updateAuthor(id: string, input: AuthorUpdate) {
+      // A bio sent without its format is plain text (PRD 97 part B): the
+      // format travels with the words, so a stored "markdown" never applies
+      // to words that weren't checked as Markdown.
+      const values =
+        input.bio !== undefined && input.bioFormat === undefined
+          ? { ...input, bioFormat: null }
+          : input;
       const [row] = await guarded(() =>
         db.transaction(async (tx) => {
           const [before] = await tx
@@ -1434,7 +1441,7 @@ export function createAnswers(
             );
           return tx
             .update(authors)
-            .set({ ...input, updatedAt: now() })
+            .set({ ...values, updatedAt: now() })
             .where(eq(authors.id, id))
             .returning();
         }),
@@ -1471,6 +1478,11 @@ export function createAnswers(
     },
 
     async updateTopic(id: string, input: TopicUpdate) {
+      // A description sent without its format is plain text, as for bios.
+      const values =
+        input.description !== undefined && input.descriptionFormat === undefined
+          ? { ...input, descriptionFormat: null }
+          : input;
       const [row] = await guarded(() =>
         db.transaction(async (tx) => {
           const [before] = await tx
@@ -1488,7 +1500,7 @@ export function createAnswers(
             );
           return tx
             .update(topics)
-            .set(input)
+            .set(values)
             .where(eq(topics.id, id))
             .returning();
         }),

@@ -543,7 +543,7 @@ export function createDestinations(
           subject: merge(config.subject),
           body: merge(
             formatted
-              ? shortMarkdownText(config.body, { links: true })
+              ? shortMarkdownText(config.body, { links: true, origin })
               : config.body,
           ),
           ...(formatted

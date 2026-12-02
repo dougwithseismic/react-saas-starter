@@ -70,9 +70,12 @@ const childrenOf = (node: Nodes) => (node as Parent).children ?? [];
 /**
  * A short field's Markdown as plain text: paragraphs apart, lines and list
  * items each on a line. With `links`, a link's address follows its words,
- * for an email's text version.
+ * for an email's text version, a page on the site with `origin` in front.
  */
-export function shortMarkdownText(markdown: string, { links = false } = {}) {
+export function shortMarkdownText(
+  markdown: string,
+  { links = false, origin = "" }: { links?: boolean; origin?: string } = {},
+) {
   const inline = (node: Nodes): string => {
     switch (node.type) {
       case "text":
@@ -83,8 +86,11 @@ export function shortMarkdownText(markdown: string, { links = false } = {}) {
       case "link": {
         const words = childrenOf(node).map(inline).join("");
         const url = node.url.replace(/^mailto:/, "");
+        const full = /^\/(?![/\\])/.test(url)
+          ? `${origin.replace(/\/$/, "")}${url}`
+          : url;
         return links && url !== words && !refusedScheme(node.url)
-          ? `${words} (${url})`
+          ? `${words} (${full})`
           : words;
       }
       case "image":
