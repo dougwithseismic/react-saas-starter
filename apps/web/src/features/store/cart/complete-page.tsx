@@ -12,6 +12,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { trackMetaPurchase } from "../../feeds/pixel";
 import { StoreFrame } from "./frame";
 import { CartLink } from "./link";
 import { cartKey, orderOptions } from "./queries";
@@ -50,6 +51,10 @@ export default function CompletePage() {
   useEffect(() => {
     if (paid) void client.invalidateQueries({ queryKey: cartKey });
   }, [paid, client]);
+  // Meta's Purchase (PRD 103): the server's, raised by Stripe's webhook.
+  useEffect(() => {
+    if (paid) void trackMetaPurchase(sessionId);
+  }, [paid, sessionId]);
 
   const body = () => {
     if (!sessionId || order.isError)

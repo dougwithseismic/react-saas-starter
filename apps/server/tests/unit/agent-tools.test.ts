@@ -155,6 +155,10 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "list_app_events",
     "list_hooks",
     "hook_runs",
+    "create_feed",
+    "update_feed_rules",
+    "feed_health",
+    "events_status",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -164,6 +168,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "add_lesson",
     "create_course",
     "create_experiment",
+    "create_feed",
     "create_overlay",
     "decide_affiliate_application",
     "draft_answer",
@@ -182,6 +187,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "set_page_access",
     "set_site_status",
     "show_variant_to_audience",
+    "update_feed_rules",
     "update_overlay_settings",
     "update_post",
   ]);

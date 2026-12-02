@@ -133,6 +133,15 @@ is the one rule both sides use.
 - `POST /api/site/consent {choice}` keeps the answer for 180 days in `site_consent` (readable by
   the page, `SameSite=Lax`); a no also deletes `exp_vid`.
 
+Meta's pixel and Conversions API events (PRD 103) ask more: a marketing yes.
+`marketingAllows` needs the banner on opt-in and a `yes` (or, with `regional`, a visitor it
+doesn't ask); with the banner off or only a notice nobody has said yes, so Meta stays off for
+everyone. The browser's gate is `marketingAllowed()` (`useConsent().marketing`); the server's
+`consentGate` sets `marketing` beside `untracked`, and Meta's routes and checkout's `tracked`
+flag read it. A no after a yes deletes Meta's `_fbp` and `_fbc` cookies and reloads the page to
+drop the pixel. Purchase, raised by Stripe's webhook, goes only when the order's attribution
+recorded `tracked` at checkout. See [Product feeds and Meta](product-feeds).
+
 Not gated: the affiliate referral cookie (the program's terms), speed samples (path and timings;
 no visitor id without a yes), an overlay's frequency record (`site-overlay:<id>` and
 `site-overlays:quiet` in the visitor's own storage, never sent: functional, so it stops an

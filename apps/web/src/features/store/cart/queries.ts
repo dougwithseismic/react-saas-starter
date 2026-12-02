@@ -21,6 +21,7 @@ import {
 } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { api, post, remove } from "../../../lib/api";
+import { metaEventId, trackMeta } from "../../feeds/pixel";
 
 export const cartKey = ["store-cart"] as const;
 
@@ -93,7 +94,18 @@ export function useCartActions() {
   const add = useMutation({
     mutationFn: (input: { variantId: string; quantity: number }) =>
       post("/api/store/cart/items", cartChangeSchema, input),
-    onSuccess: (change: CartChange) => settle(change.cart),
+    onSuccess: (change: CartChange, input) => {
+      settle(change.cart);
+      // Meta's AddToCart (PRD 103), when it went in.
+      if (change.cart.lines.some((each) => each.variantId === input.variantId))
+        void trackMeta({
+          name: "AddToCart",
+          eventId: metaEventId(),
+          variantId: input.variantId,
+          quantity: Math.min(Math.max(input.quantity, 1), 99),
+          pageUrl: window.location.href,
+        });
+    },
   });
   const setQuantity = useMutation({
     mutationFn: ({

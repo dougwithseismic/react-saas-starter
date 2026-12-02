@@ -5,11 +5,16 @@
  * hands out no id, and a visitor id kept from before is dropped from the
  * request and the browser. The browser holds back analytics and custom code
  * too; this is what makes it so whatever the browser does.
+ *
+ * Marketing tags (Meta, PRD 103) ask more: `marketing` is set only when the
+ * banner is in opt-in and the visitor said yes (or the regional banner
+ * doesn't ask where they are). Off and notice never give a yes.
  */
 import {
   consentAllows,
   consentCookie,
   consentCountries,
+  marketingAllows,
   type SiteConsentInput,
 } from "@repo/contracts";
 import type { Context, MiddlewareHandler } from "hono";
@@ -55,18 +60,25 @@ export function consentGate({
     const country = await visitorCountry(c.req.raw.headers, countryHeader);
     return country === null || consentCountries.includes(country);
   }
-  /** Whether this request may be tracked: analytics, tests, the visitor id. */
-  async function tracks(c: Context<AppEnv>) {
+  /**
+   * What this request may do: be tracked (analytics, tests, the visitor id),
+   * and run marketing tags, which need a yes the banner asked for.
+   */
+  async function decide(c: Context<AppEnv>) {
     const saved = await consent();
-    if (saved.mode === "off") return true;
+    if (saved.mode === "off") return { tracked: true, marketing: false };
     const choice = getCookie(c, consentCookie) ?? null;
     // Only an unanswered opt-in visitor's country matters.
     const asks = saved.mode === "opt-in" && choice !== "yes" && choice !== "no";
-    return consentAllows(
-      saved.mode,
-      choice,
-      asks ? await required(c, saved) : null,
-    );
+    const needed = asks ? await required(c, saved) : null;
+    return {
+      tracked: consentAllows(saved.mode, choice, needed),
+      marketing: marketingAllows(saved.mode, choice, needed),
+    };
+  }
+  /** Whether this request may be tracked: analytics, tests, the visitor id. */
+  async function tracks(c: Context<AppEnv>) {
+    return (await decide(c)).tracked;
   }
   return {
     /** The banner's mode and whether it asks this visitor. */
@@ -87,8 +99,10 @@ export function consentGate({
     middleware(): MiddlewareHandler<AppEnv> {
       return async (c, next) => {
         // Unreadable settings track nothing, but leave the cookie alone.
-        const allowed = await tracks(c).catch(() => null);
+        const decided = await decide(c).catch(() => null);
+        const allowed = decided ? decided.tracked : null;
         c.set("untracked", allowed !== true);
+        c.set("marketing", decided?.marketing === true);
         if (allowed === false && visitorId(c.req.header("cookie"))) {
           c.req.raw = withoutCookie(c.req.raw, visitorCookie);
           deleteCookie(c, visitorCookie, { path: "/" });

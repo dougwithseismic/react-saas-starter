@@ -16,6 +16,7 @@ import {
   discountListSchema,
   discountSchema,
   eventProperties,
+  opensAdmin,
   publicOrderSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
@@ -39,7 +40,7 @@ import { requireAdmin } from "../../middleware/admin.js";
 import type { EventStore } from "../analytics/store.js";
 import type { Auth } from "../auth/auth.js";
 import { type CountryHeader, visitorCountry } from "../experiments/country.js";
-import { visitorId } from "../experiments/visitor.js";
+import { isBot, visitorId } from "../experiments/visitor.js";
 import type { CartOwner, CartService } from "./cart.js";
 import type { Checkout } from "./checkout.js";
 
@@ -354,19 +355,27 @@ export function checkoutRoutes(
           const owner = await ownerOf(c);
           const input = c.req.valid("json");
           const cookie = c.req.header("cookie");
-          const tracked = !c.get("untracked");
+          // Meta's cookies and Purchase need a yes the opt-in banner asked
+          // for (PRD 103); the banner off or on notice never gives one.
+          const tracked = c.get("marketing") === true;
+          const session = cookie ? await requestSession(c, auth) : null;
+          const staff =
+            opensAdmin(session?.user.role) ||
+            Boolean(session?.session.impersonatedBy);
           const started = await checkout.start(owner, input, {
             visitorId: visitorId(cookie),
             userId: owner.userId,
             email: owner.email,
             attribution: {
-              // Meta's cookies only with the banner's yes (PRD 103).
               fbp: (tracked && getCookie(c, "_fbp")) || null,
               fbc: (tracked && getCookie(c, "_fbc")) || null,
               ip: c.req.header(CLIENT_IP_HEADER) ?? null,
               userAgent: c.req.header("user-agent")?.slice(0, 500) ?? null,
               pageUrl: input.pageUrl ?? null,
               consent: getCookie(c, consentCookie) ?? null,
+              // Whether Meta's Purchase may go (PRD 103): the banner's yes,
+              // and not a bot or the site's own staff.
+              tracked: tracked && !isBot(c.req.header("user-agent")) && !staff,
             },
           });
           track(c, owner, "store.checkout_started", {

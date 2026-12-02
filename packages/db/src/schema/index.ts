@@ -10,6 +10,7 @@ export * from "./automations.js";
 export * from "./billing.js";
 export * from "./courses.js";
 export * from "./experiments.js";
+export * from "./feeds.js";
 export * from "./forms.js";
 export * from "./glossary.js";
 export * from "./hooks.js";

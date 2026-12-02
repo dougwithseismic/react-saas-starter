@@ -512,6 +512,24 @@ export const featureCatalogue: CatalogueFeature[] = [
     ],
     icon: "lock",
   },
+  {
+    key: "product-feeds",
+    name: "Product feeds for Meta",
+    pitch:
+      "Put the store in Meta's catalogue, with pixel and server events that match its rows.",
+    group: "grow",
+    docs: "product-feeds-and-meta",
+    clip: "product-feeds",
+    page: "/features/product-feeds",
+    pages: ["features/product-feeds"],
+    points: [
+      "One row per size and colour at a private address, with rows Meta would refuse held back and the reason shown.",
+      "Rules, title templates and custom labels, with the first rows previewed exactly as Meta reads them.",
+      "The pixel only after a yes, and server events with the same ids, so Meta counts each once.",
+      "Purchase sent only when Stripe says the order is paid, and price or stock changes sent within minutes.",
+    ],
+    icon: "rss",
+  },
   // ------------------------------------------------------------------ Run
   {
     key: "sign-in",

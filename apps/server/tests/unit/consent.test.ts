@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { consentAllows, siteConsentInputSchema } from "@repo/contracts";
+import {
+  consentAllows,
+  marketingAllows,
+  siteConsentInputSchema,
+} from "@repo/contracts";
 import { composePage, composeShell } from "../../src/modules/seo/renderer.js";
 
 test("only opt-in waits, and only for a visitor who's asked", () => {
@@ -19,6 +23,23 @@ test("only opt-in waits, and only for a visitor who's asked", () => {
   // Not known yet: wait.
   assert.equal(consentAllows("opt-in", null, null), false);
   assert.equal(consentAllows("opt-in", null, false), true);
+});
+
+test("marketing (Meta) needs the banner to ask, and a yes", () => {
+  // Off, or only a notice: nobody said yes, whatever the cookie holds.
+  assert.equal(marketingAllows("off", null, false), false);
+  assert.equal(marketingAllows("off", "yes", true), false);
+  assert.equal(marketingAllows("notice", null, true), false);
+  assert.equal(marketingAllows("notice", "seen", true), false);
+  assert.equal(marketingAllows("notice", "yes", true), false);
+  // Opt-in: a yes, or a region the banner doesn't ask.
+  assert.equal(marketingAllows("opt-in", "yes", true), true);
+  assert.equal(marketingAllows("opt-in", "no", true), false);
+  assert.equal(marketingAllows("opt-in", "no", false), false);
+  assert.equal(marketingAllows("opt-in", "seen", true), false);
+  assert.equal(marketingAllows("opt-in", null, true), false);
+  assert.equal(marketingAllows("opt-in", null, null), false);
+  assert.equal(marketingAllows("opt-in", null, false), true);
 });
 
 test("the policy link is a site path or an https address", () => {

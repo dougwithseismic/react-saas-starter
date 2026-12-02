@@ -295,6 +295,17 @@ export function createAudit(
             }
           : null;
       }
+      // Product feeds (PRD 103): the feed's name, never its address.
+      case "feed": {
+        const [row] = await db
+          .select({
+            name: schema.storeFeeds.name,
+            push: schema.storeFeeds.push,
+          })
+          .from(schema.storeFeeds)
+          .where(eq(schema.storeFeeds.id, id));
+        return row ? { label: row.name, state: { push: row.push } } : null;
+      }
       default:
         return null;
     }

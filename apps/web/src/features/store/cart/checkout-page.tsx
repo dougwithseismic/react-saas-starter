@@ -15,6 +15,7 @@ import { loadStripe } from "@stripe/stripe-js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "../../../lib/auth-client";
+import { trackMeta } from "../../feeds/pixel";
 import { StoreFrame } from "./frame";
 import { CartDiscount, CartProblems, DiscountRows } from "./lines";
 import { CartLink } from "./link";
@@ -83,6 +84,7 @@ export default function CheckoutPage() {
     if (details?.country && !country) setCountry(details.country);
   }, [details?.country, country]);
 
+  const initiated = useRef(false);
   const start = async (shipTo: string | null) => {
     setStarting(true);
     setError(null);
@@ -93,6 +95,15 @@ export default function CheckoutPage() {
       });
       settle(next.cart);
       setSession(next);
+      // Meta's InitiateCheckout (PRD 103), for the first form this visit.
+      if (!initiated.current) {
+        initiated.current = true;
+        void trackMeta({
+          name: "InitiateCheckout",
+          orderId: next.orderId,
+          pageUrl: window.location.href,
+        });
+      }
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === cartChangedCode) {
         await client.invalidateQueries({ queryKey: cartKey });

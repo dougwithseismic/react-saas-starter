@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_course`, `create_course`, `add_lesson`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_course`, `create_course`, `add_lesson`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -192,6 +192,18 @@ webhooks offer it and its sample payload. `list_hooks` returns the hooks registe
 guards. `hook_runs` lists recent runs (filtered by `event` and `status`) or, given `runId`, one
 run with every attempt. Viewers get them too, without payloads, errors or guard input, as in
 Admin → Developers. See [Hooks and guards](hooks).
+
+The feed tools (PRD 103, part A, `modules/agent-tools/feed-tools.ts`) call the feeds service, as
+Admin → Store → Feeds does. `feed_health` (`{ feed? }`) returns every feed's counts and push
+status (with `pushHold` when sending stopped and waits for an admin), or one feed's rules, its
+products with their status, reasons and a link to fix each, and its first 10 rows and fetches,
+so an agent can say what to fix. It never returns a feed's private address. `events_status` returns what's connected to Meta (never the token), the missing
+variables by name, the queued, sent and failed counts and the latest events. The writes
+`create_feed` and `update_feed_rules` (`{ feedId, name?, rules?, titleTemplate?,
+descriptionTemplate?, labels? }`, only what's given changes) are off until an admin turns them on;
+they take no `push`, so a new feed never sends and sending changes to Meta's catalogue stays
+with an admin, as does sending again after a hold (no tool can). See
+[Product feeds and Meta](product-feeds).
 
 The content tools (PRD 59) let an agent research and write answers and articles; nothing they
 write is published. `list_answers` (`{ filter?: all|drafts|published|agent|stale, q?, limit? }`)

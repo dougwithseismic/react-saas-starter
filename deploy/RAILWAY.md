@@ -104,6 +104,10 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `STRIPE_PRICE_PRO` | Stripe price id for Pro. Comma separate older prices after the current one to keep their subscribers on Pro. |
 | `STRIPE_PRICE_TEAM` | Stripe price id for Team, in the same form. |
 | `STRIPE_PUBLISHABLE_KEY` | Optional. Stripe publishable key (`pk_test_...`), for the store's checkout. The store's checkout stays off without it. |
+| `META_DATASET_ID` | Optional. Meta's dataset (pixel) id, digits only, from Events Manager. Turns on the pixel for visitors who accept tracking. Product feeds serve without it. |
+| `META_CAPI_ACCESS_TOKEN` | Optional. The dataset's Conversions API access token (Events Manager → the dataset → Settings → Generate access token). Server only. With the dataset id, the server sends events matching the pixel's; with the catalogue id, feed changes go to the catalogue. |
+| `META_CATALOG_ID` | Optional. The Commerce Manager catalogue id, digits only. With the token, the feed set to send changes updates the catalogue within minutes. |
+| `META_GRAPH_VERSION` | Optional. The Graph API version Meta's calls use, like `v27.0` (the default). |
 | `AFFILIATES_READ_TOKEN` | Optional bearer token, at least 32 characters, for the read-only affiliate reports. Unset, the reports accept admin sessions only. |
 | `DEMO_EMAIL`, `DEMO_PASSWORD` | Optional shared demo login the sign-in page shows, with a button that signs in. Offered only while that account's role is `viewer`, which can open everything and change nothing. Sign the account up, set its role, then set both. |
 | `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_URL_STYLE`, `S3_FORCE_PATH_STYLE` | Where uploads (Admin → Media) are kept. See Uploads. Unset, the site runs but uploads are refused ("Media storage isn't set up"), and the server logs a warning. |
