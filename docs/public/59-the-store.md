@@ -72,7 +72,11 @@ A bundle can't hold another bundle, and a product or course that's in a bundle c
 
 ## Checkout
 
-Checkout switches on when the server has Stripe's keys: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_PUBLISHABLE_KEY`. Until then product pages show no buy buttons, `/checkout` says the shop isn't taking payments online yet, and the **Store checkout** step in Admin → Setup says what to set. Use Stripe's test keys until you're ready.
+Checkout takes payments once the server has Stripe's keys: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_PUBLISHABLE_KEY`. Use Stripe's test keys until you're ready.
+
+Until then the shop works up to the payment, so you and your visitors can try it. **Add to cart**, **Buy now**, the cart and `/cart` use the real prices, stock and options, each marked "Preview: payments aren't connected yet". `/checkout` opens as it will look, with the order beside the contact, delivery and card fields, but the fields are switched off, **Pay** reads **Preview only**, and a line says nothing can be paid and no order is made. No order, payment or stock hold comes from the preview. As an admin you also see **Connect Stripe** there, with the settings still to set, and the **Store checkout** step in Admin → Setup says the same. Visitors never see those settings' names.
+
+To hide buying until Stripe is connected instead, switch off **Show a checkout preview while payments are off** in **Admin → Store → Settings → Checkout**. Product pages then show no buy buttons, and `/checkout` says the shop isn't taking payments online yet. Once Stripe is connected, that switch is greyed out and checkout takes payments.
 
 Visitors get **Add to cart** and **Buy now** on product pages. Add to cart opens the cart, and a cart button in your header shows the count. The cart, as a drawer or at `/cart`, lists each item with its quantity, a note for the seller, a field for a discount code when you take them, and the total. If a code can't be used, the field says why. If an item has sold out since it was added, checkout waits until **Update cart** takes it out.
 
