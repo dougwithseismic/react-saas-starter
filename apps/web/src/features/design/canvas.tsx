@@ -44,6 +44,8 @@ export type View = { x: number; y: number; zoom: number };
 type Point = { x: number; y: number };
 /** A box on the canvas, in its own units. */
 export type CanvasBox = { x: number; y: number; w: number; h: number };
+/** The canvas's size on screen, in CSS pixels. */
+export type CanvasSize = { width: number; height: number };
 
 /** What a canvas lets what it draws (and the page around it) do. */
 export type CanvasApi = {
@@ -86,6 +88,8 @@ export function DesignCanvas({
   api,
   overlay,
   onBackground,
+  opening,
+  onView,
   children,
 }: {
   label: string;
@@ -104,6 +108,10 @@ export function DesignCanvas({
   overlay?: (view: View) => ReactNode;
   /** A click on the empty canvas, not ending a pan: clears a selection. */
   onBackground?: () => void;
+  /** Where to start instead (a view kept from last time), or null for the top. */
+  opening?: (size: CanvasSize) => View | null;
+  /** Hears each new view, with the canvas's size on screen. */
+  onView?: (view: View, size: CanvasSize) => void;
   children: ReactNode;
 }) {
   const viewport = useRef<HTMLElement>(null);
@@ -114,6 +122,10 @@ export function DesignCanvas({
   current.current = view;
   const find = useRef(onFind);
   find.current = onFind;
+  const opens = useRef(opening);
+  opens.current = opening;
+  const heard = useRef(onView);
+  heard.current = onView;
   const space = useRef(false);
 
   const size = useCallback(() => {
@@ -218,8 +230,13 @@ export function DesignCanvas({
   // its cards can be read.
   // biome-ignore lint/correctness/useExhaustiveDependencies: resetKey is the trigger
   useLayoutEffect(() => {
-    const { width, contentWidth } = size();
+    const { width, height, contentWidth } = size();
     if (!width) return;
+    const kept = opens.current?.({ width, height });
+    if (kept) {
+      setView({ ...kept, zoom: clampZoom(kept.zoom) });
+      return;
+    }
     const fitWidth = contentWidth
       ? ((width - pad * 2) / contentWidth) * 100
       : 100;
@@ -232,6 +249,12 @@ export function DesignCanvas({
       y: pad,
     });
   }, [resetKey, size, start]);
+
+  useEffect(() => {
+    if (!heard.current) return;
+    const { width, height } = size();
+    heard.current(view, { width, height });
+  }, [view, size]);
 
   // The wheel and keys need listeners React can't make: non-passive, and
   // on the window.

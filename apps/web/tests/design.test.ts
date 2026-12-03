@@ -448,7 +448,7 @@ describe("the address", () => {
     const long = "a".repeat(140);
     expect(designSearch.parse({ q: long }).q).toBe("a".repeat(100));
     expect(designSearch.parse({ q: "Pricing " }).q).toBe("Pricing ");
-    expect(designSearch.parse({ q: 42, view: "map", kind: "ui" })).toEqual({
+    expect(designSearch.parse({ q: 42, view: "graph", kind: "ui" })).toEqual({
       q: undefined,
       view: undefined,
       kind: "ui",
@@ -474,7 +474,7 @@ describe("the address", () => {
       node: "plans",
     });
     expect(
-      designSearch.parse({ layout: "table", node: "x".repeat(101) }),
+      designSearch.parse({ layout: "table", node: "x".repeat(301) }),
     ).toMatchObject({ layout: undefined, node: undefined });
   });
 });

@@ -13,13 +13,21 @@
  * a site rebinding its name to 127.0.0.1, is refused), and only for a file
  * in an app's or a package's `src` folder: no `..`, no absolute paths, no
  * hidden files, no symlinks out, no node_modules.
+ *
+ * The Map's developer extras (PRD 107, part C) live here too, behind the
+ * same gates and gone from production with the rest: which source files
+ * differ from `main` (git's view, names only), and where the repo is on
+ * this machine, for Open in editor.
  */
+import { execFile } from "node:child_process";
 import { realpathSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { designSourceLimits } from "@repo/contracts";
+import { promisify } from "node:util";
+import { type DesignChange, designSourceLimits } from "@repo/contracts";
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { CLIENT_IP_HEADER, normalizeIp } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
@@ -119,7 +127,118 @@ export function isLocalRequest(c: Context<AppEnv>) {
   return !c.req.header("forwarded");
 }
 
-/** GET /api/admin/design/source?file=<repo-relative path> */
+const git = promisify(execFile);
+
+/** Runs git in the repo, with no shell, briefly; null if it fails. */
+async function runGit(root: string, args: string[]) {
+  try {
+    const { stdout } = await git("git", args, {
+      cwd: root,
+      timeout: 5000,
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    return stdout;
+  } catch {
+    return null;
+  }
+}
+
+/** `main`'s commit HEAD branched from: the local branch, else the remote's. */
+async function mainBase(root: string) {
+  for (const ref of ["main", "origin/main"]) {
+    const base = await runGit(root, ["merge-base", "HEAD", ref]);
+    if (base?.trim()) return base.trim();
+  }
+  return null;
+}
+
+/**
+ * The Map's developer extras (PRD 107, part C): the source files that
+ * differ from `main`, committed on this branch or not yet, as `new` (not
+ * on `main`) or `changed`. Deleted files have no card and are left out, and
+ * so is anything outside an app's or a package's `src` folder. Outside a
+ * git checkout there are none.
+ */
+export async function sourceChanges(root: string) {
+  const files = new Map<string, DesignChange["status"]>();
+  const note = (status: DesignChange["status"], path: string | undefined) => {
+    if (!path || !inSourceTree(path)) return;
+    if (files.get(path) !== "new") files.set(path, status);
+  };
+  // What's committed since `main`, and what isn't committed, at once.
+  const committed = async () => {
+    const base = await mainBase(root);
+    const diff = base
+      ? await runGit(root, [
+          "diff",
+          "--name-status",
+          "--no-renames",
+          "-z",
+          base,
+          "HEAD",
+        ])
+      : null;
+    return { base, diff };
+  };
+  const [{ base, diff }, status] = await Promise.all([
+    committed(),
+    runGit(root, [
+      "status",
+      "--porcelain=v1",
+      "-z",
+      "--untracked-files=all",
+      "--no-renames",
+    ]),
+  ]);
+  const parts = diff?.split("\0") ?? [];
+  for (let at = 0; at + 1 < parts.length; at += 2) {
+    const code = parts[at] ?? "";
+    if (code.startsWith("D")) continue;
+    note(code.startsWith("A") ? "new" : "changed", parts[at + 1]);
+  }
+  for (const entry of status?.split("\0") ?? []) {
+    if (entry.length < 4) continue;
+    const code = entry.slice(0, 2);
+    if (code.includes("D")) continue;
+    note(
+      code === "??" || code.includes("A") ? "new" : "changed",
+      entry.slice(3),
+    );
+  }
+  return {
+    base,
+    files: [...files]
+      .map(([file, change]) => ({ file, status: change }))
+      .sort((a, b) => a.file.localeCompare(b.file)),
+  };
+}
+
+/**
+ * The local-only gates every route here shares: this machine, an admin's
+ * session, and the admin role itself.
+ */
+function localAdmin(auth: Auth, refusal: string) {
+  return [
+    createMiddleware<AppEnv>(async (c, next) => {
+      if (!isLocalRequest(c))
+        throw new HTTPException(403, { message: notLocalMessage });
+      await next();
+    }),
+    requireAdmin(auth),
+    // An admin's alone: the read-only demo account opens admin pages, not
+    // the source.
+    createMiddleware<AppEnv>(async (c, next) => {
+      if (c.get("session")?.user.role !== "admin")
+        throw new HTTPException(403, { message: refusal });
+      await next();
+    }),
+  ] as const;
+}
+
+/**
+ * GET /api/admin/design/source?file=<repo-relative path>, and the Map's
+ * GET /api/admin/design/changes (PRD 107, part C).
+ */
 export function designSourceRoutes(
   auth: Auth,
   options: { root?: string } = {},
@@ -127,22 +246,17 @@ export function designSourceRoutes(
   const app = new Hono<AppEnv>();
   const root = options.root ?? sourceRepoRoot();
   app.get(
+    "/admin/design/changes",
+    ...localAdmin(auth, "Only an admin can see what changed in the code."),
+    async (c) => {
+      const changes = await sourceChanges(root);
+      c.header("cache-control", "no-store");
+      return c.json({ root: realpathSync(root), ...changes }, 200);
+    },
+  );
+  app.get(
     "/admin/design/source",
-    async (c, next) => {
-      if (!isLocalRequest(c))
-        throw new HTTPException(403, { message: notLocalMessage });
-      await next();
-    },
-    requireAdmin(auth),
-    // An admin's alone: the read-only demo account opens admin pages, not
-    // the source.
-    async (c, next) => {
-      if (c.get("session")?.user.role !== "admin")
-        throw new HTTPException(403, {
-          message: "Only an admin can read source files.",
-        });
-      await next();
-    },
+    ...localAdmin(auth, "Only an admin can read source files."),
     async (c) => {
       const requested = c.req.query("file") ?? "";
       const file = sourceFile(root, requested);

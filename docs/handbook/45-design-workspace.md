@@ -1,6 +1,6 @@
 ---
 title: Design workspace
-summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws a site page's draft, live copy or saved versions live in two same-origin frames, side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL.
+summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws a site page's draft, live copy or saved versions live in two same-origin frames, side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL.
 area: Platform
 order: 45
 ---
@@ -47,6 +47,32 @@ exists before you change it.
     component marked, and the rest faded.
   Double-click a card to open its component view, or the page's own card to open the editor.
   Escape or a click on the empty canvas lets the selection go.
+- **Map** (PRD 107, part C) is the whole product on one canvas: every site page and site block,
+  then every app layout, app screen, feature component and UI kit component, in a column each.
+  - Solid lines join what **renders** what: a page to the blocks it places, a layout to the
+    screens inside it, a screen to the components it uses. Dashed lines join what **links to**
+    what: a page to the pages and screens its buttons, menus and text link to, and a screen to
+    the screens it links to.
+  - Zoomed in until no more than thirty nodes are in view, each one draws live: a page's draft, an
+    app screen as the admin sees it, a block or component's workshop `default`. Further out they
+    show what they hold (blocks, components, files that use them) and where they live, with
+    **Zoom in to draw them live** at the top.
+  - **Show** picks everything, the site or the app, **Lines** picks all lines, one kind or none,
+    and the search fades what doesn't match (Enter jumps to the first match). All three are in the
+    URL (`?view=map&scope=app&edges=links&q=button`).
+  - Click a node to select it: what it's joined to stays lit, the rest fades, and its actions sit
+    beside it. A page offers **Open its map**, **Edit in page editor** and **Open the live page**;
+    an app screen **Open its map** and **Open the screen**; a block or component **Open in
+    component view**, **Show all states** and **Show usage**. Double-click opens it: a page in
+    the editor, a screen's map, a component's view. The selected node is in the URL (`&node=…`),
+    and a link to one pans to it.
+  - Drag a node to move it. Where nodes were put, and where the view was left, are kept in this
+    browser for you and each of Everything, The site and The app, until **Reset layout** (which
+    keeps the view).
+  - On your own machine in development an admin also sees which nodes' files differ from `main`:
+    an amber border and **Changed**, or a green border and **New**, counted in the toolbar. A
+    selected node then offers **Open in editor** (VS Code, at the line) and **Copy path**.
+    Production never shows either.
 - Agents get the same map from the read-only `get_design_map` tool, feature components
   included (`kind: "feature"`), with how many files use each and the screens that render it.
 
@@ -126,10 +152,9 @@ page or another version).
 - On a phone (under 640 px) it opens on the slider at 390 px, with the handle low on the screen,
   and the page never scrolls sideways.
 
-PRD 107 part C adds the whole-product Map (pages, layouts and components joined by "renders" and
-"links to" edges) and the local-only developer extras. PRD 108 part C2 adds visual baselines for
-feature components and shows them on the public Components page and in the Map. Saving props as
-variants and asking an agent to make a design change belong to PRD 109.
+PRD 108 part C2 adds visual baselines for feature components and shows them on the public
+Components page and in the Map. Saving props as variants and asking an agent to make a design
+change belong to PRD 109.
 
 ## How it works
 
@@ -298,6 +323,69 @@ finger pans the canvas.
 **Edit in page editor** links to `/admin/pages/<id>/edit?node=<node>`. The editor already reads
 `node` (`pageEditorSearch`, for the site audit's "Open in editor"): it selects the block once it's
 drawn, on the first breakpoint that shows it, and scrolls it into view.
+
+### The Map
+
+**What joins what.** Two fields feed the "links to" lines, both optional, so a manifest or a
+server from before part C still draws the "renders" lines:
+
+- a route record's `links`: the generator reads its page modules (the ones `renders` follows) for
+  a literal `to` (`<Link to="/admin/pages">`, `navigate({ to: "/account" })`) and keeps the
+  routes those addresses name, up to 60. An address with a layout and an index (`/admin`) is the
+  index. A route never links to itself or to the root, and a `to` built at run time isn't read.
+- a site page's `links` (`pageLinks` in `modules/design/service.ts`): the links the site audit
+  reads from its draft (`treeLinks` in `modules/automations/audit.ts`: every `href` in its shown
+  blocks' props at any depth, such as a button's or a menu's items, and the links in formatted
+  text and Markdown), kept to this site's own paths and matched as the audit matches them
+  (`bareSitePath`: `/Pricing/?a=1#b` is `/pricing`), each once, up to 200. Another site,
+  `//cdn…` and `mailto:` are left out.
+
+`buildGraph` in `graph-layout.ts` turns the manifest and the pages into nodes and edges. A page
+renders the blocks its draft places; a layout (a route some route names as its parent) renders
+the routes inside it; a route renders its `renders`. A link lands on the site page at that
+address, else the app route there (an index over its layout). An edge is drawn only between two
+nodes in the graph, never to itself and never twice, so a block the manifest doesn't know, or a
+link to a page that's gone, draws nothing. **Show** (`scope`) keeps only the site's kinds or the
+app's. Site pages come first by address with the header and footer last; app screens a preview
+can draw (`screenRoutes`) come before those it can't, so the column opens live.
+
+**Where nodes sit.** `layoutGraph` gives each kind a column with its title above, and fills each
+column as a grid, as many rows deep as makes the whole map about as wide as a 16:10 screen. A
+kind with nothing in it takes no room. `edgesPath` draws every line of a kind as one SVG path
+(`edgePath`: a curve from one card's right edge to the other's left, or, to a node beside or
+behind it, such as a page linking to a page, from its left edge bowing out further left), so
+the starter's thousands of lines are two paths, plus a third for the selected node's, with a
+non-scaling stroke. Panning with all of them drawn cost no more than the Components view in a
+measured run (30 wheel steps at fit: 1,072 ms against 1,040). While a node is dragged, the two
+paths stay as they were without its lines, and only its own are drawn again as it moves.
+
+**What draws live.** The canvas reports its view and size (`onView`), and `liveNodes` picks the
+nodes in view, grown by a quarter of the screen each side, but only from 35% zoom and only while
+no more than thirty boxes are in view (`graphLiveLimit`); otherwise none. The cards are `memo`ised
+and the set only changes when its ids do, so panning redraws nothing until a node comes into
+reach. A live node draws through Pages' own previews (`PagePreview`, `ScreenPreview`,
+`WorkshopPreview`), so it takes a place and a turn from `frames.ts` like every other frame, and
+lends the session. App screens with a parameter, or that act when opened, rest with "Open its map
+to see it live": their map draws them a component at a time.
+
+**What's kept** is the page maps' store (`map-store.ts`, `design-map`), under its own key per
+admin and scope (`graphKey`: `<user>|graph:app`): where nodes were moved, and the view (`look`),
+saved 400 ms after it stops moving. The canvas opens on the saved view, or on `startView` (the
+top left, zoomed so about fifteen nodes fill the screen, between 35% and 200%, so it opens
+live). The fifty maps used last are kept, page maps and the Map's scopes together. It's a UI
+preference, never sent to the server, so there's no migration. **Reset layout** clears the moves
+and keeps the view. As on the page map, a mouse drag moves a node and a finger pans.
+
+**Developer extras** (`dev-extras.ts`). `GET /api/admin/design/changes` lives in
+`modules/design/source.ts` beside the code dock's route, behind the same gates (this machine, then
+`requireAdmin`, then the `admin` role) and gone from production with it. It runs `git` with no
+shell: `merge-base` with `main` (or `origin/main`), `diff --name-status` from there to `HEAD`, and
+`status --porcelain` for what isn't committed. It answers the repo's folder on this machine and
+the changed files' names, each `new` (not on `main`) or `changed`, only those in an app's or a
+package's `src` folder, deleted ones left out, never a file's contents; outside a git checkout it
+answers no files. The web asks only when `import.meta.env.DEV` and the session's role is `admin`,
+so a production bundle and the demo account never call it. A node's record matches by its `file`
+(or a route's page module). **Open in editor** is a `vscode://file/<root>/<file>:<line>` link.
 
 ### The workshop
 
@@ -623,7 +711,17 @@ with, at the device width the history shows (1440, 810 or 390).
   - `draft-frame.tsx`: a draft, or one block of it, in the workshop frame; `instance.ts`: one
     block with the blocks above it;
   - `page-map.tsx`: the map, its cards, the Explorer and the actions; `map-layout.ts`: the tree,
-    the layout and the lines; `map-store.ts`: where cards were moved.
+    the layout and the lines; `map-store.ts`: where cards and the Map's nodes were moved.
+- `apps/web/src/features/design/` for the Map (PRD 107, part C):
+  - `graph.tsx`: the Map, its nodes and their actions;
+  - `graph-layout.ts`: the graph, the columns, the lines, what draws live and where it opens, all
+    pure;
+  - `dev-extras.ts`: the changed files and Open in editor, in development only;
+  - `canvas.tsx`'s `opening` and `onView`, and `page-map.tsx`'s `CardFrame`, `CardMenu` and
+    `useCardPointer`, which the Map shares with the page map.
+- The "links to" data: `routeLinks` in `apps/server/scripts/design-manifest.ts` and `pageLinks`
+  in `apps/server/src/modules/design/service.ts`; the changes route is `sourceChanges` in
+  `modules/design/source.ts`, with `designChangesSchema` in contracts.
 - `apps/web/src/features/admin/pages.tsx` (`PagesList`), `pages-grid.tsx` and `page-folders.tsx`
   (`pageGroups`, `pagesInFolder`): the pages table and grid both places use.
 - `packages/ui/src/workshop.tsx` (`@repo/ui/workshop`): `workshop()`, `WorkshopState` and the
@@ -706,9 +804,20 @@ same as in the page editor.
 
 ### Add an action to a map card
 
-Add it to `actionsFor` in `page-map.tsx`, as a link to a real route (a URL keeps it shareable),
-and only when it works: PRD 109's agent actions join the menu when they ship. Its label is its
-key, so keep labels unique.
+Add it to `actionsFor` in `page-map.tsx` (a page map's card) or `graph.tsx` (a Map node), as a
+link to a real route (a URL keeps it shareable), and only when it works: PRD 109's agent actions
+join the menu when they ship. Its label is its key, so keep labels unique. A development-only
+action goes inside `if (extras)`.
+
+### Join something new on the Map
+
+1. Give the data a field on the record or the page (`links` is the pattern): names, ids and paths
+   only, optional so an older manifest still parses, and filled by the generator or
+   `createDesign(...).pages()`.
+2. Turn it into edges in `buildGraph` with `join`, which drops an edge to a node that isn't on
+   the map. A new kind of edge needs a value in `mapEdgeKinds` (`search.ts`), a label in
+   `edgeLabels` and its own path in `graph.tsx`.
+3. Add it to `tests/design-graph.test.ts`.
 
 ### Compare another kind of pair
 
@@ -740,6 +849,10 @@ mistakes there.
   and the server build fails if it reaches the bundle. It refuses other machines, and serves only
   source files under `apps/*/src` and `packages/*/src`, to an admin only. Keep its server test
   passing.
+- **Never show git state in production.** The Map's changes route sits beside the code dock's,
+  behind the same gates, and leaves the production build with it. It answers file names and
+  `new` or `changed` only, never contents, and runs `git` with fixed arguments and no shell. The
+  web asks for it only in development, as an admin.
 - **A link's edit is never trusted.** A frame applies only the props the panel could have made, and
   never HTML, a handler, a style or an address. Token values can't load a file. Keep `livePatch` and
   `isSafeTokenValue` between the URL and every frame.
@@ -748,7 +861,8 @@ mistakes there.
   permissions. Props and app tokens live in the URL until Reset.
 - **Authorize on the server.** All three design routes go through `requireAdmin`, and so does the
   development-only source route, which also refuses the read-only viewer. The tool has the
-  admin audience. Hiding the nav item isn't access control. The workshop's view and frame are
+  admin audience. The Map's development-only changes route has the source route's gates. Hiding
+  the nav item isn't access control. The workshop's view and frame are
   admin routes behind the admin gate. A member who opens a frame's address directly gets "Admins
   only". The manifest, the drafts and the site's draft styles they draw from come from
   `requireAdmin` routes. Compare's view and frame sit behind the same gate, and its sides come
@@ -763,7 +877,9 @@ mistakes there.
   itself with `useOnScreen`, draws only with a place from `useFramePlace`, loads in a
   `frameLoads` turn (passing whether it can be seen) and stops at `tooLong` (`frames.ts`), so a
   long list never boots dozens of copies of the app at once, and never in a frame. Spread
-  `lendsSession` on its iframe too, so it never asks the server for the session. Compare's two
+  `lendsSession` on its iframe too, so it never asks the server for the session. The Map draws
+  through Pages' previews, and only for the nodes `liveNodes` picks (none with more than thirty
+  in view), so a graph of hundreds never mounts hundreds of frames. Compare's two
   frames are the exception that fills the view: they take a turn and lend the session, but no place
   and no `tooLong`.
 - **Ids from the address are only the page's own.** `instanceContent` looks a node up with
@@ -785,9 +901,33 @@ pnpm design:manifest      # writes apps/server/dist/design-manifest.json and pri
 pnpm --filter @repo/server exec tsx --test tests/unit/design-manifest.test.ts tests/unit/design-source.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/design.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/compare.test.ts
-pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/design-frames.test.tsx tests/workshop.test.tsx tests/workshop-live.test.tsx tests/feature-workshops.test.tsx tests/design-compare.test.ts
-pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts tests/e2e/workshop-features.spec.ts tests/e2e/design-compare.spec.ts
+pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/design-graph.test.ts tests/design-frames.test.tsx tests/workshop.test.tsx tests/workshop-live.test.tsx tests/feature-workshops.test.tsx tests/design-compare.test.ts
+pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/design-map.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts tests/e2e/workshop-features.spec.ts tests/e2e/design-compare.spec.ts
 ```
+
+- The Map (PRD 107, part C):
+  - `tests/unit/design-manifest.test.ts` checks a route's `links` from this repo (sign-in and
+    sign-up link to each other, Admin → Pages to the editor; never itself or the root) and
+    `pageLinks` (buttons, menus and formatted text, each once, cut to the path and decoded;
+    nothing from another site, a hidden block or a block off the page). The integration test
+    checks a page's `links` as served.
+  - `tests/unit/design-source.test.ts` checks the changes route in a scratch git repo: a file
+    committed on the branch, a change and new files not yet committed, as `new` or `changed`,
+    with nothing outside a `src` folder and no contents; no files and no error outside a
+    checkout; and the code dock's gates (another machine, signed out, a member, the demo
+    account).
+  - `tests/design-graph.test.ts` covers the columns and their order, both kinds of edge (no
+    self-links, no unknown ends), the scopes, search, what a selection lights, the layout's
+    columns and shape, moved nodes keeping the rest's boxes, the line paths, which nodes draw
+    live, where it opens on a laptop, a phone and a 1440p screen, the URL's params and the
+    Map's keys in the shared store (rounding, Reset keeping the view, the fifty kept).
+  - `tests/e2e/design-map.spec.ts`, on desktop and on a phone: every node and line counted,
+    Pricing's draft drawn live at the start and resting once zoomed out, the view kept across a
+    reload, Show and Lines; a node selected by the URL, in view, with what it's joined to lit and
+    its actions' links, Escape, search and Enter, and a double-click to the component view; a
+    drag kept and reset (desktop); the developer extras' borders, count, editor link and Copy
+    path from a stubbed changes route, which the demo account never asks for; and no sideways
+    scroll at 390 px.
 
 - `tests/unit/design-source.test.ts` covers the code dock's route:
   - it refuses a request without a loopback client address, from another host name or origin,

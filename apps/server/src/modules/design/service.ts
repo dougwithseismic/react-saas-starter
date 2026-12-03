@@ -18,6 +18,7 @@ import {
 } from "@repo/contracts";
 import { and, type Database, eq, inArray, schema, sql } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { bareSitePath, treeLinks } from "../automations/audit.js";
 import type { Pages } from "../pages/service.js";
 import type { DesignManifestSource } from "./manifest.js";
 
@@ -66,6 +67,28 @@ export function pageNodes(content: unknown): DesignPageNode[] {
       stack.push({ id, parent: next.id, depth: next.depth + 1 });
   }
   return out;
+}
+
+const linkLimit = 200;
+
+/**
+ * The site addresses a page's draft links to (PRD 107, part C), for the
+ * Map's "links to" edges: the links the site audit reads (`treeLinks`: its
+ * shown blocks' `href`s at any depth, formatted text's and Markdown's
+ * links), kept to this site's own paths, matched as the audit matches them
+ * (`/Pricing/?a=1#b` is `/pricing`), each once.
+ */
+export function pageLinks(content: unknown): string[] {
+  if (!content || typeof content !== "object") return [];
+  const found = new Set<string>();
+  try {
+    for (const target of treeLinks(content as Record<string, unknown>))
+      if (found.size < linkLimit && /^\/(?![/\\])/.test(target))
+        found.add(bareSitePath(target));
+  } catch {
+    // A draft the editor could never have saved has no links to draw.
+  }
+  return [...found];
 }
 
 /** A draft as the previews draw it: its last save as its time, never indexed. */
@@ -176,6 +199,7 @@ export function createDesign(
           password: page.passwordProtected || page.passwordFolder !== null,
           experiments: experiments.get(page.id) ?? 0,
           nodes: pageNodes(content.get(page.id)),
+          links: pageLinks(content.get(page.id)),
         }))
         .sort((a, b) => a.path.localeCompare(b.path));
     },

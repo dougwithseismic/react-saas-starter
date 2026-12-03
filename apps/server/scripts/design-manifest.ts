@@ -42,6 +42,8 @@ import {
   isFunctionExpression,
   isIdentifier,
   isImportDeclaration,
+  isJsxAttribute,
+  isJsxExpression,
   isJsxOpeningElement,
   isJsxSelfClosingElement,
   isNamedImports,
@@ -86,6 +88,8 @@ const propLimit = 40;
 const typeLimit = 100;
 /** Literals listed for a union (PRD 108, part B's props panel). */
 const valueLimit = 40;
+/** Routes a route's page links to (PRD 107, part C). */
+const linkLimit = 60;
 
 const blockGroups: [readonly string[], string][] = [
   [basicBlockNames, "Basic"],
@@ -286,6 +290,7 @@ class Reader {
   private uiNames = new Set<string>();
   /** Each route record's page modules, for the feature components it uses. */
   private readonly routeModules = new Map<string, string[]>();
+  private readonly linkCache = new Map<string, Set<string>>();
 
   constructor(
     private readonly root: string,
@@ -944,7 +949,60 @@ class Reader {
         });
       }
     }
+    this.routeLinks(drafts);
     return drafts;
+  }
+
+  /**
+   * Fills in each route's `links` (PRD 107, part C): the routes its own page
+   * modules link to by a literal address, `<Link to="/admin/pages">` or
+   * `navigate({ to: "/account" })`. An address with a layout and an index
+   * (`/admin`) is the index: what the link opens.
+   */
+  private routeLinks(drafts: Draft[]) {
+    const byPath = new Map<string, string>();
+    for (const draft of drafts)
+      if (
+        draft.path &&
+        draft.id !== "route:__root__" &&
+        !byPath.has(draft.path)
+      )
+        byPath.set(draft.path, draft.id);
+    for (const draft of drafts) {
+      const links = new Set<string>();
+      for (const module of this.routeModules.get(draft.id) ?? [])
+        for (const to of this.linkTargets(module)) {
+          const id =
+            (to.endsWith("/") ? undefined : byPath.get(`${to}/`)) ??
+            byPath.get(to);
+          if (id && id !== draft.id) links.add(id);
+        }
+      if (links.size) draft.links = [...links].sort().slice(0, linkLimit);
+    }
+  }
+
+  /** The literal addresses a module's links and navigations go to. */
+  private linkTargets(path: string) {
+    const cached = this.linkCache.get(path);
+    if (cached) return cached;
+    const found = new Set<string>();
+    this.linkCache.set(path, found);
+    const file = this.project.program.getSourceFile(path);
+    if (!file) return found;
+    const add = (node: Node | undefined) => {
+      const value =
+        node && isJsxExpression(node)
+          ? stringOf(node.expression && strip(node.expression))
+          : node && stringOf(node as Expression);
+      if (value?.startsWith("/")) found.add(value);
+    };
+    walk(file, (node) => {
+      if (isJsxAttribute(node) && nameText(node.name) === "to")
+        add(node.initializer);
+      else if (isPropertyAssignment(node) && nameText(node.name) === "to")
+        add(strip(node.initializer));
+    });
+    return found;
   }
 
   private routeGroup(

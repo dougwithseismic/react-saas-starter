@@ -246,7 +246,7 @@ function redirectPath(path: string) {
 }
 
 /** "/Pricing/?a=1#b" → "/pricing": how an address is matched to a page. */
-function bareSitePath(path: string) {
+export function bareSitePath(path: string) {
   return redirectPath(path).toLowerCase();
 }
 
@@ -337,6 +337,20 @@ function walkTree(
     };
     walk(node.props, [], 0);
   }
+}
+
+/**
+ * Every link a tree's shown blocks hold, as the audit reads them: Admin →
+ * Design's Map draws its "links to" lines from the same (PRD 107, part C).
+ */
+export function treeLinks(tree: Readonly<Record<string, unknown>>) {
+  const links: string[] = [];
+  const found: Found = {
+    link: (target) => links.push(target),
+    image: () => {},
+  };
+  walkTree(tree as Tree, () => found);
+  return links;
 }
 
 export type SiteAuditOptions = {

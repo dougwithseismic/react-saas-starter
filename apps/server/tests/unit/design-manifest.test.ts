@@ -12,7 +12,7 @@ import {
   buildDesignManifest,
   repoRoot,
 } from "../../scripts/design-manifest.js";
-import { pageNodes } from "../../src/modules/design/service.js";
+import { pageLinks, pageNodes } from "../../src/modules/design/service.js";
 
 // Built once from the real code: a block, UI kit component or route the
 // generator stops finding fails here.
@@ -123,6 +123,29 @@ test("the manifest lists the app's routes with their addresses and parents", () 
     for (const id of route.renders) assert.ok(ids.has(id), id);
 });
 
+test("a route lists the routes its page links to by a literal address (PRD 107, part C)", () => {
+  const routes = manifest().records.filter((r) => r.kind === "route");
+  const ids = new Set(routes.map((route) => route.id));
+  // Sign-in links to sign-up and back; Admin → Pages opens the editor.
+  assert.ok(byId("route:/sign-in")?.links?.includes("route:/sign-up"));
+  assert.ok(byId("route:/sign-up")?.links?.includes("route:/sign-in"));
+  assert.ok(
+    byId("route:/admin/pages")?.links?.includes(
+      "route:/admin/pages/$pageId/edit",
+    ),
+  );
+  let total = 0;
+  for (const route of routes)
+    for (const id of route.links ?? []) {
+      total += 1;
+      // Only routes, never itself, and never the root (a layout).
+      assert.ok(ids.has(id), `${route.id} links to ${id}`);
+      assert.notEqual(id, route.id);
+      assert.notEqual(id, "route:__root__");
+    }
+  assert.ok(total > 50, `${total} links`);
+});
+
 test("the manifest lists feature components that have a workshop (PRD 108, part C1)", () => {
   const features = manifest().records.filter((r) => r.kind === "feature");
   assert.ok(features.length >= 20, `${features.length} feature components`);
@@ -218,4 +241,46 @@ test("a page's blocks are listed depth-first, a block used twice twice", () => {
   assert.equal(nodes[2]?.label, "Plans");
   assert.deepEqual(pageNodes(null), []);
   assert.deepEqual(pageNodes({ ROOT: { nodes: [] } }), []);
+});
+
+test("a page's links: the site addresses its shown blocks link to, each once (PRD 107, part C)", () => {
+  const links = pageLinks({
+    ROOT: {
+      type: { resolvedName: "Page" },
+      nodes: ["nav", "cta", "text", "hidden"],
+    },
+    nav: {
+      type: { resolvedName: "SiteNav" },
+      props: {
+        items: [
+          { label: "Pricing", href: "/Pricing/?ref=nav#plans" },
+          { label: "Docs", href: "https://docs.example.com" },
+          { label: "Blog", children: [{ label: "All", href: "/blog" }] },
+          { label: "Mail", href: "mailto:hi@example.com" },
+        ],
+      },
+    },
+    cta: {
+      type: { resolvedName: "Button" },
+      props: { href: "/pricing", label: "See plans" },
+    },
+    // Formatted text's links, as the site audit reads them.
+    text: {
+      type: { resolvedName: "Text" },
+      props: {
+        text: "Read [the guide](/guides/%C3%BCber) or [this](//evil.example)",
+        format: "markdown",
+      },
+    },
+    // A hidden block isn't on the page, nor is one no block holds.
+    hidden: {
+      type: { resolvedName: "Button" },
+      hidden: true,
+      props: { href: "/hidden" },
+    },
+    orphan: { type: { resolvedName: "Button" }, props: { href: "/secret" } },
+  });
+  assert.deepEqual(links, ["/pricing", "/blog", "/guides/über"]);
+  assert.deepEqual(pageLinks({ ROOT: { nodes: [] } }), []);
+  assert.deepEqual(pageLinks(null), []);
 });

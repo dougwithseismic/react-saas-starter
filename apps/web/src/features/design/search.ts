@@ -2,8 +2,15 @@ import { designKinds } from "@repo/contracts";
 import { z } from "zod";
 import { pagesFolder, pagesLayout } from "../admin/search";
 
-export const designViews = ["components", "pages"] as const;
+export const designViews = ["components", "pages", "map"] as const;
 export type DesignView = (typeof designViews)[number];
+
+/** What the Map draws (PRD 107, part C): everything, the site's or the app's. */
+export const mapScopes = ["site", "app"] as const;
+export type MapScope = (typeof mapScopes)[number];
+/** Which of the Map's edges it draws: both kinds by default. */
+export const mapEdgeKinds = ["renders", "links", "none"] as const;
+export type MapEdgeKind = (typeof mapEdgeKinds)[number];
 
 /**
  * Admin → Design (PRD 107) keeps its view, the Components filter and search,
@@ -12,6 +19,11 @@ export type DesignView = (typeof designViews)[number];
  * draws its map (part B), `node` being the block selected on it. Without
  * one, Pages is the pages table, with `layout` and `folder` as in Admin →
  * Pages, and `uses` a record id whose pages are marked ("Show usage").
+ *
+ * The Map (part C) keeps its `scope`, which `edges` it draws, the search
+ * (`q`) and the node selected on it (`node`: a record id or `site:<slug>`).
+ * Where nodes were moved and the zoom are a preference per admin
+ * (map-store.ts), not the address.
  */
 export const designSearch = z.object({
   view: z.enum(designViews).optional().catch(undefined),
@@ -23,10 +35,12 @@ export const designSearch = z.object({
     .optional()
     .catch(undefined),
   page: z.string().max(300).optional().catch(undefined),
-  node: z.string().max(100).optional().catch(undefined),
+  node: z.string().max(300).optional().catch(undefined),
   layout: pagesLayout,
   folder: pagesFolder,
   uses: z.string().max(200).optional().catch(undefined),
+  scope: z.enum(mapScopes).optional().catch(undefined),
+  edges: z.enum(mapEdgeKinds).optional().catch(undefined),
 });
 export type DesignSearch = z.infer<typeof designSearch>;
 

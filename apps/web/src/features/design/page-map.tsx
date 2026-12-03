@@ -98,7 +98,7 @@ import { Shell } from "./shell";
 
 const root = "ROOT";
 
-function useMediaQuery(query: string) {
+export function useMediaQuery(query: string) {
   return useSyncExternalStore(
     (onChange) => {
       const media = window.matchMedia(query);
@@ -636,7 +636,7 @@ function Explorer({
  * A card's pointer: a click selects it, a double-click opens it, and a
  * mouse drag moves it (a finger pans the canvas instead).
  */
-function useCardPointer({
+export function useCardPointer({
   id,
   box,
   onSelect,
@@ -716,7 +716,7 @@ function useCardPointer({
   };
 }
 
-function CardFrame({
+export function CardFrame({
   id,
   box,
   selected,
@@ -762,7 +762,7 @@ function CardFrame({
 }
 
 /** Reads the canvas's zoom for a card's drag. */
-function useZoomRef(pointer: ReturnType<typeof useCardPointer>) {
+export function useZoomRef(pointer: ReturnType<typeof useCardPointer>) {
   const api = useContext(CanvasContext);
   pointer.zoomOf.current = api.zoom;
 }
@@ -978,22 +978,44 @@ function Actions({
   /** null for the page's own card. */
   node: MapNode | null | undefined;
 }) {
+  if (!box || node === undefined) return null;
+  return (
+    <CardMenu
+      view={view}
+      box={box}
+      phone={phone}
+      name={node ? nodeName(node) : pageTitle(drawn)}
+      items={actionsFor(drawn, node)}
+    />
+  );
+}
+
+/** A selected card's menu, beside it on the canvas or along a phone's bottom. */
+export function CardMenu({
+  view,
+  box,
+  phone,
+  name,
+  items,
+}: {
+  view: View;
+  box: Box;
+  phone: boolean;
+  name: string;
+  items: { label: string; element: ReactNode }[];
+}) {
   // The canvas's width: the menu goes right of the card when it fits there.
   const menu = useRef<HTMLElement>(null);
   const [room, setRoom] = useState(Number.POSITIVE_INFINITY);
-  const shown = Boolean(box) && node !== undefined;
   useLayoutEffect(() => {
-    const canvas = shown ? menu.current?.parentElement : null;
+    const canvas = menu.current?.parentElement;
     if (!canvas) return;
     const observer = new ResizeObserver(() => setRoom(canvas.clientWidth));
     observer.observe(canvas);
     setRoom(canvas.clientWidth);
     return () => observer.disconnect();
-  }, [shown]);
-  if (!box || node === undefined) return null;
+  }, []);
   const scale = view.zoom / 100;
-  const items = actionsFor(drawn, node);
-  const name = node ? nodeName(node) : pageTitle(drawn);
   const list = (
     <ul className={cn("grid gap-0.5", phone && "flex overflow-x-auto")}>
       {items.map((item) => (
@@ -1051,7 +1073,7 @@ const pageTitle = (drawn: DrawnPage) =>
     ? drawn.page.title
     : (drawn.route.path ?? drawn.route.name);
 
-const itemClass =
+export const itemClass =
   "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-foreground outline-none hover:bg-tint hover:text-white focus-visible:bg-tint focus-visible:text-white [&_svg]:size-3.5 [&_svg]:shrink-0";
 
 function actionsFor(
