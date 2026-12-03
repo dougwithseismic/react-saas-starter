@@ -104,4 +104,28 @@ to <platform>" page per platform for that search.
 
 ## Implementation Notes
 
-(Filled in after each part ships.)
+### Part A (LIVE 2026-12-03, 4c342a7e, PR #181)
+
+- One typed entry per platform in `packages/contracts/src/site-template/versus/` (Kajabi, Skool,
+  Substack, Circle, Ghost, Webflow, Framer, WordPress, Shopify, Lovable): hero, rent rows, matrix
+  (the platform wins at least three), picks, cost plans, switching steps, FAQs and dated sources.
+  `checkCompetitors` in `packages/contracts/src/versus.ts` runs at load and fails closed.
+- Four blocks: VersusHero, OwnVsRent, CostCurve (revenue slider; each cost rounded once in
+  `costRows`, so the yearly sentence matches the bars) and AgentSession. `/compare` groups the
+  ten by creators, sites, commerce and builders; the footer has a Compare column.
+- Our side of the cost chart: Railway Pro's $20 minimum, Stripe's 2.9% + 30¢ and 0.7% Stripe
+  Billing. Kajabi at $10,000 a month in sales: $680 here against $803, $1,476 a year.
+- Home hero: "The platform / you own / down to the code"; page title "React SaaS Starter: the
+  platform you own, down to the code". New public doc `/docs/take-new-features`.
+- Site patch, template point 48. The hero refresh is keyed on its words (`sectionWordsKey`), so
+  recounted stats don't re-offer a discarded draft. Runs and Install site template record the
+  pages they held back in their audit details (`held`); a later run adds them once it can,
+  unless the audit log shows a person deleted them.
+- Production: dry run 11 to add (/compare and ten pages), 3 to replace (/, /site-footer,
+  /customers/this-site, all unedited template copies), /store/product left alone (unpublished
+  changes); applied; the second dry run showed 111 up to date. All 13 pages return 200 with SSR,
+  no horizontal overflow at 390 or 1280, sources listed on each.
+- Gates: server 1125/1125, web 1064 passed, e2e compare/home-hero/ui-kit/feature-clips 26 passed.
+- Open: part B (more platforms, "alternatives to" pages). Runs from before this change recorded
+  no `held`, so a page one of them held back can still read as deleted. Circle's bars leave out
+  its 0.7% fee; ours include 0.7% Stripe Billing even against Shopify (conservative).

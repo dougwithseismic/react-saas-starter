@@ -337,15 +337,15 @@ a cut."
     unlocks and a leaderboard.
   - Part D: the installable web app with offline and web push.
   - (User ask 2026-12-01; after 101.)
-- [~] Reposition the site: folded into PRD 115 part A (user 2026-12-03, "do it all"). The home hero
-  becomes "The platform you own, down to the code." (see `docs/DECISIONS.md`); the original plan:
+- [x] Reposition the site: folded into PRD 115 part A (user 2026-12-03, "do it all"), LIVE 2026-12-03 4c342a7e. The home hero
+  reads "The platform you own, down to the code." (see `docs/DECISIONS.md`); the original plan:
   "The creator platform you own." once PRDs 99A, 100A, 101A and 102A are live.
   - The subline: "Your site, newsletter, store, courses and community in one codebase, with
     growth tools that measure every step to revenue."
   - "Everything you'd stitch together from Framer, Substack, Kajabi and Skool." goes only on the
     comparison pages.
   - (User call 2026-12-01; recorded in `docs/DECISIONS.md`.)
-- [~] PRD 115 (part A building since 2026-12-03, lead: branch `autopilot/115a-versus`, ports 8600/8601, test DBs starter_gate_115a/starter_dev_115a, site patch template point 48 reserved) — The starter versus the platforms people use today: a page per platform (Kajabi, Skool, Substack, Webflow, Framer, Shopify, WordPress, Circle, Ghost, Lovable) and a `/compare` hub, built from one typed list of competitors with four new blocks (VersusHero, OwnVsRent, CostCurve with a revenue slider, AgentSession), honest rows and dated sources. Part B adds more platforms and "alternatives to" pages. (User ask 2026-12-03.)
+- [~] PRD 115 (part A LIVE 2026-12-03 4c342a7e (#181, template point 48 applied in production: 11 pages added, home, footer and /customers/this-site replaced); part B open: more platforms and "alternatives to" pages; known gap: a page an older patch run held back without recording it can still read as deleted) — The starter versus the platforms people use today: a page per platform (Kajabi, Skool, Substack, Webflow, Framer, Shopify, WordPress, Circle, Ghost, Lovable) and a `/compare` hub, built from one typed list of competitors with four new blocks (VersusHero, OwnVsRent, CostCurve with a revenue slider, AgentSession), honest rows and dated sources. Part B adds more platforms and "alternatives to" pages. (User ask 2026-12-03.)
 
 ### Wave: code first (planned 2026-12-01, user's brief)
 
