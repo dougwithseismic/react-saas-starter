@@ -77,6 +77,9 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   subline says the site, newsletter, store, courses and community are one best-practice
   codebase you extend with Claude Code, take new features into when you want them, and run from
   the editor. Competitor names still stay off the home page. Ships with PRD 115 part A.
+- Site currency (user, 2026-12-03, "GBP for the demo site dude. Im UK"): the demo site sells and
+  bills in GBP (£). Plans' labels and Stripe prices are in GBP like the shop, so one currency
+  shows everywhere. Competitors' prices on the comparison pages keep the currency they publish.
 - Code first (user, 2026-12-01): "We're aiming for the all-in-one starter for anyone that wants to
   launch a business of some type (but also remember its code first, too, so we should also include
   things like hooks for our own code that gets registered and run like onSignUp". The buyer's own
