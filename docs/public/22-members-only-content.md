@@ -1,8 +1,8 @@
 ---
 title: Members-only content
-summary: Lock a page, a folder, a section, an answer or a component in your code to signed-in visitors, to the plans you choose or to anyone who gives their email, design the paywall everyone else sees, let visitors in with free reads or early access, and see what's locked and what it earns.
+summary: Lock a page, a folder, a section, an answer or a component in your code to signed-in visitors, to the plans you choose, to anyone who gives their email or to people who bought something, sell a page on its own, design the paywall everyone else sees, let visitors in with free reads or early access, and see what's locked and what it earns.
 section: Billing
-updated: 2026-12-01
+updated: 2026-12-03
 ---
 
 Members-only content puts parts of your site behind your plans. A **lock** says who gets in, and you can put one on a page, on a folder of pages, on a section of a page, on an answer, or on a component in a coded page. A **paywall** is what everyone else sees in its place. You design it like an overlay, with your plans, their prices and a sign-in link.
@@ -20,6 +20,7 @@ Every lock has a rule:
 - **Any paid plan**: members on any of your paid plans.
 - **These plans**: members on the plans you tick, for example Team only.
 - **This feature**: members on any plan with a feature, such as API access. If you add that feature to another plan later, that plan opens the lock too.
+- **Bought a product**: anyone who bought one of the store products you pick, for example a guide's download or a course. The paywall lists them with a Buy button. See [Sell it once](#sell-it-once).
 
 A member passes when any organisation they belong to is on a plan that opens the lock. The plan counts while it's active, while it's in a trial, and while Stripe retries a failed payment. A cancelled or unpaid subscription opens nothing. Admins always see everything.
 
@@ -131,6 +132,25 @@ Turn on **The site's default** under **Where it shows** to make this paywall the
 
 Like other overlays, a paywall can be translated and scheduled. **Test it…** in its menu makes a draft split test with **Subscribed** as its goal. It shows only where a lock asks for it: nothing opens it by itself or from a link.
 
+## Sell it once
+
+You can open a lock with a one-off purchase instead of a plan.
+
+**Bought a product.** Choose it as the rule, then search for up to 20 of your store's products. A buyer passes once their order is paid, whatever plan they're on. The paywall lists each product that's on sale with its price and a **Buy** button, which puts it in the basket and goes to checkout. After paying, the order's page has a link back to the page they were reading. A product with options to choose opens its own page first.
+
+**Pay to unlock.** To sell one page by itself, open its **Page settings**, choose **Access**, then **Pay to unlock**, and set a price. Saving puts the page on sale at once:
+
+- The page gets its own store product, which is never listed in your shop. You'll see it in **Admin → Store** with the kind **Page**.
+- The paywall shows "This page" with its price and a Buy button. Buying needs an account, so a signed-out visitor creates one first and comes back.
+- Each account buys it once. It shows in **Account → Orders** with a link to the page.
+- The Access settings show how many people bought it.
+
+Choosing another rule later takes the page off sale. Its buyers' orders stay, and if you sell it again it's the same product at the new price.
+
+A purchase counts while its order stands. A full refund, a cancelled order or a line you take back from the order closes the lock again. A buyer who checked out as a guest gets in once they create an account with the same email address and confirm it.
+
+Payments go through Stripe, as all store orders do. Without Stripe keys, the Buy button shows the store's checkout preview instead of taking payment. A rule naming products can't be used on a newsletter post, as the email's reader isn't known.
+
 ## How visitors subscribe
 
 1. A visitor who isn't signed in chooses a plan, and signs up or signs in.
@@ -218,7 +238,7 @@ Agents can see and change locks through the agent tools:
 
 - `list_paywalls` lists the paywalls, how each shows, which is the default, and its last 7 days.
 - `list_locked_pages` lists every locked page, why it's locked, and the folders that set access.
-- `set_page_access` locks a page, opens it, or makes it follow its folder again, with free reads and early access if you like. It changes the live site at once, so it's off until an admin turns it on in **Admin → Agent tools**. Every call is recorded in the audit log.
+- `set_page_access` locks a page, opens it, or makes it follow its folder again, with free reads and early access if you like. It can lock a page to people who bought products (their ids from `list_products`), but putting a page on sale by itself is done in its Access settings. It changes the live site at once, so it's off until an admin turns it on in **Admin → Agent tools**. Every call is recorded in the audit log.
 - `get_paywall_overview` reads **Admin → Paywalls**: what's locked, the free reads and this month's use, and what the paywalls earned.
 - `set_answer_access` locks or opens an answer's explanation, and `set_free_reads` sets the free reads a month. Both are off until an admin turns them on, and recorded in the audit log.
 

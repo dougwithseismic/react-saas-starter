@@ -11,10 +11,12 @@ import {
   activationIssues,
   activationMessage,
   adminProductSchema,
+  isAccountKind,
   normaliseVariants,
   type ProductInput,
   type ProductMedia,
   type ProductStatus,
+  pagePath,
   plainText,
   productInputSchema,
   type productKinds,
@@ -383,8 +385,9 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
         )?.message ?? null)
       : null;
   const bundle = draft.kind === "bundle";
-  // A bundle or a course sells as one variant, with no options or stock.
-  const fixed = bundle || draft.kind === "course";
+  // A bundle, a course or a page sells as one variant, with no options or
+  // stock.
+  const fixed = bundle || isAccountKind(draft.kind);
   const missing = activationIssues({
     ...draft,
     bundleItems: bundle ? draft.bundleItems : undefined,
@@ -619,15 +622,27 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
           </Button>
         )}
         <Button asChild variant="ghost" size="sm">
-          <a href={productPath(saved.slug)} target="_blank" rel="noreferrer">
+          <a
+            href={
+              saved.page ? pagePath(saved.page.slug) : productPath(saved.slug)
+            }
+            target="_blank"
+            rel="noreferrer"
+          >
             <ExternalLink />
             <span className="max-sm:hidden">
-              {saved.status === "active" ? "View" : "Preview"}
+              {saved.page
+                ? "View page"
+                : saved.status === "active"
+                  ? "View"
+                  : "Preview"}
             </span>
             <span className="sr-only">(opens in a new tab)</span>
           </a>
         </Button>
-        {!readOnly && (
+        {/* A page's own product stays while the page does: its buyers
+            own the page through it. */}
+        {!readOnly && !saved.page && (
           <Button
             variant="ghost"
             size="icon"
@@ -684,30 +699,32 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                   onChange={(event) => set("title", event.target.value)}
                 />
               </Field>
-              <Field
-                label="Address"
-                htmlFor={ids.slug}
-                hint={
-                  saved.status === "active"
-                    ? "Changing it breaks links to the old address."
-                    : undefined
-                }
-                error={slugTaken ?? issue("slug")}
-              >
-                <PrefixedInput
-                  id={ids.slug}
-                  prefix="/products/"
-                  value={draft.slug}
-                  maxLength={storeLimits.slug}
-                  spellCheck={false}
-                  aria-invalid={!!(slugTaken || issue("slug")) || undefined}
-                  onChange={(event) => {
-                    set("slug", typedSlug(event.target.value));
-                    setSlugTaken(null);
-                  }}
-                  onBlur={() => set("slug", finalSlug(draft.slug))}
-                />
-              </Field>
+              {!saved.page && (
+                <Field
+                  label="Address"
+                  htmlFor={ids.slug}
+                  hint={
+                    saved.status === "active"
+                      ? "Changing it breaks links to the old address."
+                      : undefined
+                  }
+                  error={slugTaken ?? issue("slug")}
+                >
+                  <PrefixedInput
+                    id={ids.slug}
+                    prefix="/products/"
+                    value={draft.slug}
+                    maxLength={storeLimits.slug}
+                    spellCheck={false}
+                    aria-invalid={!!(slugTaken || issue("slug")) || undefined}
+                    onChange={(event) => {
+                      set("slug", typedSlug(event.target.value));
+                      setSlugTaken(null);
+                    }}
+                    onBlur={() => set("slug", finalSlug(draft.slug))}
+                  />
+                </Field>
+              )}
               {saved.suggestion &&
                 draft.description !== saved.suggestion.description && (
                   <SuggestedDescription
@@ -736,7 +753,27 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                   onChange={(markdown) => set("description", markdown)}
                 />
               </Field>
-              {saved.course ? (
+              {saved.page ? (
+                // A page's own product (PRD 94, part C) is sold from the
+                // page's Access settings, and stays a page's.
+                <GroupField label="Kind">
+                  <p className="text-muted-foreground">
+                    Unlocks the page{" "}
+                    <Link
+                      to="/admin/pages/$pageId/edit"
+                      params={{ pageId: saved.page.id }}
+                      className="text-tint hover:underline"
+                    >
+                      {saved.page.title}
+                    </Link>
+                    : paying opens it on the buyer's account, and a full refund
+                    locks it again. It's never listed in the shop. Put it on or
+                    off sale from the page's Access settings.
+                    {!saved.page.published &&
+                      " The page isn't published, so it can't be bought."}
+                  </p>
+                </GroupField>
+              ) : saved.course ? (
                 // A course's product (PRD 99, part C1) stays one: it's put
                 // on and off sale from the course's page too.
                 <GroupField label="Kind">
@@ -851,7 +888,11 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
 
             <SettingsCard
               title="Status"
-              description="Only active products have a page and show in grids, search and the sitemap. Admins can preview a draft at its address."
+              description={
+                saved.page
+                  ? "Active is on sale from the page's paywall; a draft isn't. The page's Access settings set this too."
+                  : "Only active products have a page and show in grids, search and the sitemap. Admins can preview a draft at its address."
+              }
             >
               <RadioCards
                 columns={3}
@@ -889,17 +930,19 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
               )}
             </SettingsCard>
 
-            <SettingsCard
-              title="Images"
-              description="The first is the cover. Hovering a product card shows the second."
-            >
-              <MediaEditor
-                media={draft.media}
-                onChange={setMedia}
-                disabled={readOnly}
-                error={issue("media")}
-              />
-            </SettingsCard>
+            {!saved.page && (
+              <SettingsCard
+                title="Images"
+                description="The first is the cover. Hovering a product card shows the second."
+              >
+                <MediaEditor
+                  media={draft.media}
+                  onChange={setMedia}
+                  disabled={readOnly}
+                  error={issue("media")}
+                />
+              </SettingsCard>
+            )}
 
             <SettingsCard
               title="Price"
@@ -976,7 +1019,7 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
                 bundle
                   ? "Stock is counted on the products in it: paying takes from each."
                   : fixed
-                    ? "A course has no stock: each buyer buys it once."
+                    ? `A ${draft.kind} has no stock: each buyer buys it once.`
                     : undefined
               }
             >
@@ -1043,113 +1086,120 @@ function ProductForm({ saved: initial }: { saved: AdminProduct }) {
               )}
             </SettingsCard>
 
-            <SettingsCard
-              title="Organise"
-              description="Categories give it a place in the shop at /shop/…; tags let a Product grid show it."
-            >
-              <GroupField label="Categories">
-                {categories.isPending ? (
-                  <Loading />
-                ) : tree.length === 0 ? (
-                  <p className="text-muted-foreground">
-                    No categories yet.{" "}
-                    <Link to="/admin/store/categories" className="font-[550]">
-                      Add one
-                    </Link>
-                    .
-                  </p>
-                ) : (
-                  <div className="grid max-h-60 gap-2 overflow-y-auto">
-                    {tree.map((category) => (
-                      <CheckboxField
-                        key={category.id}
-                        className={category.parentId ? "pl-6" : undefined}
-                        label={category.title}
-                        description={
-                          category.status === "draft" ? "Draft" : undefined
-                        }
-                        checked={draft.categoryIds.includes(category.id)}
-                        disabled={readOnly}
-                        onCheckedChange={(value) =>
-                          set(
-                            "categoryIds",
-                            value === true
-                              ? [...draft.categoryIds, category.id]
-                              : draft.categoryIds.filter(
-                                  (id) => id !== category.id,
-                                ),
-                          )
-                        }
-                      />
-                    ))}
-                  </div>
-                )}
-              </GroupField>
-              <Field
-                label="Tags"
-                htmlFor={ids.tags}
-                optional
-                hint="Press Enter or type a comma after each."
-                error={issue("tags")}
+            {!saved.page && (
+              <SettingsCard
+                title="Organise"
+                description="Categories give it a place in the shop at /shop/…; tags let a Product grid show it."
               >
-                <TagInput
-                  id={ids.tags}
-                  label="tag"
-                  values={draft.tags}
-                  max={storeLimits.tags}
-                  maxLength={storeLimits.tag}
-                  disabled={readOnly}
-                  placeholder="new, gift, summer"
-                  onChange={(tags) => set("tags", tags)}
-                />
-              </Field>
-            </SettingsCard>
+                <GroupField label="Categories">
+                  {categories.isPending ? (
+                    <Loading />
+                  ) : tree.length === 0 ? (
+                    <p className="text-muted-foreground">
+                      No categories yet.{" "}
+                      <Link to="/admin/store/categories" className="font-[550]">
+                        Add one
+                      </Link>
+                      .
+                    </p>
+                  ) : (
+                    <div className="grid max-h-60 gap-2 overflow-y-auto">
+                      {tree.map((category) => (
+                        <CheckboxField
+                          key={category.id}
+                          className={category.parentId ? "pl-6" : undefined}
+                          label={category.title}
+                          description={
+                            category.status === "draft" ? "Draft" : undefined
+                          }
+                          checked={draft.categoryIds.includes(category.id)}
+                          disabled={readOnly}
+                          onCheckedChange={(value) =>
+                            set(
+                              "categoryIds",
+                              value === true
+                                ? [...draft.categoryIds, category.id]
+                                : draft.categoryIds.filter(
+                                    (id) => id !== category.id,
+                                  ),
+                            )
+                          }
+                        />
+                      ))}
+                    </div>
+                  )}
+                </GroupField>
+                <Field
+                  label="Tags"
+                  htmlFor={ids.tags}
+                  optional
+                  hint="Press Enter or type a comma after each."
+                  error={issue("tags")}
+                >
+                  <TagInput
+                    id={ids.tags}
+                    label="tag"
+                    values={draft.tags}
+                    max={storeLimits.tags}
+                    maxLength={storeLimits.tag}
+                    disabled={readOnly}
+                    placeholder="new, gift, summer"
+                    onChange={(tags) => set("tags", tags)}
+                  />
+                </Field>
+              </SettingsCard>
+            )}
 
-            <SettingsCard
-              title="Search and sharing"
-              description="How the page shows in search results and when shared. Blank uses the title, the description and the cover."
-            >
-              <Field
-                label="Title in search"
-                htmlFor={ids.seoTitle}
-                optional
-                hint={counter(draft.seoTitle, storeLimits.seoTitle)}
-                error={issue("seoTitle")}
+            {!saved.page && (
+              <SettingsCard
+                title="Search and sharing"
+                description="How the page shows in search results and when shared. Blank uses the title, the description and the cover."
               >
-                <Input
-                  id={ids.seoTitle}
-                  value={draft.seoTitle}
-                  maxLength={storeLimits.seoTitle}
-                  placeholder={draft.title}
-                  onChange={(event) => set("seoTitle", event.target.value)}
+                <Field
+                  label="Title in search"
+                  htmlFor={ids.seoTitle}
+                  optional
+                  hint={counter(draft.seoTitle, storeLimits.seoTitle)}
+                  error={issue("seoTitle")}
+                >
+                  <Input
+                    id={ids.seoTitle}
+                    value={draft.seoTitle}
+                    maxLength={storeLimits.seoTitle}
+                    placeholder={draft.title}
+                    onChange={(event) => set("seoTitle", event.target.value)}
+                  />
+                </Field>
+                <Field
+                  label="Description in search"
+                  htmlFor={ids.seoDescription}
+                  optional
+                  hint={counter(
+                    draft.seoDescription,
+                    storeLimits.seoDescription,
+                  )}
+                  error={issue("seoDescription")}
+                >
+                  <Textarea
+                    id={ids.seoDescription}
+                    rows={3}
+                    value={draft.seoDescription}
+                    maxLength={storeLimits.seoDescription}
+                    placeholder={plainText(draft.description).slice(0, 160)}
+                    onChange={(event) =>
+                      set("seoDescription", event.target.value)
+                    }
+                  />
+                </Field>
+                <ImageField
+                  label="Share image"
+                  hint="1200 × 630 works everywhere. Blank uses the cover."
+                  value={draft.shareImage}
+                  disabled={readOnly}
+                  onChange={(value) => set("shareImage", value)}
                 />
-              </Field>
-              <Field
-                label="Description in search"
-                htmlFor={ids.seoDescription}
-                optional
-                hint={counter(draft.seoDescription, storeLimits.seoDescription)}
-                error={issue("seoDescription")}
-              >
-                <Textarea
-                  id={ids.seoDescription}
-                  rows={3}
-                  value={draft.seoDescription}
-                  maxLength={storeLimits.seoDescription}
-                  placeholder={plainText(draft.description).slice(0, 160)}
-                  onChange={(event) =>
-                    set("seoDescription", event.target.value)
-                  }
-                />
-              </Field>
-              <ImageField
-                label="Share image"
-                hint="1200 × 630 works everywhere. Blank uses the cover."
-                value={draft.shareImage}
-                disabled={readOnly}
-                onChange={(value) => set("shareImage", value)}
-              />
-            </SettingsCard>
+              </SettingsCard>
+            )}
           </fieldset>
 
           {!readOnly && (

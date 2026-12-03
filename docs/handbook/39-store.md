@@ -1021,6 +1021,38 @@ line ends "Adds the sample product Zero to One Growth for Challenger Brands." an
 nothing. A site getting the sample course in the same patch run gets its product on the real
 run (the course is added first), though the dry run, which adds no course, can't list it.
 
+## Pages sold once
+
+Part C of PRD 94 sells a single page, and opens locks by purchase (see
+[Site editor](site-editor) for the lock and the paywall). A page's product is a store product of
+kind `page`, made from the page's Access settings ("Pay to unlock"), never in Admin → Store:
+picking Page as a kind there, or drafting one, answers 400 and says where to go, and a page
+product keeps its kind when edited. Its editor says "Unlocks the page …" with a link to it, in
+place of Kind, with no options, stock or cover needed (`activationIssues` with `kind: "page"`).
+
+**Storage** (migration `0102_store-page-unlock.sql`): `store_products.page_id` (unique, deleted
+with the page), `store_orders_email_idx` on `lower(email)`, for guest orders matched by a
+verified address, and `store_order_items_product_idx`, for the order lines of a product a lock
+names.
+
+**Kept out of the shop.** The shop, categories, search, the catalogue, the product feeds, product
+pages (404), bundles (picking one answers 400, "… unlocks a page, which is sold from the page
+alone") and the store's agent tools leave page products out, and a page line in the cart or an
+order doesn't link to a product page. The paywall's offers (`GET /api/store/offers`, public,
+cached a minute) are the only place they're sold. A page's product can't be deleted (400, "its
+buyers would lose the page"; the editor hides Delete): it goes off sale from the page's Access
+settings instead.
+
+**Buying.** Like a course: once in the cart ("The page is in your cart already", "A page is
+bought once"), only while the page is published, signed in only (401), refused at checkout to
+someone who owns it already (409, "You have … already"), and delivered when paid (an order of
+downloads, courses and pages is fulfilled by paying). Account → Orders links the line to the
+page ("Page, yours to read", "Page · Taken back"), and Admin → Store → Orders shows it as a
+grant. What opens it is `ownedProducts` (`owned.ts`), the same read for any product a lock names:
+lines of `paid` or `partially_refunded` orders, not cancelled and not taken back, theirs or a
+guest's at an address they've verified. A full refund or a cancel takes the line back; a partial
+refund keeps it unless the admin ticks it in the refund dialog.
+
 ## Where it lives
 
 - `packages/contracts/src/store.ts`: `storeLimits`, statuses, kinds, sorts, `storeCurrencies`,
@@ -1083,6 +1115,15 @@ run (the course is added first), though the dry run, which adds no course, can't
   `modules/affiliates/commissions.ts` (`courseSaleHooks`), wired after the order writer in
   `app.ts` and `index.ts`; `features/courses/admin/sale.tsx`, `features/courses/buy.tsx` and
   the product page's `blocks/product-details.tsx`.
+- Pages sold once and "Bought a product" locks (PRD 94, part C): `packages/contracts/src/store.ts`
+  (the `page` kind, `accountKinds`, `productPageSchema`) and `paywalls.ts` (the products rule,
+  `pageUnlockInputSchema`, `lockOfferSchema`); migration `0102_store-page-unlock.sql`;
+  `apps/server/src/modules/store/owned.ts` (`ownedProducts`), `page-sales.ts` (`sellPage`,
+  `stopSellingPage`, `soldCounts`, `productPage`) and `lockOffers` in `service.ts`, with the
+  hook-in points in `cart.ts` (`livePages`, `liveOnly`), `checkout.ts`, `orders.ts`
+  (`grantLinks`), `order-admin.ts` and `bundles.ts`; `modules/paywalls/service.ts`
+  (`setPageUnlock`, `pageUnlock`); `features/site/paywall/offers.tsx` and
+  `features/store/cart/paywall-return.ts`.
 - `apps/server/src/modules/store/cart.ts`, `checkout.ts`, `orders.ts` and `checkout-routes.ts`
   (the cart, checkout, order and discount routes and the `store_cart` cookie);
   `billing/stripe.ts` (`createStripeStoreCheckout`), `billing/webhook.ts` and `billing/hooks.ts`

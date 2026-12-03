@@ -171,11 +171,15 @@ export function LockPicker({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {accessRuleKinds.map((each) => (
-                <SelectItem key={each} value={each}>
-                  {accessRuleKindLabels[each]}
-                </SelectItem>
-              ))}
+              {accessRuleKinds
+                // A send can't tell who bought what (PRD 94, part C), so
+                // a post isn't locked to buyers.
+                .filter((each) => each !== "products" || kind === "products")
+                .map((each) => (
+                  <SelectItem key={each} value={each}>
+                    {accessRuleKindLabels[each]}
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
         </Field>

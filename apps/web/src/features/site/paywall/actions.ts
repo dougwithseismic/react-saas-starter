@@ -15,11 +15,12 @@ import {
   paywallResumeParam,
   paywallReturnParam,
 } from "@repo/contracts";
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { analytics } from "../../../lib/analytics";
 import { api, post } from "../../../lib/api";
 import { visitFacts } from "../../../lib/visit";
+import { sessionOptions } from "../../auth/queries";
 import { browserDevice } from "../overlays/facts";
 import type { LockInfo } from "./context";
 import { firstShowing } from "./shown";
@@ -211,4 +212,13 @@ export async function pageOpened(
     ),
   );
   return answers.some((answer) => answer.open);
+}
+
+/**
+ * Whether the visitor is signed in, as far as the browser knows yet, and
+ * whether it doesn't know yet (the server's HTML never does).
+ */
+export function useSignedIn(preview: boolean) {
+  const session = useQuery({ ...sessionOptions, enabled: !preview });
+  return { signedIn: !!session.data?.user, pending: session.isPending };
 }

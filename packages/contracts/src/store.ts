@@ -61,14 +61,17 @@ export const productStatusLabels: Record<ProductStatus, string> = {
 };
 /**
  * physical (shipped), digital (a file to download, part C), bundle (part
- * D1: several products and courses sold as one, at its own price) or course
- * (PRD 99, part C1: one course, sold alone; made from the course's page).
+ * D1: several products and courses sold as one, at its own price), course
+ * (PRD 99, part C1: one course, sold alone; made from the course's page)
+ * or page (PRD 94, part C: "Unlock this page", made from the page's Access
+ * settings and never listed in the shop).
  */
 export const productKinds = [
   "physical",
   "digital",
   "bundle",
   "course",
+  "page",
 ] as const;
 export type ProductKind = (typeof productKinds)[number];
 export const productKindLabels: Record<ProductKind, string> = {
@@ -76,7 +79,27 @@ export const productKindLabels: Record<ProductKind, string> = {
   digital: "Digital",
   bundle: "Bundle",
   course: "Course",
+  page: "Page",
 };
+/**
+ * Kinds that go on the buyer's account and are bought once: a course, or
+ * a page's unlock. Checkout asks them to sign in first; each one's order
+ * line is its own grant, never shipped and never in a bundle.
+ */
+export const accountKinds = [
+  "course",
+  "page",
+] as const satisfies readonly ProductKind[];
+export type AccountKind = (typeof accountKinds)[number];
+export const isAccountKind = (kind: string): kind is AccountKind =>
+  (accountKinds as readonly string[]).includes(kind);
+/**
+ * Kinds never listed in the shop (PRD 94, part C): a page's unlock is sold
+ * from its page alone, with no product page, feed entry or search result.
+ */
+export const unlistedKinds = ["page"] as const satisfies readonly ProductKind[];
+export const isListedKind = (kind: string) =>
+  !(unlistedKinds as readonly string[]).includes(kind);
 
 /**
  * The course a course product sells (PRD 99, part C1), as the store shows
@@ -89,6 +112,9 @@ export const productCourseSchema = z.object({
   published: z.boolean(),
 });
 export type ProductCourse = z.infer<typeof productCourseSchema>;
+/** A page product's page (PRD 94, part C): its address, and whether it's published. */
+export const productPageSchema = productCourseSchema;
+export type ProductPage = ProductCourse;
 
 export const categoryStatuses = ["draft", "active"] as const;
 export type CategoryStatus = (typeof categoryStatuses)[number];
@@ -632,6 +658,8 @@ export const adminProductSchema = z.object({
   upgradeFloor: z.number().int().nullable().optional(),
   /** A course product's course (PRD 99, part C1). */
   course: productCourseSchema.optional(),
+  /** A page product's page (PRD 94, part C). */
+  page: productPageSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   publishedAt: z.string().nullable(),
@@ -929,6 +957,8 @@ export function activationIssues(product: {
   variants: { price: number | null; available: boolean }[];
   /** A bundle's items (part D1); undefined for any other product. */
   bundleItems?: unknown[];
+  /** A page's own product (PRD 94, part C) has no shop page, so no cover. */
+  kind?: string;
 }): string[] {
   const issues: string[] = [];
   const offered = product.variants.filter((variant) => variant.available);
@@ -943,7 +973,8 @@ export function activationIssues(product: {
         ? `a price for ${unpriced} ${unpriced === 1 ? "combination" : "combinations"}`
         : "a price",
     );
-  if (product.media.length === 0) issues.push("a cover image");
+  if (product.media.length === 0 && product.kind !== "page")
+    issues.push("a cover image");
   if (product.variants.length > 0 && offered.length === 0)
     issues.push("at least one combination on sale");
   if (product.bundleItems && product.bundleItems.length === 0)

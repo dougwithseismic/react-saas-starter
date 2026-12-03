@@ -180,6 +180,7 @@ export function sampleProductRow(sample: SampleProduct) {
       sellWhenOut: input.sellWhenOut,
       download: input.download ?? "",
       courseId: sample.courseId ?? null,
+      pageId: null,
       upgradeFloor: input.upgradeFloor ?? null,
     },
     variants: input.variants.map((variant, position) => ({

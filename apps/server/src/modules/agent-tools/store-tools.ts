@@ -9,8 +9,10 @@
  * bundle_results reads how they sell; none can publish, refund or grant.
  */
 import {
+  accountKinds,
   adminProductListQuerySchema,
   bundleItemInputSchema,
+  isListedKind,
   productKinds,
   productPath,
   storeLimits,
@@ -79,7 +81,7 @@ const draftInputSchema = z
       .describe("The description, in Markdown"),
     kind: z
       .enum(productKinds)
-      .exclude(["bundle"])
+      .exclude(["bundle", ...accountKinds])
       .default("physical")
       .describe("Physical or digital; draft a bundle with create_bundle"),
     price: z
@@ -255,7 +257,8 @@ export function storeTools({
           ...list,
           items: list.items.map((row) => ({
             ...row,
-            path: productPath(row.slug),
+            // A page's own product (PRD 94, part C) has no shop page.
+            path: isListedKind(row.kind) ? productPath(row.slug) : null,
             admin: editor(row.id),
           })),
         };
@@ -275,7 +278,7 @@ export function storeTools({
         return {
           ...product,
           download: product.download ? "set" : "none",
-          path: productPath(product.slug),
+          path: isListedKind(product.kind) ? productPath(product.slug) : null,
           admin: editor(product.id),
         };
       },

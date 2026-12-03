@@ -515,3 +515,58 @@ Merged as 9b37ee67 (#133) and deployed at 10:04Z. Checked read-only:
 Open:
 - The browser-link email waits on `LOOPS_PAYWALL_LINK_TEMPLATE_ID`, which the user sets. Until then Admin → Audience warns, and no browser-link email is sent.
 - The lifecycle hooks above join PRD 105's catalogue when that lane takes them.
+
+### Part C (2026-12-03)
+
+Built on PRD 93's checkout and PRD 99's course grants. Migration `0102_store-page-unlock.sql`
+adds `store_products.page_id` (unique, `cascade` with the page) and `store_orders_email_idx` on
+`lower(email)`.
+
+- **Bought a product** is the rule `{ products: [...] }` (1 to `accessProductLimit`, 20, store
+  product ids), on pages, folders, Locked blocks, answers and community spaces' schema. `passes`
+  opens it for a signed-in viewer whose `products` include one; `viewers.of` (and courses'
+  `viewerOf`) fill `products` from `ownedProducts` (`modules/store/owned.ts`) only when a lock
+  names products. Owned means a line of an order of theirs (or a guest order at an address their
+  account has verified), `paid` or `partially_refunded`, not cancelled, line not taken back, a
+  bundle's items included. Saving a rule naming an unknown product answers 400. The Access
+  dialog picks products by search; the newsletter's post settings don't offer it and
+  `postAccessSchema` refuses it (an email reader's purchases aren't known).
+- **The paywall's offers**: a products lock's paywall shows `ProductOffers` in place of the
+  plans, from public `GET /api/store/offers?products=` (`lockOffers`): each product that's
+  active, priced, with a variant on sale, and whose course or page is published. Buy adds it to
+  the cart and goes to checkout, remembering the page so the paid order's page links "Back to …";
+  options to pick open the product's page; an account kind signed out goes through sign-up
+  first. No Stripe keys: the checkout preview label, as on product pages.
+- **Pay to unlock**: `PUT /api/admin/pages/{pageId}/unlock` (`requireAdmin`, audited as
+  `page.access_changed` with `productId` and `price`) makes or updates the page's own product
+  (kind `page`) and locks the page to it in one transaction; `GET` answers the dialog with the
+  price, whether it's selling and paid orders that bought it. Any other lock turns the product
+  back to a draft (`stopSellingPage`); selling again reuses it. Page products are kept out of
+  the shop, product pages, the catalogue, feeds, bundles and the store's agent tools; they're
+  bought once per account, need an account, are delivered by paying, revocable like a course,
+  and Account → Orders links them to the page. Admin → Store's editor shows "Unlocks the page …"
+  in place of Kind and can't change the kind, and a page's product can't be deleted (400), since
+  its buyers own the page through it. `store_order_items_product_idx` keeps the ownership read
+  and the bought count on an index.
+- **Tests**: `tests/integration/store-page-unlock.test.ts` (admin only, price above zero, the
+  audit, not in the shop, the offers, locked before, 401 signed out, paid opens it for the buyer
+  alone with the order fulfilled and linked, 409 bought twice, a full refund locking it again,
+  off sale to draft, sold again on the same product, unknown products refused, guest orders by
+  verified address) and unit tests for the rule, `isUnlockRule`, the offers' query and a page's
+  activation.
+
+Decisions:
+
+- A page is sold as a store product rather than a new table, so cart, checkout, refunds, orders,
+  receipts and Admin → Store work unchanged.
+- A page product needs an account at checkout, like a course: a guest's purchase could only open
+  the page once they signed up with the same verified address, which the rule supports but the
+  checkout doesn't invite.
+- Clicks on a product offer are `paywall_clicked` with target `plan` and plan `product`; the
+  store order isn't attributed to the paywall as a conversion yet.
+
+Open:
+- Admin → Community's space access doesn't list "Bought a product" yet; the schema and viewer
+  accept it (102C's lane).
+- Store purchases from a paywall aren't counted as that paywall's conversions in Admin →
+  Paywalls.

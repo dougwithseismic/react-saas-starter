@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -11,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 import { courses } from "./courses.js";
+import { pages } from "./pages.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -32,7 +34,8 @@ export const storeProducts = pgTable(
     // draft, active or archived.
     status: text("status").notNull().default("draft"),
     // physical, digital, bundle (part D1: its items are in
-    // store_bundle_items) or course (PRD 99, part C1: `course_id`).
+    // store_bundle_items), course (PRD 99, part C1: `course_id`) or page
+    // (PRD 94, part C: `page_id`).
     kind: text("kind").notNull().default("physical"),
     // A course product's course: paying for it opens the course. One
     // product per course, made from the course's page in Admin → Courses;
@@ -40,6 +43,12 @@ export const storeProducts = pgTable(
     courseId: text("course_id")
       .unique()
       .references(() => courses.id, { onDelete: "cascade" }),
+    // A page product's page (PRD 94, part C): paying for it unlocks the
+    // page for good ("Unlock this page"). One per page, made from the
+    // page's Access settings; it's never listed in the shop.
+    pageId: text("page_id")
+      .unique()
+      .references(() => pages.id, { onDelete: "cascade" }),
     media: jsonb("media")
       .$type<{ src: string; alt: string }[]>()
       .notNull()
@@ -377,6 +386,9 @@ export const storeOrders = pgTable(
     index("store_orders_cart_idx").on(t.cartId),
     index("store_orders_payment_idx").on(t.stripePaymentIntentId),
     index("store_orders_invoice_idx").on(t.stripeInvoiceId),
+    // A guest's orders, matched to the account that verifies the address
+    // later (PRD 94, part C: what they bought opens its locks).
+    index("store_orders_email_idx").on(sql`lower(${t.email})`),
   ],
 );
 
@@ -434,6 +446,8 @@ export const storeOrderItems = pgTable(
     index("store_order_items_order_idx").on(t.orderId, t.position),
     index("store_order_items_variant_idx").on(t.variantId),
     index("store_order_items_course_idx").on(t.courseId),
+    // Ownership reads a product's order lines (PRD 94, part C).
+    index("store_order_items_product_idx").on(t.productId),
   ],
 );
 

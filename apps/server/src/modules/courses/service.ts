@@ -97,6 +97,7 @@ import type { Pages } from "../pages/service.js";
 import { draftState } from "../pages/service.js";
 import { recordFirstVersions } from "../pages/versions.js";
 import { plansOf } from "../paywalls/access.js";
+import { ownedProducts } from "../store/owned.js";
 import {
   newCertificateId,
   publicCertificate,
@@ -374,10 +375,12 @@ export async function viewerOf(
   };
   if (person.role === "admin")
     return { learner, viewer: { signedIn: true, plans: [], staff: true } };
-  const [plans, granted, clocks] = await Promise.all([
+  const [plans, granted, clocks, owned] = await Promise.all([
     plansOf(db, userId),
     courseGrants(db, learner),
     courseClocks(db, userId),
+    // What they bought (PRD 94, part C), for "Bought a product" rules.
+    ownedProducts(db, learner),
   ]);
   return {
     learner,
@@ -386,6 +389,7 @@ export async function viewerOf(
       plans,
       staff: false,
       ...(granted.length ? { courses: granted } : {}),
+      ...(owned.length ? { products: owned } : {}),
       courseClocks: clocks,
     },
   };

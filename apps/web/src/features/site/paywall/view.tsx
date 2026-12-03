@@ -236,22 +236,27 @@ const fallbackSettings = defaultOverlaySettings("paywall");
 export function FallbackPaywall({ lock }: { lock: LockInfo }) {
   const wrapper = useRef<HTMLDivElement>(null);
   useShown(lock, wrapper);
+  const words =
+    "email" in lock.rule
+      ? {
+          title: "Free with your email",
+          heading: "Keep reading free with your email",
+        }
+      : "products" in lock.rule
+        ? { title: "For buyers", heading: "Buy it to keep reading" }
+        : { title: "Members only", heading: "Keep reading with a membership" };
   return (
     <div ref={wrapper} className="site-locked" data-display="inline">
       <div className="site-paywall-fade" aria-hidden="true" />
       <LockContext.Provider value={lock}>
         <OverlayShell
           settings={fallbackSettings}
-          title={"email" in lock.rule ? "Free with your email" : "Members only"}
+          title={words.title}
           phone={false}
           frame={{}}
         >
           <div className="site site-paywall-fallback">
-            <h2 className="t-h4">
-              {"email" in lock.rule
-                ? "Keep reading free with your email"
-                : "Keep reading with a membership"}
-            </h2>
+            <h2 className="t-h4">{words.heading}</h2>
             <FallbackBlocks />
           </div>
         </OverlayShell>

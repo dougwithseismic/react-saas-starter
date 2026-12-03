@@ -205,6 +205,12 @@ answer's explanation as its editor's Access section does, audited as `answer.acc
 `set_free_reads` (`{ reads }`, 0 to 30) sets the free reads a month, audited as
 `paywall.meter_changed`. Both are off by default, and their routes clear the rendered pages.
 
+Part C (PRD 94) adds `{ "products": ["<product id>"] }` (people who bought one of them, ids from
+`list_products`) to `set_page_access` and `set_answer_access`; an id the store doesn't have is
+refused. Putting a page on sale by itself ("Pay to unlock") has no tool: it sets a price, so it
+stays with people in the page's Access settings. `list_products` and `get_product` show a page's
+own product (kind `page`, with `page` naming it and no `path`), and `draft_product` can't make one.
+
 The course tools (PRD 99, part A, `modules/agent-tools/course-tools.ts`) call the courses
 service, as Admin → Courses does. `get_course` returns a course's outline and settings.
 `create_course` starts a draft course with the modules' titles given (or one, Module 1),

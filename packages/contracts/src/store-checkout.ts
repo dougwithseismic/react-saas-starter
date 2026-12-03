@@ -312,12 +312,16 @@ export const orderAddressSchema = z.object({
 });
 export type OrderAddress = z.infer<typeof orderAddressSchema>;
 
-/** What a bundle's line grants (part D1): a product to ship or download, or a course. */
+/**
+ * What a bundle's line grants (part D1): a product to ship or download, or a
+ * course. A course's or a page's own line (PRD 94, part C) is its grant.
+ */
 export const orderGrantKinds = [
   "physical",
   "digital",
   "course",
   "plan",
+  "page",
 ] as const;
 export type OrderGrantKind = (typeof orderGrantKinds)[number];
 

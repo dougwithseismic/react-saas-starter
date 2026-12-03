@@ -788,6 +788,45 @@ and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
   deletion with the account still there to delete again; its readers go with the account's row
   (the readers' `user_id` cascades).
 
+**Sell it once (PRD 94, part C).** A lock can open for people who bought something in the
+store, and a page can be sold on its own.
+
+- **Bought a product** is the rule `{ products: [...] }` (store product ids, 1 to
+  `accessProductLimit`, 20). It passes a signed-in viewer who owns any of them
+  (`AccessViewer.products`, filled by `viewers.of` only when a lock on the page names products).
+  What a person owns is `ownedProducts` in `modules/store/owned.ts`: the products on order lines
+  of theirs, a bundle's items included, whose order is `paid` or `partially_refunded`, not
+  cancelled, and whose line isn't taken back. A guest's order counts once their account has the
+  order's address verified (`store_orders_email_idx` on `lower(email)`). A full refund, a cancel or
+  an admin taking the line back closes the lock again. Course access reads the same viewer, so a
+  community space's products rule works too, though Community's admin doesn't offer it yet.
+  The Access dialog picks the products by search (`ProductsField`, Admin → Store's products);
+  saving a rule naming a product that doesn't exist answers 400 (`assertProducts`). A newsletter
+  post can't use it: an email reader's purchases aren't known.
+- The paywall of a products lock lists what's on sale and a Buy button for each (`ProductOffers`
+  in `features/site/paywall/offers.tsx`, in place of the plans), from public
+  `GET /api/store/offers?products=` (`lockOffers` in `modules/store/service.ts`: active, priced,
+  with a variant on sale, and a course or page product only while its course or page is
+  published). Buy puts the item in the cart and goes to checkout, remembering the page
+  (`rememberPaywallReturn`), so the order's page offers "Back to …". A product with options to
+  pick opens its own page. A course or page goes on an account: signed out, Buy is "create an
+  account first" with a sign-in link, back to the page. With no Stripe keys the button shows the
+  checkout preview label, as product pages do. Its click is `paywall_clicked` with target `plan`
+  and plan `product`.
+- **Pay to unlock** (`PUT /api/admin/pages/{pageId}/unlock`, `requireAdmin`, audited as
+  `page.access_changed` with the product and price) sells one page. It makes the page's own
+  product the first time (kind `page`, `store_products.page_id`, unique, deleted with the page;
+  `sellPage` in `modules/store/page-sales.ts`), sets its price and makes it active, and sets the
+  page's lock to Bought a product naming it, with the paywall, what shows above it and the
+  lead-ins as any lock. A price must be above zero. Choosing another lock later turns the
+  product back to a draft (`stopSellingPage`); its orders stay, and selling again reuses it.
+  `GET /api/admin/pages/{pageId}/unlock` answers the dialog: the price, whether it's on sale,
+  and how many paid orders bought it. A page product never shows in the shop, its product page
+  (404), the catalogue, the product feeds, bundles or the store's agent tools; Admin → Store
+  lists it, and its editor keeps its kind. It's bought once per account (checkout answers 409 to
+  someone who owns it), needs an account (401 signed out), counts as delivered when paid, and
+  Account → Orders links it to the page.
+
 **Long-form writing** (`Article` in `features/site/blocks/article.tsx`, PRD 39). A guide, post or
 case study written as Markdown rather than assembled from sections. Its props are `kicker`,
 `title` (the page's `h1`), `lead`, `markdown` and three switches, `hero`, `contents` and

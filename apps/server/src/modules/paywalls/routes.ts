@@ -23,6 +23,9 @@ import {
   pageAccessCheckSchema,
   pageAccessInputSchema,
   pageAccessStateSchema,
+  pageUnlockInputSchema,
+  pageUnlockSavedSchema,
+  pageUnlockStateSchema,
   paywallCheckoutInputSchema,
   paywallEmailInputSchema,
   paywallEmailSchema,
@@ -78,6 +81,7 @@ export function paywallRoutes(
   app.use("/admin/paywalls", requireAdmin(auth));
   app.use("/admin/paywalls/*", requireAdmin(auth));
   app.use("/admin/pages/:pageId/access", requireAdmin(auth));
+  app.use("/admin/pages/:pageId/unlock", requireAdmin(auth));
   app.use("/admin/page-folders/access", requireAdmin(auth));
   app.use("/admin/answers/:answerId/access", requireAdmin(auth));
   // The audience's own budget for its public forms: an address is a signup.
@@ -324,6 +328,84 @@ export function paywallRoutes(
           {
             access: page.access ?? null,
             accessFolder: page.accessFolder ?? null,
+          },
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/pages/{pageId}/unlock",
+        tags,
+        security: signedIn,
+        request: { params: z.object({ pageId: z.string().min(1).max(200) }) },
+        responses: {
+          200: {
+            description:
+              "\"Unlock this page\" (part C): the page's own store product, if it has been sold, whether the page is sold now and how many bought it, and the store's currency.",
+            content: json(pageUnlockStateSchema),
+          },
+          404: errorResponse("No such page"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        return c.json(
+          await paywalls.pageUnlock(c.req.valid("param").pageId),
+          200,
+        );
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/pages/{pageId}/unlock",
+        tags,
+        security: signedIn,
+        request: {
+          params: z.object({ pageId: z.string().min(1).max(200) }),
+          body: { required: true, content: json(pageUnlockInputSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Sells the page once, at once (not a draft change): makes or prices its own store product (never listed in the shop) and locks the page to people who bought it, with the paywall and what shows above it.",
+            content: json(pageUnlockSavedSchema),
+          },
+          400: errorResponse(
+            "The page can't be locked, the price is missing, or that isn't a paywall",
+          ),
+          404: errorResponse("No such page"),
+          409: errorResponse("Every address for the page's product is taken"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { pageId } = c.req.valid("param");
+        const change = await paywalls.setPageUnlock(
+          actor(c),
+          pageId,
+          c.req.valid("json"),
+        );
+        c.set("auditDetails", {
+          scope: "page",
+          slug: change.slug,
+          before: change.before,
+          after: change.after,
+          productId: change.productId,
+          price: change.price,
+        });
+        const [page, sale] = await Promise.all([
+          pages.get(pageId),
+          paywalls.pageUnlock(pageId),
+        ]);
+        return c.json(
+          {
+            access: page.access ?? null,
+            accessFolder: page.accessFolder ?? null,
+            ...sale,
           },
           200,
         );

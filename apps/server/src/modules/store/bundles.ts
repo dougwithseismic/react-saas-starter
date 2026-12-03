@@ -18,10 +18,12 @@
 import {
   type AdminBundle,
   type AdminBundleItem,
+  accountKinds,
   type BundleCandidates,
   type BundleItemInput,
   bundleSeparately,
   coursePath,
+  isAccountKind,
   opensCourse,
   type PublicBundle,
   type PublicBundleItem,
@@ -121,10 +123,12 @@ function offeredOf(loaded: LoadedItem) {
 
 /**
  * Whether a product can be a bundle's product item: not a bundle, nor a
- * course's product (PRD 99, part C1), whose course is added as itself.
+ * course's product (PRD 99, part C1), whose course is added as itself,
+ * nor a page's own (PRD 94, part C), sold from its page alone.
  */
+const unholdable = ["bundle", ...accountKinds] as const;
 const holdable = (product: Pick<ProductRow, "kind">) =>
-  product.kind !== "bundle" && product.kind !== "course";
+  !(unholdable as readonly string[]).includes(product.kind);
 
 /** Whether a product's stock limits what can be bought. */
 const limited = (product: ProductRow | null) =>
@@ -603,6 +607,10 @@ export async function saveBundleItems(
         throw notAllowed(
           `${product.title} sells a course: add the course itself instead`,
         );
+      if (product.kind === "page")
+        throw notAllowed(
+          `${product.title} unlocks a page, which is sold from the page alone`,
+        );
       if (subscribes && product.kind === "physical")
         throw notAllowed(
           `${product.title} is posted: a bundle that starts a subscription can't hold anything to post. Give months of the plan instead, or take it out.`,
@@ -709,7 +717,7 @@ export async function bundleCandidates(
       .from(products)
       .where(
         and(
-          notInArray(products.kind, ["bundle", "course"]),
+          notInArray(products.kind, [...unholdable]),
           ne(products.status, "archived"),
           exclude ? ne(products.id, exclude) : undefined,
           term
@@ -1089,19 +1097,20 @@ export function creditOf(parts: OwnedPart[], credited?: Set<string>) {
 
 /**
  * The order lines that are grants, which a refund or cancel takes back: a
- * bundle's items, and a course's own line (PRD 99, part C1).
+ * bundle's items, a course's own line (PRD 99, part C1) and a page's (PRD
+ * 94, part C).
  */
 export const grantLine = or(
   isNotNull(orderItems.bundleLineId),
-  eq(orderItems.kind, "course"),
+  inArray(orderItems.kind, [...accountKinds]),
 );
 
 /** "2 × Tote (Sand)", "Course: Zero to one": a grant as the timeline names it. */
 export const grantText = (
   line: Pick<OrderItemRow, "kind" | "title" | "variantTitle" | "quantity">,
 ) =>
-  line.kind === "course"
-    ? `the course ${line.title}`
+  isAccountKind(line.kind)
+    ? `the ${line.kind} ${line.title}`
     : line.kind === "plan"
       ? line.title
       : `${line.quantity} × ${line.title}${line.variantTitle ? ` (${line.variantTitle})` : ""}`;

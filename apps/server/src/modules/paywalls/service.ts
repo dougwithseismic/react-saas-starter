@@ -15,6 +15,7 @@ import {
   asksForEmail,
   everyoneViewer,
   isOverlaySlug,
+  isUnlockRule,
   type LockCheck,
   type LockedPageList,
   lockContent,
@@ -27,6 +28,9 @@ import {
   type PageAccessSetting,
   type PageContent,
   type PageLock,
+  type PageSale,
+  type PageUnlockData,
+  type PageUnlockState,
   type PaywallCheckoutInput,
   type PaywallOverview,
   type PaywallPayer,
@@ -44,7 +48,17 @@ import {
   type SitePaywall,
   withMeterNote,
 } from "@repo/contracts";
-import { and, asc, type Database, eq, isNotNull, schema, sql } from "@repo/db";
+import {
+  and,
+  asc,
+  type Database,
+  eq,
+  inArray,
+  isNotNull,
+  schema,
+  sql,
+  type Transaction,
+} from "@repo/db";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { AppEnv, Session } from "../../lib/context.js";
@@ -52,6 +66,12 @@ import { payingWorkspace } from "../billing/queries.js";
 import type { Billing } from "../billing/service.js";
 import { overlayPages } from "../overlays/site.js";
 import type { Pages } from "../pages/service.js";
+import {
+  pageProductOf,
+  sellPage,
+  soldCount,
+  stopSellingPage,
+} from "../store/page-sales.js";
 import type { Viewers } from "./access.js";
 import type { Readers } from "./readers.js";
 import { paywallCounts, paywallEarnings, paywallWeeks } from "./results.js";
@@ -142,6 +162,7 @@ export function createPaywalls(
     viewers,
     billing,
     readers,
+    storeCurrency = async () => "usd",
     now = () => new Date(),
   }: {
     pages: Pick<Pages, "folderAccess" | "lockOf" | "address" | "closedLocks">;
@@ -149,9 +170,36 @@ export function createPaywalls(
     billing?: Pick<Billing, "startCheckout">;
     // Free reads and "Free with your email" (part B).
     readers?: Pick<Readers, "meter" | "settings" | "setSettings" | "stats">;
+    /** The store's currency, which "Unlock this page" is priced in (part C). */
+    storeCurrency?: () => Promise<string>;
     now?: () => Date;
   },
 ) {
+  /**
+   * A page that can carry a lock, its row held for the change: the header,
+   * footer, overlays and system pages can't.
+   */
+  async function lockablePage(tx: Transaction, pageId: string) {
+    const [row] = await tx
+      .select({
+        id: pages.id,
+        slug: pages.slug,
+        title: pages.title,
+        description: pages.description,
+        access: pages.access,
+      })
+      .from(pages)
+      .where(eq(pages.id, pageId))
+      .for("update");
+    if (!row) throw notFound();
+    if (!pageHasAddress(row.slug))
+      throw new HTTPException(400, {
+        message:
+          "The header, footer, overlays and system pages can't be locked. Lock the pages they're on instead.",
+      });
+    return row;
+  }
+
   /**
    * Content as this visitor may see it: the page's own lock (or its
    * folder's) and every Locked block in it. Used for answers that carry a
@@ -238,6 +286,23 @@ export function createPaywalls(
   /** The published paywalls, oldest first. */
   async function publishedPaywalls() {
     return paywallsIn(await publishedRows());
+  }
+
+  /**
+   * A "Bought a product" rule (part C) names products the store has: one
+   * deleted since would lock everyone out with nothing to buy.
+   */
+  async function assertProducts(rule: AccessRule | null | undefined) {
+    if (!rule || !("products" in rule)) return;
+    const found = await db
+      .select({ id: schema.storeProducts.id })
+      .from(schema.storeProducts)
+      .where(inArray(schema.storeProducts.id, rule.products));
+    if (found.length !== new Set(rule.products).size)
+      throw new HTTPException(400, {
+        message:
+          "One of those products doesn't exist any more. Pick from Admin → Store's products.",
+      });
   }
 
   /**
@@ -495,25 +560,91 @@ export function createPaywalls(
       pageId: string,
       access: PageAccessSetting | null,
     ) {
-      await assertPaywall(access?.paywall ?? null);
-      const [before] = await db
-        .select({ slug: pages.slug, access: pages.access })
-        .from(pages)
-        .where(eq(pages.id, pageId));
-      if (!before) throw notFound();
-      if (!pageHasAddress(before.slug))
-        throw new HTTPException(400, {
-          message:
-            "The header, footer, overlays and system pages can't be locked. Lock the pages they're on instead.",
-        });
-      await db
-        .update(pages)
-        .set({ access, updatedBy: actorId })
-        .where(eq(pages.id, pageId));
+      await Promise.all([
+        assertPaywall(access?.paywall ?? null),
+        assertProducts(access?.rule),
+      ]);
+      return db.transaction(async (tx) => {
+        const before = await lockablePage(tx, pageId);
+        await tx
+          .update(pages)
+          .set({ access, updatedBy: actorId })
+          .where(eq(pages.id, pageId));
+        // "Unlock this page" ends when the lock stops naming the page's
+        // own product (part C): it's taken off sale.
+        await stopSellingPage(
+          tx,
+          actorId,
+          pageId,
+          access?.rule && "products" in access.rule ? access.rule.products : [],
+          now(),
+        );
+        return {
+          slug: before.slug,
+          before: readPageAccess(before.access),
+          after: access,
+        };
+      });
+    },
+
+    /**
+     * "Unlock this page" (part C): puts the page on sale at a price (its
+     * own store product, made the first time) and locks it to buyers of
+     * that product, with the paywall, what shows above it and the lead-ins
+     * as any lock has them, in one go. Returns what it was, for the audit.
+     */
+    async setPageUnlock(
+      actorId: string,
+      pageId: string,
+      input: PageUnlockData,
+    ) {
+      const { price, ...rest } = input;
+      await assertPaywall(rest.paywall ?? null);
+      return db.transaction(async (tx) => {
+        const before = await lockablePage(tx, pageId);
+        const productId = await sellPage(tx, actorId, before, price, now());
+        const access: PageAccessSetting = {
+          ...rest,
+          rule: { products: [productId] },
+        };
+        await tx
+          .update(pages)
+          .set({ access, updatedBy: actorId })
+          .where(eq(pages.id, pageId));
+        return {
+          slug: before.slug,
+          before: readPageAccess(before.access),
+          after: access,
+          productId,
+          price,
+        };
+      });
+    },
+
+    /** A page's own product and whether the page is sold now (part C). */
+    async pageUnlock(pageId: string): Promise<PageUnlockState> {
+      const [[page], own, currency] = await Promise.all([
+        db
+          .select({ access: pages.access })
+          .from(pages)
+          .where(eq(pages.id, pageId)),
+        pageProductOf(db, pageId),
+        storeCurrency(),
+      ]);
+      if (!page) throw notFound();
+      if (!own) return { unlock: null, currency };
+      const sold = await soldCount(db, own.id);
       return {
-        slug: before.slug,
-        before: readPageAccess(before.access),
-        after: access,
+        unlock: {
+          productId: own.id,
+          price: own.price,
+          status: own.status as PageSale["status"],
+          selling:
+            own.status === "active" &&
+            isUnlockRule(readPageAccess(page.access)?.rule, own.id),
+          sold,
+        },
+        currency,
       };
     },
 
@@ -527,7 +658,10 @@ export function createPaywalls(
       folder: string,
       access: PageAccessSetting | null,
     ) {
-      await assertPaywall(access?.paywall ?? null);
+      await Promise.all([
+        assertPaywall(access?.paywall ?? null),
+        assertProducts(access?.rule),
+      ]);
       if (!pageSlugSchema.safeParse(folder).success)
         throw new HTTPException(400, { message: "Choose a folder" });
       const [previous] = await db
@@ -591,7 +725,10 @@ export function createPaywalls(
      * null opens it to everyone. Returns what it was, for the audit.
      */
     async setAnswerAccess(answerId: string, access: AnswerAccess | null) {
-      await assertPaywall(access?.paywall ?? null);
+      await Promise.all([
+        assertPaywall(access?.paywall ?? null),
+        assertProducts(access?.rule),
+      ]);
       const [before] = await db
         .select({ slug: schema.answers.slug, access: schema.answers.access })
         .from(schema.answers)
