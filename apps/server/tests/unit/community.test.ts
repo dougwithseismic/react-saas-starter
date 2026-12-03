@@ -5,15 +5,22 @@ import {
   communityAddress,
   communityBodyProblem,
   communityBodyUnsafe,
+  communityEmailTopicSchema,
+  communityEmailTopicSentence,
   communityExcerpt,
   communityHref,
   communityLimits,
   communityMentions,
+  communityMuteInputSchema,
+  communityMuteNote,
   communityNotificationSentence,
   communityPathSchema,
   communityPostInputSchema,
+  communityPreferencesInputSchema,
+  communityReportInputSchema,
   mentionedMemberId,
   mentionMarkdown,
+  slowModeLabel,
   spaceAccessSchema,
   spaceInputSchema,
   spaceLockText,
@@ -28,10 +35,11 @@ import {
 } from "../../src/modules/community/link-preview.js";
 import { describeCommunitySamples } from "../../src/modules/community/samples.js";
 
-// The community's rules that need no database (PRD 102, part A1): its
-// addresses, who a space opens for and what unlocks it, mentions, what a
-// body may hold, the bell's sentences, link previews, and the sample
-// spaces and posts with the site patch's line about them.
+// The community's rules that need no database (PRD 102, parts A1 and A2):
+// its addresses, who a space opens for and what unlocks it, mentions, what
+// a body may hold, the bell's sentences, link previews, the sample spaces
+// and posts with the site patch's line about them, and part A2's words and
+// inputs: slow mode, mutes, reports, settings and email links.
 
 const post = "0b5c2f4e-8a1d-4c3b-9e7f-1a2b3c4d5e6f";
 
@@ -389,5 +397,116 @@ test("the sample community: spaces and posts an admin could have made, and the p
       true,
     ),
     "Community: no sample spaces added, because they were added before.",
+  );
+});
+
+test("the settings and the queue have their own addresses, which no space can take", () => {
+  assert.deepEqual(communityAddress("/community", "/community/settings"), {
+    view: "settings",
+  });
+  assert.deepEqual(communityAddress("/club/talk", "/club/talk/moderation/"), {
+    view: "moderation",
+  });
+  assert.equal(communityHref.settings("/club/talk"), "/club/talk/settings");
+  assert.equal(communityHref.moderation("/community"), "/community/moderation");
+  for (const slug of ["settings", "moderation"])
+    assert.equal(spaceSlugSchema.safeParse(slug).success, false);
+});
+
+test("part A2's words: slow mode, mutes, outcomes and what an email link turns off", () => {
+  assert.equal(slowModeLabel(0), "Off");
+  assert.equal(slowModeLabel(30), "30 seconds");
+  assert.equal(slowModeLabel(60), "1 minute");
+  assert.equal(slowModeLabel(900), "15 minutes");
+  assert.equal(slowModeLabel(3600), "1 hour");
+
+  assert.equal(
+    communityMuteNote("Questions", "2026-12-04T09:00:00.000Z"),
+    "A moderator muted you in Questions until 4 Dec. You can still read.",
+  );
+  assert.equal(
+    communityMuteNote(null, null),
+    "A moderator muted you in this community. You can still read.",
+  );
+
+  // An outcome never names the moderator, whoever is in `actors`.
+  const outcome = communityNotificationSentence({
+    kind: "outcome",
+    detail: "report_dismissed",
+    actors: ["Mo"],
+    count: 1,
+  });
+  assert.equal(outcome, "A moderator checked your report and left the post up");
+  assert.equal(
+    communityNotificationSentence({
+      kind: "post",
+      actors: ["Ana"],
+      count: 1,
+      space: "Questions",
+    }),
+    "Ana posted in Questions",
+  );
+
+  assert.equal(communityEmailTopicSentence("digest"), "the community digest");
+  assert.equal(
+    communityEmailTopicSentence("space:abc", "Wins"),
+    "emails about new posts in Wins",
+  );
+  assert.equal(
+    communityEmailTopicSentence("space:abc", null),
+    "emails about new posts in that space",
+  );
+  assert.equal(
+    communityEmailTopicSchema.safeParse("space:abc_1").success,
+    true,
+  );
+  for (const bad of ["all", "space:", "space:a/b", "digest "])
+    assert.equal(communityEmailTopicSchema.safeParse(bad).success, false);
+});
+
+test("part A2's inputs: a report, a mute and a settings change", () => {
+  assert.deepEqual(communityReportInputSchema.parse({ reason: "spam" }), {
+    reason: "spam",
+    note: "",
+  });
+  assert.equal(
+    communityReportInputSchema.safeParse({ reason: "rude" }).success,
+    false,
+  );
+  assert.equal(
+    communityReportInputSchema.safeParse({ reason: "other", by: "u_1" })
+      .success,
+    false,
+  );
+
+  const mute = { userId: "u_1", spaceId: null, reason: "" };
+  assert.equal(
+    communityMuteInputSchema.safeParse({ ...mute, days: 7 }).success,
+    true,
+  );
+  assert.equal(
+    communityMuteInputSchema.safeParse({ ...mute, days: null }).success,
+    true,
+  );
+  assert.equal(
+    communityMuteInputSchema.safeParse({ ...mute, days: 5 }).success,
+    false,
+  );
+
+  assert.equal(
+    communityPreferencesInputSchema.safeParse({
+      email: { digest: "daily" },
+      spaces: [{ id: "space_1", email: "none" }],
+    }).success,
+    true,
+  );
+  assert.equal(
+    communityPreferencesInputSchema.safeParse({ email: { digest: "hourly" } })
+      .success,
+    false,
+  );
+  assert.equal(
+    communityPreferencesInputSchema.safeParse({ sending: true }).success,
+    false,
   );
 });
