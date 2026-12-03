@@ -209,6 +209,11 @@ Decisions:
   takes a note only where it opens somewhere it's answered: a screen like that, or a component
   with a workshop entry.
 
+**In production (part B, 2026-12-03)**: merged as 253d806f (#185); server and web deployed. The
+database holds 105 migrations, ending at 0104_annotation-archive, with `archived_at` and
+`archived_by` on `page_comment_threads` (0 threads yet, none archived). The notes routes and
+Clear resolved answer 401 signed out; no site patch.
+
 Open items:
 
 - Pins on a route with a parameter (`/admin/users/$userId`) need a sample address to draw.
