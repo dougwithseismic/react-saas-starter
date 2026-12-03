@@ -866,6 +866,55 @@ export function createPages(
     };
     return within ? within.transaction(work) : db.transaction(work);
   }
+  /**
+   * Locks what deleting a page cascades to, before the delete, in the one
+   * order every write that meets components takes rows in (a component's
+   * delete and an overlay's rename too): the page, its translations, its
+   * split tests, their variants, then its audiences, each by key. The
+   * cascade on its own takes the variants before the translations, so a
+   * component delete holding the translations and waiting on a variant
+   * could wait in a circle with it.
+   */
+  async function lockForDelete(tx: Transaction, id: string) {
+    const { experiments, experimentVariants, pageRules } = schema;
+    await tx
+      .select({ id: pages.id })
+      .from(pages)
+      .where(eq(pages.id, id))
+      .for("update");
+    await tx
+      .select({ language: pageTranslations.language })
+      .from(pageTranslations)
+      .where(eq(pageTranslations.pageId, id))
+      .orderBy(pageTranslations.language)
+      .for("update");
+    const tests = (
+      await tx
+        .select({ id: experiments.id })
+        .from(experiments)
+        .where(eq(experiments.pageId, id))
+        .orderBy(experiments.id)
+        .for("update")
+    ).map((test) => test.id);
+    if (tests.length > 0)
+      await tx
+        .select({ id: experimentVariants.id })
+        .from(experimentVariants)
+        .where(inArray(experimentVariants.experimentId, tests))
+        .orderBy(experimentVariants.id)
+        .for("update");
+    await tx
+      .select({ id: pageRules.id })
+      .from(pageRules)
+      .where(
+        tests.length > 0
+          ? or(eq(pageRules.pageId, id), inArray(pageRules.experimentId, tests))
+          : eq(pageRules.pageId, id),
+      )
+      .orderBy(pageRules.id)
+      .for("update");
+  }
+
   async function remove(id: string) {
     await db.transaction(async (tx) => {
       // The coming soon and maintenance pages (PRD 92) are what visitors
@@ -907,6 +956,7 @@ export function createPages(
         throw new HTTPException(400, {
           message: "The community's page can't be deleted. Edit it instead.",
         });
+      await lockForDelete(tx, id);
       const [row] = await tx
         .delete(pages)
         .where(eq(pages.id, id))

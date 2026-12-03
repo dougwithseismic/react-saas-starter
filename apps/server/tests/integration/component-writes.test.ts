@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type {
-  ComponentList,
-  PageContent,
-  SiteComponent,
+import {
+  type ComponentList,
+  overlayHref,
+  type PageContent,
+  type SiteComponent,
 } from "@repo/contracts";
 import { and, createDatabase, eq, inArray, schema, sql } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
@@ -515,6 +516,181 @@ test("component writes from several places stay consistent", {
       const tree = saved?.content as PageContent;
       assert.equal(Object.values(tree).some(isInstance), false, `${round}`);
       assert.equal(tree["inst--cta"]?.props.label, "Buy");
+    }
+
+    // S2: a page deleted while a component its translation and split test
+    // hold is deleted, at once, both go through: the page's delete takes
+    // its translations before its variants, as the component's does.
+    for (const round of [1, 2, 3, 4, 5]) {
+      const shared = await make(`Shared ${round}`);
+      await ok(
+        await call(
+          "POST",
+          `/api/admin/components/${shared.id}/publish`,
+          cookie,
+        ),
+      );
+      const doomed = await makePage(`Doomed ${round}`);
+      await db.insert(schema.pageTranslations).values({
+        pageId: doomed.id,
+        language: "fr",
+        title: `Condamnée ${round}`,
+        content: instance(shared.id),
+      });
+      const experimentId = crypto.randomUUID();
+      experimentIds.push(experimentId);
+      await db.insert(schema.experiments).values({
+        id: experimentId,
+        name: `Doomed test ${round} ${suffix}`,
+        kind: "page",
+        status: "draft",
+        allocation: "split",
+        goal: { type: "event", event: "signup" },
+        pageId: doomed.id,
+      });
+      await db.insert(schema.experimentVariants).values([
+        {
+          id: crypto.randomUUID(),
+          experimentId,
+          key: "a",
+          name: "Original",
+          weight: 50,
+          position: 0,
+        },
+        {
+          id: crypto.randomUUID(),
+          experimentId,
+          key: "b",
+          name: "With it",
+          weight: 50,
+          content: instance(shared.id),
+          base: instance(shared.id),
+          position: 1,
+        },
+      ]);
+      await db.insert(schema.pageRules).values({
+        id: crypto.randomUUID(),
+        pageId: doomed.id,
+        segment: "device",
+        value: "phone",
+        content: instance(shared.id),
+        label: "With it",
+        experimentId,
+      });
+      const responses: Response[] = await Promise.all([
+        call("DELETE", `/api/admin/components/${shared.id}`, cookie),
+        call("DELETE", `/api/admin/pages/${doomed.id}`, cookie),
+      ]);
+      for (const response of responses)
+        assert.ok(response.ok, `${round}: ${await response.clone().text()}`);
+      const [gone] = await db
+        .select({ id: schema.pages.id })
+        .from(schema.pages)
+        .where(eq(schema.pages.id, doomed.id));
+      assert.equal(gone, undefined, `${round}`);
+    }
+    // And while an overlay its translation and split test link to is
+    // renamed, which takes the same rows in the same order. The rename is
+    // held at a component that links to it (after the translation, before
+    // the variant) until the delete is waiting too.
+    const opensIt = (name: string) =>
+      ({
+        ROOT: node("Page", {}, null, ["cta"]),
+        cta: node(
+          "Button",
+          { label: "See the sale", href: overlayHref(name) },
+          "ROOT",
+        ),
+      }) as unknown as PageContent;
+    const waitingOnLocks = async (count: number) => {
+      for (let tries = 0; tries < 200; tries++) {
+        const { rows } = await db.execute<{ waiting: number }>(
+          sql`select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        if ((rows[0]?.waiting ?? 0) >= count) return;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.fail(`${count} waiting on a lock`);
+    };
+    for (const round of [1, 2]) {
+      const sale = await ok<{ id: string; name: string }>(
+        await call("POST", "/api/admin/overlays", cookie, {
+          starter: "blank-modal",
+          title: `Sale ${round} ${suffix}`,
+        }),
+        201,
+      );
+      pageIds.push(sale.id);
+      const banner = await make(`Banner ${round}`, {
+        tree: {
+          ...cardTree(),
+          cta: node(
+            "Button",
+            { label: "See the sale", href: overlayHref(sale.name) },
+            "card",
+          ),
+        },
+      });
+      const doomed = await makePage(`Doomed link ${round}`);
+      await db.insert(schema.pageTranslations).values({
+        pageId: doomed.id,
+        language: "fr",
+        title: `Condamnée ${round}`,
+        content: opensIt(sale.name),
+      });
+      const experimentId = crypto.randomUUID();
+      experimentIds.push(experimentId);
+      await db.insert(schema.experiments).values({
+        id: experimentId,
+        name: `Doomed link test ${round} ${suffix}`,
+        kind: "page",
+        status: "draft",
+        allocation: "split",
+        goal: { type: "event", event: "signup" },
+        pageId: doomed.id,
+      });
+      await db.insert(schema.experimentVariants).values({
+        id: crypto.randomUUID(),
+        experimentId,
+        key: "b",
+        name: "With the sale",
+        weight: 50,
+        content: opensIt(sale.name),
+        base: opensIt(sale.name),
+        position: 1,
+      });
+      await db.insert(schema.pageRules).values({
+        id: crypto.randomUUID(),
+        pageId: doomed.id,
+        segment: "device",
+        value: "phone",
+        content: opensIt(sale.name),
+        label: "With the sale",
+        experimentId,
+      });
+      const calls = await db.transaction(async (tx) => {
+        await tx
+          .select({ id: schema.siteComponents.id })
+          .from(schema.siteComponents)
+          .where(eq(schema.siteComponents.id, banner.id))
+          .for("update");
+        const renaming = call(
+          "PUT",
+          `/api/admin/overlays/${sale.id}/name`,
+          cookie,
+          { name: `${sale.name}-renamed` },
+        );
+        await waitingOnLocks(1);
+        const deleting = call(
+          "DELETE",
+          `/api/admin/pages/${doomed.id}`,
+          cookie,
+        );
+        await waitingOnLocks(2);
+        return [renaming, deleting];
+      });
+      for (const response of await Promise.all(calls))
+        assert.ok(response.ok, `${round}: ${await response.clone().text()}`);
     }
 
     // N10 and H1: an agent's translation into an instance with as many
