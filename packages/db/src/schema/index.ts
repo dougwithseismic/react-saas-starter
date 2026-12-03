@@ -28,5 +28,6 @@ export * from "./paywalls.js";
 export * from "./review-boards.js";
 export * from "./site-status.js";
 export * from "./sso.js";
+export * from "./status.js";
 export * from "./store.js";
 export * from "./webhooks.js";

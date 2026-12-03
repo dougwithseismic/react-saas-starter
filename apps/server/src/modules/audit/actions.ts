@@ -1309,6 +1309,25 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/alerts/deliveries/{id}/retry",
     action: "alerts.delivery_retried",
   },
+  // The status page's incidents (PRD 72).
+  {
+    method: "POST",
+    path: "/api/admin/status/incidents",
+    action: "status.incident_opened",
+    target: { type: "status_incident", response: "id" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/status/incidents/{incidentId}/updates",
+    action: "status.incident_updated",
+    target: { type: "status_incident", param: "incidentId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/status/incidents/{incidentId}/resolve",
+    action: "status.incident_resolved",
+    target: { type: "status_incident", param: "incidentId" },
+  },
   // Automations (PRD 82): a recipe's switch, schedule and channels, a test
   // send, and the site audit's Run now (part B).
   {

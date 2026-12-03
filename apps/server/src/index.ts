@@ -67,6 +67,7 @@ import { prunePageVersions } from "./modules/pages/versions.js";
 import { prunePaywallReaders } from "./modules/paywalls/readers.js";
 import { createSiteSettings } from "./modules/seo/settings.js";
 import { createSiteStatus } from "./modules/site-status/service.js";
+import { createStatus, statusChecksFor } from "./modules/status/service.js";
 import { storeOrderHooks } from "./modules/store/orders.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks } from "./modules/webhooks/service.js";
@@ -235,6 +236,11 @@ const auth = createAuth(db, env, analytics, logger, [], {
   seats: billing.seats,
   appEvents,
 });
+// The status page (PRD 72): its checks run below, every minute.
+const status = createStatus(db, {
+  checks: statusChecksFor(db, env),
+  logger,
+});
 const app = createApp(
   db,
   auth,
@@ -259,6 +265,7 @@ const app = createApp(
   meta,
   feeds,
   mcpAnalytics,
+  status,
 );
 const server = serve({
   fetch: (request, bindings) =>
@@ -825,6 +832,26 @@ const metaPruning = setInterval(
   24 * 60 * 60 * 1000,
 );
 metaPruning.unref();
+// The status page's checks (PRD 72). Looked at every 15 seconds so a
+// minute is never skipped; the minute is claimed in job_runs, so one
+// replica checks it, and two failures in a row show as degraded.
+let statusTicking = false;
+async function checkStatus() {
+  if (statusTicking) return;
+  statusTicking = true;
+  try {
+    await status.tick();
+  } catch (error) {
+    logger.warn(
+      { errorName: error instanceof Error ? error.name : "Error" },
+      "The status checks failed; the next run retries",
+    );
+  } finally {
+    statusTicking = false;
+  }
+}
+const statusChecks = setInterval(checkStatus, 15 * 1000);
+statusChecks.unref();
 let closing = false;
 async function shutdown() {
   if (closing) return;
@@ -856,6 +883,7 @@ async function shutdown() {
   clearInterval(feedBuilds);
   clearInterval(metaDelivery);
   clearInterval(metaPruning);
+  clearInterval(statusChecks);
   server.close(async () => {
     // Hooks and jobs still running get up to 7 s, alongside analytics'
     // flush, inside the 10 s below; a hook that doesn't finish is claimed

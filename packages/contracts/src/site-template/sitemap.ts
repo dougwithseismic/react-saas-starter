@@ -32,6 +32,8 @@ export const sitemap = {
   },
   partners: "/partners",
   changelog: "/changelog",
+  /** Live checks, uptime and incidents (PRD 72). */
+  status: "/status",
   /** The app's UI kit, live (PRD 108, part C2). */
   uiKit: "/ui-kit",
   tools: "/tools",

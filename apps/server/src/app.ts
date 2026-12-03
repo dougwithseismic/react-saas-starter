@@ -5,6 +5,7 @@ import {
   changelogFeedPath,
   newsletterAddress,
   newsletterFeedPath,
+  statusFeedPath,
 } from "@repo/contracts";
 import type { Database } from "@repo/db";
 import type { Context, MiddlewareHandler } from "hono";
@@ -161,6 +162,8 @@ import {
   type SiteStatusService,
 } from "./modules/site-status/service.js";
 import { createSiteStyles } from "./modules/site-styles/service.js";
+import { statusFeedRoutes } from "./modules/status/rss.js";
+import { createStatus, type StatusService } from "./modules/status/service.js";
 import { storeOrderHooks } from "./modules/store/orders.js";
 import { storeOpens } from "./modules/store/routes.js";
 import { checkoutOn, createStore } from "./modules/store/service.js";
@@ -251,6 +254,9 @@ export function createApp(
   // give one with a fake PostHog client; without one, the routes make
   // their own from the environment, with the buyer's beforeSend.
   givenMcpAnalytics?: McpAnalytics,
+  // The status page (PRD 72). The server's runs the checks every minute;
+  // without one, the app makes its own, which nothing ticks.
+  status: StatusService = createStatus(db, { logger }),
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -564,6 +570,9 @@ export function createApp(
     createPageSchedules(db, { pages, components, audit, logger });
   pageSchedules.onRun(clearSite);
   siteStatus.onChange(clearSite);
+  // A component going degraded or back up shows in the footer's dot: only
+  // the rendered pages hold it.
+  status.onChange(() => renderer.clear());
   // A change of status is news to hooks and the publish notification.
   siteStatus.onStatusChanged(appEvents.siteStatusChanged);
   // The newsletter (PRD 100): an unsubscribe from any email stops the next
@@ -600,6 +609,7 @@ export function createApp(
   app.use(answersFeedPath, gate.feed);
   app.use(changelogFeedPath, gate.feed);
   app.use(newsletterFeedPath, gate.feed);
+  app.use(statusFeedPath, gate.feed);
   // Admin → Docs. Files are re-read on each request in development, so an
   // edit to `docs/handbook` shows on the next page load.
   const handbook = createHandbook({
@@ -724,6 +734,7 @@ export function createApp(
       feeds: givenFeeds,
       readers,
       mcpAnalytics: givenMcpAnalytics,
+      status,
       onSiteChange: (clear) => siteCaches.push(clear),
     }),
   );
@@ -763,6 +774,13 @@ export function createApp(
   app.route(
     "/",
     changelogFeedRoutes(changelog, {
+      origin: env.APP_ORIGIN,
+      siteName: env.APP_NAME,
+    }),
+  );
+  app.route(
+    "/",
+    statusFeedRoutes(status, {
       origin: env.APP_ORIGIN,
       siteName: env.APP_NAME,
     }),

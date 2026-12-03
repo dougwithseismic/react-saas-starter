@@ -518,6 +518,22 @@ export function createAudit(
             }
           : null;
       }
+      case "status_incident": {
+        const [row] = await db
+          .select({
+            title: schema.statusIncidents.title,
+            status: schema.statusIncidents.status,
+            impact: schema.statusIncidents.impact,
+          })
+          .from(schema.statusIncidents)
+          .where(eq(schema.statusIncidents.id, id));
+        return row
+          ? {
+              label: row.title,
+              state: { status: row.status, impact: row.impact },
+            }
+          : null;
+      }
       default:
         return null;
     }

@@ -102,6 +102,8 @@ export const adminAgentToolSchema = agentToolDescriptorSchema.extend({
   mode: agentToolModeSchema,
   // Tools that write start disabled until an admin turns them on.
   writes: z.boolean(),
+  // A write that always waits for approval: never "on" (PRD 72).
+  approvalOnly: z.boolean().optional(),
   defaultDescription: z.string(),
   descriptionOverride: z.string().nullable(),
   calls: z.number().int(),

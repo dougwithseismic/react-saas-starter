@@ -57,6 +57,7 @@ const AdminAnalyticsPage = lazy(() => import("../features/admin/analytics"));
 const AdminAuditPage = lazy(() => import("../features/admin/audit"));
 const AdminSetupPage = lazy(() => import("../features/admin/setup"));
 const AdminAlertsPage = lazy(() => import("../features/admin/alerts"));
+const AdminStatusPage = lazy(() => import("../features/admin/status"));
 const AdminAutomationsPage = lazy(
   () => import("../features/admin/automations"),
 );
@@ -1279,6 +1280,12 @@ const adminAlerts = createRoute({
   path: "alerts",
   component: AdminAlertsPage,
 });
+// The status page's incidents (PRD 72)
+const adminStatus = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "status",
+  component: AdminStatusPage,
+});
 // Automations (PRD 82)
 const adminAutomations = createRoute({
   getParentRoute: () => adminRoute,
@@ -1894,6 +1901,7 @@ const routeTree = root.addChildren([
     adminAudit,
     adminSetup,
     adminAlerts,
+    adminStatus,
     adminAutomations,
     adminIntegrations,
     adminDevelopers,

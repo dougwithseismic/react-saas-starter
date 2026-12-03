@@ -47,7 +47,9 @@ const emailSettings = [
   "LOOPS_VERIFY_EMAIL_TEMPLATE_ID",
   "LOOPS_INVITATION_TEMPLATE_ID",
 ] as const;
-export function missingEmailSettings(env: Environment) {
+export function missingEmailSettings(
+  env: Pick<Environment, (typeof emailSettings)[number]>,
+) {
   return emailSettings.filter((name) => !env[name]);
 }
 function templateIds(

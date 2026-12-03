@@ -3,7 +3,10 @@
  * ("site-header", "site-footer") so it is edited once, in the same editor.
  * The header and its mega menu are in nav.tsx.
  */
+import { footerColumnLinks, statusPagePath } from "@repo/contracts";
+import { useQuery } from "@tanstack/react-query";
 import { EmailForm } from "../../audience/email-form";
+import { statusSummaryOptions } from "../../status/queries";
 import { Wordmark } from "../kit/brand";
 import {
   ELink,
@@ -43,6 +46,24 @@ type FooterProps = {
   spotting?: boolean;
 };
 
+/**
+ * The dot beside the footer's link to /status (PRD 72) while a component
+ * is degraded or an incident is open; nothing while all is well.
+ */
+function StatusDot() {
+  const { data } = useQuery(statusSummaryOptions);
+  if (!data || data.state === "operational") return null;
+  return (
+    <span
+      role="img"
+      aria-label={data.text}
+      title={data.text}
+      className="site-footer-status"
+      data-state={data.state}
+    />
+  );
+}
+
 function SiteFooterView({
   newsletterNote = "",
   newsletterButton = "Subscribe",
@@ -67,13 +88,14 @@ function SiteFooterView({
                 className="site-footer-name t-h5"
               />
               <ul className="site-footer-menu">
-                {(column.links ?? []).map((_, l) => (
+                {(column.links ?? []).map((link, l) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids
                   <li key={l}>
                     <ELink
                       path={`columns.${index}.links.${l}`}
                       className="site-footer-link"
                     />
+                    {link.href === statusPagePath && <StatusDot />}
                   </li>
                 ))}
               </ul>
@@ -197,7 +219,7 @@ export const SiteFooter = defineBlock(SiteFooterView, {
           fields: linkItem,
           make: () => ({ label: "New link", href: "/" }),
           // The Compare column lists every comparison (PRD 115).
-          max: 16,
+          max: footerColumnLinks,
         },
       ],
       make: () => ({ title: "Column", links: [] }),

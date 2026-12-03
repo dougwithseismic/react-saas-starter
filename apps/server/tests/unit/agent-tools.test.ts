@@ -195,6 +195,8 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "list_annotations",
     "reply_to_annotation",
     "mark_annotation_fixed",
+    "get_status",
+    "draft_incident_update",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -214,6 +216,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "draft_community_post",
     "draft_form",
     "draft_glossary_term",
+    "draft_incident_update",
     "draft_post",
     "draft_product",
     "import_page",
