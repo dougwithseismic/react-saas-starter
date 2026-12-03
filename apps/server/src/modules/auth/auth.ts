@@ -3,7 +3,7 @@ import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { passkey } from "@better-auth/passkey";
 import { impersonationMinutes, isReadOnly } from "@repo/contracts";
-import { asc, type Database, eq, schema } from "@repo/db";
+import { and, asc, type Database, eq, isNotNull, or, schema } from "@repo/db";
 import { betterAuth } from "better-auth";
 import {
   admin,
@@ -30,7 +30,10 @@ import { createExperiments } from "../experiments/service.js";
 import type { AppEvents } from "../hooks/service.js";
 import { forgetMcpCaller } from "../mcp-analytics/forget.js";
 import { createOrganizationPlugin } from "../organizations/plugin.js";
-import { forgetPaywallAccount } from "../paywalls/readers.js";
+import {
+  forgetPaywallAccount,
+  unlinkPaywallAccount,
+} from "../paywalls/readers.js";
 import { trustsPrivateIdps } from "../sso/domain.js";
 import {
   ssoPlugin,
@@ -112,6 +115,26 @@ export function createAuth(
       person.email.toLowerCase() === env.DEMO_EMAIL?.toLowerCase() &&
       isReadOnly(person.role)
     );
+  };
+  /**
+   * What the shared demo login's sessions from before PRD 106 still hold
+   * (each one's IP address and device) and the browsers its free reads
+   * were counted on, cleared. Idempotent, and cheap once done.
+   */
+  const forgetDemoTraces = async (userId: string) => {
+    await db
+      .update(schema.session)
+      .set({ ipAddress: null, userAgent: null })
+      .where(
+        and(
+          eq(schema.session.userId, userId),
+          or(
+            isNotNull(schema.session.ipAddress),
+            isNotNull(schema.session.userAgent),
+          ),
+        ),
+      );
+    await unlinkPaywallAccount(db, userId);
   };
   const auth = betterAuth({
     appName: env.APP_NAME,
@@ -258,10 +281,14 @@ export function createAuth(
             // The shared demo login (DEMO_EMAIL), which feature pages'
             // Try it signs any visitor into (PRD 106), keeps no one's IP
             // or device: everyone signed in to it sees its sessions, and
-            // nothing needs them.
+            // nothing needs them. Each sign-in also clears them from its
+            // sessions from before that, and unlinks the browsers its free
+            // reads were counted on then: a viewer reads as a signed-out
+            // visitor now (paywalls/readers.ts).
             if (env.DEMO_EMAIL && (await isDemoLogin(session.userId))) {
               data.ipAddress = null;
               data.userAgent = null;
+              await forgetDemoTraces(session.userId);
             }
             if (!session.activeOrganizationId) {
               const [membership] = await db

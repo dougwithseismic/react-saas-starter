@@ -26,6 +26,7 @@ test("viewers see the admin panel but can't change anything", {
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   const users: string[] = [];
   const formIds: string[] = [];
+  const readers = { viewer: crypto.randomUUID(), member: crypto.randomUUID() };
 
   async function call(
     method: string,
@@ -108,7 +109,25 @@ test("viewers see the admin panel but can't change anything", {
 
     // Feature pages' Try it signs any visitor into the demo login (PRD
     // 106), and everyone signed in to it sees its sessions: they keep no
-    // IP or device. Anyone else's keep theirs.
+    // IP or device. Anyone else's keep theirs. Sessions from before that,
+    // and browsers whose free reads were counted against the demo then,
+    // are cleared at its next sign-in.
+    const before = { ipAddress: "198.51.100.7", userAgent: "Old browser" };
+    await db
+      .update(schema.session)
+      .set(before)
+      .where(inArray(schema.session.userId, [viewer.id, member.id]));
+    await db.insert(schema.paywallReaders).values([
+      { id: readers.viewer, userId: viewer.id },
+      { id: readers.member, userId: member.id },
+    ]);
+    await db.insert(schema.paywallReads).values(
+      [viewer.id, member.id].map((id) => ({
+        subject: `u:${id}`,
+        month: "2026-12",
+        target: `page_${suffix}`,
+      })),
+    );
     const demoAuth = createAuth(
       db,
       { ...env, DEMO_EMAIL: `VIEWER-${suffix}@example.com` },
@@ -146,6 +165,39 @@ test("viewers see the admin panel but can't change anything", {
         name,
       );
     }
+    const sessionsOf = (userId: string) =>
+      db
+        .select({
+          ip: schema.session.ipAddress,
+          agent: schema.session.userAgent,
+        })
+        .from(schema.session)
+        .where(eq(schema.session.userId, userId));
+    assert.deepEqual(
+      new Set((await sessionsOf(viewer.id)).map((row) => row.ip ?? row.agent)),
+      new Set([null]),
+    );
+    assert.ok(
+      (await sessionsOf(member.id)).some(
+        (row) => row.ip === before.ipAddress && row.agent === before.userAgent,
+      ),
+    );
+    const linkedTo = async (id: string) =>
+      (
+        await db
+          .select({ userId: schema.paywallReaders.userId })
+          .from(schema.paywallReaders)
+          .where(eq(schema.paywallReaders.id, id))
+      )[0]?.userId;
+    assert.equal(await linkedTo(readers.viewer), null);
+    assert.equal(await linkedTo(readers.member), member.id);
+    const readsOf = async (id: string) =>
+      db.$count(
+        schema.paywallReads,
+        eq(schema.paywallReads.subject, `u:${id}`),
+      );
+    assert.equal(await readsOf(viewer.id), 0);
+    assert.equal(await readsOf(member.id), 1);
 
     // Viewers read every admin report.
     for (const path of [
@@ -343,6 +395,12 @@ test("viewers see the admin panel but can't change anything", {
   } finally {
     if (formIds.length)
       await db.delete(schema.forms).where(inArray(schema.forms.id, formIds));
+    await db
+      .delete(schema.paywallReads)
+      .where(eq(schema.paywallReads.target, `page_${suffix}`));
+    await db
+      .delete(schema.paywallReaders)
+      .where(inArray(schema.paywallReaders.id, Object.values(readers)));
     if (users.length)
       await db.delete(schema.user).where(inArray(schema.user.id, users));
     await pool.end();

@@ -239,7 +239,10 @@ account write gets the 403 above, and the public site's visitor writes go throug
 visitor's. Its sessions keep no IP address or device (`isDemoLogin` in `modules/auth/auth.ts`, a
 session `create.before` hook that clears both for `DEMO_EMAIL`'s account while it's a viewer):
 everyone signed in to it can see them under Signed-in devices, and nothing needs them. Anyone
-else's sessions keep both.
+else's sessions keep both. The same hook clears what came before this, with no migration: each
+sign-in to the demo also clears the IP address and device of its older sessions and unlinks any
+browser its free reads were counted on (`forgetDemoTraces`, with `unlinkPaywallAccount` in
+`paywalls/readers.ts`); once done, it updates nothing.
 
 **The demo tour (PRD 56).** "Open the demo" signs in and lands on `/admin?tour=welcome` (or the
 `redirect` if there is one), which offers a five-step tour on the real screens: the home page in
