@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -37,7 +37,7 @@ Tools that read are on by default. Tools that write (`decide_affiliate_applicati
 `create_overlay`, `update_overlay_settings`, `set_page_access`, `set_answer_access`,
 `set_free_reads`, `save_course_translation`, `save_component_variants`, `update_design_task`,
 `reply_to_annotation`, `mark_annotation_fixed`, `draft_community_post`, `community_moderate`,
-`draft_incident_update`) are off until an admin
+`draft_incident_update`, `write_review_brief`) are off until an admin
 changes them at Admin → Agents (`/admin/agents`). A tool that writes has three modes: **Off**,
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
@@ -408,12 +408,29 @@ work; the server calls no model. All four tools are admin-only and refuse viewer
     the file the baseline on its branch, deletes the variants folder and sets the task done.
   - No page changes until an admin applies a variant and publishes it. Audited as
     `component.variants_saved` (or `design_task.updated` for files).
-- `update_design_task` (`{ taskId, status, note? }`, writes) sets `in_progress`, `needs_input`
-  (with the agent's question as the note) or `done`. A task the admin closed answers 409, except
-  `done` on one listed for its discarded files, which drops them and leaves it closed. Done
-  drops the files the admin discarded from the task.
+- `update_design_task` (`{ taskId, status, note?, prUrl? }`, writes) sets `in_progress`,
+  `needs_input` (with the agent's question as the note) or `done`. A task the admin closed
+  answers 409, except `done` on one listed for its discarded files, which drops them and leaves
+  it closed. Done drops the files the admin discarded from the task. `prUrl`, one https address,
+  is for an Open a pull request task only (400 on any other): its review board links it.
 
 See [Design workspace](design-workspace).
+
+**Ship (PRD 112, part B)** (`modules/agent-tools/ship-tools.ts`). Ship's **Open a pull request**
+makes a design task with the `ship` preset for the admin's own agent; the site holds no GitHub
+token. Both tools are admin-only and refuse viewers too.
+
+- `get_review_bundle` (`{ taskId }` or `{ board }`, reads) returns what the pull request needs:
+  the board's brief, state and link, each change with its open, compare and screenshot links, the
+  code changes with their files, the notes resolved, and a title and markdown description. Over
+  MCP the 1280 px before and after come inline as images, up to 4 MB. A task without a board
+  bundles the code changes and notes since the last ship. Any other kind of task answers 400.
+  The agent then commits, pushes and opens the pull request with its own tools and reports the
+  address with `update_design_task` (`prUrl`).
+- `write_review_brief` (`{ board, brief, version? }`, writes) writes a board's brief: a new
+  version, which needs approving again. Refused (409) once the board is published, or if it has
+  moved past `version`. Audited as `review_board.updated`, beside `agent_tool.called`.
+- No tool approves or publishes a board, or changes Ship's settings: only a person does.
 
 **Notes on components (PRD 111, part A)** (`modules/agent-tools/annotation-tools.ts`). Admins pin
 notes on components in Admin → Design, and **Fix with agent** turns each into a design task

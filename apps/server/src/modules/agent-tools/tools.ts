@@ -107,6 +107,7 @@ import type { Pages } from "../pages/service.js";
 import type { PageTranslations } from "../pages/translations.js";
 import type { Paywalls } from "../paywalls/service.js";
 import type { PageRules } from "../personalisation/service.js";
+import type { Ship } from "../ship/service.js";
 import type { SiteStatusService } from "../site-status/service.js";
 import type { SiteStylesStore } from "../site-styles/service.js";
 import type { StatusService } from "../status/service.js";
@@ -132,6 +133,7 @@ import {
   inputJsonSchema,
   noInput,
 } from "./registry.js";
+import { shipTools } from "./ship-tools.js";
 import { statusTools } from "./status-tools.js";
 import { storeTools } from "./store-tools.js";
 
@@ -218,6 +220,8 @@ export type AgentToolServices = {
   annotations?: Annotations;
   // The status page (PRD 72): read the checks, draft incident updates.
   status?: StatusService;
+  // Ship (PRD 112, part B): review boards, for pull requests and briefs.
+  ship?: Ship;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1779,5 +1783,11 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     }),
     // The status page (PRD 72).
     ...statusTools({ status: services.status }),
+    // Ship's pull requests and briefs (PRD 112, part B).
+    ...shipTools({
+      ship: services.ship,
+      tasks: services.designTasks,
+      origin: services.origin,
+    }),
   ];
 }

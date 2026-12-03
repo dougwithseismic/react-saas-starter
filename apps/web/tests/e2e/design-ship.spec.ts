@@ -1,6 +1,7 @@
 import { type Page as BrowserPage, expect, test } from "@playwright/test";
 import {
   type ComparePageSideData,
+  type DesignTask,
   defaultSiteStyles,
   type PageContent,
   type ReviewBoard,
@@ -8,19 +9,23 @@ import {
   type ReviewShot,
   type ShipChange,
   type ShipChangeSet,
+  type ShipCodeChange,
+  type ShipSettings,
   starterPageContent,
 } from "@repo/contracts";
 import { expectControlsApart } from "./layout";
 import { stubShell } from "./shell";
 
-// Ship (PRD 112, part A): the Ship button in Admin → Design, a review
-// board with each change's before and after, its screenshots, approving a
-// version, a draft that moves after, and publishing; and the demo viewer,
-// who reads a board but can't act on it. The API is stubbed and keeps the
-// boards in memory; who may do what, the approval rule and the publish
-// itself are tested against a database in
-// apps/server/tests/integration/ship.test.ts.
+// Ship (PRD 112): the Ship button in Admin → Design, a review board with
+// each change's before and after, its screenshots, approving a version, a
+// draft that moves after, and publishing; asking your agent for a pull
+// request and the link it reports; a site that publishes only approved
+// reviews; and the demo viewer, who reads a board but can't act on it. The
+// API is stubbed and keeps the boards in memory; who may do what, the
+// approval rule and the publish itself are tested against a database in
+// apps/server/tests/integration/ship.test.ts and ship-pull-requests.test.ts.
 const now = "2026-12-03T10:00:00.000Z";
+const later = "2026-12-03T10:05:00.000Z";
 const grace = { id: "user_e2e", name: "Grace Hopper" };
 const boardId = "b0".repeat(16);
 const errors = new WeakMap<BrowserPage, string[]>();
@@ -50,6 +55,24 @@ const launch: ShipChange = {
   scheduledAt: null,
   updatedAt: now,
 };
+
+/** A design task's files on the agent's branch: a code change. */
+const compact: ShipCodeChange = {
+  taskId: "c1".repeat(16),
+  target: "ui:Button",
+  targetName: "Button",
+  preset: "polish",
+  status: "done",
+  files: [
+    {
+      path: "packages/ui/src/components/button.variants/compact.tsx",
+      name: "Compact",
+      note: "Tighter padding",
+    },
+  ],
+  updatedAt: now,
+};
+const prUrl = "https://github.com/acme/site/pull/42";
 
 function pageContent(heading: string): PageContent {
   const content = structuredClone(starterPageContent(heading));
@@ -117,6 +140,7 @@ function boardOf(shots: boolean, extra: Partial<ReviewBoard> = {}) {
     notes: [],
     decisions: [],
     published: null,
+    pullRequest: null,
     createdBy: grace,
     createdAt: now,
     updatedAt: now,
@@ -173,11 +197,24 @@ async function signedIn(
   {
     role = "admin",
     board = null,
-  }: { role?: "admin" | "viewer"; board?: ReviewBoard | null } = {},
+    code = [],
+    requireApproval = false,
+  }: {
+    role?: "admin" | "viewer";
+    board?: ReviewBoard | null;
+    code?: ShipCodeChange[];
+    requireApproval?: boolean;
+  } = {},
 ) {
   const writes: Write[] = [];
   const uploads: ReturnType<typeof readShots>[] = [];
-  const state = { board, changes: [pricing, launch] };
+  const state = {
+    board,
+    changes: [pricing, launch],
+    code,
+    settings: { requireApproval } as ShipSettings,
+    tasks: [] as DesignTask[],
+  };
   page.on("request", (request) => {
     const url = new URL(request.url()).pathname;
     if (request.method() === "GET" || !url.startsWith("/api/admin/")) return;
@@ -266,12 +303,67 @@ async function signedIn(
     route.fulfill({
       json: {
         content: state.changes,
-        code: [],
+        code: state.code,
         notes: [],
         since: null,
       } satisfies ShipChangeSet,
     }),
   );
+  // Ship's setting, and asking the agent for a pull request (part B).
+  await page.route("**/api/admin/design/ship/settings", (route) => {
+    if (route.request().method() === "PUT")
+      state.settings = route.request().postDataJSON() as ShipSettings;
+    return route.fulfill({ json: state.settings });
+  });
+  await page.route("**/api/admin/design/ship/pull-request", (route) => {
+    const asked = route.request().postDataJSON() as {
+      board?: string;
+      note: string;
+    };
+    const task: DesignTask = {
+      id: `${state.tasks.length + 1}`.padStart(32, "a"),
+      target: null,
+      targetName: asked.board ? (state.board?.title ?? "") : "Code changes",
+      preset: "ship",
+      count: 1,
+      text: asked.note,
+      view: { widths: [], state: null, states: [], theme: "light" },
+      status: "open",
+      note: null,
+      image: null,
+      screenshots: [],
+      variants: [],
+      files: [],
+      discarded: [],
+      applyFrom: null,
+      board: asked.board ?? null,
+      prUrl: null,
+      createdBy: grace,
+      createdAt: now,
+      updatedAt: now,
+    };
+    state.tasks.push(task);
+    if (asked.board && state.board)
+      state.board = {
+        ...state.board,
+        pullRequest: {
+          taskId: task.id,
+          status: "open",
+          url: null,
+          note: "",
+          updatedAt: now,
+        },
+      };
+    return route.fulfill({ json: { task, created: true } });
+  });
+  // A board asks again for its pull request's task while the agent has it.
+  await page.route("**/api/admin/design/tasks/*", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1);
+    const task = state.tasks.find((each) => each.id === id);
+    return task
+      ? route.fulfill({ json: task })
+      : route.fulfill({ status: 404, json: { error: "Not found" } });
+  });
   // The boards, and one board.
   await page.route("**/api/admin/design/boards", (route) => {
     const request = route.request();
@@ -436,8 +528,8 @@ test("an admin sends what's changed for review, and the board takes its screensh
   await page.goto("/admin/design?view=reviews");
   await expect(page.getByText("No review boards yet")).toBeVisible();
 
-  // One button, top right, with how much has changed. A pull request is
-  // part B: it shows, and can't be picked.
+  // One button, top right, with how much has changed. With no code
+  // changes there's nothing for a pull request.
   await expect(shipButton(page)).toHaveAttribute("data-ship-count", "2");
   await shipButton(page).click();
   await expect(
@@ -445,7 +537,7 @@ test("an admin sends what's changed for review, and the board takes its screensh
   ).toHaveAttribute("data-disabled", "");
   await expect(
     page.getByRole("menuitem", { name: /Open a pull request/ }),
-  ).toContainText("Not yet");
+  ).toContainText("No code changes since the last ship");
   await page.getByRole("menuitem", { name: "Submit for review…" }).click();
 
   // Everything's picked to begin with; the new page says it's new, and
@@ -674,6 +766,134 @@ test("publishing sends each change through its own publish, from a board or stra
   ).toContainText("Nothing to ship");
 });
 
+test("an admin asks their agent for a pull request, from Ship or a board, and the board links the one it opens", async ({
+  page,
+  isMobile,
+}) => {
+  test.slow();
+  const { writes, state } = await signedIn(page, {
+    board: boardOf(true, { code: [compact] }),
+    code: [compact],
+  });
+  await page.goto("/admin/design?view=reviews");
+  await shipButton(page).click();
+  const item = page.getByRole("menuitem", { name: /Open a pull request/ });
+  await expect(item).not.toHaveAttribute("data-disabled", "");
+  await expect(item).toContainText("1 code change, through your agent");
+  await item.click();
+  const dialog = page.getByRole("dialog", { name: "Open a pull request" });
+  await expect(dialog).toContainText(
+    "Your agent commits 1 code change on its branch",
+  );
+  await expect(dialog).toContainText("The site never holds a GitHub token.");
+  await dialog
+    .getByRole("textbox", { name: "Note for your agent" })
+    .fill("Base it on release/next");
+  await dialog.getByRole("button", { name: "Send to your agent" }).click();
+  await expect(dialog).toBeHidden();
+  expect(writes.at(-1)).toEqual({
+    method: "POST",
+    url: "/api/admin/design/ship/pull-request",
+    body: { note: "Base it on release/next" },
+  });
+  await expect(page.getByText("Sent to your agent")).toBeVisible();
+
+  // From the board: its code changes, and where its pull request stands.
+  await page.goto(`/admin/design/boards/${boardId}`);
+  const code = page.getByRole("region", { name: "Code changes", exact: true });
+  await expect(code).toContainText("Button");
+  await expect(code).toContainText("button.variants/compact.tsx");
+  await code.getByRole("button", { name: "Open a pull request" }).click();
+  const fromBoard = page.getByRole("dialog", { name: "Open a pull request" });
+  await expect(fromBoard).toContainText(
+    "this board's brief, screenshots and link",
+  );
+  await fromBoard.getByRole("button", { name: "Send to your agent" }).click();
+  await expect(fromBoard).toBeHidden();
+  expect(writes.at(-1)).toMatchObject({
+    url: "/api/admin/design/ship/pull-request",
+    body: { board: boardId, note: "" },
+  });
+  await expect(code.locator('[data-pull-request="open"]')).toContainText(
+    "Not opened yet",
+  );
+  await expect(code.getByRole("button")).toHaveCount(0);
+
+  // The agent opens it and reports the address: the board, which checks
+  // its task again while its agent has it, links it.
+  const asked = state.board?.pullRequest;
+  if (!state.board || !asked) throw new Error("No pull request asked for");
+  state.tasks = state.tasks.map((each) =>
+    each.id === asked.taskId
+      ? { ...each, status: "done", prUrl, updatedAt: later }
+      : each,
+  );
+  state.board = {
+    ...state.board,
+    pullRequest: {
+      ...asked,
+      status: "done",
+      url: prUrl,
+      note: "Opened from design/compact-button",
+      updatedAt: later,
+    },
+  };
+  const link = code.getByRole("link", { name: "acme/site#42" });
+  await expect(link).toBeVisible({ timeout: 10_000 });
+  await expect(link).toHaveAttribute("href", prUrl);
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(code.locator('[data-pull-request="done"]')).toContainText(
+    "Opened from design/compact-button",
+  );
+  await expect(code.getByRole("button", { name: "Ask again" })).toBeVisible();
+  if (isMobile) expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
+test("a site that publishes only approved reviews keeps Publish off until the board's approved", async ({
+  page,
+}) => {
+  const { writes } = await signedIn(page, { board: boardOf(true) });
+  await page.goto("/admin/design?view=reviews");
+  const setting = page.getByRole("switch", {
+    name: "Publish needs an approved review",
+  });
+  await expect(setting).not.toBeChecked();
+  await setting.click();
+  await expect(setting).toBeChecked();
+  expect(writes.at(-1)).toEqual({
+    method: "PUT",
+    url: "/api/admin/design/ship/settings",
+    body: { requireApproval: true },
+  });
+  // Ship's own Publish is off: a board publishes, once it's approved.
+  await shipButton(page).click();
+  const publish = page.getByRole("menuitem", { name: /^Publish…/ });
+  await expect(publish).toHaveAttribute("data-disabled", "");
+  await expect(publish).toContainText(
+    "Needs an approved review: publish from its board",
+  );
+  await page.keyboard.press("Escape");
+
+  await page.goto(`/admin/design/boards/${boardId}`);
+  const button = page.getByRole("button", { name: "Publish", exact: true });
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveAttribute(
+    "title",
+    "This site publishes only approved reviews: approve version 1 first",
+  );
+  await expect(page.locator('[data-board-banner="approval"]')).toHaveText(
+    "This site publishes only approved reviews: Publish turns on once version 1 is approved.",
+  );
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Approve version 1" })
+    .getByRole("button", { name: "Approve" })
+    .click();
+  await expect(page.locator("[data-board-state]")).toHaveText("Approved");
+  await expect(button).toBeEnabled();
+  await expect(page.locator('[data-board-banner="approval"]')).toHaveCount(0);
+});
+
 test("the demo viewer reads a board but can't approve, ask for changes, publish or submit", async ({
   page,
   isMobile,
@@ -710,11 +930,17 @@ test("the demo viewer reads a board but can't approve, ask for changes, publish 
 
   if (isMobile) expect(await overflow(page)).toBeLessThanOrEqual(0);
 
-  // Ship, in Admin → Design, opens the boards but sends nothing.
+  // Ship, in Admin → Design, opens the boards but sends nothing. Design's
+  // first load pulls in every site block it draws live: give it time.
   await page.getByRole("link", { name: "Back to reviews" }).click();
-  await expect(page.locator(`[data-board="${boardId}"]`)).toBeVisible();
+  await expect(page.locator(`[data-board="${boardId}"]`)).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByRole("switch", { name: "Publish needs an approved review" }),
+  ).toBeDisabled();
   await shipButton(page).click();
-  for (const name of ["Submit for review…", "Publish…"])
+  for (const name of ["Submit for review…", "Publish…", "Open a pull request"])
     await expect(page.getByRole("menuitem", { name })).toHaveAttribute(
       "data-disabled",
       "",

@@ -397,6 +397,7 @@ export function apiRoutes(
       pages,
       components,
       styles: siteStyles,
+      tasks: designTasks,
     }),
     // Member profiles (PRD 101, part A2), which the community shows.
     profiles = createProfiles(db, { media, logger: createLogger(env) }),
@@ -1030,6 +1031,7 @@ export function apiRoutes(
             annotations,
             siteStyles,
             status,
+            ship,
           },
           {
             logger: createLogger(env),

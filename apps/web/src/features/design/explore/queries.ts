@@ -27,9 +27,9 @@ import {
   updateComponent,
 } from "../../editor/components/queries";
 
-const designTasksKey = [...adminKey, "design", "tasks"] as const;
+export const designTasksKey = [...adminKey, "design", "tasks"] as const;
 /** How often a list with an open task asks again. */
-const waitingPoll = 4000;
+export const waitingPoll = 4000;
 
 const anyOpen = (list: DesignTaskList | undefined) =>
   Boolean(list?.tasks.some((task) => isOpenDesignTask(task.status)));

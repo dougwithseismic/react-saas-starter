@@ -197,6 +197,8 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "mark_annotation_fixed",
     "get_status",
     "draft_incident_update",
+    "get_review_bundle",
+    "write_review_brief",
   ])
     assert.ok(names.includes(expected), expected);
   const writers = registry.all
@@ -241,6 +243,7 @@ test("the starting tools are valid, and only the writers are off by default", ()
     "update_feed_rules",
     "update_overlay_settings",
     "update_post",
+    "write_review_brief",
   ]);
   // No tool calls a model from the server.
   assert.equal(names.includes("write_variants"), false);
@@ -254,6 +257,9 @@ test("the starting tools are valid, and only the writers are off by default", ()
   // Only a person resolves or deletes a note (PRD 111).
   for (const name of names)
     assert.doesNotMatch(name, /(resolve|delete|remove)_annotation/);
+  // Only a person approves or publishes a review board (PRD 112).
+  for (const name of names)
+    assert.doesNotMatch(name, /approve|publish_(review|board|ship)|^publish$/);
   for (const name of writers)
     assert.equal(registry.get(name)?.audience, "admin");
 });

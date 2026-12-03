@@ -8,7 +8,9 @@
  * component's variants are checked layer by layer, then saved through the
  * components module, whose checks (componentDataSchema, unsafeComponentLink)
  * every component save goes through; they're drafts, so no page changes
- * until an admin applies and publishes one.
+ * until an admin applies and publishes one. Ship's Open a pull request
+ * tasks (PRD 112, part B) are listed here too, and read with
+ * get_review_bundle (ship-tools.ts).
  */
 import { randomBytes } from "node:crypto";
 import {
@@ -32,6 +34,7 @@ import {
   newComponentPathIssue,
   primitiveNames,
   primitiveTags,
+  reviewBoardPath,
   saveComponentVariantsSchema,
   styleKeys,
   styleStates,
@@ -50,7 +53,7 @@ import {
   inputJsonSchema,
   noInput,
 } from "./registry.js";
-import { withImages } from "./tool-images.js";
+import { inlineBudget, withImages } from "./tool-images.js";
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
 const writes = {
@@ -59,8 +62,6 @@ const writes = {
   idempotentHint: false,
 } as const;
 
-/** The images get_component_context sends inline over MCP, at most. */
-const inlineBudget = 4 * 1024 * 1024;
 /** The app's theme tokens, which UI kit and feature components draw with. */
 const tokensFile = "packages/ui/src/tokens.css";
 
@@ -129,6 +130,18 @@ export function designTaskTools({
         ? `/admin/design/c/${encodeURIComponent(target)}?panel=explore`
         : "/admin/design?view=explore",
     );
+  /** Where a task shows: its component's view, or a ship task's board. */
+  const taskView = (task: Pick<DesignTask, "target" | "board">) =>
+    task.board ? absolute(reviewBoardPath(task.board)) : viewOf(task.target);
+  /** A ship task (PRD 112, part B) is read with get_review_bundle. */
+  const notShip = (task: DesignTask) => {
+    if (task.preset === "ship")
+      throw new AgentToolFailure(
+        "INVALID_INPUT",
+        "This task asks for a pull request: read it with get_review_bundle, open the pull request from your branch, then report its address with update_design_task (prUrl)",
+        400,
+      );
+  };
   const summary = (task: DesignTask) => ({
     id: task.id,
     target: task.target,
@@ -147,6 +160,8 @@ export function designTaskTools({
     files: task.files.map((file) => file.path),
     discarded: task.discarded,
     ...(task.applyFrom ? { applyFrom: task.applyFrom } : {}),
+    // PRD 112, part B: a pull request's board and the address reported.
+    ...(task.preset === "ship" ? { board: task.board, prUrl: task.prUrl } : {}),
     askedBy: task.createdBy?.name ?? null,
     createdAt: task.createdAt,
   });
@@ -307,7 +322,7 @@ export function designTaskTools({
       name: "list_design_tasks",
       title: "List design tasks",
       description:
-        "Lists the design tasks admins asked for in Admin → Design → Explore that are still open (waiting, in progress or needing their input), and closed ones with variant files the admin discarded (only to delete them), oldest first: the component (target and name), what's asked (generate alternatives, polish, match a screenshot or a Figma frame, show all states, try a new feature, apply a code variant as the baseline), how many variants, the admin's words, the files attached and any the admin discarded (delete those), and a prompt that says what to do. Read one with get_component_context.",
+        "Lists the design tasks admins asked for in Admin → Design → Explore and Ship that are still open (waiting, in progress or needing their input), and closed ones with variant files the admin discarded (only to delete them), oldest first: the component (target and name), what's asked (generate alternatives, polish, match a screenshot or a Figma frame, show all states, try a new feature, apply a code variant as the baseline, open a pull request), how many variants, the admin's words, the files attached and any the admin discarded (delete those), and a prompt that says what to do. Read one with get_component_context, or an Open a pull request task with get_review_bundle.",
       audience: "admin",
       input: noInput,
       annotations: readOnly,
@@ -318,7 +333,7 @@ export function designTaskTools({
           tasks: open.map((task) => ({
             ...summary(task),
             prompt: designTaskPrompt(task),
-            view: viewOf(task.target),
+            view: taskView(task),
           })),
         };
       },
@@ -334,6 +349,7 @@ export function designTaskTools({
       viewers: false,
       async handler(input) {
         const task = input.taskId ? await service().get(input.taskId) : null;
+        if (task) notShip(task);
         const target = task ? task.target : (input.target ?? null);
         if (target !== null && !designTargetKind(target))
           throw new AgentToolFailure(
@@ -390,6 +406,7 @@ export function designTaskTools({
       annotations: writes,
       async handler(input, { session, auditAlso }) {
         const task = await service().writable(input.taskId);
+        notShip(task);
         const actor = session.user.id;
         if (task.preset === "apply")
           throw new AgentToolFailure(
@@ -567,7 +584,7 @@ export function designTaskTools({
       name: "update_design_task",
       title: "Update a design task",
       description:
-        "Says how a design task is going: in_progress when you start, needs_input with your question as the note when you need something from the admin, done with a note on what you made when you finish (and once you've deleted any files the admin discarded). A closed task stays closed: on one listed for its discarded files, done (once they're deleted) drops them from it.",
+        "Says how a design task is going: in_progress when you start, needs_input with your question as the note when you need something from the admin, done with a note on what you made when you finish (and once you've deleted any files the admin discarded). For an Open a pull request task, send prUrl, the pull request's https address, with done: its review board links it. A closed task stays closed: on one listed for its discarded files, done (once they're deleted) drops them from it.",
       audience: "admin",
       input: updateDesignTaskSchema,
       annotations: writes,
@@ -577,17 +594,28 @@ export function designTaskTools({
           input.taskId,
           input.status,
           input.note,
+          input.prUrl,
         );
         auditAlso({
           action: "design_task.updated",
           targetType: "design_task",
           targetId: saved.id,
           targetLabel: saved.targetName,
-          details: { status: saved.status },
+          // That one came, not the address: it names its owner on GitHub,
+          // and the task holds it.
+          details: {
+            status: saved.status,
+            ...(input.prUrl && { prUrl: true }),
+          },
         });
         return {
-          task: { id: saved.id, status: saved.status, note: saved.note },
-          view: viewOf(saved.target),
+          task: {
+            id: saved.id,
+            status: saved.status,
+            note: saved.note,
+            ...(saved.preset === "ship" ? { prUrl: saved.prUrl } : {}),
+          },
+          view: taskView(saved),
         };
       },
     }),

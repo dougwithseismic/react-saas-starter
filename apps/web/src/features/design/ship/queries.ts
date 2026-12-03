@@ -1,23 +1,30 @@
 /*
- * Ship's remote data (PRD 112, part A): what's changed since the last
- * ship, the review boards, and the writes. A publish changes pages,
+ * Ship's remote data (PRD 112): what's changed since the last ship, the
+ * review boards, Ship's settings, and the writes. A publish changes pages,
  * components and styles, so it refreshes everything under the admin key.
  */
 import {
+  designTaskSchema,
+  isOpenDesignTask,
   type ReviewBoard,
   type ReviewBoardCreate,
   type ReviewBoardUpdate,
   reviewBoardListSchema,
   reviewBoardSchema,
   type ShipPublish,
+  type ShipPullRequestCreate,
+  type ShipSettings,
   type ShipSide,
   type ShipWidth,
   shipChangeSetSchema,
   shipPublishResultSchema,
+  shipPullRequestResultSchema,
+  shipSettingsSchema,
 } from "@repo/contracts";
 import { hashKey, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { api, post, postForm } from "../../../lib/api";
 import { adminKey } from "../../admin/queries";
+import { designTasksKey, waitingPoll } from "../explore/queries";
 
 const shipKey = [...adminKey, "design", "ship"] as const;
 const boardsKey = [...shipKey, "boards"] as const;
@@ -45,6 +52,71 @@ export const reviewBoardOptions = (id: string) =>
     // Whether a change moved since the version is worked out on read.
     staleTime: 0,
   });
+
+/**
+ * A board's pull request task, asked again while the agent has it: one row,
+ * not the whole board, until the agent reports.
+ */
+export const pullRequestTaskOptions = (taskId: string) =>
+  queryOptions({
+    queryKey: [...designTasksKey, "task", taskId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/design/tasks/${encodeURIComponent(taskId)}`,
+        designTaskSchema,
+        signal,
+      ),
+    refetchInterval: (query) =>
+      !query.state.data || isOpenDesignTask(query.state.data.status)
+        ? waitingPoll
+        : false,
+  });
+
+/** Ship's site settings (part B). */
+export const shipSettingsOptions = queryOptions({
+  queryKey: [...shipKey, "settings"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/design/ship/settings", shipSettingsSchema, signal),
+  // It changes rarely, and saving it here sets it.
+  staleTime: 5 * 60_000,
+});
+
+export async function saveShipSettings(
+  queryClient: QueryClient,
+  input: ShipSettings,
+) {
+  const saved = await post(
+    "/api/admin/design/ship/settings",
+    shipSettingsSchema,
+    input,
+    "PUT",
+  );
+  queryClient.setQueryData(shipSettingsOptions.queryKey, saved);
+  return saved;
+}
+
+/**
+ * Open a pull request (part B): a ship task for the admin's agent, from a
+ * board or the code changes since the last ship. `created` is false when
+ * one was open already.
+ */
+export async function openPullRequest(
+  queryClient: QueryClient,
+  input: ShipPullRequestCreate,
+) {
+  const result = await post(
+    "/api/admin/design/ship/pull-request",
+    shipPullRequestResultSchema,
+    input,
+  );
+  // Not waited for: the dialog closes as soon as it's sent.
+  void queryClient.invalidateQueries({ queryKey: designTasksKey });
+  if (input.board)
+    void queryClient.invalidateQueries({
+      queryKey: reviewBoardOptions(input.board).queryKey,
+    });
+  return result;
+}
 
 /** Keeps a board as the server sent it, and the list and change set fresh. */
 async function keep(queryClient: QueryClient, board: ReviewBoard) {

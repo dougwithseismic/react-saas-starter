@@ -1,26 +1,33 @@
 /*
  * Admin → Design → Reviews (PRD 112, part A): every review board, newest
  * first, each shown by its draft as it was screenshot (or drawn live while
- * it has none), opening the board.
+ * it has none), opening the board. Part B: the site setting that makes Ship
+ * publish only approved boards.
  */
 import {
+  isReadOnly,
   type ReviewBoardSummary,
   reviewBoardPath,
   reviewBoardStateLabels,
   shipFrames,
 } from "@repo/contracts";
-import { Badge } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
-import { useRef } from "react";
+import { Badge, Switch, toast } from "@repo/ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { relativeTime } from "../../account/shared";
+import { sessionOptions } from "../../auth/queries";
 import { PathLink } from "../annotate/panel";
 import { useRoom } from "../frames";
 import { fitCards, plural } from "../layout";
 import { PreviewFrame } from "../preview";
 import { shipFrameSrc } from "./capture";
-import { reviewBoardsOptions } from "./queries";
-import { boardStateBadge } from "./state";
+import {
+  reviewBoardsOptions,
+  saveShipSettings,
+  shipSettingsOptions,
+} from "./queries";
+import { boardStateBadge, message } from "./state";
 
 const gap = 16;
 const least = 280;
@@ -43,6 +50,7 @@ export function ReviewsView() {
             Open one to see each before and after, approve it or publish.
           </p>
         </div>
+        <ApprovalSetting />
         {boards.isPending ? (
           <Loading />
         ) : boards.isError ? (
@@ -130,5 +138,64 @@ function BoardCard({ board }: { board: ReviewBoardSummary }) {
         {board.createdBy ? ` · ${board.createdBy.name}` : ""}
       </p>
     </article>
+  );
+}
+
+/**
+ * "Publish needs an approved review" (part B): off by default. On, Ship
+ * publishes a board only once its version is approved with no draft moved
+ * since, and never without a board. The server enforces it.
+ */
+function ApprovalSetting() {
+  const queryClient = useQueryClient();
+  const session = useQuery(sessionOptions);
+  const settings = useQuery(shipSettingsOptions);
+  const [saving, setSaving] = useState(false);
+  const readOnly = isReadOnly(session.data?.user.role);
+  const on = settings.data?.requireApproval === true;
+  const change = async (next: boolean) => {
+    setSaving(true);
+    try {
+      await saveShipSettings(queryClient, { requireApproval: next });
+      toast.success(
+        next
+          ? "Ship publishes only approved reviews"
+          : "Ship publishes without a review",
+        { id: "ship-settings" },
+      );
+    } catch (cause) {
+      toast.error(message(cause, "The setting wasn't saved"), {
+        id: "ship-settings",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div
+      data-ship-setting="approval"
+      className="flex items-start gap-3 rounded-lg bg-panel p-3 shadow-card"
+    >
+      <Switch
+        id="ship-requires-approval"
+        checked={on}
+        disabled={readOnly || saving || !settings.data}
+        onCheckedChange={(next) => void change(next)}
+        className="mt-0.5"
+      />
+      <div className="grid gap-0.5">
+        <label
+          htmlFor="ship-requires-approval"
+          className="font-[550] text-foreground"
+        >
+          Publish needs an approved review
+        </label>
+        <p className="text-[12px] text-muted-foreground">
+          Ship then publishes a board only once its version is approved and no
+          draft has moved since, and never without a board. Each editor's own
+          Publish is unchanged.
+        </p>
+      </div>
+    </div>
   );
 }

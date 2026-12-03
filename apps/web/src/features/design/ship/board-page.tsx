@@ -7,10 +7,14 @@
  * decision. Admins approve or ask for changes on the version they're
  * looking at, update the board when a draft moves, and publish. The server
  * decides all of it again: an approval holds only for its version, while
- * every draft is as that version showed it.
+ * every draft is as that version showed it. Part B: a board with code
+ * changes asks the admin's agent for a pull request and shows its link,
+ * and a site that publishes only approved boards keeps Publish off until
+ * this version's approved.
  */
 import {
   designTaskStatusLabels,
+  isOpenDesignTask,
   isReadOnly,
   type ReviewBoard,
   type ReviewChange,
@@ -47,7 +51,13 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { ArrowLeft, Check, MessageSquareWarning, Send } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  GitPullRequest,
+  MessageSquareWarning,
+  Send,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { relativeTime } from "../../account/shared";
@@ -55,10 +65,12 @@ import { sessionOptions } from "../../auth/queries";
 import { PathLink } from "../annotate/panel";
 import { plural } from "../layout";
 import { Problem } from "../shell";
+import { PullRequestDialog, PullRequestStatus } from "./pull-request";
 import {
   decideReviewBoard,
   reviewBoardOptions,
   shipPublish,
+  shipSettingsOptions,
   updateReviewBoard,
 } from "./queries";
 import { type ReviewBoardSearch, reviewBoardPagePath } from "./search";
@@ -99,13 +111,20 @@ export default function ReviewBoardPage(): ReactNode {
   return <Board board={board.data} />;
 }
 
-type Action = "approve" | "request" | "publish" | "edit" | null;
+type Action =
+  | "approve"
+  | "request"
+  | "publish"
+  | "edit"
+  | "pull-request"
+  | null;
 
 function Board({ board }: { board: ReviewBoard }) {
   const search = useSearch({ from: reviewBoardPagePath });
   const navigate = useNavigate({ from: reviewBoardPagePath });
   const queryClient = useQueryClient();
   const session = useQuery(sessionOptions);
+  const settings = useQuery(shipSettingsOptions);
   const readOnly = isReadOnly(session.data?.user.role);
   const [action, setAction] = useState<Action>(null);
   const [updating, setUpdating] = useState(false);
@@ -121,6 +140,9 @@ function Board({ board }: { board: ReviewBoard }) {
   const open = !published && board.review;
   const anyMoved = board.changes.some(moved);
   const canAct = !readOnly && !published;
+  // The server refuses it too (PRD 112, part B).
+  const needsApproval =
+    settings.data?.requireApproval === true && board.state !== "approved";
 
   const update = async () => {
     setUpdating(true);
@@ -239,7 +261,16 @@ function Board({ board }: { board: ReviewBoard }) {
                   Request changes
                 </Button>
               )}
-              <Button size="sm" onClick={() => setAction("publish")}>
+              <Button
+                size="sm"
+                disabled={needsApproval}
+                title={
+                  needsApproval
+                    ? `This site publishes only approved reviews: approve version ${board.version} first`
+                    : undefined
+                }
+                onClick={() => setAction("publish")}
+              >
                 <Send />
                 Publish
               </Button>
@@ -260,6 +291,13 @@ function Board({ board }: { board: ReviewBoard }) {
           {readOnly && (
             <Alert tone="neutral">
               {`${readOnlyMessage}. You can look at this board, not approve it, ask for changes or publish.`}
+            </Alert>
+          )}
+
+          {/* Said in words too: a disabled button's title never shows on a phone. */}
+          {canAct && needsApproval && !anyMoved && (
+            <Alert tone="neutral" data-board-banner="approval">
+              {`This site publishes only approved reviews: Publish turns on once version ${board.version} is approved.`}
             </Alert>
           )}
 
@@ -338,7 +376,11 @@ function Board({ board }: { board: ReviewBoard }) {
             ))}
           </ul>
 
-          <CodeChanges code={board.code} />
+          <CodeChanges
+            board={board}
+            canAsk={!readOnly}
+            onAsk={() => setAction("pull-request")}
+          />
           <ResolvedNotes notes={board.notes} />
           {board.decisions.length > 0 && <History board={board} />}
         </div>
@@ -352,6 +394,12 @@ function Board({ board }: { board: ReviewBoard }) {
         />
       ) : action === "publish" ? (
         <PublishDialog board={board} onClose={() => setAction(null)} />
+      ) : action === "pull-request" ? (
+        <PullRequestDialog
+          board={board.id}
+          code={board.code.length}
+          onClose={() => setAction(null)}
+        />
       ) : action === "edit" ? (
         <BriefDialog
           board={board}
@@ -463,19 +511,44 @@ function PublishedResult({ board }: { board: ReviewBoard }) {
   );
 }
 
-function CodeChanges({ code }: { code: ReviewBoard["code"] }) {
+function CodeChanges({
+  board,
+  canAsk,
+  onAsk,
+}: {
+  board: ReviewBoard;
+  canAsk: boolean;
+  onAsk: () => void;
+}) {
+  const { code, pullRequest } = board;
+  const asking = pullRequest && isOpenDesignTask(pullRequest.status);
   return (
     <section
       aria-labelledby="board-code"
       className="grid gap-2 rounded-lg bg-panel p-3 shadow-card"
     >
-      <h2 id="board-code" className="font-[550] text-[13px] text-foreground">
-        Code changes
-      </h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2
+          id="board-code"
+          className="flex-1 font-[550] text-[13px] text-foreground"
+        >
+          Code changes
+        </h2>
+        {canAsk && code.length > 0 && !asking && (
+          <Button size="sm" variant="secondary" onClick={onAsk}>
+            <GitPullRequest />
+            {pullRequest ? "Ask again" : "Open a pull request"}
+          </Button>
+        )}
+      </div>
       <p className="text-[12px] text-muted-foreground">
         Files your agent wrote for design tasks. They live in its branch, not on
-        the site: Publish doesn't send them.
+        the site: Publish doesn't send them. A pull request takes them, with
+        this board's brief, screenshots and link.
       </p>
+      {pullRequest && (
+        <PullRequestStatus board={board.id} pullRequest={pullRequest} />
+      )}
       {code.length === 0 ? (
         <p className="text-muted-foreground">None since the last ship.</p>
       ) : (
@@ -823,7 +896,7 @@ function PublishDialog({
         </ul>
         {board.review && board.state !== "approved" && (
           <Alert tone="warning">
-            {`Version ${board.version} isn't approved. It can still be published.`}
+            {`Version ${board.version} isn't approved. It can still be published: Reviews can make this site publish only approved boards.`}
           </Alert>
         )}
         {movedCount > 0 && (

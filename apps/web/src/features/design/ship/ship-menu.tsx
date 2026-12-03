@@ -1,10 +1,10 @@
 /*
- * Ship (PRD 112, part A): one button at the top right of Admin → Design.
- * Submit for review puts some of what's changed on a review board; Publish
- * sends it live through each part's own publish. Opening a pull request
- * through the admin's agent is part B, so it shows as not yet. The demo
- * viewer can open the boards but not submit or publish (the server refuses
- * it too).
+ * Ship (PRD 112): one button at the top right of Admin → Design. Submit for
+ * review puts some of what's changed on a review board; Publish sends it
+ * live through each part's own publish, unless the site publishes only
+ * approved boards (part B); Open a pull request hands the code changes to
+ * the admin's agent (part B). The demo viewer can open the boards but not
+ * submit, publish or ask (the server refuses it too).
  */
 import {
   isReadOnly,
@@ -43,17 +43,31 @@ import { useMemo, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { sessionOptions } from "../../auth/queries";
 import { plural } from "../layout";
-import { createReviewBoard, shipChangesOptions, shipPublish } from "./queries";
+import { PullRequestDialog } from "./pull-request";
+import {
+  createReviewBoard,
+  shipChangesOptions,
+  shipPublish,
+  shipSettingsOptions,
+} from "./queries";
 import { ShipSides } from "./sides";
 import { message, scheduledNote, toastPublished } from "./state";
 
-type Intent = "review" | "publish";
+type Intent = "review" | "publish" | "pull-request";
+
+/** A menu item's second line. */
+function Hint({ children }: { children: string }) {
+  return <span className="text-[11px] text-muted-foreground">{children}</span>;
+}
 
 export function ShipMenu() {
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
   const changes = useQuery(shipChangesOptions);
+  const settings = useQuery(shipSettingsOptions);
   const count = changes.data?.content.length ?? 0;
+  const code = changes.data?.code.length ?? 0;
+  const needsApproval = settings.data?.requireApproval === true;
   const [intent, setIntent] = useState<Intent | null>(null);
   return (
     <>
@@ -77,18 +91,30 @@ export function ShipMenu() {
             Submit for review…
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabled={readOnly}
+            disabled={readOnly || needsApproval}
             onSelect={() => setIntent("publish")}
           >
-            Publish…
+            <span className="grid">
+              <span>Publish…</span>
+              {needsApproval && (
+                <Hint>Needs an approved review: publish from its board</Hint>
+              )}
+            </span>
           </DropdownMenuItem>
-          <DropdownMenuItem disabled>
+          <DropdownMenuItem
+            disabled={readOnly || code === 0}
+            onSelect={() => setIntent("pull-request")}
+          >
             <GitPullRequest />
             <span className="grid">
-              <span>Open a pull request</span>
-              <span className="text-[11px] text-muted-foreground">
-                Not yet: through your agent, next
-              </span>
+              <span>Open a pull request…</span>
+              <Hint>
+                {!changes.data
+                  ? "Through your agent"
+                  : code
+                    ? `${plural(code, "code change")}, through your agent`
+                    : "No code changes since the last ship"}
+              </Hint>
             </span>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -99,7 +125,11 @@ export function ShipMenu() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {intent && <ShipDialog intent={intent} onClose={() => setIntent(null)} />}
+      {intent === "pull-request" ? (
+        <PullRequestDialog code={code} onClose={() => setIntent(null)} />
+      ) : intent ? (
+        <ShipDialog intent={intent} onClose={() => setIntent(null)} />
+      ) : null}
     </>
   );
 }
@@ -114,7 +144,7 @@ function ShipDialog({
   intent,
   onClose,
 }: {
-  intent: Intent;
+  intent: "review" | "publish";
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();

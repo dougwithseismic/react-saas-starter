@@ -6,6 +6,9 @@
  */
 export type ToolImage = { data: string; mimeType: string };
 
+/** The bytes of images one tool result sends inline over MCP, at most. */
+export const inlineBudget = 4 * 1024 * 1024;
+
 const images = Symbol("toolImages");
 
 /** `result` with images an MCP client sees beside its JSON. */

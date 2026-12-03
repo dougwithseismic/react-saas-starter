@@ -150,10 +150,7 @@ Decisions:
 
 Open items:
 
-- Part B: Open a pull request through the agent (shown as "Not yet" in the menu),
-  `write_review_brief`, `get_review_bundle`, `update_design_task`'s `pr_url` and the PR link on the
-  board, and the "require approval to publish" setting. Until then a board can be published
-  without an approval; the dialog warns.
+- Part B: done (see below).
 - Reviewers through a signed preview link (PRD 81), and an editor role, aren't in yet: reviewers
   are admins only. Pinned comments on a board's compares aren't either; notes stay on components
   (PRD 111).
@@ -164,3 +161,62 @@ Open items:
   dialog warns, the published result lists what went live, and the audit entry names what moved.
 - Draft forms on a page aren't in the change set or sent with it. As with the editor's Publish
   when none are ticked, they need their own publish.
+
+### Part B (2026-12-03)
+
+Where things live:
+
+- **Contracts**: `design-tasks.ts` adds the `ship` preset ("Open a pull request"), a task's
+  `board` and `prUrl`, `pullRequestUrlSchema` (https only, one address) on `update_design_task`,
+  and the ship task's prompt (`shipPrompt`). `ship.ts` adds a board's `pullRequest`, the Open a
+  pull request body and Ship's settings. `audit.ts` adds `design_task.pull_request_requested`
+  and `ship.settings_updated`.
+- **Database**: `design_tasks.board_id` (to `review_boards`, set null on delete, indexed with
+  `created_at`) and `pr_url`; `site_settings.ship_requires_approval`, false by default. One
+  migration, numbered at merge (`0108_ship-pull-requests` on the branch).
+- **Server**: `design-tasks/service.ts`'s `ship()` makes the task; `ship/service.ts` adds
+  `openPullRequest`, `settings`, `saveSettings`, a board's `pullRequest` and the approval check
+  in Publish; `ship/routes.ts` adds `GET`/`PUT /api/admin/design/ship/settings` and
+  `POST /api/admin/design/ship/pull-request`. `agent-tools/ship-tools.ts` has
+  `get_review_bundle` and `write_review_brief`.
+- **Web**: `ship/pull-request.tsx` (the dialog, the status on a board, `PullRequestLink`); the
+  menu's Open a pull request and its hints in `ship-menu.tsx`; the board's Code changes section
+  in `board-page.tsx`; the setting in `reviews-view.tsx`; the link on Explore's task card.
+
+Decisions:
+
+- **A pull request is a design task.** Open a pull request makes a `ship` task, so it reaches
+  the agent the way every design task does (`list_design_tasks`, the prompt, Explore's list) and
+  the agent reports through `update_design_task` with `prUrl`. The site never holds or asks for
+  a GitHub token: the agent commits, pushes and opens the pull request with its own tools.
+- **Only code goes in a pull request.** It's refused (409) for a board with no code changes, or
+  from the menu when there are none since the last ship: content goes live through Publish.
+- **One open task per board.** Asking again while one is open returns it (`created: false`), under
+  the same advisory lock that counts the open queue; once it's done or cancelled, asking again
+  makes a new one. A board shows its newest; while it's open the board asks again for that task
+  alone every 4 s and reloads once it moves, so the link shows when the agent reports it.
+- **The bundle** is the board (brief, state, link, each change with its open and compare links
+  and screenshot URLs), the code changes with their files, the notes resolved, and a title and
+  markdown description for the pull request. Over MCP the 1280 px before and after come inline,
+  up to 4 MB in all; every width is an admin-only URL. A task without a board bundles the code
+  and notes since the last ship.
+- **`write_review_brief`** is a board's own update (a new version, which needs approving again),
+  refused once the board is published or has moved past the version the agent sends. It's a
+  writer, so it's off until an admin turns it on, and it's audited as `review_board.updated`.
+- **"Publish needs an approved review"** is a site setting, off by default, in Design → Reviews.
+  Publish reads it inside its advisory lock, past the 10 s settings cache, so turning it on while
+  a publish waits still counts. With it on, a publish without a board is refused, and a board's
+  is refused unless its state is `approved`: this version approved and no draft moved since. The
+  web turns Publish off and says why, but the server is what refuses.
+- **The demo viewer** sees that a board has a pull request and its status, not its address, the
+  admin's note for the agent or the agent's note (`privacy.drop` and `privacy.text`, on the board
+  and on the task in Explore). The audit records that an address came (`prUrl: true`), not the
+  address.
+
+Open items:
+
+- The setting gates Ship's Publish only. Each editor's own Publish (a page's, a component's, the
+  site styles') is unchanged; the setting says so.
+- The agent reports the address once: a task closed without one shows "No pull request reported",
+  and Ask again makes a new task. Whether the pull request was merged isn't tracked.
+
