@@ -2,10 +2,10 @@
 title: "Hooks: run your code when things happen"
 summary: Register your own typed functions for sign-ups, payments, form answers and 20 more events in one file. They run after the change is saved, are retried for about a day, and every run is in Admin → Developers' delivery log beside your webhooks. Guards can turn away a sign-up or a new organisation, jobs run your code on a schedule, routes add your own API, tools give your AI agents your own tools beside ours, and any event can be replayed to your hooks and integrations.
 section: Operate
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
-Hooks are for the code only your business needs: a welcome email from your own template, a row in your CRM when a customer first pays, a lead tagged when a form comes in. You write a function, register it for an event in one file, and the app runs it every time that thing happens. It runs after the change is saved, is retried for about a day if it fails, and every run is in **Admin → Developers**.
+Hooks are for the code only your business needs: a welcome email on sign-up, a row in your CRM when a customer first pays, a lead tagged when a form comes in. You write a function, register it for an event in one file, and the app runs it every time that thing happens. It runs after the change is saved, is retried for about a day if it fails, and every run is in **Admin → Developers**.
 
 ::video{demo="hooks" title="Hooks"}
 
@@ -17,7 +17,11 @@ Your code lives in `apps/server/src/app/`. Starter updates never change that fol
 import { defineApp, type Hook } from "../modules/hooks/index.js";
 
 export const welcomeEmail: Hook<"user.signed_up"> = async ({ user }, ctx) => {
-  await ctx.email.send("your-loops-template-id", user.email, { name: user.name });
+  await ctx.email.send("notice", user.email, {
+    name: user.name,
+    subject: "Welcome aboard",
+    body: "Thanks for signing up. Your account is ready whenever you are.",
+  });
 };
 
 export default defineApp({
@@ -29,7 +33,7 @@ export default defineApp({
 
 The event's name autocompletes, and the payload is typed from it, so `user.email` is checked as you write. Restart the server, sign up, and the run shows in **Admin → Developers**.
 
-The example file ships with seven real examples, each switched off: a welcome email on sign-up, a Slack message on the first payment, tagging whoever sends a form in Loops, a guard that lets only listed email domains sign up, a Monday job that posts last week's sign-ups to Slack, a small API route for plans with API access, and an agent tool that tells an admin's agent who signed up this week. Uncomment one at the bottom of the file and set the environment variable it names.
+The example file ships with seven real examples, each switched off: a welcome email on sign-up, a Slack message on the first payment, posting whoever sends a form to your CRM as a lead, a guard that lets only listed email domains sign up, a Monday job that posts last week's sign-ups to Slack, a small API route for plans with API access, and an agent tool that tells an admin's agent who signed up this week. Uncomment one at the bottom of the file and set the environment variable it names.
 
 Give each hook a name: a named function as above, or `{ name: "crm", timeoutMs: 10_000, run }`. The name is how Admin → Developers lists it and how a retry finds it again.
 
@@ -41,7 +45,7 @@ The payload is the event's, and the second argument has what most hooks need:
 | --- | --- |
 | `ctx.db` | The app's database (Drizzle), to read or write your own tables |
 | `ctx.logger` | A logger tagged with the hook and the event |
-| `ctx.email.send(template, to, data)` | A Loops transactional email, sent once even if the hook is retried |
+| `ctx.email.send(template, to, data)` | One of the app's emails, by its template's name (`"notice"`, `"order"` and the rest, checked as you type), with the fields it shows: `subject`, `body`, `url`, `name` and so on. Sent once even if the hook is retried. Throws while email isn't set up, so the run is retried |
 | `ctx.track(event, properties, userId)` | An event in the app's own analytics |
 | `ctx.entitlements(organizationId)` | An organisation's plan's features and limits |
 | `ctx.event` | `id`, `name`, `occurredAt`, `attempt`, `test` for a test event, and `replay` for a replayed one |

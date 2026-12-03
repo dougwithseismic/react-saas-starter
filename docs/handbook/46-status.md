@@ -19,10 +19,12 @@ order: 46
 - a link to the RSS feed of incident updates at `/status/rss.xml`.
 
 The components are the API, the database, the website (the web service over HTTP), email
-(Loops) and payments (Stripe). Email and payments are checked by their settings only: email is
-never sent and Stripe is never called. A feature with no key set (no `LOOPS_API_KEY`, no
-`STRIPE_SECRET_KEY`) is switched off on purpose, so it's left off the page instead of shown as
-failing. A feature with some of its settings set but not all fails its check.
+(Resend or Amazon SES) and payments (Stripe). Email and payments are checked by their settings
+only: email is never sent and Stripe is never called. A feature with no key set (none of
+`EMAIL_FROM`, `RESEND_API_KEY` or `AWS_SES_ACCESS_KEY_ID`; no `STRIPE_SECRET_KEY`) is switched
+off on purpose, so it's left off the page instead of shown as
+failing. A feature with some of its settings set but not all fails its check, naming what's missing
+("Not set: EMAIL_FROM").
 
 Admin → Status (`/admin/status`) shows what visitors see, plus why each check last failed. It
 is where admins open an incident, post updates to it and resolve it. Every write goes in the
@@ -46,7 +48,7 @@ same time, each limited to 5 seconds. A throw or a timeout counts as a failure.
 | `api` | `GET http://127.0.0.1:$PORT/health` answers 2xx |
 | `database` | `select 1` |
 | `web` | `GET $WEB_TEMPLATE_URL/index.html` (or `$APP_ORIGIN/index.html`) answers 2xx, redirects not followed |
-| `email` | off without `LOOPS_API_KEY`; up with every Loops setting (`missingEmailSettings`); failing otherwise |
+| `email` | off with none of `EMAIL_FROM`, `RESEND_API_KEY` or `AWS_SES_ACCESS_KEY_ID`; up with every setting account mail needs (`missingEmailSettings`); failing otherwise |
 | `billing` | off without `STRIPE_SECRET_KEY`; up with every Stripe setting (`missingBillingSettings`); failing otherwise |
 
 **State.** `record()` writes the minute's `status_checks` rows, one per component (none for a
@@ -145,7 +147,7 @@ changes how far back the raw minutes go.
 
 ## Rules
 
-- Never call Stripe, Loops or any third-party API from a check or a test. Email and payments
+- Never call Stripe, Resend, SES or any third-party API from a check or a test. Email and payments
   are checked by their settings.
 - The public read and the feed say nothing about who wrote an incident or why a check failed.
   `detail` and `createdBy` stay in Admin → Status and the database.

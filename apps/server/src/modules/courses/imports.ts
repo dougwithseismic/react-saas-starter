@@ -182,7 +182,7 @@ export function createCourseImports(
     now = () => new Date(),
   }: {
     auth: Pick<Auth, "api">;
-    /** Whether course emails can send (LOOPS_COURSE_TEMPLATE_ID). */
+    /** Whether course emails can send (email is set up). */
     invitesReady: boolean;
     appOrigin: string;
     siteName?: () => Promise<string>;
@@ -247,7 +247,7 @@ export function createCourseImports(
     if (!invitesReady)
       throw new HTTPException(400, {
         message:
-          "Course emails aren't set up, so invitations can't be sent. Set LOOPS_COURSE_TEMPLATE_ID, or import without them.",
+          "Email isn't set up, so invitations can't be sent. Set RESEND_API_KEY and EMAIL_FROM, or import without them.",
       });
     // An invitation links to the course, which a draft doesn't show.
     if (course && course.status !== "published")

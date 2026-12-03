@@ -11,7 +11,7 @@ import { createAuth } from "../../src/modules/auth/auth.js";
 import { createComments } from "../../src/modules/comments/service.js";
 import { createCommunityMail } from "../../src/modules/community/mail.js";
 import { createCommunity } from "../../src/modules/community/service.js";
-import { fakeTransport } from "../../src/modules/newsletter/transport.js";
+import { fakeTransport } from "../../src/modules/email/transport.js";
 import { testIp } from "./client-ip.js";
 
 /*

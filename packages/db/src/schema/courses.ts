@@ -250,7 +250,7 @@ export const courseEmails = pgTable(
       .references(() => courseEnrolments.id, { onDelete: "cascade" }),
     kind: text("kind").notNull(),
     key: text("key").notNull().default(""),
-    // claimed (being sent), sent, retry (Loops was busy or the send was
+    // claimed (being sent), sent, retry (the provider was busy or the send was
     // cut off: tried again at next_at), failed (refused, or out of tries)
     // or skipped (they'd lost the course, or had nothing open to pick up).
     // Neither of the last two is tried again.

@@ -30,9 +30,10 @@ and C1). It exports `defineApp({ hooks, guards, jobs, routes, tools, analytics }
 
 Starter updates never change `apps/server/src/app/` beyond the example file, and the starter's
 modules import from it only through `index.ts` (in `apps/server/src/index.ts`, `hooks-fire.ts`
-and `jobs-run.ts`). The example file ships seven examples, all switched off: a welcome email, a
-Slack message on the first payment, tagging a form's sender in Loops, a listed-domains sign-up
-guard, a Monday job posting last week's sign-ups to Slack (`weeklySignUps`), a
+and `jobs-run.ts`). The example file ships seven examples, all switched off: a welcome email (`welcomeEmail`, the
+`notice` email with the subject "Welcome aboard"), a Slack message on the first payment, posting
+whoever sent a form to your CRM as a lead (`tagFormSender`, to `CRM_WEBHOOK_URL`), a
+listed-domains sign-up guard, a Monday job posting last week's sign-ups to Slack (`weeklySignUps`), a
 `GET /api/app/hello` route for plans with API access (`hello`), and a read-only admin tool
 listing who signed up in the last 7 days, or `days` (`recentSignUps`, `app_recent_sign_ups`).
 
@@ -168,10 +169,13 @@ rejects with "Took longer than N s, its time limit" at its deadline: 30 seconds 
 `timeoutMs` between 1 second and 5 minutes. The deadline stops the waiting, not the hook: one
 that ignores `ctx.signal` keeps going, and its retry can overlap it, so the docs and the example
 file tell buyers to pass the signal on and stop when it fires. The context has `db`, a child `logger` tagged with
-the hook and event, `email.send` (Loops transactional, through `createTemplateEmail` in
-`auth/email.ts`; throws when Loops isn't set up so the run retries; stopped by the hook's
-deadline, with an `Idempotency-Key` from the event, hook, template and address, so a retry
-doesn't send it twice), `track` (first-party
+the hook and event, `email.send(template, to, data)` (one of the product's
+emails, through `createTemplateEmail` in `auth/email.ts`: `template` is a kind's name from
+`emailKinds`, such as `"notice"`, which TypeScript checks and the server refuses otherwise with
+"\"x\" isn't an email template: use one of …"; `data` is the template's fields, all optional,
+with `url` defaulting to the site's address; throws "Email isn't set up: add RESEND_API_KEY and
+EMAIL_FROM", naming what's missing, so the run retries; stopped by the hook's deadline, with an
+`Idempotency-Key` from the event, hook, template and address, so a retry doesn't send it twice), `track` (first-party
 analytics, scalar properties, 20 at most), `entitlements(orgId)` and `event` (`id`, `name`,
 `occurredAt`, `attempt`, `test`). A `form.submitted` payload's file links are stored unsigned
 and signed as each run starts (`beforeRun`, `signHookFileLinks`), as webhooks sign them as each

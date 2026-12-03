@@ -2,6 +2,27 @@
 
 ## 2026-12-03
 
+### Every email goes through one provider, with its templates in the code (PRD 116, part A) · Improved
+- Password resets, invitations, order and course emails and the other account emails now go
+  through Resend, the same provider as the newsletter, so there's one account to set up. Set
+  `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` and `EMAIL_FROM` (an address on a `mail.` subdomain)
+  and all 15 kinds of email send. Set `EMAIL_PROVIDER=ses` to send them, and the newsletter,
+  through Amazon SES instead.
+- Each email is a template in the code, with a plain-text part beside the HTML and your site's
+  name in the footer. Change one in its file and preview them all with
+  `pnpm --filter @repo/emails preview`. There are no template ids to copy into settings.
+- **Admin → Newsletter → Sending** now checks account mail's domain beside the newsletter's.
+  Account emails that bounce or are marked as spam are logged as warnings, without the address.
+- Without a provider, each feature says email isn't set up, and **Admin → Setup** names the
+  settings still missing.
+- Breaking: Loops is no longer used. Remove `LOOPS_API_KEY`, `LOOPS_AUDIENCE_SYNC` and the 15
+  `LOOPS_*_TEMPLATE_ID` settings, and rename `NEWSLETTER_PROVIDER` to `EMAIL_PROVIDER` (the
+  old name still works for this release). Confirmed subscribers are no longer copied to a Loops
+  audience; they stay in Admin → Audience.
+- Breaking: in hooks, `ctx.email.send` takes a template's name instead of a Loops id, for example
+  `ctx.email.send("notice", to, { subject: "Welcome aboard", body })`. TypeScript lists the names.
+- Try it: open **Admin → Setup** and look at **Account emails**.
+
 ### Comments on course lessons and newsletter posts (PRD 101, part B) · New
 - Lessons and posts now have a **Comments** section. Members ask questions and say what helped,
   reply one level deep, and heart the comments that helped them, with a real count. Your

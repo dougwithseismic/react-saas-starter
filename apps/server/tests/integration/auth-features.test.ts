@@ -6,6 +6,8 @@ import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { TransportError } from "../../src/modules/email/transport.js";
+import { recordingEmail, testEmailEnv } from "../fixtures/email.js";
 
 // RFC 6238 code for the secret in an otpauth:// URI, as an authenticator app
 // would show it.
@@ -38,32 +40,24 @@ test("2FA, magic links, multi-session, the last-used method and the active organ
     APP_ORIGIN: "http://localhost:4300",
     NODE_ENV: "test",
     LOG_LEVEL: "silent",
-    LOOPS_API_KEY: "loops-test-key",
-    LOOPS_VERIFY_EMAIL_TEMPLATE_ID: "verify",
-    LOOPS_MAGIC_LINK_TEMPLATE_ID: "magic",
+    ...testEmailEnv,
   });
-  // Loops is stubbed: requests are recorded, and fail while `loopsDown`.
-  // Anything else that tries the network is recorded too.
-  const sent: {
-    transactionalId: string;
-    email: string;
-    dataVariables: { url: string; name: string };
-  }[] = [];
+  // Email goes to a fake transport, and each one is kept as it was asked
+  // for; the first send fails, as an unreachable provider would. Anything
+  // that tries the network is recorded.
+  const { send: sendEmail, sent, transport } = recordingEmail(env);
+  transport.failNext(new TransportError("provider unreachable", true));
   const elsewhere: string[] = [];
-  let loopsDown = true;
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input, init) => {
-    if (String(input).startsWith("https://app.loops.so/")) {
-      sent.push(JSON.parse(String(init?.body)));
-      if (loopsDown) throw new Error("loops unreachable");
-      return Response.json({ success: true });
-    }
     elsewhere.push(String(input));
     return realFetch(input, init);
   }) as typeof fetch;
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const analytics = { capture() {}, identify() {}, async shutdown() {} };
-  const auth = createAuth(db, env, analytics);
+  const auth = createAuth(db, env, analytics, undefined, undefined, {
+    sendEmail,
+  });
   const app = createApp(db, auth, env);
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   const emails: string[] = [];
@@ -125,13 +119,12 @@ test("2FA, magic links, multi-session, the last-used method and the active organ
     );
     assert.equal(signedUp.user.emailVerified, false);
     assert.deepEqual(
-      sent.map((m) => [m.transactionalId, m.email]),
-      [["verify", aliceEmail]],
+      sent.map((m) => [m.kind, m.email]),
+      [["verifyEmail", aliceEmail]],
     );
     assert.equal(signedUp.user.twoFactorEnabled, false);
     // New accounts haven't onboarded.
     assert.equal((await session(alice)).user.onboardedAt ?? null, null);
-    loopsDown = false;
 
     // The web app marks onboarding done on the user.
     const onboardedAt = new Date("2026-11-01T12:00:00.000Z");
@@ -255,7 +248,7 @@ test("2FA, magic links, multi-session, the last-used method and the active organ
     );
     assert.equal((await session(desk)).user.email, bobEmail);
 
-    // Magic link: the link goes out through Loops with its own template, and
+    // Magic link: the link goes out with its own template, and
     // following it signs in and marks the email verified.
     const inbox: Jar = new Map();
     const daveEmail = emailFor("dave");
@@ -266,8 +259,8 @@ test("2FA, magic links, multi-session, the last-used method and the active organ
       }),
     );
     const link = sent.find((m) => m.email === daveEmail);
-    assert.equal(link?.transactionalId, "magic");
-    const url = new URL(link?.dataVariables.url ?? "");
+    assert.equal(link?.kind, "magicLink");
+    const url = new URL(link?.url ?? "");
     assert.equal(url.origin, env.APP_ORIGIN);
     assert.equal(url.pathname, "/api/auth/magic-link/verify");
     const followed = await call(inbox, "GET", url.pathname + url.search);
@@ -282,10 +275,7 @@ test("2FA, magic links, multi-session, the last-used method and the active organ
         email: bobEmail,
       }),
     );
-    assert.equal(
-      sent.find((m) => m.email === bobEmail)?.dataVariables.name,
-      "Bob",
-    );
+    assert.equal(sent.find((m) => m.email === bobEmail)?.name, "Bob");
 
     // Passkeys: the relying party is the app's own host.
     const options = await ok(
@@ -298,8 +288,7 @@ test("2FA, magic links, multi-session, the last-used method and the active organ
     assert.equal(options.rpId, "localhost");
     assert.ok(options.challenge);
 
-    // The breach check is off outside production: nothing but Loops was
-    // called.
+    // The breach check is off outside production: nothing was called.
     assert.deepEqual(elsewhere, []);
   } finally {
     globalThis.fetch = realFetch;

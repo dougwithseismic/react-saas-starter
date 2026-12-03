@@ -79,9 +79,10 @@ rendering. Most of foundations 2 and 3 depend on this.
 - [x] A gated download: a file or page behind an email, delivered by a link in the email
 - [x] A free tool scaffold: a page type with inputs, a result that lives in its URL so nothing is
   stored, and a next step under it (the shape of withseismic.com/roadmap)
-- [~] A follow-up sequence: subscribers synced to a Loops audience, or a scheduled sequence,
-  started by whichever download or tool they used
-  → Confirmed subscribers sync to Loops with their source; no sequence or trigger yet. Planned as PRD 42.
+- [~] A follow-up sequence: a scheduled sequence, started by whichever download or tool they used
+  → The newsletter's welcome emails (Admin → Newsletter → Grow) go to every subscriber after they
+  confirm; nothing yet starts a different sequence by the download or tool they used. Subscribers
+  stay in Postgres with their source.
 - [x] A next step on every content page: `ctaCard` is used on features and guides; make it a
   required slot on the answer page type, pointing at the matching tool, download or plan
 - [x] A booking block (Cal embed) that carries the page and any tool result into the booking notes

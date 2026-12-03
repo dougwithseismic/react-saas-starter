@@ -237,7 +237,7 @@ export const privacyPage: TemplatePage = {
             ),
             bullets: texts(
               "Stripe, for payments",
-              "Loops, for email",
+              "Resend or Amazon SES, for email",
               "PostHog, for product analytics",
             ),
             after: [],

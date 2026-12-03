@@ -106,41 +106,24 @@ function copy(text: string, what: string) {
 
 function EmailWarning({ email }: { email: AudienceOverview["email"] }) {
   const missing = [
-    !email.confirmation && {
-      what: "Signups can't be confirmed",
-      env: "LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID",
-    },
-    !email.download && {
-      what: "Download links aren't emailed",
-      env: "LOOPS_DOWNLOAD_TEMPLATE_ID",
-    },
-    !email.enquiry && {
-      what: "Enquiries are stored but not emailed to you",
-      env: "LOOPS_ENQUIRY_TEMPLATE_ID",
-    },
-    !email.paywallLink && {
-      what: "Paywalls can't email a confirmed address the link that opens another browser",
-      env: "LOOPS_PAYWALL_LINK_TEMPLATE_ID",
-    },
-  ].filter(Boolean) as { what: string; env: string }[];
+    !email.confirmation && "Signups can't be confirmed",
+    !email.download && "Download links aren't emailed",
+    !email.enquiry && "Enquiries are stored but not emailed to you",
+    !email.paywallLink &&
+      "Paywalls can't email a confirmed address the link that opens another browser",
+  ].filter((item): item is string => typeof item === "string");
   if (missing.length === 0) return null;
   return (
-    <Alert
-      tone="warning"
-      title="Email isn't fully set up"
-      className="mx-5 mt-5"
-    >
+    <Alert tone="warning" title="Email isn't set up" className="mx-5 mt-5">
       <ul className="grid gap-0.5">
         {missing.map((item) => (
-          <li key={item.env}>
-            {item.what}: set <code>LOOPS_API_KEY</code> and{" "}
-            <code>{item.env}</code> on the server.
-          </li>
+          <li key={item}>{item}.</li>
         ))}
       </ul>
       <p className="mt-1">
-        In development the links are written to the server log instead, so you
-        can still test every flow.
+        Set <code>RESEND_API_KEY</code> and <code>EMAIL_FROM</code> on the
+        server. In development the links are written to the server log instead,
+        so you can still test every flow.
       </p>
     </Alert>
   );

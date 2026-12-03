@@ -19,6 +19,7 @@ import { createAuth } from "../../src/modules/auth/auth.js";
 import type { TransactionalEmail } from "../../src/modules/auth/email.js";
 import { createDestinations } from "../../src/modules/forms/destinations.js";
 import { createWebhooks } from "../../src/modules/webhooks/service.js";
+import { recordingEmail, testEmailEnv } from "../fixtures/email.js";
 import { testIp } from "./client-ip.js";
 
 // PRD 95: a form's "Email a download" step sends whoever fills it in the
@@ -54,9 +55,7 @@ test("a form's download step emails the link, and waits for a download to be cho
     APP_ORIGIN: "http://localhost:4300",
     NODE_ENV: "test",
     LOG_LEVEL: "silent",
-    LOOPS_API_KEY: "loops_test_key",
-    LOOPS_DOWNLOAD_TEMPLATE_ID: "tpl_download",
-    LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID: "tpl_confirm",
+    ...testEmailEnv,
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const emails: TransactionalEmail[] = [];
@@ -73,7 +72,9 @@ test("a form's download step emails the link, and waits for a download to be cho
     alerts,
     sendEmail,
   });
-  const auth = createAuth(db, env);
+  const auth = createAuth(db, env, undefined, undefined, undefined, {
+    sendEmail: recordingEmail(env).send,
+  });
   const app = createApp(
     db,
     auth,

@@ -1088,7 +1088,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
     if (!deps.sendEmail || !deps.emailReady) {
       logger?.info(
         { orderId: row.id, number: row.number },
-        "Order confirmation skipped: set LOOPS_ORDER_TEMPLATE_ID to send it",
+        "Order confirmation skipped: email isn't set up",
       );
       return;
     }
@@ -1145,7 +1145,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
     if (!deps.sendEmail || !deps.emailReady) {
       logger?.info(
         { orderId: row.id, number: row.number },
-        "Refund email skipped: set LOOPS_ORDER_TEMPLATE_ID to send it",
+        "Refund email skipped: email isn't set up",
       );
       return;
     }

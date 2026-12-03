@@ -2,7 +2,7 @@
 title: Sign-in and accounts
 summary: The sign-in methods your users get, how two-factor and passkeys work, what the account page offers, and the settings that switch each method on.
 section: Accounts and teams
-updated: 2026-11-29
+updated: 2026-12-03
 ---
 
 Your users sign up with an email and password, then sign in by password, emailed link, passkey, Google or GitHub. They can add two-factor, keep several accounts signed in on one browser, and manage everything from the account page. Better Auth handles all of it; the starter never writes its own password or cookie code.
@@ -16,7 +16,7 @@ The sign-in page shows only the methods this deployment has switched on.
 | Method | Needs | Notes |
 | --- | --- | --- |
 | Email and password | Nothing | Passwords need at least 12 characters. The sign-up form shows how many are still needed. |
-| Emailed link | `LOOPS_API_KEY` and `LOOPS_MAGIC_LINK_TEMPLATE_ID` | The link works once, for 5 minutes, and creates the account if there isn't one. |
+| Emailed link | Email set up: `RESEND_API_KEY` and `EMAIL_FROM` ([Email](/docs/email)) | The link works once, for 5 minutes, and creates the account if there isn't one. |
 | Passkey | Nothing | Bound to the host in `APP_ORIGIN`. Browsers that support it offer saved passkeys in the email field. |
 | Google | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` | Register the callback URL with Google. |
 | GitHub | `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` | Register the callback URL with GitHub. |
@@ -61,4 +61,4 @@ Password reset starts at `/forgot-password` and needs the reset template. Both e
 - **Rate limits** on the auth endpoints, stored in the database.
 - **Secure cookies** in production. Sessions aren't cached in a cookie, so a role change applies on the next request.
 
-To require a verified email before anyone can sign in, the setting is Better Auth's `requireEmailVerification`. Configure the Loops verification template first, or nobody can sign in.
+To require a verified email before anyone can sign in, the setting is Better Auth's `requireEmailVerification`. Set up email first ([Email](/docs/email)), or nobody can sign in.

@@ -2,7 +2,7 @@
 title: Connect forms
 summary: Send each form's answers to the team's inbox, a Slack channel, the newsletter, an auto-reply, a download's link or a signed webhook for Zapier, Make, Google Sheets, HubSpot or your own server, and see where every answer went.
 section: Your site
-updated: 2026-12-01
+updated: 2026-12-03
 ---
 
 Every form has a **Connect** tab that sets where its answers go. Answers always land in the form's inbox first. Connect sends them on from there, and the inbox shows what happened to each one.
@@ -22,7 +22,7 @@ Subjects and the reply's text can use **merge tags**: `{{form}}` for the form's 
 
 Each step has **Send a test**, which sends the form's latest answer (or made-up answers if it has none yet) so you can see the email or the Slack message without filling the form in. A test auto-reply comes to you, not to whoever filled the form in. A switch turns a step off without losing its settings.
 
-Email the team needs the server's email set up, and Reply to the sender and Email a download also need their own templates (`LOOPS_FORM_REPLY_TEMPLATE_ID` and `LOOPS_DOWNLOAD_TEMPLATE_ID`; see [Email](/docs/email)). Until they are, Connect says so, and those steps are skipped with the reason shown.
+Email the team, Reply to the sender and Email a download need the server's email set up (`RESEND_API_KEY` and `EMAIL_FROM`; see [Email](/docs/email)). Until it is, Connect says so, and those steps are skipped with the reason shown.
 
 A form made from an overlay starter that promises an email comes with the step that sends it: **Add to the newsletter** for the newsletter starters, which have a consent box, and **Email a download** for the free guide, the content upgrade and the two-step opt-in. A download step from a starter starts with no download chosen, and the form can't go live until you choose one, since its thank-you says the link is on its way.
 

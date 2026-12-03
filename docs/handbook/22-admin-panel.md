@@ -700,15 +700,15 @@ environment and the database:
 | Your passkey | the admin looking has none and the step-up is on | `passkey`, `ADMIN_PASSKEY_STEP_UP` |
 | Stripe | no secret key, or fewer than two prices (test or live comes from the key's prefix) | `STRIPE_*` |
 | Stripe webhook | no signing secret, or no event has arrived yet | `STRIPE_WEBHOOK_SECRET`, `billing_events` |
-| Account emails | no Loops key, or a missing reset, verify or invitation template | `LOOPS_*` |
+| Account emails | no provider or no `EMAIL_FROM` ("Not set: RESEND_API_KEY, EMAIL_FROM", whatever is missing); once done, "From <EMAIL_FROM> through Resend" (or "Amazon SES"), with " · bounces aren't reported back" and a step while the webhook isn't set | `EMAIL_FROM`, `RESEND_*` or `AWS_SES_*` (`missingEmailSettings`) |
 | Marketing site | the home page isn't installed or published | `pages` (`slug = 'home'`) |
 
-Optional: audience emails, the magic link, Google and GitHub, the demo login, the Search Console
+Optional: audience emails and the magic link (both on once account emails are), Google and GitHub, the demo login, the Search Console
 tag (`site_settings`), country targeting (done once a country header is named in
 `site_settings.country_header`; its step names the header for Cloudflare, Vercel and CloudFront,
 and says Railway sends none, PRD 61), PostHog, `MCP_URL` and "Connect an agent" (done once an admin has a
 personal access token in `apikey`, or an agent has called a tool over MCP in `agent_tool_calls`).
-Keys and secrets are only ever reported as set or not, never their values, and nothing calls Stripe or Loops. Viewers can read it like the rest of
+Keys and secrets are only ever reported as set or not, never their values, and nothing calls Stripe or the email provider. Viewers can read it like the rest of
 the panel, except that the Stripe, Stripe webhook and Store checkout steps read "An admin sets
 Stripe's keys on the server." instead of naming the settings, so the read-only demo account
 never sees a Stripe setting's name. To add an item, push one more `add({...})` in `checklist()` with a handbook slug and

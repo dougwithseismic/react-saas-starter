@@ -2,7 +2,7 @@
 title: Organisations, members and roles
 summary: How organisations, invitations and member roles work, how the app-wide admin and viewer roles differ, and the rules that stop a team losing its owner.
 section: Accounts and teams
-updated: 2026-11-30
+updated: 2026-12-03
 ---
 
 Every account works inside an organisation. Owners and admins invite people by email or link and give each member a role. Billing and the affiliate programme hang off organisations, so a plan belongs to the team, not to one person. Separately, any user can be an app admin, which opens the admin panel.
@@ -45,7 +45,7 @@ Only owners and admins change an organisation's plan or see its invoices. The se
 
 ## Invitations
 
-Owners and admins invite people from Members. Paste any number of addresses, separated by commas, spaces or new lines, pick a role and send. Addresses already in the organisation or already invited are skipped, and any invitation that can't be sent, for example past the plan's seats, is listed with its reason and left in the field to try again. With `LOOPS_API_KEY` and `LOOPS_INVITATION_TEMPLATE_ID` set, the invitation arrives by email. Without them, the invitation is still created and owners and admins copy its link from Pending invitations and share it themselves. The link has the form `https://<your domain>/invitations/<id>`. Pending invitations can also be resent or revoked there.
+Owners and admins invite people from Members. Paste any number of addresses, separated by commas, spaces or new lines, pick a role and send. Addresses already in the organisation or already invited are skipped, and any invitation that can't be sent, for example past the plan's seats, is listed with its reason and left in the field to try again. With email set up (`RESEND_API_KEY` and `EMAIL_FROM`, see [Email](/docs/email)), the invitation arrives by email. Without it, the invitation is still created and owners and admins copy its link from Pending invitations and share it themselves. The link has the form `https://<your domain>/invitations/<id>`. Pending invitations can also be resent or revoked there.
 
 The invitee signs in, or signs up, and accepts or rejects the invitation at that address, or from the organisation switcher. Accepting needs a verified email, so someone who registered an address they don't own can't join a team through it. During onboarding, a pending invitation shows up as the first choice on the workspace step.
 

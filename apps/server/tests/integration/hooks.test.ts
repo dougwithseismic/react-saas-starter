@@ -22,7 +22,7 @@ import { createAppEvents } from "../../src/modules/hooks/service.js";
 
 // PRD 105: the buyer's hooks and guards. Hooks run from an outbox after the
 // change is saved, retried with backoff; guards run inside Better Auth's
-// own sign-up hook and can refuse it. Nothing here calls Stripe or Loops.
+// own sign-up hook and can refuse it. Nothing here calls Stripe or an email provider.
 
 const stripeSecret = "whsec_starter_hooks_test";
 function stripeSignature(payload: string) {
@@ -101,7 +101,7 @@ test("hooks run after the change, retry, and guards refuse", {
           timeoutMs: 2_000,
           async run({ user }) {
             if (user.email.startsWith("flaky") && !flakyFixed)
-              throw new Error("Loops said no");
+              throw new Error("The provider said no");
           },
         },
       ],
@@ -360,8 +360,8 @@ test("hooks run after the change, retry, and guards refuse", {
       const last = current.attempts.at(-1);
       assert.ok(last && current.nextAttemptAt);
       assert.equal(last.outcome, "failed");
-      assert.equal(last.error, "Loops said no");
-      assert.match(String(last.stack), /Loops said no/);
+      assert.equal(last.error, "The provider said no");
+      assert.match(String(last.stack), /The provider said no/);
       assert.equal(
         Date.parse(current.nextAttemptAt) - Date.parse(last.createdAt),
         hookLimits.retryDelaysMs[tried - 1],

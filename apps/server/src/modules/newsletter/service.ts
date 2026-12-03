@@ -296,9 +296,11 @@ export async function readSettings(db: Db) {
     .where(eq(settingsTable.id, settingsId));
   const parsed = newsletterSettingsSchema.safeParse(row?.settings ?? {});
   const dns = dnsCheckSchema.safeParse(row?.dns);
+  const accountDns = dnsCheckSchema.safeParse(row?.accountDns);
   return {
     settings: parsed.success ? parsed.data : newsletterSettingsSchema.parse({}),
     dns: dns.success ? dns.data : null,
+    accountDns: accountDns.success ? accountDns.data : null,
     warmupStartedAt: row?.warmupStartedAt ?? null,
     referralsOn: row?.referralsOn ?? false,
     paused:

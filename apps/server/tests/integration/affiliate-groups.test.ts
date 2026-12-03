@@ -23,6 +23,7 @@ import { createAuth } from "../../src/modules/auth/auth.js";
 import type { TransactionalEmail } from "../../src/modules/auth/email.js";
 import { createBilling } from "../../src/modules/billing/service.js";
 import type { BillingGateway } from "../../src/modules/billing/stripe.js";
+import { recordingEmail, testEmailEnv } from "../fixtures/email.js";
 
 const webhookSecret = "whsec_starter_affiliate_groups_test";
 const readToken = "affiliate-groups-read-token-0123456789abcdef";
@@ -51,8 +52,7 @@ test("affiliate groups: rates, join links, invites and short links", {
     STRIPE_PRICE_PRO: "price_pro_test",
     STRIPE_PRICE_TEAM: "price_team_test",
     AFFILIATES_READ_TOKEN: readToken,
-    LOOPS_API_KEY: "loops-test-key",
-    LOOPS_AFFILIATE_TEMPLATE_ID: "affiliate-template",
+    ...testEmailEnv,
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const suffix = crypto.randomUUID().replaceAll("-", "");
@@ -98,7 +98,9 @@ test("affiliate groups: rates, join links, invites and short links", {
     },
   });
   const billing = createBilling(db, env, { gateway, hooks: affiliates.hooks });
-  const auth = createAuth(db, env);
+  const auth = createAuth(db, env, undefined, undefined, undefined, {
+    sendEmail: recordingEmail(env).send,
+  });
   const app = createApp(db, auth, env, undefined, billing, affiliates);
   const users: string[] = [];
   const orgs: string[] = [];

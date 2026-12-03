@@ -15,7 +15,7 @@ import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { hiddenInDemo } from "../../src/lib/demo-privacy.js";
 import { createAudience } from "../../src/modules/audience/service.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
-import { createEmailSender } from "../../src/modules/auth/email.js";
+import { recordingEmail, testEmailEnv } from "../fixtures/email.js";
 import { testIp } from "./client-ip.js";
 
 // PRD 95, part B: "Which best describes you?" and "How did you hear about
@@ -37,20 +37,17 @@ test("answers go on the visitor's audience record and show beside the subscriber
     APP_ORIGIN: "http://localhost:4300",
     NODE_ENV: "test",
     LOG_LEVEL: "silent",
-    LOOPS_API_KEY: "loops-test-key",
-    LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID: "tpl-confirm",
+    ...testEmailEnv,
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
-  // Nothing leaves the process: Loops is a fake.
-  const loops = (async () =>
-    new Response(JSON.stringify({ success: true }), {
-      status: 200,
-    })) as unknown as typeof fetch;
-  const auth = createAuth(db, env);
+  // Nothing leaves the process: the transport is a fake.
+  const { send: sendEmail } = recordingEmail(env);
+  const auth = createAuth(db, env, undefined, undefined, undefined, {
+    sendEmail: recordingEmail(env).send,
+  });
   const audience = createAudience(db, env, {
     logger: { warn() {}, info() {} } as never,
-    sendEmail: createEmailSender(env, loops),
-    transport: loops,
+    sendEmail,
   });
   const app = createApp(
     db,

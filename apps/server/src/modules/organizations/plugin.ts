@@ -4,7 +4,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { organization } from "better-auth/plugins";
 import type { Environment } from "../../config/env.js";
 import { type AnalyticsSink, noopAnalytics } from "../analytics/analytics.js";
-import type { createEmailSender } from "../auth/email.js";
+import { type createEmailSender, emailConfigured } from "../auth/email.js";
 import { missingBillingSettings, planPrices } from "../billing/config.js";
 import { organizationSubscriptions } from "../billing/queries.js";
 import { createSeats, type SeatCheck, type Seats } from "../billing/seats.js";
@@ -173,17 +173,16 @@ export function createOrganizationPlugin(
       },
     },
     requireEmailVerificationOnInvitation: true,
-    sendInvitationEmail:
-      env.LOOPS_API_KEY && env.LOOPS_INVITATION_TEMPLATE_ID
-        ? async (data) =>
-            sendEmail({
-              kind: "invitation",
-              email: data.email,
-              url: `${env.APP_ORIGIN}/invitations/${data.id}`,
-              name: data.inviter.user.name,
-              organizationName: data.organization.name,
-            })
-        : undefined,
+    sendInvitationEmail: emailConfigured(env, "invitation")
+      ? async (data) =>
+          sendEmail({
+            kind: "invitation",
+            email: data.email,
+            url: `${env.APP_ORIGIN}/invitations/${data.id}`,
+            name: data.inviter.user.name,
+            organizationName: data.organization.name,
+          })
+      : undefined,
   });
   // Leaving has no organisation hook, so the seat change is taken from the
   // endpoint's answer.

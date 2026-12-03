@@ -512,7 +512,7 @@
   "email": {
     "site": "starter.withseismic.com",
     "title": "Email",
-    "alt": "Admin → Setup's email checks, which say no email goes out until a Loops key is set, then the email guide they link to, with the templates to set.",
+    "alt": "Admin → Setup's email checks, which name the settings email still needs, then the email guide they link to.",
     "docs": "email",
     "duration": 18.563,
     "files": {

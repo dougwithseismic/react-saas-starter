@@ -4,7 +4,7 @@
  * every few minutes. Each email is written, then claimed in course_emails
  * with its words before it's sent, on a unique (enrolment, kind, key), so
  * a second run, or a second server ticking at the same moment, finds the
- * claim and sends nothing. A send Loops was too busy for (429, 5xx, no
+ * claim and sends nothing. A send the provider was too busy for (429, 5xx, no
  * answer), or one a crash cut off, is tried again with the same words and
  * idempotency key, three tries at most; a refusal fails at once.
  *
@@ -12,7 +12,7 @@
  * unsubscribed from it gets any of them. The nudge and lesson openings are
  * reminders, with a one-click link to turn them off for the course; the
  * welcome and completion are transactional. Without
- * LOOPS_COURSE_TEMPLATE_ID nothing is claimed or sent.
+ * email set up nothing is claimed or sent.
  *
  * Each kind reads only its own window of enrolments, newest first, by an
  * index: welcomes by when people enrolled, nudges by when the unfinished
@@ -289,7 +289,7 @@ export function createCourseMail(
 
   /**
    * Sends a claimed email (its try already counted) and records how it
-   * went: sent; tried again later if Loops was busy and tries are left;
+   * went: sent; tried again later if the provider was busy and tries are left;
    * failed otherwise.
    */
   async function transmit(
@@ -308,7 +308,7 @@ export function createCourseMail(
           name: firstName(to.name),
           ...message,
         },
-        // Loops sends one email per key, however often a retry posts it.
+        // The provider sends one email per key, however often a retry posts it.
         { idempotencyKey: `course-email-${id}` },
       );
       await db

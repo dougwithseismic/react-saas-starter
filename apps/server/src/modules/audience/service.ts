@@ -51,6 +51,7 @@ import { cleanPath, referrerHost } from "../analytics/store.js";
 import {
   createEmailSender,
   emailConfigured,
+  missingEmailSettings,
   type TransactionalEmail,
 } from "../auth/email.js";
 import { createAudienceProperties, propertiesShown } from "./properties.js";
@@ -157,20 +158,15 @@ export function createAudience(
   {
     logger,
     sendEmail = createEmailSender(env),
-    // Loops' contacts and events APIs, for the optional audience sync. Tests
-    // pass a fake.
-    transport = fetch,
     now = () => new Date(),
   }: {
     logger: AudienceLogger;
     sendEmail?: SendEmail;
-    transport?: typeof fetch;
     now?: () => Date;
   },
 ) {
   const origin = env.APP_ORIGIN.replace(/\/$/, "");
   const ownHost = new URL(origin).hostname.replace(/^www\./, "");
-  const syncing = env.LOOPS_AUDIENCE_SYNC === "true" && !!env.LOOPS_API_KEY;
 
   // A subscriber's confirm and unsubscribe tokens are derived from their id,
   // so every email ever sent to them keeps working. Only hashes are stored.
@@ -192,13 +188,13 @@ export function createAudience(
     return `${links(id).confirm}${next}${open}`;
   };
 
-  /** Sends one email; never throws. Without a template, logs in development. */
+  /** Sends one email; never throws. Without email set up, logs in development. */
   async function deliver(message: TransactionalEmail) {
     if (!emailConfigured(env, message.kind)) {
       if (env.NODE_ENV === "development")
         logger.info(
           { kind: message.kind, url: message.url },
-          "Audience email not sent: its Loops template isn't set",
+          "Audience email not sent: email isn't set up",
         );
       return false;
     }
@@ -252,51 +248,6 @@ export function createAudience(
         .where(eq(downloadRequests.id, requestId));
     return sent;
   }
-
-  /** Calls Loops' contacts or events API, when the sync is on; never throws. */
-  async function loops(
-    method: "PUT" | "POST",
-    path: "contacts/update" | "contacts/delete" | "events/send",
-    body: Record<string, unknown>,
-  ) {
-    if (!syncing) return;
-    try {
-      const response = await transport(`https://app.loops.so/api/v1/${path}`, {
-        method,
-        signal: AbortSignal.timeout(10_000),
-        headers: {
-          authorization: `Bearer ${env.LOOPS_API_KEY}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify(body),
-      });
-      if (!response.ok) throw new Error(`Loops refused ${path}`);
-    } catch (error) {
-      logger.warn(
-        { errorName: error instanceof Error ? error.name : "Error" },
-        "Loops audience sync failed",
-      );
-    }
-  }
-  /** Copies a subscriber's state to the Loops audience. */
-  const sync = (email: string, subscribed: boolean, source?: string) =>
-    loops("PUT", "contacts/update", {
-      email,
-      subscribed,
-      ...(source ? { source } : {}),
-    });
-  /** Removes an erased subscriber from the Loops audience. */
-  const forget = (email: string) => loops("POST", "contacts/delete", { email });
-  /**
-   * Tells Loops a subscriber just confirmed, with where they signed up, so a
-   * loop there can start a follow-up sequence from it (PRD 42).
-   */
-  const subscribed = (email: string, source: string) =>
-    loops("POST", "events/send", {
-      email,
-      eventName: "subscribed",
-      eventProperties: { source },
-    });
 
   async function byToken(purpose: "confirm" | "unsubscribe", token: string) {
     const column =
@@ -362,9 +313,6 @@ export function createAudience(
         .update(subscribers)
         .set({ status: "confirmed", confirmedAt: at, updatedAt: at })
         .where(eq(subscribers.id, row.id));
-      // The contact first, so the event finds it with its source.
-      await sync(row.email, true, row.source);
-      await subscribed(row.email, row.source);
       for (const listener of confirmListeners)
         await Promise.resolve(
           listener({ id: row.id, email: row.email, at }),
@@ -623,8 +571,8 @@ export function createAudience(
       if (!emailConfigured(env, "paywallLink")) {
         if (!warnedOpenLink)
           logger.warn(
-            { missing: ["LOOPS_PAYWALL_LINK_TEMPLATE_ID"] },
-            "Paywall links aren't sent: set LOOPS_PAYWALL_LINK_TEMPLATE_ID so a confirmed address can open another browser",
+            { missing: missingEmailSettings(env) },
+            "Paywall links aren't sent: set up email so a confirmed address can open another browser",
           );
         warnedOpenLink = true;
         return false;
@@ -683,9 +631,6 @@ export function createAudience(
           .update(subscribers)
           .set({ status: "unsubscribed", unsubscribedAt: at, updatedAt: at })
           .where(eq(subscribers.id, row.id));
-        // Only addresses that once confirmed are in Loops; an upsert would
-        // add one that never did.
-        if (row.confirmedAt) await sync(row.email, false);
         for (const listener of unsubscribeListeners)
           await Promise.resolve(
             listener({ id: row.id, email: row.email, at }),
@@ -712,7 +657,6 @@ export function createAudience(
             updatedAt: at,
           })
           .where(eq(subscribers.id, row.id));
-        await sync(row.email, true, row.source);
         return { email: row.email, status: "confirmed" };
       }
       return {
@@ -965,7 +909,6 @@ export function createAudience(
           download: emailConfigured(env, "download"),
           enquiry: emailConfigured(env, "enquiry"),
           paywallLink: emailConfigured(env, "paywallLink"),
-          audienceSync: syncing,
         },
       };
     },
@@ -1057,18 +1000,14 @@ export function createAudience(
       ]);
     },
 
-    /** Erases a subscriber and their download requests, in Loops too. */
+    /** Erases a subscriber and their download requests. */
     async deleteSubscriber(id: string) {
       const [row] = await db
         .delete(subscribers)
         .where(eq(subscribers.id, id))
-        .returning({
-          email: subscribers.email,
-          confirmedAt: subscribers.confirmedAt,
-        });
+        .returning({ email: subscribers.email });
       if (!row) throw new AudienceError(404, "Subscriber not found");
       await properties.eraseEmail(row.email);
-      if (row.confirmedAt) await forget(row.email);
     },
 
     async enquiries(query: EnquiryListQuery, privacy: Privacy = fullView) {

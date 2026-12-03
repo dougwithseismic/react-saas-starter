@@ -1394,25 +1394,25 @@ const featureCopy: Record<string, FeatureCopy> = {
   },
   email: {
     pitch:
-      "Verification, sign-in links, invitations and form replies, sent through Loops.",
+      "Verification, sign-in links, invitations, orders and form replies, sent through Resend from your own domain.",
     pages: [],
     points: [
-      "Templates you publish in Loops, with the variables each one gets.",
+      "Every email is a React Email template in the repo, with a plain-text part.",
       "Account emails never add anyone to a marketing list.",
       "Without the settings, the app still runs and leaves emailed links out.",
     ],
     steps: [
       {
-        title: "Make the templates",
-        text: "Publish a template in Loops for each email, with the variables it gets.",
+        title: "Verify a domain",
+        text: "Verify mail. on your domain in Resend, so the emails are signed as yours.",
       },
       {
         title: "Add the settings",
-        text: "Set the Loops key and each template's id.",
+        text: "Set RESEND_API_KEY, RESEND_WEBHOOK_SECRET and EMAIL_FROM on the server.",
       },
       {
         title: "It sends",
-        text: "Verification, sign-in links, invitations and form replies go out, and nobody is added to a marketing list.",
+        text: "Verification, sign-in links, invitations, order emails and form replies go out, and nobody is added to a marketing list.",
       },
     ],
     related: ["sign-in", "audience", "webhooks"],

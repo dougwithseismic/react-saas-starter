@@ -48,7 +48,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
-import { missingEmailSettings } from "../auth/email.js";
+import { type EmailEnv, missingEmailSettings } from "../auth/email.js";
 import { missingBillingSettings } from "../billing/config.js";
 import { attemptTask, describeError } from "../hooks/run.js";
 
@@ -113,13 +113,10 @@ export function statusChecksFor(
     | "PORT"
     | "WEB_TEMPLATE_URL"
     | "APP_ORIGIN"
-    | "LOOPS_API_KEY"
-    | "LOOPS_RESET_PASSWORD_TEMPLATE_ID"
-    | "LOOPS_VERIFY_EMAIL_TEMPLATE_ID"
-    | "LOOPS_INVITATION_TEMPLATE_ID"
     | "STRIPE_SECRET_KEY"
     | "STRIPE_WEBHOOK_SECRET"
-  >,
+  > &
+    EmailEnv,
   transport: typeof fetch = fetch,
 ): StatusChecks {
   const web = (env.WEB_TEMPLATE_URL ?? env.APP_ORIGIN).replace(/\/+$/, "");
@@ -135,7 +132,11 @@ export function statusChecksFor(
     web: () =>
       timed((signal) => answers(transport, `${web}/index.html`, signal)),
     // Email isn't sent and Stripe isn't called: only their settings count.
-    email: async () => settings(env.LOOPS_API_KEY, missingEmailSettings(env)),
+    email: async () =>
+      settings(
+        env.EMAIL_FROM ?? env.RESEND_API_KEY ?? env.AWS_SES_ACCESS_KEY_ID,
+        missingEmailSettings(env),
+      ),
     billing: async () =>
       settings(env.STRIPE_SECRET_KEY, missingBillingSettings(env)),
   };

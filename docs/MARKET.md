@@ -270,14 +270,14 @@ didn't state outright. **(inferred)** marks my reading rather than a quoted rule
   compare-at price, stock, weight, image and `available`, with money in minor units (GBP by
   default). There's **no brand, GTIN/barcode, MPN, condition, Google category, gender or
   age group** (`packages/contracts/src/store.ts`).
-- **Email:** Loops only, through its transactional API, with one template per kind and
-  `addToAudience: false`. `LOOPS_AUDIENCE_SYNC` optionally copies confirmed subscribers into Loops
-  contacts (`docs/handbook/12-email.md`, `27-audience.md`). Nothing uses Resend, Postmark, SES,
-  SMTP or nodemailer.
+- **Email (updated 2026-12-03, PRD 116):** one provider sends every email, Resend by default or
+  SES. Account mail goes from `EMAIL_FROM` on `mail.`, each kind a React Email template in
+  `packages/emails`; the newsletter (PRD 100) goes from `news.`. The list stays in Postgres and
+  nothing is copied to an outside audience (`docs/handbook/12-email.md`, `27-audience.md`).
 - **Unsubscribe:** there's double opt-in with HMAC tokens, and `/email/unsubscribe` posts the token
-  (it never acts on a GET). `POST /api/audience/unsubscribe/one-click?token=` already implements
-  RFC 8058, **but no mail carries the header**: "Loops' transactional API doesn't let us set those
-  headers" (`docs/handbook/27-audience.md:78-82`).
+  (it never acts on a GET). `POST /api/audience/unsubscribe/one-click?token=` implements RFC 8058,
+  and the newsletter's emails carry `List-Unsubscribe` and `List-Unsubscribe-Post` pointing at it.
+  Account mail with an unsubscribe link carries `List-Unsubscribe` too.
 - **Useful plumbing:** cookie consent has an opt-in mode, a server-side `consentGate`
   (`13-analytics.md`), and affiliate short links at `/r/<code>`. That's a first-party redirect
   pattern that click tracking could reuse.
@@ -599,7 +599,8 @@ suppression, tokens and per-recipient send log in Postgres. The provider only de
 lets us set `List-Unsubscribe` to our existing one-click endpoint, covers transactional mail and
 the newsletter on separate subdomains, and costs about $20/month at 10k. Define the `EmailTransport`
 interface as `send`, `sendBatch` and `parseWebhook → delivered|bounced|complained`. Ship adapters
-for Resend and SES (the cheapest at scale), and keep Loops for transactional mail only. Check
+for Resend and SES (the cheapest at scale). (PRD 116 later moved transactional mail onto the same
+provider, so the product no longer uses Loops.) Check
 Resend's terms on sending marketing through `/emails` rather than Broadcasts before committing
 **(unconfirmed)**.
 

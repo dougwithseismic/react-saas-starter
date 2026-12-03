@@ -23,6 +23,7 @@ import { createAuth } from "../../src/modules/auth/auth.js";
 import type { TransactionalEmail } from "../../src/modules/auth/email.js";
 import { createDestinations } from "../../src/modules/forms/destinations.js";
 import { createWebhooks } from "../../src/modules/webhooks/service.js";
+import { recordingEmail, testEmailEnv } from "../fixtures/email.js";
 import { testIp } from "./client-ip.js";
 
 // PRD 74: each answer goes to the form's destinations (email, Slack, an
@@ -63,10 +64,7 @@ test("answers reach email, Slack, auto-replies, the newsletter and webhooks once
     APP_ORIGIN: "http://localhost:4300",
     NODE_ENV: "test",
     LOG_LEVEL: "silent",
-    LOOPS_API_KEY: "loops_test_key",
-    LOOPS_FORM_NOTIFICATION_TEMPLATE_ID: "tpl_form_notice",
-    LOOPS_FORM_REPLY_TEMPLATE_ID: "tpl_form_reply",
-    LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID: "tpl_confirm",
+    ...testEmailEnv,
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
 
@@ -119,7 +117,9 @@ test("answers reach email, Slack, auto-replies, the newsletter and webhooks once
     sendEmail,
     policy: { allowLocal: true },
   });
-  const auth = createAuth(db, env);
+  const auth = createAuth(db, env, undefined, undefined, undefined, {
+    sendEmail: recordingEmail(env).send,
+  });
   const app = createApp(
     db,
     auth,
@@ -281,7 +281,7 @@ test("answers reach email, Slack, auto-replies, the newsletter and webhooks once
       email: true,
       reply: true,
       newsletter: true,
-      download: false,
+      download: true,
       alertsChannel: false,
     });
 

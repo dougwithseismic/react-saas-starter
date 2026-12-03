@@ -276,10 +276,10 @@ commissions with that affiliate (every store order of theirs, the referral's cre
 referral's flag, the buyer for a sale's), closes the open flags on those orders, and their
 later course sales earn nothing from that affiliate.
 
-**Emails** (`notify.ts`) go through `modules/auth/email.ts` with one Loops template,
-`LOOPS_AFFILIATE_TEMPLATE_ID`, which shows a subject and body passed as data variables. They
-need `LOOPS_API_KEY` too; without them each email is logged in development and skipped
-elsewhere. An affiliate is told when their application is approved or rejected (pausing and
+**Emails** (`notify.ts`) go through `modules/auth/email.ts` as the `affiliate` kind, one
+template (`packages/emails/src/templates/affiliate.tsx`) that shows the subject and body it's
+given. They need email set up (a provider and `EMAIL_FROM`, see [Email](email)); without it
+each email is logged in development and skipped elsewhere. An affiliate is told when their application is approved or rejected (pausing and
 reinstating send nothing), when a commission is earned and when a payout is recorded; each of
 the three can be turned off on their dashboard (`notify_decisions`, `notify_commissions`,
 `notify_payouts`, via `PATCH /api/affiliates/me/notifications`). Admins are emailed about new
@@ -413,7 +413,7 @@ from Admin → Pages → Install site template.
 - `apps/server/src/modules/affiliates/access.ts`: `adminAccess`, `tokenMatches`, `bearerToken`.
 - `apps/server/src/modules/affiliates/routes.ts`: the routes above, and `shortLinkRoutes` for `/r/{key}` (mounted in `apps/server/src/routes/index.ts`).
 - `deploy/Caddyfile` and `apps/web/vite.config.ts`: send `/r/*` to the API.
-- `apps/server/src/config/env.ts`: `AFFILIATES_READ_TOKEN`, `LOOPS_AFFILIATE_TEMPLATE_ID`.
+- `apps/server/src/config/env.ts`: `AFFILIATES_READ_TOKEN`.
 - `packages/db/src/schema/affiliates.ts`: `affiliates`, `affiliate_visits`, `affiliate_signups`,
   `affiliate_referrals`, `affiliate_commissions`, `affiliate_payouts`, `affiliate_early_refunds`,
   `affiliate_rate_changes`, `affiliate_flags`, `affiliate_referred_payments`, `affiliate_groups`,
@@ -485,10 +485,10 @@ from Admin → Pages → Install site template.
 
 ### Send the emails
 
-1. Create a Loops transactional template that shows the `subject` and `body` data variables
-   and links to `url`.
-2. Set `LOOPS_API_KEY` and `LOOPS_AFFILIATE_TEMPLATE_ID` on the server and restart.
-3. To change the wording, edit `copy` in `notify.ts`.
+1. Set up email: `RESEND_API_KEY` and `EMAIL_FROM` on the server (see [Email](email)), and
+   restart.
+2. To change the wording, edit `copy` in `notify.ts`. To change the frame around it, edit
+   `packages/emails/src/templates/affiliate.tsx`.
 
 ### Give an agent read access
 

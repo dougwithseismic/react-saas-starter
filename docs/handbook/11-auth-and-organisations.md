@@ -43,8 +43,9 @@ password reset, email change and the organisation endpoints are Better Auth's ow
 - **Magic link.** `magicLink` emails a sign-in link (`POST /api/auth/sign-in/magic-link`)
   through the `magicLink` email kind (see [Email](email)). The link,
   `/api/auth/magic-link/verify`, is valid for 5 minutes and once, marks the email verified, and
-  creates the account if there is none. Without `LOOPS_MAGIC_LINK_TEMPLATE_ID` the request is
-  refused with "Email delivery is not configured", and the sign-in page doesn't offer it.
+  creates the account if there is none. Without email set up (a provider and `EMAIL_FROM`) the
+  request is refused with "Email delivery is not configured", and the sign-in page doesn't
+  offer it.
 - **Passkeys.** `passkey` from `@better-auth/passkey`, with the relying party ID set to the
   host of `APP_ORIGIN`, its name to `APP_NAME` and its origin to `APP_ORIGIN`. A signed-in
   user registers one (`/passkey/generate-register-options`, `/passkey/verify-registration`);
@@ -136,8 +137,8 @@ user's affiliate row before the user row goes; if that fails, the account stays.
   see [Billing](billing).
 - `beforeDeleteOrganization` refuses to delete an organisation with an open subscription
   ("Cancel this organisation's subscription in billing before deleting it.").
-- Invitation emails are sent only when `LOOPS_API_KEY` and `LOOPS_INVITATION_TEMPLATE_ID` are
-  set. The link is `${APP_ORIGIN}/invitations/<id>`. Without email, owners and admins copy the
+- Invitation emails are sent only while email is set up (a provider and `EMAIL_FROM`, see
+  [Email](email)). The link is `${APP_ORIGIN}/invitations/<id>`. Without email, owners and admins copy the
   same link from Members in organisation settings.
 - A database trigger (`protect_last_organisation_owner`, migration `0001_owner-guard.sql`)
   refuses to remove or demote an organisation's final owner.
@@ -519,7 +520,8 @@ turning it on signs out everyone in the domain except the owners.
 
 1. In `modules/auth/auth.ts`, set `emailAndPassword.requireEmailVerification: true` (a Better
    Auth option; check its docs for your installed version).
-2. Make sure the Loops verification template is configured, or nobody can sign in.
+2. Make sure email is set up (`RESEND_API_KEY` and `EMAIL_FROM`, see [Email](email)), or nobody
+   can sign in.
 
 ## Rules
 

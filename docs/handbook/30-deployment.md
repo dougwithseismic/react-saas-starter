@@ -113,7 +113,7 @@ makes pages load files from the bucket's public address or a CDN instead of thro
 ### Deploy on Railway
 
 1. Click the Deploy on Railway button in `README.md`. It needs no input.
-2. After the first deploy, add the optional variables to `server` (Loops, PostHog, Stripe,
+2. After the first deploy, add the optional variables to `server` (email, PostHog, Stripe,
    `AFFILIATES_READ_TOKEN`) and the `VITE_POSTHOG_*` variables to `web`, then redeploy.
 3. Make the first admin from the `Postgres` service's Data tab, or `railway connect Postgres`:
    `UPDATE "user" SET role = 'admin' WHERE email = 'owner@example.com';`.

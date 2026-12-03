@@ -48,6 +48,7 @@ import { sitePatchActor } from "../../src/modules/pages/template-patch.js";
 import { downloadToken } from "../../src/modules/store/downloads.js";
 import { storeOrderHooks } from "../../src/modules/store/orders.js";
 import { createStoreSamples } from "../../src/modules/store/samples.js";
+import { recordingEmail, stubResend, testEmailEnv } from "../fixtures/email.js";
 import { testIp } from "./client-ip.js";
 
 const webhookSecret = "whsec_starter_store_orders_test";
@@ -115,23 +116,12 @@ test("the store's orders: admin actions, emails, events, downloads, Account → 
     STRIPE_SECRET_KEY: "sk_test_starter_orders",
     STRIPE_WEBHOOK_SECRET: webhookSecret,
     STRIPE_PUBLISHABLE_KEY: "pk_test_starter_orders",
-    LOOPS_API_KEY: "loops_test",
-    LOOPS_ORDER_TEMPLATE_ID: "order_template",
+    ...testEmailEnv,
   });
-  // The admin's emails go through the app's own Loops sender: caught here.
-  const sent: {
-    transactionalId: string;
-    email: string;
-    dataVariables: Record<string, string>;
-  }[] = [];
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async (input, init) => {
-    if (String(input).startsWith("https://app.loops.so/")) {
-      sent.push(JSON.parse(String(init?.body)));
-      return Response.json({ success: true });
-    }
-    return realFetch(input, init);
-  }) as typeof fetch;
+  // The admin's emails go through the app's own sender: Resend's API is
+  // stubbed, and each email it's asked to send is caught here.
+  const resend = stubResend();
+  const sent = resend.sent;
 
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
@@ -225,7 +215,7 @@ test("the store's orders: admin actions, emails, events, downloads, Account → 
       sendEmail: async (message) => {
         writerEmails.push(message);
         if (message.email.startsWith("bounce-"))
-          throw new Error("Loops refused it");
+          throw new Error("The provider refused it");
       },
       emailReady: true,
       db,
@@ -236,7 +226,9 @@ test("the store's orders: admin actions, emails, events, downloads, Account → 
       onFulfilled: appEvents.orderFulfilled,
     }),
   });
-  const auth = createAuth(db, env);
+  const auth = createAuth(db, env, undefined, undefined, undefined, {
+    sendEmail: recordingEmail(env).send,
+  });
   const app = createApp(
     db,
     auth,
@@ -732,17 +724,10 @@ test("the store's orders: admin actions, emails, events, downloads, Account → 
     );
     assert.equal(sent.length, 1);
     const shipped = sent[0];
-    assert.equal(shipped?.transactionalId, "order_template");
-    assert.equal(shipped?.email, ada.email);
-    assert.equal(
-      shipped?.dataVariables.subject,
-      `Order #${shirtsNumber} is on its way`,
-    );
-    assert.match(
-      shipped?.dataVariables.body ?? "",
-      /Tracking number: RM482913506GB/,
-    );
-    assert.equal(shipped?.dataVariables.url, trackingUrl);
+    assert.deepEqual(shipped?.to, [ada.email]);
+    assert.equal(shipped?.subject, `Order #${shirtsNumber} is on its way`);
+    assert.match(shipped?.text ?? "", /Tracking number: RM482913506GB/);
+    assert.ok(shipped?.text.includes(trackingUrl), "the tracking link");
     assert.deepEqual(
       fulfilled.order.timeline.map((each) => [each.kind, each.actor?.id]),
       [
@@ -1283,12 +1268,12 @@ test("the store's orders: admin actions, emails, events, downloads, Account → 
     );
     assert.equal(sent.length, sentBefore + 1);
     const links = sent.at(-1);
-    assert.equal(links?.email, guestEmail);
+    assert.deepEqual(links?.to, [guestEmail]);
     assert.equal(
-      links?.dataVariables.subject,
+      links?.subject,
       `Your downloads for order #${guestPage.number}`,
     );
-    const freshLink = links?.dataVariables.body?.match(
+    const freshLink = links?.text.match(
       /http:\/\/localhost:4300(\/api\/store\/downloads\/[^\s]+)/,
     )?.[1];
     assert.ok(freshLink, "the email has a fresh download link");
@@ -1465,7 +1450,7 @@ test("the store's orders: admin actions, emails, events, downloads, Account → 
     );
     assert.equal(odd.days, 30);
   } finally {
-    globalThis.fetch = realFetch;
+    resend.restore();
     await appEvents.settled();
     await db
       .delete(schema.analyticsEvents)

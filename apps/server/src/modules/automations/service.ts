@@ -1,7 +1,7 @@
 /*
  * Automations (PRD 82): the weekly report, the publish notification (part A)
  * and the site audit (part B), each sent to the channels an admin picked:
- * email through Loops, the Slack channel from Admin → Alerts, and one
+ * email through the account sender, the Slack channel from Admin → Alerts, and one
  * endpoint from Admin → Integrations. Every run is logged with each
  * channel's outcome. A tick every minute sends the report and starts the
  * audit when they're due (claimed in `job_runs`, so once across servers) and
@@ -60,6 +60,7 @@ import { maskWebhook } from "../alerts/service.js";
 import {
   createEmailSender,
   emailConfigured,
+  emailSetupHint,
   type TransactionalEmail,
 } from "../auth/email.js";
 import type { BillingHooks } from "../billing/hooks.js";
@@ -202,7 +203,7 @@ export function createAutomations(
   const emailReady = () =>
     emailConfigured(env, "notice")
       ? null
-      : "Email isn't set up on this server: add LOOPS_API_KEY and LOOPS_NOTICE_TEMPLATE_ID to send it";
+      : `Email isn't set up on this server: add ${emailSetupHint(env)} to send it`;
   const link = (path: string) => new URL(path, origin).toString();
 
   function settingsOf(row: Row | undefined): Settings {
@@ -374,7 +375,11 @@ export function createAutomations(
     }
     if (!missed.length) return result("sent", target, null);
     if (missed.length === people.length)
-      return result("failed", target, "Loops didn't accept the email");
+      return result(
+        "failed",
+        target,
+        "The email provider didn't accept the email",
+      );
     return result(
       "sent",
       target,

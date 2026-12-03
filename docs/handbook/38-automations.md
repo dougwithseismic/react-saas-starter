@@ -28,7 +28,7 @@ channels and tests. Part A of PRD 82 ships the first two; part B the third:
 Each recipe sends to any of three channels, each switched on its own and remembering its
 choice while off:
 
-- **Email** to the admins picked, through Loops' `notice` template (see [Email](email)).
+- **Email** to the admins picked, as the `notice` email (see [Email](email)).
 - **Slack**: the channel saved in Admin → [Alerts](admin-panel). A non-Slack webhook there gets
   JSON instead of Block Kit.
 - **Webhook**: one endpoint from Admin → Integrations, signed with its own secret and the same
@@ -77,9 +77,9 @@ inside the Stripe webhook's transaction, once per invoice (`on conflict do nothi
 empty when this ships: there is no backfill and no Stripe call.
 
 **Sending.** Each channel is tried once; there are no retries. Results are `sent`, `failed` with
-a readable reason ("Slack answered 404: no_service", "Loops didn't accept the email") or
-`skipped` with why (no Slack channel, endpoint off or deleted, Loops not set up, no admin
-picked). The run's status is `sent`, `partial`, `failed`, or `skipped` when nothing was tried.
+a readable reason ("Slack answered 404: no_service", "The email provider didn't accept the email") or
+`skipped` with why (no Slack channel, endpoint off or deleted, email not set up, naming the
+settings to add, no admin picked). The run's status is `sent`, `partial`, `failed`, or `skipped` when nothing was tried.
 Slack and webhook posts go through `sendWebhook` from the webhooks module (address checks, no
 redirects, a deadline). Writing a run deletes that recipe's runs beyond the newest 200.
 
@@ -295,7 +295,7 @@ Webhook payload fields are a contract with other people's Zaps: add fields, neve
   page tools' proposals. No server-side model calls.
 - The audit fetches only links to other sites, only through the address guard, HEAD or a GET
   whose body is never read, with no cookies, at most 300 a run, four at a time.
-- Tests never call Slack, Loops or any URL: the service takes `sendEmail`, `post` and `probe`
+- Tests never call Slack, the email provider or any URL: the service takes `sendEmail`, `post` and `probe`
   stubs; `links.ts` is tested against a server on this machine.
 
 ## Check it
@@ -309,7 +309,7 @@ pnpm --filter @repo/web test:e2e tests/e2e/automations.spec.ts
   bad changes refused; the weekly numbers from seeded events, answers, users and paid invoices
   (each invoice once); never before turned on, claimed once by two servers, never twice within
   four days, skipped when a day late; each channel's payload and the webhook signature; a failed
-  Slack post, failed email, missing channel, disabled endpoint and missing Loops recorded; the
+  Slack post, failed email, missing channel, disabled endpoint and missing email set-up recorded; the
   publish cursor over the outbox (nothing old, a batch with repeats collapsed, the settling
   window, one send from two servers, test events left out, the run's event ids); the audit entries; and pruning to 200. The site audit: each broken link (nowhere,
   a draft, a missing anchor on the page and on another page, a missing overlay opened from

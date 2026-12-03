@@ -169,7 +169,7 @@ export const webflow: Competitor = {
     },
   ],
   session: {
-    ask: "When someone sends the enquiry form with a budget over £10,000, post it to our Slack channel and tag them in Loops as a lead.",
+    ask: "When someone sends the enquiry form with a budget over £10,000, post it to our Slack channel and tag them in our CRM as a lead.",
     steps: [
       "Read docs/handbook/42-hooks.md",
       "Read docs/handbook/36-forms.md",

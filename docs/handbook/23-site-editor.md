@@ -668,9 +668,9 @@ and a Locked block's `opensAt`; the Access dialog's Lead-ins (`LeadIns` in
   someone else typing a pending address, within the resend window or after it, never gets what
   its owner's confirmation opens. An address confirmed before, given in a new browser while
   signed out, answers `result: "already"`, opens the page for the session, and sends the
-  address a link that opens this browser (`audience.openLink`, the `paywallLink` email in its
-  own template, `LOOPS_PAYWALL_LINK_TEMPLATE_ID`, with no fallback: the page's title, the same
-  `/email/confirm?token=…&next=…&open=…` link; see [Email](email)). Without the template no link
+  address a link that opens this browser (`audience.openLink`, the `paywallLink` email,
+  `packages/emails/src/templates/paywall-link.tsx`: the page's title, the same
+  `/email/confirm?token=…&next=…&open=…` link; see [Email](email)). Without email set up no link
   goes, the server logs it once and Admin → Audience warns. A browser given the same address
   again within a day keeps the time it was first given it (`email_at`) and is sent no second
   link. Limits: links to one address are counted in `paywall_link_sends` (the subscriber and the

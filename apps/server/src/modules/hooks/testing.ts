@@ -23,6 +23,7 @@ import {
   type AgentToolErrorCode,
   type AppEventName,
   type AppEventPayload,
+  type EmailKind,
   entitlementsFor,
   parseAppEventPayload,
 } from "@repo/contracts";
@@ -31,15 +32,21 @@ import pino from "pino";
 import type { Session } from "../../lib/context.js";
 import { asAgentTool } from "../agent-tools/app-tools.js";
 import { AgentToolFailure, admit } from "../agent-tools/registry.js";
-import type { App, HookContext, ToolContext, ToolUser } from "./define.js";
+import type {
+  App,
+  HookContext,
+  HookEmailData,
+  ToolContext,
+  ToolUser,
+} from "./define.js";
 import { attemptTask, type Outcome } from "./run.js";
 
 export type FiredEvent = {
   results: ({ hook: string } & Outcome)[];
   emails: {
-    template: string;
+    template: EmailKind;
     to: string;
-    data: Record<string, string | number | boolean>;
+    data: HookEmailData;
   }[];
   tracked: {
     event: string;

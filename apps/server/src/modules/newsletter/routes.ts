@@ -49,6 +49,7 @@ import type { Environment } from "../../config/env.js";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
 import { privacyOf } from "../../lib/demo-privacy.js";
+import type { Logger } from "../../lib/logger.js";
 import {
   errorResponse,
   invalidRequest,
@@ -63,6 +64,7 @@ import type { Auth } from "../auth/auth.js";
 import type { Pages } from "../pages/service.js";
 import type { Newsletter } from "./index.js";
 import {
+  type ProviderEvent,
   resendEvents,
   type SnsMessage,
   sesEvents,
@@ -172,14 +174,41 @@ export function newsletterRoutes(
     audience,
     env,
     verifySns,
+    logger,
   }: {
     pages: Pick<Pages, "installTemplate">;
     audience: Pick<Audience, "byUnsubscribeToken">;
     env: Pick<Environment, "RESEND_WEBHOOK_SECRET" | "AWS_SES_SNS_TOPIC_ARN">;
     /** SNS's signature check; tests pass one with their own certificate. */
     verifySns?: (message: SnsMessage) => Promise<boolean>;
+    logger?: Pick<Logger, "warn">;
   },
 ) {
+  /**
+   * Account mail that bounced or was marked as spam (PRD 116): a warning,
+   * without the address, so a reset that never arrived can be traced by
+   * the provider's id. Returns the rest, the newsletter's: account mail
+   * never touches its list or suppressions.
+   */
+  function warnAccountMail(events: ProviderEvent[]) {
+    for (const event of events) {
+      if (event.stream !== "account" || event.kind === "delivered") continue;
+      const reason =
+        event.kind === "complained"
+          ? "complaint"
+          : event.suppressed
+            ? "suppressed"
+            : event.hard
+              ? "hard_bounce"
+              : "soft_bounce";
+      logger?.warn(
+        { providerId: event.providerId, reason },
+        "An account email wasn't delivered",
+      );
+    }
+    return events.filter((event) => event.stream !== "account");
+  }
+
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
@@ -245,7 +274,9 @@ export function newsletterRoutes(
     } catch {
       throw new HTTPException(400, { message: "The body isn't JSON" });
     }
-    const applied = await sending.applyEvents(resendEvents(payload));
+    const applied = await sending.applyEvents(
+      warnAccountMail(resendEvents(payload)),
+    );
     return c.json({ received: true, applied }, 200);
   });
   app.post("/newsletter/webhooks/ses", async (c) => {
@@ -273,7 +304,9 @@ export function newsletterRoutes(
     }
     if (message.Type !== "Notification")
       return c.json({ received: true, applied: 0 }, 200);
-    const applied = await sending.applyEvents(sesEvents(message.Message));
+    const applied = await sending.applyEvents(
+      warnAccountMail(sesEvents(message.Message)),
+    );
     return c.json({ received: true, applied }, 200);
   });
 

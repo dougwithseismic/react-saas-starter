@@ -304,9 +304,9 @@ The server decides them; the browser does no statistics.
 from 08:00 UTC, every user with the `admin` role gets one email listing the flagged tests, most
 urgent flag first (`experimentFlagDigest` in contracts), with a link to Admin → Experiments. No
 flags, no email. The day is claimed with a conditional upsert on `job_runs` (`experiment-flags`),
-so restarts and extra replicas send it once. It uses the `notice` email kind:
-`LOOPS_NOTICE_TEMPLATE_ID`, or the affiliate template when that's unset (both show `subject`,
-`body`, `url` and `name`); with neither, nothing is sent.
+so restarts and extra replicas send it once. It uses the `notice` email kind
+(`packages/emails/src/templates/notice.tsx`, which shows `subject`, `body` and `url`); without
+email set up (see [Email](email)), nothing is sent.
 
 **The schedule** (`runSchedule()` in `service.ts`, started from `index.ts` at boot and every
 5 minutes). A test can carry `startsAt` and `endsAt`, both optional, set on the New experiment

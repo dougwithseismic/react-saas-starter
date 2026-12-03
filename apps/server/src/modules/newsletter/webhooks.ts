@@ -4,21 +4,38 @@
  * an AWS certificate. Each is checked before anything is read, and turned
  * into the same few events. An event for a message we didn't send changes
  * nothing (the service matches the provider's id), so a forged or stray
- * one can't suppress an address.
+ * one can't suppress an address. Account mail (PRD 116) comes through the
+ * same webhook, told apart by the `stream` tag it was sent with.
  */
 import { createHmac, createVerify, timingSafeEqual } from "node:crypto";
+import { type EmailStream, emailStreams } from "@repo/contracts";
 
-export type ProviderEvent =
+export type ProviderEvent = (
   | { kind: "delivered"; providerId: string; at: Date }
   | {
       kind: "bounced";
       providerId: string;
       email: string;
       hard: boolean;
+      /** The provider skipped it: the address is on its suppression list. */
+      suppressed?: boolean;
       detail: string;
       at: Date;
     }
-  | { kind: "complained"; providerId: string; email: string; at: Date };
+  | { kind: "complained"; providerId: string; email: string; at: Date }
+) & { stream?: EmailStream };
+
+/**
+ * The stream a message was tagged with when it was sent, if any: Resend's
+ * webhooks carry tags as an object, SES's as lists of values by name.
+ */
+function streamOf(tags: unknown): { stream?: EmailStream } {
+  const value = (tags as Record<string, unknown> | undefined)?.stream;
+  const stream = Array.isArray(value) ? value[0] : value;
+  return emailStreams.includes(stream as EmailStream)
+    ? { stream: stream as EmailStream }
+    : {};
+}
 
 /* Resend (Svix) ---------------------------------------------------------- */
 
@@ -59,6 +76,7 @@ export function resendEvents(payload: unknown): ProviderEvent[] {
     data?: {
       email_id?: string;
       to?: string[];
+      tags?: unknown;
       bounce?: { type?: string; subType?: string; message?: string };
     };
   };
@@ -66,9 +84,10 @@ export function resendEvents(payload: unknown): ProviderEvent[] {
   if (!providerId) return [];
   const at = new Date(event.created_at ?? Date.now());
   const email = (event.data?.to?.[0] ?? "").toLowerCase();
+  const stream = streamOf(event.data?.tags);
   switch (event.type) {
     case "email.delivered":
-      return [{ kind: "delivered", providerId, at }];
+      return [{ kind: "delivered", providerId, at, ...stream }];
     case "email.bounced": {
       const bounce = event.data?.bounce;
       return [
@@ -83,11 +102,27 @@ export function resendEvents(payload: unknown): ProviderEvent[] {
             .join(": ")
             .slice(0, 300),
           at,
+          ...stream,
         },
       ];
     }
+    // Resend didn't send it: the address bounced or complained before,
+    // from any of the account's domains. As good as a hard bounce.
+    case "email.suppressed":
+      return [
+        {
+          kind: "bounced",
+          providerId,
+          email,
+          hard: true,
+          suppressed: true,
+          detail: "On Resend's suppression list",
+          at,
+          ...stream,
+        },
+      ];
     case "email.complained":
-      return [{ kind: "complained", providerId, email, at }];
+      return [{ kind: "complained", providerId, email, at, ...stream }];
     default:
       return [];
   }
@@ -202,7 +237,7 @@ export function sesEvents(message: string): ProviderEvent[] {
   let event: {
     eventType?: string;
     notificationType?: string;
-    mail?: { messageId?: string; timestamp?: string };
+    mail?: { messageId?: string; timestamp?: string; tags?: unknown };
     bounce?: {
       bounceType?: string;
       bounceSubType?: string;
@@ -222,6 +257,7 @@ export function sesEvents(message: string): ProviderEvent[] {
   }
   const providerId = event.mail?.messageId;
   if (!providerId) return [];
+  const stream = streamOf(event.mail?.tags);
   const type = event.eventType ?? event.notificationType;
   if (type === "Delivery")
     return [
@@ -229,6 +265,7 @@ export function sesEvents(message: string): ProviderEvent[] {
         kind: "delivered",
         providerId,
         at: new Date(event.delivery?.timestamp ?? Date.now()),
+        ...stream,
       },
     ];
   if (type === "Bounce") {
@@ -238,11 +275,17 @@ export function sesEvents(message: string): ProviderEvent[] {
       providerId,
       email: (recipient.emailAddress ?? "").toLowerCase(),
       hard: bounce?.bounceType === "Permanent",
+      // SES's account-level and global suppression lists.
+      ...(bounce?.bounceSubType === "OnAccountSuppressionList" ||
+      bounce?.bounceSubType === "Suppressed"
+        ? { suppressed: true }
+        : {}),
       detail: [bounce?.bounceSubType, recipient.diagnosticCode]
         .filter(Boolean)
         .join(": ")
         .slice(0, 300),
       at: new Date(bounce?.timestamp ?? Date.now()),
+      ...stream,
     }));
   }
   if (type === "Complaint")
@@ -251,6 +294,7 @@ export function sesEvents(message: string): ProviderEvent[] {
       providerId,
       email: (recipient.emailAddress ?? "").toLowerCase(),
       at: new Date(event.complaint?.timestamp ?? Date.now()),
+      ...stream,
     }));
   return [];
 }

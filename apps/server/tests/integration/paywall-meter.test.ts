@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { lockedPageNode } from "@repo/contracts";
+import { type EmailKind, lockedPageNode } from "@repo/contracts";
 import {
   and,
   createDatabase,
@@ -23,8 +23,8 @@ import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAudience } from "../../src/modules/audience/service.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
-import { createEmailSender } from "../../src/modules/auth/email.js";
 import { prunePaywallReaders } from "../../src/modules/paywalls/readers.js";
+import { recordingEmail, testEmailEnv } from "../fixtures/email.js";
 import { testIp } from "./client-ip.js";
 
 /*
@@ -87,11 +87,6 @@ type Tree = Record<
   string,
   { props: Record<string, unknown>; nodes: string[]; parent?: string }
 >;
-type Sent = {
-  transactionalId: string;
-  email: string;
-  dataVariables: Record<string, string>;
-};
 
 test("free reads count down and seal, Free with your email opens a page, and early access lifts on time", {
   skip: !process.env.TEST_DATABASE_URL,
@@ -123,24 +118,19 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     LOG_LEVEL: "silent",
     WEB_TEMPLATE_URL: `http://127.0.0.1:${port}`,
     WEB_SSR_ENTRY: entry,
-    LOOPS_API_KEY: "loops-test-key",
-    LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID: "tpl-confirm",
-    LOOPS_PAYWALL_LINK_TEMPLATE_ID: "tpl-paywall-link",
+    ...testEmailEnv,
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
-  // Nothing leaves the process: Loops is a fake that records each email.
-  const sent: Sent[] = [];
-  const loops = (async (url: string | URL | Request, init?: RequestInit) => {
-    if (String(url).endsWith("/transactional"))
-      sent.push(JSON.parse(String(init?.body)));
-    return new Response(JSON.stringify({ success: true }), { status: 200 });
-  }) as typeof fetch;
-  const auth = createAuth(db, env);
+  // Nothing leaves the process: the transport is a fake, and each email is
+  // kept as it was asked for.
+  const { send: sendEmail, sent } = recordingEmail(env);
+  const auth = createAuth(db, env, undefined, undefined, undefined, {
+    sendEmail: recordingEmail(env).send,
+  });
   const audience = createAudience(db, env, {
     logger: { warn() {}, info() {} } as never,
-    sendEmail: createEmailSender(env, loops),
-    transport: loops,
+    sendEmail,
   });
   const app = createApp(
     db,
@@ -346,10 +336,13 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     cookie?.split("=")[1]?.split(".")[0] ?? "";
   const human = { elapsedMs: 4000, consent: "Email me new guides." };
   /** The last link of a kind sent to an address: its token, and the rest. */
-  const linkOf = (email: string, template = "tpl-confirm") => {
+  const linkOf = (
+    email: string,
+    template: EmailKind = "confirmSubscription",
+  ) => {
     const url = sent
-      .filter((m) => m.email === email && m.transactionalId === template)
-      .at(-1)?.dataVariables.url;
+      .filter((m) => m.email === email && m.kind === template)
+      .at(-1)?.url;
     assert.ok(url, `a ${template} email to ${email}`);
     const query = new URL(url).searchParams;
     return {
@@ -902,7 +895,7 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     );
     const confirmations = () =>
       sent.filter(
-        (m) => m.email === visitorEmail && m.transactionalId === "tpl-confirm",
+        (m) => m.email === visitorEmail && m.kind === "confirmSubscription",
       );
     assert.equal(confirmations().length, 1);
     // Someone else typing the address before it's confirmed gets the
@@ -1004,10 +997,7 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     // for the session, and a link that opens it for good goes to the
     // address, in its own email.
     const deviceLinks = () =>
-      sent.filter(
-        (m) =>
-          m.email === visitorEmail && m.transactionalId === "tpl-paywall-link",
-      );
+      sent.filter((m) => m.email === visitorEmail && m.kind === "paywallLink");
     const elsewhere = await give({
       ...human,
       email: visitorEmail,
@@ -1023,9 +1013,9 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     const elsewhereReader = setCookie(elsewhere, "site_reader");
     assert.ok(elsewhereReader);
     assert.equal(deviceLinks().length, 1);
-    assert.equal(deviceLinks()[0]?.dataVariables.title, emailed.slug);
-    assert.ok(deviceLinks()[0]?.dataVariables.unsubscribeUrl);
-    const device = linkOf(visitorEmail, "tpl-paywall-link");
+    assert.equal(deviceLinks()[0]?.title, emailed.slug);
+    assert.ok(deviceLinks()[0]?.unsubscribeUrl);
+    const device = linkOf(visitorEmail, "paywallLink");
     assert.equal(device.next, emailPath);
     // Asked again from that browser the same day: the one sent earlier.
     assert.equal(
@@ -1087,10 +1077,10 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     assert.equal(deviceLinks().length, 1, "minutes after the last");
     await minutesOn();
     const fifth = await giveFresh();
-    const fifthLink = linkOf(visitorEmail, "tpl-paywall-link");
+    const fifthLink = linkOf(visitorEmail, "paywallLink");
     await minutesOn();
     const sixth = await giveFresh();
-    const sixthLink = linkOf(visitorEmail, "tpl-paywall-link");
+    const sixthLink = linkOf(visitorEmail, "paywallLink");
     assert.equal(deviceLinks().length, 3);
     await minutesOn();
     const seventh = await giveFresh();
@@ -1107,10 +1097,7 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       .where(eq(schema.subscribers.email, otherEmail));
     assert.ok(otherRow);
     const otherLinks = () =>
-      sent.filter(
-        (m) =>
-          m.email === otherEmail && m.transactionalId === "tpl-paywall-link",
-      );
+      sent.filter((m) => m.email === otherEmail && m.kind === "paywallLink");
     let switcher = seventh.reader;
     for (let i = 0; i < 8; i++) {
       await db
@@ -1163,18 +1150,18 @@ test("free reads count down and seal, Free with your email opens a page, and ear
     await nextDay();
     const eighth = await giveFresh();
     assert.equal(
-      (await confirm(linkOf(visitorEmail, "tpl-paywall-link"))).opened,
+      (await confirm(linkOf(visitorEmail, "paywallLink"))).opened,
       true,
     );
     await minutesOn();
     const ninth = await giveFresh();
     assert.equal(
-      (await confirm(linkOf(visitorEmail, "tpl-paywall-link"))).opened,
+      (await confirm(linkOf(visitorEmail, "paywallLink"))).opened,
       true,
     );
     await minutesOn();
     const tenth = await giveFresh();
-    const tenthLink = linkOf(visitorEmail, "tpl-paywall-link");
+    const tenthLink = linkOf(visitorEmail, "paywallLink");
     assert.equal(deviceLinks().length, 6);
     assert.equal((await confirm(tenthLink)).opened, false, "five today");
     assert.doesNotMatch(
@@ -1383,10 +1370,8 @@ test("free reads count down and seal, Free with your email opens a page, and ear
       },
     );
     assert.equal(
-      sent.filter(
-        (m) =>
-          m.email === accountEmail && m.transactionalId === "tpl-paywall-link",
-      ).length,
+      sent.filter((m) => m.email === accountEmail && m.kind === "paywallLink")
+        .length,
       0,
     );
 

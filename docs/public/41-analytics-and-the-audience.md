@@ -2,7 +2,7 @@
 title: Analytics and the audience
 summary: First-party analytics stored in your own database, the content report and funnel, real visitors' page speed, PostHog as an option, and email sign-ups, enquiries and gated downloads.
 section: Growth
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 The starter stores every analytics event in your own Postgres, from the browser and the server, so you can see traffic, bounces, sources and conversions with no third-party account. It also collects an audience without a form tool: email sign-ups with double opt-in, contact enquiries and gated downloads.
@@ -89,6 +89,6 @@ Spam protection is built in: a hidden honeypot field, a minimum time to fill the
 
 Admin → Audience has three tabs, **Subscribers**, **Enquiries** and **Downloads**, each with counts, 30-day sparklines, status and source filters, a side panel per row and CSV export. Mark an enquiry handled and the panel moves to the next new one.
 
-The audience emails need three Loops templates. Admin → Audience warns while any is missing, and in development an unsent email is logged with its link so you can try the flow without Loops. To copy confirmed subscribers into your Loops audience, set `LOOPS_AUDIENCE_SYNC=true`. See [Email](/docs/email).
+The audience's emails go out once email is set up (`RESEND_API_KEY` and `EMAIL_FROM`). Until then Admin → Audience says "Email isn't set up" and what isn't sent, and in development an unsent email is logged with its link so you can try the flow without a provider. Your list stays in your own database, and the newsletter sends to it. See [Email](/docs/email).
 
 Sign-ups, confirmations, enquiries and download requests are goal events, so experiments and Admin → Analytics can count them.

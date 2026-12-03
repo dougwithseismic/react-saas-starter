@@ -17,9 +17,9 @@ import { createAutomations } from "../../src/modules/automations/service.js";
 import { combineHooks } from "../../src/modules/billing/hooks.js";
 import { createBilling } from "../../src/modules/billing/service.js";
 import type { BillingGateway } from "../../src/modules/billing/stripe.js";
+import { fakeTransport } from "../../src/modules/email/transport.js";
 import type { DnsResolver } from "../../src/modules/newsletter/dns.js";
 import { createNewsletter } from "../../src/modules/newsletter/index.js";
-import { fakeTransport } from "../../src/modules/newsletter/transport.js";
 import { paidWelcomeHooks } from "../../src/modules/newsletter/welcome.js";
 import { testIp } from "./client-ip.js";
 

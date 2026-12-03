@@ -2,7 +2,7 @@
 title: Run it locally
 summary: The commands that take you from an empty folder to the app, the API and an admin account running on your machine.
 section: Get started
-updated: 2026-11-29
+updated: 2026-12-03
 ---
 
 You can have the starter running on your machine in about fifteen minutes. You need Node.js 24, pnpm and Docker, then six commands: copy, install, configure, start the database, migrate and run.
@@ -14,7 +14,7 @@ You can have the starter running on your machine in about fifteen minutes. You n
 - **Docker** with Docker Compose, for the local database. Docker Desktop includes both.
 - **The GitHub CLI** (`gh`) if you want to create your copy in one command.
 
-Stripe, Loops and PostHog are optional. The app runs without them.
+Stripe, Resend (email) and PostHog are optional. The app runs without them.
 
 ## Get the code and install
 
@@ -68,7 +68,7 @@ pnpm dev
 
 This starts the web app and the API together. Open `http://localhost:4300/health/ready`: it says `{"status":"ready"}` once the API can reach the database. The interactive API reference is at `http://localhost:4300/docs/api`.
 
-Open `http://localhost:4300/sign-up` and create your account. Without Loops, no emails are sent and you can sign in straight away.
+Open `http://localhost:4300/sign-up` and create your account. Without email set up, no emails are sent and you can sign in straight away.
 
 ## Make yourself an admin
 

@@ -98,10 +98,10 @@ link isn't valid" page. Each route's `head` sets its title and `noindex`, and `e
 `noindex` and robots.txt disallows `/email/`.
 
 **One-click unsubscribe.** `POST /api/audience/unsubscribe/one-click?token=` is the RFC 8058
-endpoint for mail clients (`List-Unsubscribe-Post: List-Unsubscribe=One-Click`). Loops'
-transactional API doesn't let us set those headers, so the unsubscribe link is passed to each
-template as `unsubscribeUrl` for its footer. If you move to a provider that sets headers, point
-`List-Unsubscribe` at this endpoint.
+endpoint for mail clients (`List-Unsubscribe-Post: List-Unsubscribe=One-Click`), which the
+[Newsletter](newsletter)'s emails point at. The audience's own emails pass the unsubscribe page
+(`/email/unsubscribe?token=`) as `unsubscribeUrl`: the template shows it in the footer and the
+sender sets it as the `List-Unsubscribe` header (see [Email](email)).
 
 **Enquiries** (`contact`). The honeypot and `contactFillMs` (2.5 s) catch bots the same way. The
 enquiry is stored, then the `enquiry` email goes to `CONTACT_EMAIL`, or to every user with the
@@ -123,28 +123,22 @@ email" share one rate limit per address, an IPv6 /64 counted as one (`publicForm
 429 and the form says so, keeping what was typed. The token routes aren't limited; their tokens are
 too long to guess.
 
-**Email delivery.** Audience emails go through the Loops sender (see [Email](email)) with five
-kinds: `confirmSubscription`, `download`, `enquiry`, `toolResult` (a free tool's result, on
-the download template unless `LOOPS_TOOL_RESULT_TEMPLATE_ID` is set) and `paywallLink` (the
-link that opens a browser for an address confirmed before, only on its own template,
-`LOOPS_PAYWALL_LINK_TEMPLATE_ID`: unset, it isn't sent and the server logs that once). A failed
-or unconfigured send never fails the form. In development, an email whose template isn't set is
-logged with its link ("Audience email not sent: its Loops template isn't set"), so the flow can
-be tested without Loops. Admin → Audience warns while the confirmation, download, enquiry or
-paywall-link template is missing (the overview's `email`).
+**Email delivery.** Audience emails are account mail (see [Email](email)), sent from
+`EMAIL_FROM` with five kinds, each a template in `packages/emails/src/templates/`:
+`confirmSubscription`, `download`, `enquiry`, `toolResult` (a free tool's result) and
+`paywallLink` (the link that opens a browser for an address confirmed before; without email set
+up it isn't sent and the server logs that once). A failed or unconfigured send never fails the
+form. In development, an email that can't be sent is logged with its link ("Audience email not
+sent: email isn't set up"), so the flow can be tested without a provider. Admin → Audience says
+"Email isn't set up", with what doesn't work (signups can't be confirmed, download links aren't
+emailed, enquiries are stored but not emailed, paywalls can't send their link) and the settings
+to add, `RESEND_API_KEY` and `EMAIL_FROM` (the overview's `email`).
 
-**Loops audience sync.** With `LOOPS_AUDIENCE_SYNC=true` and `LOOPS_API_KEY` set, confirming
-puts the contact in Loops (`PUT /api/v1/contacts/update`, `subscribed: true`, with the
-source). Unsubscribing an address that once confirmed sets `subscribed: false`; one that never
-confirmed was never sent, so it isn't added. Deleting a subscriber in Admin → Audience removes
-them from Loops too (`POST /api/v1/contacts/delete`). A failed sync is logged and never undoes
-the change. Transactional sends still use `addToAudience: false`.
-
-**The follow-up sequence (PRD 42).** With the sync on, confirming also sends Loops an event,
-`POST /api/v1/events/send` with `eventName: "subscribed"` and `eventProperties.source`, right
-after the contact is updated and only on the confirm that changed the status. The starter has
-no scheduler: build the sequence as a loop in Loops triggered by that event, branching on
-`source` if you want (recipe below).
+**Where the list lives.** Subscribers, their consent and their status are in Postgres, and the
+[Newsletter](newsletter) emails them from there. Nothing is copied to an outside audience, and
+account emails never add anyone to a marketing list. A follow-up sequence after someone confirms
+is the newsletter's welcome emails (Admin → Newsletter → Grow), which the audience's
+`onSubscribed` listener enrols them in.
 
 **"Email me this" on a tool (PRD 42).** `POST /api/audience/tools/email` takes the tool's slug,
 its inputs as a query string and an address, on the forms' shared rate limit. The server keeps
@@ -198,13 +192,18 @@ All are server variables, optional, in `apps/server/src/config/env.ts`:
 
 | Variable | Used for |
 | --- | --- |
-| `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID` | the double opt-in email: `url` (confirm) and `unsubscribeUrl` |
-| `LOOPS_DOWNLOAD_TEMPLATE_ID` | the download email: `url`, `title` and `unsubscribeUrl` |
-| `LOOPS_ENQUIRY_TEMPLATE_ID` | the owner's enquiry notice: `url`, `name`, `subject`, `body` and `replyTo` |
-| `LOOPS_TOOL_RESULT_TEMPLATE_ID` | a tool's emailed result: `url`, `title` (the tool) and `unsubscribeUrl`; unset, the download template |
-| `LOOPS_PAYWALL_LINK_TEMPLATE_ID` | a paywall's link that opens another browser for a confirmed address: `url`, `title` (the page) and `unsubscribeUrl`; unset, not sent (see [Email](email) for its copy) |
+| `RESEND_API_KEY` (or the SES settings) and `EMAIL_FROM` | send the audience's emails, as every account email (see [Email](email)) |
 | `CONTACT_EMAIL` | where enquiries go; unset, every admin gets them |
-| `LOOPS_AUDIENCE_SYNC` | `true` copies confirmed subscribers to the Loops audience and sends the `subscribed` event |
+
+Each email's template uses these fields:
+
+| Kind | Fields |
+| --- | --- |
+| `confirmSubscription` | `url` (confirm) and `unsubscribeUrl` |
+| `download` | `url`, `title` and `unsubscribeUrl` |
+| `enquiry` | `url`, `name`, `subject`, `body` and `replyTo` |
+| `toolResult` | `url`, `title` (the tool) and `unsubscribeUrl` |
+| `paywallLink` | `url`, `title` (the page) and `unsubscribeUrl` |
 
 ## Where it lives
 
@@ -214,11 +213,13 @@ All are server variables, optional, in `apps/server/src/config/env.ts`:
   `0107_audience-properties.sql` adds `audience_properties`.
 - `apps/server/src/modules/audience/properties.ts`: answers saved as properties, linked to an
   address, read beside subscribers and erased with them.
-- `apps/server/src/modules/audience/service.ts`: signups, tokens, enquiries, downloads, sync,
+- `apps/server/src/modules/audience/service.ts`: signups, tokens, enquiries, downloads and
   admin queries.
 - `apps/server/src/modules/audience/routes.ts`: public routes, the rate limit and the admin
   routes.
-- `apps/server/src/modules/auth/email.ts`: the audience kinds and their variables.
+- `apps/server/src/modules/auth/email.ts`: the sender the audience's emails go through.
+- `packages/emails/src/templates/`: `confirm-subscription.tsx`, `download.tsx`,
+  `enquiry.tsx`, `tool-result.tsx` and `paywall-link.tsx`.
 - `apps/web/src/features/audience/`: the email form, contact form, landing pages, Admin →
   Audience, queries and API calls.
 - `apps/web/src/features/site/blocks/audience.tsx`: `EmailSignup` and `GatedDownload`.
@@ -239,24 +240,19 @@ Style panel.
 Give the block's Source tag a name (`pricing`, `blog-end`). It is stored on the subscriber, sent
 with `subscribed`, and filterable in Admin → Audience.
 
-### Write the Loops templates
+### Change the audience's emails
 
-Publish three transactional templates in Loops with the variables in the table above. The
-confirmation's button is `url`; say the link confirms the subscription. Put `unsubscribeUrl` in
-the footer of the confirmation and download emails. The enquiry notice can use `subject` as its
-subject line and `replyTo` as Loops' reply-to. A tool's result goes out on the download template
-until you publish a fourth one for `LOOPS_TOOL_RESULT_TEMPLATE_ID` ("Your result from `title`").
-A site with "Free with your email" paywalls also needs one for `LOOPS_PAYWALL_LINK_TEMPLATE_ID`,
-with an "If this wasn't you, ignore this email" line (the suggested copy is in [Email](email)).
+Edit the templates in `packages/emails/src/templates/` (listed above) and read them in the
+preview server, `pnpm --filter @repo/emails preview` on http://localhost:3070. The paywall link
+goes to someone who didn't necessarily ask for it (anyone can type a confirmed address on a
+paywall), and its link opens the browser that asked, wherever it's clicked, so keep its "If
+this wasn't you, ignore this email" line. See [Email](email).
 
-### Build the follow-up sequence in Loops
+### Send a follow-up sequence
 
-1. Set `LOOPS_AUDIENCE_SYNC=true` so confirmed subscribers and the `subscribed` event reach Loops.
-2. In Loops, create a loop triggered by the event `subscribed`.
-3. Add the emails and waits: a welcome now, the most-read guide after two days, a nudge to the
-   product after a week. Branch on the event's `source` to fit where they came from:
-   `footer`, `download:<slug>` or `tool:<slug>`.
-4. Confirm a test address on the site and check the loop's activity in Loops.
+Write up to three welcome emails in Admin → Newsletter → Grow, each sent straight after
+someone confirms or a number of days after. They go through the newsletter's queue, with its
+unsubscribe and suppressions (see [Newsletter](newsletter)).
 
 ## Rules
 
@@ -266,16 +262,16 @@ with an "If this wasn't you, ignore this email" line (the suggested copy is in [
 - Keep the email-link pages free of `window` and `document` during render, and keep `email`
   in `appPaths`.
 - Admin routes check `role` on the server; every admin write needs an audit rule.
-- Tests never send email: pass a fake `sendEmail` and `transport`.
+- Tests never send email: pass the fixtures' `recordingEmail` sender, over the fake transport.
 
 ## Check it
 
 - `pnpm --filter @repo/server exec tsx --test tests/unit/audience.test.ts`: bot checks.
 - `tests/integration/audience.test.ts` (needs `TEST_DATABASE_URL`): signup, resend window,
   already-subscribed, confirm, unsubscribe and one-click, resubscribe, enquiries to the owner,
-  downloads and opt-in, the rate limit, sync, admin access, filters, CSV and audit.
+  downloads and opt-in, the rate limit, admin access, filters, CSV and audit.
 - `cd apps/web && WEB_PORT=4600 npx playwright test tests/e2e/audience.spec.ts`: the footer
   signup states, the contact form, the gated download, the three landing pages and Admin →
   Audience, at desktop and phone widths.
-- Locally without Loops: sign up in the footer, copy the confirm link from the API log and open
-  it.
+- Locally without a provider: sign up in the footer, copy the confirm link from the API log and
+  open it.

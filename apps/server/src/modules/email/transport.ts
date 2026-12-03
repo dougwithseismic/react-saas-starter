@@ -1,11 +1,12 @@
 /*
- * The newsletter's sending providers (PRD 100), behind one interface:
- * Resend (the default, through its batch endpoint) and Amazon SES (SESv2,
- * one call per message, signed with SigV4), plus a development log and the
- * tests' fake. The list, suppressions and the send log stay ours; a
- * provider only delivers. `fetch` is swappable, so tests never reach one.
+ * Every email's sending provider (PRD 100, shared by account mail in PRD
+ * 116), behind one interface: Resend (the default: one message through
+ * /emails, a batch through /emails/batch) and Amazon SES (SESv2, one call
+ * per message, signed with SigV4), plus a development log and the tests'
+ * fake. Lists, suppressions and send logs stay ours; a provider only
+ * delivers. `fetch` is swappable, so tests never reach one.
  */
-import type { NewsletterProvider } from "@repo/contracts";
+import type { EmailStream, NewsletterProvider } from "@repo/contracts";
 import { AwsClient } from "aws4fetch";
 import type { Environment } from "../../config/env.js";
 
@@ -20,7 +21,19 @@ export type OutgoingEmail = {
   headers: Record<string, string>;
   /** Our delivery's id, for matching the provider's events back. */
   deliveryId?: string;
+  /** Account mail or the newsletter, tagged so events can be told apart. */
+  stream?: EmailStream;
 };
+
+/** The tags a message carries: its stream and its delivery, when known. */
+function tags(email: OutgoingEmail) {
+  return [
+    ...(email.stream ? [{ name: "stream", value: email.stream }] : []),
+    ...(email.deliveryId
+      ? [{ name: "delivery", value: email.deliveryId }]
+      : []),
+  ];
+}
 
 /** One message's outcome: the provider's id, or why it wasn't taken. */
 export type SentMessage =
@@ -47,51 +60,72 @@ export type Transport = {
   idempotent: boolean;
   /**
    * Sends up to 100 messages. Throws TransportError when nothing was
-   * taken; otherwise one outcome per message, in order.
+   * taken; otherwise one outcome per message, in order. The signal stops
+   * the call (a hook's deadline).
    */
-  send(emails: OutgoingEmail[], key: string): Promise<SentMessage[]>;
+  send(
+    emails: OutgoingEmail[],
+    key: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<SentMessage[]>;
 };
 
 type Fetch = (input: Request | string, init?: RequestInit) => Promise<Response>;
 
 const retryable = (status: number) => status === 429 || status >= 500;
 
-/** Resend's batch endpoint: up to 100 messages a call, with an idempotency key. */
+/** A call's deadline, and the caller's signal when there is one. */
+function deadline(ms: number, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(ms);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+/** The global fetch, looked up per call so a test's stub is the one used. */
+const globalFetch: Fetch = (input, init) => fetch(input, init);
+
+/**
+ * Resend, with an idempotency key: one message through /emails (account
+ * mail), up to 100 through /emails/batch (the newsletter).
+ */
 export function resendTransport(
   apiKey: string,
-  fetchImpl: Fetch = fetch,
+  fetchImpl: Fetch = globalFetch,
 ): Transport {
   return {
     kind: "resend",
     idempotent: true,
-    async send(emails, key) {
+    async send(emails, key, { signal } = {}) {
+      const single = emails.length === 1;
+      const payload = emails.map((email) => {
+        const tagged = tags(email);
+        return {
+          from: email.from,
+          to: [email.to],
+          subject: email.subject,
+          html: email.html,
+          text: email.text,
+          headers: email.headers,
+          ...(email.replyTo ? { reply_to: email.replyTo } : {}),
+          ...(tagged.length ? { tags: tagged } : {}),
+        };
+      });
       let response: Response;
       try {
-        response = await fetchImpl("https://api.resend.com/emails/batch", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-            // Resend keeps a key for 24 hours: a repeat returns the first
-            // call's answer and sends nothing.
-            "Idempotency-Key": key,
+        response = await fetchImpl(
+          `https://api.resend.com/emails${single ? "" : "/batch"}`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+              // Resend keeps a key for 24 hours: a repeat returns the first
+              // call's answer and sends nothing.
+              "Idempotency-Key": key,
+            },
+            body: JSON.stringify(single ? payload[0] : payload),
+            signal: deadline(single ? 10_000 : 30_000, signal),
           },
-          body: JSON.stringify(
-            emails.map((email) => ({
-              from: email.from,
-              to: [email.to],
-              subject: email.subject,
-              html: email.html,
-              text: email.text,
-              headers: email.headers,
-              ...(email.replyTo ? { reply_to: email.replyTo } : {}),
-              ...(email.deliveryId
-                ? { tags: [{ name: "delivery", value: email.deliveryId }] }
-                : {}),
-            })),
-          ),
-          signal: AbortSignal.timeout(30_000),
-        });
+        );
       } catch (error) {
         throw new TransportError(
           `Resend couldn't be reached (${error instanceof Error ? error.name : "error"})`,
@@ -99,16 +133,17 @@ export function resendTransport(
         );
       }
       const body = (await response.json().catch(() => null)) as {
+        id?: string;
         data?: { id?: string }[];
         message?: string;
         name?: string;
       } | null;
       if (!response.ok)
         throw new TransportError(
-          `Resend refused the batch (${response.status}${body?.message ? `: ${body.message}` : ""})`,
+          `Resend refused the ${single ? "email" : "batch"} (${response.status}${body?.message ? `: ${body.message}` : ""})`,
           retryable(response.status),
         );
-      const ids = body?.data ?? [];
+      const ids = single ? [{ id: body?.id }] : (body?.data ?? []);
       return emails.map((_, index): SentMessage => {
         const id = ids[index]?.id;
         return id
@@ -132,7 +167,7 @@ export type SesSettings = {
  */
 export function sesTransport(
   settings: SesSettings,
-  fetchImpl: Fetch = fetch,
+  fetchImpl: Fetch = globalFetch,
   { concurrency = 5 }: { concurrency?: number } = {},
 ): Transport {
   const client = new AwsClient({
@@ -142,7 +177,11 @@ export function sesTransport(
     service: "ses",
   });
   const url = `https://email.${settings.region}.amazonaws.com/v2/email/outbound-emails`;
-  async function one(email: OutgoingEmail): Promise<SentMessage> {
+  async function one(
+    email: OutgoingEmail,
+    signal?: AbortSignal,
+  ): Promise<SentMessage> {
+    const tagged = tags(email);
     const request = await client.sign(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -166,15 +205,20 @@ export function sesTransport(
         ...(settings.configurationSet
           ? { ConfigurationSetName: settings.configurationSet }
           : {}),
-        ...(email.deliveryId
-          ? { EmailTags: [{ Name: "delivery", Value: email.deliveryId }] }
+        ...(tagged.length
+          ? {
+              EmailTags: tagged.map((tag) => ({
+                Name: tag.name,
+                Value: tag.value,
+              })),
+            }
           : {}),
       }),
     });
     let response: Response;
     try {
       response = await fetchImpl(request, {
-        signal: AbortSignal.timeout(20_000),
+        signal: deadline(20_000, signal),
       });
     } catch (error) {
       return {
@@ -197,13 +241,13 @@ export function sesTransport(
   return {
     kind: "ses",
     idempotent: false,
-    async send(emails) {
+    async send(emails, _key, { signal } = {}) {
       const results: SentMessage[] = new Array(emails.length);
       let next = 0;
       const worker = async () => {
         while (next < emails.length) {
           const index = next++;
-          results[index] = await one(emails[index] as OutgoingEmail);
+          results[index] = await one(emails[index] as OutgoingEmail, signal);
         }
       };
       await Promise.all(
@@ -279,20 +323,62 @@ export function fakeTransport({ idempotent = true } = {}) {
 }
 export type FakeTransport = ReturnType<typeof fakeTransport>;
 
+export type ProviderEnv = Pick<
+  Environment,
+  | "NODE_ENV"
+  | "EMAIL_PROVIDER"
+  | "NEWSLETTER_PROVIDER"
+  | "RESEND_API_KEY"
+  | "RESEND_WEBHOOK_SECRET"
+  | "AWS_SES_REGION"
+  | "AWS_SES_ACCESS_KEY_ID"
+  | "AWS_SES_SECRET_ACCESS_KEY"
+  | "AWS_SES_CONFIGURATION_SET"
+  | "AWS_SES_SNS_TOPIC_ARN"
+>;
+
+/**
+ * Which provider the environment chooses, without building it. Resend is
+ * the default: its key alone chooses it. SES's keys alone choose SES.
+ * Neither, outside production, logs instead of sending. NEWSLETTER_PROVIDER
+ * is EMAIL_PROVIDER's old name, read for one release.
+ */
+export function providerKind(env: ProviderEnv): NewsletterProvider | null {
+  return (
+    env.EMAIL_PROVIDER ??
+    env.NEWSLETTER_PROVIDER ??
+    (env.RESEND_API_KEY
+      ? "resend"
+      : env.AWS_SES_ACCESS_KEY_ID
+        ? "ses"
+        : env.NODE_ENV === "production"
+          ? null
+          : "log")
+  );
+}
+
+/** The settings a provider still needs before it can send, by name. */
+export function missingProviderSettings(
+  env: ProviderEnv,
+  kind: NewsletterProvider | null,
+) {
+  if (kind === "ses")
+    return (
+      [
+        ["AWS_SES_REGION", env.AWS_SES_REGION],
+        ["AWS_SES_ACCESS_KEY_ID", env.AWS_SES_ACCESS_KEY_ID],
+        ["AWS_SES_SECRET_ACCESS_KEY", env.AWS_SES_SECRET_ACCESS_KEY],
+      ] as const
+    )
+      .filter(([, value]) => !value)
+      .map(([name]) => name);
+  if (kind === "resend") return env.RESEND_API_KEY ? [] : ["RESEND_API_KEY"];
+  return [];
+}
+
 /** The provider the environment chooses, or why there's none. */
 export function providerFromEnv(
-  env: Pick<
-    Environment,
-    | "NODE_ENV"
-    | "NEWSLETTER_PROVIDER"
-    | "RESEND_API_KEY"
-    | "RESEND_WEBHOOK_SECRET"
-    | "AWS_SES_REGION"
-    | "AWS_SES_ACCESS_KEY_ID"
-    | "AWS_SES_SECRET_ACCESS_KEY"
-    | "AWS_SES_CONFIGURATION_SET"
-    | "AWS_SES_SNS_TOPIC_ARN"
-  >,
+  env: ProviderEnv,
   log: (line: Record<string, unknown>) => void,
 ): {
   kind: NewsletterProvider | null;
@@ -301,17 +387,7 @@ export function providerFromEnv(
   /** Bounces and complaints can reach us. */
   webhook: boolean;
 } {
-  // Resend is the default: its key alone chooses it. SES's keys alone
-  // choose SES. Neither, outside production, logs instead of sending.
-  const kind =
-    env.NEWSLETTER_PROVIDER ??
-    (env.RESEND_API_KEY
-      ? "resend"
-      : env.AWS_SES_ACCESS_KEY_ID
-        ? "ses"
-        : env.NODE_ENV === "production"
-          ? null
-          : "log");
+  const kind = providerKind(env);
   if (kind === "resend") {
     if (!env.RESEND_API_KEY)
       return {
@@ -328,13 +404,7 @@ export function providerFromEnv(
     };
   }
   if (kind === "ses") {
-    const missing = [
-      ["AWS_SES_REGION", env.AWS_SES_REGION],
-      ["AWS_SES_ACCESS_KEY_ID", env.AWS_SES_ACCESS_KEY_ID],
-      ["AWS_SES_SECRET_ACCESS_KEY", env.AWS_SES_SECRET_ACCESS_KEY],
-    ]
-      .filter(([, value]) => !value)
-      .map(([name]) => name);
+    const missing = missingProviderSettings(env, kind);
     if (missing.length)
       return {
         kind,
@@ -360,7 +430,7 @@ export function providerFromEnv(
       transport: logTransport(log),
       problem:
         env.NODE_ENV === "production"
-          ? "The development log delivers nothing: set NEWSLETTER_PROVIDER to resend or ses."
+          ? "The development log delivers nothing: set EMAIL_PROVIDER to resend or ses."
           : null,
       webhook: false,
     };
@@ -368,7 +438,7 @@ export function providerFromEnv(
     kind: null,
     transport: null,
     problem:
-      "Choose a sending provider: set RESEND_API_KEY to send through Resend, or the AWS_SES_ keys (with NEWSLETTER_PROVIDER=ses) for Amazon SES.",
+      "Choose a sending provider: set RESEND_API_KEY to send through Resend, or the AWS_SES_ keys (with EMAIL_PROVIDER=ses) for Amazon SES.",
     webhook: false,
   };
 }

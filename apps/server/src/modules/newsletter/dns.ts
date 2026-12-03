@@ -84,7 +84,11 @@ export async function checkDomain({
 }: {
   domain: string;
   provider: NewsletterProvider | null;
-  dkimTokens: string[];
+  /**
+   * SES's DKIM tokens for the domain; null when they aren't pasted in
+   * anywhere (account mail's domain), so SES's console is the check.
+   */
+  dkimTokens: string[] | null;
   sesRegion?: string;
   siteHost: string;
   resolver: DnsResolver;
@@ -187,10 +191,22 @@ export async function checkDomain({
 async function dkimRecords(
   domain: string,
   provider: NewsletterProvider | null,
-  tokens: string[],
+  tokens: string[] | null,
   resolver: DnsResolver,
 ): Promise<DnsRecordCheck> {
   if (provider === "ses") {
+    if (!tokens)
+      return {
+        id: "dkim",
+        label: "DKIM",
+        type: "CNAME",
+        name: `<token>._domainkey.${domain}`,
+        value: "<token>.dkim.amazonses.com",
+        found: [],
+        status: "warn",
+        required: false,
+        note: "SES shows this domain's three DKIM records when you verify it: add them, and SES says when they pass.",
+      };
     if (tokens.length < 3)
       return {
         id: "dkim",

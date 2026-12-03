@@ -17,16 +17,16 @@ import {
   warmupCaps,
 } from "@repo/contracts";
 import {
+  fakeTransport,
+  providerFromEnv,
+  resendTransport,
+} from "../../src/modules/email/transport.js";
+import {
   checkDomain,
   type DnsResolver,
   organisationalDomain,
 } from "../../src/modules/newsletter/dns.js";
 import { newsletterFeed } from "../../src/modules/newsletter/rss.js";
-import {
-  fakeTransport,
-  providerFromEnv,
-  resendTransport,
-} from "../../src/modules/newsletter/transport.js";
 import {
   isSnsCertUrl,
   resendEvents,
@@ -287,6 +287,60 @@ test("SNS messages are checked against AWS's certificate and our topic", async (
     }),
   );
   assert.equal(bounce[0]?.kind === "bounced" && bounce[0].hard, false);
+});
+
+test("events say which stream they were sent on, and a suppressed send is a hard bounce", () => {
+  // Resend carries tags as an object; account mail is tagged stream=account.
+  assert.deepEqual(
+    resendEvents({
+      type: "email.suppressed",
+      created_at: "2026-12-01T12:00:00Z",
+      data: {
+        email_id: "re_3",
+        to: ["reader@example.com"],
+        tags: { stream: "account", delivery: "d1" },
+      },
+    }),
+    [
+      {
+        kind: "bounced",
+        providerId: "re_3",
+        email: "reader@example.com",
+        hard: true,
+        suppressed: true,
+        detail: "On Resend's suppression list",
+        at: new Date("2026-12-01T12:00:00Z"),
+        stream: "account",
+      },
+    ],
+  );
+  assert.equal(
+    resendEvents({
+      type: "email.delivered",
+      data: { email_id: "re_4", tags: { stream: "newsletter" } },
+    })[0]?.stream,
+    "newsletter",
+  );
+  // An unknown stream, or none, says nothing.
+  assert.equal(
+    "stream" in
+      (resendEvents({
+        type: "email.delivered",
+        data: { email_id: "re_5", tags: { stream: "other" } },
+      })[0] ?? {}),
+    false,
+  );
+  // SES carries them as lists of values by name.
+  assert.equal(
+    sesEvents(
+      JSON.stringify({
+        eventType: "Complaint",
+        mail: { messageId: "ses-3", tags: { stream: ["account"] } },
+        complaint: { complainedRecipients: [{ emailAddress: "a@b.co" }] },
+      }),
+    )[0]?.stream,
+    "account",
+  );
 });
 
 /** A resolver answering from a table, so no test touches DNS. */

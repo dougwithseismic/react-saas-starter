@@ -37,11 +37,13 @@ import {
   requireEntitlement,
 } from "../modules/hooks/index.js";
 
-/** A welcome email from Loops (LOOPS_WELCOME_TEMPLATE_ID) on sign-up. */
+/** A welcome email on sign-up, in the notice template (packages/emails). */
 export const welcomeEmail: Hook<"user.signed_up"> = async ({ user }, ctx) => {
-  const template = process.env.LOOPS_WELCOME_TEMPLATE_ID;
-  if (!template) return ctx.logger.warn("Set LOOPS_WELCOME_TEMPLATE_ID");
-  await ctx.email.send(template, user.email, { name: user.name });
+  await ctx.email.send("notice", user.email, {
+    name: user.name,
+    subject: "Welcome aboard",
+    body: "Thanks for signing up. Your account is ready whenever you are.",
+  });
 };
 
 /** A Slack message (SLACK_WEBHOOK_URL) when a customer first pays. */
@@ -62,24 +64,21 @@ export const slackFirstPayment: Hook<"payment.first"> = async (
   if (!response.ok) throw new Error(`Slack answered ${response.status}`);
 };
 
-/** Tags whoever sent a form in Loops, by the form, as a lead. */
+/** Posts whoever sent a form to your CRM (CRM_WEBHOOK_URL) as a lead. */
 export const tagFormSender: Hook<"form.submitted"> = async (
   { form, submission, test },
   ctx,
 ) => {
   const email = submission.answers.email;
-  const key = process.env.LOOPS_API_KEY;
-  if (test || typeof email !== "string" || !key) return;
-  const response = await fetch("https://app.loops.so/api/v1/contacts/update", {
-    method: "PUT",
-    headers: {
-      authorization: `Bearer ${key}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ email, userGroup: `form:${form.slug}` }),
+  const url = process.env.CRM_WEBHOOK_URL;
+  if (test || typeof email !== "string" || !url) return;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, tag: `form:${form.slug}` }),
     signal: ctx.signal,
   });
-  if (!response.ok) throw new Error(`Loops answered ${response.status}`);
+  if (!response.ok) throw new Error(`The CRM answered ${response.status}`);
 };
 
 /** Sign-ups only from the domains in SIGN_UP_DOMAINS (a,b.com). */

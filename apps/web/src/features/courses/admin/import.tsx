@@ -571,7 +571,7 @@ export default function AdminCourseImportPage() {
                   label="Invite them by email"
                   description={
                     check && !check.invitesReady
-                      ? "Course emails aren't set up (LOOPS_COURSE_TEMPLATE_ID), so no invitations can go."
+                      ? "Email isn't set up on the server, so no invitations can go. Admin → Setup says what to add."
                       : "Off by default: nobody imported hears from you unless you tick this. Each gets one email saying their place moved here, with a sign-in link. Unsubscribed and bounced addresses get nothing."
                   }
                 />

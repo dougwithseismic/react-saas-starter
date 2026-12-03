@@ -1,0 +1,84 @@
+/*
+ * The account emails as code (PRD 116): one React Email template per kind,
+ * rendered to HTML and a plain-text part from the same tree, so the two
+ * never disagree. The server's sender is the only caller. Each .tsx file
+ * names the automatic JSX runtime itself, so the server's test runner and
+ * bundler compile it as this package does.
+ */
+import type { EmailBrand, EmailData, EmailKind } from "@repo/contracts";
+import type { ComponentType } from "react";
+import { createElement } from "react";
+import { render, toPlainText } from "react-email";
+import type { TemplateProps } from "./template.js";
+import Affiliate, { subject as affiliate } from "./templates/affiliate.js";
+import ConfirmSubscription, {
+  subject as confirmSubscription,
+} from "./templates/confirm-subscription.js";
+import Course, { subject as course } from "./templates/course.js";
+import Download, { subject as download } from "./templates/download.js";
+import Enquiry, { subject as enquiry } from "./templates/enquiry.js";
+import FormNotification, {
+  subject as formNotification,
+} from "./templates/form-notification.js";
+import FormReply, { subject as formReply } from "./templates/form-reply.js";
+import Invitation, { subject as invitation } from "./templates/invitation.js";
+import MagicLink, { subject as magicLink } from "./templates/magic-link.js";
+import Notice, { subject as notice } from "./templates/notice.js";
+import Order, { subject as order } from "./templates/order.js";
+import PaywallLink, {
+  subject as paywallLink,
+} from "./templates/paywall-link.js";
+import ResetPassword, {
+  subject as resetPassword,
+} from "./templates/reset-password.js";
+import ToolResult, { subject as toolResult } from "./templates/tool-result.js";
+import VerifyEmail, {
+  subject as verifyEmail,
+} from "./templates/verify-email.js";
+
+type Template = {
+  component: ComponentType<TemplateProps>;
+  subject: (props: TemplateProps) => string;
+};
+
+export const templates: Record<EmailKind, Template> = {
+  resetPassword: { component: ResetPassword, subject: resetPassword },
+  verifyEmail: { component: VerifyEmail, subject: verifyEmail },
+  invitation: { component: Invitation, subject: invitation },
+  magicLink: { component: MagicLink, subject: magicLink },
+  affiliate: { component: Affiliate, subject: affiliate },
+  notice: { component: Notice, subject: notice },
+  confirmSubscription: {
+    component: ConfirmSubscription,
+    subject: confirmSubscription,
+  },
+  download: { component: Download, subject: download },
+  enquiry: { component: Enquiry, subject: enquiry },
+  toolResult: { component: ToolResult, subject: toolResult },
+  paywallLink: { component: PaywallLink, subject: paywallLink },
+  formNotification: { component: FormNotification, subject: formNotification },
+  formReply: { component: FormReply, subject: formReply },
+  order: { component: Order, subject: order },
+  course: { component: Course, subject: course },
+};
+
+/** One email of a kind, ready to send: its subject, HTML and text. */
+export async function renderEmail(
+  kind: EmailKind,
+  data: EmailData,
+  brand: EmailBrand,
+): Promise<{ subject: string; html: string; text: string }> {
+  const template = templates[kind];
+  const props = { data, brand };
+  const html = await render(createElement(template.component, props));
+  return {
+    subject: oneLine(template.subject(props)),
+    html,
+    text: toPlainText(html),
+  };
+}
+
+/** A subject is one line: a stray newline would end the header. */
+function oneLine(value: string) {
+  return value.replace(/\s+/g, " ").trim().slice(0, 300);
+}

@@ -63,7 +63,7 @@ export function authMethodsRoutes(env: Environment) {
       responses: {
         200: {
           description:
-            "The sign-in methods this deployment offers: magic link (when its Loops template is set), passkeys, two-factor, the configured social providers, and whether verification and password reset emails can be sent. Public.",
+            "The sign-in methods this deployment offers: magic link (when email is set up), passkeys, two-factor, the configured social providers, and whether verification and password reset emails can be sent. Public.",
           content: {
             "application/json": { schema: authMethodsResponseSchema },
           },

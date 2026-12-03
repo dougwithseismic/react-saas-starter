@@ -9,6 +9,7 @@ import {
 import { readEnvironment } from "../../src/config/env.js";
 import { looksLikeBot } from "../../src/modules/audience/service.js";
 import { createEmailSender } from "../../src/modules/auth/email.js";
+import { fakeTransport } from "../../src/modules/email/transport.js";
 
 test("a filled honeypot, a missing timer or a too-fast post is a bot", () => {
   const min = audienceLimits.signupFillMs;
@@ -63,21 +64,17 @@ test("CSV export quotes what needs it and defuses formulas", () => {
   );
 });
 
-test("audience emails use their own templates and never join the Loops audience", async () => {
+test("audience emails show their link, title and unsubscribe link", async () => {
   const env = readEnvironment({
     DATABASE_URL: "postgres://localhost/test",
     BETTER_AUTH_SECRET: "a".repeat(32),
     BETTER_AUTH_URL: "http://localhost:4300",
     APP_ORIGIN: "http://localhost:4300",
-    LOOPS_API_KEY: "test-key",
-    LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID: "confirm",
-    LOOPS_DOWNLOAD_TEMPLATE_ID: "download",
+    RESEND_API_KEY: "re_test_key",
+    EMAIL_FROM: "hello@mail.example.test",
   });
-  const requests: Record<string, unknown>[] = [];
-  const sender = createEmailSender(env, (async (_url, options) => {
-    requests.push(JSON.parse(String(options?.body)));
-    return Response.json({ success: true });
-  }) as typeof fetch);
+  const transport = fakeTransport();
+  const sender = createEmailSender(env, transport);
   await sender({
     kind: "confirmSubscription",
     email: "a@example.com",
@@ -92,35 +89,20 @@ test("audience emails use their own templates and never join the Loops audience"
     url: "https://example.com/email/download?token=d",
     title: "The guide",
   });
-  // Unset, the enquiry template refuses rather than sending something else.
-  await assert.rejects(
-    sender({
-      kind: "enquiry",
-      email: "owner@example.com",
-      name: "Ada",
-      url: "https://example.com/admin/audience",
-    }),
+  const [confirm, download] = transport.sent();
+  assert.match(confirm?.subject ?? "", /Confirm your subscription/);
+  assert.ok(
+    confirm?.html.includes("https://example.com/email/confirm?token=t"),
   );
-  assert.deepEqual(requests, [
-    {
-      transactionalId: "confirm",
-      email: "a@example.com",
-      addToAudience: false,
-      dataVariables: {
-        url: "https://example.com/email/confirm?token=t",
-        name: "",
-        unsubscribeUrl: "https://example.com/email/unsubscribe?token=u",
-      },
-    },
-    {
-      transactionalId: "download",
-      email: "a@example.com",
-      addToAudience: false,
-      dataVariables: {
-        url: "https://example.com/email/download?token=d",
-        name: "",
-        title: "The guide",
-      },
-    },
-  ]);
+  assert.ok(
+    confirm?.html.includes("https://example.com/email/unsubscribe?token=u"),
+  );
+  assert.equal(
+    confirm?.headers["List-Unsubscribe"],
+    "<https://example.com/email/unsubscribe?token=u>",
+  );
+  assert.equal(download?.subject, "Your download: The guide");
+  assert.ok(
+    download?.text.includes("https://example.com/email/download?token=d"),
+  );
 });

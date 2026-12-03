@@ -295,7 +295,9 @@ test("a student file: the course to enrol them in, and no invitations unless ema
   );
   await expect(invite).toBeDisabled();
   await expect(
-    page.getByText(/Course emails aren't set up \(LOOPS_COURSE_TEMPLATE_ID\)/),
+    page.getByText(
+      /Email isn't set up on the server, so no invitations can go/,
+    ),
   ).toBeVisible();
   expect(sent.checks).toEqual([
     {

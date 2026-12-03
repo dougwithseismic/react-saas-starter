@@ -1,6 +1,6 @@
 {
-  "commits": 177,
-  "point": 52,
+  "commits": 178,
+  "point": 53,
   "earlier": [
     "about",
     "account/member-profile",
@@ -293,7 +293,7 @@
     "compare/starter-vs-shopify": ["cfb0b751c3769e17"],
     "compare/starter-vs-skool": ["647f4d491d1a184d"],
     "compare/starter-vs-substack": ["1116abfaa8f0310b"],
-    "compare/starter-vs-webflow": ["6fa5459024115df2"],
+    "compare/starter-vs-webflow": ["6fa5459024115df2", "e7e7ceb587cbf98b"],
     "compare/starter-vs-wordpress": ["326c5afbdfb2d78b"],
     "contact": [
       "1326b8b1cba47494",
@@ -335,6 +335,7 @@
       "0a8a865ccb67ad35",
       "3460b71eaa8ab580",
       "85912e571c32d431",
+      "c4fb3db59bfcb308",
       "c77263a1e0f0a281"
     ],
     "features": [
@@ -358,7 +359,8 @@
       "d92085377c03c1e9",
       "dbdf8a5064b66810",
       "e2febb6a49c0fd73",
-      "e4854c1efb503e4c"
+      "e4854c1efb503e4c",
+      "ed8975cb98748928"
     ],
     "features/ab-tests": ["29078257f9013ba1", "c0f26059b6344dce"],
     "features/admin-panel": [
@@ -380,9 +382,14 @@
     "features/agents": ["2cd3f5abeb47c444", "74f9bbbcdada6288"],
     "features/analytics": ["6b062135059d5274", "d8e1ee687858ca3b"],
     "features/answers": ["d8e4650350862e09"],
-    "features/audience": ["59e91a73bc752793", "a5f10330fb7c992a"],
+    "features/audience": [
+      "59e91a73bc752793",
+      "8d869dd632666be2",
+      "a5f10330fb7c992a"
+    ],
     "features/authentication": [
       "10cad3a9f5890b3f",
+      "15562bef66f9f5f7",
       "2c8778b4bd066f9c",
       "487190f8bff34fb2",
       "995cffe3098f0fdb",
@@ -404,9 +411,9 @@
     "features/components": ["55941f47f3521d42", "ccd2ab19fabaa5e8"],
     "features/cookie-banner": ["a8858a12f871a6a9", "baaafea880a1d919"],
     "features/courses": ["0dc3fe9d286cd960", "80f4dbe64ab4843f"],
-    "features/deploy": ["6f346c53b3195141"],
+    "features/deploy": ["2cc0af0791e007c2", "6f346c53b3195141"],
     "features/effects": ["08eac61fc0948f9e", "80eb69e457fc2790"],
-    "features/email": ["5aa8984872689262"],
+    "features/email": ["5aa8984872689262", "92eb35f3444cf997"],
     "features/embeds": ["1a9e709c70fd6ebb", "4945269a7ba25783"],
     "features/forms": ["24a2e71adc91da0f", "6fda0ee608a7b753"],
     "features/free-tools": ["5e3a73b377b2b474"],
@@ -482,6 +489,7 @@
       "c31d3bce5ef313d6"
     ],
     "guides/deploy-to-railway": [
+      "60f5e59c66d74e04",
       "98ef374f9592bdd9",
       "bea338e9579b6a42",
       "eaf5954ab13a8b3a",
@@ -542,6 +550,7 @@
       "e49978ec91242063",
       "eb10793607df792b",
       "f4a575b4382e511c",
+      "f505e1a2da31e72f",
       "f5293c1c8b8301fd",
       "fba5e2fa614e138d"
     ],
@@ -559,6 +568,7 @@
       "46b82da47982c0d7",
       "6db8159511d18abb",
       "ad481aecd5ebd2fa",
+      "c0bccca093241288",
       "da29c5f610a64cd3"
     ],
     "integrations/slack": [
@@ -577,7 +587,8 @@
       "1c5864239a9c02bb",
       "4b5c085fcd8e08c2",
       "74454d89a39f1274",
-      "c7d433cd7366ce26"
+      "c7d433cd7366ce26",
+      "dce6803ef04e2386"
     ],
     "legal/terms": [
       "432428265861b7f4",
@@ -678,6 +689,7 @@
       "0563b8558cfeaf17",
       "15cf64122d8e8620",
       "21a10c7d377f356b",
+      "38d2d5bf7a9fbbc9",
       "81fcffc7cd3da77a"
     ]
   },
@@ -770,7 +782,8 @@
       "1116abfaa8f0310b": 48
     },
     "compare/starter-vs-webflow": {
-      "6fa5459024115df2": 48
+      "6fa5459024115df2": 48,
+      "e7e7ceb587cbf98b": 53
     },
     "compare/starter-vs-wordpress": {
       "326c5afbdfb2d78b": 48
@@ -819,6 +832,7 @@
       "0a8a865ccb67ad35": 38,
       "3460b71eaa8ab580": 49,
       "85912e571c32d431": 41,
+      "c4fb3db59bfcb308": 53,
       "c77263a1e0f0a281": 42
     },
     "features": {
@@ -842,7 +856,8 @@
       "d92085377c03c1e9": 1,
       "dbdf8a5064b66810": 2,
       "e2febb6a49c0fd73": 42,
-      "e4854c1efb503e4c": 15
+      "e4854c1efb503e4c": 15,
+      "ed8975cb98748928": 53
     },
     "features/ab-tests": {
       "29078257f9013ba1": 38,
@@ -877,10 +892,12 @@
     },
     "features/audience": {
       "59e91a73bc752793": 38,
+      "8d869dd632666be2": 53,
       "a5f10330fb7c992a": 47
     },
     "features/authentication": {
       "10cad3a9f5890b3f": 38,
+      "15562bef66f9f5f7": 53,
       "2c8778b4bd066f9c": 23,
       "487190f8bff34fb2": 2,
       "995cffe3098f0fdb": 19,
@@ -922,6 +939,7 @@
       "80f4dbe64ab4843f": 47
     },
     "features/deploy": {
+      "2cc0af0791e007c2": 53,
       "6f346c53b3195141": 38
     },
     "features/effects": {
@@ -929,7 +947,8 @@
       "80eb69e457fc2790": 38
     },
     "features/email": {
-      "5aa8984872689262": 38
+      "5aa8984872689262": 38,
+      "92eb35f3444cf997": 53
     },
     "features/embeds": {
       "1a9e709c70fd6ebb": 38,
@@ -1073,6 +1092,7 @@
       "c31d3bce5ef313d6": 1
     },
     "guides/deploy-to-railway": {
+      "60f5e59c66d74e04": 53,
       "98ef374f9592bdd9": 19,
       "bea338e9579b6a42": 1,
       "eaf5954ab13a8b3a": 2,
@@ -1135,6 +1155,7 @@
       "e49978ec91242063": 13,
       "eb10793607df792b": 11,
       "f4a575b4382e511c": 49,
+      "f505e1a2da31e72f": 53,
       "f5293c1c8b8301fd": 24,
       "fba5e2fa614e138d": 19
     },
@@ -1152,6 +1173,7 @@
       "46b82da47982c0d7": 19,
       "6db8159511d18abb": 22,
       "ad481aecd5ebd2fa": 13,
+      "c0bccca093241288": 53,
       "da29c5f610a64cd3": 23
     },
     "integrations/slack": {
@@ -1170,7 +1192,8 @@
       "1c5864239a9c02bb": 1,
       "4b5c085fcd8e08c2": 19,
       "74454d89a39f1274": 23,
-      "c7d433cd7366ce26": 2
+      "c7d433cd7366ce26": 2,
+      "dce6803ef04e2386": 53
     },
     "legal/terms": {
       "432428265861b7f4": 2,
@@ -1307,6 +1330,7 @@
       "0563b8558cfeaf17": 23,
       "15cf64122d8e8620": 13,
       "21a10c7d377f356b": 16,
+      "38d2d5bf7a9fbbc9": 53,
       "81fcffc7cd3da77a": 19
     }
   },

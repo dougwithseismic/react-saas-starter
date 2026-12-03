@@ -10,7 +10,13 @@ import {
 } from "@repo/contracts";
 import { and, type Database, desc, eq, schema, sql } from "@repo/db";
 import type { Environment } from "../../config/env.js";
+import {
+  type EmailEnv,
+  emailConfigured,
+  missingEmailSettings,
+} from "../auth/email.js";
 import { missingStoreCheckoutSettings } from "../billing/config.js";
+import { providerFromEnv } from "../email/transport.js";
 import { realCalls } from "../mcp-analytics/samples.js";
 import { defaultMediaDir, mediaStorageStatus } from "../media/storage.js";
 
@@ -24,15 +30,6 @@ type SetupEnv = Pick<
   | "STRIPE_PRICE_PRO"
   | "STRIPE_PRICE_TEAM"
   | "STRIPE_PUBLISHABLE_KEY"
-  | "LOOPS_ORDER_TEMPLATE_ID"
-  | "LOOPS_API_KEY"
-  | "LOOPS_RESET_PASSWORD_TEMPLATE_ID"
-  | "LOOPS_VERIFY_EMAIL_TEMPLATE_ID"
-  | "LOOPS_INVITATION_TEMPLATE_ID"
-  | "LOOPS_MAGIC_LINK_TEMPLATE_ID"
-  | "LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID"
-  | "LOOPS_DOWNLOAD_TEMPLATE_ID"
-  | "LOOPS_ENQUIRY_TEMPLATE_ID"
   | "CONTACT_EMAIL"
   | "GOOGLE_CLIENT_ID"
   | "GOOGLE_CLIENT_SECRET"
@@ -47,7 +44,8 @@ type SetupEnv = Pick<
   | "S3_ENDPOINT"
   | "S3_ACCESS_KEY_ID"
   | "S3_SECRET_ACCESS_KEY"
->;
+> &
+  EmailEnv;
 
 /** A value is set when it isn't empty (price ids parse to a list). */
 const set = (value: unknown) =>
@@ -236,82 +234,77 @@ export function createSetup(db: Database, env: SetupEnv) {
       const publishable = env.STRIPE_PUBLISHABLE_KEY ?? "";
       const checkoutMissing = missingStoreCheckoutSettings(env);
       const checkoutOn = checkoutMissing.length === 0;
-      const orderEmail =
-        set(env.LOOPS_API_KEY) && set(env.LOOPS_ORDER_TEMPLATE_ID);
+      const emailOn = emailConfigured(env, "order");
       add({
         id: "store-checkout",
         group: "Payments",
         title: "Store checkout",
-        status: checkoutOn && orderEmail ? "done" : "optional",
+        status: checkoutOn && emailOn ? "done" : "optional",
         detail: !checkoutOn
           ? (storeSettings[0]?.checkoutPreview ?? true)
             ? "Off: visitors see a checkout preview and can't pay"
             : "Off: Add to cart and Buy now are hidden"
-          : `On, ${/^pk_live_/.test(publishable) ? "live" : "test"} mode${orderEmail ? "" : " · no confirmation email"}`,
+          : `On, ${/^pk_live_/.test(publishable) ? "live" : "test"} mode${emailOn ? "" : " · no confirmation email"}`,
         unlocks: "Visitors buy from the store with Stripe's form on /checkout.",
         step: !checkoutOn
           ? stripeStep(`Set ${checkoutMissing.join(", ")} (test mode first).`)
-          : orderEmail
+          : emailOn
             ? null
-            : "Set LOOPS_ORDER_TEMPLATE_ID to email order confirmations.",
+            : "Set up account email (below) to send order confirmations.",
         handbook: guide("Checkout", "store"),
       });
 
-      // Email.
-      const loops = set(env.LOOPS_API_KEY);
-      const account = count([
-        env.LOOPS_RESET_PASSWORD_TEMPLATE_ID,
-        env.LOOPS_VERIFY_EMAIL_TEMPLATE_ID,
-        env.LOOPS_INVITATION_TEMPLATE_ID,
-      ]);
+      // Email (PRD 116): one provider and a from address send every kind.
+      const emailMissing = missingEmailSettings(env);
+      const provider = providerFromEnv(env, () => {});
+      const viaSes = provider.kind === "ses";
+      const bounces = provider.webhook;
       add({
         id: "email",
         group: "Email",
         title: "Account emails",
-        status: loops && account === 3 ? "done" : "missing",
-        detail: !loops
-          ? "No Loops key: no email goes out"
-          : `${account} of 3 templates`,
-        unlocks: "Password resets, email verification and invitations.",
-        step: !loops
-          ? "Set LOOPS_API_KEY, then the reset, verify and invitation template ids."
-          : account < 3
-            ? "Set the missing reset, verify or invitation template ids."
-            : null,
+        status: emailOn ? "done" : "missing",
+        detail: emailOn
+          ? `From ${env.EMAIL_FROM} through ${viaSes ? "Amazon SES" : "Resend"}${bounces ? "" : " · bounces aren't reported back"}`
+          : `Not set: ${emailMissing.join(", ")}`,
+        unlocks:
+          "Password resets, verification, invitations, order confirmations and every other account email.",
+        step: !emailOn
+          ? `Set ${emailMissing.join(" and ")}.`
+          : bounces
+            ? null
+            : viaSes
+              ? "Set AWS_SES_SNS_TOPIC_ARN so bounces and complaints come back."
+              : "Set RESEND_WEBHOOK_SECRET so bounces and complaints come back.",
         handbook: guide("Environment", "email"),
       });
-      const audience = count([
-        env.LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID,
-        env.LOOPS_DOWNLOAD_TEMPLATE_ID,
-        env.LOOPS_ENQUIRY_TEMPLATE_ID,
-        env.CONTACT_EMAIL,
-      ]);
       add({
         id: "audience-email",
         group: "Email",
         title: "Sign-ups, downloads and enquiries",
-        status: loops && audience === 4 ? "done" : "optional",
-        detail: `${audience} of 4 set`,
+        status: emailOn && set(env.CONTACT_EMAIL) ? "done" : "optional",
+        detail: !emailOn
+          ? "Off until account email is set up"
+          : set(env.CONTACT_EMAIL)
+            ? `On · enquiries go to ${env.CONTACT_EMAIL}`
+            : "On · enquiries go to every admin",
         unlocks:
           "Newsletter confirmations, gated downloads and the contact form's emails.",
-        step:
-          loops && audience === 4
+        step: !emailOn
+          ? "Set up account email first."
+          : set(env.CONTACT_EMAIL)
             ? null
-            : "Set the confirm, download and enquiry template ids and CONTACT_EMAIL.",
+            : "Set CONTACT_EMAIL to choose where enquiries go.",
         handbook: guide("Environment", "email"),
       });
       add({
         id: "magic-link",
         group: "Email",
         title: "Sign-in by emailed link",
-        status:
-          loops && set(env.LOOPS_MAGIC_LINK_TEMPLATE_ID) ? "done" : "optional",
-        detail: loops && set(env.LOOPS_MAGIC_LINK_TEMPLATE_ID) ? "On" : "Off",
+        status: emailOn ? "done" : "optional",
+        detail: emailOn ? "On" : "Off",
         unlocks: "People sign in from a link instead of a password.",
-        step:
-          loops && set(env.LOOPS_MAGIC_LINK_TEMPLATE_ID)
-            ? null
-            : "Set LOOPS_MAGIC_LINK_TEMPLATE_ID.",
+        step: emailOn ? null : "Set up account email first.",
         handbook: guide("Environment", "email"),
       });
 

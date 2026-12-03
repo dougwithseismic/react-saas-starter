@@ -82,17 +82,7 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 
 | Variable | Description |
 | --- | --- |
-| `LOOPS_API_KEY` | Loops API key. Server only. |
-| `LOOPS_RESET_PASSWORD_TEMPLATE_ID` | Published Loops template for password reset. |
-| `LOOPS_VERIFY_EMAIL_TEMPLATE_ID` | Published Loops template for verification and email changes. |
-| `LOOPS_INVITATION_TEMPLATE_ID` | Published Loops template for organisation invitations. |
-| `LOOPS_AFFILIATE_TEMPLATE_ID` | Optional. One published Loops template for the affiliate program's notices, with `subject`, `body`, `url` and `name`. Unset, the notices are skipped. |
-| `LOOPS_NOTICE_TEMPLATE_ID` | Optional. A Loops template for notices to admins, such as the daily email about experiments that need a decision, with `subject`, `body`, `url` and `name`. Unset, the affiliate template is used. |
-| `LOOPS_FORM_NOTIFICATION_TEMPLATE_ID` | Optional. The email to the team about a form answer, with `subject`, `body`, `url` and `replyTo`. Unset, the notice template is used. |
-| `LOOPS_FORM_REPLY_TEMPLATE_ID` | Optional. A form's auto-reply to the person who sent it, with `subject`, `body` and `name`. Unset, auto-replies are skipped. |
-| `LOOPS_ORDER_TEMPLATE_ID` | Optional. The store's order confirmation, with `subject`, `body`, `html`, `url` and `name`. Unset, confirmations are skipped. |
-| `LOOPS_COURSE_TEMPLATE_ID` | Optional. Courses' emails to students (welcome, a lesson opens, a nudge after a quiet week, completion), with `subject`, `body`, `url` and `name`. Unset, course emails are skipped. |
-| `LOOPS_MAGIC_LINK_TEMPLATE_ID` | Optional. Published Loops template for sign-in links, with `url` and `name`. Unset, the sign-in page doesn't offer magic links. |
+| `EMAIL_FROM` | Who every email is from: an address, or a name and address like `Acme <hello@mail.acme.com>`, on a domain you've verified with the provider (a `mail.` subdomain of yours). With the provider's key, all fifteen kinds of email send: resets, verification, invitations, sign-in links, orders, forms, courses and the rest, each a React Email template in `packages/emails`. Unset, nothing sends and each feature says email isn't set up. |
 | `APP_NAME` | Optional. The product name authenticator apps and passkey prompts show. Defaults to `React SaaS Starter`. |
 | `PWNED_PASSWORD_CHECK` | Optional. `on` (the production default) refuses new passwords found in Have I Been Pwned; `off` skips the check. |
 | `ADMIN_PASSKEY_STEP_UP` | Optional. `on` (the default) makes admin changes and impersonation wait for a passkey sign-in in the last 15 minutes; `off` skips the check. |
@@ -113,8 +103,8 @@ Optional, left out of the template so nothing has to be typed. Add them to `serv
 | `DEMO_EMAIL`, `DEMO_PASSWORD` | Optional shared demo login the sign-in page shows, with a button that signs in. Offered only while that account's role is `viewer`, which can open everything and change nothing. Sign the account up, set its role, then set both. |
 | `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_URL_STYLE`, `S3_FORCE_PATH_STYLE` | Where uploads (Admin → Media) are kept. See Uploads. Unset, the site runs but uploads are refused ("Media storage isn't set up"), and the server logs a warning. |
 | `S3_PUBLIC_URL` | Optional. The bucket's public address or a CDN in front of it; pages then load WebP sizes and videos from there instead of through the server. Not for a Railway Bucket, which is private. |
-| `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | The newsletter's sender (Resend, the default). The key (`re_...`) sends; the secret (`whsec_...`) is the signing secret of the Resend webhook at `https://<web domain>/api/newsletter/webhooks/resend`, sent for bounces, complaints and deliveries. Unset, the newsletter can't send in production, and Admin → Newsletter → Sending says so. |
-| `NEWSLETTER_PROVIDER`, `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `AWS_SES_CONFIGURATION_SET`, `AWS_SES_SNS_TOPIC_ARN` | Optional. Amazon SES instead of Resend: `NEWSLETTER_PROVIDER=ses`, keys allowed `ses:SendEmail`, a configuration set whose event destination is the SNS topic, and the topic subscribed to `https://<web domain>/api/newsletter/webhooks/ses`. See the [newsletter page](../docs/handbook/41-newsletter.md). |
+| `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | The email provider (Resend, the default), for account mail and the newsletter. The key (`re_...`) sends; the secret (`whsec_...`) is the signing secret of the Resend webhook at `https://<web domain>/api/newsletter/webhooks/resend`, sent for bounces, complaints and deliveries. Unset, no email sends, and Admin → Setup and Admin → Newsletter → Sending say so. |
+| `EMAIL_PROVIDER`, `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `AWS_SES_CONFIGURATION_SET`, `AWS_SES_SNS_TOPIC_ARN` | Optional. Amazon SES instead of Resend, for both account mail and the newsletter: `EMAIL_PROVIDER=ses` (the older `NEWSLETTER_PROVIDER` is still read for one release), keys allowed `ses:SendEmail`, a configuration set whose event destination is the SNS topic, and the topic subscribed to `https://<web domain>/api/newsletter/webhooks/ses`. See the [newsletter page](../docs/handbook/41-newsletter.md). |
 
 ## web
 
@@ -199,12 +189,12 @@ The server listens on `::`, so it accepts both IPv4 and IPv6 private traffic, in
 
 ## Email, analytics and billing without configuration
 
-The server starts without Loops, PostHog or Stripe and logs a warning that names the missing Loops and Stripe variables.
+The server starts without email, PostHog or Stripe and logs a warning that names the missing email and Stripe variables.
 
 - Sign-up, sign-in, sign-out, sessions and organisations work.
 - Password reset answers with the usual "if this account exists" message but sends nothing. The server log shows `Email delivery is not configured`.
 - Verification and email change requests return 503 with "Email delivery is not configured. Contact your administrator."
-- Invitations are created and their links can be copied from Members in organisation settings, but accepting one needs a verified email, so it cannot complete until Loops is configured.
+- Invitations are created and their links can be copied from Members in organisation settings, but accepting one needs a verified email, so it cannot complete until email is set up.
 - Analytics are off in the server and the browser.
 - Billing is switched off. Every organisation is on Free, the billing page says billing is off, and the webhook answers 503.
 

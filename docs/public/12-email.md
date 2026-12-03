@@ -1,81 +1,103 @@
 ---
 title: Email
-summary: Which emails the starter sends, how to set them up in Loops, the variables each template receives, and what happens when email isn't configured.
+summary: Which emails the starter sends, how to set up Resend (or Amazon SES) and verify your sending domains, where each email's template lives in the repo, and what happens when email isn't set up.
 section: Accounts and teams
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
-The starter sends its transactional email through Loops, using templates you publish there. Email is optional: without the Loops settings the app runs, but those emails aren't sent and the sign-in page leaves out emailed links. Recipients are never added to a marketing audience.
+The starter sends every email through one provider: Resend by default, or Amazon SES. Account emails (password resets, sign-in links, invitations, orders and the rest) go from `EMAIL_FROM`, an address on a `mail.` subdomain of yours. The newsletter goes from its own sender on `news.`, so a newsletter's complaints never hurt the mail people need to sign in.
+
+Every email is a React Email template in the repo, in `packages/emails/src/templates/`. There's nothing to publish at the provider: set a key and a from address, and every email sends. Email is optional. Without it the app runs, nothing breaks, and each feature says email isn't set up. Account emails never add anyone to a marketing list.
 
 ::video{demo="email" title="Email"}
 
 ## The emails
 
-| Email | When it goes | Template variable |
+| Email | When it goes | Template |
 | --- | --- | --- |
-| Password reset | A user asks at `/forgot-password` | `LOOPS_RESET_PASSWORD_TEMPLATE_ID` |
-| Email verification | Sign-up, a resend from the account page, or an email change | `LOOPS_VERIFY_EMAIL_TEMPLATE_ID` |
-| Sign-in link | A user chooses "Email me a link instead" | `LOOPS_MAGIC_LINK_TEMPLATE_ID` (optional; unset, emailed links are off) |
-| Organisation invitation | An owner or admin invites someone | `LOOPS_INVITATION_TEMPLATE_ID` |
-| Affiliate notices | Application decided, commission earned, payout recorded, new application for admins | `LOOPS_AFFILIATE_TEMPLATE_ID` (optional) |
-| Subscription confirmation | Someone signs up to your list (double opt-in) | `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID` |
-| Download link | Someone requests a gated download | `LOOPS_DOWNLOAD_TEMPLATE_ID` |
-| Enquiry notice | Someone sends the contact form | `LOOPS_ENQUIRY_TEMPLATE_ID` |
-| Form notice | A form with "Email the team" gets an answer | `LOOPS_FORM_NOTIFICATION_TEMPLATE_ID` (optional; unset, the notice template is used) |
-| Form auto-reply | A form with "Reply to the sender" gets an answer | `LOOPS_FORM_REPLY_TEMPLATE_ID` |
-| Course emails | A student enrols, a timed lesson opens, they've been away a week, or they finish | `LOOPS_COURSE_TEMPLATE_ID` (optional; unset, course emails aren't sent) |
+| Password reset | A user asks at `/forgot-password` | `reset-password.tsx` |
+| Email verification | Sign-up, a resend from the account page, or an email change | `verify-email.tsx` |
+| Sign-in link | A user chooses "Email me a link instead" | `magic-link.tsx` |
+| Organisation invitation | An owner or admin invites someone | `invitation.tsx` |
+| Affiliate notices | Application decided, commission earned, payout recorded, new application for admins | `affiliate.tsx` |
+| Notices to admins | The experiments digest, automations, comment mentions | `notice.tsx` |
+| Subscription confirmation | Someone signs up to your list (double opt-in) | `confirm-subscription.tsx` |
+| Download link | Someone requests a gated download | `download.tsx` |
+| Enquiry notice | Someone sends the contact form | `enquiry.tsx` |
+| Tool result | Someone emails themselves a free tool's result | `tool-result.tsx` |
+| Paywall link | A confirmed address opens a "Free with your email" page in another browser | `paywall-link.tsx` |
+| Form notice | A form with "Email the team" gets an answer | `form-notification.tsx` |
+| Form auto-reply | A form with "Reply to the sender" gets an answer | `form-reply.tsx` |
+| Order emails | An order is paid, shipped or refunded, or its download links are sent again | `order.tsx` |
+| Course emails | A student enrols, a timed lesson opens, they've been away a week, they finish, or an import invites them | `course.tsx` |
 
-Every email also needs `LOOPS_API_KEY`. All of these are server variables. An empty value counts as unset.
+Each email has an HTML part and a plain-text part, with your site's name (`APP_NAME`) and address (`APP_ORIGIN`) in the footer. One with an unsubscribe link also carries a `List-Unsubscribe` header, so mail apps can show their own unsubscribe button.
 
 ### Course emails
 
-Courses send their students four emails through one template: a welcome when they enrol, a note when a timed lesson opens, a nudge when they haven't been back for a week, and a well done when they finish. The server checks every few minutes and sends each email once, even with two servers running.
+Courses send their students four emails: a welcome when they enrol, a note when a timed lesson opens, a nudge when they haven't been back for a week, and a well done when they finish. The server checks every few minutes and sends each email once, even with two servers running.
 
 - Nobody whose address bounced or complained, or who unsubscribed from your list, gets any of them.
-- The lesson openings and the nudge are reminders. Each one carries `unsubscribeUrl`, a one-click link that turns off that course's reminders. Show it in the template as "Turn off these reminders". The welcome and the well done always go.
-- If Loops is busy or can't be reached, the email is tried again with the same words, three tries in all, and Loops sends it only once. One Loops refuses isn't tried again.
+- The lesson openings and the nudge are reminders. Each one ends with "Stop these reminders", a one-click link that turns off that course's reminders. The welcome and the well done always go.
+- If the provider is busy or can't be reached, the email is tried again with the same words, three tries in all, and Resend sends it only once. One the provider refuses isn't tried again.
 
-## Set up Loops
+## Set up Resend
 
-1. In Loops, verify your sending domain. The sender name and address are set on each Loops template; the code has none.
-2. Publish a transactional template for each email you want, using the variables in the next section.
-3. Set `LOOPS_API_KEY` and the template ids on the server: in `apps/server/.env` locally, or on `server` in Railway.
-4. Restart or redeploy the server.
+1. Create a Resend account.
+2. Verify two domains in Resend: `mail.<your domain>` for account emails and `news.<your domain>` for the newsletter. Add the DNS records Resend shows at your DNS host. They're the same records Admin → Newsletter → Sending checks.
+3. Keep open and click tracking off for `news.`. The newsletter counts its own.
+4. Create an API key and set it as `RESEND_API_KEY`.
+5. Add one webhook at `https://<your domain>/api/newsletter/webhooks/resend` for email events, and set its signing secret as `RESEND_WEBHOOK_SECRET`. Bounces and complaints for both kinds of mail come back through it.
+6. Set `EMAIL_FROM` to an address on `mail.`, such as `Acme <hello@mail.acme.com>`.
+7. Restart or redeploy the server. Set these in `apps/server/.env` locally, or on `server` in Railway.
 
-Start with the three account emails (reset, verification, invitation). Until they're set, people can't reset a password, and invitations need their link shared by hand.
+Admin → Setup shows where you are. Its **Account emails** row says "Not set: RESEND_API_KEY, EMAIL_FROM" (whatever is missing) until both are set, then "From hello@mail.acme.com through Resend", with your own address. It adds "bounces aren't reported back" until the webhook's secret is set. The rows for sign-ups, downloads and enquiries and for sign-in by emailed link turn on with it.
 
-## Template variables
+`EMAIL_FROM` must be an address, or a name and an address. Anything else stops the server at start-up with: Use an address, or a name and address: "Acme <hello@mail.acme.com>".
 
-Each email sends these data variables to its template:
+### Use Amazon SES instead
 
-| Variable | Sent with | Value |
-| --- | --- | --- |
-| `url` | Every email | The action link: reset, verify, sign in, accept, confirm or download |
-| `name` | Every email | The recipient's name; for invitations, the inviter's name; empty for a sign-in link to a new address |
-| `organizationName` | Invitations | The organisation's name |
-| `subject`, `body` | Affiliate notices, enquiries, course emails | The notice's subject and text |
-| `unsubscribeUrl` | Subscription confirmation, download link, course reminders | The one-click unsubscribe page; for a course reminder, the page that turns that course's reminders off |
-| `title` | Download link | The download's title |
-| `replyTo` | Enquiries | The visitor's address |
+Set `EMAIL_PROVIDER=ses`, `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, a configuration set (`AWS_SES_CONFIGURATION_SET`) and the SNS topic it reports to (`AWS_SES_SNS_TOPIC_ARN`, subscribed to `https://<your domain>/api/newsletter/webhooks/ses`). Verify both domains in SES and add the three DKIM records SES shows for each. The [newsletter guide](/docs/the-newsletter) walks through it. `NEWSLETTER_PROVIDER`, the old name for `EMAIL_PROVIDER`, still works for one release.
 
-The sign-in link template needs `url` for its button and may greet with `name`. Tell the reader the link works once and expires in 5 minutes.
+## Change what an email says
 
-## When email isn't configured
+Open its template in `packages/emails/src/templates/` (the table above names each one) and edit the words. The subject line is at the top of the file. The shared frame, colours and footer are in `packages/emails/src/layout.tsx`.
 
-- At start-up the server logs a warning naming the missing settings for the reset, verification and invitation emails.
-- With `LOOPS_API_KEY` set and a course published, the server also warns at start-up while `LOOPS_COURSE_TEMPLATE_ID` is missing. Course emails are skipped until it's set; no other template stands in.
-- A request that needs a missing email gets "Email delivery is not configured. Contact your administrator."
-- If Loops refuses or can't be reached, the user sees "Email delivery failed. Please try again later." Loops' own response is never shown.
-- Sign-up never fails because of email. A failed verification email is logged and the account is still created.
+To see every email in the browser while you work, run:
+
+```bash
+pnpm --filter @repo/emails preview
+```
+
+It opens React Email's preview at `http://localhost:3070`.
+
+## When email isn't set up
+
+- At start-up the server logs a warning naming the missing settings.
+- The sign-in page leaves out emailed links.
+- Password reset answers as usual ("if this account exists") but sends nothing.
+- Verification and email changes get "Email delivery is not configured. Contact your administrator."
 - Invitations are created without email; owners and admins copy the link from the organisation page.
-- Affiliate notices are logged in development and skipped elsewhere.
+- Other features say so where you use them. Admin → Audience shows "Email isn't set up", a course import says no invitations can go, and automations and comment mentions record that email isn't set up and what to add.
+- Sign-up never fails because of email. A failed verification email is logged and the account is still created.
+- If the provider refuses an email or can't be reached, the user sees "Email delivery failed. Please try again later." The provider's own response is never shown.
 
-Account emails are not printed to the console. To test reset and verification locally, configure Loops with test templates. Audience emails are the exception: in development, one whose template isn't set is logged with its link, so you can try sign-ups and downloads without Loops. Admin → Audience warns while any of the three audience templates is missing.
+Account emails are never printed to the console. Audience emails are the exception: in development, one that can't be sent is logged with its link, so you can try sign-ups and downloads without a provider.
 
-## Audience sync
+## Bounces and complaints
 
-Transactional email never enrols anyone in marketing. To copy confirmed subscribers into your Loops audience, set `LOOPS_AUDIENCE_SYNC=true`. Confirming adds the contact as subscribed, unsubscribing marks them unsubscribed, and deleting a subscriber in Admin → Audience removes them from Loops. A failed sync is logged and never undoes the change. See [Analytics and the audience](/docs/analytics-and-the-audience).
+Each email is tagged as account mail or newsletter when it's sent, and the one webhook tells them apart. The newsletter's bounces and complaints suppress the address, as the [newsletter guide](/docs/the-newsletter) explains. An account email that bounces, is marked as spam, or isn't sent because Resend has the address on its suppression list is logged as "An account email wasn't delivered", with the provider's id and the reason, never the address.
 
-## Using another provider
+**One thing to know about Resend.** Resend's suppression list covers your whole Resend account. Someone who marks your newsletter as spam also stops getting account emails from Resend, password resets included, until you remove them from the suppression list in Resend's dashboard. Amazon SES keeps an account-wide suppression list too, so the way round it is a separate provider account for account emails.
 
-All email goes through one sender function on the server. To switch provider, replace that function's body and keep its errors, so nothing that calls it changes. Then replace the `LOOPS_*` variables with your provider's. Email is only ever sent from the server, which is the only place that holds the API key.
+## Moving from Loops
+
+Earlier versions sent account emails through Loops. To move:
+
+1. Remove every variable whose name starts `LOOPS` from the server (17 in all).
+2. Set `EMAIL_FROM`, `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET`, as above.
+3. If `NEWSLETTER_PROVIDER` is set, rename it to `EMAIL_PROVIDER`.
+4. If you'd changed the wording of your Loops templates, copy it into the templates in `packages/emails/src/templates/`.
+5. Hooks that sent a Loops template id now send a template by name, such as `"notice"`. See [Hooks](/docs/hooks).
+
+Confirmed subscribers are no longer copied to a Loops audience. Your list lives in your own database, and the newsletter sends to it.

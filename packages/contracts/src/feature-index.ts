@@ -479,7 +479,7 @@ export const featureIndex: FeatureSummary[] = [
   {
     key: "email",
     name: "Email",
-    short: "Account emails sent through Loops",
+    short: "Account emails sent through Resend",
     group: "run",
     icon: "send",
     docs: "email",

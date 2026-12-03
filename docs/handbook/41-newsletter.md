@@ -1,6 +1,6 @@
 ---
 title: Newsletter
-summary: Admin → Newsletter writes posts in the formatted text editor, publishes them to /newsletter on the site and emails them to confirmed subscribers through Resend or Amazon SES, from the site's own domain; sending waits for SPF, DKIM and DMARC, every email has one-click unsubscribe, bounces and complaints suppress, a paywall break seals paid posts, and clicks go through /l/ on the site. Admin → Newsletter → Grow holds welcome emails and referral milestones; posts can test two subject lines, and Analytics traces revenue to each post.
+summary: Admin → Newsletter writes posts in the formatted text editor, publishes them to /newsletter on the site and emails them to confirmed subscribers through Resend or Amazon SES (the same provider that sends account mail), from the site's own domain; sending waits for SPF, DKIM and DMARC, every email has one-click unsubscribe, bounces and complaints suppress, a paywall break seals paid posts, and clicks go through /l/ on the site. Admin → Newsletter → Grow holds welcome emails and referral milestones; posts can test two subject lines, and Analytics traces revenue to each post.
 area: Product
 order: 41
 ---
@@ -67,6 +67,14 @@ and receipt mail), the postal address every email carries, the test list, the wa
 domain's records with a pass or fail each and the exact value to add, sending health over 30
 days, and the suppression list.
 
+The newsletter shares its provider with account mail (see [Email](email)): one Resend or SES
+account sends both, each stream from its own subdomain. Account mail goes from `EMAIL_FROM`, on
+`mail.`. When that domain differs from the newsletter's, Sending also shows an **Account mail's
+domain** card: the same records table (return path, SPF, DKIM, DMARC) for that domain, and
+**Check again** checks both domains. Nothing waits on it, since the provider itself refuses to
+send from a domain it hasn't verified. With SES, its DKIM row says to add the three DKIM records
+SES shows for that domain.
+
 Visitors get:
 
 - `/newsletter`, the archive: newest first, with topic filters, search and the signup form,
@@ -128,7 +136,7 @@ button. Paid and free segments use the same split.
 
 **The block.** `sending.block()` refuses a send past the test list until:
 
-- a provider is set (`RESEND_API_KEY`, or `NEWSLETTER_PROVIDER=ses` with its keys);
+- a provider is set (`RESEND_API_KEY`, or `EMAIL_PROVIDER=ses` with its keys);
 - the sending domain and postal address are saved;
 - the last domain check found SPF, DKIM and DMARC passing (`dns.ts`, by live lookup with a
   timeout); the reason names each failing record and the value to add;
@@ -168,11 +176,17 @@ opens. Clicks and opens within 10 seconds of sending, or from a scanner's user a
 counted as machine; opens from Apple's privacy proxy too. Results leave machine clicks out.
 
 **Bounces and complaints.** The provider's webhook (Resend's signed with Svix, or SES's
-through SNS with its signing certificate checked) reports deliveries, bounces and complaints:
+through SNS with its signing certificate checked) reports deliveries, bounces and complaints.
+It serves account mail too: each message is tagged `stream=newsletter` or `stream=account` when
+it's sent, and each event carries its tag. Account mail's bounces and complaints are only logged
+("An account email wasn't delivered", without the address; see [Email](email)). For the
+newsletter's:
 
 - a hard bounce, or a soft bounce on the third try, suppresses the address for good;
 - an earlier soft bounce is retried four hours later, even after the send is marked sent;
 - a complaint suppresses the address and unsubscribes it in the Audience;
+- a send Resend skipped because the address is on its suppression list (`email.suppressed`)
+  counts as a hard bounce;
 - when complaints reach 0.3% of a send, sending pauses with the reason in Admin, and an admin
   resumes it after looking. Admin warns from 0.1%. Resend's own policy wants under 0.08%.
 
@@ -246,7 +260,7 @@ PRD 114 set out.
 | --- | --- |
 | `RESEND_API_KEY` | Resend's API key (`re_...`). Set, Resend sends. |
 | `RESEND_WEBHOOK_SECRET` | The signing secret (`whsec_...`) of the Resend webhook at `/api/newsletter/webhooks/resend`. Unset, that address answers 404 and bounces aren't heard. |
-| `NEWSLETTER_PROVIDER` | `resend` or `ses`. Unset: Resend when its key is set, otherwise the server log outside production and nothing in production. |
+| `EMAIL_PROVIDER` | `resend` or `ses`, for the newsletter and account mail. Unset: Resend when its key is set, SES when its keys are, otherwise the newsletter goes to the server log outside production and nowhere in production. The old `NEWSLETTER_PROVIDER` is still read for one release; `EMAIL_PROVIDER` wins if both are set. |
 | `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY` | Amazon SES (SESv2), with keys allowed `ses:SendEmail`. |
 | `AWS_SES_CONFIGURATION_SET` | The configuration set sends go through; its event destination is the SNS topic. |
 | `AWS_SES_SNS_TOPIC_ARN` | The topic subscribed to `/api/newsletter/webhooks/ses`. Messages from any other topic are refused. |
@@ -268,9 +282,9 @@ PRD 114 set out.
 | `apps/server/src/modules/newsletter/service.ts` | Posts: saves, publishing, scheduling, the archive and what a reader sees. |
 | `apps/server/src/modules/newsletter/sending.ts` | The block, settings, the queue, tests, webhooks' effects, tracking, results, health and suppressions. |
 | `apps/server/src/modules/newsletter/recipients.ts` | Who a segment emails, and which copy each gets. |
-| `apps/server/src/modules/newsletter/transport.ts` | The provider adapter: Resend, SES, the development log and the tests' fake. |
+| `apps/server/src/modules/email/transport.ts` | The provider adapter, shared with account mail: Resend, SES, the development log and the tests' fake. |
 | `apps/server/src/modules/newsletter/dns.ts` | The records to add and their live checks. |
-| `apps/server/src/modules/newsletter/webhooks.ts` | Svix and SNS verification, and each provider's events. |
+| `apps/server/src/modules/newsletter/webhooks.ts` | Svix and SNS verification, and each provider's events with their stream. |
 | `apps/server/src/modules/newsletter/routes.ts` | Admin, public, webhook and `/l/` routes, and the page API's hook. |
 | `apps/server/src/modules/newsletter/rss.ts`, `sources.ts` | The feed, and the posts in the sitemap, llms files and search. |
 | `apps/server/src/modules/agent-tools/newsletter-tools.ts` | `draft_post`, `update_post`, `schedule_post`, `post_results`, `newsletter_health`. |
@@ -288,10 +302,12 @@ PRD 114 set out.
 ### Set up sending with Resend
 
 1. Choose the sending subdomain, such as `news.example.com`, and add it as a domain in Resend.
+   Keep open and click tracking off for it: the newsletter tracks its own. Account mail's
+   `mail.` subdomain goes in the same Resend account (see [Email](email)).
 2. Set `RESEND_API_KEY` on the API service.
 3. In Resend, add a webhook at `https://<web domain>/api/newsletter/webhooks/resend` for
-   `email.delivered`, `email.bounced` and `email.complained`, and set its signing secret as
-   `RESEND_WEBHOOK_SECRET`.
+   `email.delivered`, `email.bounced`, `email.complained` and `email.suppressed`, and set its
+   signing secret as `RESEND_WEBHOOK_SECRET`. The one webhook serves both streams.
 4. In Admin → Newsletter → Sending, save the from name, the domain and the postal address.
 5. Add the records Sending lists at your DNS host:
    - MX `send.news.example.com` → `10 feedback-smtp.<region>.amazonses.com` (the return path);
@@ -307,8 +323,8 @@ PRD 114 set out.
    destination is an SNS topic for sends, deliveries, bounces and complaints.
 2. Subscribe the topic to `https://<web domain>/api/newsletter/webhooks/ses` over HTTPS. The
    server confirms the subscription itself.
-3. Set `NEWSLETTER_PROVIDER=ses`, `AWS_SES_REGION`, the keys, `AWS_SES_CONFIGURATION_SET` and
-   `AWS_SES_SNS_TOPIC_ARN`.
+3. Set `EMAIL_PROVIDER=ses`, `AWS_SES_REGION`, the keys, `AWS_SES_CONFIGURATION_SET` and
+   `AWS_SES_SNS_TOPIC_ARN`. Account mail goes through SES too.
 4. In Sending, save the domain and paste the three DKIM tokens SES shows. Add the three CNAMEs
    `<token>._domainkey.news.example.com` → `<token>.dkim.amazonses.com`, a custom MAIL FROM of
    `send.news.example.com` (its MX and SPF as above), and DMARC. Press **Check again**.
