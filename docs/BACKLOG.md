@@ -16,16 +16,15 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
   (recurring monthly, per unit, so the quantity is the seat count). A price in another currency
   makes checkout refuse plans in the cart and Billing's "Prices are in GBP (£)" wrong. Switch to
   live keys when you're ready to take real money.
-- **Email (Loops)**: don't set Loops up. PRD 116 (building) replaces it with Resend, and once its
-  part A ships this item becomes three settings: `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`,
-  `EMAIL_FROM`. Until then: production has no Loops settings, so no email goes out. Set
-  `LOOPS_API_KEY` on Railway's server service, then the templates (variables in
-  `docs/handbook/12-email.md` and `27-audience.md`): the three auth ones, the audience's
-  `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID`, `LOOPS_DOWNLOAD_TEMPLATE_ID`,
-  `LOOPS_ENQUIRY_TEMPLATE_ID`, `LOOPS_ORDER_TEMPLATE_ID` (the store's order receipt, plus its shipped, refunded and download-link emails), `LOOPS_COURSE_TEMPLATE_ID` (course welcome, lesson openings, nudges and completion; the server warns at start-up while a course is published without it) and `CONTACT_EMAIL`, and `LOOPS_AFFILIATE_TEMPLATE_ID` (also used for
-  the daily experiment email unless `LOOPS_NOTICE_TEMPLATE_ID` is set). For PRD 42's welcome
-  sequence also set `LOOPS_AUDIENCE_SYNC=true` and build the loop in Loops (recipe in
-  `27-audience.md`).
+- **Email (Resend, PRD 116 part A live since 2026-12-03)**: every email (account mail and the
+  newsletter) goes through one Resend account; production has no email settings yet, so nothing
+  sends. Steps in `docs/handbook/12-email.md` ("Set up Resend"):
+  - Verify `mail.starter.withseismic.com` and `news.starter.withseismic.com` in Resend and add
+    the DNS records it shows in Cloudflare (the same ones Admin → Newsletter → Sending checks).
+  - Set `RESEND_API_KEY`, and `EMAIL_FROM` (an address on `mail.`), on Railway's server service.
+  - Add one webhook at `https://starter.withseismic.com/api/newsletter/webhooks/resend` for
+    `email.delivered`, `email.bounced`, `email.complained` and `email.suppressed`, and set its
+    signing secret as `RESEND_WEBHOOK_SECRET`.
 - **Meta catalogue and Conversions API (PRD 103, part A live since 2026-12-02)**:
   - Create a dataset (pixel) and a catalogue in Meta's Events and Commerce Managers.
   - Set `META_DATASET_ID`, `META_CATALOG_ID` and a system user's `META_CAPI_ACCESS_TOKEN` on
@@ -34,10 +33,6 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
   - Keep the cookie banner on opt-in (Settings → Cookie banner; production already is): the
     pixel and Meta's server events run only for visitors who said yes to it.
   - Part B also needs `META_AD_ACCOUNT_ID` and a token with `ads_read`.
-- **Newsletter sender (PRD 100, when part A ships)**:
-  - Set `RESEND_API_KEY` (or the SES keys) on Railway's server service.
-  - Add the SPF, DKIM, DMARC and return-path records for `news.<your domain>` that Admin →
-    Newsletter → Sending shows, in Cloudflare.
 - **Country targeting (optional)**: Railway's edge sends no visitor-country header, so PRD 61
   records no countries in production. To turn it on, proxy starter.withseismic.com through
   Cloudflare (orange cloud; a DNS change), keep the `*.up.railway.app` address private, then
@@ -351,7 +346,7 @@ a cut."
     comparison pages.
   - (User call 2026-12-01; recorded in `docs/DECISIONS.md`.)
 - [~] PRD 115 (part A LIVE 2026-12-03 4c342a7e (#181, template point 48 applied in production: 11 pages added, home, footer and /customers/this-site replaced); part B open: more platforms and "alternatives to" pages; known gap: a page an older patch run held back without recording it can still read as deleted) — The starter versus the platforms people use today: a page per platform (Kajabi, Skool, Substack, Webflow, Framer, Shopify, WordPress, Circle, Ghost, Lovable) and a `/compare` hub, built from one typed list of competitors with four new blocks (VersusHero, OwnVsRent, CostCurve with a revenue slider, AgentSession), honest rows and dated sources. Part B adds more platforms and "alternatives to" pages. (User ask 2026-12-03.)
-- [~] PRD 116 (part A building since 2026-12-03, side session email-one-provider: ports 8610/8611, DB prefix `_l4`, migration numbered at merge) — One email sender: Resend with React Email components in `packages/emails`, Loops removed, SES the fallback (part A); designing emails in Admin → Email → Templates (part B) (user's call 2026-12-03, research #193)
+- [~] PRD 116 (part A LIVE 2026-12-03 fbe8fa53 (#196, migration 0111_account-mail-dns, template point 53 applied): account email and the newsletter through one provider, 15 React Email templates in `packages/emails`, Loops and its 17 settings removed, hooks' `email.send` takes a template name; sends once the Resend settings are set (needs you: Resend); part B (Admin → Email → Templates) building since 2026-12-03, side session email-one-provider; open: an unused `_kind` argument, setup hints that name only Resend) — One email sender: Resend with React Email components in `packages/emails`, Loops removed, SES the fallback (part A); designing emails in Admin → Email → Templates (part B) (user's call 2026-12-03, research #193)
 
 ### Wave: code first (planned 2026-12-01, user's brief)
 

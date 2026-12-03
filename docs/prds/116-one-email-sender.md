@@ -100,4 +100,15 @@ The research's section 7 lists the files, settings, tests and docs that change. 
 
 ## Implementation Notes
 
-(after shipping)
+**Part A in production (2026-12-03).** Live in #196 (fbe8fa53); server and web deployed.
+- Migration 0111_account-mail-dns; production has 112 migrations.
+- Production has no `LOOPS_`, `RESEND_`, `EMAIL_` or `NEWSLETTER_PROVIDER` settings, so there was
+  nothing to remove. No email goes out until the Resend settings are set (BACKLOG, Needs you).
+- Template point 53: the site patch replaced 12 unedited pages whose copy named Loops (`/`,
+  `/features`, `/features/audience`, `/features/authentication`, `/features/email`,
+  `/features/deploy`, `/demos`, `/guides/deploy-to-railway`, `/compare/starter-vs-webflow`,
+  `/use-cases/self-serve-onboarding`, `/integrations/railway`, `/legal/privacy`), and the dry run
+  after it found 113 pages up to date.
+- The email demo clip still showed Loops' setup row after the deploy (the recipe had changed but
+  the clip hadn't been re-recorded), so it was re-recorded and published.
+- Open: an unused `_kind` argument, and setup hints that name only Resend when SES is chosen.

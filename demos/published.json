@@ -514,30 +514,30 @@
     "title": "Email",
     "alt": "Admin → Setup's email checks, which name the settings email still needs, then the email guide they link to.",
     "docs": "email",
-    "duration": 18.563,
+    "duration": 18.789,
     "files": {
       "video": {
         "id": "255fbfbd43c1bfe7b69e0d199c92301c",
-        "revision": "a8d7322a",
-        "bytes": 891070
+        "revision": "afae78e5",
+        "bytes": 927930
       },
       "webm": {
         "id": "316c7cd06b109fe1cd9983046f53ad28",
-        "revision": "3981318c",
-        "bytes": 878070
+        "revision": "df9e4c08",
+        "bytes": 831323
       },
       "poster": {
         "id": "ae5800cb8a7d55026aeee86639d0105d",
-        "revision": "31942a6f",
-        "bytes": 118004
+        "revision": "0c1155b0",
+        "bytes": 115378
       },
       "captions": {
         "id": "3de29f529afbdc733e178cae0a57391b",
-        "revision": "18392ce9",
-        "bytes": 502
+        "revision": "d49ab7de",
+        "bytes": 527
       }
     },
-    "publishedAt": "2026-12-02T12:04:21.699Z"
+    "publishedAt": "2026-12-03T23:38:45.314Z"
   },
   "embeds": {
     "site": "starter.withseismic.com",
