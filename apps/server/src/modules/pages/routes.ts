@@ -493,9 +493,12 @@ export function pageRoutes(
           // page deleted here from one a later release adds (PRD 91), and
           // the sample components it added or brought up to the template
           // (PRD 78, part A2; each has its own entry too), and older copies
-          // it kept because they're used on the site's own pages.
+          // it kept because they're used on the site's own pages. The
+          // showcases it held back (PRD 106) weren't added, so the patch
+          // adds each once it can rather than take it for deleted.
           c.set("auditDetails", {
             templatePoint,
+            ...(held.length ? { held: held.map((page) => page.slug) } : {}),
             ...(components.length ? { components } : {}),
             ...(updated.length ? { componentsUpdated: updated } : {}),
             ...(used.length ? { componentsUsed: used } : {}),

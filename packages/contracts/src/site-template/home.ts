@@ -147,10 +147,12 @@ const sections: BlockSpec[] = [
   {
     block: "HomeHero",
     props: {
-      title: "The hard parts",
-      accent: "already built",
-      titleEnd: "ship your SaaS",
-      text: "A site builder and growth tools on top of accounts, billing and admin.",
+      // The home message (docs/DECISIONS.md, 2026-12-03). Competitor names
+      // stay off the home page; they're on /compare.
+      title: "The platform",
+      accent: "you own",
+      titleEnd: "down to the code",
+      text: "Your site, newsletter, store, courses and community, in one best-practice codebase. Extend it with Claude Code, take new features into it when you want them, and run it all from the editor.",
       badges: homeHeroBadges,
       stats: [
         { value: String(liveFeatures.length), label: "Features" },
@@ -777,9 +779,9 @@ const library: BlockSpec[] = [
 
 export const homePage: TemplatePage = {
   slug: "home",
-  title: "React SaaS Starter",
+  title: "React SaaS Starter: the platform you own, down to the code",
   description:
-    "A React and Hono starter with auth, teams, billing, affiliates, an admin panel and a page editor.",
+    "Your site, newsletter, store, courses and community in one best-practice codebase. Extend it with Claude Code, take new features when you want and run it from the editor.",
   nav: "transparent",
   sections,
 };

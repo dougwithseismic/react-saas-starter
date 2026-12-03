@@ -1,6 +1,6 @@
 ---
 title: Comparisons and case studies
-summary: Site blocks for "X vs Y" and "alternatives to Y" pages with honest per-row verdicts, and case studies that can't be published until the client approves them.
+summary: Site blocks and pages for "the starter vs X" against named platforms and "alternatives to Y", with honest per-row verdicts, a cost chart with its workings, and case studies that can't be published until the client approves them.
 area: Product
 order: 29
 ---
@@ -8,7 +8,7 @@ order: 29
 ## What it does
 
 Buyers search "X vs Y" and "alternatives to Y", and they believe results with numbers. The site
-has three blocks for those pages, each in the page editor's Insert tab:
+has seven blocks for those pages, each in the page editor's Insert tab:
 
 - **Comparison**: a feature matrix of your column against theirs. Every row has a verdict per
   side (Yes, Partly or No, optionally in your own words such as "Weeks of work"), and a note.
@@ -20,28 +20,135 @@ has three blocks for those pages, each in the page editor's Insert tab:
   so on), the result as big figures, chapters (the problem, what was done, the result) and the
   client's quote. **Client approved** is off by default, and a page holding a case study without
   it can't be published.
+- **Versus hero** (`VersusHero`, PRD 115): the two names facing each other in plain type with a
+  "vs" between them, the one-line answer under them, up to three stat tiles and two buttons.
+- **Own vs rent** (`OwnVsRent`): what you rent on their platform against what you own here,
+  topic by topic (code, members, payments, domain, roadmap, design, leaving), a row each with
+  the topic's icon. Each item has an optional `label` that replaces the topic's name.
+- **Cost curve** (`CostCurve`): what each platform costs a month at your sales. A slider moves a
+  bar per platform, cheapest first with ours in the accent colour, and a sentence says the
+  yearly difference ("At $10,000 a month in sales, you'd pay $1,476 a year less here than on
+  Kajabi."). Under it: the formula, a table of every input, the assumptions and the dated
+  sources, so anyone can check the sums.
+- **Agent session** (`AgentSession`): an example Claude Code session in a terminal window, the
+  ask typed, then each step, then the result, with a copy button for the line that connects an
+  agent to the site's own tools. The steps are a list of `{ text }`, so the editor can add,
+  remove and reorder them.
 
-The template ships three pages built from them:
+The template ships these pages built from them:
 
 | Page | Address |
 | --- | --- |
+| Compare the starter (the hub) | `/compare` |
+| The starter vs Kajabi | `/compare/starter-vs-kajabi` |
+| The starter vs Skool | `/compare/starter-vs-skool` |
+| The starter vs Substack | `/compare/starter-vs-substack` |
+| The starter vs Circle | `/compare/starter-vs-circle` |
+| The starter vs Ghost | `/compare/starter-vs-ghost` |
+| The starter vs Webflow | `/compare/starter-vs-webflow` |
+| The starter vs Framer | `/compare/starter-vs-framer` |
+| The starter vs WordPress | `/compare/starter-vs-wordpress` |
+| The starter vs Shopify | `/compare/starter-vs-shopify` |
+| The starter vs Lovable | `/compare/starter-vs-lovable` |
 | The starter vs building it yourself | `/compare/starter-vs-building-it-yourself` |
 | Alternatives to building from scratch | `/alternatives` |
 | How this site runs on the starter it sells | `/customers/this-site` |
 
-The comparison is with building it yourself, not a named competitor, and it gives that side the
-rows it wins. The case study is this site's own, with figures read from the code.
+The hub carries the brand line "Everything you'd stitch together from Framer, Substack, Kajabi
+and Skool." in its hero. That line is the hub's alone: no other page uses it, and a test checks
+this. The hub lists every comparison in groups (creators, sites, commerce, builders), with the
+creators' cost chart under them. The site footer has a **Compare** column with a link to the
+hub and one per named platform ("vs Kajabi").
 
 ## How it works
 
-**Blocks.** `apps/web/src/features/site/blocks/compare.tsx` (Comparison, Alternatives) and
-`blocks/story.tsx` (CustomerStory), registered in `features/site/registry.ts`, with their names
-in `siteBlockNames` (`packages/contracts/src/site.ts`). They stay whole in the editor (no
-preset), like Book a call. The matrix is a real `<table>` laid out as a grid, so it stacks to the
-feature over the two verdicts on a phone, and screen readers read it as a table. The pages about the
-product as a whole (`/compare/starter-vs-building-it-yourself`, `/alternatives` and
-`/customers/this-site`) play the tour of the whole product, the montage clip, under their hero
-(a `FeatureClip`, PRD 91; see [Site editor](site-editor), "Features and their clips").
+**Blocks.** `apps/web/src/features/site/blocks/compare.tsx` (Comparison, Alternatives),
+`blocks/story.tsx` (CustomerStory), `blocks/versus.tsx` (VersusHero, OwnVsRent, AgentSession)
+and `blocks/cost-curve.tsx` (CostCurve), registered in `features/site/registry.ts`, with their
+names in `siteBlockNames` (`packages/contracts/src/site.ts`). Every prop has a setting, and each
+block shows up in Admin → Design's workshop like any other section. They stay whole in the
+editor (no preset), like Book a call. The matrix is a real `<table>` laid out as a grid, so it
+stacks to the feature over the two verdicts on a phone, and screen readers read it as a table.
+The pages about the product as a whole (`/compare/starter-vs-building-it-yourself`,
+`/alternatives` and `/customers/this-site`) play the tour of the whole product, the montage
+clip, under their hero (a `FeatureClip`, PRD 91; see [Site editor](site-editor), "Features and
+their clips"). A named platform's page plays the clips its entry lists instead.
+
+**Motion.** The versus blocks style themselves only with the site's tokens (`versus.css`), and
+run their motion once, on the published page: the hero's names slide in as the page opens, the
+cost bars glide as the slider moves, and the agent session plays when it first scrolls into
+view. Under reduced motion, in a still preview (`[data-still]`, through site.css and
+`useStill`) and in the editor they draw their end state: the session finished, with every step
+shown and no caret. The server draws that end state too, so the page reads without JavaScript.
+
+**The cost chart's sums.** `packages/contracts/src/versus.ts`: `platformCost` is the plan's price
+a month, plus `sales × percent ÷ 100`, plus `(sales ÷ average order) × fee per order`.
+`costRows` rounds each cost to a whole unit once, as its bar shows it, and sorts the bars
+cheapest first (ties keep their order). `yearlyDifference` writes the sentence from those same
+costs (against one platform, or against the dearest and the cheapest of several), so its yearly
+figure is always twelve times the difference the bars show, and
+`formatMoney` and `formatPercent` format the same way on the server and in every browser. The
+server draws the bars as a real table at the default sales; the slider appears once the page is
+running. Our bar (`ourCost` in `versus/pages.ts`) is $20 a month of hosting, Railway Pro's
+minimum, which covers a typical app with Postgres, plus Stripe's fees in your own account (2.9% +
+30¢ a card, plus 0.7% for Stripe Billing). Email is the only thing it leaves out, since you pay
+your provider for it directly. The chart's footnote says so, with the other assumptions: US
+cards, annual billing, the cheapest plan that fits, and a $10 average order. Railway's and
+Stripe's pricing pages are listed under the bars, before the platform's.
+
+**The competitor list.** A comparison with a named platform is data, not a hand-built page:
+`packages/contracts/src/site-template/versus/`.
+
+- `types.ts`: the `Competitor` type. An entry has its key (the address's last part), its name in
+  plain text, its group and card, the hero, what you rent there by topic, the feature clips that
+  answer it, the matrix rows, who should pick which, its published fees (`cost`, optional), an
+  optional agent session, the steps to switch, its questions, and its sources. `cost` is a list
+  of plans, a bar each: the cheapest plan that fits, and where it matters one that wins at
+  higher sales or another way to take payments (Skool Hobby and Pro, Shopify Basic with your own
+  Stripe). Framer's page has none: it sells no checkout to compare. With more than one, each
+  plan has a `name` for its bar ("Skool Pro"); with one, the bar takes the platform's name.
+- One file per platform: `kajabi.ts`, `skool.ts`, `substack.ts`, `circle.ts`, `ghost.ts`
+  (creators), `webflow.ts`, `framer.ts`, `wordpress.ts` (sites), `shopify.ts` (commerce) and
+  `lovable.ts` (builders). `kajabi.ts` is the one to copy.
+- `competitors.ts`: the list, in the order the footer and the hub show them within a group.
+- The research: `docs/market/creators-ai.md` and `docs/market/sites-commerce.md` are the dated
+  ledgers every claim on these pages traces to, line by line, with `docs/MARKET.md` ("Comparison
+  pages (PRD 115)") over them.
+- `pages.ts`: `versusPage(entry)` builds the page (hero, own vs rent, the clips, the matrix, the
+  cost chart where fees apply, the agent session, how to switch, questions, then "Do I get
+  updates?", which links to the public doc [How to take new features](/docs/take-new-features)
+  through the FAQ block's **Link under the answer**, then a last one saying where the facts come
+  from, and the closing call to action), and `buildVersusHub(list)` builds
+  `/compare`. The footer's Compare column is built from the same list (`site-template/global.ts`),
+  and so are the addresses in `sitemap.ts` (`versusPath(key)`).
+
+**The honesty rules.** `competitorIssues(entry)` lists what's wrong with an entry, and
+`checkCompetitors` runs it on the list when the module loads, so a broken entry stops the build,
+the tests and the server before it can reach a page:
+
+- The platform wins at least three rows of the matrix. A matrix where we win every row reads as
+  an advert, so give it the rows it really wins.
+- Every claim has a source with an https address and the date it was read (`YYYY-MM-DD`). The
+  last question on the page lists them, dated. A claim `docs/MARKET.md` marks unconfirmed stays
+  off the page.
+- An entry with `cost` has a source marked `fees: true`; the cost chart lists those under its
+  bars, after Railway's and Stripe's. Each plan has a price and fees that are numbers of zero or
+  more, and a `cost` with several plans names every one.
+- Each page says who should pick the other platform (`picks.them`), in words a reader on that
+  platform would agree with.
+- Names are plain text, never logos.
+- Clips are keys the feature catalogue has, the key is lowercase words joined by hyphens, the
+  hero holds three stats at most, each topic appears in the ownership grid once, and no key is
+  listed twice.
+
+**Template point 48.** The comparison pages came in at template point 48 (see
+[Site editor](site-editor), the site patch). The site patch adds `/compare` and every
+versus page a site doesn't have, and never overwrites one an admin has edited. The same point
+gives the footer its Compare column and changes the home page's hero: an unedited `/` is
+replaced, and an edited one whose hero is still a released template copy gets a draft with the
+hero's new words, offered once: the offer is known by the hero's words alone, so a later
+release that only recounts its counters doesn't make it again. A hero a person rewrote keeps
+its words.
 
 **The approval check.** `storiesAwaitingApproval(content)` in `packages/contracts/src/site.ts`
 counts CustomerStory nodes whose `approved` prop isn't `true`. `pages.publish` in
@@ -50,9 +157,9 @@ editor shows the message under its toolbar. In the editor, the block itself show
 the top while it waits. The check runs on the server, so the admin panel, the MCP tools and the
 API can't publish around it.
 
-**Template pages.** `packages/contracts/src/site-template/pages/compare.ts`, listed in
-`inner.ts`, with addresses in `sitemap.ts`. Being published pages, they're in the sitemap and
-llms.txt like any other.
+**Template pages.** `packages/contracts/src/site-template/pages/compare.ts` and the versus pages
+from `site-template/versus/pages.ts`, listed in `inner.ts`, with addresses in `sitemap.ts`.
+Being published pages, they're in the sitemap and llms.txt like any other.
 
 **Translations (PRD 60).** Comparison, alternatives and case-study pages are site pages, so they
 translate like any page (see [Site editor](site-editor)): Translate in the page's Languages,
@@ -60,22 +167,42 @@ or an agent through `get_page_text` and `save_page_translation`, served at `/<co
 with hreflang and a sitemap entry. Nothing here is translated separately. One gap: an
 Alternatives option's `name` is skipped by the agent's text fields (`name` is a setting key in
 `packages/contracts/src/text-fields.ts`, so brand names stay as they are); change it by hand in
-the translation's editor when it should read differently.
+the translation's editor when it should read differently. The versus blocks' `command`,
+`currency` and a source's `read` date are setting keys too, so an agent's connect line, the
+currency code and the dates stay as they are.
 
 ## Common tasks
 
-**Write a comparison with a named competitor.** Create a page in Admin → Pages (an address like
-`compare/us-vs-them`), insert a Comparison block, rename the columns and rows, and give the other side the rows it really wins: a matrix where you
-win every row reads as an advert. Check every claim about them against their own public pages
-on the day you publish, and say so in a note.
+**Add a comparison with a named platform.**
+
+1. Copy `packages/contracts/src/site-template/versus/kajabi.ts` to `<key>.ts` next to it and
+   fill it in from `docs/MARKET.md` and the ledgers in `docs/market/`: every claim from the
+   platform's own pages or a published review, with its address and the date you read it, and
+   nothing a ledger marks unconfirmed. Add new research to a ledger first. Give it the rows it
+   really wins, at least three. Leave out a question about updates: every page gets "Do I get
+   updates?" on its own.
+2. Add it to the list in `versus/competitors.ts`, where it should sit in its group.
+3. Run `pnpm --filter @repo/server site:versions`. The new page is in the template from the
+   next point, and the footer and the hub change with it.
+4. Run the checks below. A broken entry fails with a line saying what to fix.
+5. Once it's deployed, `pnpm --filter @repo/server site:patch --apply` against a site's database
+   adds the page if the site doesn't have it, and Install site template does the same for
+   missing slugs.
+
+**Write a one-off comparison.** For a page that isn't in the template, create a page in Admin →
+Pages (an address like `compare/us-vs-them`), insert the versus blocks and a Comparison, and
+follow the same honesty rules by hand: give the other side the rows it really wins, check every
+claim about them against their own public pages on the day you publish, and say so in a note.
 
 **Publish a client's case study.** Create a page at `customers/<client>`, insert a Case study
-block, write the story, and send the client the preview. Once they agree in writing, turn on **Client approved** in the block's
-settings and publish.
+block, write the story, and send the client the preview. Once they agree in writing, turn on
+**Client approved** in the block's settings and publish.
 
 ## Check it
 
 ```bash
-TEST_DATABASE_URL=… pnpm --filter @repo/server test   # case-studies.test.ts: publish refused, then allowed
+pnpm --filter @repo/server exec tsx --test tests/unit/versus.test.ts   # the sums, the entry checks, the pages
+pnpm --filter @repo/web exec vitest run tests/ssr-versus.test.tsx tests/feature-catalogue.test.ts
+TEST_DATABASE_URL=… pnpm --filter @repo/server test   # case-studies.test.ts; site-patch.test.ts: point 48
 pnpm --filter @repo/web exec playwright test tests/e2e/compare.spec.ts
 ```

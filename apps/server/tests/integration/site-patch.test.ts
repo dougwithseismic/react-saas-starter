@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { PageContent } from "@repo/contracts";
 import {
+  competitors,
   pagePath,
   showcaseFormIds,
   showcaseForms,
@@ -11,6 +12,7 @@ import {
   templateDownload,
   templateGlossary,
   termKey,
+  versusPath,
 } from "@repo/contracts";
 import {
   and,
@@ -33,6 +35,8 @@ import {
   type PatchAction,
   pageFingerprint,
   runSitePatch,
+  sectionFingerprint,
+  sectionWordsKey,
   sitePatchActor,
   type TemplatePageRow,
   templatePoint,
@@ -1531,7 +1535,11 @@ test("a showcase whose form can't be added is left out, and a moved one still ge
 // The header's Get started goes to a showcase page (PRD 106). On a site
 // that can't have that page yet (a form of its own is at its form's
 // address), the header's update waits with it rather than publish a link
-// to a missing page. Once the address is free, both come.
+// to a missing page. The run says what it held back in its audit details,
+// so once the address is free both come, though the site has reached the
+// point Get started came in at and this release's template counts it as
+// an earlier release's page: held back, it was never here, so it isn't
+// taken for deleted.
 test("the header's update waits for a Get started page that can't be added", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async (t) => {
@@ -1544,7 +1552,9 @@ test("the header's update waits for a Get started page that can't be added", {
     (item) => item.id === showcaseFormIds.getStarted,
   );
   const getStarted = rows.find((page) => page.slug === form?.usedBy);
-  assert.ok(header && form && getStarted);
+  // A page the first run adds, so it writes to the audit log.
+  const hub = rows.find((page) => page.slug === "compare");
+  assert.ok(header && form && getStarted && hub);
   const path = pagePath(getStarted.slug);
   // The header as the release before had it: Get started went to sign-up.
   const old = {
@@ -1559,7 +1569,7 @@ test("the header's update waits for a Get started page that can't be added", {
   };
   assert.notEqual(pageFingerprint(old), pageFingerprint(header));
   const options = {
-    template: [header, getStarted],
+    template: [header, getStarted, hub],
     known: {
       [header.slug]: [pageFingerprint(old)],
       [getStarted.slug]: [pageFingerprint(getStarted)],
@@ -1590,6 +1600,13 @@ test("the header's update waits for a Get started page that can't be added", {
       slug: form.slug,
       draft: form.definition,
     });
+    // The first run is the release Get started came in at; this one is
+    // later, and has it among the earlier releases' pages.
+    const cameIn = (templateVersions.since as Record<string, number>)[
+      getStarted.slug
+    ];
+    assert.ok(cameIn !== undefined && cameIn < templatePoint);
+    assert.ok((templateVersions.earlier as string[]).includes(getStarted.slug));
     const published = async () => {
       const [row] = await db
         .select({ published: schema.pages.published })
@@ -1598,7 +1615,11 @@ test("the header's update waits for a Get started page that can't be added", {
       return JSON.stringify(row?.published?.content);
     };
 
-    const dry = await runSitePatch(db, { apply: false, ...options });
+    const dry = await runSitePatch(db, {
+      apply: false,
+      ...options,
+      point: cameIn,
+    });
     const left = new Map(
       dry.actions.flatMap((action) =>
         action.kind === "leave" ? [[action.slug, action.reason]] : [],
@@ -1614,25 +1635,276 @@ test("the header's update waits for a Get started page that can't be added", {
         `^it links to ${path}, which can't be added yet, so it waits for it: another form is at its form's address`,
       ),
     );
-    await runSitePatch(db, { apply: true, ...options });
+    await runSitePatch(db, { apply: true, ...options, point: cameIn });
     assert.ok(!(await published()).includes(JSON.stringify(path)));
     assert.ok((await published()).includes(JSON.stringify("/sign-up")));
+    const [entry] = await db
+      .select({ details: schema.auditLog.details })
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.actorId, sitePatchActor.actorId),
+          eq(schema.auditLog.targetLabel, pagePath(hub.slug)),
+        ),
+      );
+    assert.equal(entry?.details.templatePoint, cameIn);
+    assert.deepEqual(entry?.details.held, [getStarted.slug]);
 
     // The site's own form goes: Get started is added, and the header with
     // it.
     await db.delete(schema.forms).where(eq(schema.forms.id, `own_${suffix}`));
     const next = await runSitePatch(db, { apply: false, ...options });
+    // The site has reached Get started's point (the hub's copy is a later
+    // one's), which alone would make a missing Get started a deleted one.
+    assert.ok((next.reached ?? 0) >= cameIn);
     assert.deepEqual(
       next.actions.map((action) => [action.slug, action.kind]),
       [
         [header.slug, "replace"],
         [getStarted.slug, "add"],
+        [hub.slug, "current"],
       ],
     );
     await runSitePatch(db, { apply: true, ...options });
     assert.ok((await published()).includes(JSON.stringify(path)));
   } finally {
     await site.pool.end();
+    await made.drop();
+  }
+});
+
+// Template point 48 (PRD 115) on sites from the release before, with a
+// made-up history from that point: the comparison hub and every comparison
+// page are added; an untouched footer (without its Compare column) and home
+// (with the hero's old words) are replaced. A home its owner edited keeps
+// their edits and gets the hero's new words in its draft, once.
+test("the comparison pages come to a site from the release before, and an edited home's hero gets its new words in a draft", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const made = await emptyDatabases([
+    `site_patch_versus_${suffix}`,
+    `site_patch_versus_edited_${suffix}`,
+  ]);
+  if (!made) return t.skip("the test database's user can't create databases");
+  const rows = templateRows();
+  const pick = (slug: string) => {
+    const found = rows.find((page) => page.slug === slug);
+    if (!found) throw new Error(`No template page ${slug}`);
+    return found;
+  };
+  const diy = "compare/starter-vs-building-it-yourself";
+  const versus = [
+    "compare",
+    ...competitors.map((entry) => versusPath(entry.key).slice(1)),
+  ];
+  const home = pick("home");
+  const footer = pick("site-footer");
+  /** A copy of the page with its first `block` changed by `change`. */
+  const changed = (
+    page: TemplatePageRow,
+    block: string,
+    change: (props: Record<string, unknown>) => Record<string, unknown>,
+  ) => {
+    const content = structuredClone(page.content) as Record<string, Node>;
+    const node = Object.values(content).find(
+      (each) => each.type?.resolvedName === block,
+    ) as Node;
+    node.props = change(node.props);
+    return {
+      page: { ...page, content: content as PageContent },
+      node,
+    };
+  };
+  const heroBefore = changed(home, "HomeHero", (props) => ({
+    ...props,
+    title: "Words the release before had",
+  }));
+  const homeBefore = heroBefore.page;
+  const footerBefore = changed(footer, "SiteFooter", (props) => ({
+    ...props,
+    columns: (props.columns as unknown[]).slice(0, -1),
+  })).page;
+  const heroNow = Object.values(home.content as Record<string, Node>).find(
+    (node) => node.type?.resolvedName === "HomeHero",
+  ) as Node;
+  const points: Record<string, Record<string, number>> = {
+    home: { [pageFingerprint(homeBefore)]: 47, [pageFingerprint(home)]: 48 },
+    "site-footer": {
+      [pageFingerprint(footerBefore)]: 47,
+      [pageFingerprint(footer)]: 48,
+    },
+    [diy]: { [pageFingerprint(pick(diy))]: 10 },
+    ...Object.fromEntries(
+      versus.map((slug) => [slug, { [pageFingerprint(pick(slug))]: 48 }]),
+    ),
+  };
+  const history = {
+    template: [home, footer, pick(diy), ...versus.map(pick)],
+    known: Object.fromEntries(
+      Object.entries(points).map(([slug, at]) => [slug, Object.keys(at)]),
+    ),
+    earlier: ["home", "site-footer", diy],
+    since: {
+      home: 1,
+      "site-footer": 1,
+      [diy]: 10,
+      ...Object.fromEntries(versus.map((slug) => [slug, 48])),
+    },
+    points,
+    point: 48,
+    sections: {
+      HomeHero: [
+        sectionFingerprint(heroBefore.node),
+        sectionFingerprint(heroNow),
+      ],
+    },
+  };
+  const snapshot = (page: TemplatePageRow) => ({
+    title: page.title,
+    description: page.description,
+    content: page.content,
+  });
+  const at = new Date("2026-12-01T10:00:00.000Z");
+  /** The site as the release before installed it, with `homeCopy` at /. */
+  const install = async (
+    db: Database,
+    homeCopy: ReturnType<typeof snapshot>,
+  ) => {
+    await db.insert(schema.auditLog).values({
+      id: crypto.randomUUID(),
+      createdAt: at,
+      actorId: `admin_${suffix}`,
+      actorEmail: "admin@example.test",
+      action: "page.template_installed",
+      details: { templatePoint: 47 },
+    });
+    await db.insert(schema.pages).values(
+      [
+        { slug: "home", copy: homeCopy },
+        { slug: "site-footer", copy: snapshot(footerBefore) },
+        { slug: diy, copy: snapshot(pick(diy)) },
+      ].map(({ slug, copy }) => ({
+        id: `${slug.replaceAll("/", "_")}_${suffix}`,
+        slug,
+        ...copy,
+        published: copy,
+        publishedAt: at,
+        createdAt: at,
+        updatedAt: at,
+      })),
+    );
+  };
+  const byKind = (actions: PatchAction[]) =>
+    Object.fromEntries(
+      actions.map((action) => [
+        action.slug,
+        action.kind === "leave"
+          ? `leave: ${action.reason}`
+          : action.kind === "add" && action.later
+            ? "add later"
+            : action.kind,
+      ]),
+    );
+  try {
+    const site = createDatabase(made.urls[0] as string);
+    try {
+      const { db } = site;
+      await install(db, snapshot(homeBefore));
+      const dry = await runSitePatch(db, { apply: false, ...history });
+      assert.equal(dry.reached, 47);
+      assert.deepEqual(byKind(dry.actions), {
+        home: "replace",
+        "site-footer": "replace",
+        [diy]: "current",
+        ...Object.fromEntries(versus.map((slug) => [slug, "add"])),
+      });
+      await runSitePatch(db, { apply: true, ...history });
+      const pages = await db
+        .select({ slug: schema.pages.slug, published: schema.pages.published })
+        .from(schema.pages);
+      const published = (slug: string) =>
+        JSON.stringify(pages.find((page) => page.slug === slug)?.published);
+      for (const slug of versus) assert.ok(published(slug) !== undefined, slug);
+      assert.match(published("compare/starter-vs-kajabi"), /"CostCurve"/);
+      assert.match(published("compare"), /"VersusHero"/);
+      // The footer has the Compare column now, and the home page the new words.
+      for (const entry of competitors)
+        assert.ok(
+          published("site-footer").includes(
+            JSON.stringify(versusPath(entry.key)),
+          ),
+          entry.key,
+        );
+      assert.ok(!published("home").includes("Words the release before had"));
+      const again = await runSitePatch(db, { apply: false, ...history });
+      assert.deepEqual(
+        [...new Set(again.actions.map((action) => action.kind))],
+        ["current"],
+      );
+    } finally {
+      await site.pool.end();
+    }
+
+    const edited = createDatabase(made.urls[1] as string);
+    try {
+      const { db } = edited;
+      const ours = { ...snapshot(homeBefore), title: "Our home" };
+      await install(db, ours);
+      const dry = await runSitePatch(db, { apply: false, ...history });
+      const planned = dry.actions.find((action) => action.slug === "home");
+      assert.equal(planned?.kind, "draft");
+      assert.deepEqual(planned?.kind === "draft" ? planned.refreshed : [], [
+        "HomeHero",
+      ]);
+      assert.match(
+        describeSitePatch(dry.actions, { apply: false, ...dry }),
+        /draft {4}\/: gives HomeHero the template's new words/,
+      );
+      await runSitePatch(db, { apply: true, ...history });
+      const [row] = await db
+        .select({
+          title: schema.pages.title,
+          content: schema.pages.content,
+          published: schema.pages.published,
+        })
+        .from(schema.pages)
+        .where(eq(schema.pages.slug, "home"));
+      // The draft has the new words and keeps the owner's title; visitors
+      // see the owner's page until a person publishes it.
+      assert.equal(row?.title, "Our home");
+      const draftHero = Object.values(
+        row?.content as Record<string, Node>,
+      ).find((node) => node.type?.resolvedName === "HomeHero");
+      assert.deepEqual(draftHero?.props, heroNow.props);
+      assert.deepEqual(row?.published, ours);
+      const entries = await db
+        .select({ details: schema.auditLog.details })
+        .from(schema.auditLog)
+        .where(
+          and(
+            eq(schema.auditLog.actorId, sitePatchActor.actorId),
+            eq(schema.auditLog.action, "page.updated"),
+          ),
+        );
+      assert.equal(entries.length, 1);
+      assert.deepEqual(entries[0]?.details.sections, [
+        sectionWordsKey(heroNow),
+      ]);
+      // The owner throws the draft away: the words aren't offered again.
+      await db
+        .update(schema.pages)
+        .set({ content: ours.content, updatedAt: at })
+        .where(eq(schema.pages.slug, "home"));
+      const again = await runSitePatch(db, { apply: false, ...history });
+      assert.equal(
+        byKind(again.actions).home,
+        "leave: it's been edited, and the template's new sections were offered to it before",
+      );
+    } finally {
+      await edited.pool.end();
+    }
+  } finally {
     await made.drop();
   }
 });

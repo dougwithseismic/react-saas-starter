@@ -2034,6 +2034,15 @@ template page against the stored one and, per page:
   leaves the old group's section in the same draft, so it's listed, and its anchor used, once.
   A card a person edited (its name or words aren't the template's) stays, and the report says
   the feature is listed twice until someone removes one (`moveCards` in `template-patch.ts`).
+  The home page's hero (`refreshedSectionBlocks`, PRD 115) gets the template's new words in the
+  same draft, but only where it's still a copy a released template wrote: `site:versions`
+  records the fingerprint of every copy of its props in `template-versions.json`'s `sections`
+  (`sectionFingerprint`), and a hero a person rewrote is left as it is, with the reason
+  (`withRefreshedSections`). Only its words count (`refreshedSectionWords`: `title`, `accent`,
+  `titleEnd`, `text`): its counters and badges change with nearly every release, so new counts
+  alone don't make a draft. Its audit key is `HomeHero:words:<fingerprint of those words>`
+  (`sectionWordsKey`), so new words the owner turned down aren't offered again, however the
+  counts change in later releases. An unedited home is replaced as a whole, as before.
   Only the template's own page is drafted into (PRD 106): a showcase by its fixed id, any other
   by the template having had its address when it came to this site. A page at an address the
   site's template didn't have yet (their own `/get-started`, made before the template brought
@@ -2270,7 +2279,12 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   that links to a held page waits with it (`waiting` in `planSitePatch`): on a site whose
   get-started page is held, the header stays as it was, Get started still going to sign-up,
   rather than publish a link to a missing page, and both come once the page can. A template
-  page the site doesn't have is still added: a header with one dead link beats none.
+  page the site doesn't have is still added: a header with one dead link beats none. Each run
+  of the patch lists the pages it held back in its audit entries' details (`held`), and
+  Install site template in its own entry's, so a later run knows one was never here
+  (`heldBack`, `gone.heldBefore`): it's added once it can be, even after the site has reached
+  the point it came in at, where a missing page would otherwise count as deleted. Only the
+  audit log showing a person deleted it keeps it out then.
 - **The home page**: under the Sell band a `ProductGrid` of the shop's four newest products
   (`source: "all"`: the sample products on a site that took them, its own on one that has some),
   and under Teach the sample course with its free lesson one click away
@@ -3514,8 +3528,9 @@ pnpm --filter @repo/server site:reset
   renamed, deleted and skipped pages left, the reasons, the report, a site the template was
   never installed on getting every page, renamed and skipped ones still left out, a site at an
   older point getting the pages later releases added but not one its template had, an address
-  the audit log shows deleted kept out, no point keeping the old rule, and every slug and
-  fingerprint on record having its point) and
+  the audit log shows deleted kept out, no point keeping the old rule, every slug and
+  fingerprint on record having its point, and an edited home's hero given new words only where
+  a release wrote it, once) and
   `apps/server/tests/integration/site-patch.test.ts` (all of it against a database: the old copy
   kept as a version, head code kept, the audit entries and the publish notification's items, a
   redirect, an earlier slug, `--skip` and a scheduled draft test leaving pages alone, a second
@@ -3526,7 +3541,9 @@ pnpm --filter @repo/server site:reset
   keeping them deleted, and a site installed at an older point (read from its pages' first
   versions) getting the pages two later releases added, a page its template had and a page at an
   address the audit log shows deleted both kept out, and the page it added staying deleted once
-  the owner deletes it); `tests/integration/admin.test.ts` checks the install records
+  the owner deletes it, and template point 48 bringing the comparison pages, the footer's
+  Compare column and the home hero's new words, drafted into an edited home once);
+  `tests/integration/admin.test.ts` checks the install records
   `templatePoint`. The throwaway databases need a `TEST_DATABASE_URL` user that can create
   databases; without one that test is skipped.
 - States and scroll effects: `apps/server/tests/unit/pages.test.ts` (states, transitions and

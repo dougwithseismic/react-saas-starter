@@ -1,7 +1,8 @@
 import { liveFeatures } from "../feature-catalogue.js";
 import { featureHref } from "../feature-index.js";
 import type { TemplatePage } from "./build.js";
-import { sitemap } from "./sitemap.js";
+import { sitemap, versusPath } from "./sitemap.js";
+import { competitors } from "./versus/competitors.js";
 
 const brand = "React SaaS Starter";
 
@@ -235,7 +236,6 @@ export const footerProps = {
         { label: "Customers", href: sitemap.customers.thisSite },
         { label: "Use cases", href: sitemap.useCases },
         { label: "Integrations", href: sitemap.integrations },
-        { label: "Compare", href: sitemap.compare.diy },
         { label: "Contact", href: sitemap.contact },
         { label: "Pricing", href: sitemap.pricing },
         { label: "Sign in", href: sitemap.signIn },
@@ -262,12 +262,25 @@ export const footerProps = {
         { label: "Docs", href: sitemap.docs },
         { label: "Answers", href: sitemap.answers },
         { label: "Glossary", href: sitemap.glossary },
-        { label: "Alternatives", href: sitemap.compare.alternatives },
         { label: "Blog", href: sitemap.blog },
         { label: "Changelog", href: sitemap.changelog },
         { label: "Help & FAQs", href: sitemap.faqs },
         { label: "Terms", href: sitemap.terms },
         { label: "Privacy", href: sitemap.privacy },
+      ],
+    },
+    {
+      // The hub, then every comparison (PRD 115): a platform added to the
+      // competitors list joins it.
+      title: "Compare",
+      links: [
+        { label: "All comparisons", href: sitemap.compare.hub },
+        ...competitors.map((entry) => ({
+          label: `vs ${entry.name}`,
+          href: versusPath(entry.key),
+        })),
+        { label: "vs building it yourself", href: sitemap.compare.diy },
+        { label: "Alternatives", href: sitemap.compare.alternatives },
       ],
     },
   ],

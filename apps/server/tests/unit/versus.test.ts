@@ -1,0 +1,283 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  buildVersusHub,
+  type Competitor,
+  type CostPlatform,
+  checkCompetitors,
+  competitorIssues,
+  competitors,
+  costRows,
+  formatMoney,
+  formatPercent,
+  ourCost,
+  platformCost,
+  siteBlockNames,
+  siteTemplate,
+  theirWins,
+  versusPage,
+  versusPath,
+  yearlyDifference,
+} from "@repo/contracts";
+
+// The comparison pages (PRD 115): the cost chart's sums, the checks every
+// competitor entry passes, and the pages built from one.
+
+const kajabi = competitors.find((entry) => entry.key === "kajabi");
+if (!kajabi) throw new Error("No Kajabi entry");
+const platform = (change: Partial<CostPlatform>): CostPlatform => ({
+  name: "Other",
+  plan: "Basic",
+  monthly: 0,
+  percent: 0,
+  perOrder: 0,
+  ...change,
+});
+
+test("a platform's cost is its plan, its cut of sales and its fee on each order", () => {
+  const other = platform({ monthly: 143, percent: 3.6, perOrder: 0.3 });
+  // $10,000 of $10 orders: 1,000 orders.
+  assert.equal(platformCost(other, 10000, 10), 143 + 360 + 300);
+  // No average order: no orders to charge for.
+  assert.equal(platformCost(other, 10000, 0), 143 + 360);
+  // Nonsense counts as nothing.
+  assert.equal(
+    platformCost(
+      platform({ monthly: Number.NaN, percent: -5, perOrder: 1 }),
+      -100,
+      10,
+    ),
+    0,
+  );
+});
+
+test("the bars go cheapest first, ties in the order given", () => {
+  const rows = costRows(
+    [
+      platform({ name: "Dear", monthly: 300 }),
+      platform({ name: "Cheap", monthly: 10 }),
+      platform({ name: "Also cheap", monthly: 10 }),
+    ],
+    1000,
+    10,
+  );
+  assert.deepEqual(
+    rows.map((row) => row.platform.name),
+    ["Cheap", "Also cheap", "Dear"],
+  );
+  assert.deepEqual(
+    rows.map((row) => row.index),
+    [1, 2, 0],
+  );
+});
+
+test("the yearly difference is said in words, against one platform or several", () => {
+  const us = { ...ourCost };
+  const one = yearlyDifference({
+    platforms: [
+      us,
+      platform({ name: "Kajabi", monthly: 143, percent: 3.6, perOrder: 0.3 }),
+    ],
+    revenue: 10000,
+    averageOrder: 10,
+  });
+  assert.equal(
+    one,
+    "At $10,000 a month in sales, you'd pay $1,476 a year less here than on Kajabi.",
+  );
+  const several = yearlyDifference({
+    platforms: [
+      platform({ name: "Cheap", monthly: 0 }),
+      us,
+      platform({ name: "Dear", monthly: 100 }),
+    ],
+    revenue: 1000,
+    averageOrder: 0,
+  });
+  // Ours is $20 of hosting plus Stripe's 3.6% of $1,000: $56 a month against $100 and $0.
+  assert.equal(
+    several,
+    "At $1,000 a month in sales, you'd pay $528 a year less here than on Dear, the dearest, and $672 more than on Cheap, the cheapest of the others.",
+  );
+  // Without us, or without anyone else, there's nothing to say.
+  assert.equal(
+    yearlyDifference({ platforms: [us], revenue: 1000, averageOrder: 10 }),
+    "",
+  );
+  assert.equal(
+    yearlyDifference({
+      platforms: [platform({})],
+      revenue: 1000,
+      averageOrder: 10,
+    }),
+    "",
+  );
+});
+
+test("the yearly difference is the bars' difference, each cost rounded once", () => {
+  // $462.20 a month apart unrounded, $463 apart as the bars show them.
+  const rows = costRows(
+    [
+      { ...ourCost, monthly: 680.4, percent: 0, perOrder: 0 },
+      platform({ name: "Other", monthly: 1142.6 }),
+    ],
+    10000,
+    10,
+  );
+  assert.deepEqual(
+    rows.map((row) => formatMoney(row.cost)),
+    ["$680", "$1,143"],
+  );
+  assert.equal(
+    yearlyDifference({
+      platforms: rows.map((row) => row.platform),
+      revenue: 10000,
+      averageOrder: 10,
+    }),
+    "At $10,000 a month in sales, you'd pay $5,556 a year less here than on Other.",
+  );
+  // And so on every page's chart, at sales across the slider.
+  for (const entry of competitors) {
+    const theirs = (entry.cost ?? []).map((plan) => ({
+      ...plan,
+      name: plan.name ?? entry.name,
+    }));
+    if (!theirs.length) continue;
+    for (const revenue of [1000, 2500, 10000, 25000, 50000]) {
+      const bars = costRows([ourCost, ...theirs], revenue, 10);
+      const ours = bars.find((row) => row.platform.us);
+      const dearest = bars.filter((row) => !row.platform.us).at(-1);
+      assert.ok(ours && dearest);
+      for (const row of bars) assert.ok(Number.isInteger(row.cost));
+      const yearly = Math.abs(dearest.cost - ours.cost) * 12;
+      const sentence = yearlyDifference({
+        platforms: [ourCost, ...theirs],
+        revenue,
+        averageOrder: 10,
+      });
+      if (yearly)
+        assert.ok(
+          sentence.includes(`${formatMoney(yearly)} a year`),
+          `${entry.key} at ${revenue}: ${sentence}`,
+        );
+    }
+  }
+});
+
+test("money and percentages read the same on the server and in every browser", () => {
+  assert.equal(formatMoney(1716), "$1,716");
+  assert.equal(formatMoney(0.3, "USD", true), "$0.30");
+  assert.equal(formatMoney(143, "USD", true), "$143");
+  assert.equal(formatMoney(10, "EUR"), "€10");
+  // An unknown code falls back to dollars.
+  assert.equal(formatMoney(10, "dollars"), "$10");
+  assert.equal(formatPercent(3.6), "3.6%");
+  assert.equal(formatPercent(2.857), "2.86%");
+});
+
+test("every competitor entry passes its checks", () => {
+  assert.ok(competitors.length >= 1);
+  checkCompetitors(competitors);
+  for (const entry of competitors) {
+    assert.deepEqual(competitorIssues(entry), [], entry.key);
+    assert.ok(theirWins(entry) >= 3, entry.key);
+  }
+});
+
+test("an entry with a clip the catalogue doesn't have, too few rows it wins or an undated source is refused", () => {
+  const broken: Competitor = {
+    ...kajabi,
+    clips: ["no-such-feature"],
+    rows: kajabi.rows.map((row) => ({ ...row, them: "no" as const })),
+    sources: [{ label: "A blog", href: "http://example.com", read: "lately" }],
+  };
+  const issues = competitorIssues(broken);
+  assert.ok(
+    issues.some((issue) => issue.includes('no feature "no-such-feature"')),
+  );
+  assert.ok(issues.some((issue) => issue.includes("wins 0 rows")));
+  assert.ok(issues.some((issue) => issue.includes("https address")));
+  assert.ok(issues.some((issue) => issue.includes("date it was read")));
+  assert.ok(issues.some((issue) => issue.includes("fees: true")));
+  assert.throws(() => checkCompetitors([broken]), /no-such-feature/);
+  assert.throws(() => checkCompetitors([kajabi, kajabi]), /listed twice/);
+});
+
+test("a competitor's page is built from its entry, in the page's order", () => {
+  const page = versusPage(kajabi);
+  assert.equal(page.slug, "compare/starter-vs-kajabi");
+  assert.equal(`/${page.slug}`, versusPath("kajabi"));
+  const blocks = page.sections.map((section) => section.block);
+  assert.deepEqual(
+    blocks.filter((block) => block !== "FeatureClip"),
+    [
+      "VersusHero",
+      "OwnVsRent",
+      "Comparison",
+      "CostCurve",
+      "AgentSession",
+      "ProcessSteps",
+      "FaqList",
+      "LetsTalk",
+    ],
+  );
+  assert.equal(
+    blocks.filter((block) => block === "FeatureClip").length,
+    kajabi.clips.length,
+  );
+  for (const block of blocks)
+    assert.ok(
+      (siteBlockNames as readonly string[]).includes(block as string),
+      block,
+    );
+  // The cost chart has us, highlighted, and the platform's own figures.
+  const cost = page.sections.find((section) => section.block === "CostCurve");
+  const platforms = cost?.props?.platforms as CostPlatform[];
+  assert.equal(platforms.filter((each) => each.us).length, 1);
+  assert.ok(platforms.some((each) => each.name === "Kajabi"));
+  // The last question says where the facts come from, with dates.
+  const faqs = page.sections.find((section) => section.block === "FaqList")
+    ?.props?.items as { question: string; answer: string }[];
+  assert.match(faqs.at(-1)?.answer ?? "", /read 1 December 2026/);
+  // An entry without fees has no cost chart.
+  const { cost: _, ...free } = kajabi;
+  assert.ok(
+    !versusPage(free).sections.some((section) => section.block === "CostCurve"),
+  );
+});
+
+test("the hub lists every comparison by group, the builders' ones included", () => {
+  const hub = buildVersusHub(competitors);
+  assert.equal(hub.slug, "compare");
+  const hrefs = JSON.stringify(hub.sections);
+  for (const entry of competitors)
+    assert.ok(hrefs.includes(JSON.stringify(versusPath(entry.key))), entry.key);
+  assert.ok(hrefs.includes('"/compare/starter-vs-building-it-yourself"'));
+  assert.ok(hrefs.includes('"/alternatives"'));
+  assert.match(
+    hrefs,
+    /Everything you'd stitch together from Framer, Substack, Kajabi and Skool\./,
+  );
+  assert.ok(hub.sections.some((section) => section.block === "CostCurve"));
+  // In the site template, with the footer linking to each one.
+  const slugs = siteTemplate.map((page) => page.slug);
+  assert.ok(slugs.includes("compare"));
+  for (const entry of competitors)
+    assert.ok(slugs.includes(versusPath(entry.key).slice(1)), entry.key);
+  const footer = JSON.stringify(
+    siteTemplate.find((page) => page.slug === "site-footer"),
+  );
+  for (const entry of competitors)
+    assert.ok(
+      footer.includes(JSON.stringify(versusPath(entry.key))),
+      entry.key,
+    );
+  // The brand line is the hub's alone.
+  for (const page of siteTemplate)
+    if (page.slug !== "compare")
+      assert.doesNotMatch(
+        JSON.stringify(page),
+        /stitch together from Framer/,
+        page.slug,
+      );
+});

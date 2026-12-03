@@ -16,6 +16,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import {
   type CatalogueFeature,
+  competitors,
   demoKeysIn,
   demosPublishedSchema,
   featureByKey,
@@ -41,6 +42,7 @@ import {
   summariesIn,
   templateContent,
   templateStore,
+  versusPath,
 } from "@repo/contracts";
 import { describe, expect, it } from "vitest";
 import { featureIcons } from "../src/features/site/kit/glyph";
@@ -68,6 +70,7 @@ const published = demosPublishedSchema.parse(
 /** Public docs pages that aren't a feature's, and why. */
 const docsSellingNone: Record<string, string> = {
   "run-it-locally": "setting up, not a feature",
+  "take-new-features": "keeping your copy current, not a feature",
   "connect-forms": "the forms feature's second page, on where answers go",
 };
 /** Template pages of the kinds that sell features but sell none, and why. */
@@ -75,6 +78,7 @@ const pagesSellingNone: Record<string, string> = {
   guides: "the list of guides",
   "use-cases": "the list of use cases",
   integrations: "the list of integrations",
+  compare: "the list of comparisons",
   // A clip would sit between what anyone reads and what members read.
   "guides/know-your-numbers": "the members' guide: its paywall is the demo",
 };
@@ -400,12 +404,24 @@ describe("the template pages that sell a feature", () => {
         true,
       );
     }
+    // A comparison page (PRD 115) sells the features its entry names.
+    for (const entry of competitors)
+      for (const key of entry.clips)
+        expect(
+          clipsOn(versusPath(entry.key).slice(1)).has(
+            featureByKey(key)?.clip ?? "",
+          ),
+          `${key} on ${versusPath(entry.key)}`,
+        ).toBe(true);
   });
 
   it("include every guide, use case, integration and comparison, but the lists", () => {
     const owned = new Set([
       ...featureCatalogue.flatMap((feature) => feature.pages),
       ...montageClip.pages,
+      ...competitors
+        .filter((entry) => entry.clips.length)
+        .map((entry) => versusPath(entry.key).slice(1)),
     ]);
     const selling = siteTemplate.filter((entry) => isSelling(entry.slug));
     expect(selling.length).toBeGreaterThan(10);

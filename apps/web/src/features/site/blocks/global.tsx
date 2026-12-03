@@ -57,7 +57,7 @@ function SiteFooterView({
   return (
     <Block as="footer" className="site-footer">
       <div className="site-wrap">
-        <div className="site-footer-grid">
+        <div className="site-footer-grid" data-columns={columns.length}>
           {columns.map((column, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: columns have no ids
             <div key={index} className="site-footer-card">
@@ -196,11 +196,12 @@ export const SiteFooter = defineBlock(SiteFooterView, {
           title: "label",
           fields: linkItem,
           make: () => ({ label: "New link", href: "/" }),
-          max: 10,
+          // The Compare column lists every comparison (PRD 115).
+          max: 16,
         },
       ],
       make: () => ({ title: "Column", links: [] }),
-      max: 3,
+      max: 4,
     },
   ],
 });
