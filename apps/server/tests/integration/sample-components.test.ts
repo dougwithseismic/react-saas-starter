@@ -610,10 +610,14 @@ test("Install site template adds the sample components as the admin, a viewer ca
     );
     assert.deepEqual(instances(opened.content), [8, 4]);
     // The admin pins notes on both (PRD 111), one on the Feature card's
-    // Highlighted variant; the viewer reads them but can't pin one.
+    // Highlighted variant. The viewer sees the note but not the admin's
+    // words (PRD 114), and can't pin one.
     await s.pin(admin.cookie, feature.id, "highlighted", "Softer border");
     await s.pin(admin.cookie, stat.id, null, "Bigger number");
     assert.deepEqual(await s.notes(viewer.cookie, feature.id), [
+      ["highlighted", "Hidden in the demo", "open"],
+    ]);
+    assert.deepEqual(await s.notes(admin.cookie, feature.id), [
       ["highlighted", "Softer border", "open"],
     ]);
     for (const [method, path, body] of [
