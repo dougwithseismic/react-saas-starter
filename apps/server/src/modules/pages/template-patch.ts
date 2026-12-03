@@ -186,6 +186,12 @@ export type StoredPage = {
   publishedByPerson?: boolean;
   /** The sections the patch has put on it or offered it before, by key. */
   offered?: string[];
+  /**
+   * A version of it was the template's page (one of its fingerprints is
+   * in the page's history). Read only where nothing else tells whose it
+   * is: a slug the site's template didn't have yet (templateHistory).
+   */
+  fromTemplate?: boolean;
 };
 
 export type TemplatePageRow = Snapshot & {
@@ -506,6 +512,18 @@ export function planSitePatch({
   const { since = {}, reached = null, moved = {}, held = {} } = gone;
   const skipped = new Set(skip);
   const replacing = new Set(replace);
+  /**
+   * Whether a page at a template address is the template's: a showcase's
+   * by its fixed id; any other by its history, or, with none read, by the
+   * template having had the address when it came to this site.
+   */
+  const fromTemplate = (page: TemplatePageRow, row: StoredPage) =>
+    page.id
+      ? row.id === page.id
+      : (row.fromTemplate ?? (installed && !newSince(page.slug)));
+  /** A slug the site's template didn't have yet. */
+  const newSince = (slug: string) =>
+    reached !== null && (since[slug] ?? 0) > reached;
   return template.map((page): PatchAction => {
     const leave = (reason: string): PatchAction => ({
       kind: "leave",
@@ -573,6 +591,13 @@ export function planSitePatch({
             "a person published this copy of the template's page (restoring a version, say), so it stays",
           )
         : { kind: "replace", slug: page.slug, id: row.id };
+    // Only into the template's own page: one at the address that never
+    // was (the site made it before the template had the address, or the
+    // template was never here) is the site's own.
+    if (!fromTemplate(page, row))
+      return leave(
+        "a page of the site's own is at this address, so the template's sections aren't drafted into it",
+      );
     const offered = row.offered ?? [];
     const next = withNewSections(
       row.content as PageContent,
@@ -744,6 +769,41 @@ async function publishedByPeople(db: Database | Transaction, ids: string[]) {
     latest
       .filter((row) => row.number > 1 && row.publishedBy !== null)
       .map((row) => row.id),
+  );
+}
+
+/**
+ * The pages whose history has a copy of the template's page (a version
+ * with one of its fingerprints), so they're the template's, whatever's on
+ * them now.
+ */
+async function templateHistory(
+  db: Database | Transaction,
+  rows: { id: string; slug: string }[],
+  prints: Record<string, string[]>,
+) {
+  if (!rows.length) return new Set<string>();
+  const versions = await db
+    .select({
+      id: schema.pageVersions.pageId,
+      snapshot: schema.pageVersions.snapshot,
+    })
+    .from(schema.pageVersions)
+    .where(
+      inArray(
+        schema.pageVersions.pageId,
+        rows.map((row) => row.id),
+      ),
+    );
+  const slugOf = new Map(rows.map((row) => [row.id, row.slug]));
+  return new Set(
+    versions
+      .filter((version) =>
+        (prints[slugOf.get(version.id) ?? ""] ?? []).includes(
+          pageFingerprint(version.snapshot),
+        ),
+      )
+      .map((version) => version.id),
   );
 }
 
@@ -1156,6 +1216,17 @@ export async function runSitePatch(
       known: prints,
       points,
     });
+    // Whose page is at an address the site's template didn't have yet (or
+    // at all): the template's only if its history says so.
+    const unsure = rows.filter((row) => {
+      const page = template.find((item) => item.slug === row.slug);
+      return (
+        page &&
+        !page.id &&
+        (!installed || (reached !== null && (since[row.slug] ?? 0) > reached))
+      );
+    });
+    const history = await templateHistory(tx, unsure, prints);
     const holding = Object.fromEntries(
       ((await held?.(tx)) ?? []).map((page) => [page.slug, page.reason]),
     );
@@ -1181,6 +1252,9 @@ export async function runSitePatch(
           busy: busy.get(row.id) ?? [],
           publishedByPerson: people.has(row.id),
           offered: offered.get(row.id) ?? [],
+          ...(unsure.includes(row)
+            ? { fromTemplate: history.has(row.id) }
+            : {}),
         })),
       });
     // The sample components go where the template is, or is about to be

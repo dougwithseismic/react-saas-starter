@@ -2022,6 +2022,11 @@ template page against the stored one and, per page:
   leaves the old group's section in the same draft, so it's listed, and its anchor used, once.
   A card a person edited (its name or words aren't the template's) stays, and the report says
   the feature is listed twice until someone removes one (`moveCards` in `template-patch.ts`).
+  Only the template's own page is drafted into (PRD 106): a showcase by its fixed id, any other
+  by the template having had its address when it came to this site. A page at an address the
+  site's template didn't have yet (their own `/get-started`, made before the template brought
+  one), or on a site the template was never installed on, is the site's own and left alone,
+  unless one of its `page_versions` has a template fingerprint (`templateHistory`).
 - **Anything else**: left alone with the reason: unpublished changes, a test running, paused,
   set up or scheduled to start, audience rules, translations, an agent's waiting edits, a
   scheduled change, no published copy, or `--skip <slug>` (repeatable, a slug or an address).

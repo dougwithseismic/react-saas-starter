@@ -177,7 +177,9 @@ experiment and its read-only results, and a decision on what a campaign visitor'
   form a person deleted (`form.deleted`) or whose id or address is taken is left alone, and so is
   the launch checklist download after `download.deleted`. A showcase whose form can't be added
   for one of those reasons is left out too (`showcasePagesHeld`), by the patch, Install site
-  template and `site:reset`, rather than added with an empty form.
+  template and `site:reset`, rather than added with an empty form. A site's own page at a
+  showcase's address (their own `/get-started`, made before the template brought one) gets none
+  of the template's sections: the patch drafts only into the template's own pages.
 - **Home**: the shop's four newest products under Sell (the sample products, or a site's own;
   with none, the grid and its "Built with" mark show nothing), and the sample course with
   "Start the free lesson" under Teach (`homeShowcases`).

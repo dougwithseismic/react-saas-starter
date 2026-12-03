@@ -985,6 +985,125 @@ test("a site installed from an older release gets the pages later releases added
   }
 });
 
+// A page a site made at an address before the template had it (its own
+// /get-started, say) is the site's: the template's new sections aren't
+// drafted into it. One whose history has the template's copy there is the
+// template's, edited, and gets them. A made-up history: point 1 had home;
+// point 2, this release, added the Stripe page.
+test("a page of the site's own at an address the template came to later gets none of its sections", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const made = await emptyDatabases([`site_patch_own_${suffix}`]);
+  if (!made) return t.skip("the test database's user can't create databases");
+  const rows = templateRows();
+  const pick = (slug: string) => {
+    const found = rows.find((page) => page.slug === slug);
+    if (!found) throw new Error(`No template page ${slug}`);
+    return found;
+  };
+  const slug = "integrations/stripe";
+  const points = {
+    home: { [pageFingerprint(pick("home"))]: 1 },
+    [slug]: { [pageFingerprint(pick(slug))]: 2 },
+  };
+  const history = {
+    template: [pick("home"), pick(slug)],
+    known: Object.fromEntries(
+      Object.entries(points).map(([page, at]) => [page, Object.keys(at)]),
+    ),
+    earlier: Object.keys(points),
+    since: { home: 1, [slug]: 2 },
+    points,
+    point: 2,
+  };
+  const snapshot = (page: TemplatePageRow) => ({
+    title: page.title,
+    description: page.description,
+    content: page.content,
+  });
+  // Theirs: the template's page without its feature sections, so the
+  // template has sections to draft into it, were it the template's.
+  type Node = { nodes: string[]; type: { resolvedName: string } };
+  const content = structuredClone(pick(slug).content) as Record<string, Node>;
+  const root = content.ROOT as Node;
+  root.nodes = root.nodes.filter((id) => {
+    if (!content[id]?.type.resolvedName.startsWith("Feature")) return true;
+    delete content[id];
+    return false;
+  });
+  const own = {
+    ...snapshot(pick(slug)),
+    title: "Taking payments, our way",
+    content: content as PageContent,
+  };
+  const ownId = `own_stripe_${suffix}`;
+  const site = createDatabase(made.urls[0] as string);
+  try {
+    const { db } = site;
+    const at = new Date("2026-06-01T10:00:00.000Z");
+    await db.insert(schema.auditLog).values({
+      id: crypto.randomUUID(),
+      createdAt: at,
+      actorId: `admin_${suffix}`,
+      actorEmail: "admin@example.test",
+      action: "page.template_installed",
+      details: { templatePoint: 1 },
+    });
+    await db.insert(schema.pages).values([
+      {
+        id: `home_${suffix}`,
+        slug: "home",
+        ...snapshot(pick("home")),
+        published: snapshot(pick("home")),
+        publishedAt: at,
+        createdAt: at,
+        updatedAt: at,
+      },
+      {
+        id: ownId,
+        slug,
+        ...own,
+        published: own,
+        publishedAt: at,
+        createdAt: at,
+        updatedAt: at,
+      },
+    ]);
+    const stripe = async () => {
+      const patch = await runSitePatch(db, { apply: false, ...history });
+      assert.equal(patch.reached, 1);
+      return patch.actions.find((action) => action.slug === slug);
+    };
+    const left = await stripe();
+    assert.equal(left?.kind, "leave");
+    assert.match(
+      (left as { reason: string }).reason,
+      /a page of the site's own is at this address/,
+    );
+
+    // Its history: theirs first, then the template's copy (put there with
+    // --replace, say), then theirs again.
+    const changes = { added: 0, changed: 0, removed: 0, moved: 0, fields: [] };
+    await db.insert(schema.pageVersions).values(
+      [own, snapshot(pick(slug)), own].map((published, index) => ({
+        id: crypto.randomUUID(),
+        pageId: ownId,
+        number: index + 1,
+        slug,
+        snapshot: published,
+        changes: index ? changes : { ...changes, first: true as const },
+        createdAt: at,
+      })),
+    );
+    const drafted = await stripe();
+    assert.equal(drafted?.kind, "draft");
+  } finally {
+    await site.pool.end();
+    await made.drop();
+  }
+});
+
 // The store's two system pages (PRD 93, part A), which this release adds:
 // a site whose template is from the release before gets both, published,
 // though it deleted the pages it had; and once a later release lists them
