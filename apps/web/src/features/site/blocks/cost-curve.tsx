@@ -11,6 +11,7 @@ import {
   type CostPlatform,
   costRows,
   currencyOf,
+  currencyWords,
   formatMoney,
   formatPercent,
   yearlyDifference,
@@ -195,6 +196,9 @@ function CostCurveView({
                 {formatMoney(averageOrder, currency, true)} average order) × fee
                 per order
               </code>
+            </p>
+            <p className="t-sm vs-cost-currency">
+              Amounts are in {currencyWords(currency)}.
             </p>
             <table className="vs-cost-inputs t-sm">
               <caption className="sr-only">The inputs</caption>

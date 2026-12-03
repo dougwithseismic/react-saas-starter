@@ -102,9 +102,9 @@ describe("plan prices on site pages", () => {
   it("the template's pricing cards show billing.ts's prices", async () => {
     const { html } = await renderPage("/pricing", stored("pricing"));
     const words = text(html);
-    expect(team).toEqual({ amount: "$10", unit: "/seat/month" });
-    expect(words).toContain("$10 /seat/month");
-    expect(words).toContain("$19 /month");
+    expect(team).toEqual({ amount: "£8", unit: "/seat/month" });
+    expect(words).toContain("£8 /seat/month");
+    expect(words).toContain("£15 /month");
     expect(words).toContain("Billed per seat, up to 100");
     expect(words).not.toContain("{plan");
   });
@@ -115,7 +115,7 @@ describe("plan prices on site pages", () => {
       stored("pricing", beforePerSeat),
     );
     const words = text(html);
-    expect(words).toContain("$10 /seat/month");
+    expect(words).toContain("£8 /seat/month");
     expect(words).toContain("Billed per seat, up to 100");
     expect(words).not.toContain("$49");
     expect(words).not.toContain("25 seats");
@@ -128,8 +128,9 @@ describe("plan prices on site pages", () => {
         : [],
     );
     expect(offers.find((offer) => offer.name === "Team")).toMatchObject({
-      price: "10",
-      priceSpecification: { unitText: "seat per month" },
+      price: "8",
+      priceCurrency: "GBP",
+      priceSpecification: { unitText: "seat per month", priceCurrency: "GBP" },
     });
   });
 

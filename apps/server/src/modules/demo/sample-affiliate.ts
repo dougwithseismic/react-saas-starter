@@ -28,6 +28,7 @@ import {
   monthBounds,
   monthOf,
   payoutMinimum,
+  planCurrency,
   sampleTour,
   slugFrom,
 } from "@repo/contracts";
@@ -53,7 +54,7 @@ import { applyStripeEvent } from "../billing/webhook.js";
 import { seeded } from "../experiments/stats.js";
 
 const dayMs = 24 * 60 * 60 * 1000;
-const currency = "usd";
+const currency = planCurrency.toLowerCase();
 /** Referred customers pay after a 14-day trial, then every 30 days. */
 const trialDays = 14;
 const cycleDays = 30;
@@ -87,7 +88,7 @@ const teammates = [
  * The people who signed up through the affiliate's link: their company
  * (null for one who never made an organisation), how many days ago they
  * signed up, the campaign tag they came through, what they pay a month in
- * cents before tax (null for one who never paid) and their tax rate.
+ * pence before tax (null for one who never paid) and their tax rate.
  */
 const referred: Array<{
   name: string;
@@ -102,7 +103,7 @@ const referred: Array<{
     company: "Brightloop",
     signedUpDaysAgo: 146,
     tag: "newsletter",
-    monthly: 2900,
+    monthly: 1500,
     taxPercent: 0,
   },
   {
@@ -110,7 +111,7 @@ const referred: Array<{
     company: "Pastaio Labs",
     signedUpDaysAgo: 139,
     tag: "youtube",
-    monthly: 9900,
+    monthly: 4000,
     taxPercent: 22,
   },
   {
@@ -118,7 +119,7 @@ const referred: Array<{
     company: "Ledgerly",
     signedUpDaysAgo: 131,
     tag: "newsletter",
-    monthly: 2900,
+    monthly: 1500,
     taxPercent: 0,
   },
   {
@@ -134,7 +135,7 @@ const referred: Array<{
     company: "Quillstack",
     signedUpDaysAgo: 117,
     tag: "youtube",
-    monthly: 2900,
+    monthly: 1500,
     taxPercent: 0,
   },
   {
@@ -142,7 +143,7 @@ const referred: Array<{
     company: "Fable and Co",
     signedUpDaysAgo: 103,
     tag: "newsletter",
-    monthly: 9900,
+    monthly: 4000,
     taxPercent: 20,
   },
   {
@@ -158,7 +159,7 @@ const referred: Array<{
     company: "Nordkit",
     signedUpDaysAgo: 88,
     tag: "",
-    monthly: 2900,
+    monthly: 1500,
     taxPercent: 25,
   },
   {
@@ -166,7 +167,7 @@ const referred: Array<{
     company: "Shipyard",
     signedUpDaysAgo: 74,
     tag: "newsletter",
-    monthly: 2900,
+    monthly: 1500,
     taxPercent: 20,
   },
   {
@@ -182,7 +183,7 @@ const referred: Array<{
     company: "Trilha",
     signedUpDaysAgo: 59,
     tag: "newsletter",
-    monthly: 9900,
+    monthly: 4000,
     taxPercent: 0,
   },
   {
@@ -206,7 +207,7 @@ const referred: Array<{
     company: "Pebble CRM",
     signedUpDaysAgo: 31,
     tag: "newsletter",
-    monthly: 2900,
+    monthly: 1500,
     taxPercent: 20,
   },
   {
@@ -222,7 +223,7 @@ const referred: Array<{
     company: "Lumen Forms",
     signedUpDaysAgo: 15,
     tag: "newsletter",
-    monthly: 2900,
+    monthly: 1500,
     taxPercent: 0,
   },
   {

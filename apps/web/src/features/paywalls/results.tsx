@@ -12,6 +12,7 @@ import {
   overlaySourceLabels,
   type PaywallResults,
   type PlanId,
+  planCurrency,
   plans,
 } from "@repo/contracts";
 import {
@@ -67,7 +68,7 @@ function Section({
 
 /** New monthly revenue, one figure per currency. */
 export function mrrText(mrr: PaywallResults["totals"]["mrr"]) {
-  if (!mrr.length) return formatMoney(0, "usd");
+  if (!mrr.length) return formatMoney(0, planCurrency);
   return mrr.map((each) => formatMoney(each.amount, each.currency)).join(" + ");
 }
 

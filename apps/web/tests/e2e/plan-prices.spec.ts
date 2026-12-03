@@ -89,14 +89,14 @@ for (const [label, change] of [
   ["as the template writes it", undefined],
   ["saved before per-seat billing, without plan ids", beforePerSeat],
 ] as const) {
-  test(`the pricing page shows Team at $10 a seat, ${label}`, async ({
+  test(`the pricing page shows Team at £8 a seat, ${label}`, async ({
     page,
     isMobile,
   }) => {
     await publicSite(page, { "/pricing": stored("pricing", change) });
     await page.goto("/pricing");
     const team = teamCard(page);
-    await expect(team).toContainText("$10");
+    await expect(team).toContainText("£8");
     await expect(team).toContainText("/seat/month");
     await expect(team).toContainText("Billed per seat, up to 100");
     await expect(team).not.toContainText("$49");
@@ -120,7 +120,7 @@ test("the pricing FAQ names billing's prices", async ({ page }) => {
     .click();
   await expect(
     page.getByText(
-      "Free at $0, Pro at $19 a month and Team at $10 a seat a month, as an example.",
+      "Free at £0, Pro at £15 a month and Team at £8 a seat a month, as an example.",
     ),
   ).toBeVisible();
   await expect(page.locator("body")).not.toContainText("{plan");
@@ -186,7 +186,7 @@ test("the editor shows a pricing card's billing fields as set by billing", async
   await page.goto(`/admin/pages/${draft.id}/edit`);
   const team = teamCard(page);
   const price = team.locator("[data-bound]").first();
-  await expect(price).toHaveText("$10");
+  await expect(price).toHaveText("£8");
   await expect(team.locator("[data-bound]").nth(1)).toHaveText("/seat/month");
   await expect(team).toContainText("Billed per seat, up to 100");
   // Billing's text can't be typed over on the canvas.
@@ -209,7 +209,7 @@ test("the editor shows a pricing card's billing fields as set by billing", async
   await team.getByRole("heading", { name: "Team" }).click();
   await page.getByRole("button", { name: "Team", exact: true }).click();
   const priceField = page.getByLabel("Price", { exact: true });
-  await expect(priceField).toHaveValue("$10");
+  await expect(priceField).toHaveValue("£8");
   await expect(priceField).toHaveAttribute("readonly", "");
   await expect(page.getByLabel("Per", { exact: true })).toHaveValue(
     "/seat/month",

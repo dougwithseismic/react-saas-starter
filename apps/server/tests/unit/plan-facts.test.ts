@@ -21,7 +21,7 @@ test("plan tokens fill in from billing.ts and leave anything else as typed", () 
     resolvePlanTokens(
       "Team is {plan.team.price} ({plan.team.amount}{plan.team.unit}) for up to {plan.team.seats} seats, {plan.team.projects} projects.",
     ),
-    "Team is $10 a seat a month ($10/seat/month) for up to 100 seats, unlimited projects.",
+    "Team is £8 a seat a month (£8/seat/month) for up to 100 seats, unlimited projects.",
   );
   assert.equal(
     resolvePlanTokens(
@@ -61,7 +61,7 @@ const storedTeam = {
 
 test("a stored card without a plan id shows billing.ts's price and limits", () => {
   assert.deepEqual(pricingBindings({ plans: [storedTeam] }), {
-    "plans.0.price": "$10",
+    "plans.0.price": "£8",
     "plans.0.unit": "/seat/month",
     "plans.0.features.0.text": "Billed per seat, up to 100",
     "plans.0.features.1.text": "Unlimited projects",
@@ -70,7 +70,7 @@ test("a stored card without a plan id shows billing.ts's price and limits", () =
   const live = livePlanProps("PricingPlans", { plans: [storedTeam] }) as {
     plans: (typeof storedTeam)[];
   };
-  assert.equal(live.plans[0]?.price, "$10");
+  assert.equal(live.plans[0]?.price, "£8");
   assert.equal(live.plans[0]?.unit, "/seat/month");
   assert.deepEqual(
     live.plans[0]?.features.map((feature) => feature.text),
@@ -142,7 +142,7 @@ test("template text names plan facts as tokens, filled in for readers", () => {
   const text = pageText(pricing as never);
   assert.match(
     text,
-    /Free at \$0, Pro at \$19 a month and Team at \$10 a seat a month, as an example\./,
+    /Free at £0, Pro at £15 a month and Team at £8 a seat a month, as an example\./,
   );
   assert.doesNotMatch(text, /\{plans?\./);
   // Translators get the token itself, to keep.

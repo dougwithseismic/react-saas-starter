@@ -8,7 +8,7 @@ export const planIds = ["free", "pro", "team"] as const;
 // The currency the plans' Stripe prices charge in, which their labels are
 // written in. Admin → Store's settings say so when the shop sells in
 // another, so the site doesn't show two currencies unawares.
-export const planCurrency = "USD";
+export const planCurrency = "GBP";
 export const paidPlanIds = ["pro", "team"] as const;
 export const planIdSchema = z.enum(planIds);
 export const paidPlanIdSchema = z.enum(paidPlanIds);
@@ -46,7 +46,7 @@ export const plans = {
     name: "Free",
     description: "For trying the app on your own.",
     pricing: "flat",
-    price: "$0",
+    price: "£0",
     trialDays: 0,
     entitlements: { seats: 1, projects: 3, features: [] },
   },
@@ -55,7 +55,7 @@ export const plans = {
     name: "Pro",
     description: "For small teams doing real work.",
     pricing: "flat",
-    price: "$19 a month",
+    price: "£15 a month",
     trialDays: 14,
     entitlements: { seats: 5, projects: 25, features: ["apiAccess"] },
   },
@@ -64,7 +64,7 @@ export const plans = {
     name: "Team",
     description: "For growing teams that need more control.",
     pricing: "perSeat",
-    price: "$10 a seat a month",
+    price: "£8 a seat a month",
     trialDays: 14,
     entitlements: {
       seats: 100,
@@ -197,7 +197,7 @@ export function isPerSeat(plan: PlanId) {
   return plans[plan].pricing === "perSeat";
 }
 // The price label without its period, for pricing cards that print the
-// period beside it: "$10" and "/seat/month".
+// period beside it: "£8" and "/seat/month".
 export function priceParts(plan: Plan) {
   return {
     amount: plan.price.replace(/ a (seat a )?month$/, ""),

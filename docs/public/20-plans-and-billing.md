@@ -15,9 +15,9 @@ The starter ships three plans as a starting point:
 
 | Plan | Price shown | Trial | Seats | Projects | Features |
 | --- | --- | --- | --- | --- | --- |
-| Free | $0 | None | 1 | 3 | None |
-| Pro | $19 a month | 14 days | 5 | 25 | API access |
-| Team | $10 a seat a month | 14 days | Up to 100, billed per seat | No limit | API access, priority support, audit log |
+| Free | £0 | None | 1 | 3 | None |
+| Pro | £15 a month | 14 days | 5 | 25 | API access |
+| Team | £8 a seat a month | 14 days | Up to 100, billed per seat | No limit | API access, priority support, audit log |
 
 Plans, their descriptions, trial lengths and entitlements live in `packages/contracts/src/billing.ts`, which both the API and the web app read. The price there is a label for your pricing page. The amount actually charged comes from the Stripe price, and Checkout shows it. The trial applies to an organisation's first subscription.
 
@@ -42,7 +42,7 @@ A price variable can hold several ids separated by commas. Checkout offers the f
 
 ## Test it in Stripe test mode
 
-1. In Stripe test mode, create a recurring price for Pro and one for Team. Put their ids in `STRIPE_PRICE_PRO` and `STRIPE_PRICE_TEAM` in `apps/server/.env`.
+1. In Stripe test mode, create a recurring price for Pro and one for Team, in GBP like the labels (or change `planCurrency` and the labels to yours). Put their ids in `STRIPE_PRICE_PRO` and `STRIPE_PRICE_TEAM` in `apps/server/.env`.
 2. Set `STRIPE_SECRET_KEY` to your `sk_test_...` key.
 3. Forward webhooks to your local API with the Stripe CLI:
 

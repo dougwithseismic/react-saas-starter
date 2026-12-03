@@ -26,6 +26,7 @@ import {
   type CourseFunnelStep,
   coursePath,
   funnelDropOff,
+  planCurrency,
 } from "@repo/contracts";
 import { type Database, sql } from "@repo/db";
 import { windowDays } from "../analytics/metrics.js";
@@ -160,7 +161,7 @@ export async function funnelOf(
     const n = Number(row.n ?? 0);
     subscriptions += n;
     if (row.trial) trials += n;
-    const currency = row.currency ?? "usd";
+    const currency = row.currency ?? planCurrency.toLowerCase();
     mrr.set(currency, (mrr.get(currency) ?? 0) + Number(row.amount ?? 0));
   }
   return {

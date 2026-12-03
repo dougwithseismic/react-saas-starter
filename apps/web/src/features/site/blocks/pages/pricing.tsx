@@ -16,6 +16,8 @@
  */
 import {
   plans as billingPlans,
+  currencySymbol,
+  planCurrency,
   planIds,
   planLineHref,
   pricingBindings,
@@ -312,7 +314,7 @@ const fields: Field[] = [
     make: () => ({
       name: "New plan",
       text: "Who this plan is for.",
-      price: "$0",
+      price: `${currencySymbol(planCurrency)}0`,
       unit: "/month",
       cta: { label: "Get started", href: "/sign-up" },
       features: [{ text: "Something included" }],

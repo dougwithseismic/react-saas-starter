@@ -66,7 +66,8 @@ page.
 1. Edit `plans` in `packages/contracts/src/billing.ts`: `name`, `description`, `price` (a label
    only), `trialDays` and `entitlements` (`seats`, `projects`, `features`). `null` means no limit.
 2. Add or rename feature flags in `featureIds` in the same file.
-3. In Stripe test mode, create a recurring price per paid plan. Set `STRIPE_PRICE_PRO` and
+3. In Stripe test mode, create a recurring price per paid plan, in `planCurrency` (GBP as
+   shipped; change it and the labels together). Set `STRIPE_PRICE_PRO` and
    `STRIPE_PRICE_TEAM` in `apps/server/.env`.
 4. Set `STRIPE_SECRET_KEY` (`sk_test_...`).
 5. Run `stripe listen --forward-to localhost:4301/api/billing/webhook` and set

@@ -466,7 +466,7 @@ test("a bundle that starts the subscription says so, and its order shows the pla
   const includes = page.getByRole("region", { name: "What's included" });
   await expect(
     includes.getByText(
-      "Starts your Pro subscription ($19 a month), on your workspace until you cancel",
+      "Starts your Pro subscription (£15 a month), on your workspace until you cancel",
     ),
   ).toBeVisible();
   await expect(

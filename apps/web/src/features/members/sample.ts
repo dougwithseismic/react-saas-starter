@@ -102,7 +102,7 @@ export const editorSampleHome: MembersHome = {
       number: 1042,
       status: "paid",
       stage: "fulfilled",
-      currency: "usd",
+      currency: "gbp",
       total: 2900,
       amountRefunded: 0,
       items: 1,

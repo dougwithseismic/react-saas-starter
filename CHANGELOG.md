@@ -2,6 +2,14 @@
 
 ## 2026-12-03
 
+### The demo site's plans are priced in pounds · Improved
+- Pro is now £15 a month and Team £8 a seat a month, in pounds like the shop, so the pricing page,
+  Billing, the cart and checkout show one currency. Billing says "Prices are in GBP (£)".
+- **Admin → Store → Settings** no longer warns about two currencies while the shop sells in
+  pounds. Choose another currency and it says the plans bill in GBP.
+- The comparison pages' cost charts stay in US dollars, as the platforms publish their prices,
+  and now say so under the formula.
+
 ### See what agents are helping people do, and what they couldn't find (PRD 113, part B) · New
 - Every MCP tool now offers agents an optional `context` input: in 15 to 25 words, what the
   person they're helping is trying to do. The tool never sees it; the call keeps it, with contact

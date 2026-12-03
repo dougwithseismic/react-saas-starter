@@ -60,7 +60,7 @@ const sampleOrder = {
   id: "ord_7k2m9",
   number: 1042,
   status: "paid" as const,
-  currency: "usd",
+  currency: "gbp",
   items: [
     {
       title: "Field notebook",
@@ -235,9 +235,9 @@ export const appEvents = {
       organization: sampleOrganization,
       invoice: {
         id: "in_1QxY2z",
-        amount: 4900,
+        amount: 1500,
         tax: 0,
-        currency: "usd",
+        currency: "gbp",
         plan: "pro",
         paidAt: "2026-12-01T10:00:00.000Z",
       },
@@ -265,9 +265,9 @@ export const appEvents = {
       organization: sampleOrganization,
       invoice: {
         id: "in_1QxY2z",
-        amount: 4900,
+        amount: 1500,
         tax: 0,
-        currency: "usd",
+        currency: "gbp",
         plan: "pro",
         subscriptionId: "sub_1QxY2a",
         billingReason: "subscription_cycle",
@@ -289,7 +289,7 @@ export const appEvents = {
     }),
     sample: {
       organization: sampleOrganization,
-      invoice: { id: "in_1QxY3b", amountDue: 4900, currency: "usd" },
+      invoice: { id: "in_1QxY3b", amountDue: 1500, currency: "gbp" },
     },
   }),
   "order.paid": appEvent({
