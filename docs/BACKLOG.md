@@ -311,7 +311,7 @@ a cut."
   - Part C: sold alone or in bundles, affiliates, translations, replays as lessons, and imports
     from Kajabi and Teachable.
   - (User ask 2026-12-01; part A needs no checkout.)
-- [~] PRD 100 (part A LIVE 2026-12-02 fd61b55 (#122, migration 0073_newsletter; site patch added /features/newsletter and the newsletter post and archive templates, refreshed /, /features, /pricing and /customers/this-site): write once, publish at /newsletter with RSS, send to confirmed subscribers by topic, paywall break, tracking, suppressions; no sending provider in production yet, so emails go only to the test list; part B next) — Newsletter:
+- [~] PRD 100 (part A LIVE 2026-12-02 fd61b55 (#122, migration 0073_newsletter; site patch added /features/newsletter and the newsletter post and archive templates, refreshed /, /features, /pricing and /customers/this-site): write once, publish at /newsletter with RSS, send to confirmed subscribers by topic, paywall break, tracking, suppressions; no sending provider in production yet, so emails go only to the test list; part B building since 2026-12-03, autopilot builder: ports 8710/8711, test DBs starter_gate_100b/starter_dev_100b, branch `autopilot/100b-newsletter-grow`, migration and template point numbered at merge) — Newsletter:
   - Part A:
     - posts in the rich text editor with an archive, RSS and SEO;
     - sending through Resend (or SES) from a `news.` subdomain, blocked until SPF, DKIM and DMARC
