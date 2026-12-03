@@ -304,8 +304,8 @@
 - **Try it** for an admin screen now opens the read-only demo at that screen without typing a
   password. An admin already signed in goes there as themselves; anyone else signed in is asked
   first. In the demo the public site still works as it does for a visitor (the newsletter, a
-  members' read, Add to basket), and only admin changes are refused. Search engines don't
-  follow these links.
+  members' read, Add to basket), and only admin changes are refused. The demo's sessions keep
+  no visitor's IP address or device. Search engines don't follow these links.
 - Forms can send visitors to a page by their answers: Settings → After sending → **By their
   answer**. The first match wins, and with none the form does what After sending says.
 - In place overlays now show on the docs and answers too, after the text.

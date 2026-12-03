@@ -231,8 +231,12 @@ as …" with "Sign out and open the demo", which signs out and lets the page ope
 links are `rel="nofollow"` (the site's `SiteLink` marks every link to the app's own screens), and
 robots.txt disallows each app path with a query too (`Disallow: /sign-in?`). If the sign-in fails (the demo isn't set up, or Better Auth's
 sign-in rate limit, 3 tries in 10 seconds from one IP address, says wait) it stops and shows the form with
-the error, and the "Open the demo" button still works. The demo stays read-only: every write gets
-the 403 above.
+the error, and the "Open the demo" button still works. The demo stays read-only: every admin and
+account write gets the 403 above, and the public site's visitor writes go through as a signed-out
+visitor's. Its sessions keep no IP address or device (`isDemoLogin` in `modules/auth/auth.ts`, a
+session `create.before` hook that clears both for `DEMO_EMAIL`'s account while it's a viewer):
+everyone signed in to it can see them under Signed-in devices, and nothing needs them. Anyone
+else's sessions keep both.
 
 **The demo tour (PRD 56).** "Open the demo" signs in and lands on `/admin?tour=welcome` (or the
 `redirect` if there is one), which offers a five-step tour on the real screens: the home page in

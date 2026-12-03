@@ -4,6 +4,7 @@ import { formTemplate, readOnlyMessage } from "@repo/contracts";
 import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
+import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { createForms } from "../../src/modules/forms/service.js";
 
@@ -104,6 +105,47 @@ test("viewers see the admin panel but can't change anything", {
       password: demoPassword,
     });
     assert.equal(await demoFor(`admin-${suffix}@example.com`), null);
+
+    // Feature pages' Try it signs any visitor into the demo login (PRD
+    // 106), and everyone signed in to it sees its sessions: they keep no
+    // IP or device. Anyone else's keep theirs.
+    const demoAuth = createAuth(
+      db,
+      { ...env, DEMO_EMAIL: `VIEWER-${suffix}@example.com` },
+      analytics,
+    );
+    for (const [name, kept] of [
+      ["viewer", false],
+      ["member", true],
+    ] as const) {
+      const response = await demoAuth.api.signInEmail({
+        body: {
+          email: `${name}-${suffix}@example.com`,
+          password: "correct-horse-battery-staple",
+        },
+        headers: new Headers({
+          [CLIENT_IP_HEADER]: "203.0.113.9",
+          "user-agent": "Mozilla/5.0 (read-only test)",
+        }),
+        asResponse: true,
+      });
+      assert.equal(response.status, 200, await response.clone().text());
+      const { token } = await response.json();
+      const [row] = await db
+        .select({
+          ip: schema.session.ipAddress,
+          agent: schema.session.userAgent,
+        })
+        .from(schema.session)
+        .where(eq(schema.session.token, token));
+      assert.ok(row, name);
+      assert.equal(row.ip ?? null, kept ? "203.0.113.9" : null, name);
+      assert.equal(
+        row.agent ?? null,
+        kept ? "Mozilla/5.0 (read-only test)" : null,
+        name,
+      );
+    }
 
     // Viewers read every admin report.
     for (const path of [

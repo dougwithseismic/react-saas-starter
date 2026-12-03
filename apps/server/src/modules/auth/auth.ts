@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { passkey } from "@better-auth/passkey";
-import { impersonationMinutes } from "@repo/contracts";
+import { impersonationMinutes, isReadOnly } from "@repo/contracts";
 import { asc, type Database, eq, schema } from "@repo/db";
 import { betterAuth } from "better-auth";
 import {
@@ -100,6 +100,19 @@ export function createAuth(
   });
   // Google and GitHub, each only when both its id and secret are set.
   const socialProviders = socialProviderCredentials(env);
+  /** Whether this is the shared demo login: DEMO_EMAIL's, while a viewer. */
+  const isDemoLogin = async (userId: string) => {
+    const [person] = await db
+      .select({ email: schema.user.email, role: schema.user.role })
+      .from(schema.user)
+      .where(eq(schema.user.id, userId))
+      .limit(1);
+    return (
+      !!person &&
+      person.email.toLowerCase() === env.DEMO_EMAIL?.toLowerCase() &&
+      isReadOnly(person.role)
+    );
+  };
   const auth = betterAuth({
     appName: env.APP_NAME,
     database: drizzleAdapter(db, { provider: "pg", schema }),
@@ -242,6 +255,14 @@ export function createAuth(
             } = {};
             if (context?.path === "/passkey/verify-authentication")
               data.passkeyVerifiedAt = new Date();
+            // The shared demo login (DEMO_EMAIL), which feature pages'
+            // Try it signs any visitor into (PRD 106), keeps no one's IP
+            // or device: everyone signed in to it sees its sessions, and
+            // nothing needs them.
+            if (env.DEMO_EMAIL && (await isDemoLogin(session.userId))) {
+              data.ipAddress = null;
+              data.userAgent = null;
+            }
             if (!session.activeOrganizationId) {
               const [membership] = await db
                 .select({ organizationId: schema.member.organizationId })
