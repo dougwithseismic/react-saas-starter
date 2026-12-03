@@ -30,8 +30,8 @@ import { runSitePatch } from "../../src/modules/pages/template-patch.js";
 // details from its viewers (PRD 114). The one thing the code draws by
 // itself, a doc's or an answer's in-place overlays, draws only those that
 // name docs or answers, so a site's own overlay for every page, form and
-// all, doesn't spread to them. Its own database, so the patch has a site
-// of its own to run on.
+// all, doesn't spread to them, while one it set on its docs shows there as
+// before. Its own database, so the patch has a site of its own to run on.
 test("before the site patch, nothing PRD 106 adds that takes a visitor's details is served", {
   skip: !process.env.TEST_DATABASE_URL,
 }, async (t) => {
@@ -73,8 +73,8 @@ test("before the site patch, nothing PRD 106 adds that takes a visitor's details
     const get = (app: ReturnType<typeof serve>, path: string) =>
       app.request(path, { headers: { origin: env.APP_ORIGIN } });
 
-    // The site's own: a page, and an in-place overlay for every page with
-    // an email form in it.
+    // The site's own: a page, an in-place overlay for every page with an
+    // email form in it, and one it set on its docs.
     const at = new Date("2000-01-02T00:00:00Z");
     const definition = formTemplate("newsletter").definition();
     await db.insert(schema.forms).values({
@@ -108,6 +108,11 @@ test("before the site patch, nothing PRD 106 adds that takes a visitor's details
         parent: "ROOT",
       },
     };
+    const docsContent = structuredClone(overlayContent);
+    docsContent.ROOT.props.overlay = overlaySettingsSchema.parse({
+      kind: "inline",
+      pages: { show: "only", include: ["/docs/*"] },
+    });
     const pageContent = {
       ROOT: {
         type: { resolvedName: "Page" },
@@ -136,6 +141,7 @@ test("before the site patch, nothing PRD 106 adds that takes a visitor's details
       .insert(schema.pages)
       .values([
         row("overlays/our-newsletter", "Our newsletter", overlayContent),
+        row("overlays/our-docs-newsletter", "Docs newsletter", docsContent),
         row("our-story", "Our story", pageContent),
       ]);
 
@@ -178,8 +184,10 @@ test("before the site patch, nothing PRD 106 adds that takes a visitor's details
       ((await own.json()) as SitePage).inPlace?.map((item) => item.name),
       ["our-newsletter"],
     );
-    // Docs and answers draw nothing: it doesn't name them.
-    assert.deepEqual(await inPlace(before, "/docs/forms"), []);
+    // Docs draw only the one that names them; answers draw nothing.
+    assert.deepEqual(await inPlace(before, "/docs/forms"), [
+      "our-docs-newsletter",
+    ]);
     assert.deepEqual(await inPlace(before, "/answers/what-is-mrr"), []);
     for (const page of addressed)
       assert.equal(
@@ -211,7 +219,10 @@ test("before the site patch, nothing PRD 106 adds that takes a visitor's details
       at,
     });
     const after = serve();
-    assert.deepEqual(await inPlace(after, "/docs/forms"), ["was-this-helpful"]);
+    assert.deepEqual(await inPlace(after, "/docs/forms"), [
+      "our-docs-newsletter",
+      "was-this-helpful",
+    ]);
     assert.deepEqual(await inPlace(after, "/answers/what-is-mrr"), [
       "was-this-helpful",
     ]);
