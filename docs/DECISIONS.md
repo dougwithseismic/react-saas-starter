@@ -80,6 +80,11 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
 - Site currency (user, 2026-12-03, "GBP for the demo site dude. Im UK"): the demo site sells and
   bills in GBP (£). Plans' labels and Stripe prices are in GBP like the shop, so one currency
   shows everywhere. Competitors' prices on the comparison pages keep the currency they publish.
+- One email sender (user, 2026-12-03, "we shouldn't be forcing people to use multiple email
+  senders… if resend is the way and we use React Email, then I would drop Loops completely"): the
+  research (#193) found Loops' API can't send campaigns, so every email goes through Resend,
+  rendered from React Email components in the repo, with SES as the fallback. Loops is removed,
+  and designing emails in the product follows (PRD 116).
 - Code first (user, 2026-12-01): "We're aiming for the all-in-one starter for anyone that wants to
   launch a business of some type (but also remember its code first, too, so we should also include
   things like hooks for our own code that gets registered and run like onSignUp". The buyer's own

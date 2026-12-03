@@ -16,7 +16,9 @@ https://starter.withseismic.com (see `docs/DECISIONS.md`).
   (recurring monthly, per unit, so the quantity is the seat count). A price in another currency
   makes checkout refuse plans in the cart and Billing's "Prices are in GBP (£)" wrong. Switch to
   live keys when you're ready to take real money.
-- **Email (Loops)**: production has no Loops settings yet, so no email goes out. Set
+- **Email (Loops)**: don't set Loops up. PRD 116 (building) replaces it with Resend, and once its
+  part A ships this item becomes three settings: `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`,
+  `EMAIL_FROM`. Until then: production has no Loops settings, so no email goes out. Set
   `LOOPS_API_KEY` on Railway's server service, then the templates (variables in
   `docs/handbook/12-email.md` and `27-audience.md`): the three auth ones, the audience's
   `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID`, `LOOPS_DOWNLOAD_TEMPLATE_ID`,
@@ -349,6 +351,7 @@ a cut."
     comparison pages.
   - (User call 2026-12-01; recorded in `docs/DECISIONS.md`.)
 - [~] PRD 115 (part A LIVE 2026-12-03 4c342a7e (#181, template point 48 applied in production: 11 pages added, home, footer and /customers/this-site replaced); part B open: more platforms and "alternatives to" pages; known gap: a page an older patch run held back without recording it can still read as deleted) — The starter versus the platforms people use today: a page per platform (Kajabi, Skool, Substack, Webflow, Framer, Shopify, WordPress, Circle, Ghost, Lovable) and a `/compare` hub, built from one typed list of competitors with four new blocks (VersusHero, OwnVsRent, CostCurve with a revenue slider, AgentSession), honest rows and dated sources. Part B adds more platforms and "alternatives to" pages. (User ask 2026-12-03.)
+- [~] PRD 116 (part A building since 2026-12-03, side session email-one-provider: ports 8610/8611, DB prefix `_l4`, migration numbered at merge) — One email sender: Resend with React Email components in `packages/emails`, Loops removed, SES the fallback (part A); designing emails in Admin → Email → Templates (part B) (user's call 2026-12-03, research #193)
 
 ### Wave: code first (planned 2026-12-01, user's brief)
 
@@ -424,7 +427,7 @@ Lanes (migrations and template points numbered at merge; e2e under the shared lo
 - **Creator** (side session, ports 8570/8571, DB prefix `_l1`): 102 A2 → 101 B → 102 B → 102 C → 100 C1 → 100 C2 → 102 D.
 - **Commerce and growth** (side session, ports 8580/8581, `_l2`): 94 C → one currency (GBP, the user's call 2026-12-03) → 95 B1 → 95 B2 → 95 C → 103 B → 103 C2 → 70.
 - **Design, editor and agents** (side session, ports 8590/8591, `_l3`): 109 B → 111 B → 112 B → 113 B → 78 B → 105 C2 → 71.
-- **Lead** (this session, ports 8600/8601, `_l0`): bookkeeping and the flaky row → 75 polish → 72 → 106 B with catalogue pages for 101, 107–112 (after 102 A2) → 106 A2 and the reposition (need the user's copy call) → 83 B → 98 B and 89 C (publish only with the user's yes).
+- **Lead** (this session, ports 8600/8601, `_l0`): bookkeeping and the flaky row → 75 polish → 72 → 116 A (built by the side session email-one-provider, ports 8610/8611, `_l4`) → 116 B → 106 B with catalogue pages for 101, 107–112 (after 102 A2) → 106 A2 and the reposition (need the user's copy call) → 83 B → 98 B and 89 C (publish only with the user's yes).
 - Shared files across lanes: `contracts/paywalls.ts` (94 C before 102 C), billing (100 C1 reads only), the site template (78 B vs 106 B), and the add-only lists (agent tools, site blocks, Analytics tabs, feature catalogue, changelog).
 
 ## UX
