@@ -863,15 +863,14 @@ test("settings: the currency relabels prices, and a viewer reads everything with
   const sent = await stubStore(page);
   await page.goto("/admin/store/settings");
   await expect(page.getByText("Prices", { exact: true })).toBeVisible();
-  // The shop sells in pounds while plans bill in dollars: it says so.
-  await expect(page.getByTestId("plan-currency")).toContainText(
-    "Plans are billed in USD (Pro is $19 a month)",
-  );
-  await page.getByRole("combobox", { name: "Currency" }).click();
-  await page.getByRole("option", { name: /^USD/ }).click();
+  // The shop sells in pounds, like the plans: nothing to warn about.
   await expect(page.getByTestId("plan-currency")).toHaveCount(0);
   await page.getByRole("combobox", { name: "Currency" }).click();
   await page.getByRole("option", { name: /^EUR/ }).click();
+  // Another currency from the plans' says so.
+  await expect(page.getByTestId("plan-currency")).toContainText(
+    "Plans are billed in GBP (Pro is £15 a month)",
+  );
   await expect(page.getByText(/£12\.50 becomes €12\.50/)).toBeVisible();
   await page.getByRole("switch", { name: /Prices include tax/ }).click();
   await page

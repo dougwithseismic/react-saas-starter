@@ -4,7 +4,7 @@
 // from `plans` whenever a page renders (the public page, the server render,
 // the editor canvas, structured data and the llms text):
 //
-// - Text can hold a token: "{plan.team.price}" is "$10 a seat a month".
+// - Text can hold a token: "{plan.team.price}" is "£8 a seat a month".
 //   Fields are name, price (the label), amount, unit, seats, projects and
 //   trialDays; "{plans.count}" is how many plans there are. Anything else in
 //   braces is left as typed.

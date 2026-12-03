@@ -7,7 +7,7 @@
  * when an incomplete one's first payment goes through. A trial counts
  * with `trial: true` and no MRR until it's paid for.
  */
-import { paywallMetadataKeys } from "@repo/contracts";
+import { paywallMetadataKeys, planCurrency } from "@repo/contracts";
 import type Stripe from "stripe";
 import { type PlanPrices, planItem } from "../billing/config.js";
 
@@ -129,7 +129,7 @@ export function paywallConversion(
       currency: (
         item?.price?.currency ??
         subscription.currency ??
-        "usd"
+        planCurrency
       ).toLowerCase(),
       // A trial brings no revenue until it's paid for.
       amount: trial

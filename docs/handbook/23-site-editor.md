@@ -2195,8 +2195,8 @@ canvas, structured data and the llms text. Change a plan's price, seats or trial
 `billing.ts`, deploy, and every page says the new figure with no page edit.
 
 - **Tokens in text.** Any text prop (and an Article's Markdown) can hold
-  `{plan.<id>.<field>}`, with `name`, `price` (the label, "$10 a seat a month"), `amount`
-  ("$10"), `unit` ("/seat/month"), `seats` and `projects` (a number, or "unlimited") and
+  `{plan.<id>.<field>}`, with `name`, `price` (the label, "£8 a seat a month"), `amount`
+  ("£8"), `unit` ("/seat/month"), `seats` and `projects` (a number, or "unlimited") and
   `trialDays`; `{plans.count}` is the number of plans. `resolvePlanTokens` fills them in;
   unknown tokens show as typed. `EText` shows them filled in, and as typed once you
   double-click to edit; the Style panel shows the token with a note. The template uses them for

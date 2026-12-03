@@ -10,6 +10,7 @@ import {
   type AnalyticsWindow,
   overlayRate,
   type PaywallResults,
+  planCurrency,
 } from "@repo/contracts";
 import { type Database, sql } from "@repo/db";
 import { windowDays } from "../analytics/metrics.js";
@@ -80,7 +81,7 @@ export async function paywallCounts(
     add(splits.sources, row.source, field, n);
     if (field === "conversions") {
       if (row.trial) totals.trials += n;
-      const currency = row.currency ?? "usd";
+      const currency = row.currency ?? planCurrency.toLowerCase();
       mrr.set(currency, (mrr.get(currency) ?? 0) + Number(row.amount ?? 0));
     }
   }
@@ -167,7 +168,7 @@ export async function paywallEarnings(db: Database, now = new Date()) {
     if (!field) continue;
     const n = Number(row.n ?? 0);
     const amount = Number(row.amount ?? 0);
-    const currency = row.currency ?? "usd";
+    const currency = row.currency ?? planCurrency.toLowerCase();
     totals[field] += n;
     const paywall = byPaywall.get(row.id) ?? {
       shows: 0,

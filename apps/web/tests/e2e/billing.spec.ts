@@ -232,8 +232,8 @@ test("an owner sees seats used and paid on a per-seat plan", async ({
   await expect(seats).toContainText("1 open invitation holds a seat");
   await expect(
     page.getByRole("article", { name: "Team" }).locator(".plan-price"),
-  ).toHaveText("$10 a seat a month");
+  ).toHaveText("£8 a seat a month");
   await expect(
-    page.getByText("Prices are in USD ($), as checkout charges them."),
+    page.getByText("Prices are in GBP (£), as checkout charges them."),
   ).toBeVisible();
 });

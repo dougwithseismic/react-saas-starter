@@ -63,9 +63,9 @@ test("plans resolve from the subscription status and grant shared entitlements",
 test("plans are flat or per seat, and a full plan points at a roomier one", () => {
   assert.equal(isPerSeat("pro"), false);
   assert.equal(isPerSeat("team"), true);
-  assert.deepEqual(priceParts(plans.pro), { amount: "$19", unit: "/month" });
+  assert.deepEqual(priceParts(plans.pro), { amount: "£15", unit: "/month" });
   assert.deepEqual(priceParts(plans.team), {
-    amount: "$10",
+    amount: "£8",
     unit: "/seat/month",
   });
   assert.equal(roomierPlan("free"), "pro");

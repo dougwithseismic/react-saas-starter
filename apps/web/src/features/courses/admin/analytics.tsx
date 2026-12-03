@@ -12,6 +12,7 @@ import {
   analyticsWindows,
   type CourseFunnel,
   type CourseFunnelStep,
+  planCurrency,
 } from "@repo/contracts";
 import { Alert, Segmented, SegmentedItem } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -169,7 +170,7 @@ function Revenue({ data }: { data: CourseFunnel }) {
     ? revenue.mrr
         .map((one) => formatMoney(one.amount, one.currency))
         .join(" + ")
-    : formatMoney(0, "usd");
+    : formatMoney(0, planCurrency);
   const paid = revenue.subscriptions - revenue.trials;
   return (
     <div className="grid grid-cols-3 gap-2.5 max-lg:grid-cols-1">

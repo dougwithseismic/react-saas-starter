@@ -347,6 +347,10 @@
     font-family: var(--font-mono);
     font-size: 14px;
   }
+  .vs-cost-currency {
+    margin-bottom: 16px;
+    color: var(--disable);
+  }
   .vs-cost-inputs {
     width: 100%;
     border-collapse: collapse;

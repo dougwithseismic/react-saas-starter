@@ -148,7 +148,7 @@ before any symbol is stripped, as is anything else that isn't an amount ("1,2,3"
 filter shows the same message and filters nothing. Changing the currency relabels the amounts
 and converts nothing, and Settings says so before saving. When the store's currency isn't
 billing's `planCurrency`, Settings says plans are billed in that one, so the site shows two
-currencies. The cart and checkout's order summary say which currency is charged by its code
+currencies. Both are GBP as shipped, so it says nothing until the shop's currency changes. The cart and checkout's order summary say which currency is charged by its code
 (`currencyWords`: "Charged in GBP (£)."), since "$" alone could be any dollar.
 
 **Variants.** `variantCombinations(options)` lists every combination in order. A product has

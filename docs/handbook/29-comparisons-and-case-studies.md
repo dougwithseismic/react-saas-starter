@@ -96,6 +96,11 @@ your provider for it directly. The chart's footnote says so, with the other assu
 cards, annual billing, the cheapest plan that fits, and a $10 average order. Railway's and
 Stripe's pricing pages are listed under the bars, before the platform's.
 
+The chart stays in US dollars on a site that sells in pounds: the platforms publish their prices
+in dollars, and Railway and Stripe's US card fees are dollar figures too, so converting would add
+a rate nobody quotes. The block says its currency under the formula ("Amounts are in USD ($)."),
+whatever `currency` it's given.
+
 **The competitor list.** A comparison with a named platform is data, not a hand-built page:
 `packages/contracts/src/site-template/versus/`.
 

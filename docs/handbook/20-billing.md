@@ -33,9 +33,9 @@ the web app:
   plan before it (`prepaidCovers`). Put a new plan where it ranks, not at the end.
 - `plans`: each plan's `name`, `description`, `pricing` (`flat` or `perSeat`), display `price`
   (a label only; Checkout shows the real amount), `trialDays` and `entitlements`.
-- `planCurrency` (USD): the currency the plans' Stripe prices charge in, which every `price`
+- `planCurrency` (GBP, the demo site's currency since 2026-12-03): the currency the plans' Stripe prices charge in, which every `price`
   label is written in (a unit test holds them to its symbol). While billing is on, Billing says
-  "Prices are in USD ($)" under the plans, and Admin → Store → Settings warns when the shop sells in another
+  "Prices are in GBP (£)" under the plans, and Admin → Store → Settings warns when the shop sells in another
   currency, so the site doesn't show two unawares. Changing it means new labels and Stripe prices
   in the new currency.
 - `entitlements`: `seats` and `projects` (`null` means no limit) and `features` from
@@ -54,7 +54,7 @@ plan and `{plan.team.price}`-style tokens fill in prices, limits and trials in p
 the FAQ (on pricing, features, partners and contact) and the pricing JSON-LD follow on the next deploy, with no page edit.
 
 **Seats** (PRD 63, `modules/billing/seats.ts`). A flat plan costs the same for any team up to
-its `seats`. A per-seat plan (`pricing: "perSeat"`; Team in the example, $10 a seat up to 100)
+its `seats`. A per-seat plan (`pricing: "perSeat"`; Team in the example, £8 a seat up to 100)
 charges for each member, and its `seats` is a cap (`null` for none).
 
 - Members and open invitations (pending, not expired) each take a seat. While billing is on,
@@ -320,7 +320,7 @@ through post locks. To sell one called Supporter:
    below it: `planIds` becomes `["free", "supporter", "pro", "team"]` and `paidPlanIds`
    `["supporter", "pro", "team"]` (Pro and Team must then read every Supporter post too). Add
    an entry in `plans` such as
-   `{ id: "supporter", name: "Supporter", description: "Every post, in full.", pricing: "flat", price: "$5 a month", trialDays: 0, entitlements: { seats: 1, projects: 3, features: [] } }`, with at least Free's entitlements.
+   `{ id: "supporter", name: "Supporter", description: "Every post, in full.", pricing: "flat", price: "£5 a month", trialDays: 0, entitlements: { seats: 1, projects: 3, features: [] } }`, with at least Free's entitlements.
 2. Create its monthly price in Stripe, set `STRIPE_PRICE_SUPPORTER` and add it to
    `planPrices`, the env files and `turbo.json` as that recipe says.
 3. Lock each paid post with `{ "plans": ["supporter", "pro", "team"] }` (or `{ "paid": true }`,
@@ -335,7 +335,7 @@ Stripe's webhook stays the only writer of the subscription, as for every plan.
 ### Make a plan per seat, or flat
 
 1. In `packages/contracts/src/billing.ts`, set the plan's `pricing` and its `price` label
-   (`"$10 a seat a month"`). For a per-seat plan, `entitlements.seats` is the cap; `null` lifts
+   (`"£8 a seat a month"`). For a per-seat plan, `entitlements.seats` is the cap; `null` lifts
    it.
 2. In Stripe, give the plan a per-unit recurring price and allow quantity changes on it in the
    Customer Portal settings. Put its id **first** in `STRIPE_PRICE_<PLAN>`. Keep an old flat

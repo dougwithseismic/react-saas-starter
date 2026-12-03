@@ -4,7 +4,7 @@
 // sends and the head the browser keeps after navigating always agree.
 
 import { z } from "zod";
-import { plans, priceParts } from "./billing.js";
+import { planCurrency, plans, priceParts } from "./billing.js";
 import { siteConsentInputSchema } from "./consent.js";
 import { demoClipId } from "./demo-clip.js";
 import { isLibraryVideo } from "./embeds.js";
@@ -635,11 +635,11 @@ export function sitePageStructuredData(input: SitePageInput) {
         name: plan.name,
         description: plan.description,
         price: priceNumber(plan.price),
-        priceCurrency: "USD",
+        priceCurrency: planCurrency,
         priceSpecification: {
           "@type": "UnitPriceSpecification",
           price: priceNumber(plan.price),
-          priceCurrency: "USD",
+          priceCurrency: planCurrency,
           unitText: priceParts(plan).unit.slice(1).replaceAll("/", " per "),
         },
       })),
