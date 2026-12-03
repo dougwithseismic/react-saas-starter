@@ -31,7 +31,11 @@
  *   A feature that moved group (the store, from Run to Sell) arrives in
  *   its new group's section, and its card goes from the old group's in
  *   the same draft, unless a person edited that card: then it stays, and
- *   the report says so.
+ *   the report says so. A section whose words a release rewrites (the home
+ *   page's hero, `refreshedSectionBlocks`) gets the template's new words in
+ *   the same draft, but only where it's still as a released template wrote
+ *   it (its props match a fingerprint in template-versions.json
+ *   `sections`): one a person rewrote stays as it is.
  * - Anything else (unpublished changes, a test running or set up, audience
  *   rules, translations, an agent's edits waiting, a scheduled publish, or
  *   named with --skip): left alone and listed.
@@ -128,6 +132,22 @@ const newSectionBlocks = new Set([
   "FeatureBand",
   "FeatureSections",
 ]);
+
+/**
+ * The section blocks whose words a release can rewrite on an edited page
+ * (PRD 115): the home page's hero. The site-versions script records the
+ * fingerprint of every released copy's props (template-versions.json
+ * `sections`), so the patch can tell a hero the template wrote from one a
+ * person changed.
+ */
+export const refreshedSectionBlocks = new Set(["HomeHero"]);
+
+/** A section's props as a short hash, as template-versions.json `sections` holds them. */
+export const sectionFingerprint = (node: { props?: Record<string, unknown> }) =>
+  componentFingerprint(node.props ?? {});
+
+/** Every released copy of each refreshed block's props, by block. */
+export type SectionPrints = Record<string, string[]>;
 
 /** Blocks whose cards are features, each feature's card once on a page. */
 const featureCardBlocks = new Set(["FeatureBand", "FeatureSections"]);
@@ -236,6 +256,8 @@ export type PatchAction =
       moved: string[];
       /** Features whose old card a person edited, so it stays beside the new one. */
       kept: string[];
+      /** Sections given the template's new words (the home page's hero), by name. */
+      refreshed?: string[];
       content: PageContent;
     }
   | { kind: "current"; slug: string }
@@ -394,6 +416,58 @@ export function withNewSections(
 }
 
 /**
+ * The template's new words for the page's refreshed sections (the home
+ * page's hero), in a copy of its tree: a section's props become the
+ * template's where they're still a released template's copy (`released`)
+ * and differ from the template's now. One a person rewrote is named in
+ * `kept`; one the page doesn't have isn't added; new words offered before
+ * aren't offered again, so a person who put their old ones back keeps them.
+ */
+export function withRefreshedSections(
+  stored: PageContent,
+  template: PageContent,
+  released: SectionPrints = {},
+  offered: Iterable<string> = [],
+): {
+  content: PageContent;
+  refreshed: string[];
+  keys: string[];
+  kept: string[];
+} {
+  const content = structuredClone(stored) as Record<string, Node>;
+  const refreshed: string[] = [];
+  const keys: string[] = [];
+  const kept: string[] = [];
+  const root = content.ROOT as Node | undefined;
+  const order = (template.ROOT as Node | undefined)?.nodes;
+  if (!root?.nodes || !order)
+    return { content: content as PageContent, refreshed, keys, kept };
+  const skip = new Set(offered);
+  const placed = counterparts(content, root.nodes, template, order);
+  for (const id of order) {
+    const theirs = template[id] as Node | undefined;
+    const block = theirs?.type?.resolvedName ?? "";
+    const own = placed.get(id);
+    const mine = own ? content[own] : undefined;
+    if (!theirs || !mine || !refreshedSectionBlocks.has(block)) continue;
+    if (canonical(mine.props ?? {}) === canonical(theirs.props ?? {})) continue;
+    const key = `${block}:words:${sectionFingerprint(theirs)}`;
+    if (skip.has(key)) continue;
+    if (!(released[block] ?? []).includes(sectionFingerprint(mine))) {
+      kept.push(mine.custom?.displayName || block);
+      continue;
+    }
+    content[own as string] = {
+      ...mine,
+      props: structuredClone(theirs.props ?? {}),
+    };
+    refreshed.push(mine.custom?.displayName || block);
+    keys.push(key);
+  }
+  return { content: content as PageContent, refreshed, keys, kept };
+}
+
+/**
  * A feature that moved group comes with its new group's section (`fresh`,
  * just added); its card in another section of the same block on the page
  * goes, so the feature is listed, and its anchor used, once. A card a
@@ -492,11 +566,18 @@ export function planSitePatch({
   gone = {},
   skip = [],
   replace = [],
+  sections = {},
 }: {
   template: TemplatePageRow[];
   stored: StoredPage[];
   /** Fingerprints of every version of each template page, by slug. */
   known: Record<string, string[]>;
+  /**
+   * Fingerprints of every released copy of each refreshed section's props,
+   * by block (template-versions.json `sections`): where an edited page's
+   * hero is one, the hero gets the template's new words in its draft.
+   */
+  sections?: SectionPrints;
   /**
    * Whether the template was ever installed here (templateReach). A site it
    * never was on deleted nothing, so `gone.earlier` doesn't count.
@@ -631,28 +712,43 @@ export function planSitePatch({
       page.content,
       offered,
     );
-    if (!next)
+    // And the template's new words for a hero nobody rewrote (PRD 115).
+    const words = withRefreshedSections(
+      next?.content ?? (row.content as PageContent),
+      page.content,
+      sections,
+      offered,
+    );
+    if (!next && !words.refreshed.length)
       return leave(
-        offered.length &&
-          withNewSections(row.content as PageContent, page.content)
-          ? "it's been edited, and the template's new sections were offered to it before"
-          : "it's been edited, and the template has no new sections for it",
+        words.kept.length
+          ? `it's been edited, and a person rewrote its ${words.kept.join(", ")}, so the template's new words for it stay out`
+          : offered.length &&
+              (withNewSections(row.content as PageContent, page.content) ||
+                withRefreshedSections(
+                  row.content as PageContent,
+                  page.content,
+                  sections,
+                ).refreshed.length)
+            ? "it's been edited, and the template's new sections were offered to it before"
+            : "it's been edited, and the template has no new sections for it",
       );
     // The draft writes the page's own blocks back with the new sections: a
     // link the site refuses among them (saved before PRD 97 part B) is
     // fixed in the editor first, as any save of the page would ask.
-    const unsafe = unsafeContentLink(next.content);
+    const unsafe = unsafeContentLink(words.content);
     if (unsafe)
       return leave(`it has a link the site refuses, to fix first. ${unsafe}`);
     return {
       kind: "draft",
       slug: page.slug,
       id: row.id,
-      added: next.added,
-      keys: next.keys,
-      moved: next.moved,
-      kept: next.kept,
-      content: next.content,
+      added: next?.added ?? [],
+      keys: [...(next?.keys ?? []), ...words.keys],
+      moved: next?.moved ?? [],
+      kept: next?.kept ?? [],
+      ...(words.refreshed.length ? { refreshed: words.refreshed } : {}),
+      content: words.content,
     };
   });
 }
@@ -1088,6 +1184,7 @@ export async function runSitePatch(
   {
     apply,
     known = templateVersions.versions as Record<string, string[]>,
+    sections = templateVersions.sections as SectionPrints,
     earlier = templateVersions.earlier,
     since = templateVersions.since as Record<string, number>,
     points = templateVersions.points as TemplatePoints,
@@ -1109,6 +1206,8 @@ export async function runSitePatch(
   }: {
     apply: boolean;
     known?: Record<string, string[]>;
+    /** Every released copy of each refreshed section's props, by block. */
+    sections?: SectionPrints;
     /** Slugs an earlier release's template had. */
     earlier?: string[];
     /** The point each slug first appeared at. */
@@ -1297,6 +1396,7 @@ export async function runSitePatch(
       planSitePatch({
         template: pages,
         known,
+        sections,
         installed,
         gone: {
           redirected,
@@ -1638,7 +1738,12 @@ export function describeSitePatch(
             : `  replace  ${where}`,
         );
       else if (action.kind === "draft") {
-        lines.push(`  draft    ${where}: adds ${action.added.join(", ")}`);
+        const words = action.refreshed?.length
+          ? `gives ${action.refreshed.join(", ")} the template's new words`
+          : "";
+        lines.push(
+          `  draft    ${where}: ${[action.added.length ? `adds ${action.added.join(", ")}` : "", words].filter(Boolean).join(" and ")}`,
+        );
         if (action.moved.length)
           lines.push(`           and moves ${action.moved.join("; ")}`);
         if (action.kept.length)

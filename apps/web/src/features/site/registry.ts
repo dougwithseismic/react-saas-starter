@@ -17,6 +17,7 @@ import { EmailSignup, GatedDownload } from "./blocks/audience";
 import { BookCall } from "./blocks/book-call";
 import { BuiltWith } from "./blocks/built-with";
 import { Alternatives, Comparison } from "./blocks/compare";
+import { CostCurve } from "./blocks/cost-curve";
 import { DemoLibrary, FeatureHero, FeaturePoints } from "./blocks/feature-page";
 import { FeatureBand, FeatureClip, FeatureSections } from "./blocks/features";
 import { Form } from "./blocks/form";
@@ -32,6 +33,7 @@ import {
   SolutionPoints,
 } from "./blocks/solutions";
 import { CustomerStory } from "./blocks/story";
+import { AgentSession, OwnVsRent, VersusHero } from "./blocks/versus";
 // Inter comes with the app's base styles (@repo/ui); Tanker is self-hosted
 // by kit/site.css.
 import "./kit/site.css";
@@ -87,4 +89,9 @@ export const siteResolver: Record<string, UserComponent<never>> = {
   ...communityBlocks,
   // "Built with Overlays →" (PRD 106)
   BuiltWith: BuiltWith as UserComponent<never>,
+  // The starter against named platforms (PRD 115, part A)
+  VersusHero: VersusHero as UserComponent<never>,
+  OwnVsRent: OwnVsRent as UserComponent<never>,
+  CostCurve: CostCurve as UserComponent<never>,
+  AgentSession: AgentSession as UserComponent<never>,
 };

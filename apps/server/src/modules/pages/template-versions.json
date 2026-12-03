@@ -1,6 +1,6 @@
 {
-  "commits": 180,
-  "point": 47,
+  "commits": 164,
+  "point": 48,
   "earlier": [
     "about",
     "account/member-profile",
@@ -64,11 +64,13 @@
     "features/sso",
     "features/store",
     "features/webhooks",
+    "get-started",
     "guides",
     "guides/add-a-page-block",
     "guides/add-a-plan",
     "guides/deploy-to-railway",
     "guides/get-found",
+    "guides/know-your-numbers",
     "guides/write-an-article",
     "home",
     "integrations",
@@ -81,6 +83,12 @@
     "newsletter/archive",
     "newsletter/post",
     "not-found",
+    "overlays/launch-checklist",
+    "overlays/try-a-form",
+    "overlays/try-it",
+    "overlays/was-this-helpful",
+    "overlays/welcome-back",
+    "overlays/whats-new",
     "partners",
     "pricing",
     "site-footer",
@@ -107,7 +115,9 @@
     "blog/pages-without-a-deploy": 1,
     "changelog": 4,
     "community/home": 40,
+    "compare": 48,
     "compare/starter-vs-building-it-yourself": 10,
+    "compare/starter-vs-kajabi": 48,
     "contact": 1,
     "courses/course": 30,
     "courses/list": 30,
@@ -245,11 +255,13 @@
     ],
     "changelog": ["164dabfa67362e18", "9e2dfaa497596f3b"],
     "community/home": ["53cdeb36c65b48b4"],
+    "compare": ["0801037b7bda4955"],
     "compare/starter-vs-building-it-yourself": [
       "2a8d1ee5972c1256",
       "a23f6756aeb3a6ce",
       "ae5eba28eae1bf5a"
     ],
+    "compare/starter-vs-kajabi": ["9ed4c45a9b8b09b5"],
     "contact": [
       "1326b8b1cba47494",
       "19bfd2d4f5d3be60",
@@ -272,6 +284,7 @@
       "2dd76da5d9433e1a",
       "2fb307c846d80b5f",
       "405f157a947cded4",
+      "437dd77a8f182bb6",
       "5883ec80dc03c690",
       "59bc25b2c57e1d28",
       "5c8d3d5cef915573",
@@ -354,11 +367,7 @@
     "features/effects": ["08eac61fc0948f9e", "80eb69e457fc2790"],
     "features/email": ["5aa8984872689262"],
     "features/embeds": ["1a9e709c70fd6ebb", "4945269a7ba25783"],
-    "features/forms": [
-      "24a2e71adc91da0f",
-      "6fda0ee608a7b753",
-      "e5ad51107df14c1b"
-    ],
+    "features/forms": ["24a2e71adc91da0f", "6fda0ee608a7b753"],
     "features/free-tools": ["5e3a73b377b2b474"],
     "features/glossary": ["46aff55780f42e73", "e24d02707eefcfcd"],
     "features/headers-and-files": ["5731a7f5a076503b", "8df4a1e3a3a722bd"],
@@ -382,11 +391,7 @@
       "d4bb02906bceb841",
       "fff95c45c676eca9"
     ],
-    "features/overlays": [
-      "b18e0e6b7b0cb823",
-      "cd3bb275652e7198",
-      "d4e504dd0222e46c"
-    ],
+    "features/overlays": ["cd3bb275652e7198", "d4e504dd0222e46c"],
     "features/page-editor": [
       "0b644f4b4db307c0",
       "2e03b91ef9b1a7e2",
@@ -396,11 +401,7 @@
       "d20ef4ed2e261ca7"
     ],
     "features/page-history": ["515fc5756fa026b9", "a611304f71e52222"],
-    "features/paywalls": [
-      "0e0ccbc8ca6f5709",
-      "464079de5d095428",
-      "9e495627cc28cfcb"
-    ],
+    "features/paywalls": ["0e0ccbc8ca6f5709", "464079de5d095428"],
     "features/personalisation": ["5bfc41362fb9152f", "a497fb571c3e4b26"],
     "features/preview-and-schedule": ["48d66cb214fdaad5", "a9d55c0a882dfb48"],
     "features/product-feeds": [
@@ -481,6 +482,7 @@
       "6c81d4ab0737ad4f",
       "6f42372c55233309",
       "70038c40856a0b88",
+      "86da6415462dc9ce",
       "898dc27c4f38a863",
       "8f972054b0279a23",
       "a56779af40e446bc",
@@ -489,7 +491,6 @@
       "ad98ea1b4c4550b3",
       "b91045d83ddf5018",
       "ba5b69f9ceacefef",
-      "bd5635e635031fe0",
       "c02781676a9cca70",
       "ca53f4ef85fed255",
       "ccf520567f9b5f2d",
@@ -497,7 +498,6 @@
       "d5e9bd8a0b52e7d8",
       "dbc80d7d45dd8559",
       "e49978ec91242063",
-      "e9ae9644a221c41e",
       "eb10793607df792b",
       "f5293c1c8b8301fd",
       "fba5e2fa614e138d"
@@ -548,12 +548,8 @@
     "overlays/try-a-form": ["c3f6b624b7835c14"],
     "overlays/try-it": ["75c8269df0020b18"],
     "overlays/was-this-helpful": ["835b429c4a4c86a0"],
-    "overlays/welcome-back": ["8454efc351bb134c", "9bd412059d850d55"],
-    "overlays/whats-new": [
-      "71ecd41d3b740a6a",
-      "8b1d7da421293cee",
-      "d04305bc71aa3520"
-    ],
+    "overlays/welcome-back": ["8454efc351bb134c"],
+    "overlays/whats-new": ["d04305bc71aa3520"],
     "partners": [
       "20b933f17d4b2145",
       "2867f64ca4a94659",
@@ -585,6 +581,7 @@
       "093da748d54e9049",
       "13c6eaa5448d7e8f",
       "2ce422c8c981e230",
+      "71f324a9af21e249",
       "72ceed4ae61b3ff0",
       "7a06dd930f33f92f",
       "a03681e505236e2d",
@@ -692,10 +689,16 @@
     "community/home": {
       "53cdeb36c65b48b4": 40
     },
+    "compare": {
+      "0801037b7bda4955": 48
+    },
     "compare/starter-vs-building-it-yourself": {
       "2a8d1ee5972c1256": 19,
       "a23f6756aeb3a6ce": 23,
       "ae5eba28eae1bf5a": 10
+    },
+    "compare/starter-vs-kajabi": {
+      "9ed4c45a9b8b09b5": 48
     },
     "contact": {
       "1326b8b1cba47494": 23,
@@ -723,6 +726,7 @@
       "2dd76da5d9433e1a": 46,
       "2fb307c846d80b5f": 11,
       "405f157a947cded4": 39,
+      "437dd77a8f182bb6": 48,
       "5883ec80dc03c690": 20,
       "59bc25b2c57e1d28": 24,
       "5c8d3d5cef915573": 16,
@@ -852,8 +856,7 @@
     },
     "features/forms": {
       "24a2e71adc91da0f": 47,
-      "6fda0ee608a7b753": 38,
-      "e5ad51107df14c1b": 47
+      "6fda0ee608a7b753": 38
     },
     "features/free-tools": {
       "5e3a73b377b2b474": 38
@@ -902,7 +905,6 @@
       "fff95c45c676eca9": 1
     },
     "features/overlays": {
-      "b18e0e6b7b0cb823": 47,
       "cd3bb275652e7198": 38,
       "d4e504dd0222e46c": 47
     },
@@ -920,8 +922,7 @@
     },
     "features/paywalls": {
       "0e0ccbc8ca6f5709": 47,
-      "464079de5d095428": 38,
-      "9e495627cc28cfcb": 47
+      "464079de5d095428": 38
     },
     "features/personalisation": {
       "5bfc41362fb9152f": 38,
@@ -1034,6 +1035,7 @@
       "6c81d4ab0737ad4f": 21,
       "6f42372c55233309": 16,
       "70038c40856a0b88": 15,
+      "86da6415462dc9ce": 48,
       "898dc27c4f38a863": 18,
       "8f972054b0279a23": 30,
       "a56779af40e446bc": 20,
@@ -1042,7 +1044,6 @@
       "ad98ea1b4c4550b3": 46,
       "b91045d83ddf5018": 40,
       "ba5b69f9ceacefef": 38,
-      "bd5635e635031fe0": 47,
       "c02781676a9cca70": 32,
       "ca53f4ef85fed255": 27,
       "ccf520567f9b5f2d": 33,
@@ -1050,7 +1051,6 @@
       "d5e9bd8a0b52e7d8": 41,
       "dbc80d7d45dd8559": 3,
       "e49978ec91242063": 13,
-      "e9ae9644a221c41e": 47,
       "eb10793607df792b": 11,
       "f5293c1c8b8301fd": 24,
       "fba5e2fa614e138d": 19
@@ -1118,12 +1118,9 @@
       "835b429c4a4c86a0": 47
     },
     "overlays/welcome-back": {
-      "8454efc351bb134c": 47,
-      "9bd412059d850d55": 47
+      "8454efc351bb134c": 47
     },
     "overlays/whats-new": {
-      "71ecd41d3b740a6a": 47,
-      "8b1d7da421293cee": 47,
       "d04305bc71aa3520": 47
     },
     "partners": {
@@ -1157,6 +1154,7 @@
       "093da748d54e9049": 13,
       "13c6eaa5448d7e8f": 19,
       "2ce422c8c981e230": 4,
+      "71f324a9af21e249": 48,
       "72ceed4ae61b3ff0": 9,
       "7a06dd930f33f92f": 47,
       "a03681e505236e2d": 1,
@@ -1225,5 +1223,35 @@
   "components": {
     "sample_component_feature_card": ["51acbc909b67e85f"],
     "sample_component_stat_card": ["d8230817d17f36d0"]
+  },
+  "sections": {
+    "HomeHero": [
+      "0a714e8fe202de2a",
+      "11f77db8173753e3",
+      "2529b0d77778142e",
+      "2710f580c4bf0e84",
+      "3dc10b4768da9462",
+      "426bea08a4d06adf",
+      "44e5d287dfe68504",
+      "595b5f0f90110492",
+      "5d1fdda83f4a0518",
+      "65513587acfec514",
+      "66f77c29e1bd866b",
+      "73f999d761aa6707",
+      "76412e48b00d6b23",
+      "812b05f9e67b8122",
+      "8274a0aa82793d11",
+      "83645c27ccba6499",
+      "8d3515048eee0dcc",
+      "94b79871af0c906d",
+      "ad1be41e12b07c3e",
+      "bbd53d4e6d5818fe",
+      "c2f72f62fe2950a4",
+      "cd23905f74bd410b",
+      "dd7130b56d384fdb",
+      "e06e8f07a8bf147c",
+      "eec7f9407cf089b8",
+      "feb62d361a21d1f4"
+    ]
   }
 }

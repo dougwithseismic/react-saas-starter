@@ -31,6 +31,11 @@
  * component (its tree, props and variants, and its published copy), so the
  * patch knows an older template's copy from one a person changed.
  *
+ * `sections` lists the fingerprints of every copy of the props of each
+ * block whose words a release can rewrite on an edited page (the home
+ * page's hero, refreshedSectionBlocks, PRD 115), so the patch gives a hero
+ * the template's new words only where no person rewrote it.
+ *
  * The patch brings an older copy up to the template in place, so every
  * instance on every page shows the new one at once, the site's own pages
  * included: it fails, writing nothing, if a sample component as it is now
@@ -50,6 +55,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   componentFingerprint,
   pageFingerprint,
+  refreshedSectionBlocks,
+  sectionFingerprint,
 } from "../src/modules/pages/template-patch.js";
 
 type TemplateModule = {
@@ -95,6 +102,27 @@ const mainline = list("--first-parent", "--reverse", base);
 
 /** Each sample component's fingerprints, by id, from every template read. */
 const componentPrints = new Map<string, Set<string>>();
+/** Each refreshed block's props fingerprints, by block, from every template read. */
+const sectionPrints = new Map<string, Set<string>>();
+type Section = {
+  type?: { resolvedName?: string };
+  props?: Record<string, unknown>;
+};
+/** The refreshed blocks among a page's top-level sections, noted. */
+const noteSections = (content: unknown) => {
+  const tree = (content ?? {}) as Record<
+    string,
+    Section & { nodes?: string[] }
+  >;
+  for (const id of tree.ROOT?.nodes ?? []) {
+    const node = tree[id];
+    const block = node?.type?.resolvedName ?? "";
+    if (!node || !refreshedSectionBlocks.has(block)) continue;
+    const seen = sectionPrints.get(block) ?? new Set<string>();
+    seen.add(sectionFingerprint(node));
+    sectionPrints.set(block, seen);
+  }
+};
 /** Each sample component's copies in released templates, by id and fingerprint. */
 type Released = { commit: string; data: unknown };
 const releasedSamples = new Map<string, Map<string, Released>>();
@@ -111,6 +139,7 @@ const stateOf = (mod: TemplateModule): State | null => {
     mod.siteTemplate.map((page) => {
       const content = mod.templateContent?.(page);
       const sets = mod.withEachSampleSet?.(content) ?? [content];
+      for (const each of sets) noteSections(each);
       return [
         page.slug,
         [
@@ -276,6 +305,12 @@ writeFileSync(
       ),
       components: Object.fromEntries(
         bySlug(componentPrints).map(([id, prints]) => [id, [...prints].sort()]),
+      ),
+      sections: Object.fromEntries(
+        bySlug(sectionPrints).map(([block, prints]) => [
+          block,
+          [...prints].sort(),
+        ]),
       ),
     },
     null,

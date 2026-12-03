@@ -1,0 +1,649 @@
+/*
+ * The comparison pages' blocks (PRD 115), in the site's tokens: the dark
+ * hero band with the two names facing each other, the ownership grid's two
+ * tones (theirs whitesmoke, ours near-black), the cost chart's bars (ours in
+ * the accent) and the terminal window. Tiers follow marketing.css (991 / 767
+ * / 479, read from the page container). Every entrance is CSS from first
+ * paint; the editor, still previews and reduced motion show the end state.
+ */
+@layer components {
+  /* ------------------------------------------------------------ Hero */
+
+  .vs-hero-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .vs-faceoff {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(16px, 2.5cqi, 40px);
+    width: 100%;
+    margin-top: 24px;
+    font-family: var(--font-display);
+    font-size: clamp(48px, 8.4cqi, 128px);
+    font-weight: 400;
+    line-height: 0.95;
+    text-transform: uppercase;
+  }
+  .vs-name {
+    overflow-wrap: anywhere;
+  }
+  .vs-name[data-side="us"] {
+    color: var(--off-white);
+    text-align: end;
+  }
+  /* Theirs in outline: the same weight of type, quieter. */
+  .vs-name[data-side="them"] {
+    color: transparent;
+    text-align: start;
+    -webkit-text-stroke: 0.025em var(--off-white);
+  }
+  .vs-badge {
+    display: grid;
+    width: clamp(56px, 6cqi, 88px);
+    aspect-ratio: 1;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--primary);
+    color: var(--off-white);
+    font-size: clamp(22px, 2.3cqi, 34px);
+    line-height: 1;
+  }
+  .vs-hero-answer {
+    max-width: 920px;
+    margin-top: 40px;
+    color: var(--off-white);
+    text-wrap: balance;
+  }
+  .vs-hero .mk-hero-text {
+    max-width: 760px;
+  }
+
+  @keyframes vs-from-left {
+    from {
+      opacity: 0.001;
+      transform: translate3d(-12%, 0, 0);
+    }
+  }
+  @keyframes vs-from-right {
+    from {
+      opacity: 0.001;
+      transform: translate3d(12%, 0, 0);
+    }
+  }
+  @keyframes vs-pop {
+    0% {
+      opacity: 0.001;
+      transform: scale(0.4) rotate(-20deg);
+    }
+    70% {
+      transform: scale(1.08) rotate(4deg);
+    }
+  }
+  .vs-name[data-side="us"] {
+    animation: vs-from-left 0.9s var(--ease-out-expo) both;
+  }
+  .vs-name[data-side="them"] {
+    animation: vs-from-right 0.9s var(--ease-out-expo) 0.08s both;
+  }
+  .vs-badge {
+    animation: vs-pop 0.7s var(--ease-out-quad) 0.35s both;
+  }
+  .vs-hero .site-appear {
+    --appear-delay: 0.3s;
+  }
+  .site[data-editor] :is(.vs-name, .vs-badge) {
+    animation: none;
+  }
+
+  .vs-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    width: 100%;
+    margin-top: 64px;
+    text-align: start;
+  }
+  .vs-stats[data-count="1"] {
+    grid-template-columns: minmax(0, 420px);
+    justify-content: center;
+  }
+  .vs-stats[data-count="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vs-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 28px;
+    border: 1px solid #ffffff1a;
+    border-radius: var(--radius);
+    background: var(--secondary);
+  }
+  .vs-stat-value {
+    color: var(--primary);
+  }
+  .vs-stat-label {
+    color: var(--light-text);
+  }
+
+  /* --------------------------------------------------- Own vs rent */
+
+  .vs-own-head,
+  .vs-own-row {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 20px;
+  }
+  .vs-own-head {
+    padding-bottom: 16px;
+  }
+  .vs-own-head [data-side="them"] {
+    color: var(--disable);
+  }
+  .vs-own-head [data-side="us"] {
+    color: var(--primary);
+  }
+  .vs-own-row {
+    align-items: stretch;
+    padding-block: 20px;
+    border-top: 1px dashed var(--stroke);
+  }
+  .vs-own-topic {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: var(--neutral);
+  }
+  .vs-own-icon {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    place-items: center;
+    border-radius: 4px;
+    background: var(--peach);
+    color: var(--neutral);
+  }
+  .vs-own-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 20px 24px;
+    border-radius: var(--radius);
+  }
+  .vs-own-cell[data-side="them"] {
+    background: var(--card);
+    color: var(--dark-text);
+  }
+  .vs-own-cell[data-side="us"] {
+    background: var(--neutral);
+    color: var(--off-white);
+  }
+  /* The column's name, on each cell once the columns stack. */
+  .vs-own-tag {
+    display: none;
+  }
+  .vs-own-cell[data-side="them"] .vs-own-tag {
+    color: var(--disable);
+  }
+  .vs-own-cell[data-side="us"] .vs-own-tag {
+    color: var(--primary);
+  }
+
+  /* -------------------------------------------------------- Cost curve */
+
+  .vs-cost {
+    padding: 40px;
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+  .vs-cost-control {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    gap: 12px 20px;
+    margin-bottom: 32px;
+  }
+  .vs-cost-control label {
+    color: var(--disable);
+  }
+  .vs-cost-control output {
+    color: var(--neutral);
+    font-variant-numeric: tabular-nums;
+  }
+  .vs-cost-ends {
+    display: flex;
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    color: var(--disable);
+  }
+  .vs-cost-slider {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 32px;
+    margin: 0;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+  }
+  .vs-cost-slider::-webkit-slider-runnable-track {
+    height: 8px;
+    border-radius: 999px;
+    background: linear-gradient(
+      to right,
+      var(--primary) var(--fill),
+      var(--stroke) var(--fill)
+    );
+  }
+  .vs-cost-slider::-moz-range-track {
+    height: 8px;
+    border-radius: 999px;
+    background: linear-gradient(
+      to right,
+      var(--primary) var(--fill),
+      var(--stroke) var(--fill)
+    );
+  }
+  .vs-cost-slider::-webkit-slider-thumb {
+    width: 28px;
+    height: 28px;
+    margin-top: -10px;
+    border: 4px solid var(--off-white);
+    border-radius: 50%;
+    appearance: none;
+    background: var(--neutral);
+    box-shadow: 0 2px 8px #0000002e;
+  }
+  .vs-cost-slider::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border: 4px solid var(--off-white);
+    border-radius: 50%;
+    background: var(--neutral);
+    box-shadow: 0 2px 8px #0000002e;
+  }
+  .vs-cost-slider:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 4px;
+    border-radius: 4px;
+  }
+
+  .vs-cost-bars {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0 12px;
+  }
+  .vs-cost-bars caption {
+    caption-side: top;
+    color: var(--disable);
+    text-align: start;
+  }
+  .vs-cost-name {
+    width: 28%;
+    padding-right: 20px;
+    text-align: start;
+    vertical-align: middle;
+  }
+  .vs-cost-name > span {
+    display: block;
+  }
+  .vs-cost-name .t-h6 {
+    color: var(--neutral);
+  }
+  .vs-cost-plan {
+    color: var(--disable);
+  }
+  .vs-cost-cell {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .vs-cost-bar {
+    display: block;
+    width: var(--share);
+    max-width: calc(100% - 7.5em);
+    height: 48px;
+    flex: none;
+    border-radius: 6px;
+    background: var(--neutral);
+    transition: width 0.45s var(--ease-out-quad);
+  }
+  .vs-cost-value {
+    color: var(--neutral);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .vs-cost-row[data-us] .vs-cost-bar {
+    background: var(--primary);
+  }
+  .vs-cost-row[data-us] .vs-cost-name .t-h6,
+  .vs-cost-row[data-us] .vs-cost-value {
+    color: var(--primary);
+  }
+  .vs-cost-sentence {
+    margin-top: 20px;
+    color: var(--neutral);
+  }
+
+  .vs-cost-workings {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 40px;
+    margin-top: 40px;
+  }
+  .vs-cost-workings h3 {
+    margin-bottom: 12px;
+    color: var(--neutral);
+  }
+  .vs-cost-formula {
+    margin-bottom: 16px;
+    color: var(--dark-text);
+  }
+  .vs-cost-formula code {
+    font-family: var(--font-mono);
+    font-size: 14px;
+  }
+  .vs-cost-inputs {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .vs-cost-inputs th,
+  .vs-cost-inputs td {
+    padding: 10px 12px 10px 0;
+    border-bottom: 1px dashed var(--stroke);
+    text-align: start;
+    vertical-align: top;
+  }
+  .vs-cost-inputs thead th {
+    color: var(--disable);
+    font-weight: 500;
+  }
+  .vs-cost-inputs tbody th {
+    color: var(--neutral);
+    font-weight: 600;
+  }
+  .vs-cost-note {
+    display: block;
+    max-width: 36ch;
+    margin-top: 2px;
+    color: var(--disable);
+    font-weight: 400;
+  }
+  .vs-cost-footnote {
+    margin-top: 16px;
+    color: var(--disable);
+  }
+  .vs-cost-sources {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: var(--disable);
+  }
+  .vs-cost-sources a {
+    color: var(--neutral);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* ------------------------------------------------------ Agent session */
+
+  .vs-session-section {
+    background: var(--neutral);
+    color: var(--off-white);
+  }
+  .vs-terminal {
+    max-width: 880px;
+    margin-inline: auto;
+    overflow: hidden;
+    border: 1px solid #ffffff1f;
+    border-radius: 12px;
+    background: #0a0a0a;
+    box-shadow: 0 30px 80px #00000066;
+    text-align: start;
+  }
+  .vs-terminal-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid #ffffff14;
+    background: var(--secondary);
+  }
+  .vs-terminal-dots {
+    display: flex;
+    gap: 8px;
+  }
+  .vs-terminal-dots i {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--pink);
+  }
+  .vs-terminal-dots i:nth-child(2) {
+    background: var(--lemon);
+  }
+  .vs-terminal-dots i:nth-child(3) {
+    background: var(--leaf);
+  }
+  .vs-terminal-label {
+    margin-left: auto;
+    padding: 2px 10px;
+    border: 1px solid #ffffff33;
+    border-radius: 999px;
+    color: var(--light-text);
+  }
+  .vs-terminal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 28px;
+    font-family: var(--font-mono);
+    font-size: 15px;
+    line-height: 1.7;
+  }
+  .vs-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    /* File paths are one long word: they break rather than run out. */
+    overflow-wrap: anywhere;
+    transition: opacity 0.3s var(--ease-out-quad);
+  }
+  .vs-line[data-unseen] {
+    visibility: hidden;
+    opacity: 0;
+  }
+  .vs-unseen {
+    visibility: hidden;
+  }
+  .vs-prompt {
+    flex: none;
+    color: var(--primary);
+  }
+  .vs-line-ask {
+    color: var(--off-white);
+  }
+  .vs-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--light-text);
+  }
+  .vs-bullet {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    margin-top: 0.65em;
+    border-radius: 50%;
+    background: var(--cyan);
+  }
+  .vs-line-result {
+    color: var(--leaf);
+  }
+  .vs-tick {
+    flex: none;
+    margin-top: 0.35em;
+  }
+  @keyframes vs-blink {
+    50% {
+      opacity: 0;
+    }
+  }
+  .vs-caret {
+    display: inline-block;
+    width: 0.55em;
+    height: 1.1em;
+    margin-left: 2px;
+    vertical-align: text-bottom;
+    background: var(--primary);
+    animation: vs-blink 1s steps(1) infinite;
+  }
+  .vs-command {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: 880px;
+    margin: 20px auto 0;
+    padding: 12px 12px 12px 18px;
+    border: 1px solid #ffffff1f;
+    border-radius: var(--radius);
+    background: var(--secondary);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    text-align: start;
+  }
+  .vs-command-text {
+    min-width: 0;
+    flex: 1;
+    overflow-x: auto;
+    color: var(--off-white);
+    white-space: nowrap;
+  }
+  .vs-command-copy {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    place-items: center;
+    border-radius: 6px;
+    color: var(--light-text);
+    transition:
+      color 0.3s,
+      background-color 0.3s;
+  }
+  .vs-command-copy:hover,
+  .vs-command-copy:focus-visible {
+    background: #ffffff14;
+    color: var(--off-white);
+  }
+
+  /* ------------------------------------------------------------- Tiers */
+
+  @container page (max-width: 991.98px) {
+    .vs-stats,
+    .vs-stats[data-count="2"] {
+      grid-template-columns: minmax(0, 1fr);
+      max-width: 520px;
+      margin-top: 48px;
+    }
+    .vs-own-row {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .vs-own-head {
+      display: none;
+    }
+    .vs-own-topic {
+      grid-column: 1 / -1;
+    }
+    .vs-own-tag {
+      display: block;
+    }
+    .vs-cost-workings {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @container page (max-width: 767.98px) {
+    .vs-faceoff {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+      gap: 12px;
+      font-size: clamp(44px, 14cqi, 72px);
+    }
+    .vs-name[data-side] {
+      text-align: center;
+    }
+    .vs-hero-answer {
+      margin-top: 28px;
+      font-size: 24px;
+    }
+    .vs-own-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+    .vs-cost {
+      padding: 24px 20px;
+    }
+    .vs-cost-bars,
+    .vs-cost-bars tbody,
+    .vs-cost-row,
+    .vs-cost-name {
+      display: block;
+      width: 100%;
+    }
+    /* Out of a table box, a caption would shrink to its longest word. */
+    .vs-cost-bars caption {
+      display: block;
+      margin-bottom: 16px;
+    }
+    .vs-cost-row + .vs-cost-row {
+      margin-top: 16px;
+    }
+    .vs-cost-name {
+      margin-bottom: 8px;
+      padding-right: 0;
+    }
+    .vs-cost-name > span {
+      display: inline;
+    }
+    .vs-cost-plan::before {
+      content: " · ";
+    }
+    .vs-cost-bar {
+      height: 36px;
+    }
+    .vs-cost-inputs {
+      display: block;
+      overflow-x: auto;
+    }
+    .vs-terminal-body {
+      padding: 20px;
+      font-size: 13px;
+    }
+    .vs-command {
+      font-size: 13px;
+    }
+    /* The whole command in view, wrapped; Copy still copies it whole. */
+    .vs-command-text {
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .vs-name,
+    .vs-badge,
+    .vs-caret {
+      animation: none;
+    }
+    .vs-cost-bar,
+    .vs-line {
+      transition: none;
+    }
+  }
+}

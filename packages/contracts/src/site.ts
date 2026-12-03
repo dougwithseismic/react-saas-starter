@@ -116,6 +116,11 @@ export const siteBlockNames = [
   "UiKit",
   // The site shows itself off (PRD 106): "Built with Overlays →"
   "BuiltWith",
+  // The starter against named platforms (PRD 115, part A)
+  "VersusHero",
+  "OwnVsRent",
+  "CostCurve",
+  "AgentSession",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 

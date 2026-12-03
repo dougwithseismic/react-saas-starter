@@ -15,6 +15,18 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 20px;
   }
+  /* Four link columns (the Compare column, PRD 115) beside the signup card:
+     five across on a wide page, three a row below that. */
+  @container page (min-width: 1200px) {
+    .site-footer-grid[data-columns="4"] {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
+  @container page (min-width: 992px) and (max-width: 1199.98px) {
+    .site-footer-grid[data-columns="4"] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
 
   .site-footer-wrap {
     display: flex;

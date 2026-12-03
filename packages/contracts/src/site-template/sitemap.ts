@@ -39,6 +39,8 @@ export const sitemap = {
   glossary: "/glossary",
   docs: "/docs",
   compare: {
+    /** Every comparison, by group (PRD 115). */
+    hub: "/compare",
     diy: "/compare/starter-vs-building-it-yourself",
     alternatives: "/alternatives",
   },
@@ -75,6 +77,10 @@ export const sitemap = {
   community: "/community",
   signIn: "/sign-in",
 } as const;
+
+/** A comparison with a named platform (PRD 115): `/compare/starter-vs-<key>`. */
+export const versusPath = (key: string) =>
+  `${sitemap.compare.hub}/starter-vs-${key}`;
 
 /**
  * The starter's one-click Railway template. The link carries the starter's

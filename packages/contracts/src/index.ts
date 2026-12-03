@@ -141,5 +141,6 @@ export * from "./store-orders.js";
 export * from "./text-fields.js";
 export * from "./tools.js";
 export * from "./tree-diff.js";
+export * from "./versus.js";
 export * from "./vitals.js";
 export * from "./webhooks.js";

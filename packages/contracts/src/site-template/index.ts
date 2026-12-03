@@ -60,7 +60,7 @@ export {
   showcaseOverlayNames,
   showcasePages,
 } from "./showcases.js";
-export { railwayTemplate, sitemap } from "./sitemap.js";
+export { railwayTemplate, sitemap, versusPath } from "./sitemap.js";
 export {
   fitForBusinessChapters,
   type SampleCategory,
@@ -70,6 +70,27 @@ export {
   storeImages,
   templateStore,
 } from "./store.js";
+
+export { competitors } from "./versus/competitors.js";
+export {
+  agentCommand,
+  buildVersusHub,
+  checkCompetitors,
+  competitorIssues,
+  ourCost,
+  ownedHere,
+  theirWins,
+  versusHubPage,
+  versusPage,
+  versusPages,
+} from "./versus/pages.js";
+export {
+  type Competitor,
+  type CompetitorGroup,
+  type CompetitorRow,
+  competitorGroups,
+  type Source as CompetitorSource,
+} from "./versus/types.js";
 
 /**
  * Every page of the site template, with its node tree built, and each page

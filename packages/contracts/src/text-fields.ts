@@ -99,6 +99,11 @@ export const settingKeys: ReadonlySet<string> = new Set([
   "ratio",
   // How a text is written (PRD 97 part B): "markdown" or nothing.
   "format",
+  // The comparison pages (PRD 115): an agent's connect command, the cost
+  // chart's currency code and the date a source was read.
+  "command",
+  "currency",
+  "read",
 ]);
 
 // Words even when they're one word ("Pricing", "monthly", "free").

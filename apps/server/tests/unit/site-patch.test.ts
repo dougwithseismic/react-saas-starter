@@ -16,10 +16,12 @@ import {
   pageFingerprint,
   planSitePatch,
   type StoredPage,
+  sectionFingerprint,
   type TemplatePageRow,
   templatePoint,
   templateRows,
   withNewSections,
+  withRefreshedSections,
 } from "../../src/modules/pages/template-patch.js";
 import templateVersions from "../../src/modules/pages/template-versions.json" with {
   type: "json",
@@ -946,4 +948,129 @@ test("each sample component's fingerprint is on record", () => {
   ).components;
   for (const { id, data } of templateComponents)
     assert.ok(recorded[id]?.includes(componentFingerprint(data)), id);
+});
+
+/** The home page as a release with other hero words wrote it, and that hero's print. */
+function olderHero(title: string) {
+  const home = row("home");
+  const content = structuredClone(home.content) as Record<string, Node>;
+  const hero = Object.values(content).find(
+    (node) => node.type.resolvedName === "HomeHero",
+  ) as Node;
+  hero.props = { ...hero.props, title };
+  return {
+    page: { ...home, content: content as PageContent },
+    print: sectionFingerprint(hero),
+  };
+}
+
+/** The stored page with a person's title on it, draft and published: edited. */
+const edited = (page: TemplatePageRow, title: string) => {
+  const stored = storedFrom(page, { title });
+  stored.published = {
+    title,
+    description: stored.description,
+    content: structuredClone(stored.content),
+  };
+  return stored;
+};
+
+const heroOf = (content: unknown) =>
+  Object.values(nodesOf(content)).find(
+    (node) => node.type?.resolvedName === "HomeHero",
+  );
+
+test("every released home hero is on record, so an edited home's hero can get new words", () => {
+  const recorded = (
+    templateVersions as unknown as { sections: Record<string, string[]> }
+  ).sections;
+  const hero = heroOf(row("home").content);
+  assert.ok(hero);
+  assert.ok(recorded.HomeHero?.includes(sectionFingerprint(hero)));
+  assert.ok((recorded.HomeHero?.length ?? 0) > 1);
+});
+
+test("an edited home whose hero a release wrote gets the template's new words in its draft (PRD 115)", () => {
+  const home = row("home");
+  const older = olderHero("Words an older release had");
+  const stored = edited(older.page, "Our home");
+  const action = planSitePatch({
+    template: [home],
+    stored: [stored],
+    known: {},
+    installed: true,
+    sections: { HomeHero: [older.print] },
+  })[0] as Extract<PatchAction, { kind: "draft" }>;
+  assert.equal(action.kind, "draft");
+  assert.deepEqual(action.added, []);
+  assert.deepEqual(action.refreshed, ["HomeHero"]);
+  assert.deepEqual(action.keys, [
+    `HomeHero:words:${sectionFingerprint(heroOf(home.content) as Node)}`,
+  ]);
+  // The hero is the template's now; everything else is the page's own.
+  assert.deepEqual(heroOf(action.content)?.props, heroOf(home.content)?.props);
+  assert.deepEqual(sections(action.content), sections(stored.content));
+  const report = describeSitePatch([action], { apply: false });
+  assert.match(report, /draft {4}\/: gives HomeHero the template's new words/);
+
+  // With new sections too, one draft has both.
+  const both = planSitePatch({
+    template: [home],
+    stored: [edited(withoutClips(older.page), "Our home")],
+    known: {},
+    installed: true,
+    sections: { HomeHero: [older.print] },
+  })[0] as Extract<PatchAction, { kind: "draft" }>;
+  assert.equal(both.kind, "draft");
+  assert.deepEqual(both.added, groupNames);
+  assert.deepEqual(both.refreshed, ["HomeHero"]);
+  assert.equal(both.keys.length, groupNames.length + 1);
+  assert.match(
+    describeSitePatch([both], { apply: false }),
+    /adds .+ and gives HomeHero the template's new words/,
+  );
+});
+
+test("a hero a person rewrote keeps its words, and new words offered before aren't offered again", () => {
+  const home = row("home");
+  const older = olderHero("Words an older release had");
+  const theirs = olderHero("Words the owner wrote");
+  const rewritten = planSitePatch({
+    template: [home],
+    stored: [edited(theirs.page, "Our home")],
+    known: {},
+    installed: true,
+    sections: { HomeHero: [older.print] },
+  })[0];
+  assert.equal(rewritten?.kind, "leave");
+  assert.match(
+    rewritten?.kind === "leave" ? rewritten.reason : "",
+    /a person rewrote its HomeHero/,
+  );
+
+  const key = `HomeHero:words:${sectionFingerprint(heroOf(home.content) as Node)}`;
+  const offered = planSitePatch({
+    template: [home],
+    stored: [edited(older.page, "Our home")].map((page) => ({
+      ...page,
+      offered: [key],
+    })),
+    known: {},
+    installed: true,
+    sections: { HomeHero: [older.print] },
+  })[0];
+  assert.deepEqual(offered, {
+    kind: "leave",
+    slug: "home",
+    reason:
+      "it's been edited, and the template's new sections were offered to it before",
+  });
+
+  // A hero that's the template's already needs nothing.
+  assert.deepEqual(
+    withRefreshedSections(home.content, home.content, {
+      HomeHero: [older.print],
+    }).refreshed,
+    [],
+  );
 });

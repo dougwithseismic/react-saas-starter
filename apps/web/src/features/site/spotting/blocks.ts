@@ -21,6 +21,12 @@ const blockFeatures: Partial<Record<SiteBlockName, string>> = {
   Comparison: "comparisons",
   Alternatives: "comparisons",
   CustomerStory: "comparisons",
+  // The comparisons against named platforms (PRD 115); the example session
+  // shows the agent tools.
+  VersusHero: "comparisons",
+  OwnVsRent: "comparisons",
+  CostCurve: "comparisons",
+  AgentSession: "agents",
   AffiliateProgram: "affiliates",
   PricingPlans: "billing",
   ProductGrid: "store",
