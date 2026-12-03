@@ -95,8 +95,9 @@ const purgeAfter = 7 * 24 * 60 * 60 * 1000;
 const purgeRecheck = 24 * 60 * 60 * 1000;
 
 /**
- * How many deleted components a purge run looks at: each costs up to seven
- * scans (its presence and the six kinds of row that can hold an instance).
+ * How many deleted components a purge run looks at: the run scans the six
+ * kinds of row that can hold an instance once for all of them, then locks
+ * and deletes each in its own transaction.
  */
 const purgeBatch = 10;
 
@@ -181,6 +182,45 @@ const holdsComponent = (id: string, ...columns: unknown[]) =>
     columns.map((column) => sql`${column}::text like ${`%${id}%`}`),
     sql` or `,
   )})`;
+
+/** A Postgres pattern matching any of these ids, each taken literally. */
+const anyOf = (ids: readonly string[]) =>
+  ids.map((id) => id.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("|");
+
+/**
+ * Which of these components a row still holds an instance of (a page or
+ * translation, draft or published, page version, template, split test
+ * variant or audience): one scan of each kind of row for all of them,
+ * reading each row's JSON once and listing the ids it names.
+ */
+async function heldAmong(db: Database, ids: readonly string[]) {
+  const kinds: [unknown, ...unknown[]][] = [
+    [pages, pages.content, pages.published],
+    [pageTranslations, pageTranslations.content, pageTranslations.published],
+    [pageVersions, pageVersions.snapshot],
+    [pageTemplates, pageTemplates.content],
+    [experimentVariants, experimentVariants.content, experimentVariants.base],
+    [pageRules, pageRules.content],
+  ];
+  const held = new Set<string>();
+  for (const [table, ...columns] of kinds) {
+    const open = ids.filter((id) => !held.has(id));
+    if (open.length === 0) break;
+    const { rows } = await db.execute<{ id: string }>(sql`
+      select distinct (hit.ids)[1] as id
+      from ${table},
+        lateral regexp_matches(
+          concat_ws(' ', ${sql.join(
+            columns.map((column) => sql`${column}::text`),
+            sql`, `,
+          )}),
+          ${anyOf(open)},
+          'g'
+        ) as hit(ids)`);
+    for (const row of rows) held.add(row.id);
+  }
+  return held;
+}
 
 /** How a split test that holds a component counts, by its status. */
 const testKind = (status: string): keyof ComponentElsewhere =>
@@ -980,21 +1020,23 @@ export function createComponents(
      * week ago that no row holds an instance of any more (no page or
      * translation, draft or published, page version, template, split test
      * variant or audience) and no one has met in a save for a week (its
-     * presence rows). Each is locked, checked and deleted in its own
-     * transaction and audited as the cleanup.
+     * presence rows). The rows are scanned once for the whole run; then each
+     * is locked, checked for presence and deleted in its own transaction,
+     * and audited as the cleanup as soon as that commits.
      *
      * A run looks at `limit` at most, those never looked at first, oldest
      * deleted first; one still held is marked and left a day before it's
      * looked at again, so the same ones aren't scanned every hour and the
-     * rest get their turn. One run at a time across the servers: null when
-     * another holds the lock.
+     * rest get their turn. One that fails is logged and marked the same
+     * way, so it can't stop the run or hold up the ones behind it. One run
+     * at a time across the servers: null when another holds the lock.
      */
     async purge({
       limit = purgeBatch,
     }: {
       limit?: number;
     } = {}): Promise<{ id: string; name: string }[] | null> {
-      const purged = await db.transaction(async (gate) => {
+      return db.transaction(async (gate) => {
         // Held until this transaction ends, on its connection; the work
         // below runs on others.
         const { rows } = await gate.execute<{ claimed: boolean }>(
@@ -1003,13 +1045,16 @@ export function createComponents(
         if (!rows[0]?.claimed) return null;
         const at = now();
         const before = new Date(at.getTime() - purgeAfter);
+        const deletedLongAgo = and(
+          isNotNull(components.deletedAt),
+          lt(components.deletedAt, before),
+        );
         const candidates = await db
           .select({ id: components.id, name: components.name })
           .from(components)
           .where(
             and(
-              isNotNull(components.deletedAt),
-              lt(components.deletedAt, before),
+              deletedLongAgo,
               or(
                 isNull(components.purgeCheckedAt),
                 lt(
@@ -1025,114 +1070,106 @@ export function createComponents(
             components.id,
           )
           .limit(limit);
+        if (candidates.length === 0) return [];
+        const mark = async (ids: string[]) => {
+          try {
+            await db
+              .update(components)
+              .set({ purgeCheckedAt: at })
+              .where(inArray(components.id, ids));
+          } catch (error) {
+            logger?.error(
+              {
+                componentIds: ids,
+                errorName: error instanceof Error ? error.name : "Error",
+              },
+              "Marking deleted components as looked at failed; the next run looks at them again",
+            );
+          }
+        };
+        // Outside the transactions below: once a deleted component's
+        // instances are gone from every row, none comes back, since every
+        // write turns a deleted component's instances into layers
+        // (settle.ts).
+        let held: Set<string>;
+        try {
+          held = await heldAmong(
+            db,
+            candidates.map((candidate) => candidate.id),
+          );
+        } catch (error) {
+          logger?.error(
+            {
+              componentIds: candidates.map((candidate) => candidate.id),
+              errorName: error instanceof Error ? error.name : "Error",
+            },
+            "Looking for what holds deleted components failed; they're left a day",
+          );
+          await mark(candidates.map((candidate) => candidate.id));
+          return [];
+        }
         const done: { id: string; name: string }[] = [];
         for (const candidate of candidates) {
-          const gone = await db.transaction(async (tx) => {
-            // The row first: a save that meets one of its instances locks
-            // it too (settle.ts), so it waits for this, then finds no row
-            // and is refused.
-            const [row] = await tx
-              .select({ id: components.id })
-              .from(components)
-              .where(
-                and(
-                  eq(components.id, candidate.id),
-                  isNotNull(components.deletedAt),
-                ),
-              )
-              .for("update");
-            if (!row) return false;
-            const id = candidate.id;
-            const holders = [
+          const id = candidate.id;
+          let gone: boolean;
+          try {
+            gone = await db.transaction(async (tx) => {
+              // The row first: a save that meets one of its instances
+              // locks it too (settle.ts), so it waits for this, then finds
+              // no row and is refused.
+              const [row] = await tx
+                .select({ id: components.id })
+                .from(components)
+                .where(and(eq(components.id, id), deletedLongAgo))
+                .for("update");
+              if (!row) return false;
               // A save met one of its instances this week: an editor tab
               // may still hold it.
-              () =>
-                tx
-                  .select({ id: presence.componentId })
-                  .from(presence)
-                  .where(
-                    and(
-                      eq(presence.componentId, id),
-                      sql`greatest(${presence.seenAt}, ${presence.editingAt}) > ${before.toISOString()}`,
-                    ),
-                  )
-                  .limit(1),
-              () =>
-                tx
-                  .select({ id: pages.id })
-                  .from(pages)
-                  .where(holdsComponent(id, pages.content, pages.published))
-                  .limit(1),
-              () =>
-                tx
-                  .select({ id: pageTranslations.pageId })
-                  .from(pageTranslations)
-                  .where(
-                    holdsComponent(
-                      id,
-                      pageTranslations.content,
-                      pageTranslations.published,
-                    ),
-                  )
-                  .limit(1),
-              () =>
-                tx
-                  .select({ id: pageVersions.id })
-                  .from(pageVersions)
-                  .where(holdsComponent(id, pageVersions.snapshot))
-                  .limit(1),
-              () =>
-                tx
-                  .select({ id: pageTemplates.id })
-                  .from(pageTemplates)
-                  .where(holdsComponent(id, pageTemplates.content))
-                  .limit(1),
-              () =>
-                tx
-                  .select({ id: experimentVariants.id })
-                  .from(experimentVariants)
-                  .where(
-                    holdsComponent(
-                      id,
-                      experimentVariants.content,
-                      experimentVariants.base,
-                    ),
-                  )
-                  .limit(1),
-              () =>
-                tx
-                  .select({ id: pageRules.id })
-                  .from(pageRules)
-                  .where(holdsComponent(id, pageRules.content))
-                  .limit(1),
-            ];
-            for (const holder of holders)
-              if ((await holder()).length > 0) {
+              const [seen] = await tx
+                .select({ id: presence.componentId })
+                .from(presence)
+                .where(
+                  and(
+                    eq(presence.componentId, id),
+                    sql`greatest(${presence.seenAt}, ${presence.editingAt}) > ${before.toISOString()}`,
+                  ),
+                )
+                .limit(1);
+              if (seen || held.has(id)) {
                 await tx
                   .update(components)
                   .set({ purgeCheckedAt: at })
                   .where(eq(components.id, id));
                 return false;
               }
-            // Its versions and presence go with it (ON DELETE CASCADE).
-            await tx.delete(components).where(eq(components.id, id));
-            return true;
+              // Its versions and presence go with it (ON DELETE CASCADE).
+              await tx.delete(components).where(eq(components.id, id));
+              return true;
+            });
+          } catch (error) {
+            logger?.error(
+              {
+                componentId: id,
+                errorName: error instanceof Error ? error.name : "Error",
+              },
+              "Purging a deleted component failed; it's left a day",
+            );
+            await mark([id]);
+            continue;
+          }
+          if (!gone) continue;
+          done.push(candidate);
+          forget();
+          await audit?.record({
+            ...componentCleanupActor,
+            action: "component.purged",
+            targetType: "component",
+            targetId: id,
+            targetLabel: candidate.name,
           });
-          if (gone) done.push(candidate);
         }
         return done;
       });
-      if (!purged) return null;
-      for (const candidate of purged)
-        await audit?.record({
-          ...componentCleanupActor,
-          action: "component.purged",
-          targetType: "component",
-          targetId: candidate.id,
-          targetLabel: candidate.name,
-        });
-      if (purged.length) forget();
-      return purged;
     },
 
     /**

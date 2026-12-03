@@ -44,6 +44,7 @@ test("component writes from several places stay consistent", {
   const pageIds: string[] = [];
   const componentIds: string[] = [];
   const experimentIds: string[] = [];
+  const templateIds: string[] = [];
   const settingsBefore = await db.select().from(schema.siteSettings);
 
   async function call(
@@ -867,6 +868,202 @@ test("component writes from several places stay consistent", {
       );
       assert.equal(await purger.purge(), null);
     });
+
+    // S1: one whose purge fails is logged and marked, so it's left a day
+    // and can't hold up the rest; the run goes on to them, each audited as
+    // it goes.
+    const logged: unknown[][] = [];
+    const watched = createComponents(db, {
+      audit: createAudit(db),
+      logger: {
+        error: (...args: unknown[]) => {
+          logged.push(args);
+        },
+      } as never,
+    });
+    const firstOut = await make("First out");
+    const stuck = await make("Stuck");
+    const lastOut = await make("Last out");
+    for (const [each, age] of [
+      [firstOut, 702],
+      [stuck, 701],
+      [lastOut, 700],
+    ] as const) {
+      await ok(
+        await call("DELETE", `/api/admin/components/${each.id}`, cookie),
+      );
+      await db
+        .update(schema.siteComponents)
+        .set({ deletedAt: days(age) })
+        .where(eq(schema.siteComponents.id, each.id));
+    }
+    const failing = `component_purge_fails_${suffix}`;
+    await db.execute(
+      sql.raw(
+        `create function ${failing}() returns trigger language plpgsql as $$ begin raise exception 'the purge fails here'; end $$`,
+      ),
+    );
+    await db.execute(
+      sql.raw(
+        `create trigger ${failing} before delete on site_components for each row when (old.id = '${stuck.id}') execute function ${failing}()`,
+      ),
+    );
+    try {
+      assert.deepEqual(await watched.purge({ limit: 3 }), [
+        { id: firstOut.id, name: firstOut.name },
+        { id: lastOut.id, name: lastOut.name },
+      ]);
+    } finally {
+      await db.execute(
+        sql.raw(`drop trigger if exists ${failing} on site_components`),
+      );
+      await db.execute(sql.raw(`drop function if exists ${failing}()`));
+    }
+    assert.deepEqual(
+      logged.map((args) => (args[0] as { componentId?: string }).componentId),
+      [stuck.id],
+    );
+    const cleanups = await db
+      .select({ id: schema.auditLog.targetId })
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.action, "component.purged"),
+          inArray(schema.auditLog.targetId, [
+            firstOut.id,
+            stuck.id,
+            lastOut.id,
+          ]),
+        ),
+      );
+    assert.deepEqual(
+      cleanups.map((row) => row.id).sort(),
+      [firstOut.id, lastOut.id].sort(),
+    );
+    const [stuckRow] = await db
+      .select({ checked: schema.siteComponents.purgeCheckedAt })
+      .from(schema.siteComponents)
+      .where(eq(schema.siteComponents.id, stuck.id));
+    assert.ok(stuckRow?.checked, "marked as looked at");
+    // Left today; a day on, with nothing failing, it goes.
+    assert.deepEqual(await watched.purge({ limit: 3 }), []);
+    await db
+      .update(schema.siteComponents)
+      .set({ purgeCheckedAt: days(2) })
+      .where(eq(schema.siteComponents.id, stuck.id));
+    assert.deepEqual(await watched.purge({ limit: 3 }), [
+      { id: stuck.id, name: stuck.name },
+    ]);
+
+    // S1: one run's scan of each kind of row finds every one still held,
+    // whichever kind holds it, and only the free one goes.
+    const holdouts = {
+      version: await make("In a version"),
+      translation: await make("In a translation"),
+      template: await make("In a template"),
+      variant: await make("In a variant"),
+      audience: await make("In an audience"),
+      published: await make("Published"),
+      free: await make("Free"),
+    };
+    let age = 810;
+    for (const each of Object.values(holdouts)) {
+      await ok(
+        await call("DELETE", `/api/admin/components/${each.id}`, cookie),
+      );
+      await db
+        .update(schema.siteComponents)
+        .set({ deletedAt: days(age--) })
+        .where(eq(schema.siteComponents.id, each.id));
+    }
+    const host = await makePage("Host");
+    await db
+      .update(schema.pages)
+      .set({
+        published: {
+          title: "Host",
+          description: "",
+          content: instance(holdouts.published.id),
+        },
+      })
+      .where(eq(schema.pages.id, host.id));
+    await db.insert(schema.pageVersions).values({
+      id: crypto.randomUUID(),
+      pageId: host.id,
+      number: 1,
+      slug: host.slug,
+      snapshot: {
+        title: "Host",
+        description: "",
+        content: instance(holdouts.version.id),
+      },
+      changes: { added: 0, changed: 0, removed: 0, moved: 0, fields: [] },
+    });
+    await db.insert(schema.pageTranslations).values({
+      pageId: host.id,
+      language: "de",
+      title: "Gastgeber",
+      content: cardTree(),
+      published: {
+        title: "Gastgeber",
+        description: "",
+        content: instance(holdouts.translation.id),
+      },
+    });
+    const templateId = crypto.randomUUID();
+    templateIds.push(templateId);
+    await db.insert(schema.pageTemplates).values({
+      id: templateId,
+      name: `Holding ${suffix}`,
+      content: instance(holdouts.template.id),
+      sections: [],
+      settings: { headCode: "", noindex: false, inSiteSearch: true },
+    });
+    const hostTest = crypto.randomUUID();
+    experimentIds.push(hostTest);
+    await db.insert(schema.experiments).values({
+      id: hostTest,
+      name: `Host test ${suffix}`,
+      kind: "page",
+      status: "draft",
+      allocation: "split",
+      goal: { type: "event", event: "signup" },
+      pageId: host.id,
+    });
+    await db.insert(schema.experimentVariants).values({
+      id: crypto.randomUUID(),
+      experimentId: hostTest,
+      key: "b",
+      name: "Copied",
+      weight: 50,
+      base: instance(holdouts.variant.id),
+      position: 1,
+    });
+    await db.insert(schema.pageRules).values({
+      id: crypto.randomUUID(),
+      pageId: host.id,
+      segment: "device",
+      value: "tablet",
+      content: instance(holdouts.audience.id),
+      label: "Tablets",
+    });
+    assert.deepEqual(await watched.purge({ limit: 7 }), [
+      { id: holdouts.free.id, name: holdouts.free.name },
+    ]);
+    const checked = await db
+      .select({
+        id: schema.siteComponents.id,
+        checked: schema.siteComponents.purgeCheckedAt,
+      })
+      .from(schema.siteComponents)
+      .where(
+        inArray(
+          schema.siteComponents.id,
+          Object.values(holdouts).map((each) => each.id),
+        ),
+      );
+    assert.equal(checked.length, 6);
+    for (const row of checked) assert.ok(row.checked, row.id);
   } finally {
     await db
       .delete(schema.agentToolSettings)
@@ -878,6 +1075,10 @@ test("component writes from several places stay consistent", {
       await db
         .delete(schema.experiments)
         .where(inArray(schema.experiments.id, experimentIds));
+    if (templateIds.length)
+      await db
+        .delete(schema.pageTemplates)
+        .where(inArray(schema.pageTemplates.id, templateIds));
     if (componentIds.length)
       await db
         .delete(schema.siteComponents)
