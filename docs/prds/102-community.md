@@ -335,11 +335,14 @@ starter threads, once, to a community with no spaces. They never come back after
 
 ### Part A2 (the community runs itself: emails, the digest and moderation)
 
-Built 2026-12-03 on `autopilot/102a2-community-run`. Migration `0105_community-run` (renumbered
-at merge): `community_member_settings`, `community_space_settings`, `community_reports`,
-`community_mutes`, `community_bans`, `community_drafts`, `community_emails`; `held_at` on posts,
-`slow_mode_seconds` on spaces, `escalate_hours` and `hold_first_posts` on the settings, `detail`
-on notifications. Template point 49: the community's feature page at `features/community`, and the home hero's badges, the features index, pricing and demos, which list the catalogue.
+Built 2026-12-03 on `autopilot/102a2-community-run`. Migration `0105_community-run` (renumber
+it if another 0105 merges first): `community_member_settings`, `community_space_settings`,
+`community_reports`, `community_mutes`, `community_bans`, `community_drafts`,
+`community_emails`; `held_at` on posts, `slow_mode_seconds` on spaces, `escalate_hours` and
+`hold_first_posts` on the settings, `detail` on notifications; indexes for unmailed
+notifications and for mutes by member. Template point 49: the community's feature page at
+`features/community`, plus the home hero's badges, the features index, pricing and demos, which
+list the catalogue.
 
 - **Notifications** at the community's `/settings`: the digest (daily, weekly by default, or
   never), mention and reply emails, and per space an app and an email level (all, replies and
