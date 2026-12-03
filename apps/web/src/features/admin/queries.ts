@@ -3,6 +3,7 @@ import {
   type AutomationRecipe,
   adminOrganisationListSchema,
   adminOverviewSchema,
+  adminProfileSchema,
   adminSubscriptionListSchema,
   adminUserDetailSchema,
   adminUserListSchema,
@@ -90,6 +91,16 @@ export const userOptions = (id: string) =>
         adminUserDetailSchema,
         signal,
       ),
+  });
+
+/** A member's profile in Admin → Users (PRD 101, part A2). */
+export const userProfilePath = (id: string) =>
+  `/api/admin/members/profiles/${encodeURIComponent(id)}`;
+export const userProfileOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...adminKey, "user", id, "profile"],
+    queryFn: ({ signal }) =>
+      api(userProfilePath(id), adminProfileSchema, signal),
   });
 
 /** Admin → Setup (PRD 47): what's set up and what's left. */

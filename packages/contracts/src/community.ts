@@ -590,6 +590,11 @@ export const communityAuthorSchema = z.object({
   image: z.string().nullable(),
   /** An admin or a moderator of this space, shown as a badge. */
   role: z.enum(["admin", "moderator", "member"]),
+  /**
+   * Their profile's page (PRD 101, part A2), when the viewer may open it.
+   * With a profile, `name` and `image` are the profile's, as it allows.
+   */
+  path: z.string().nullable().optional(),
 });
 export type CommunityAuthor = z.infer<typeof communityAuthorSchema>;
 

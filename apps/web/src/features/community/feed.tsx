@@ -11,7 +11,7 @@ import {
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Lock, MessageSquare, Pin } from "lucide-react";
 import { SiteLink } from "../site/kit/editable";
-import { AuthorBadge, Avatar, Reactions, When } from "./body";
+import { AuthorBadge, AuthorName, Avatar, Reactions, When } from "./body";
 import { feedOptions, problemOf, searchOptions } from "./queries";
 
 /** The small labels on a post: pinned, question, closed, new, removed. */
@@ -82,7 +82,7 @@ export function PostCard({
       <div className="cm-meta">
         <Avatar author={post.author} size={32} />
         <span className="cm-meta-text">
-          <span className="cm-author">{post.author.name}</span>
+          <AuthorName author={post.author} />
           <AuthorBadge role={post.author.role} />
           {showSpace && (
             <>

@@ -1073,6 +1073,22 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/site/members-home",
     action: "site.members_home_updated",
   },
+  // Member profiles (PRD 101, part A2): which fields an admin changed, or
+  // the handle a reset replaced; never what the member wrote.
+  {
+    method: "PATCH",
+    path: "/api/admin/members/profiles/{userId}",
+    action: "user.profile_updated",
+    target: { type: "user", param: "userId" },
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/members/profiles/{userId}/reset",
+    action: "user.profile_reset",
+    target: { type: "user", param: "userId" },
+    routeDetails: true,
+  },
   // Site styles (PRD 77, part B): the draft's counts, and the Google
   // family copied into the library.
   {

@@ -374,6 +374,13 @@
     color: var(--neutral);
     font-weight: 600;
   }
+  /* A name that opens the member's profile (PRD 101, part A2). */
+  .site .cm-author-link {
+    color: var(--neutral);
+  }
+  .site .cm-author-link:hover {
+    text-decoration: underline;
+  }
   .site .cm-space-link {
     color: var(--dark-text);
   }

@@ -22,6 +22,9 @@ export const auditActions = {
   // Anyone's personal access tokens for the MCP endpoint (PRD 46).
   "user.token_created": "Made an access token",
   "user.token_revoked": "Revoked an access token",
+  // A member's profile, changed or reset by an admin (PRD 101, part A2).
+  "user.profile_updated": "Changed a member's profile",
+  "user.profile_reset": "Reset a member's profile",
   // An organisation owner's single sign-on settings (PRD 64).
   "organization.sso_saved": "Saved single sign-on settings",
   "organization.sso_removed": "Removed single sign-on",

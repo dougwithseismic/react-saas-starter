@@ -24,7 +24,7 @@ import {
 import { courseListPage, coursePage } from "./pages/courses.js";
 import { demosPage, featurePages, featuresPage } from "./pages/features.js";
 import { guidePages, guidesPage } from "./pages/guides.js";
-import { membersHomePage } from "./pages/members.js";
+import { memberProfilePage, membersHomePage } from "./pages/members.js";
 import {
   newsletterArchivePage,
   newsletterPostPage,
@@ -76,8 +76,9 @@ export const innerPages: TemplatePage[] = [
   // The newsletter's system pages (PRD 100, part A).
   newsletterPostPage,
   newsletterArchivePage,
-  // Members' home (PRD 101, part A).
+  // Members' home (PRD 101, part A) and a member's page (part A2).
   membersHomePage,
+  memberProfilePage,
   // The community system page (PRD 102, part A1).
   communityPage,
 ];

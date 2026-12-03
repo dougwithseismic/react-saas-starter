@@ -20,6 +20,7 @@ import { SiteLink, useEditing } from "../site/kit/editable";
 import { signInHref } from "../site/paywall/actions";
 import {
   AuthorBadge,
+  AuthorName,
   Avatar,
   CommunityMarkdown,
   Popover,
@@ -232,7 +233,7 @@ function ReplyItem({
       <div className="cm-meta">
         <Avatar author={reply.author} size={28} />
         <span className="cm-meta-text">
-          <span className="cm-author">{reply.author.name}</span>
+          <AuthorName author={reply.author} />
           <AuthorBadge role={reply.author.role} />
           <span aria-hidden="true"> · </span>
           <span className="cm-sr">, </span>
@@ -548,7 +549,7 @@ export function Thread({
         <div className="cm-meta">
           <Avatar author={post.author} size={40} />
           <span className="cm-meta-text">
-            <span className="cm-author">{post.author.name}</span>
+            <AuthorName author={post.author} />
             <AuthorBadge role={post.author.role} />
             <span aria-hidden="true"> · </span>
             <span className="cm-sr">, </span>

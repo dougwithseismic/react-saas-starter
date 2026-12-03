@@ -377,6 +377,13 @@ sessions; a banned user's sign-in is refused with "This account is suspended." u
 the browser. The inspector offers none of these on your own account, and viewers get
 sessions and audit entries without IP addresses or browsers.
 
+**Profiles.** The user inspector's Profile section (PRD 101, part A2,
+`features/admin/user-profile.tsx`) shows the member's profile, and lets admins change any field,
+take the photo off or reset it, each audited (`user.profile_updated` with the fields' names,
+`user.profile_reset` with the handle it had). Viewers see a real member's names by their
+initials, the handle by its first letter, who sees it and the dates, not the bio, location,
+links or photo (`privacyOf`, PRD 114). See [Members' home](members-home#profiles).
+
 **Audit log.** `auditChanges(auth, audit)` in `apps/server/src/modules/audit/middleware.ts` runs
 last on `/api/*`. After a successful write (status under 400) it records a row in `audit_log`
 (`packages/db/src/schema/audit.ts`, migration `0014_admin-security.sql`) when:

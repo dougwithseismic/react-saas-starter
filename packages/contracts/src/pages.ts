@@ -16,7 +16,7 @@ import { layoutBlockNames, layoutIssues, layoutLimits } from "./layout.js";
 import { linkTermSchema } from "./link-term.js";
 import { unsafeMarkdownLink } from "./markdown.js";
 import { mediaManifestSchema } from "./media.js";
-import { isMembersHomePageSlug } from "./members-site.js";
+import { isMembersPageSlug } from "./members-site.js";
 import {
   isNewsletterPageSlug,
   siteNewsletterSchema,
@@ -677,7 +677,8 @@ export type PageBulkResult = z.infer<typeof pageBulkResultSchema>;
  * not-found page, an overlay (PRD 79, part C), the coming soon and
  * maintenance pages (PRD 92), one of the store's system pages (PRD 93),
  * which show at every product's or category's address, the courses'
- * (PRD 99) or the newsletter's (PRD 100).
+ * (PRD 99), the newsletter's (PRD 100), members' home and the profile page
+ * (PRD 101) or the community's (PRD 102).
  */
 export function pageHasAddress(slug: string) {
   return (
@@ -688,7 +689,7 @@ export function pageHasAddress(slug: string) {
     !isStorePageSlug(slug) &&
     !isCoursePageSlug(slug) &&
     !isNewsletterPageSlug(slug) &&
-    !isMembersHomePageSlug(slug) &&
+    !isMembersPageSlug(slug) &&
     !isCommunityPageSlug(slug)
   );
 }
@@ -999,6 +1000,9 @@ export const sitePageSchema = z.object({
   // On a community address (PRD 102): the community's base address and
   // what this one shows. Its posts are asked for apart, per member.
   community: siteCommunitySchema.optional(),
+  // At /members/<handle> (PRD 101, part A2): the handle the profile page
+  // shows. The profile is asked for apart, as the visitor may see it.
+  memberProfile: z.object({ handle: z.string() }).optional(),
   // Members-only content (PRD 94): the page or a block on it is locked,
   // whoever's looking (for its structured data). Left out when not.
   paywalled: z.boolean().optional(),

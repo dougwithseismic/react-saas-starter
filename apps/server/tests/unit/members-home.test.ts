@@ -141,6 +141,7 @@ test("members' home is a system page in the template, with no address of its own
       "MembersMembership",
       "MembersOrders",
       "MembersEmail",
+      "MembersProfile",
       "MembersOffers",
     ],
   );

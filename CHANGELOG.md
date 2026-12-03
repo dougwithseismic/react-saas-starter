@@ -2,6 +2,26 @@
 
 ## 2026-12-03
 
+### Member profiles and a page for each member (PRD 101, part A2) · New
+- Members' home has a **Profile** section. Members add a photo, a display name, a handle, a
+  short bio, where they are and up to five links, and choose who sees it: other members (the
+  default), anyone, or no one.
+- Each member gets a page at `/members/<handle>` in your site's look, with their photo, name,
+  bio and links. Search engines are told not to index it. Visitors who may not see it get a
+  "No profile here" page you can reword in the editor, with Sign in and Create an account.
+- A handle is theirs alone and can change once a month. The old address keeps working, and
+  nobody else can take it.
+- Photos are cropped to a square, without hidden details such as where they were taken. They're
+  kept private: a public profile's photo shows to anyone, but its link opens nothing else.
+- Community posts show the author's profile name, photo and a link to their page, as their
+  profile allows. A hidden profile shows the name only.
+- In Admin → Users, a user's panel shows their profile. Admins can change it, take the photo
+  off or reset it, and each change goes in the audit log.
+- The demo login sees real members' profiles the way it sees everyone else: names by their
+  initials, without their handle, bio, location, links or photo. It can't open their
+  members-only pages, and the media library leaves their photos out.
+- Try it: open members' home, fill in Profile, choose Public and press **View your page**.
+
 ### Component thumbnails show the finished design · Fixed
 - In the editor's Insert tab, the Stat card's thumbnail read 0% or a figure partway through
   counting, depending on where the list was scrolled. Thumbnails now show every component as it

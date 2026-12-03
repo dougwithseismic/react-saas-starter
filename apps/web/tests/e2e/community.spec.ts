@@ -28,8 +28,19 @@ import { stubShell } from "./shell";
 const now = "2026-12-02T09:00:00.000Z";
 const base = "/community";
 
-type Person = { id: string; name: string; moderator: boolean };
-const ana: Person = { id: "u_ana", name: "Ana Reyes", moderator: false };
+// `profile`: their page (PRD 101, part A2), when they have one.
+type Person = {
+  id: string;
+  name: string;
+  moderator: boolean;
+  profile?: string;
+};
+const ana: Person = {
+  id: "u_ana",
+  name: "Ana Reyes",
+  moderator: false,
+  profile: "/members/ana-reyes",
+};
 const bo: Person = { id: "u_bo", name: "Bo Lind", moderator: false };
 const mo: Person = { id: "u_mo", name: "Mo Okafor", moderator: true };
 const people = [ana, bo, mo];
@@ -76,6 +87,7 @@ class FakeCommunity {
       name: person?.name ?? "Former member",
       image: null,
       role: person?.moderator ? "moderator" : "member",
+      path: person?.profile ?? null,
     };
   }
 
@@ -458,6 +470,10 @@ test("a member posts, another replies and mentions them, and the first one's bel
     page.getByRole("heading", { level: 1, name: "Launch week notes" }),
   ).toBeVisible();
   await expect(page.getByText("Shipping on Friday.")).toBeVisible();
+  // Her name leads to her profile's page.
+  await expect(
+    page.locator("a.cm-author-link", { hasText: ana.name }).first(),
+  ).toHaveAttribute("href", "/members/ana-reyes");
   const reply = page.getByRole("form", { name: "Reply" });
   await reply.getByRole("textbox", { name: "Reply" }).click();
   await page.keyboard.type("Same here,");

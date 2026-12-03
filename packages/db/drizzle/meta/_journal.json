@@ -687,6 +687,13 @@
       "when": 1796277059223,
       "tag": "0097_annotations",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796277986139,
+      "tag": "0098_member-profiles",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,9 @@ import {
   foldersOver,
   isCommunityPageSlug,
   isGlossaryAddress,
+  isMemberProfilePageSlug,
   isMembersHomePageSlug,
+  isMembersPageSlug,
   isModePageSlug,
   isNewsletterPageSlug,
   isPreviewablePage,
@@ -25,6 +27,7 @@ import {
   pageProtection,
   pageSchema,
   pageSummarySchema,
+  profilesBase,
   sitePartSlugs,
   storePageAddress,
   templateInstallSchema,
@@ -336,6 +339,8 @@ function PageInspector({
   const members = isMembersHomePageSlug(page.slug);
   const membersHome = useQuery({ ...membersLandingOptions, enabled: members });
   const membersPath = membersHome.data?.path ?? "/home";
+  // A member's page shows at each member's address (PRD 101, part A2).
+  const profile = isMemberProfilePageSlug(page.slug);
   const publish = useMutation({
     mutationFn: (action: "publish" | "unpublish") =>
       post(`${path}/${action}`, pageSchema),
@@ -392,7 +397,9 @@ function PageInspector({
                     ? newsletterPath
                     : members
                       ? `${membersPath}, for each signed-in member`
-                      : pagePath(page.slug)}
+                      : profile
+                        ? `${profilesBase}/…, for each member's profile`
+                        : pagePath(page.slug)}
         </Fact>
         <Fact label="Status">
           <PageStatus page={page} />
@@ -459,9 +466,11 @@ function PageInspector({
                   </Link>
                 </Button>
               )}
-              {/* The newsletter's post page has no address of its own. */}
+              {/* The newsletter's post page and the member's page have no
+                  address of their own. */}
               {!sitePartSlugs.includes(page.slug) &&
                 !isModePageSlug(page.slug) &&
+                !profile &&
                 page.slug !== newsletterPageSlugs.post && (
                   <Button asChild variant="secondary">
                     <a
@@ -521,11 +530,12 @@ function PageInspector({
             </>
           )}
           {/* The coming soon and maintenance pages (PRD 92), the
-              newsletter's (PRD 100), members' home (PRD 101) and the
-              community's (PRD 102) are edited, never deleted. */}
+              newsletter's (PRD 100), members' home and the member's page
+              (PRD 101) and the community's (PRD 102) are edited, never
+              deleted. */}
           {!isModePageSlug(page.slug) &&
             !isNewsletterPageSlug(page.slug) &&
-            !members &&
+            !isMembersPageSlug(page.slug) &&
             !isCommunityPageSlug(page.slug) && (
               <ConfirmAction
                 title={`Delete "${page.title}"?`}
@@ -1040,7 +1050,7 @@ export function PagesList({
                             <Badge variant="label">Store</Badge>
                           ) : isNewsletterPageSlug(page.slug) ? (
                             <Badge variant="label">Newsletter</Badge>
-                          ) : isMembersHomePageSlug(page.slug) ? (
+                          ) : isMembersPageSlug(page.slug) ? (
                             <Badge variant="label">Members</Badge>
                           ) : isCommunityPageSlug(page.slug) ? (
                             <Badge variant="label">Community</Badge>

@@ -7,9 +7,13 @@
 import {
   type MemberEmail,
   type MembersHome,
+  type MyProfile,
   membersHomePageSlug,
   membersHomeSchema,
   membersHomeSiteSchema,
+  myProfileSchema,
+  type ProfileView,
+  profileViewSchema,
   siteBlockNames,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
@@ -44,6 +48,51 @@ export const membersLandingOptions = queryOptions({
   staleTime: 60_000,
   retry: false,
 });
+
+/*
+ * Member profiles (PRD 101, part A2): the member's own (null when signed
+ * out), and anyone's at a handle as this visitor may see it (null when
+ * there's none they may see). Both read fresh: who's looking decides.
+ */
+export const myProfileKey = ["member-profile"] as const;
+export const myProfileOptions = queryOptions({
+  queryKey: myProfileKey,
+  queryFn: async ({ signal }): Promise<MyProfile | null> => {
+    try {
+      return await api("/api/members/profile", myProfileSchema, signal);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return null;
+      throw error;
+    }
+  },
+  staleTime: 0,
+  retry: false,
+});
+
+export const profileViewOptions = (handle: string) =>
+  queryOptions({
+    queryKey: ["member-profile-view", handle],
+    queryFn: async ({ signal }): Promise<ProfileView | null> => {
+      try {
+        return await api(
+          `/api/members/profiles/${encodeURIComponent(handle)}`,
+          profileViewSchema,
+          signal,
+        );
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    staleTime: 0,
+    retry: false,
+  });
+
+/** After a save: the form and every profile page show what was saved. */
+export function setMyProfile(profile: MyProfile) {
+  queryClient.setQueryData(myProfileKey, profile);
+  void queryClient.invalidateQueries({ queryKey: ["member-profile-view"] });
+}
 
 /** After a newsletter change: the home shows the subscription it returned. */
 export function setMemberEmail(email: MemberEmail) {

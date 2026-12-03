@@ -10,10 +10,9 @@ import { and, type Database, eq, schema, sql } from "@repo/db";
 import { isAPIError } from "better-auth/api";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import sharp from "sharp";
 import type { Logger } from "../../lib/logger.js";
 import type { Auth } from "../auth/auth.js";
-import { sniff } from "../media/sniff.js";
+import { squareWebp } from "../media/square.js";
 import type { MediaStorage } from "../media/storage.js";
 
 /**
@@ -138,34 +137,12 @@ const managerRole = (role: string) =>
   role.split(",").some((value) => ["owner", "admin"].includes(value.trim()));
 
 /** A square WebP of the image: turned upright, no metadata, first frame. */
-export async function squareLogo(bytes: Uint8Array) {
-  const found = sniff(bytes);
-  if (
-    !found.ok ||
-    !(organizationLogoTypes as readonly string[]).includes(found.mime)
-  )
-    throw fail(
-      415,
-      "Use a PNG, JPEG, WebP, GIF or AVIF image for the logo.",
-      mediaErrorCodes.unsupported,
-    );
-  const { size } = organizationLogoLimits;
-  try {
-    return await sharp(bytes, {
-      limitInputPixels: 40_000_000,
-      failOn: "error",
-    })
-      .rotate()
-      .resize(size, size, { fit: "cover" })
-      .webp({ quality: 86 })
-      .toBuffer();
-  } catch {
-    throw fail(
-      422,
-      "That image couldn't be read; it may be damaged. Export it again and try that.",
-      mediaErrorCodes.unreadable,
-    );
-  }
+export function squareLogo(bytes: Uint8Array) {
+  return squareWebp(bytes, {
+    size: organizationLogoLimits.size,
+    types: organizationLogoTypes,
+    refused: "Use a PNG, JPEG, WebP, GIF or AVIF image for the logo.",
+  });
 }
 
 export function createOrganizationLogos(
