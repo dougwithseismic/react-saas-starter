@@ -2,6 +2,12 @@
 
 ## 2026-12-03
 
+### Site blocks' pictures in Admin → Design show what's in them · Fixed
+- Some site blocks' cards in Components, such as Intro statement, Services grid and Contact,
+  showed an empty white picture: the parts that fade in as you scroll had not appeared when the
+  picture was taken. Each card now shows the block as it looks once everything has appeared.
+- Try it: open Admin → Design, pick Site blocks and search for "Services".
+
 ### Admin → Design draws much faster and pans smoothly · Improved
 - Components fills its canvas about three times as fast the first time, and in about a second
   after that: each card shows a picture of the component's live default state, taken once and
