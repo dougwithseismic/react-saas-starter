@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   activeProps,
+  type ComponentData,
   componentDataSchema,
+  componentDrops,
   componentInstanceBlock,
   countInstances,
   expandInstances,
@@ -237,4 +239,87 @@ test("the site patch's line about the sample components", () => {
     describeSampleComponents({ added: [], updated: [], kept: [] }, true),
     "Components: the sample components are up to date.",
   );
+  // One kept for the site's own pages names them and what would break; an
+  // update that keeps everything names where it shows now too.
+  assert.equal(
+    describeSampleComponents(
+      {
+        added: [],
+        updated: ["Stat card"],
+        elsewhere: [{ name: "Stat card", places: ["/services"] }],
+        kept: [
+          {
+            name: "Feature card",
+            reason: "used",
+            places: ["/services", "/about (fr)", "the split test Hero"],
+            drops: ["variant legacy"],
+          },
+        ],
+      },
+      true,
+    ),
+    "Components: Brought the sample Stat card up to the template, as it was an older template's copy; Stat card now shows the template's copy on /services too (it keeps every prop, variant and layer they may set); left Feature card alone, because it's used on your pages (/services, /about (fr) and the split test Hero), and the template's copy drops its variant legacy, which their instances may set, so the template's pages draw its cards as plain layers instead. Insert → Components in the page editor shows them.",
+  );
+  assert.match(
+    describeSampleComponents(
+      {
+        added: [],
+        updated: ["Stat card"],
+        elsewhere: [{ name: "Stat card", places: ["/services"] }],
+        kept: [],
+      },
+      false,
+    ),
+    /; Stat card will show the template's copy on \/services too /,
+  );
+});
+
+test("componentDrops names what a newer copy drops of what an older one's instances can set", () => {
+  assert.ok(feature && stat);
+  const data = feature.data;
+  assert.deepEqual(componentDrops(data, data), []);
+  // Adding is fine: a prop, a choice, a variant, a layer.
+  const more = structuredClone(data) as ComponentData;
+  more.props.push({
+    ...(more.props[2] as ComponentData["props"][number]),
+    key: "subtitle",
+  });
+  const icon = more.props.find((prop) => prop.key === "icon");
+  icon?.options?.push("new-icon");
+  more.variants.push({
+    ...(more.variants[0] as ComponentData["variants"][number]),
+    id: "quiet",
+  });
+  assert.deepEqual(componentDrops(data, more), []);
+  // Each thing an instance of the older one may set, dropped or changed.
+  const less = structuredClone(data) as ComponentData;
+  less.props = less.props
+    .filter((prop) => prop.key !== "text")
+    .map((prop) =>
+      prop.key === "title"
+        ? { ...prop, kind: "option", options: ["A"] }
+        : prop.key === "icon"
+          ? {
+              ...prop,
+              options: prop.options?.filter((option) => option !== "zap"),
+            }
+          : prop,
+    ) as ComponentData["props"];
+  less.variants = [];
+  const layer = Object.keys(less.tree).find((id) => id !== "ROOT") as string;
+  delete less.tree[layer];
+  assert.deepEqual(componentDrops(data, less), [
+    "prop icon's choice zap",
+    "prop title's kind (text, now option)",
+    "prop text",
+    ...data.variants.map((variant) => `variant ${variant.id}`),
+    `layer ${layer}`,
+  ]);
+  // The about page's stats, released without Dark, are fine with it now.
+  const withoutDark = {
+    ...stat.data,
+    variants: stat.data.variants.filter((variant) => variant.id !== "dark"),
+  };
+  assert.deepEqual(componentDrops(withoutDark, stat.data), []);
+  assert.deepEqual(componentDrops(stat.data, withoutDark), ["variant dark"]);
 });

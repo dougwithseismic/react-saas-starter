@@ -125,7 +125,7 @@ import {
   pagePasswordMatches,
 } from "./gate.js";
 import { refuseUnsafeLinks } from "./links.js";
-import { templatePoint } from "./template-patch.js";
+import { templatePagesNow, templatePoint } from "./template-patch.js";
 import { recordFirstVersions, recordVersion } from "./versions.js";
 
 type Row = typeof schema.pages.$inferSelect;
@@ -2203,7 +2203,9 @@ export function createPages(
      * missing one is added first, never one an admin deleted, each add or
      * update audited as the admin (`actorEmail`) in the same transaction,
      * and a page holds instances only of the ones whose live copy is the
-     * template's.
+     * template's. An older template's copy used on pages that aren't the
+     * template's now is kept if the template's drops something it had
+     * (`used`).
      */
     async installTemplate(
       actorId: string,
@@ -2217,7 +2219,13 @@ export function createPages(
         ? siteTemplate.filter((page) => only.includes(page.slug))
         : siteTemplate;
       if (!chosen.length)
-        return { created: [], skipped: [], components: [], updated: [] };
+        return {
+          created: [],
+          skipped: [],
+          components: [],
+          updated: [],
+          used: [],
+        };
       const rowsFor = (ready: ReadonlySet<string>) =>
         chosen.map((page) => {
           const content = withSampleComponents(templateContent(page), ready);
@@ -2238,18 +2246,22 @@ export function createPages(
             updatedAt: at,
           };
         });
-      const { created, components, updated } = await db.transaction(
+      const { created, components, updated, used } = await db.transaction(
         async (tx) => {
           const samples = only
             ? {
                 ready: await readySampleComponents(tx),
                 added: [],
                 updated: [],
+                kept: [],
               }
             : await installSampleComponents(tx, {
                 apply: true,
                 at,
                 actorId,
+                // Pages it doesn't write: only those that are the
+                // template's now already fit its components.
+                owned: await templatePagesNow(tx),
                 audit: {
                   actorId,
                   actorEmail,
@@ -2271,6 +2283,11 @@ export function createPages(
             created: inserted,
             components: samples.added,
             updated: samples.updated,
+            used: samples.kept.flatMap((kept) =>
+              kept.reason === "used"
+                ? [{ name: kept.name, places: kept.places ?? [] }]
+                : [],
+            ),
           };
         },
       );
@@ -2283,6 +2300,11 @@ export function createPages(
         components,
         /** The older copies of them it brought up to the template, by name. */
         updated,
+        /**
+         * Older copies it left alone, used on the site's own pages (named),
+         * which the template's copy would have broken.
+         */
+        used,
       };
     },
   };

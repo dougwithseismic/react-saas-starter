@@ -583,6 +583,47 @@ export function templateRows(): TemplatePageRow[] {
   });
 }
 
+/**
+ * The ids of the site's pages that are this template's now, draft and
+ * published (with any set of the sample components as instances): those
+ * Install site template leaves as they are, whose instances already fit
+ * the template's sample components (installSampleComponents' `owned`).
+ */
+export async function templatePagesNow(
+  db: Database | Transaction,
+): Promise<Set<string>> {
+  const template = templateRows();
+  const rows = await db
+    .select({
+      id: schema.pages.id,
+      slug: schema.pages.slug,
+      title: schema.pages.title,
+      description: schema.pages.description,
+      content: schema.pages.content,
+      published: schema.pages.published,
+    })
+    .from(schema.pages)
+    .where(
+      inArray(
+        schema.pages.slug,
+        template.map((page) => page.slug),
+      ),
+    );
+  const owned = new Set<string>();
+  for (const row of rows) {
+    const page = template.find((each) => each.slug === row.slug);
+    if (!page || !row.published) continue;
+    const current = new Set(
+      withEachSampleSet(page.content).map((content) =>
+        pageFingerprint({ ...page, content }),
+      ),
+    );
+    if (current.has(pageFingerprint(row.published)) && same(row, row.published))
+      owned.add(row.id);
+  }
+  return owned;
+}
+
 /** Why each page mustn't change now, by page id. */
 async function busyPages(db: Database | Transaction, ids: string[]) {
   const busy = new Map<string, string[]>();
@@ -930,11 +971,18 @@ export async function runSitePatch(
      * `install` (the template is on the site or being added to it), with
      * the report's line; with `apply` false, says what it would do. Returns
      * the ones the site has after it, which the template's pages may hold
-     * instances of. Without it, they hold none.
+     * instances of. Without it, they hold none. `owned` is the ids of the
+     * pages the patch replaces or finds the template's: an instance on any
+     * other is the site's own.
      */
     components?: (
       tx: Transaction,
-      options: { apply: boolean; at: Date; install: boolean },
+      options: {
+        apply: boolean;
+        at: Date;
+        install: boolean;
+        owned: ReadonlySet<string>;
+      },
     ) => Promise<{ line?: string; ready: ReadonlySet<string> }>;
     /**
      * Hears each page it publishes (one it adds, one it replaces), in the
@@ -1021,13 +1069,24 @@ export async function runSitePatch(
         })),
       });
     // The sample components go where the template is, or is about to be
-    // (which pages are added doesn't depend on their content). The pages
-    // are planned and written with instances only of the ones the site has.
+    // (which pages are added, replaced or up to date doesn't depend on
+    // which of them the pages hold). The pages are planned and written
+    // with instances only of the ones the site has.
+    const first = plan(
+      template.map((page) => ({ ...page, alike: alike.get(page.slug) })),
+    );
+    const idOf = new Map(rows.map((row) => [row.slug, row.id]));
     const samples = await components?.(tx, {
       apply,
       at,
-      install:
-        installed || plan(template).some((action) => action.kind === "add"),
+      install: installed || first.some((action) => action.kind === "add"),
+      owned: new Set(
+        first.flatMap((action) => {
+          if (action.kind === "replace") return [action.id];
+          const id = action.kind === "current" && idOf.get(action.slug);
+          return id ? [id] : [];
+        }),
+      ),
     });
     const pages = template.map((page) => ({
       ...page,

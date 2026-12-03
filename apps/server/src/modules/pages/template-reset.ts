@@ -56,7 +56,7 @@ export async function resetTemplatePages(
   const slugs = siteTemplate.map((page) => page.slug);
   // The pages it replaces first, then the components, as every write that
   // meets both takes them.
-  await tx
+  const replaced = await tx
     .select({ id: schema.pages.id })
     .from(schema.pages)
     .where(inArray(schema.pages.slug, slugs))
@@ -65,6 +65,8 @@ export async function resetTemplatePages(
   const components = await installSampleComponents(tx, {
     apply: true,
     at,
+    // Instances on any other page are the site's own.
+    owned: new Set(replaced.map((row) => row.id)),
     audit: { ...sitePatchActor, details: { ...details, templatePoint } },
   });
   await tx.delete(schema.pages).where(inArray(schema.pages.slug, slugs));

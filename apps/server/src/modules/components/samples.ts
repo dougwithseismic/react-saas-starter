@@ -13,28 +13,40 @@
  *   deleted it, so it stays deleted.
  * - Deleted (its row kept a week, `deleted_at` set): left alone.
  * - The template's still: nothing to do.
- * - An older template's copy, its draft and its published copy both a
- *   fingerprint on record (template-versions.json `components`): it becomes
- *   the template's, published, with a version, as an untouched page is
- *   replaced.
+ * - An older template's copy: its draft and its published copy both a
+ *   fingerprint on record (template-versions.json `components`), and last
+ *   published by one of these runs (its publish is the time of an entry of
+ *   theirs), not by a person restoring that copy. It becomes the
+ *   template's, published, with a version, as an untouched page is
+ *   replaced, so every instance shows the template's copy at once. Unless
+ *   a page the run doesn't write holds one (the site's own pages, a
+ *   language, a split test, an audience, a saved page template) and the
+ *   template's copy drops a prop, a choice, a variant or a layer the older
+ *   one had: those instances' overrides would stop applying, so it's left
+ *   alone ("used"). site:versions refuses a release whose sample drops one,
+ *   so that's for a template that got past it.
  * - Anything else was changed by a person, saved or not, whatever the audit
  *   log says: left alone, as an edited page is.
  *
  * `ready` is the ones a template page may hold instances of: those whose
  * published copy is the template's. A page written next to them has its
- * instances of the rest (missing, deleted, or changed by an admin, whose
- * props or variants may no longer fit the page) drawn as the plain layers
- * they'd make (withSampleComponents), so it shows the template's cards
- * whatever the site's components hold.
+ * instances of the rest (missing, deleted, changed by an admin, or kept
+ * for the site's own pages, whose props or variants may not fit the page)
+ * drawn as the plain layers they'd make (withSampleComponents), so it
+ * shows the template's cards whatever the site's components hold.
  *
- * Call it after locking the pages a caller writes: its rows are locked in
- * the order every write that meets components takes them in (pages by id,
- * then translations, then site_components by id).
+ * Its rows are locked in the order every write that meets components
+ * takes them in (pages, then translations, then site_components by id);
+ * the site patch and site:reset lock the pages they write first, and
+ * Install, which only inserts pages, locks none.
  */
 import {
   type ComponentData,
+  componentDrops,
   componentLimits,
   freeName,
+  pageHasAddress,
+  pagePath,
   publishedCopy,
   sameTree,
   templateComponents,
@@ -47,6 +59,7 @@ import {
   inArray,
   isNull,
   schema,
+  sql,
   type Transaction,
 } from "@repo/db";
 import {
@@ -57,11 +70,18 @@ import {
 import templateVersions from "../pages/template-versions.json" with {
   type: "json",
 };
+import { componentIdsInTrees } from "./live.js";
 
 const {
   siteComponents: components,
   siteComponentVersions: versions,
   auditLog,
+  pages,
+  pageTranslations,
+  pageRules,
+  pageTemplates,
+  experiments,
+  experimentVariants,
 } = schema;
 
 /** Each sample component's fingerprints on record, every template's, by id. */
@@ -80,15 +100,35 @@ export type SampleKept =
   /** The site has as many components as it can. */
   | "full"
   /** Another component took its name while this ran. */
-  | "name";
+  | "name"
+  /**
+   * The template's copy drops something an older one had, and the site's
+   * own pages (or others the run doesn't write) hold instances of it.
+   */
+  | "used";
+
+/** One it left alone or out, and why. */
+export type SampleKeptOne = {
+  name: string;
+  reason: SampleKept;
+  /** Where it's used ("used"): addresses, languages, tests, audiences, templates. */
+  places?: string[];
+  /** What the template's copy drops ("used"), as componentDrops says it. */
+  drops?: string[];
+};
 
 export type SampleComponents = {
   /** Names of the ones it added (or, in a dry run, would add). */
   added: string[];
   /** Names of older template copies it brought up to the template. */
   updated: string[];
+  /**
+   * Of those, the ones used where the run doesn't write (with nothing
+   * dropped), and where: those show the template's copy now too.
+   */
+  elsewhere: { name: string; places: string[] }[];
   /** The ones it left alone or out, and why. */
-  kept: { name: string; reason: SampleKept }[];
+  kept: SampleKeptOne[];
   /** Ids of the ones template pages may hold instances of after the run. */
   ready: Set<string>;
 };
@@ -105,8 +145,10 @@ export type SampleAudit = {
  * to the template; with `apply` false, says what it would do. Each add and
  * update is recorded in the audit log as `audit`'s actor, in the
  * transaction, and the rows and versions name `actorId` (the admin who
- * installed the template; nobody for the site patch). `known` is each
- * one's fingerprints on record, for tests.
+ * installed the template; nobody for the site patch). `owned` is the ids
+ * of the pages the caller writes as the template's, or that are the
+ * template's now: instances anywhere else are the site's own. `known` is
+ * each one's fingerprints on record, for tests.
  */
 export async function installSampleComponents(
   tx: Database | Transaction,
@@ -115,12 +157,14 @@ export async function installSampleComponents(
     at = new Date(),
     audit,
     actorId = null,
+    owned = new Set(),
     known = recorded,
   }: {
     apply: boolean;
     at?: Date;
     audit: SampleAudit;
     actorId?: string | null;
+    owned?: ReadonlySet<string>;
     known?: Record<string, readonly string[]>;
   },
 ): Promise<SampleComponents> {
@@ -131,6 +175,7 @@ export async function installSampleComponents(
       name: components.name,
       draft: components.draft,
       published: components.published,
+      publishedAt: components.publishedAt,
       deletedAt: components.deletedAt,
     })
     .from(components)
@@ -147,6 +192,24 @@ export async function installSampleComponents(
       ),
     );
   const seen = new Set(entries.map((entry) => entry.id));
+  // When each was last published by one of these runs: a later publish
+  // (or none recorded) was a person's.
+  const runs = await tx
+    .select({ id: auditLog.targetId, at: auditLog.createdAt })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.targetType, "component"),
+        inArray(auditLog.targetId, ids),
+        inArray(auditLog.action, ["component.created", "component.published"]),
+        sql`${auditLog.details}->>'sample' = 'true'`,
+      ),
+    );
+  const ours = (id: string, publishedAt: Date | null) =>
+    !!publishedAt &&
+    runs.some(
+      (run) => run.id === id && run.at.getTime() === publishedAt.getTime(),
+    );
   const live = await tx
     .select({ id: components.id, name: components.name })
     .from(components)
@@ -157,6 +220,7 @@ export async function installSampleComponents(
   const result: SampleComponents = {
     added: [],
     updated: [],
+    elsewhere: [],
     kept: [],
     ready: new Set(),
   };
@@ -192,7 +256,9 @@ export async function installSampleComponents(
         result.ready.add(sample.id);
         continue;
       }
-      // An older template's copy, draft and live: nothing of anyone's in it.
+      // An older template's copy, draft and live, put live by one of these
+      // runs: nothing of anyone's in it (a person who restored and
+      // published that copy chose it, as a page's restore is kept).
       const prints = new Set([
         ...(known[sample.id] ?? []),
         componentFingerprint(data),
@@ -201,7 +267,8 @@ export async function installSampleComponents(
       const older =
         !!row.published &&
         prints.has(componentFingerprint(row.draft)) &&
-        prints.has(componentFingerprint(row.published));
+        prints.has(componentFingerprint(row.published)) &&
+        ours(sample.id, row.publishedAt);
       if (!older) {
         result.kept.push({
           name: row.name,
@@ -209,6 +276,23 @@ export async function installSampleComponents(
         });
         if (live) result.ready.add(sample.id);
         continue;
+      }
+      // Instances the run doesn't write keep their overrides only if the
+      // template's copy still has every prop, choice, variant and layer
+      // the older one did.
+      const places = await usedElsewhere(tx, sample.id, owned);
+      if (places.length) {
+        const drops = [
+          ...new Set([
+            ...componentDrops(row.draft as ComponentData, data),
+            ...componentDrops(row.published as ComponentData, copy),
+          ]),
+        ];
+        if (drops.length) {
+          result.kept.push({ name: row.name, reason: "used", places, drops });
+          continue;
+        }
+        result.elsewhere.push({ name: row.name, places });
       }
       result.updated.push(row.name);
       result.ready.add(sample.id);
@@ -313,6 +397,98 @@ async function addVersion(
   });
 }
 
+/** Whether stored JSON names this id, as a cheap first filter (`_` literal). */
+const mentions = (column: unknown, id: string) =>
+  sql`${column}::text like ${`%${id.replaceAll("_", "\\_")}%`}`;
+
+/**
+ * Where a sample component is used other than on the `owned` pages: the
+ * site's pages (draft or live, by address, or title for one without), each
+ * language of any page, split tests, audiences and saved page templates,
+ * as the report names them. One query after another: they share the
+ * transaction's connection.
+ */
+async function usedElsewhere(
+  tx: Database | Transaction,
+  id: string,
+  owned: ReadonlySet<string>,
+): Promise<string[]> {
+  const holds = (value: unknown) => componentIdsInTrees(value).has(id);
+  const where = (slug: string, title: string) =>
+    pageHasAddress(slug) ? pagePath(slug) : title;
+  const places = new Set<string>();
+  const rows = await tx
+    .select({
+      id: pages.id,
+      slug: pages.slug,
+      title: pages.title,
+      content: pages.content,
+      published: pages.published,
+    })
+    .from(pages)
+    .where(
+      sql`(${mentions(pages.content, id)} or ${mentions(pages.published, id)})`,
+    )
+    .orderBy(pages.slug);
+  for (const row of rows)
+    if (!owned.has(row.id) && holds([row.content, row.published]))
+      places.add(where(row.slug, row.title));
+  const copies = await tx
+    .select({
+      slug: pages.slug,
+      title: pages.title,
+      language: pageTranslations.language,
+      content: pageTranslations.content,
+      published: pageTranslations.published,
+    })
+    .from(pageTranslations)
+    .innerJoin(pages, eq(pages.id, pageTranslations.pageId))
+    .where(
+      sql`(${mentions(pageTranslations.content, id)} or ${mentions(pageTranslations.published, id)})`,
+    )
+    .orderBy(pages.slug, pageTranslations.language);
+  for (const copy of copies)
+    if (holds([copy.content, copy.published]))
+      places.add(`${where(copy.slug, copy.title)} (${copy.language})`);
+  const variants = await tx
+    .select({
+      name: experiments.name,
+      content: experimentVariants.content,
+      base: experimentVariants.base,
+    })
+    .from(experimentVariants)
+    .innerJoin(experiments, eq(experiments.id, experimentVariants.experimentId))
+    .where(
+      sql`(${mentions(experimentVariants.content, id)} or ${mentions(experimentVariants.base, id)})`,
+    )
+    .orderBy(experiments.name);
+  for (const variant of variants)
+    if (holds([variant.content, variant.base]))
+      places.add(`the split test ${variant.name}`);
+  const rules = await tx
+    .select({
+      slug: pages.slug,
+      title: pages.title,
+      content: pageRules.content,
+    })
+    .from(pageRules)
+    .innerJoin(pages, eq(pages.id, pageRules.pageId))
+    .where(mentions(pageRules.content, id))
+    .orderBy(pages.slug);
+  for (const rule of rules)
+    if (holds(rule.content))
+      places.add(`an audience's copy of ${where(rule.slug, rule.title)}`);
+  const templates = await tx
+    .select({ name: pageTemplates.name, content: pageTemplates.content })
+    .from(pageTemplates)
+    .where(mentions(pageTemplates.content, id))
+    .orderBy(pageTemplates.name);
+  for (const template of templates)
+    if (holds(template.content))
+      places.add(`the page template ${template.name}`);
+  return [...places];
+}
+
 /**
  * The sample components template pages may hold instances of now, without
  * adding any: those whose published copy is the template's. For a caller
@@ -356,17 +532,27 @@ const reasons: Record<SampleKept, string> = {
     "it has unpublished changes (its live copy is still the template's, so pages keep using it)",
   full: `the site has ${componentLimits.components} components, the most it can, so the template's pages draw its cards as plain layers`,
   name: "a component took its name while the patch ran, so the template's pages draw its cards as plain layers",
+  used: "it's used on your pages",
 };
+
+/** Names in a sentence: "a", "a and b", "a, b and c". */
+const list = (names: readonly string[]) =>
+  names.length > 1
+    ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+    : (names[0] ?? "");
+
+/** Why one was left alone or out, in the report's words. */
+function because(kept: SampleKeptOne): string {
+  if (kept.reason !== "used") return reasons[kept.reason];
+  return `${reasons.used} (${list(kept.places ?? [])}), and the template's copy drops its ${list(kept.drops ?? [])}, which their instances may set, so the template's pages draw its cards as plain layers instead`;
+}
 
 /** The site patch's line about the sample components. */
 export function describeSampleComponents(
-  result: Pick<SampleComponents, "added" | "updated" | "kept">,
+  result: Pick<SampleComponents, "added" | "updated" | "kept"> &
+    Partial<Pick<SampleComponents, "elsewhere">>,
   apply: boolean,
 ): string {
-  const list = (names: string[]) =>
-    names.length > 1
-      ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
-      : (names[0] ?? "");
   const parts: string[] = [];
   if (result.added.length)
     parts.push(
@@ -376,9 +562,13 @@ export function describeSampleComponents(
     parts.push(
       `${apply ? "brought" : "brings"} the sample ${list(result.updated)} up to the template, as ${result.updated.length > 1 ? "they were" : "it was"} an older template's copy`,
     );
+  for (const used of result.elsewhere ?? [])
+    parts.push(
+      `${used.name} ${apply ? "now shows" : "will show"} the template's copy on ${list(used.places)} too (it keeps every prop, variant and layer they may set)`,
+    );
   for (const kept of result.kept)
     parts.push(
-      `left ${kept.name} ${kept.reason === "full" || kept.reason === "name" ? "out" : "alone"}, because ${reasons[kept.reason]}`,
+      `left ${kept.name} ${kept.reason === "full" || kept.reason === "name" ? "out" : "alone"}, because ${because(kept)}`,
     );
   if (!parts.length) return "Components: the sample components are up to date.";
   const line = parts.join("; ");
@@ -388,16 +578,31 @@ export function describeSampleComponents(
 /**
  * The site patch's `components` (runSitePatch): with `install`, adds them
  * as the "Site patch" actor and says so in a line; otherwise only reads
- * which the site has.
+ * which the site has. `owned` is the template pages the patch replaces or
+ * finds the template's; `known`, the fingerprints on record, for tests.
  */
 export async function sitePatchComponents(
   tx: Database | Transaction,
-  { apply, at, install }: { apply: boolean; at: Date; install: boolean },
+  {
+    apply,
+    at,
+    install,
+    owned,
+    known,
+  }: {
+    apply: boolean;
+    at: Date;
+    install: boolean;
+    owned?: ReadonlySet<string>;
+    known?: Record<string, readonly string[]>;
+  },
 ): Promise<{ line?: string; ready: ReadonlySet<string> }> {
   if (!install) return { ready: await readySampleComponents(tx) };
   const result = await installSampleComponents(tx, {
     apply,
     at,
+    owned,
+    known,
     audit: {
       ...sitePatchActor,
       details: { sitePatch: true, templatePoint },

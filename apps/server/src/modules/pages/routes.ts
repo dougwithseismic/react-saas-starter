@@ -455,7 +455,7 @@ export function pageRoutes(
           },
         }),
         async (c) => {
-          const { components, updated, ...installed } =
+          const { components, updated, used, ...installed } =
             await pages.installTemplate(actor(c), {
               actorEmail: c.get("session").user.email,
             });
@@ -464,11 +464,13 @@ export function pageRoutes(
           // Which template the site now has, so the site patch can tell a
           // page deleted here from one a later release adds (PRD 91), and
           // the sample components it added or brought up to the template
-          // (PRD 78, part A2; each has its own entry too).
+          // (PRD 78, part A2; each has its own entry too), and older copies
+          // it kept because they're used on the site's own pages.
           c.set("auditDetails", {
             templatePoint,
             ...(components.length ? { components } : {}),
             ...(updated.length ? { componentsUpdated: updated } : {}),
+            ...(used.length ? { componentsUsed: used } : {}),
           });
           return c.json(installed, 200);
         },

@@ -31,6 +31,14 @@
  * component (its tree, props and variants, and its published copy), so the
  * patch knows an older template's copy from one a person changed.
  *
+ * The patch brings an older copy up to the template in place, so every
+ * instance on every page shows the new one at once, the site's own pages
+ * included: it fails, writing nothing, if a sample component as it is now
+ * drops a prop (or changes its kind, or drops one of its choices), a
+ * variant or a layer that a released template's copy had, as those
+ * instances' overrides would stop applying. Keep a sample's changes
+ * additive: add a prop rather than rename one.
+ *
  * Each commit's package is unpacked under packages/contracts/.versions (so
  * its imports resolve to the installed dependencies) and removed after. A
  * commit whose template can't be loaded is skipped and named.
@@ -50,6 +58,7 @@ type TemplateModule = {
   withEachSampleSet?: (content: unknown) => unknown[];
   templateComponents?: { id: string; data: unknown }[];
   publishedCopy?: (data: unknown) => unknown;
+  componentDrops?: (older: unknown, newer: unknown) => string[];
 };
 /**
  * A template's pages: each slug's fingerprints, the page as written first,
@@ -86,6 +95,9 @@ const mainline = list("--first-parent", "--reverse", base);
 
 /** Each sample component's fingerprints, by id, from every template read. */
 const componentPrints = new Map<string, Set<string>>();
+/** Each sample component's copies in released templates, by id and fingerprint. */
+type Released = { commit: string; data: unknown };
+const releasedSamples = new Map<string, Map<string, Released>>();
 const stateOf = (mod: TemplateModule): State | null => {
   if (!mod.siteTemplate || !mod.templateContent) return null;
   for (const { id, data } of mod.templateComponents ?? []) {
@@ -147,12 +159,18 @@ async function load(commit: string): Promise<State | null> {
       input: archive,
     });
     try {
-      state = stateOf(
-        (await import(
-          pathToFileURL(join(dir, "src", "index.ts")).href
-        )) as TemplateModule,
-      );
+      const mod = (await import(
+        pathToFileURL(join(dir, "src", "index.ts")).href
+      )) as TemplateModule;
+      state = stateOf(mod);
       if (!state) skipped.push(`${commit.slice(0, 12)} (no site template)`);
+      else if (released.has(commit))
+        for (const { id, data } of mod.templateComponents ?? []) {
+          const copies = releasedSamples.get(id) ?? new Map<string, Released>();
+          const print = componentFingerprint(data);
+          if (!copies.has(print)) copies.set(print, { commit, data });
+          releasedSamples.set(id, copies);
+        }
     } catch (error) {
       skipped.push(
         `${commit.slice(0, 12)} (${error instanceof Error ? error.message.split("\n")[0] : String(error)})`,
@@ -195,7 +213,8 @@ try {
   }
   // The template as it is now, so a patched site reads as up to date: the
   // last released point, or the next if this branch changes the pages.
-  const current = stateOf((await import("@repo/contracts")) as TemplateModule);
+  const contracts = (await import("@repo/contracts")) as TemplateModule;
+  const current = stateOf(contracts);
   if (!current) throw new Error("The contracts package has no site template.");
   if (signature(current) !== last) point++;
   for (const commit of commits) {
@@ -210,6 +229,24 @@ try {
     else note(state, point);
   }
   note(current, point);
+  // A sample component as it is now keeps everything a released copy had
+  // (main's and the branches merged into it, all read by now).
+  const drops = contracts.componentDrops;
+  if (!drops) throw new Error("The contracts package has no componentDrops.");
+  const breaks: string[] = [];
+  for (const { id, data } of contracts.templateComponents ?? [])
+    for (const { commit, data: was } of releasedSamples.get(id)?.values() ??
+      []) {
+      const dropped = drops(was, data);
+      if (dropped.length)
+        breaks.push(
+          `${id} drops ${dropped.join(", ")}, which its copy at ${commit.slice(0, 12)} had`,
+        );
+    }
+  if (breaks.length)
+    throw new Error(
+      `A sample component dropped something a released template's copy had, so the site patch would break the overrides of instances on sites' own pages. Put it back (add, don't rename or remove):\n  ${breaks.join("\n  ")}`,
+    );
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

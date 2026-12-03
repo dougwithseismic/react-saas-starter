@@ -5,9 +5,12 @@
 // a person's work (saved or not, audited or not), never come back once an
 // admin deleted or purged one, and the about page is built from plain
 // layers for any sample that isn't the template's, so it always shows the
-// template's cards. A server that cached the components before the patch
-// still draws the new about's cards. Notes pinned on them in Admin → Design
-// (PRD 111) stay on them through an update and on the demo.
+// template's cards. An older template's copy used on the site's own pages
+// is brought up only if the template's keeps everything those instances
+// may set, and one a person published back is theirs. A server that cached
+// the components before the patch still draws the new about's cards, and
+// doesn't read them again for every visitor. Notes pinned on them in Admin
+// → Design (PRD 111) stay on them through an update and on the demo.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -47,6 +50,7 @@ import {
   runSitePatch,
   sitePatchActor,
   type TemplatePageRow,
+  templatePagesNow,
   templatePoint,
   templateRows,
 } from "../../src/modules/pages/template-patch.js";
@@ -98,6 +102,7 @@ const names = [
   "skip",
   "reset",
   "cache",
+  "used",
 ].map((name) => `sample_components_${name}_${suffix}`);
 const demoName = `sample_components_demo_${suffix}`;
 let made: Awaited<ReturnType<typeof emptyDatabases>> = null;
@@ -655,6 +660,11 @@ test("Install site template adds the sample components as the admin, a viewer ca
       }),
     );
     assert.deepEqual(brought.updated, ["Stat card"]);
+    // Called with no pages of the template's own, about's stats are the
+    // site's: named, as the template's copy keeps everything they may set.
+    assert.deepEqual(brought.elsewhere, [
+      { name: "Stat card", places: ["/about"] },
+    ]);
     assert.ok(brought.ready.has(stat.id));
     const [, current] = await s.samples();
     assert.ok(sameTree(current?.draft, stat.data));
@@ -673,6 +683,41 @@ test("Install site template adds the sample components as the admin, a viewer ca
     assert.deepEqual(await s.notes(admin.cookie, stat.id), [
       [null, "Bigger number", "open"],
     ]);
+
+    // An admin who puts the older copy back and publishes it (restoring a
+    // version, say) chose it: it's theirs now, though it's on record.
+    await s.ok(
+      await s.call("PATCH", `/api/admin/components/${stat.id}`, admin.cookie, {
+        variants: older.variants,
+      }),
+    );
+    await s.ok(
+      await s.call(
+        "POST",
+        `/api/admin/components/${stat.id}/publish`,
+        admin.cookie,
+        {},
+      ),
+    );
+    const [, restored] = await s.samples();
+    assert.ok(restored);
+    assert.deepEqual(
+      restored.published?.variants.map((variant) => variant.id),
+      older.variants.map((variant) => variant.id),
+    );
+    const chosen = await installSampleComponents(s.db, {
+      apply: false,
+      audit,
+      actorId: admin.id,
+      known: {
+        [stat.id]: [
+          componentFingerprint(restored.draft),
+          componentFingerprint(restored.published),
+        ],
+      },
+    });
+    assert.deepEqual(chosen.updated, []);
+    assert.deepEqual(chosen.kept, [{ name: "Stat card", reason: "changed" }]);
 
     // Deleted through the route, Install doesn't bring it back.
     assert.equal(
@@ -956,5 +1001,115 @@ test("a server that read the components before the patch still draws the new abo
     assert.equal(await served.live(undefined, dangling), looked);
   } finally {
     await server.pool.end();
+  }
+});
+
+test("an older template's sample used on the site's own pages is brought up only if the template's copy keeps everything they may set, and they're named", async (t) => {
+  if (!made) return t.skip("the test database's user can't create databases");
+  const s = site(urlOf("used"));
+  try {
+    await s.patch();
+    const page = await s.about();
+    assert.deepEqual(instances(page.published), [8, 4]);
+    // An admin's own page made of about's cards, its French copy, and a
+    // page template saved from it.
+    const at = new Date();
+    const services = crypto.randomUUID();
+    const published = {
+      title: "Services",
+      description: "",
+      content: page.published,
+    };
+    await s.db.insert(schema.pages).values({
+      id: services,
+      slug: "services",
+      title: "Services",
+      content: page.published,
+      published,
+      publishedAt: at,
+      createdAt: at,
+      updatedAt: at,
+    });
+    await s.db.insert(schema.pageTranslations).values({
+      pageId: services,
+      language: "fr",
+      title: "Services",
+      content: page.published,
+      published,
+      publishedAt: at,
+    });
+    await s.db.insert(schema.pageTemplates).values({
+      id: crypto.randomUUID(),
+      name: "Landing",
+      content: page.published,
+      sections: [],
+      settings: { headCode: "", noindex: false, inSiteSearch: true },
+    });
+    // Install's own pages are those that are the template's now: about,
+    // not the admin's.
+    const now = await templatePagesNow(s.db);
+    assert.ok(now.has(page.id));
+    assert.ok(!now.has(services));
+
+    // As an older release left them: a Feature card with a variant the
+    // template's has since dropped, and a Stat card from before Dark.
+    const [first] = feature.data.variants;
+    assert.ok(first);
+    const olderFeature: ComponentData = {
+      ...feature.data,
+      variants: [
+        ...feature.data.variants,
+        { ...first, id: "legacy", name: "Legacy" },
+      ],
+    };
+    const olderStat: ComponentData = {
+      ...stat.data,
+      variants: stat.data.variants.filter((variant) => variant.id !== "dark"),
+    };
+    for (const [id, data] of [
+      [feature.id, olderFeature],
+      [stat.id, olderStat],
+    ] as const)
+      await s.db
+        .update(schema.siteComponents)
+        .set({ draft: data, published: publishedCopy(data) })
+        .where(eq(schema.siteComponents.id, id));
+    const known = {
+      [feature.id]: [componentFingerprint(olderFeature)],
+      [stat.id]: [componentFingerprint(olderStat)],
+    };
+    const patch = (apply: boolean, template?: TemplatePageRow[]) =>
+      runSitePatch(s.db, {
+        apply,
+        template,
+        components: (tx, options) =>
+          sitePatchComponents(tx, { ...options, known }),
+      });
+    const places = "/services, /services (fr) and the page template Landing";
+    const line = (apply: boolean) =>
+      `Components: ${apply ? "Brought" : "Brings"} the sample Stat card up to the template, as it was an older template's copy; Stat card ${apply ? "now shows" : "will show"} the template's copy on ${places} too (it keeps every prop, variant and layer they may set); left Feature card alone, because it's used on your pages (${places}), and the template's copy drops its variant legacy, which their instances may set, so the template's pages draw its cards as plain layers instead. Insert → Components in the page editor shows them.`;
+
+    // About is the template's (up to date), so its cards aren't the site's.
+    const dry = await patch(false);
+    assert.equal(aboutKind(dry.actions), "current");
+    assert.equal(dry.components, line(false));
+
+    // The next release replaces about: the same, written.
+    const patched = await patch(true, newerTemplate);
+    assert.equal(aboutKind(patched.actions), "replace");
+    assert.equal(patched.components, line(true));
+    const [kept, brought] = await s.samples();
+    assert.ok(sameTree(kept?.draft, olderFeature));
+    assert.ok(sameTree(kept?.published, publishedCopy(olderFeature)));
+    assert.ok(sameTree(brought?.published, publishedCopy(stat.data)));
+    // The new about draws its feature cards as the template's plain
+    // layers, and its stats as instances; it shows the template's cards.
+    const replaced = await s.about();
+    assert.deepEqual(instances(replaced.published), [0, 4]);
+    assert.deepEqual(texts(await s.shown()), templateTexts);
+    // Not the build's template any more (the next release's title).
+    assert.ok(!(await templatePagesNow(s.db)).has(replaced.id));
+  } finally {
+    await s.pool.end();
   }
 });
