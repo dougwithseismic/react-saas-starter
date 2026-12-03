@@ -428,8 +428,14 @@ test("an admin approves with a key, hides a reported comment, mutes its author a
 
   await page.getByRole("radio", { name: "Settings" }).click();
   await expect(page).toHaveURL(/view=settings/);
-  await page.getByRole("switch", { name: /first comment/ }).click();
-  await page.getByRole("radio", { name: "Members on a paid plan" }).click();
+  const holdFirst = page.getByRole("switch", { name: /first comment/ });
+  const paid = page.getByRole("radio", { name: "Members on a paid plan" });
+  await holdFirst.click();
+  await paid.click();
+  // Both changes show before Save is pressed: on a phone the form can still
+  // move as they apply, and a click while it moves misses the button.
+  await expect(holdFirst).not.toBeChecked();
+  await expect(paid).toBeChecked();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   expect(state.saved).toEqual([
