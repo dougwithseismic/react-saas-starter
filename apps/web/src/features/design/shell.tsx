@@ -3,11 +3,13 @@
  * title, the view switch and the view's own controls.
  */
 import { Segmented, SegmentedItem } from "@repo/ui";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { InboxButton } from "./annotate/inbox";
 import type { DesignView } from "./search";
 import { ShipMenu } from "./ship/ship-menu";
+
+const designPath = "/admin/design";
 
 export function Problem({ children }: { children: ReactNode }) {
   return <div className="mx-auto w-full max-w-180 px-5 pt-10">{children}</div>;
@@ -16,10 +18,14 @@ export function Problem({ children }: { children: ReactNode }) {
 /**
  * A view's search box: it filters as you type, and the URL's `q` follows
  * after a pause. Only a change from elsewhere (Back, a link) rewrites the
- * box, so what's typed meanwhile isn't lost.
+ * box, so what's typed meanwhile isn't lost. A pause that ends after the
+ * admin has left Design (a double-click opened a component) is dropped:
+ * the view is still drawn until the next page replaces it, and its search
+ * would take the admin back.
  */
 export function useSearchBox(q: string | undefined) {
   const navigate = useNavigate({ from: "/admin/design" });
+  const router = useRouter();
   const [query, setQuery] = useState(q ?? "");
   // The search this box last put in the URL.
   const pushed = useRef(q);
@@ -33,6 +39,7 @@ export function useSearchBox(q: string | undefined) {
     const next = query.trim() || undefined;
     if (next === q) return;
     const timer = setTimeout(() => {
+      if (router.latestLocation.pathname !== designPath) return;
       pushed.current = next;
       void navigate({
         search: (prev) => ({ ...prev, q: next }),
@@ -40,7 +47,7 @@ export function useSearchBox(q: string | undefined) {
       });
     }, 300);
     return () => clearTimeout(timer);
-  }, [query, q, navigate]);
+  }, [query, q, navigate, router]);
   return [query, setQuery] as const;
 }
 

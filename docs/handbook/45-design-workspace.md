@@ -105,8 +105,9 @@ its view at `/admin/design/c/<id>` (`/admin/design/c/ui:Button`, `/admin/design/
   on the page background you pick. They switch to dark too when the site's dark mode is on.
 - The state, width, theme and background are all in the URL, so a reload or a shared link opens
   the same view.
-- The cards in Components draw their component live, a few at a time, as they come into view.
-  Zoomed out below 30% they show names only.
+- The cards in Components draw their component, a few at a time, as they come into view, from a
+  snapshot of its live default state that's kept until the next deploy. Zoomed out below 30%
+  they show names only.
 
 An app route has no workshop: its card opens its map in Pages instead.
 
@@ -409,27 +410,42 @@ choice and the folder shown alone are search params in both places (`pagesLayout
 in `features/admin/search.ts`). Selecting a row, a node or a layout changes the URL in place with
 no view transition: one would hold the pointer while it runs.
 
-**Previews** (`preview.tsx`). A preview is an iframe at 1280 × 800, scaled to fit and `inert`, so
+**Previews** (`preview.tsx`). A preview draws at 1280 × 800, scaled to fit and `inert`, so
 nothing in it can be clicked or focused:
 
-- `PagePreview` draws a site page's draft through the workshop frame (`?page=<id>`);
-- `ScreenPreview` loads the app route itself, named so the router knows it's a preview: it
-  isn't tracked, and the toasts, tours, cart and agent panel aren't drawn in it;
-- `InstancePreview` draws one block of a draft (`?page=<id>&node=<node>`);
-- `WorkshopPreview` draws a UI kit component's workshop `default`.
+- `PagePreview` draws the top of a site page's draft in Admin → Design's own page
+  (`draft-preview.tsx`), with no frame: the header, the first three blocks (`pageTop` in
+  `instance.ts`), three more at a time while they fall short of the preview's height, and the
+  footer only once the whole page is drawn. Every preview shares the page's app, its draft
+  queries (`designDraftOptions`) and one `<style>` of the site's draft styles. The page block's
+  `.site` is a size container, so the site's breakpoints follow the preview's 1280 px, not the
+  window's; `transform: scale` keeps a sticky or fixed header inside its box; the screen height
+  a block fills is the preview's (`--site-screen`, which the Page block reads before `100dvh`);
+  and motion is drawn at rest: `StillMotion` for the kit's motion, and `data-still` in
+  `site.css` stops every CSS animation and transition, as the editor and reduced motion do. A
+  running animation (the home hero's pulsing dots) kept the Map re-layering all fifteen previews
+  on every frame of a pan, at about 40 fps. A block that throws shows the draft's error.
+- `ScreenPreview` loads the app route itself in an iframe, named so the router knows it's a
+  preview: it isn't tracked, and the toasts, tours, cart and agent panel aren't drawn in it;
+- `InstancePreview` draws one block of a draft in the page too (`instanceContent`);
+- `WorkshopPreview` draws a UI kit component's workshop `default` from its snapshot (below).
 
-Each preview loads when it's within 200 px of what its list or canvas shows, and lets its frame
-go when it leaves. `useOnScreen` in `frames.ts` watches it against the nearest `FrameRoot`, the
+Each preview loads when it's within 200 px of what its list or canvas shows, and lets what it
+drew go when it leaves. `useOnScreen` in `frames.ts` watches it against the nearest `FrameRoot`, the
 scrolling box the pages table and the canvas provide (a margin measured against the window
 doesn't reach past a box that clips), and says both whether it's near and whether it can be
-seen. Every frame in Admin → Design (previews, live cards and the component view) shares what
-`frames.ts` allows:
+seen. Every preview in Admin → Design (the pages' in the page, app screens' and the component
+view's in frames) shares what `frames.ts` allows:
 
 - **Places** (`framePlaces`, `useFramePlace`): every frame that can be seen draws, however many
   that is. Frames only near the screen draw ahead of it while fewer than twenty are drawn, and
   the first of them to ask gives its place up when one comes into sight. A 1440p grid shows
   more than twenty cards, and none of them waits for a scroll.
 - **Turns** (`frameLoads`): four load at once, frames that can be seen first.
+- **Motion** (`markMoving`, `isMoving`, `onStill`): while a canvas pans or zooms, no turn starts,
+  and nothing that leaves the screen is let go until the canvas has been still for 180 ms
+  (`settleAfter`). Booting, drawing and tearing down all take the main thread the canvas moves
+  on; they wait for it to stop.
 - **Time** (`tooLong`): a frame that hasn't drawn after 20 s stops loading and says so, so the turn
   it gives back never makes a fifth loading. A preview tries again when it's next brought to the
   screen; a frame in the component view has **Try again**.
@@ -437,8 +453,21 @@ seen. Every frame in Admin → Design (previews, live cards and the component vi
   the placeholders, so frames never nest and one window's limits are the only ones. Admin →
   Pages is also left out of App screens.
 
-A site page counts as drawn when its frame says so; an app screen, 800 ms after it loads. One
-that fails shows the page's name and why.
+A site page counts as drawn once its top has been measured; an app screen, 800 ms after it
+loads. One that fails shows the page's name and why.
+
+**Snapshots** (`snapshots.ts`, `snapshot.tsx`, `snapshot-renderer.tsx`). The Components cards
+and `WorkshopPreview` show a picture of the workshop state as its frame draws it, not a frame of
+their own. Two hidden renderer frames (`/admin/design/frame?render=1`) are sent jobs by
+`postMessage`: each draws the state with the frame's own code (`WorkshopFrame`), at the job's
+width and theme, waits for fonts and images, and captures `document.body` as a WebP with
+`modern-screenshot`. Jobs take turns two at a time, cards that can be seen first, none while
+the canvas moves, and the renderers are let go after 30 s with nothing to do. A snapshot is kept
+in memory and in IndexedDB (`design-snapshots`), under the build (the hashed script and
+stylesheet addresses), the job (id, state, theme, width, height, crop and scale) and, for a site
+block, the site's draft styles. So a reload draws every card at once, and a deploy, a style
+change or another theme takes a new one; snapshots from other builds are deleted when the
+browser is idle. A state that can't be captured draws in its live frame instead, as before.
 
 Every frame takes the admin's session from the page instead of asking the server
 (`lendsSession` in `frames.ts`, `lib/frame-session.ts`). Each copy of the app would otherwise ask
@@ -523,8 +552,10 @@ nodes in view, grown by a quarter of the screen each side, but only from 35% zoo
 no more than thirty boxes are in view (`graphLiveLimit`); otherwise none. The cards are `memo`ised
 and the set only changes when its ids do, so panning redraws nothing until a node comes into
 reach. A live node draws through Pages' own previews (`PagePreview`, `ScreenPreview`,
-`WorkshopPreview`), so it takes a place and a turn from `frames.ts` like every other frame, and
-lends the session. App screens with a parameter, or that act when opened, rest with "Open its map
+`WorkshopPreview`, `InstancePreview`), so it takes a place and a turn from `frames.ts` like every
+other preview: site pages and their blocks in the page, components from snapshots, and only app
+screens in frames. The set is worked out again when the canvas comes to rest, not on every
+frame of a pan. App screens with a parameter, or that act when opened, rest with "Open its map
 to see it live": their map draws them a component at a time.
 
 **What's kept** is the page maps' store (`map-store.ts`, `design-map`), under its own key per
@@ -656,12 +687,13 @@ go. Arrow keys move it by 10 px (50 px with Shift).
 
 **Live cards** (`card.tsx`, `live-frame.tsx`). At 30% zoom or more (`LiveCards`, set in
 `canvas.tsx`), which includes the zoom Components opens at, a card with a workshop draws its
-default state in a frame, scaled into the card. A UI kit or feature component draws at 390 px
-and a site block at 1280 px. A frame loads once it's within 300 px of the canvas's visible part and unloads
-when it leaves. Cards, a view's frames per state and the previews share the places and turns in
-`frames.ts` (above): every card that can be seen draws, twenty in all with those only near, four
-loading at once, each load released when its first height arrives or, after 20 s, by stopping
-the frame. Below 30% the cards keep their space, so zooming doesn't move them. A live render
+default state from its snapshot (above), scaled into the card, as tall as the state drew. A UI
+kit or feature component draws at 390 px and a site block at 1280 px. A snapshot is asked for
+once the card is within 300 px of the canvas's visible part. One that can't be taken draws in a
+frame (`LiveFrame`), which shares the places and turns in `frames.ts` with the view's frames per
+state and the previews: every card that can be seen draws, twenty in all with those only near,
+four loading at once, each load released when its first height arrives or, after 20 s, by
+stopping the frame. Below 30% the cards keep their space, so zooming doesn't move them. A live render
 is `inert`, so nothing in it takes a pointer or focus: the card's own link opens the view. A drag
 that pans the canvas doesn't count as a click, and the click after a pan that ended without one (a
 middle-button or touch pan) does: the next press clears the pan, and Enter on a card always opens

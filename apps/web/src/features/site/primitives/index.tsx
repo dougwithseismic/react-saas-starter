@@ -113,9 +113,11 @@ export function pageRoot({
           ? undefined
           : editing
             ? 760
-            : nav === "transparent"
-              ? "100dvh"
-              : "calc(100dvh - 98px)",
+            : // A preview's screen (Admin → Design draws pages in its own
+              // page) where it sets one; the browser's otherwise.
+              nav === "transparent"
+              ? "var(--site-screen, 100dvh)"
+              : "calc(var(--site-screen, 100dvh) - 98px)",
     },
   };
 }

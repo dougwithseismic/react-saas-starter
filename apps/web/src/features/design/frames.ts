@@ -1,7 +1,8 @@
 /*
- * How many frames Admin → Design runs (PRD 107, part B): every live frame
- * boots the app in an iframe, so the component view's frames, the cards'
- * and the pages' previews all share the same turns.
+ * How many previews Admin → Design draws at once (PRD 107, part B). A
+ * frame boots the app in an iframe and a page's draft draws in the page
+ * itself; either costs the main thread, so the component view's frames,
+ * the cards' and the pages' previews all share the same turns.
  *
  * - Four load at once, frames that can be seen first.
  * - Every frame that can be seen draws. Frames only near the screen draw
@@ -23,14 +24,75 @@ import {
 } from "react";
 import { sessionFromParent } from "../../lib/frame-session";
 
+/*
+ * Motion. While a canvas pans or zooms, nothing new starts to draw and
+ * nothing drawn is let go: booting a frame, tearing one down or drawing a
+ * page takes the main thread the canvas moves on. Each new view says the
+ * canvas moved (`markMoving`); a canvas still for `settleAfter` ms is still,
+ * and whatever waited goes ahead.
+ */
+export const settleAfter = 180;
+let movingUntil = 0;
+let settling = false;
+const stillListeners = new Set<() => void>();
+
+function checkStill() {
+  const left = movingUntil - performance.now();
+  if (left > 0) {
+    setTimeout(checkStill, left);
+    return;
+  }
+  settling = false;
+  for (const listener of [...stillListeners]) listener();
+}
+
+/** A canvas's view changed: it's moving until it has been still a moment. */
+export function markMoving() {
+  movingUntil = performance.now() + settleAfter;
+  if (settling) return;
+  settling = true;
+  setTimeout(checkStill, settleAfter);
+}
+
+/** Whether a canvas is moving now. */
+export function isMoving() {
+  return performance.now() < movingUntil;
+}
+
+/** Calls `listener` each time the canvas comes to rest; the function returned stops it. */
+export function onStill(listener: () => void) {
+  stillListeners.add(listener);
+  return () => {
+    stillListeners.delete(listener);
+  };
+}
+
+/** Calls `apply` now if the canvas is still, else once it comes to rest; the function returned cancels it. */
+export function whenStill(apply: () => void) {
+  if (!isMoving()) {
+    apply();
+    return () => {};
+  }
+  const stop = onStill(() => {
+    stop();
+    apply();
+  });
+  return stop;
+}
+
 /**
  * Turns: so many at a time, first come first served, except that one whose
- * `seen` says it can be seen goes ahead of those that can't.
+ * `seen` says it can be seen goes ahead of those that can't. While `paused`
+ * says so, none starts; `resume` calls back when they may again.
  */
-export function turns(limit: number) {
+export function turns(
+  limit: number,
+  wait?: { paused: () => boolean; resume: (go: () => void) => unknown },
+) {
   const held = new Set<symbol>();
   const waiting: { key: symbol; start: () => void; seen: () => boolean }[] = [];
   const next = () => {
+    if (wait?.paused()) return;
     while (held.size < limit && waiting.length > 0) {
       const at = Math.max(
         0,
@@ -42,6 +104,7 @@ export function turns(limit: number) {
       turn.start();
     }
   };
+  wait?.resume(next);
   /** Waits for a turn and calls `start`; the function returned gives it back. */
   return (start: () => void, seen: () => boolean = () => false) => {
     const key = Symbol("turn");
@@ -110,8 +173,8 @@ export function places(limit: number) {
   };
 }
 
-/** At most four frames load at once. */
-export const frameLoads = turns(4);
+/** At most four frames load at once, none while a canvas moves. */
+export const frameLoads = turns(4, { paused: isMoving, resume: onStill });
 /** Twenty frames draw at once, and every frame that can be seen. */
 export const framePlaces = places(20);
 /** How long a frame may load before it stops and says it couldn't draw. */
@@ -162,6 +225,8 @@ export function useRoom(box: RefObject<Element | null>) {
 /**
  * Where the element is: `seen` while any of it can be seen, `near` while
  * it's within `margin` px of that. Neither, ever, outside the top window.
+ * One that leaves while a canvas moves is still where it was until the
+ * canvas comes to rest: what it draws is let go then, not mid-pan.
  */
 export function useOnScreen(box: RefObject<Element | null>, margin: number) {
   const root = useContext(FrameRoot);
@@ -172,19 +237,31 @@ export function useOnScreen(box: RefObject<Element | null>, margin: number) {
     if (!element || !isTopWindow(element.ownerDocument.defaultView)) return;
     // Refs are set before any effect runs, the root's included.
     const within = root?.current ?? null;
-    const nearby = new IntersectionObserver(
-      ([entry]) => setNear(Boolean(entry?.isIntersecting)),
-      { root: within, rootMargin: `${margin}px` },
-    );
-    const inSight = new IntersectionObserver(
-      ([entry]) => setSeen(Boolean(entry?.isIntersecting)),
-      { root: within },
-    );
+    const follow = (set: (now: boolean) => void) => {
+      let waiting = () => {};
+      return {
+        hear: ([entry]: IntersectionObserverEntry[]) => {
+          waiting();
+          if (entry?.isIntersecting) set(true);
+          else waiting = whenStill(() => set(false));
+        },
+        stop: () => waiting(),
+      };
+    };
+    const nearNow = follow(setNear);
+    const seenNow = follow(setSeen);
+    const nearby = new IntersectionObserver(nearNow.hear, {
+      root: within,
+      rootMargin: `${margin}px`,
+    });
+    const inSight = new IntersectionObserver(seenNow.hear, { root: within });
     nearby.observe(element);
     inSight.observe(element);
     return () => {
       nearby.disconnect();
       inSight.disconnect();
+      nearNow.stop();
+      seenNow.stop();
     };
   }, [box, root, margin]);
   return { near: near || seen, seen };

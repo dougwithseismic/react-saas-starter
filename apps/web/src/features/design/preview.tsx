@@ -1,18 +1,32 @@
 /*
- * Live previews (PRD 107, part B): a page or an app screen drawn as it is,
- * in an iframe on the app's own origin at a desktop's width, scaled down to
- * fit and out of reach of the pointer and keyboard. A site page draws its
- * draft through the workshop's frame; an app screen is the route itself,
- * as the signed-in admin sees it.
+ * Live previews (PRD 107, part B): a page or an app screen drawn as it is
+ * at a desktop's width, scaled down to fit and out of reach of the pointer
+ * and keyboard.
  *
- * Each frame boots the app, so a preview loads once it's near the screen,
- * waits for a place and a turn (frames.ts: every preview that can be seen
- * draws, twenty in all, four loading), and lets its frame go when it
- * leaves. One that can't be drawn says so, with the page's name and why,
- * and tries again when it's next brought to the screen.
+ * - A site page's draft (or one block of it) draws in this page itself
+ *   (draft-preview.tsx): the top of the page, with the site's styles.
+ * - An app screen is the route itself in an iframe on the app's own
+ *   origin, as the signed-in admin sees it: each boots the app.
+ * - A UI kit component's or site block's workshop state draws from its
+ *   snapshot (snapshots.ts), or in a frame where one can't be taken.
+ *
+ * A preview draws once it's near the screen, waiting for a place and a
+ * turn (frames.ts: every preview that can be seen draws, twenty in all,
+ * four loading, none while a canvas moves), and lets go when it leaves.
+ * One that can't be drawn says so, with the page's name and why, and tries
+ * again when it's next brought to the screen.
  */
 import { cn } from "@repo/ui";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   frameLoads,
   lendsSession,
@@ -22,12 +36,17 @@ import {
   useOnScreen,
 } from "./frames";
 import { screenFrameName } from "./search";
+import { SnapshotImage, useSnapshot } from "./snapshot";
+import { captureScale } from "./snapshots";
 import {
   draftFrameSrc,
   type FrameMessage,
   frameSrc,
   isWorkshopMessage,
 } from "./workshop";
+
+// The site's blocks load with the first page drawn, not with Design.
+const DraftPreview = lazy(() => import("./draft-preview"));
 
 export type PreviewState = "idle" | "waiting" | "loading" | "ready" | "failed";
 
@@ -39,6 +58,7 @@ const screenSettle = 800;
 
 export function PreviewFrame({
   src,
+  draft,
   title,
   width = previewViewport.width,
   height = previewViewport.height,
@@ -47,7 +67,10 @@ export function PreviewFrame({
   name,
   className,
 }: {
+  /** The frame's address, for what draws in a frame. */
   src: string;
+  /** A page's draft (or one block of it) to draw in this page instead. */
+  draft?: { page: string; node?: string };
   /** What it shows: the placeholder and any error name it. */
   title: string;
   /** The frame's size in CSS pixels, before scaling. */
@@ -93,6 +116,10 @@ export function PreviewFrame({
   const wanted = near && sized && error === null;
   const placed = useFramePlace(wanted, seen);
 
+  const drawnHere = useRef<{
+    drawn: () => void;
+    fail: (why: string) => void;
+  } | null>(null);
   // A new address loads again.
   useEffect(() => {
     if (!placed) return;
@@ -124,6 +151,7 @@ export function PreviewFrame({
       clearTimeout(timer);
       timer = setTimeout(drawn, screenSettle);
     };
+    drawnHere.current = { drawn, fail };
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (!frame.current || event.source !== frame.current.contentWindow)
@@ -136,6 +164,7 @@ export function PreviewFrame({
     return () => {
       window.removeEventListener("message", onMessage);
       settle.current = null;
+      drawnHere.current = null;
       loaded();
       setStep("waiting");
     };
@@ -162,7 +191,28 @@ export function PreviewFrame({
           : { width: width * scale, height: height * scale }
       }
     >
-      {mounted && (
+      {mounted && draft && (
+        <div
+          aria-hidden
+          data-draft-preview=""
+          className={cn(
+            "pointer-events-none absolute top-0 left-0 origin-top-left select-none overflow-hidden bg-background",
+            state !== "ready" && "opacity-0",
+          )}
+          style={{ width, height, transform: `scale(${shownScale})` }}
+        >
+          <Suspense fallback={null}>
+            <DraftPreview
+              page={draft.page}
+              node={draft.node}
+              height={height}
+              onDrawn={() => drawnHere.current?.drawn()}
+              onError={(why) => drawnHere.current?.fail(why)}
+            />
+          </Suspense>
+        </div>
+      )}
+      {mounted && !draft && (
         <iframe
           ref={frame}
           src={src}
@@ -183,35 +233,50 @@ export function PreviewFrame({
         />
       )}
       {state !== "ready" && (
-        <div
-          className={cn(
-            "absolute inset-0 grid place-content-center gap-1 p-2 text-center",
-            state === "loading" && "animate-pulse",
-          )}
+        <Placeholder state={state} title={title} error={error} />
+      )}
+    </div>
+  );
+}
+
+/** What a preview shows until it's drawn: its name, or why it couldn't be. */
+function Placeholder({
+  state,
+  title,
+  error,
+}: {
+  state: PreviewState;
+  title: string;
+  error?: string | null;
+}): ReactNode {
+  return (
+    <div
+      className={cn(
+        "absolute inset-0 grid place-content-center gap-1 p-2 text-center",
+        state === "loading" && "animate-pulse",
+      )}
+    >
+      {state === "failed" ? (
+        <span
+          role="alert"
+          className="line-clamp-3 text-[11px] text-destructive"
         >
-          {state === "failed" ? (
-            <span
-              role="alert"
-              className="line-clamp-3 text-[11px] text-destructive"
-            >
-              {`Couldn't draw ${title}: ${error}`}
-            </span>
-          ) : (
-            // The name is drawn, not written: the row or card around the
-            // preview already says it.
-            <span
-              data-title={title}
-              className="line-clamp-2 font-[550] text-(--fr-text-muted) text-[11px] before:content-[attr(data-title)]"
-            />
-          )}
-        </div>
+          {`Couldn't draw ${title}: ${error}`}
+        </span>
+      ) : (
+        // The name is drawn, not written: the row or card around the
+        // preview already says it.
+        <span
+          data-title={title}
+          className="line-clamp-2 font-[550] text-(--fr-text-muted) text-[11px] before:content-[attr(data-title)]"
+        />
       )}
     </div>
   );
 }
 
 /**
- * A site page's draft, between the header's and footer's: `width` wide on
+ * The top of a site page's draft, under the header: `width` wide on
  * screen, or as wide as it's given.
  */
 export function PagePreview({
@@ -228,6 +293,7 @@ export function PagePreview({
   return (
     <PreviewFrame
       src={draftFrameSrc(pageId)}
+      draft={{ page: pageId }}
       title={title}
       scale={width === undefined ? undefined : width / previewViewport.width}
       className={className}
@@ -282,6 +348,7 @@ export function InstancePreview({
   return (
     <PreviewFrame
       src={draftFrameSrc(pageId, node)}
+      draft={{ page: pageId, node }}
       title={title}
       height={height / scale}
       scale={scale}
@@ -290,7 +357,10 @@ export function InstancePreview({
   );
 }
 
-/** A UI kit component's or site block's workshop state, at `frameWidth`. */
+/**
+ * A UI kit component's or site block's workshop state, at `frameWidth`:
+ * its snapshot, or its frame where one can't be taken.
+ */
 export function WorkshopPreview({
   id,
   title,
@@ -310,14 +380,54 @@ export function WorkshopPreview({
   className?: string;
 }) {
   const scale = width / frameWidth;
+  const frameHeight = Math.round(height / scale);
+  const box = useRef<HTMLDivElement>(null);
+  const job = useMemo(
+    () => ({
+      id,
+      state: "default",
+      theme,
+      width: frameWidth,
+      height: frameHeight,
+      crop: frameHeight,
+      scale: captureScale(scale),
+    }),
+    [id, theme, frameWidth, frameHeight, scale],
+  );
+  const { snapshot, near } = useSnapshot(job, box, 200);
+  const [shown, setShown] = useState<string | null>(null);
+  if (snapshot === null)
+    return (
+      <PreviewFrame
+        src={frameSrc({ id, state: "default", theme })}
+        title={title}
+        width={frameWidth}
+        height={frameHeight}
+        scale={scale}
+        className={className}
+      />
+    );
+  const state: PreviewState =
+    snapshot && shown === snapshot.url ? "ready" : near ? "loading" : "idle";
   return (
-    <PreviewFrame
-      src={frameSrc({ id, state: "default", theme })}
-      title={title}
-      width={frameWidth}
-      height={height / scale}
-      scale={scale}
-      className={className}
-    />
+    <div
+      ref={box}
+      data-preview=""
+      data-preview-state={state}
+      inert
+      className={cn("relative shrink-0 overflow-hidden bg-canvas", className)}
+      style={{ width, height }}
+    >
+      {snapshot && (
+        <SnapshotImage
+          snapshot={snapshot}
+          title={title}
+          width={frameWidth}
+          scale={scale}
+          onReady={() => setShown(snapshot.url)}
+        />
+      )}
+      {state !== "ready" && <Placeholder state={state} title={title} />}
+    </div>
   );
 }

@@ -7,13 +7,15 @@ import {
   type PageSummary,
   pageComponentNames,
 } from "@repo/contracts";
+import { stubRenderer } from "./shell";
 
 // Admin → Design (PRD 107, parts A and B). The API is stubbed with a
 // manifest the size of the starter's; the generator, the pages' state, the
 // drafts and admin access are tested in apps/server
 // (tests/unit/design-manifest.test.ts and tests/integration/design.test.ts).
-// The previews are live: each frame runs the app, so the stubs cover them
-// too.
+// The previews are live: a page's draft draws in the page itself, an app
+// screen's frame runs the app, and the cards' snapshots are drawn by a
+// frame that runs it too, so the stubs cover them as well.
 const now = "2026-12-02T10:00:00.000Z";
 const errors = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page }) => {
@@ -341,7 +343,7 @@ async function stubFrames(
     if (request.isNavigationRequest() && request.frame() !== page.mainFrame())
       return route.fulfill({
         contentType: "text/html",
-        body: `<!doctype html><title>Frame</title>${says}`,
+        body: `<!doctype html><title>Frame</title>${says}${stubRenderer}`,
       });
     return route.fallback();
   });
@@ -500,18 +502,15 @@ test("Pages is the pages table drawn live, as a list or a grid, with the app's s
   const thumb = pricing.locator("[data-preview]");
   if (phone) {
     await expect(thumb).toBeHidden();
-    await expect(thumb.locator("iframe")).toHaveCount(0);
+    await expect(thumb.locator("iframe, [data-draft-preview]")).toHaveCount(0);
   } else {
     await expect(thumb).toHaveAttribute("data-preview-state", "ready", live);
-    await expect(thumb.locator("iframe")).toHaveAttribute(
-      "src",
-      /\/admin\/design\/frame\?.*page=page_pricing/,
-    );
+    // Drawn in the page itself, with no frame: the top of its draft.
+    await expect(thumb.locator("iframe")).toHaveCount(0);
     await expect(
-      page
-        .frameLocator('[data-page-row="pricing"] iframe')
-        .getByText("Pricing: Team plans"),
-    ).toBeVisible(live);
+      thumb.locator('[data-draft-page="page_pricing"]'),
+    ).toBeAttached();
+    await expect(thumb.getByText("Pricing: Team plans")).toBeVisible(live);
   }
 
   // The app's screens follow, by their route.
@@ -581,12 +580,12 @@ test("opening Pricing draws its map: the page, a card for each block, connectors
     "ready",
     queued,
   );
-  const teamFrame = page.frameLocator('[data-map-card="team"] iframe');
-  await expect(teamFrame.getByText("Pricing: Team plans")).toBeVisible(live);
-  await expect(teamFrame.getByText("Pricing: PricingPlans")).toHaveCount(0);
+  const teamDrawn = team.locator("[data-draft-preview]");
+  await expect(teamDrawn.getByText("Pricing: Team plans")).toBeVisible(live);
+  await expect(teamDrawn.getByText("Pricing: PricingPlans")).toHaveCount(0);
   await expect(
-    page
-      .frameLocator('[data-map-card="ROOT"] iframe')
+    map
+      .locator('[data-map-card="ROOT"] [data-draft-preview]')
       .getByText("Pricing: FaqList"),
   ).toBeVisible(live);
 
@@ -726,7 +725,9 @@ async function countPreviews(page: Page) {
       most.ready = Math.max(most.ready, ready);
       most.frames = Math.max(
         most.frames,
-        document.querySelectorAll("[data-preview] iframe").length,
+        document.querySelectorAll(
+          "[data-preview] iframe, [data-preview] [data-draft-preview]",
+        ).length,
       );
     };
     new MutationObserver(count).observe(document, {
@@ -776,8 +777,10 @@ test("sixty pages draw a few at a time: never more than four loading at once", a
   expect(most.loading).toBeGreaterThan(0);
   expect(most.loading).toBeLessThanOrEqual(4);
   expect(most.frames).toBeLessThanOrEqual(20);
-  // Far off screen, the first ones have let their frames go.
-  await expect(gridCards.first().locator("iframe")).toHaveCount(0);
+  // Far off screen, the first ones have let their drafts go.
+  await expect(
+    gridCards.first().locator("iframe, [data-draft-preview]"),
+  ).toHaveCount(0);
 });
 
 test("on a large screen every preview that can be seen draws, more than twenty at once", async ({

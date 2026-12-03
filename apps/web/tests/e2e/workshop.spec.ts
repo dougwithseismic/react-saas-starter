@@ -359,19 +359,22 @@ test("a site block shows the site's dark mode where it has one", async ({
   await expect.poll(pageColor).toBe("#0b0b0b");
 });
 
-test("Components cards draw live once zoomed in, and open the component's view", async ({
+test("Components cards draw once zoomed in, from a snapshot of the live state, and open the component's view", async ({
   page,
 }, testInfo) => {
   await signedIn(page);
   // One kind fits the canvas at 100%, past the zoom cards draw live at.
   await page.goto("/admin/design?kind=ui");
   const button = page.locator('[data-record="ui:Button"]');
-  await expect(
-    button.locator('iframe[title="Button, live"][data-ready]'),
-  ).toBeAttached({ timeout: 30_000 });
-  await expect(
-    button.frameLocator("iframe").getByRole("button", { name: "Save changes" }),
-  ).toBeVisible();
+  // The workshop's default state, drawn by the snapshot renderer's frame.
+  const snapshot = button.locator(
+    'img[alt="Button, live"][data-snapshot-ready]',
+  );
+  await expect(snapshot).toBeVisible({ timeout: 30_000 });
+  expect(
+    await snapshot.evaluate((image: HTMLImageElement) => image.naturalWidth),
+  ).toBeGreaterThan(100);
+  await expect(button.locator("iframe")).toHaveCount(0);
   // Nothing in a thumbnail takes focus or a click.
   await expect(button.locator("[data-live-render]")).toHaveAttribute(
     "inert",
@@ -382,7 +385,9 @@ test("Components cards draw live once zoomed in, and open the component's view",
   // Zoomed out, they stop.
   for (let step = 0; step < 3; step++)
     await page.getByRole("button", { name: "Zoom out" }).click();
-  await expect(page.locator("[data-live-render] iframe")).toHaveCount(0);
+  await expect(
+    page.locator("[data-live-render] img, [data-live-render] iframe"),
+  ).toHaveCount(0);
 
   const open = button.getByRole("link", { name: "Open Button" });
   if (testInfo.project.name === "desktop") {

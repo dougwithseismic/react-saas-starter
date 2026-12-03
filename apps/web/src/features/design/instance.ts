@@ -114,3 +114,28 @@ export function instanceContent(
   out[nodeId] = { ...(out[nodeId] as PageNode), hidden: false };
   return out;
 }
+
+/**
+ * The top of a page, for a preview that shows its first screen: the root
+ * with its first `count` blocks, each with everything inside it. The rest
+ * of the page is left out, so drawing it costs only what's shown.
+ */
+export function pageTop(content: PageContent, count: number): PageContent {
+  const root = nodeIn(content, "ROOT");
+  if (!root) return content;
+  const kept = root.nodes.filter((id) => nodeIn(content, id)).slice(0, count);
+  const out: PageContent = { ROOT: { ...root, nodes: kept } };
+  const stack = [...kept];
+  while (stack.length > 0) {
+    const id = stack.pop() as string;
+    const each = nodeIn(content, id);
+    if (!each || Object.hasOwn(out, id)) continue;
+    out[id] = each;
+    stack.push(...each.nodes, ...Object.values(each.linkedNodes ?? {}));
+  }
+  return out;
+}
+
+/** How many blocks sit on the page's root. */
+export const rootBlocks = (content: PageContent) =>
+  nodeIn(content, "ROOT")?.nodes.length ?? 0;

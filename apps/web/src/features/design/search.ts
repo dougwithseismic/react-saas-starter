@@ -136,6 +136,8 @@ export const workshopFrameSearch = z.object({
   bg: workshopBackground,
   page: z.string().max(100).optional().catch(undefined),
   node: z.string().max(100).optional().catch(undefined),
+  /** The snapshot renderer (snapshots.ts): draws what it's sent, one at a time. */
+  render: z.literal("1").optional().catch(undefined),
 });
 export type WorkshopFrameSearch = z.infer<typeof workshopFrameSearch>;
 

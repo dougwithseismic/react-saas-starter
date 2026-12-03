@@ -51,3 +51,21 @@ export async function stubShell(
     route.fulfill({ json: { components: [] } }),
   );
 }
+
+/**
+ * For a frame stubbed out of a test: the snapshot renderer's side of
+ * Admin → Design's snapshots (snapshots.ts). It says it's ready and
+ * answers every job with a tiny image, so the cards show a snapshot.
+ */
+export const stubRenderer = `<script>
+if (new URL(location.href).searchParams.get("render") === "1") {
+  parent.postMessage({ source: "workshop", type: "renderer-ready" }, location.origin);
+  addEventListener("message", (event) => {
+    if (event.data?.type !== "render") return;
+    const canvas = document.createElement("canvas");
+    canvas.width = 4;
+    canvas.height = 4;
+    canvas.toBlob((image) => parent.postMessage({ source: "workshop", type: "rendered", key: event.data.key, image, height: 120, captured: 120 }, location.origin), "image/png");
+  });
+}
+</script>`;

@@ -674,6 +674,17 @@
   .site[data-editor] :is(.site-spin, .site-pulse) {
     animation-play-state: paused;
   }
+  /* A still preview (Admin → Design's drafts) is a picture: every block as
+     it ends, nothing running. One animation left running makes the canvas
+     it's drawn on re-layer every preview on every frame of a pan. */
+  [data-still] *,
+  [data-still] *::before,
+  [data-still] *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: over every block's own motion, however specific */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: over every block's own motion, however specific */
+    transition: none !important;
+  }
 
   /* Quotes that appear character by character. */
   .site-chars > span {
