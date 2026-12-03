@@ -6,7 +6,6 @@
  */
 import {
   type AdminGlossaryTerm,
-  type GlossaryTranslationSummary,
   glossaryTextLabels,
   siteLanguage,
 } from "@repo/contracts";
@@ -17,7 +16,6 @@ import {
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
-  Badge,
   Button,
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +35,8 @@ import { Ellipsis, Languages } from "lucide-react";
 import { useState } from "react";
 import { TranslationStatus } from "../../admin/page-translations";
 import { DraftedByAgent } from "../../agent-tools/agent-handoff";
+import { OutdatedBadge } from "../../answers/admin/translations";
+import { useReadOnly } from "../../store/admin/shared";
 import { glossaryKey } from "../queries";
 import {
   glossaryAdminKey,
@@ -45,43 +45,28 @@ import {
   termTranslationsOptions,
 } from "./queries";
 
-/** After a translation's write: its list, the term list and public pages. */
-export function refreshTranslations(queryClient: QueryClient, termId: string) {
-  void queryClient.invalidateQueries({ queryKey: termTranslationsKey(termId) });
+/**
+ * After a translation's write: its list (and each language's translation,
+ * unless `exact`: the editor has just put the saved one in the cache), the
+ * term list and public pages.
+ */
+export function refreshTranslations(
+  queryClient: QueryClient,
+  termId: string,
+  { exact = false }: { exact?: boolean } = {},
+) {
+  void queryClient.invalidateQueries({
+    queryKey: termTranslationsKey(termId),
+    exact,
+  });
   void queryClient.invalidateQueries({
     queryKey: [...glossaryAdminKey, "list"],
   });
   void queryClient.invalidateQueries({ queryKey: glossaryKey });
 }
 
-/** "Original changed": the original's fields edited since it was translated. */
-export function TermOutdatedBadge({
-  translation,
-}: {
-  translation: Pick<GlossaryTranslationSummary, "outdated">;
-}) {
-  if (translation.outdated.length === 0) return null;
-  const fields = translation.outdated
-    .map((key) => glossaryTextLabels[key].split(" (")[0]?.toLowerCase())
-    .join(", ");
-  return (
-    <Badge
-      variant="label"
-      className="text-amber-700"
-      title={`The original's ${fields} changed since this was translated`}
-    >
-      Original changed
-    </Badge>
-  );
-}
-
-export function TermLanguages({
-  term,
-  readOnly,
-}: {
-  term: AdminGlossaryTerm;
-  readOnly: boolean;
-}) {
+export function TermLanguages({ term }: { term: AdminGlossaryTerm }) {
+  const readOnly = useReadOnly();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const list = useQuery(termTranslationsOptions(term.id));
@@ -159,7 +144,10 @@ export function TermLanguages({
                 <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <TranslationStatus translation={translation} />
                   {translation && (
-                    <TermOutdatedBadge translation={translation} />
+                    <OutdatedBadge
+                      translation={translation}
+                      labels={glossaryTextLabels}
+                    />
                   )}
                   {translation?.draftedByAgent && <DraftedByAgent short />}
                 </span>

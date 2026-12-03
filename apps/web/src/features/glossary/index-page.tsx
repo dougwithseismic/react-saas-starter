@@ -34,7 +34,7 @@ export default function GlossaryIndexPage() {
   const language = useParams({ strict: false }).lang ?? null;
   const { q, topic } = glossarySearch.parse(useSearch({ strict: false }));
   const navigate = useNavigate();
-  const index = useSuspenseQuery(glossaryIndexOptions({}, language)).data;
+  const index = useSuspenseQuery(glossaryIndexOptions(language)).data;
   // Whether this visitor typed a search: one that came in the address (a
   // shared link, back) isn't theirs.
   const typed = useRef(false);

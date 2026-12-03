@@ -56,15 +56,15 @@ export const glossaryLimits = {
 export const definitionWords = { min: 15, max: 45 } as const;
 
 export const glossaryPath = "/glossary";
+/** The index's address in a language: `/glossary`, `/fr/glossary`. */
+export const glossaryIndexPath = (language?: string | null) =>
+  `${language ? `/${language}` : ""}${glossaryPath}`;
 /**
  * A term's address, or with a language its translation's (part B):
  * `/glossary/churn-rate`, `/fr/glossary/churn-rate`.
  */
 export const glossaryTermPath = (slug: string, language?: string | null) =>
-  `${language ? `/${language}` : ""}${glossaryPath}/${slug}`;
-/** The index's address in a language: `/glossary`, `/fr/glossary`. */
-export const glossaryIndexPath = (language?: string | null) =>
-  `${language ? `/${language}` : ""}${glossaryPath}`;
+  `${glossaryIndexPath(language)}/${slug}`;
 
 /**
  * Whether a site page's address is the glossary's: /glossary and every

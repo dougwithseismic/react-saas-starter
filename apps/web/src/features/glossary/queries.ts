@@ -23,27 +23,14 @@ export const glossaryLinksOptions = queryOptions({
 });
 
 /**
- * The index, or with a language the terms translated into it (part B): a
- * 404 when there are none.
+ * The whole index, or with a language the terms translated into it (part
+ * B): a 404 when there are none. Search and topics filter it in the page.
  */
-export const glossaryIndexOptions = (
-  search: { q?: string; topic?: string },
-  language?: string | null,
-) =>
+export const glossaryIndexOptions = (language?: string | null) =>
   queryOptions({
-    queryKey: [
-      ...glossaryKey,
-      "index",
-      search.q ?? "",
-      search.topic ?? "",
-      language ?? "",
-    ],
+    queryKey: [...glossaryKey, "index", language ?? ""],
     queryFn: ({ signal }) => {
-      const params = new URLSearchParams();
-      if (search.q) params.set("q", search.q);
-      if (search.topic) params.set("topic", search.topic);
-      if (language) params.set("language", language);
-      const query = params.size ? `?${params}` : "";
+      const query = language ? `?${new URLSearchParams({ language })}` : "";
       return api(`/api/glossary${query}`, glossaryIndexSchema, signal);
     },
     staleTime: 60_000,
@@ -70,17 +57,17 @@ export const glossaryTermOptions = (slug: string, language?: string | null) =>
  * so the server's HTML and hydration show the same term. `topic` is a
  * topic's address; blank is every term.
  */
-export const glossaryTodayOptions = (topic = "") =>
-  queryOptions({
-    queryKey: [...glossaryKey, "today", topic.trim()],
+export const glossaryTodayOptions = (topic = "") => {
+  const wanted = topic.trim();
+  return queryOptions({
+    queryKey: [...glossaryKey, "today", wanted],
     queryFn: ({ signal }) => {
-      const query = topic.trim()
-        ? `?${new URLSearchParams({ topic: topic.trim() })}`
-        : "";
+      const query = wanted ? `?${new URLSearchParams({ topic: wanted })}` : "";
       return api(`/api/glossary-today${query}`, glossaryTodaySchema, signal);
     },
     staleTime: 5 * 60_000,
   });
+};
 
 /** The topics a page's Term of the day blocks ask for, once each. */
 export function todayTopicsIn(content: unknown): string[] {

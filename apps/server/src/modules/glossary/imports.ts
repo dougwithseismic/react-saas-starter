@@ -22,7 +22,7 @@ import {
   type GlossaryImportRow,
   type GlossaryImportSource,
   glossaryCsv,
-  glossaryImportSourceNames,
+  glossaryImportOrigin,
   glossaryLimits,
   glossaryPublishIssues,
   glossaryTermPath,
@@ -103,32 +103,32 @@ const sameTopics = (wanted: string[], had: Term["topics"]) =>
 
 /** Every term with its names and topics, and the old addresses. */
 async function readState(db: Reader): Promise<State> {
-  const terms = await db
-    .select({
-      id: glossaryTerms.id,
-      slug: glossaryTerms.slug,
-      name: glossaryTerms.name,
-      aliases: glossaryTerms.aliases,
-      shortDefinition: glossaryTerms.shortDefinition,
-      body: glossaryTerms.body,
-      status: glossaryTerms.status,
-    })
-    .from(glossaryTerms);
-  const links = await db
-    .select({
-      termId: glossaryTermTopics.termId,
-      slug: topics.slug,
-      name: topics.name,
-    })
-    .from(glossaryTermTopics)
-    .innerJoin(topics, eq(glossaryTermTopics.topicId, topics.id))
-    .orderBy(asc(glossaryTermTopics.position), asc(topics.name));
-  const names = await db
-    .select({ key: glossaryNames.key, termId: glossaryNames.termId })
-    .from(glossaryNames);
-  const redirects = await db
-    .select({ from: glossaryRedirects.fromPath })
-    .from(glossaryRedirects);
+  const [terms, links, names, redirects] = await Promise.all([
+    db
+      .select({
+        id: glossaryTerms.id,
+        slug: glossaryTerms.slug,
+        name: glossaryTerms.name,
+        aliases: glossaryTerms.aliases,
+        shortDefinition: glossaryTerms.shortDefinition,
+        body: glossaryTerms.body,
+        status: glossaryTerms.status,
+      })
+      .from(glossaryTerms),
+    db
+      .select({
+        termId: glossaryTermTopics.termId,
+        slug: topics.slug,
+        name: topics.name,
+      })
+      .from(glossaryTermTopics)
+      .innerJoin(topics, eq(glossaryTermTopics.topicId, topics.id))
+      .orderBy(asc(glossaryTermTopics.position), asc(topics.name)),
+    db
+      .select({ key: glossaryNames.key, termId: glossaryNames.termId })
+      .from(glossaryNames),
+    db.select({ from: glossaryRedirects.fromPath }).from(glossaryRedirects),
+  ]);
   const topicsOf = new Map<string, Term["topics"]>();
   for (const link of links) {
     const list = topicsOf.get(link.termId) ?? [];
@@ -144,9 +144,6 @@ async function readState(db: Reader): Promise<State> {
     redirects: redirects.map((row) => row.from),
   };
 }
-
-const sourceName = (source: GlossaryImportSource) =>
-  source === "csv" ? "the file" : glossaryImportSourceNames[source];
 
 /**
  * What each row does against the glossary as it is, in the file's order:
@@ -246,7 +243,7 @@ function plan(
             }
           : publish && row.draft
             ? {
-                reason: `A draft in ${sourceName(source)}, so it stays a draft.`,
+                reason: `A draft in ${glossaryImportOrigin(source)}, so it stays a draft.`,
               }
             : {}),
         write: {
@@ -388,6 +385,18 @@ export function createGlossaryImports(
     { actorId, authorId }: { actorId: string; authorId: string | null },
   ) {
     const at = now();
+    // Each topic is found or added once per import, not once per row.
+    const topicIds = new Map<string, string | undefined>();
+    const topicIdsFor = async (names: string[]) => {
+      const ids: string[] = [];
+      for (const name of names) {
+        if (!topicIds.has(name))
+          topicIds.set(name, (await rules.topicIdsFor([name]))[0]);
+        const id = topicIds.get(name);
+        if (id && !ids.includes(id)) ids.push(id);
+      }
+      return ids;
+    };
     for (const { write } of planned) {
       if (!write) continue;
       if (write.kind === "create") {
@@ -408,7 +417,7 @@ export function createGlossaryImports(
         });
         await rules.claimNames(write.id, row.name, write.aliases);
         if (row.topics?.length)
-          await rules.fileUnder(write.id, await rules.topicIdsFor(row.topics));
+          await rules.fileUnder(write.id, await topicIdsFor(row.topics));
         continue;
       }
       // A person's edit, as the editor's: it clears "Drafted by an agent".
@@ -424,7 +433,7 @@ export function createGlossaryImports(
       if (write.names)
         await rules.claimNames(write.id, write.names.name, write.names.aliases);
       if (write.topics)
-        await rules.fileUnder(write.id, await rules.topicIdsFor(write.topics));
+        await rules.fileUnder(write.id, await topicIdsFor(write.topics));
     }
   }
 

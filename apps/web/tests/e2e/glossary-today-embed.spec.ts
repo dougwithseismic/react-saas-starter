@@ -133,8 +133,18 @@ test("the Term of the day block shows the day's term and links to it", async ({
   );
   expect(overflow).toBeLessThanOrEqual(0);
   // The whole card leads to the term: its link's target covers the card,
-  // heading included, so a click anywhere on it follows the link.
-  await card.click({ position: { x: 24, y: 24 } });
+  // heading included, so a click on the heading follows the link.
+  const box = await card.boundingBox();
+  const heading = await card
+    .getByRole("heading", { name: "Churn rate" })
+    .boundingBox();
+  if (!box || !heading) throw new Error("The card isn't drawn");
+  await card.click({
+    position: {
+      x: heading.x - box.x + heading.width / 2,
+      y: heading.y - box.y + heading.height / 2,
+    },
+  });
   await expect(page).toHaveURL(/\/glossary\/churn-rate$/);
 });
 

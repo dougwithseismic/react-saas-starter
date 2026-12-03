@@ -78,6 +78,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import { fallingPaths } from "../analytics/metrics.js";
 import type { SeoEntry } from "../seo/files.js";
+import { conflict, nameTaken, pgError } from "./errors.js";
 import { createGlossaryTranslations } from "./translations.js";
 
 const dayMs = 24 * 60 * 60 * 1000;
@@ -123,18 +124,6 @@ export type GlossaryLinkSources = {
 const notFound = () =>
   new HTTPException(404, { message: "That term doesn't exist" });
 
-const conflict = (message: string) =>
-  new HTTPException(409, { message, cause: { code: "CONFLICT" } });
-/** Another term has the name or alias: the editor marks the field. */
-const nameTaken = (message: string) =>
-  new HTTPException(409, { message, cause: { code: "NAME_TAKEN" } });
-
-// Postgres codes: 23505 is a taken unique value, 23503 a missing reference.
-function pgError(error: unknown) {
-  const cause = (error as { cause?: { code?: string; constraint?: string } })
-    ?.cause;
-  return cause ?? (error as { code?: string; constraint?: string });
-}
 async function guarded<T>(work: () => Promise<T>) {
   try {
     return await work();
@@ -234,13 +223,13 @@ export function createGlossary(
     const terms = (
       language
         ? (await translations.live(language)).map(
-            (item): LinkTerm => ({
-              id: item.termId,
-              slug: item.slug,
-              name: item.words.name,
-              aliases: item.words.aliases,
-              shortDefinition: item.words.shortDefinition,
-              autoLink: item.autoLink,
+            ({ id, slug, name, aliases, shortDefinition, autoLink }) => ({
+              id,
+              slug,
+              name,
+              aliases,
+              shortDefinition,
+              autoLink,
               language,
             }),
           )
@@ -658,15 +647,7 @@ export function createGlossary(
   async function translatedCards(language: string) {
     const live = await translations.live(language);
     const cards = await cardsFor(
-      live.map((item) => ({
-        id: item.termId,
-        slug: item.slug,
-        name: item.words.name,
-        aliases: item.words.aliases,
-        shortDefinition: item.words.shortDefinition,
-        publishedAt: item.publishedAt,
-        updatedAt: item.publishedAt,
-      })),
+      live.map((item) => ({ ...item, updatedAt: item.publishedAt })),
     );
     return cards.sort(byTermName);
   }
@@ -779,7 +760,7 @@ export function createGlossary(
     ): Promise<GlossaryIndex> {
       const [cards, { site, any }] = await Promise.all([
         language ? translatedCards(language) : publishedCards(),
-        translations.languagesOf(),
+        translations.languagesAny(),
       ]);
       if (language && cards.length === 0) throw notFound();
       const alternates = alternatesOf(
@@ -829,54 +810,59 @@ export function createGlossary(
       if (!row) throw notFound();
       // A translation (part B): its words over the original's, its links
       // and related terms within its language, a 404 when there's none.
-      const [{ site, byTerm }, [copy]] = await Promise.all([
-        translations.languagesOf([row.id]),
-        language ? translations.live(language, row.id) : [],
-      ]);
+      const [copy] = language ? await translations.live(language, row.id) : [];
       if (language && !copy) throw notFound();
-      const words = copy?.words ?? row;
-      const [{ terms, matcher }, [card], picked, pickedAnswers, author, filed] =
-        await Promise.all([
-          linkerCached(language),
-          cardsFor([
-            copy
-              ? {
-                  ...row,
-                  name: words.name,
-                  aliases: words.aliases,
-                  shortDefinition: words.shortDefinition,
-                  updatedAt: copy.publishedAt,
-                }
-              : row,
-          ]),
-          db
-            .select({ id: glossaryRelatedTerms.relatedId })
-            .from(glossaryRelatedTerms)
-            .where(eq(glossaryRelatedTerms.termId, row.id))
-            .orderBy(asc(glossaryRelatedTerms.position)),
-          db
-            .select({ answer: answers })
-            .from(glossaryRelatedAnswers)
-            .innerJoin(answers, eq(answers.id, glossaryRelatedAnswers.answerId))
-            .where(
-              and(
-                eq(glossaryRelatedAnswers.termId, row.id),
-                eq(answers.status, "published"),
-              ),
-            )
-            .orderBy(asc(glossaryRelatedAnswers.position)),
-          row.authorId
-            ? db
-                .select()
-                .from(authors)
-                .where(eq(authors.id, row.authorId))
-                .then(([found]) => found)
-            : Promise.resolve(undefined),
-          db
-            .select({ id: glossaryTermTopics.topicId })
-            .from(glossaryTermTopics)
-            .where(eq(glossaryTermTopics.termId, row.id)),
-        ]);
+      const words = copy ?? row;
+      const [
+        { terms, matcher },
+        [card],
+        picked,
+        pickedAnswers,
+        author,
+        filed,
+        { site, byTerm },
+      ] = await Promise.all([
+        linkerCached(language),
+        cardsFor([
+          copy
+            ? {
+                ...row,
+                name: copy.name,
+                aliases: copy.aliases,
+                shortDefinition: copy.shortDefinition,
+                updatedAt: copy.publishedAt,
+              }
+            : row,
+        ]),
+        db
+          .select({ id: glossaryRelatedTerms.relatedId })
+          .from(glossaryRelatedTerms)
+          .where(eq(glossaryRelatedTerms.termId, row.id))
+          .orderBy(asc(glossaryRelatedTerms.position)),
+        db
+          .select({ answer: answers })
+          .from(glossaryRelatedAnswers)
+          .innerJoin(answers, eq(answers.id, glossaryRelatedAnswers.answerId))
+          .where(
+            and(
+              eq(glossaryRelatedAnswers.termId, row.id),
+              eq(answers.status, "published"),
+            ),
+          )
+          .orderBy(asc(glossaryRelatedAnswers.position)),
+        row.authorId
+          ? db
+              .select()
+              .from(authors)
+              .where(eq(authors.id, row.authorId))
+              .then(([found]) => found)
+          : Promise.resolve(undefined),
+        db
+          .select({ id: glossaryTermTopics.topicId })
+          .from(glossaryTermTopics)
+          .where(eq(glossaryTermTopics.termId, row.id)),
+        translations.languagesOf([row.id]),
+      ]);
       if (!card) throw notFound();
       const topicIds = filed.map((link) => link.id);
       const live = new Set(terms.map((term) => term.id));
@@ -1084,10 +1070,11 @@ export function createGlossary(
           ),
         })),
       ];
-      for (const language of any) {
-        const live = (await translations.live(language)).sort((a, b) =>
-          byTermName(a.words, b.words),
-        );
+      const lives = await Promise.all(
+        any.map((language) => translations.live(language)),
+      );
+      for (const [index, language] of any.entries()) {
+        const live = (lives[index] ?? []).sort(byTermName);
         if (live.length === 0) continue;
         entries.push({
           path: glossaryIndexPath(language),
@@ -1095,7 +1082,7 @@ export function createGlossary(
           description: `${live.length} ${live.length === 1 ? "term" : "terms"}, A to Z.`,
           lastmod: newest(live.map((item) => item.publishedAt)),
           text: live
-            .map((item) => `${item.words.name}: ${item.words.shortDefinition}`)
+            .map((item) => `${item.name}: ${item.shortDefinition}`)
             .join("\n"),
           alternates: indexAlternates,
           hub: true,
@@ -1103,13 +1090,13 @@ export function createGlossary(
         for (const item of live)
           entries.push({
             path: glossaryTermPath(item.slug, language),
-            title: item.words.name,
-            description: glossaryDescription(item.words),
+            title: item.name,
+            description: glossaryDescription(item),
             lastmod: iso(item.publishedAt),
-            text: glossaryText(item.words),
+            text: glossaryText(item),
             alternates: hreflang(
               (code) => glossaryTermPath(item.slug, code),
-              byTerm.get(item.termId) ?? [],
+              byTerm.get(item.id) ?? [],
             ),
           });
       }

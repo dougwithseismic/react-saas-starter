@@ -346,15 +346,15 @@ test("glossary terms are translated, reviewed and published per language", {
     assert.equal(frenchChurn.related[0]?.name, frenchName);
     // A–Z within the language: "Attrition" before "Marge".
     assert.equal(frenchChurn.next?.slug, marginSlug);
-    // The English page still links the English term.
+    // The English page still links the English term (and the template's
+    // Churn rate, when another test installed it).
     const englishChurn = await ok(
       await call("GET", `/api/glossary/${churnSlug}`),
     );
     assert.deepEqual(
-      (englishChurn.terms as Linked[]).map((item) => [
-        item.slug,
-        item.language,
-      ]),
+      (englishChurn.terms as Linked[])
+        .filter((item) => item.slug.endsWith(suffix))
+        .map((item) => [item.slug, item.language]),
       [[marginSlug, undefined]],
     );
     // The linker's list per language.

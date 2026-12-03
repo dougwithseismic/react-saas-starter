@@ -28,7 +28,7 @@ export async function loadGlossary(
   language: string | null = null,
 ) {
   const index = await loadAnswers(
-    queryClient.ensureQueryData(glossaryIndexOptions({}, language)),
+    queryClient.ensureQueryData(glossaryIndexOptions(language)),
     language,
   );
   return { index, q, topic };

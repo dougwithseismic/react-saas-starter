@@ -19,6 +19,7 @@ import {
   glossaryImportSourceNames,
   glossaryImportSources,
   glossaryImportTooLarge,
+  glossaryTermPath,
 } from "@repo/contracts";
 import {
   Alert,
@@ -40,6 +41,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, FileUp } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import { plural } from "../../answers/format";
 import { useReadOnly } from "../../store/admin/shared";
 import { glossaryAdminKey, glossaryImports } from "./queries";
 
@@ -58,9 +60,6 @@ const actionTone: Record<
   unchanged: "neutral",
   skip: "warning",
 };
-
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
 
 /** "3 to add · 1 skipped", or what was done: only what's there. */
 export function importSummary(counts: GlossaryImportCounts, applied: boolean) {
@@ -83,7 +82,7 @@ export function importSummary(counts: GlossaryImportCounts, applied: boolean) {
 function detailOf(row: GlossaryImportResultRow) {
   if (row.reason) return row.reason;
   if (row.changes?.length) return `Changes the ${row.changes.join(", ")}`;
-  if (row.action === "create") return `/glossary/${row.slug}`;
+  if (row.action === "create") return glossaryTermPath(row.slug);
   return "";
 }
 

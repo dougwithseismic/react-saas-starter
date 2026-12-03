@@ -225,7 +225,8 @@ export type GlossaryImportFile =
   | { ok: true; rows: GlossaryImportRow[] }
   | { ok: false; status: 400 | 413; message: string };
 
-const sourceName = (source: GlossaryImportSource) =>
+/** Where a row came from, in a reason: "the file", or the CMS's name. */
+export const glossaryImportOrigin = (source: GlossaryImportSource) =>
   source === "csv" ? "the file" : glossaryImportSourceNames[source];
 
 /** Why a row can't come over, or null: limits, links and the file's flags. */
@@ -235,7 +236,8 @@ function rowProblem(
   archived: boolean,
   source: GlossaryImportSource,
 ) {
-  if (archived) return `Archived in ${sourceName(source)}, so it was left out.`;
+  if (archived)
+    return `Archived in ${glossaryImportOrigin(source)}, so it was left out.`;
   if (!row.name) return "No name, so this row was skipped.";
   if (row.name.length > glossaryLimits.name)
     return `The name is over ${glossaryLimits.name} characters.`;

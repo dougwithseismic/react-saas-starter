@@ -52,14 +52,7 @@ import {
 } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft, ExternalLink, Monitor, Smartphone } from "lucide-react";
-import {
-  type MouseEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { DraftedByAgent } from "../../agent-tools/agent-handoff";
@@ -71,10 +64,10 @@ import {
   adminAuthorsOptions,
   adminTopicsOptions,
 } from "../../answers/admin/queries";
+import { stayInEditor } from "../../answers/admin/translation-parts";
 import { answerOptions } from "../../answers/queries";
 import { ChangedElsewhere, SaveStatus } from "../../editor/autosave";
 import { MarkdownEditor, outlineHint } from "../../markdown/markdown-editor";
-import { useReadOnly } from "../../store/admin/shared";
 import { GlossaryTerms } from "../links";
 import { glossaryKey, glossaryLinksOptions } from "../queries";
 import { TermView } from "../term-view";
@@ -210,13 +203,6 @@ function withRevision(draft: TermDraft, term: AdminGlossaryTerm): TermDraft {
     topicIds: revision.topicIds,
     sources: revision.sources,
   };
-}
-
-/** Links in the preview don't leave the editor; anchors still scroll. */
-function stayInEditor(event: MouseEvent) {
-  const link = (event.target as Element).closest("a");
-  if (link && !link.getAttribute("href")?.startsWith("#"))
-    event.preventDefault();
 }
 
 function Fields({
@@ -535,7 +521,6 @@ function Editor({
   } = useTermDraft(term);
   const [width, setWidth] = useState<"desktop" | "phone">("desktop");
   const [previewing, setPreviewing] = useState(false);
-  const readOnly = useReadOnly();
   const path = termPath(term.id);
   const refresh = (result: AdminGlossaryTerm) => {
     adopt(result);
@@ -793,7 +778,7 @@ function Editor({
             />
             {/* Its translations (part B), each in its own editor. */}
             <div className="px-2.5">
-              <TermLanguages term={term} readOnly={readOnly} />
+              <TermLanguages term={term} />
             </div>
             <div className="border-border border-t px-5 py-4">
               <ConfirmAction

@@ -15,7 +15,6 @@ import {
   answerTextKeys,
   answerTranslationSchema,
   answerTranslationUpdateSchema,
-  markdownLinkCounts,
   publishIssues,
   type SiteLanguageCode,
   siteLanguage,
@@ -43,14 +42,7 @@ import {
   Monitor,
   Smartphone,
 } from "lucide-react";
-import {
-  type MouseEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
@@ -81,6 +73,7 @@ import {
   answerTranslationOptions,
   answerTranslationPath,
 } from "./queries";
+import { LinkCountNote, stayInEditor } from "./translation-parts";
 import { OutdatedBadge } from "./translations";
 
 const saveTool = "save_answer_translation";
@@ -96,33 +89,6 @@ const fieldLabels: Record<AnswerTextKey, string> = {
   shortAnswer: "Short answer",
   body: "The full answer",
 };
-
-const plural = (count: number, one: string) =>
-  `${count} ${one}${count === 1 ? "" : "s"}`;
-
-/** Whether the translation kept the original's links and images. */
-function LinkCountNote({
-  original,
-  translation,
-}: {
-  original: string;
-  translation: string;
-}) {
-  const before = useMemo(() => markdownLinkCounts(original), [original]);
-  const after = useMemo(() => markdownLinkCounts(translation), [translation]);
-  if (!translation.trim()) return null;
-  const parts: string[] = [];
-  if (before.links !== after.links)
-    parts.push(
-      `The original has ${plural(before.links, "link")}, this has ${after.links}.`,
-    );
-  if (before.images !== after.images)
-    parts.push(
-      `The original has ${plural(before.images, "image")}, this has ${after.images}.`,
-    );
-  if (!parts.length) return null;
-  return <span data-testid="translation-link-note">{parts.join(" ")}</span>;
-}
 
 /** Saves the translation's draft a moment after each change. */
 function useTranslationDraft(translation: AnswerTranslation) {
@@ -274,13 +240,6 @@ function TranslateWithAgent({
       <ConnectClaudeCode endpoint={endpoint} />
     </div>
   );
-}
-
-/** Links in the preview don't leave the editor; anchors still scroll. */
-function stayInEditor(event: MouseEvent) {
-  const link = (event.target as Element).closest("a");
-  if (link && !link.getAttribute("href")?.startsWith("#"))
-    event.preventDefault();
 }
 
 function TranslationEditor({

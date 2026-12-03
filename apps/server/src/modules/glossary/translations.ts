@@ -12,6 +12,7 @@
  */
 import {
   answerOutline,
+  type GlossaryTextKey,
   type GlossaryTranslation,
   type GlossaryTranslationSave,
   type GlossaryTranslationSummary,
@@ -41,6 +42,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { linkChanges, markdownFragments } from "../agent-tools/links.js";
+import { conflict, nameTaken, pgError } from "./errors.js";
 
 const { glossaryTerms, glossaryTermTranslations, glossaryTranslationNames } =
   schema;
@@ -65,10 +67,6 @@ const notFound = () =>
   new HTTPException(404, { message: "That translation doesn't exist" });
 const termNotFound = () =>
   new HTTPException(404, { message: "That term doesn't exist" });
-const conflict = (message: string) =>
-  new HTTPException(409, { message, cause: { code: "CONFLICT" } });
-const nameTaken = (message: string) =>
-  new HTTPException(409, { message, cause: { code: "NAME_TAKEN" } });
 
 const wordsOf = (row: GlossaryWords): GlossaryWords => ({
   name: row.name,
@@ -100,12 +98,10 @@ async function guarded<T>(work: () => Promise<T>) {
   try {
     return await work();
   } catch (error) {
-    const cause =
-      (error as { cause?: { code?: string; constraint?: string } })?.cause ??
-      (error as { code?: string; constraint?: string });
+    const { code, constraint } = pgError(error) ?? {};
     if (
-      cause?.code === "23505" &&
-      cause.constraint === "glossary_translation_names_language_key_pk"
+      code === "23505" &&
+      constraint === "glossary_translation_names_language_key_pk"
     )
       throw nameTaken(
         "Another term's translation took one of these names or aliases a moment ago. Reload to see which.",
@@ -162,6 +158,12 @@ export function createGlossaryTranslations(
     and(
       eq(glossaryTermTranslations.termId, termId),
       eq(glossaryTermTranslations.language, language),
+    );
+  /** The names a term's translation into a language claims. */
+  const namesOf = (termId: string, language: string) =>
+    and(
+      eq(glossaryTranslationNames.termId, termId),
+      eq(glossaryTranslationNames.language, language),
     );
   async function original(termId: string): Promise<Original> {
     const [row] = await db
@@ -249,14 +251,7 @@ export function createGlossaryTranslations(
       );
       if (clash) throw nameTaken(termClashMessage(clash));
     }
-    await tx
-      .delete(glossaryTranslationNames)
-      .where(
-        and(
-          eq(glossaryTranslationNames.termId, termId),
-          eq(glossaryTranslationNames.language, language),
-        ),
-      );
+    await tx.delete(glossaryTranslationNames).where(namesOf(termId, language));
     if (keys.length)
       await tx
         .insert(glossaryTranslationNames)
@@ -271,14 +266,15 @@ export function createGlossaryTranslations(
 
     /**
      * Published translations into a language the site offers, of published
-     * terms: the words visitors see there. None for any other language.
+     * terms: the words visitors see there, with the term's id and address.
+     * None for any other language.
      */
     async live(language: string, termId?: string) {
       const site = await languages();
       if (!site.languages.includes(language as SiteLanguageCode)) return [];
       const rows = await db
         .select({
-          termId: glossaryTermTranslations.termId,
+          id: glossaryTermTranslations.termId,
           slug: glossaryTerms.slug,
           autoLink: glossaryTerms.autoLink,
           published: glossaryTermTranslations.published,
@@ -298,15 +294,39 @@ export function createGlossaryTranslations(
           ),
         );
       return rows.flatMap(({ published, publishedAt, ...row }) =>
-        published && publishedAt
-          ? [{ ...row, words: published, publishedAt }]
-          : [],
+        published && publishedAt ? [{ ...row, ...published, publishedAt }] : [],
       );
     },
     /**
+     * The languages any term is published in, the site's order, besides
+     * the default; and the site's languages.
+     */
+    async languagesAny() {
+      const site = await languages();
+      if (site.languages.length === 0) return { site, any: [] as string[] };
+      const rows = await db
+        .selectDistinct({ language: glossaryTermTranslations.language })
+        .from(glossaryTermTranslations)
+        .innerJoin(
+          glossaryTerms,
+          eq(glossaryTerms.id, glossaryTermTranslations.termId),
+        )
+        .where(
+          and(
+            inArray(glossaryTermTranslations.language, site.languages),
+            isNotNull(glossaryTermTranslations.publishedAt),
+            eq(glossaryTerms.status, "published"),
+          ),
+        );
+      const any = site.languages.filter((code) =>
+        rows.some((row) => row.language === code),
+      );
+      return { site, any };
+    },
+    /**
      * The languages each of these terms is published in, the site's order,
-     * besides the default; and the site's languages. With no ids, the
-     * languages any term is published in.
+     * besides the default; and the site's languages. With no ids, every
+     * term's, and the languages any term is published in.
      */
     async languagesOf(termIds?: string[]) {
       const site = await languages();
@@ -420,10 +440,7 @@ export function createGlossaryTranslations(
             .where(which(termId, language))
             .for("update");
           if (!current) throw notFound();
-          if (
-            baseUpdatedAt &&
-            new Date(baseUpdatedAt).getTime() !== current.updatedAt.getTime()
-          )
+          if (baseUpdatedAt && !sameVersion(baseUpdatedAt, current.updatedAt))
             throw conflict(
               "This translation changed elsewhere since you opened it (an agent may have saved one). Reload to see it.",
             );
@@ -520,22 +537,12 @@ export function createGlossaryTranslations(
           const words = wordsOf(current ?? source);
           // The original's words each translated field now matches.
           const from = current ? wordsOf(current.source) : wordsOf(source);
-          if (input.name !== undefined) {
-            words.name = input.name;
-            from.name = source.name;
-          }
-          if (input.aliases !== undefined) {
-            words.aliases = input.aliases;
-            from.aliases = [...source.aliases];
-          }
-          if (input.shortDefinition !== undefined) {
-            words.shortDefinition = input.shortDefinition;
-            from.shortDefinition = source.shortDefinition;
-          }
-          if (input.body !== undefined) {
-            words.body = input.body;
-            from.body = source.body;
-          }
+          const translated = wordsOf(source);
+          const take = <K extends GlossaryTextKey>(key: K) => {
+            words[key] = input[key] as GlossaryWords[K];
+            from[key] = translated[key];
+          };
+          for (const key of keys) take(key);
           // In-page anchors must land on a heading of the translation,
           // unless the original's same anchor didn't point at a heading.
           if (input.body !== undefined) {
@@ -679,12 +686,7 @@ export function createGlossaryTranslations(
           .returning({ termId: glossaryTermTranslations.termId });
         await tx
           .delete(glossaryTranslationNames)
-          .where(
-            and(
-              eq(glossaryTranslationNames.termId, termId),
-              eq(glossaryTranslationNames.language, language),
-            ),
-          );
+          .where(namesOf(termId, language));
         return gone;
       });
       if (!row) throw notFound();

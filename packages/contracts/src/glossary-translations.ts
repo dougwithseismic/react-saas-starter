@@ -43,7 +43,12 @@ export const glossaryWordsSchema = z.object({
 });
 export type GlossaryWords = z.infer<typeof glossaryWordsSchema>;
 
-const sameField = (a: GlossaryWords, b: GlossaryWords, key: GlossaryTextKey) =>
+/** Whether one field reads the same in both. */
+export const sameGlossaryField = (
+  a: GlossaryWords,
+  b: GlossaryWords,
+  key: GlossaryTextKey,
+) =>
   key === "aliases"
     ? a.aliases.length === b.aliases.length &&
       a.aliases.every((alias, index) => alias === b.aliases[index])
@@ -54,12 +59,14 @@ export function glossaryOutdatedKeys(
   source: GlossaryWords,
   original: GlossaryWords,
 ) {
-  return glossaryTextKeys.filter((key) => !sameField(source, original, key));
+  return glossaryTextKeys.filter(
+    (key) => !sameGlossaryField(source, original, key),
+  );
 }
 
 /** Whether a translation still reads exactly like the original. */
 export const sameGlossaryWords = (a: GlossaryWords, b: GlossaryWords) =>
-  glossaryTextKeys.every((key) => sameField(a, b, key));
+  glossaryTextKeys.every((key) => sameGlossaryField(a, b, key));
 
 /**
  * What a translation needs before it can go live: a name and a short

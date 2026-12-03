@@ -2,6 +2,7 @@ import { z } from "zod";
 import { topicRefSchema } from "./answers.js";
 import { glossaryTermPath } from "./glossary.js";
 import { escapeHtml } from "./seo.js";
+import { zonedPickerValue } from "./site-status.js";
 
 // Term of the day and the embed card (PRD 96, part B). Both are pure: the
 // server picks the day's term, so the server's HTML and the browser's
@@ -15,24 +16,8 @@ const dayMs = 24 * 60 * 60 * 1000;
  * The calendar date at `at` in a time zone, as "2026-12-03". An unknown
  * zone reads as UTC.
  */
-export function dateInZone(at: Date, zone = "UTC"): string {
-  const parts = (timeZone: string) =>
-    new Intl.DateTimeFormat("en-CA", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts(at);
-  let found: Intl.DateTimeFormatPart[];
-  try {
-    found = parts(zone || "UTC");
-  } catch {
-    found = parts("UTC");
-  }
-  const value = (type: string) =>
-    found.find((part) => part.type === type)?.value ?? "";
-  return `${value("year")}-${value("month")}-${value("day")}`;
-}
+export const dateInZone = (at: Date, zone = "UTC"): string =>
+  zonedPickerValue(at, zone).slice(0, 10);
 
 /** Days since 1 January 1970 for a "2026-12-03" date. */
 export function dayNumber(date: string): number {
@@ -58,11 +43,14 @@ type DayTerm = { id: string; topics: readonly { slug: string }[] };
  * to the next. A renamed term keeps its place.
  */
 export function todayOrder<T extends { id: string }>(terms: readonly T[]) {
-  return [...terms].sort(
-    (a, b) =>
-      stableHash(a.id) - stableHash(b.id) ||
-      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-  );
+  return terms
+    .map((term) => ({ term, hash: stableHash(term.id) }))
+    .sort(
+      (a, b) =>
+        a.hash - b.hash ||
+        (a.term.id < b.term.id ? -1 : a.term.id > b.term.id ? 1 : 0),
+    )
+    .map(({ term }) => term);
 }
 
 /**

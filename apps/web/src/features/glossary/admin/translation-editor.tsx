@@ -20,11 +20,12 @@ import {
   glossaryLimits,
   glossaryTermPath,
   glossaryTextKeys,
+  glossaryTextLabels,
   glossaryTranslationIssues,
   glossaryTranslationSchema,
   glossaryTranslationUpdateSchema,
-  markdownLinkCounts,
   type SiteLanguageCode,
+  sameGlossaryField,
   sameGlossaryWords,
   siteLanguage,
   termKey,
@@ -53,14 +54,7 @@ import {
   Monitor,
   Smartphone,
 } from "lucide-react";
-import {
-  type MouseEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
@@ -77,6 +71,11 @@ import {
   adminAuthorsOptions,
   adminTopicsOptions,
 } from "../../answers/admin/queries";
+import {
+  LinkCountNote,
+  stayInEditor,
+} from "../../answers/admin/translation-parts";
+import { OutdatedBadge } from "../../answers/admin/translations";
 import { AnswerMarkdown } from "../../answers/markdown";
 import {
   ChangedElsewhere,
@@ -93,7 +92,7 @@ import {
   termTranslationPath,
   termTranslations,
 } from "./queries";
-import { refreshTranslations, TermOutdatedBadge } from "./translations";
+import { refreshTranslations } from "./translations";
 
 const saveTool = "save_glossary_term_translation";
 
@@ -111,9 +110,7 @@ const fieldLabels: Record<GlossaryTextKey, string> = {
   body: "Explanation",
 };
 const differs = (a: Words, b: Words, key: GlossaryTextKey) =>
-  key === "aliases"
-    ? a.aliases.join("\n") !== b.aliases.join("\n")
-    : a[key] !== b[key];
+  !sameGlossaryField(a, b, key);
 const cleanAliases = (aliases: string[]) =>
   aliases.map((alias) => alias.trim()).filter(Boolean);
 
@@ -136,33 +133,6 @@ function takenOf(cause: unknown, words: Words): Taken | null {
   return { field, message: cause.message };
 }
 
-const plural = (count: number, one: string) =>
-  `${count} ${one}${count === 1 ? "" : "s"}`;
-
-/** Whether the translation kept the original's links and images. */
-function LinkCountNote({
-  original,
-  translation,
-}: {
-  original: string;
-  translation: string;
-}) {
-  const before = useMemo(() => markdownLinkCounts(original), [original]);
-  const after = useMemo(() => markdownLinkCounts(translation), [translation]);
-  if (!translation.trim()) return null;
-  const parts: string[] = [];
-  if (before.links !== after.links)
-    parts.push(
-      `The original has ${plural(before.links, "link")}, this has ${after.links}.`,
-    );
-  if (before.images !== after.images)
-    parts.push(
-      `The original has ${plural(before.images, "image")}, this has ${after.images}.`,
-    );
-  if (!parts.length) return null;
-  return <span data-testid="translation-link-note">{parts.join(" ")}</span>;
-}
-
 /** Saves the translation's draft a moment after each change. */
 function useTranslationDraft(
   translation: GlossaryTranslation,
@@ -181,7 +151,7 @@ function useTranslationDraft(
   savedRef.current = saved;
   const base = useRef(translation.updatedAt);
   const inflight = useRef<Promise<GlossaryTranslation | null> | null>(null);
-  const dirty = glossaryTextKeys.some((key) => differs(draft, saved, key));
+  const dirty = !sameGlossaryWords(draft, saved);
   const path = termTranslationPath(translation.termId, translation.language);
 
   const adopt = useCallback(
@@ -191,7 +161,7 @@ function useTranslationDraft(
         termTranslationOptions(result.termId, result.language).queryKey,
         result,
       );
-      refreshTranslations(queryClient, result.termId);
+      refreshTranslations(queryClient, result.termId, { exact: true });
     },
     [queryClient],
   );
@@ -239,11 +209,7 @@ function useTranslationDraft(
           setError(null);
           setTaken(null);
           setState(
-            glossaryTextKeys.every(
-              (key) => !differs(latest.current, snapshot, key),
-            )
-              ? "saved"
-              : "pending",
+            sameGlossaryWords(latest.current, snapshot) ? "saved" : "pending",
           );
           return result;
         })
@@ -381,13 +347,6 @@ function previewOf(
   };
 }
 
-/** Links in the preview don't leave the editor; anchors still scroll. */
-function stayInEditor(event: MouseEvent) {
-  const link = (event.target as Element).closest("a");
-  if (link && !link.getAttribute("href")?.startsWith("#"))
-    event.preventDefault();
-}
-
 /** The original's words for one field, folded above the translation's. */
 function Original({
   field,
@@ -456,6 +415,8 @@ function TranslationEditor({
   const language = translation.language;
   const known = siteLanguage(language);
   const languageName = known?.name ?? language;
+  // The fields' and preview's `lang`, for spelling and hyphens.
+  const tag = known?.tag ?? language;
   // Saving and publishing put the server's copy in the cache.
   const current =
     useQuery(termTranslationOptions(termId, language)).data ?? translation;
@@ -488,10 +449,10 @@ function TranslationEditor({
   // The agent handoff opens while the translation is still a copy of the
   // original; once it's started, it folds away above the fields.
   const [fresh] = useState(() =>
-    sameGlossaryWords(wordsOf(translation), wordsOf(translation.original)),
+    sameGlossaryWords(translation, translation.original),
   );
   const cleaned = { ...draft, aliases: cleanAliases(draft.aliases) };
-  const untranslated = sameGlossaryWords(cleaned, wordsOf(original));
+  const untranslated = sameGlossaryWords(cleaned, original);
   const blocked =
     original.status !== "published"
       ? "Publish the term first: a translation goes live beside it"
@@ -656,7 +617,10 @@ function TranslationEditor({
                   className="mx-1.25 mt-3 grid gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2.5 text-amber-950"
                 >
                   <span className="flex items-center gap-2">
-                    <TermOutdatedBadge translation={{ outdated }} />
+                    <OutdatedBadge
+                      translation={{ outdated }}
+                      labels={glossaryTextLabels}
+                    />
                   </span>
                   <p className="leading-[1.6]">
                     The original's{" "}
@@ -713,7 +677,7 @@ function TranslationEditor({
                     error={refused?.field === "name" ? refused.message : null}
                   >
                     <Input
-                      lang={known?.tag ?? language}
+                      lang={tag}
                       value={draft.name}
                       maxLength={glossaryLimits.name}
                       readOnly={readOnly}
@@ -774,7 +738,7 @@ function TranslationEditor({
                     hint={<DefinitionCount text={draft.shortDefinition} />}
                   >
                     <Textarea
-                      lang={known?.tag ?? language}
+                      lang={tag}
                       rows={4}
                       value={draft.shortDefinition}
                       maxLength={glossaryLimits.shortDefinition}
@@ -803,7 +767,7 @@ function TranslationEditor({
                       kind="glossary-explanation"
                       self={glossaryTermPath(original.slug, language)}
                       label={`Explanation in ${languageName}`}
-                      lang={known?.tag ?? language}
+                      lang={tag}
                       value={draft.body}
                       limit={glossaryLimits.body}
                       minHeight={280}
@@ -871,7 +835,7 @@ function TranslationEditor({
             <div className="min-h-0 flex-1 overflow-y-auto p-5 max-sm:p-0">
               <div
                 data-testid="translation-preview"
-                lang={known?.tag ?? language}
+                lang={tag}
                 onClickCapture={stayInEditor}
                 className="site @container/page mx-auto bg-white shadow-sm"
                 style={{ maxWidth: width === "phone" ? 390 : 1280 }}
