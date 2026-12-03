@@ -189,46 +189,45 @@ export const buildRecipes: Recipe[] = [
   {
     feature: "components",
     title: "Reusable components",
-    alt: "A stat card on the about page made a component with a shortcut, given a Highlighted variant and a prop on its own canvas, then waiting in the Insert panel for any page.",
+    alt: "A stat card on the about page, a copy of the Stat card component, opened on its own canvas: its Default, Mint, Rose, Lemon and Dark variants, and a Sky variant added. Then the Stat card waits in the Insert panel, beside the Feature card, for any page.",
     docs: "reusable-components",
     as: "admin",
     async run(d) {
       const { page } = d;
       const canvas = page.locator(".page-editor-frame");
+      // The about page's stats are copies of the site template's sample
+      // Stat card (PRD 78, part A2), which demos:stage installs.
       const card = canvas.getByText(
         "Days of free trial on a first paid subscription, set in billing.ts.",
       );
       await openEditor(d, "about", card);
       await d.recorder.offCamera(() => card.scrollIntoViewIfNeeded());
-      d.caption("Make any layer a component: select it and press ⌥⌘K.");
+      d.caption("The about page's stats are copies of one component.");
       await d.click(card);
-      await d.press("Escape");
-      await d.hold(400);
-      await d.press("ControlOrMeta+Alt+KeyK");
-      const name = page.getByRole("textbox", { name: "Component name" });
-      await d.type(name, "Stat card", { clear: true });
-      await d.click(page.getByRole("button", { name: "Create component" }));
-      const edit = page.getByRole("button", { name: "Edit component" });
+      const panel = page.getByRole("complementary", { name: "Style" });
+      const edit = panel.getByRole("button", { name: "Edit component" });
       await d.waitFor(edit);
+      await d.point(panel.getByText("Stat card", { exact: true }).first());
       await d.hold(900);
       d.caption(
-        "On its own canvas, add variants and the props each copy can set.",
+        "On its own canvas, its variants and the props each copy can set.",
       );
       await d.click(edit);
       const variants = page.getByRole("toolbar", { name: "Variants" });
       await d.waitFor(variants);
+      await d.hold(500);
+      await d.click(variants.getByRole("button", { name: "Dark" }));
+      await d.hold(900);
       await d.click(variants.getByRole("button", { name: "Add variant" }));
-      await keys(d, "Highlighted");
+      // Saved first, then named: its name field opens with "Variant" chosen.
+      await d.waitFor(variants.getByRole("textbox", { name: "Variant name" }));
+      await keys(d, "Sky");
       await d.press("Enter");
+      await d.waitFor(variants.getByRole("button", { name: "Sky" }));
       d.poster();
-      await d.hold(600);
-      await d.click(card);
-      await d.click(
-        page.getByRole("button", { name: "Expose Text as a prop" }),
-      );
-      await d.hold(1400);
+      await d.hold(1200);
       d.caption(
-        "Add it to any page from Insert. Edit it once, and every copy follows.",
+        "Add it to any page from Insert. Publish it once, and every copy follows.",
       );
       await d.click(page.getByRole("button", { name: "Done", exact: true }));
       await d.click(page.getByRole("tab", { name: "Insert" }));
