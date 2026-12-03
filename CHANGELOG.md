@@ -2,6 +2,14 @@
 
 ## 2026-12-03
 
+### Figures that count up read right before they move · Fixed
+- Stats that count up, like the about page's "Counted in the code", now carry their real figure
+  in the page itself. Search engines, link previews and anyone without JavaScript read 20%, not
+  0%.
+- A figure further down the page still counts up from zero when you scroll to it. One already on
+  screen when the page opens shows its figure straight away.
+- Try it: open /about and scroll to "Counted in the code".
+
 ### Dragging a block from Insert drags the block you pressed · Fixed
 - The editor's Insert tab lists its blocks once your site's components have loaded. Before, the
   blocks showed straight away and jumped down when the components arrived, so a press on Text

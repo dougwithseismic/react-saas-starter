@@ -310,6 +310,11 @@ export function CharReveal({
 /**
  * A figure like "98%" or "35+" that counts up from zero when it comes into
  * view (2.5s, easing out). Text without a number shows as it is.
+ *
+ * The server's HTML and the first paint hold the real figure, so crawlers,
+ * link previews and readers without JavaScript never read "0". Only a figure
+ * still below or above the window after hydration drops to zero, out of
+ * sight, and counts up once it's seen; one already on screen stays put.
  */
 export function CountUp({
   text,
@@ -328,17 +333,18 @@ export function CountUp({
 }) {
   const match = /^(\D*)(\d[\d,]*(?:\.\d+)?)(.*)$/.exec(text);
   const ref = useRef<HTMLElement | null>(null);
-  const [shown, setShown] = useState(match ? 0 : null);
   const target = match ? Number(match[2]?.replace(/,/g, "")) : 0;
+  const [shown, setShown] = useState(match ? target : null);
   const decimals = match?.[2]?.split(".")[1]?.length ?? 0;
   const counts = match !== null;
   useEffect(() => {
     const element = ref.current;
     if (!element || !counts) return;
-    if (prefersReducedMotion()) {
-      setShown(target);
-      return;
-    }
+    setShown(target);
+    if (prefersReducedMotion()) return;
+    const box = element.getBoundingClientRect();
+    if (box.bottom > 0 && box.top < window.innerHeight) return;
+    setShown(0);
     let frame = 0;
     const io = new IntersectionObserver(([entry]) => {
       if (!entry?.isIntersecting) return;
