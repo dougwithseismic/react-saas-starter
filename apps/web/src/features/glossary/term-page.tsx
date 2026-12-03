@@ -5,12 +5,18 @@ import { GlossaryTerms } from "./links";
 import { glossaryTermOptions } from "./queries";
 import { TermView } from "./term-view";
 
-/** A term at /glossary/$slug (PRD 96). */
+/**
+ * A term at /glossary/$slug (PRD 96), or its translation at
+ * /$lang/glossary/$slug (part B).
+ */
 export default function GlossaryTermPage() {
   const params = useParams({ strict: false });
-  const { data } = useSuspenseQuery(glossaryTermOptions(params.slug ?? ""));
+  const language = params.lang ?? null;
+  const { data } = useSuspenseQuery(
+    glossaryTermOptions(params.slug ?? "", language),
+  );
   return (
-    <AnswersFrame>
+    <AnswersFrame language={language} alternates={data.alternates}>
       {/* The other terms its explanation mentions (PRD 96). */}
       <GlossaryTerms terms={data.terms}>
         <TermView page={data} />

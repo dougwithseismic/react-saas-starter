@@ -22,13 +22,27 @@ export const glossaryLinksOptions = queryOptions({
   staleTime: 60_000,
 });
 
-export const glossaryIndexOptions = (search: { q?: string; topic?: string }) =>
+/**
+ * The index, or with a language the terms translated into it (part B): a
+ * 404 when there are none.
+ */
+export const glossaryIndexOptions = (
+  search: { q?: string; topic?: string },
+  language?: string | null,
+) =>
   queryOptions({
-    queryKey: [...glossaryKey, "index", search.q ?? "", search.topic ?? ""],
+    queryKey: [
+      ...glossaryKey,
+      "index",
+      search.q ?? "",
+      search.topic ?? "",
+      language ?? "",
+    ],
     queryFn: ({ signal }) => {
       const params = new URLSearchParams();
       if (search.q) params.set("q", search.q);
       if (search.topic) params.set("topic", search.topic);
+      if (language) params.set("language", language);
       const query = params.size ? `?${params}` : "";
       return api(`/api/glossary${query}`, glossaryIndexSchema, signal);
     },
@@ -36,15 +50,18 @@ export const glossaryIndexOptions = (search: { q?: string; topic?: string }) =>
     placeholderData: keepPreviousData,
   });
 
-export const glossaryTermOptions = (slug: string) =>
+/** A term, or with a language its published translation: a 404 when none. */
+export const glossaryTermOptions = (slug: string, language?: string | null) =>
   queryOptions({
-    queryKey: [...glossaryKey, "term", slug],
-    queryFn: ({ signal }) =>
-      api(
-        `/api/glossary/${encodeURIComponent(slug)}`,
+    queryKey: [...glossaryKey, "term", slug, language ?? ""],
+    queryFn: ({ signal }) => {
+      const query = language ? `?${new URLSearchParams({ language })}` : "";
+      return api(
+        `/api/glossary/${encodeURIComponent(slug)}${query}`,
         glossaryTermPageSchema,
         signal,
-      ),
+      );
+    },
     staleTime: 60_000,
   });
 

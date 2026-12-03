@@ -838,6 +838,31 @@ const glossaryTerm = createRoute({
   head: ({ loaderData, match }) =>
     closedHead(match.pathname) ?? glossaryTermHead(loaderData),
 });
+// The glossary in a language the site offers (part B): its translated
+// terms, a 404 when none is; a term with no translation into it is a 404.
+const translatedGlossaryIndex = createRoute({
+  ...glossaryCommon,
+  path: "/$lang/glossary",
+  params: { parse: (params) => knownLanguage(params) },
+  component: GlossaryIndexPage,
+  validateSearch: (search) => glossarySearch.parse(search),
+  loader: ({ context, location, params }) =>
+    context.siteClosed
+      ? undefined
+      : loadGlossary(glossarySearch.parse(location.search), params.lang),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? glossaryIndexHead(loaderData),
+});
+const translatedGlossaryTerm = createRoute({
+  ...glossaryCommon,
+  path: "/$lang/glossary/$slug",
+  params: { parse: (params) => knownLanguage(params) },
+  component: GlossaryTermPage,
+  loader: ({ context, params }) =>
+    context.siteClosed ? undefined : loadGlossaryTerm(params.slug, params.lang),
+  head: ({ loaderData, match }) =>
+    closedHead(match.pathname) ?? glossaryTermHead(loaderData),
+});
 // Public docs (PRD 40): the index with its search, and a doc.
 const docsCommon = {
   getParentRoute: () => root,
@@ -1765,6 +1790,8 @@ const routeTree = root.addChildren([
   answersAuthor,
   glossaryIndex,
   glossaryTerm,
+  translatedGlossaryIndex,
+  translatedGlossaryTerm,
   docsIndex,
   docRoute,
   translatedDoc,

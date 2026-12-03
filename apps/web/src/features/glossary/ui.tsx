@@ -14,6 +14,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { Marked } from "../answers/ui";
 import "./glossary.css";
+import { glossaryLink, termLink } from "./paths";
 
 export const letterId = (letter: string) =>
   letter === "#" ? "letter-other" : `letter-${letter.toLowerCase()}`;
@@ -22,17 +23,16 @@ export const letterId = (letter: string) =>
 export function TermRow({
   term,
   words = [],
+  language,
 }: {
   term: GlossaryCard;
   words?: string[];
+  /** On a translated page: the term's page in that language. */
+  language?: string | null;
 }) {
   return (
     <li>
-      <Link
-        to="/glossary/$slug"
-        params={{ slug: term.slug }}
-        className="glossary-row"
-      >
+      <Link {...termLink(term.slug, language)} className="glossary-row">
         <span className="glossary-row-name t-h5">
           <Marked text={term.name} words={words} />
         </span>
@@ -55,9 +55,11 @@ export function TermRow({
 export function TermsByLetter({
   terms,
   words,
+  language,
 }: {
   terms: GlossaryCard[];
   words?: string[];
+  language?: string | null;
 }) {
   const groups = new Map<string, GlossaryCard[]>();
   for (const term of terms) {
@@ -80,7 +82,12 @@ export function TermsByLetter({
             </h2>
             <ul className="glossary-rows">
               {groups.get(letter)?.map((term) => (
-                <TermRow key={term.slug} term={term} words={words} />
+                <TermRow
+                  key={term.slug}
+                  term={term}
+                  words={words}
+                  language={language}
+                />
               ))}
             </ul>
           </section>
@@ -123,17 +130,21 @@ export function GlossaryTopicChips({
   total,
   current,
   q,
+  language,
 }: {
   topics: GlossaryTopicCount[];
   total: number;
   current?: string;
   q?: string;
+  /** On a translated index: the chips filter it. */
+  language?: string | null;
 }) {
   if (topics.length === 0) return null;
+  const index = glossaryLink(language);
   return (
     <nav aria-label="Topics" className="answers-chips glossary-chips">
       <Link
-        to="/glossary"
+        {...index}
         search={{ q }}
         className="answers-chip"
         data-active={current === undefined || undefined}
@@ -144,7 +155,7 @@ export function GlossaryTopicChips({
       {topics.map((topic) => (
         <Link
           key={topic.slug}
-          to="/glossary"
+          {...index}
           search={{ q, topic: topic.slug }}
           className="answers-chip"
           data-active={current === topic.slug || undefined}

@@ -132,8 +132,9 @@ test("the Term of the day block shows the day's term and links to it", async ({
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
-  // The whole card leads to the term.
-  await card.getByRole("heading", { name: "Churn rate" }).click();
+  // The whole card leads to the term: its link's target covers the card,
+  // heading included, so a click anywhere on it follows the link.
+  await card.click({ position: { x: 24, y: 24 } });
   await expect(page).toHaveURL(/\/glossary\/churn-rate$/);
 });
 

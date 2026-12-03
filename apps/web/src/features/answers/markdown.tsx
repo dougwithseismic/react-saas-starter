@@ -11,6 +11,7 @@
  * canvas uses `LiveMarkdown`, the same output a section at a time.
  */
 import {
+  glossarySlugOf,
   headingId,
   linkTermsInMarkdown,
   markdownTermLinks,
@@ -71,7 +72,8 @@ const components: Components = {
   h2: heading("h2"),
   h3: heading("h3"),
   a: ({ href = "", children, ...props }) =>
-    href.startsWith("/glossary/") ? (
+    // A term's page, or its translation's under a language prefix.
+    glossarySlugOf(href) ? (
       <MarkdownTermLink
         href={href}
         auto={"data-term" in props}
