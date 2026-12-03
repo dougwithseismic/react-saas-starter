@@ -62,6 +62,7 @@ import {
   templateContent,
   withMeterNote,
   withoutEditorKeys,
+  withSampleComponents,
 } from "@repo/contracts";
 import {
   and,
@@ -83,6 +84,10 @@ import {
 import { hashPassword } from "better-auth/crypto";
 import { HTTPException } from "hono/http-exception";
 import { refuseUnsafeInstanceLinks } from "../components/links.js";
+import {
+  installSampleComponents,
+  readySampleComponents,
+} from "../components/samples.js";
 import { settleDeleted } from "../components/settle.js";
 import {
   createLessonLocks,
@@ -2192,7 +2197,10 @@ export function createPages(
      * Adds the site template's pages, published, or only those with the
      * slugs in `only` (the store's system pages, PRD 93). Pages whose
      * address is already taken are left alone, so it never overwrites
-     * anyone's work.
+     * anyone's work. The whole template comes with its sample components
+     * (PRD 78, part A2), which the about page's cards are instances of: a
+     * missing one is added first, never one an admin deleted, and a page
+     * holds instances only of the ones the site has.
      */
     async installTemplate(
       actorId: string,
@@ -2202,30 +2210,34 @@ export function createPages(
       const chosen = only
         ? siteTemplate.filter((page) => only.includes(page.slug))
         : siteTemplate;
-      if (!chosen.length) return { created: [], skipped: [] };
-      const rows = chosen.map((page) => {
-        const content = templateContent(page);
-        return {
-          id: crypto.randomUUID(),
-          slug: page.slug,
-          title: page.title,
-          description: page.description,
-          content,
-          published: {
+      if (!chosen.length) return { created: [], skipped: [], components: [] };
+      const rowsFor = (ready: ReadonlySet<string>) =>
+        chosen.map((page) => {
+          const content = withSampleComponents(templateContent(page), ready);
+          return {
+            id: crypto.randomUUID(),
+            slug: page.slug,
             title: page.title,
             description: page.description,
             content,
-          },
-          publishedAt: at,
-          updatedBy: actorId,
-          createdAt: at,
-          updatedAt: at,
-        };
-      });
-      const created = await db.transaction(async (tx) => {
+            published: {
+              title: page.title,
+              description: page.description,
+              content,
+            },
+            publishedAt: at,
+            updatedBy: actorId,
+            createdAt: at,
+            updatedAt: at,
+          };
+        });
+      const { created, components } = await db.transaction(async (tx) => {
+        const samples = only
+          ? { ready: await readySampleComponents(tx), added: [] }
+          : await installSampleComponents(tx, { apply: true, at, actorId });
         const inserted = await tx
           .insert(pages)
-          .values(rows)
+          .values(rowsFor(samples.ready))
           .onConflictDoNothing({ target: pages.slug })
           .returning({
             id: pages.id,
@@ -2234,13 +2246,15 @@ export function createPages(
           });
         // Published as they're added: each starts its history (PRD 81).
         await recordFirstVersions(tx, inserted, { actorId, at });
-        return inserted;
+        return { created: inserted, components: samples.added };
       });
       return {
         created: created.map((row) => row.slug),
-        skipped: rows
-          .map((row) => row.slug)
+        skipped: chosen
+          .map((page) => page.slug)
           .filter((slug) => !created.some((row) => row.slug === slug)),
+        /** The sample components it added, by name. */
+        components,
       };
     },
   };

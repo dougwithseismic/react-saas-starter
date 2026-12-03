@@ -4,8 +4,10 @@
 // pages that were edited. On a site the template was never installed on
 // (a new, empty database) it adds every page and the answers library, as
 // Admin → Pages → Install site template does. A site without courses gets
-// the sample course (PRD 99), and a community with no spaces the sample
-// spaces and posts (PRD 102, part A1 follow-up). A dry run unless told
+// the sample course (PRD 99), a community with no spaces the sample spaces
+// and posts (PRD 102, part A1 follow-up), and the site the sample
+// components the about page's cards are made of (PRD 78, part A2), unless
+// an admin deleted them. A dry run unless told
 // `--apply`. Run inside the server's container, where its database is:
 //
 //   node apps/server/dist/site-patch.mjs                  # what it would do
@@ -29,6 +31,7 @@ import {
   describeCommunitySamples,
   installCommunitySamples,
 } from "./modules/community/samples.js";
+import { sitePatchComponents } from "./modules/components/samples.js";
 import { installSampleCourse } from "./modules/courses/service.js";
 import { createGlossary } from "./modules/glossary/service.js";
 import { createAppEvents } from "./modules/hooks/service.js";
@@ -156,6 +159,9 @@ try {
             await installCommunitySamples(tx, { apply, at }),
             apply,
           ),
+    // The sample components (PRD 78, part A2), before the pages that hold
+    // their instances.
+    components: sitePatchComponents,
   });
   console.log(
     describeSitePatch(patch.actions, {
@@ -172,6 +178,7 @@ try {
       community: skipCommunity
         ? "Community: sample spaces left out, as --skip community-samples asks."
         : patch.community,
+      components: patch.components,
     }),
   );
 } catch (error) {

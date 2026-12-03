@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { siteTemplate, starterPageContent } from "@repo/contracts";
+import {
+  componentInstanceBlock,
+  type PageContent,
+  sampleComponentIds,
+  siteTemplate,
+  starterPageContent,
+} from "@repo/contracts";
 import { and, createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -366,6 +372,42 @@ test("admins manage users and pages; everyone else is refused", {
         ),
       );
     assert.equal(install?.details.templatePoint, templatePoint);
+    // With the sample components the about page's cards are made of (PRD
+    // 78, part A2), published, named in the install's entry when it added
+    // them; live, the page draws its cards from them.
+    const samples = await db
+      .select({
+        name: schema.siteComponents.name,
+        publishedAt: schema.siteComponents.publishedAt,
+        deletedAt: schema.siteComponents.deletedAt,
+      })
+      .from(schema.siteComponents)
+      .where(
+        inArray(schema.siteComponents.id, Object.values(sampleComponentIds)),
+      );
+    assert.equal(
+      samples.filter((row) => row.publishedAt && !row.deletedAt).length,
+      2,
+    );
+    if (install?.details.components)
+      assert.deepEqual(install.details.components, [
+        "Feature card",
+        "Stat card",
+      ]);
+    if (installed.created.includes("about")) {
+      const shown = await ok(await call("GET", "/api/pages?path=/about"));
+      const nodes = Object.values(shown.page.content as PageContent);
+      assert.ok(
+        !nodes.some(
+          (node) => node.type.resolvedName === componentInstanceBlock,
+        ),
+      );
+      for (const words of ["Checked on the server", "Pages without a deploy"])
+        assert.ok(
+          nodes.some((node) => node.props.text === words),
+          words,
+        );
+    }
     const again = await ok(
       await call("POST", "/api/admin/pages/template", admin.cookie),
     );

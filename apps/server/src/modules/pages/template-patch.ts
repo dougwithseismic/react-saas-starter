@@ -39,6 +39,11 @@
  * A site without courses also gets the sample course (PRD 99), its lessons
  * published, unless an admin deleted it before. A community with no spaces
  * gets the sample spaces and posts (PRD 102, part A1 follow-up), once.
+ * The template's sample components (PRD 78, part A2), which the about
+ * page's cards are instances of, are added before the pages: a missing one
+ * once, never one an admin deleted (components/samples.ts). A page it
+ * writes holds instances only of the ones the site has; the rest are drawn
+ * as the plain layers they'd make.
  *
  * Every page it adds, replaces or drafts is in the audit log, by the "Site
  * patch" actor, in the same transaction: page.published for adds and
@@ -61,6 +66,7 @@ import {
   siteTemplate,
   templateContent,
   unsafeContentLink,
+  withSampleComponents,
 } from "@repo/contracts";
 import {
   and,
@@ -811,6 +817,8 @@ export type SitePatch = {
   courses?: string[];
   /** Its line about the community's sample spaces (PRD 102, part A1 follow-up), if it looked. */
   community?: string;
+  /** Its line about the sample components (PRD 78, part A2), if it looked. */
+  components?: string;
 };
 
 /**
@@ -834,6 +842,7 @@ export async function runSitePatch(
     store,
     courses,
     community,
+    components,
     onPublished,
     at = new Date(),
   }: {
@@ -890,6 +899,17 @@ export async function runSitePatch(
       tx: Transaction,
       options: { apply: boolean; at: Date },
     ) => Promise<string>;
+    /**
+     * Adds the template's sample components (PRD 78, part A2) when
+     * `install` (the template is on the site or being added to it), with
+     * the report's line; with `apply` false, says what it would do. Returns
+     * the ones the site has after it, which the template's pages may hold
+     * instances of. Without it, they hold none.
+     */
+    components?: (
+      tx: Transaction,
+      options: { apply: boolean; at: Date; install: boolean },
+    ) => Promise<{ line?: string; ready: ReadonlySet<string> }>;
     /**
      * Hears each page it publishes (one it adds, one it replaces), in the
      * transaction: the command raises `page.published` (PRD 105), as a
@@ -948,20 +968,35 @@ export async function runSitePatch(
       known: prints,
       points,
     });
-    const actions = planSitePatch({
-      template,
-      known,
-      installed,
-      gone: { redirected, earlier, since, reached, deleted },
-      skip,
-      replace,
-      stored: rows.map((row) => ({
-        ...row,
-        busy: busy.get(row.id) ?? [],
-        publishedByPerson: people.has(row.id),
-        offered: offered.get(row.id) ?? [],
-      })),
+    const plan = (pages: TemplatePageRow[]) =>
+      planSitePatch({
+        template: pages,
+        known,
+        installed,
+        gone: { redirected, earlier, since, reached, deleted },
+        skip,
+        replace,
+        stored: rows.map((row) => ({
+          ...row,
+          busy: busy.get(row.id) ?? [],
+          publishedByPerson: people.has(row.id),
+          offered: offered.get(row.id) ?? [],
+        })),
+      });
+    // The sample components go where the template is, or is about to be
+    // (which pages are added doesn't depend on their content). The pages
+    // are planned and written with instances only of the ones the site has.
+    const samples = await components?.(tx, {
+      apply,
+      at,
+      install:
+        installed || plan(template).some((action) => action.kind === "add"),
     });
+    const pages = template.map((page) => ({
+      ...page,
+      content: withSampleComponents(page.content, samples?.ready ?? new Set()),
+    }));
+    const actions = plan(pages);
     // The glossary goes where the template is, or is about to be.
     const withGlossary =
       glossary && (installed || actions.some((action) => action.kind === "add"))
@@ -1008,9 +1043,10 @@ export async function runSitePatch(
         ...(withCommunity
           ? { community: await withCommunity(tx, { apply, at }) }
           : {}),
+        ...(samples?.line ? { components: samples.line } : {}),
       };
 
-    const bySlug = new Map(template.map((page) => [page.slug, page]));
+    const bySlug = new Map(pages.map((page) => [page.slug, page]));
     const rowBySlug = new Map(rows.map((row) => [row.slug, row]));
     const entries: (typeof schema.auditLog.$inferInsert)[] = [];
     const note = (
@@ -1167,6 +1203,7 @@ export async function runSitePatch(
       ...(shop ? { store: shop } : {}),
       courses: course,
       ...(talk ? { community: talk } : {}),
+      ...(samples?.line ? { components: samples.line } : {}),
     };
   });
 }
@@ -1184,6 +1221,7 @@ export function describeSitePatch(
     store,
     courses = [],
     community,
+    components,
   }: {
     apply: boolean;
     installed?: boolean;
@@ -1194,6 +1232,7 @@ export function describeSitePatch(
     store?: string;
     courses?: string[];
     community?: string;
+    components?: string;
   },
 ): string {
   const count = (kind: PatchAction["kind"]) =>
@@ -1269,6 +1308,8 @@ export function describeSitePatch(
   if (store) lines.push(store);
   // The community's sample spaces (PRD 102, part A1 follow-up), in one line.
   if (community) lines.push(community);
+  // The sample components (PRD 78, part A2), in one line.
+  if (components) lines.push(components);
   lines.push(
     apply
       ? "Done. Pages with new sections in the draft wait for a person to publish them."

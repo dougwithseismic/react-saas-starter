@@ -30,6 +30,7 @@ import {
   sampleDataPrefix,
   siteTemplate,
   templateContent,
+  withSampleComponents,
 } from "@repo/contracts";
 import { createDatabase, eq, schema } from "@repo/db";
 import { migrateDatabase } from "@repo/db/migrate";
@@ -37,6 +38,7 @@ import { readEnvironment } from "../src/config/env.js";
 import { createAnswers } from "../src/modules/answers/service.js";
 import { createAuth } from "../src/modules/auth/auth.js";
 import { installCommunitySamples } from "../src/modules/community/samples.js";
+import { installSampleComponents } from "../src/modules/components/samples.js";
 import { installSampleCourse } from "../src/modules/courses/service.js";
 import {
   applySampleData,
@@ -104,11 +106,15 @@ await migrateDatabase(
 
 const { db, pool } = createDatabase(env.DATABASE_URL);
 try {
-  // The site as it ships (site:reset), with its answers library.
+  // The site as it ships (site:reset), with its sample components (PRD 78,
+  // part A2) and answers library.
   const at = new Date();
+  const { ready } = await installSampleComponents(db, { apply: true, at });
   await db.insert(schema.pages).values(
     siteTemplate.map((page) => {
-      const content = pageContentSchema.parse(templateContent(page));
+      const content = pageContentSchema.parse(
+        withSampleComponents(templateContent(page), ready),
+      );
       return {
         id: crypto.randomUUID(),
         slug: page.slug,
