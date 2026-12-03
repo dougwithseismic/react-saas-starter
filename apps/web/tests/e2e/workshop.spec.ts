@@ -156,6 +156,11 @@ const buttonLook = (page: Page, title: string) =>
 test("the Button at three widths in every state, hover and focus forced, all of it in the URL", async ({
   page,
 }) => {
+  // The app boots in a frame three times over: the three widths (together,
+  // three of the four loading turns), the one frame a state opens, and that
+  // frame again after the reload. Under load each boot on the dev server can
+  // take most of the twenty seconds a frame gets, more than 30 s in all.
+  test.setTimeout(90_000);
   await signedIn(page);
   await page.goto("/admin/design/c/ui:Button");
   await expect(page.getByRole("heading", { name: "Button" })).toBeVisible();
@@ -192,7 +197,10 @@ test("the Button at three widths in every state, hover and focus forced, all of 
   await expect(page).toHaveURL(/theme=dark/);
   await expect(page.locator("iframe")).toHaveCount(1);
   const single = page.frameLocator('iframe[title="Button, hover at 768 px"]');
-  await expect(single.locator("html")).toHaveAttribute("data-theme", "dark");
+  // A new frame: it hears the theme once it has booted.
+  await expect(single.locator("html")).toHaveAttribute("data-theme", "dark", {
+    timeout: 30_000,
+  });
   await expect(single.getByRole("region", { name: "hover" })).toBeVisible();
   await expect(single.getByRole("region", { name: "default" })).toHaveCount(0);
 
