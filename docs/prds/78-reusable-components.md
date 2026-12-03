@@ -460,3 +460,9 @@ repeated sections as components through the site patch) follow.
   stripped, initial states, a site block never whole, the swap's carry-over and the instance
   order. Integration: `instancesAt` in the list. E2E (`components.spec.ts`): the live page's
   whole-component hover, the usage view, a swap with Undo, and the canvas's Hover preview.
+
+**In production (2026-12-03).** Live in #194 (8a7a9fbb); server and web deployed. No migration
+or template point. `/about`'s sample cards render as before (components made before B1 play by
+layer, so the live HTML carries no state-group class), and `/api/admin/components` is 401 signed
+out. In the lead's gate the full e2e had 8 failures at a load average near 90; all 8 passed when
+re-run.
