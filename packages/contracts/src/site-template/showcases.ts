@@ -60,11 +60,12 @@ import { sampleCourse } from "./course.js";
 import { button, section, sx } from "./presets/kit.js";
 import { sitemap } from "./sitemap.js";
 
-/** Every row the template owns outside its pages' own ids starts with this. */
-export const templateIdPrefix = "template_";
-export const isTemplateOwned = (id: string | null | undefined) =>
-  typeof id === "string" && id.startsWith(templateIdPrefix);
-
+/*
+ * The rows the template owns outside its pages' own ids start with
+ * `template_`. Not `sample_`: those are the demo seed's, which the server
+ * keeps out of anything that changes the live site (isSampleData), and
+ * these are live.
+ */
 export const showcaseOverlayIds = {
   whatsNew: "template_overlay_whats_new",
   launchChecklist: "template_overlay_launch_checklist",
@@ -89,7 +90,7 @@ export const showcaseOverlayNames = {
 
 /** The members' guide's address: a chapter of Fit for Business. */
 export const membersGuideSlug = "guides/know-your-numbers";
-export const getStartedSlug = "get-started";
+const getStartedSlug = "get-started";
 const membersGuidePath = `/${membersGuideSlug}`;
 
 const page = (path: string) => {
@@ -99,7 +100,7 @@ const page = (path: string) => {
 };
 
 /** "Built with Overlays →", in a corner or under the thing it marks. */
-export const builtWith = (
+const builtWith = (
   feature: string,
   align: "start" | "center" | "end" = "start",
 ): BlockSpec => ({
@@ -483,12 +484,12 @@ const showcases: Showcase[] = [
   },
 ];
 
-export const showcaseOverlayPages: TemplatePage[] = showcases.map(overlayPage);
+const showcaseOverlayPages: TemplatePage[] = showcases.map(overlayPage);
 
 /* Pages --------------------------------------------------------------- */
 
 /** Get started: the qualifier that sends each answer where it fits. */
-export const getStartedPage: TemplatePage = {
+const getStartedPage: TemplatePage = {
   slug: getStartedSlug,
   title: "Get started",
   description:
@@ -585,7 +586,7 @@ Fill it in for the last six months before you read on. The next chapter, on pric
  * to anyone; the rest is free with an email, or as one of the month's free
  * reads (the site's meter).
  */
-export const membersGuidePage: TemplatePage = {
+const membersGuidePage: TemplatePage = {
   slug: membersGuideSlug,
   title: "Know your numbers: margin, CAC, LTV, payback and cash",
   description:

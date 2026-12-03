@@ -2211,9 +2211,10 @@ the page rather than being what it's about.
 way a good customer would, from `site-template/showcases.ts`. They're template content, so
 Install site template, `site:reset` and the site patch bring them, and a person's changes win.
 
-- **Overlays**, pages under `overlays/` with fixed `template_overlay_` ids (`showcaseOverlayIds`;
-  `isTemplateOwned`), so links and forms can name them and the patch knows one a person moved or
-  deleted:
+- **Overlays**, pages under `overlays/` with fixed `template_overlay_` ids (`showcaseOverlayIds`),
+  so links and forms can name them and the patch knows one a person moved or deleted. Not
+  `sample_`: the server keeps the demo seed's rows out of what changes the live site
+  (`isSampleData`), and these are live:
   - *What's new*: a dark banner across the top as a page opens (not on `/changelog`), with a
     link to the changelog. It makes room (`banner.push`) and scrolls away with the page
     (`banner.scroll: "away"`), and once closed it's gone for good. Change its line as features
@@ -2888,9 +2889,9 @@ then the new one, which looks the same.
 - `apps/web/src/features/site/blocks/nav.tsx` and `nav.css`: the header and its mega menu (`SiteNav`).
 - `apps/web/src/features/site/blocks/global.tsx` and `footer.css`: the footer (`SiteFooter`).
 - The site's showcases (PRD 106): `packages/contracts/src/site-template/showcases.ts`
-  (`showcasePages`, `showcaseOverlayPages`, `showcaseOverlayIds`, `showcaseOverlayNames`,
-  `showcaseForms`, `showcaseFormIds`, `homeShowcases`, `getStartedPage`, `membersGuidePage`,
-  `freeLessonPath`, `builtWith`, `isTemplateOwned`); `liveSummary` and the header's `whenLive` in
+  (`showcasePages`, `showcaseOverlayIds`, `showcaseOverlayNames`, `showcaseForms`,
+  `showcaseFormIds`, `homeShowcases`, `freeLessonPath` and `membersGuideSlug`, which the
+  catalogue's Try it here links use); `liveSummary` and the header's `whenLive` in
   `feature-index.ts` and `blocks/nav.tsx`; `apps/server/src/modules/forms/showcases.ts`
   (`installShowcaseForms`, `installShowcaseFormsFor`, `showcasePagesHeld`); `inPlaceAt` and `GET /api/site/in-place` in
   `modules/overlays/`; `apps/web/src/features/site/overlays/in-place-at.tsx` and

@@ -18,6 +18,7 @@
 import { appEvents } from "./app-events.js";
 import type { FeatureGroup } from "./feature-index.js";
 import { type FeatureSummary, featureIndex, isLive } from "./feature-index.js";
+import { freeLessonPath, membersGuideSlug } from "./site-template/showcases.js";
 
 /** What a feature's page and its card on /features say about it. */
 export type FeatureCopy = {
@@ -961,7 +962,7 @@ const featureCopy: Record<string, FeatureCopy> = {
     // A chapter of Fit for Business, free with an email (PRD 106).
     tryHere: {
       label: "Read a members' guide",
-      href: "/guides/know-your-numbers",
+      href: `/${membersGuideSlug}`,
     },
     related: ["billing", "courses", "overlays"],
   },
@@ -997,7 +998,7 @@ const featureCopy: Record<string, FeatureCopy> = {
     // The first module is a free preview.
     tryHere: {
       label: "Start the free lesson",
-      href: "/courses/zero-to-one-growth/pick-the-customer-first",
+      href: freeLessonPath,
     },
     related: ["paywalls", "billing", "page-editor"],
   },

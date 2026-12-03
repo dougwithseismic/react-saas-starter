@@ -52,12 +52,7 @@ export {
 } from "./pages/articles.js";
 export { presets } from "./presets/index.js";
 export {
-  builtWith,
   freeLessonPath,
-  getStartedPage,
-  homeShowcases,
-  isTemplateOwned,
-  membersGuidePage,
   type ShowcaseForm,
   showcaseFormIds,
   showcaseForms,

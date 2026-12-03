@@ -4,7 +4,7 @@ import {
   formDefinitionSchema,
   formDestinationConfigSchema,
   formKeepsAnswersOnly,
-  isTemplateOwned,
+  isSampleData,
   overlayFolder,
   overlayHasAutoTrigger,
   overlayInterrupts,
@@ -28,6 +28,12 @@ import {
 // that use them.
 
 type Node = { type: { resolvedName: string }; props: Record<string, unknown> };
+/**
+ * An id of the template's own: `template_`, and never the demo seed's
+ * `sample_`, which the server keeps out of what changes the live site.
+ */
+const templateOwned = (id: string | undefined) =>
+  !!id?.startsWith("template_") && !isSampleData(id);
 const nodes = (content: unknown) =>
   Object.values(content as Record<string, Node>);
 
@@ -39,7 +45,7 @@ test("every showcase is a template page, and an overlay has an id of the templat
     );
     // Links and forms name an overlay by its id, so it's fixed.
     if (page.slug.startsWith(`${overlayFolder}/`))
-      assert.ok(isTemplateOwned(page.id), page.slug);
+      assert.ok(templateOwned(page.id), page.slug);
   }
   const ids = showcasePages.flatMap((page) => page.id ?? []);
   assert.equal(new Set(ids).size, ids.length, "no two share an id");
@@ -113,7 +119,7 @@ test("each showcase form is valid, and installed with a page that has its Form b
     showcaseForms.length,
   );
   for (const form of showcaseForms) {
-    assert.ok(isTemplateOwned(form.id), form.id);
+    assert.ok(templateOwned(form.id), form.id);
     assert.ok(formDefinitionSchema.safeParse(form.definition).success, form.id);
     for (const step of form.destinations)
       assert.ok(formDestinationConfigSchema.safeParse(step).success, form.id);
