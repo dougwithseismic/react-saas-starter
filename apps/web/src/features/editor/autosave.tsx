@@ -1,5 +1,10 @@
 import { useEditor } from "@craftjs/core";
-import { isOverlaySlug, type Page, pageSchema } from "@repo/contracts";
+import {
+  isOverlaySlug,
+  type Page,
+  type PageUpdate,
+  pageSchema,
+} from "@repo/contracts";
 import { Button, cn } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -62,6 +67,57 @@ export function noteDraft(page: Pick<Page, "id" | "updatedAt">) {
 /** The draft's updatedAt this tab holds, if it has loaded the page. */
 export const draftHeld = (pageId: string) => draftBase.get(pageId);
 
+// This tab's writes to a page's draft, one at a time, so each is sent with
+// the draft the one before it left: the canvas's autosave and a details
+// save never refuse each other.
+const turns = new Map<string, Promise<unknown>>();
+// The autosaves to stop when a write to their page's draft is refused.
+const refusals = new Map<string, Set<() => void>>();
+
+function inTurn<T>(pageId: string, work: () => Promise<T>): Promise<T> {
+  const next = (turns.get(pageId) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(work);
+  const settled = next.catch(() => undefined);
+  turns.set(pageId, settled);
+  void settled.then(() => {
+    if (turns.get(pageId) === settled) turns.delete(pageId);
+  });
+  return next;
+}
+
+/**
+ * Saves part of a page's draft (its content, details or settings) over the
+ * draft this tab holds. One saved elsewhere since is refused with CONFLICT,
+ * and the page's autosave stops and offers a reload, as when its own save
+ * is refused. Otherwise the server checked it, so the saved draft is this
+ * tab's from now on.
+ */
+export function saveDraft(
+  pageId: string,
+  // The canvas's tree as serialized; the server checks it as content.
+  change: Omit<PageUpdate, "baseUpdatedAt" | "content"> & {
+    content?: Record<string, unknown>;
+  },
+) {
+  return inTurn(pageId, async () => {
+    try {
+      const saved = await post(
+        `/api/admin/pages/${encodeURIComponent(pageId)}`,
+        pageSchema,
+        { ...change, baseUpdatedAt: draftBase.get(pageId) },
+        "PATCH",
+      );
+      noteDraft(saved);
+      return saved;
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === "CONFLICT")
+        for (const refused of refusals.get(pageId) ?? []) refused();
+      throw cause;
+    }
+  });
+}
+
 // Page settings saved as a field loses focus. Clicking Publish blurs the
 // field first, so publishing waits for these before it reads the draft.
 const settingsSaves = new Set<Promise<unknown>>();
@@ -105,6 +161,24 @@ export function useAutosave(
   useEffect(() => {
     noteDraft({ id: page.id, updatedAt: loadedAt.current });
   }, [page.id]);
+  // A details or settings save refused because the draft changed
+  // elsewhere stops autosave too, with the same offer to reload.
+  useEffect(() => {
+    if (persist) return;
+    const refused = () => {
+      clearTimeout(timer.current);
+      conflict.current = true;
+      setError(null);
+      setState("conflict");
+    };
+    const listening = refusals.get(page.id) ?? new Set();
+    listening.add(refused);
+    refusals.set(page.id, listening);
+    return () => {
+      listening.delete(refused);
+      if (listening.size === 0) refusals.delete(page.id);
+    };
+  }, [page.id, persist]);
 
   const save = useCallback(async (): Promise<void> => {
     clearTimeout(timer.current);
@@ -123,13 +197,7 @@ export function useAutosave(
     const request = (
       persist
         ? persist(tree)
-        : post(
-            `/api/admin/pages/${encodeURIComponent(page.id)}`,
-            pageSchema,
-            { content: tree, baseUpdatedAt: draftBase.get(page.id) },
-            "PATCH",
-          ).then((saved) => {
-            noteDraft(saved);
+        : saveDraft(page.id, { content: tree }).then((saved) => {
             queryClient.setQueryData(pageOptions(page.id).queryKey, saved);
             void queryClient.invalidateQueries({
               queryKey: pagesKey,

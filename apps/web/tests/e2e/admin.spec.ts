@@ -334,11 +334,14 @@ test("an admin gives a page its own share image and keeps it out of search engin
     route.fulfill({ json: { pages: [draft] } }),
   );
   const saves: unknown[] = [];
+  // Each save names the draft it was made over.
+  const bases: unknown[] = [];
   await page.route(`**/api/admin/pages/${draft.id}`, (route) => {
     if (route.request().method() === "PATCH") {
-      const body = route.request().postDataJSON();
-      saves.push(body);
-      draft = { ...draft, ...body, hasUnpublishedChanges: true };
+      const { baseUpdatedAt, ...change } = route.request().postDataJSON();
+      saves.push(change);
+      bases.push(baseUpdatedAt);
+      draft = { ...draft, ...change, hasUnpublishedChanges: true };
     }
     return route.fulfill({ json: draft });
   });
@@ -392,6 +395,7 @@ test("an admin gives a page its own share image and keeps it out of search engin
     panel.getByText("None: links use the site's share image"),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish" })).toBeEnabled();
+  expect(new Set(bases)).toEqual(new Set([draft.updatedAt]));
 });
 
 test("an admin puts a page behind a password, changes it and takes it off (PRD 80)", async ({
@@ -560,6 +564,119 @@ test("the editor stops saving over a page that changed elsewhere and offers to r
   await expect(heading).toHaveText("Drafted by an agent");
   await expect(notice).toHaveText("Saved");
   await expect(page.getByRole("button", { name: "Reload" })).toBeHidden();
+});
+
+// A stubbed server that keeps one draft and refuses a save whose base isn't
+// it, as the real one does.
+async function checkedDraft(page: BrowserPage) {
+  const server = {
+    draft: {
+      id: "page_1",
+      slug: "pricing",
+      title: "Pricing",
+      description: "",
+      status: "draft",
+      hasUnpublishedChanges: true,
+      publishedAt: null as string | null,
+      updatedAt: now,
+      updatedBy: "user_e2e",
+      content: starterPageContent("Pricing"),
+    },
+    saves: [] as { baseUpdatedAt?: string; title?: string }[],
+  };
+  let minute = 0;
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [] } }),
+  );
+  await page.route(`**/api/admin/pages/${server.draft.id}`, (route) => {
+    if (route.request().method() !== "PATCH")
+      return route.fulfill({ json: server.draft });
+    const body = route.request().postDataJSON();
+    server.saves.push(body);
+    if (body.baseUpdatedAt && body.baseUpdatedAt !== server.draft.updatedAt)
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: {
+            code: "CONFLICT",
+            message: "This page changed elsewhere since you opened it.",
+          },
+        },
+      });
+    minute += 1;
+    const { baseUpdatedAt: _base, ...change } = body;
+    server.draft = {
+      ...server.draft,
+      ...change,
+      updatedAt: `2026-11-20T10:${String(minute).padStart(2, "0")}:00.000Z`,
+    };
+    return route.fulfill({ json: server.draft });
+  });
+  return server;
+}
+
+test("a details save over a page that changed elsewhere is refused, and the editor offers to reload", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "The page's details are in the right panel on a wide screen",
+  );
+  await signedIn(page, "admin");
+  const server = await checkedDraft(page);
+  await page.goto(`/admin/pages/${server.draft.id}/edit`);
+  const heading = page.locator('h1[data-block="text"]');
+  await expect(heading).toHaveText("Pricing");
+  // An agent saves a new draft while the editor is open.
+  server.draft = { ...server.draft, updatedAt: "2026-11-20T10:30:00.000Z" };
+
+  const title = page.locator("#page-title");
+  await title.fill("Plans and pricing");
+  await title.press("Tab");
+  await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+  await expect(page.getByRole("status").first()).toHaveText(
+    /This page changed elsewhere/,
+  );
+  expect(server.saves).toEqual([
+    { title: "Plans and pricing", baseUpdatedAt: now },
+  ]);
+  // Nothing is saved over the agent's draft from this tab afterwards.
+  await heading.dblclick();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("My heading");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(1200);
+  expect(server.saves).toHaveLength(1);
+});
+
+test("a details save and the canvas's save from one tab never refuse each other", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "The page's details are in the right panel on a wide screen",
+  );
+  await signedIn(page, "admin");
+  const server = await checkedDraft(page);
+  await page.goto(`/admin/pages/${server.draft.id}/edit`);
+  const heading = page.locator('h1[data-block="text"]');
+  await expect(heading).toHaveText("Pricing");
+
+  const title = page.locator("#page-title");
+  await title.fill("Plans and pricing");
+  await title.press("Tab");
+  await heading.dblclick();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("My heading");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("status").first()).toHaveText("Saved");
+  await expect(page.getByRole("button", { name: "Reload" })).toBeHidden();
+  // Each save went over the draft the one before it left.
+  expect(server.saves.map((save) => save.baseUpdatedAt)).toEqual([
+    now,
+    "2026-11-20T10:01:00.000Z",
+  ]);
+  expect(server.draft.title).toBe("Plans and pricing");
 });
 
 test("an admin builds a layout from layers: a stack, a text dropped in, edited and published", async ({

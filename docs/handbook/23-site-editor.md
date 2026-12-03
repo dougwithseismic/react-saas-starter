@@ -1827,11 +1827,17 @@ else the first complete tree it hears about. `persist` lets the variant editor s
 experiment variant instead.
 
 `baseUpdatedAt` is the draft's `updatedAt` this tab last loaded or saved (`noteDraft`, also
-called after a details save and when "Test with an agent" loads an agent's draft). When the row
-has moved on since, because an agent drafted a test or another tab saved, the server refuses the
-save with 409 `CONFLICT` (checked under the row lock in `pages.update`). Autosave then stops,
-the save-status area says the page changed elsewhere and offers Reload, and the person's edits
-stay on the canvas until they choose it; Reload loads the draft as it is now. The on-page editor
+called when "Test with an agent" loads an agent's draft). Every write this tab makes to the
+draft goes through `saveDraft(pageId, change)`: the canvas's autosave, the page's details (title,
+address, description, an overlay's name) and its settings (head code, sharing). It sends the
+base with each, one write at a time per page, so each goes over the draft the one before it left
+and the canvas and a details save never refuse each other. The base moves only with a write the
+server accepted. When the row has moved on since, because an agent drafted a test or another tab
+saved, the server refuses the write with 409 `CONFLICT` (checked under the row lock in
+`pages.update`). Autosave then stops, whichever write was refused, the save-status area says the
+page changed elsewhere and offers Reload, and the person's edits stay on the canvas until they
+choose it; Reload loads the draft as it is now. (Before 2026-12-03 a details save sent no base
+and moved it forward anyway, so a later canvas save could write over the other edit unwarned.) The on-page editor
 does the same per part. Requests without `baseUpdatedAt` save as before. Agent tools that write
 the page go through `pages.update`, which moves `updatedAt`. `adopt(page)` puts a draft saved
 elsewhere on the canvas and saves on top of it from then on; Reload and an accepted agent edit use

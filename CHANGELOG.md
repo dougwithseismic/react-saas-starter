@@ -2,6 +2,13 @@
 
 ## 2026-12-03
 
+### Renaming a page no longer lets you save over someone else's edit · Fixed
+- If an agent or another tab saved the page while you had it open, changing its title, address,
+  description, sharing or custom code now says the page changed elsewhere and offers Reload, as
+  editing the canvas already did. Before, it saved, and your next canvas edit could replace
+  theirs without a warning.
+- Try it: open a page in the editor and change its title in the right panel.
+
 ### Ask your agent for variants of any component (PRD 109, part A) · New
 - Every component's view in Admin → Design has an **Explore** tab. Ask your own coding agent,
   such as Claude Code, to generate alternatives (3 by default, up to 6), polish it, match a
