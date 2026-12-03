@@ -124,6 +124,7 @@ import {
 } from "./gate.js";
 import { refuseUnsafeLinks } from "./links.js";
 import {
+  publishedTemplateRow,
   templatePagesNow,
   templatePoint,
   templateRows,
@@ -2241,27 +2242,13 @@ export function createPages(
           used: [],
         };
       const rowsFor = (ready: ReadonlySet<string>) =>
-        chosen.map((page) => {
-          const content = withSampleComponents(page.content, ready);
-          return {
-            // A showcase's fixed id (PRD 106), which its forms and links name.
-            id: page.id ?? crypto.randomUUID(),
-            slug: page.slug,
-            title: page.title,
-            description: page.description,
-            content,
-            published: {
-              title: page.title,
-              description: page.description,
-              content,
-            },
-            publishedAt: at,
-            updatedBy: actorId,
-            createdAt: at,
-            updatedAt: at,
-            access: page.access ?? null,
-          };
-        });
+        chosen.map((page) => ({
+          ...publishedTemplateRow(
+            { ...page, content: withSampleComponents(page.content, ready) },
+            at,
+          ),
+          updatedBy: actorId,
+        }));
       const { created, components, updated, used } = await db.transaction(
         async (tx) => {
           const samples = only

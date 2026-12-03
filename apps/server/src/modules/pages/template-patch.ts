@@ -717,6 +717,30 @@ export async function templatePagesNow(
   return owned;
 }
 
+/**
+ * A template page as it's added, published at `at`: with a showcase's
+ * fixed id (PRD 106), which its forms and links name, or a new one, and
+ * who can read it (the members' guide). The site patch, Install site
+ * template, site:reset and the staged demos all add it so.
+ */
+export function publishedTemplateRow(page: TemplatePageRow, at: Date) {
+  const snapshot = {
+    title: page.title,
+    description: page.description,
+    content: page.content,
+  };
+  return {
+    id: page.id ?? randomUUID(),
+    slug: page.slug,
+    ...snapshot,
+    published: snapshot,
+    publishedAt: at,
+    createdAt: at,
+    updatedAt: at,
+    access: page.access ?? null,
+  };
+}
+
 /** Why each page mustn't change now, by page id. */
 async function busyPages(db: Database | Transaction, ids: string[]) {
   const busy = new Map<string, string[]>();
@@ -1390,24 +1414,9 @@ export async function runSitePatch(
 
     const adds = actions
       .filter((action) => action.kind === "add")
-      .map((action) => {
-        const page = bySlug.get(action.slug) as TemplatePageRow;
-        const snapshot = {
-          title: page.title,
-          description: page.description,
-          content: page.content,
-        };
-        return {
-          id: page.id ?? randomUUID(),
-          slug: page.slug,
-          ...snapshot,
-          published: snapshot,
-          publishedAt: at,
-          createdAt: at,
-          updatedAt: at,
-          ...(page.access ? { access: page.access } : {}),
-        };
-      });
+      .map((action) =>
+        publishedTemplateRow(bySlug.get(action.slug) as TemplatePageRow, at),
+      );
     if (adds.length) {
       // A slug or a template-owned id taken meanwhile is left alone.
       const inserted = await tx

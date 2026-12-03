@@ -2253,8 +2253,9 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   the page that shows each (`installShowcaseForms` in `modules/forms/showcases.ts`): the launch
   checklist's email form, Was this helpful?, Get started's qualifier, and the Try it here form, a
   sandbox that asks nothing personal. A page counts as there by its address or, moved, by its
-  fixed id. Install site template, `site:reset` and the site patch each install them, and each
-  form, its steps and the launch checklist download are in the audit log (`form.created`,
+  fixed id. Install site template, `site:reset` and the site patch each install them (each
+  page added through one `publishedTemplateRow` in `template-patch.ts`, with a showcase's fixed
+  id and the members' guide's access, as the staged demos add them too), and each form, its steps and the launch checklist download are in the audit log (`form.created`,
   `form.destination_added`, `download.created`) as whoever ran it: the admin, or "Site patch"
   with the template's point. A form that can't be added holds its page back
   (`showcasePagesHeld`): when a person deleted it (`form.deleted`), another form has its address,

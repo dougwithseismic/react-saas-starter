@@ -19,7 +19,11 @@ import {
   installSampleComponents,
   type SampleComponents,
 } from "../components/samples.js";
-import { sitePatchActor, templatePoint } from "./template-patch.js";
+import {
+  publishedTemplateRow,
+  sitePatchActor,
+  templatePoint,
+} from "./template-patch.js";
 
 /** The template's pages as rows, each checked like a save. */
 export function templatePageRows(ready: ReadonlySet<string>, at: Date) {
@@ -30,19 +34,7 @@ export function templatePageRows(ready: ReadonlySet<string>, at: Date) {
       throw new Error(
         `Template page "${page.slug}" is invalid: ${check.error.issues.map((issue) => issue.message).join("; ")}`,
       );
-    return {
-      // A showcase's fixed id (PRD 106), which its forms and links name.
-      id: page.id ?? crypto.randomUUID(),
-      slug: page.slug,
-      title: page.title,
-      description: page.description,
-      content,
-      published: { title: page.title, description: page.description, content },
-      publishedAt: at,
-      createdAt: at,
-      updatedAt: at,
-      access: page.access ?? null,
-    };
+    return publishedTemplateRow({ ...page, content }, at);
   });
 }
 
