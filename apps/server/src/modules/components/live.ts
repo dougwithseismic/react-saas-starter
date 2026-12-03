@@ -81,6 +81,21 @@ export const expandTrees = <T>(
   options: Options,
 ): T => mapTrees(value, (tree) => expandInstances(tree, components, options));
 
+/**
+ * The published components for `value`'s trees: the kept ones, or read
+ * again when one they use isn't among them (published since by another
+ * process, as the site patch's sample components are).
+ */
+async function liveFor(
+  value: unknown,
+  components: Pick<Components, "live">,
+  kept?: LiveComponents,
+): Promise<LiveComponents> {
+  const need = componentIdsInTrees(value);
+  if (kept && [...need].every((id) => kept.has(id))) return kept;
+  return components.live(undefined, need);
+}
+
 /** The later of a page's own date and its components' publishes. */
 function datedBy(
   updatedAt: string,
@@ -110,17 +125,18 @@ export function withLiveComponents(
   return {
     ...pages,
     site: async (...args: Parameters<Pages["site"]>) => {
-      const [page, found] = await Promise.all([
+      const [page, kept] = await Promise.all([
         pages.site(...args),
         components.live(),
       ]);
-      return expandTrees(page, found, live);
+      return expandTrees(page, await liveFor(page, components, kept), live);
     },
     publishedPages: async () => {
-      const [list, found] = await Promise.all([
+      const [list, kept] = await Promise.all([
         pages.publishedPages(),
         components.live(),
       ]);
+      const found = await liveFor(list, components, kept);
       // Expanded even with no component published, so an instance left on
       // a page reads the same (as nothing) to search, llms and the sitemap.
       return list.map((page) => {
@@ -143,11 +159,15 @@ export function withLiveComponents(
     alternateContents: async (
       ...args: Parameters<Pages["alternateContents"]>
     ) => {
-      const [contents, found] = await Promise.all([
+      const [contents, kept] = await Promise.all([
         pages.alternateContents(...args),
         components.live(),
       ]);
-      return expandTrees(contents, found, live);
+      return expandTrees(
+        contents,
+        await liveFor(contents, components, kept),
+        live,
+      );
     },
   };
 }
@@ -157,7 +177,9 @@ export async function expandLive<T>(
   value: T,
   components: Pick<Components, "live">,
 ): Promise<T> {
-  return expandTrees(value, await components.live(), { drafts: false });
+  return expandTrees(value, await liveFor(value, components), {
+    drafts: false,
+  });
 }
 
 /**

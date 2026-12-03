@@ -111,6 +111,12 @@ export const componentCleanupActor = {
 /** A published component as live pages render it, with when it went live. */
 export type LiveComponent = ComponentData & { publishedAt: Date };
 export type LiveComponents = ReadonlyMap<string, LiveComponent>;
+/** Published components as kept: when read, and ids a read didn't find. */
+type KeptLive = {
+  at: number;
+  value: Promise<LiveComponents>;
+  missing: Set<string>;
+};
 
 /** A component to publish, with its draft variants to publish with it. */
 export type ComponentPart = { id: string; variants?: readonly string[] };
@@ -252,7 +258,7 @@ export function createComponents(
     audit?: Pick<Audit, "record">;
   } = {},
 ) {
-  let liveCache: { at: number; value: Promise<LiveComponents> } | null = null;
+  let liveCache: KeptLive | null = null;
   let usageCache: { at: number; value: Promise<Usage> } | null = null;
   /**
    * Live pages read the components again, and the list reads where each is
@@ -267,6 +273,30 @@ export function createComponents(
   const forgetUsage = () => {
     usageCache = null;
   };
+  /**
+   * The published components read now and kept. `wanted` are ids a page
+   * held: any this read doesn't find are marked missing on it.
+   */
+  function readKept(wanted: readonly string[] = []): KeptLive {
+    const value = readLive(db);
+    const current: KeptLive = { at: Date.now(), value, missing: new Set() };
+    value.then(
+      (found) => {
+        for (const id of wanted) if (!found.has(id)) current.missing.add(id);
+      },
+      () => {
+        if (liveCache === current) liveCache = null;
+      },
+    );
+    liveCache = current;
+    return current;
+  }
+  /** The kept published components, read again once they're stale. */
+  function keptLive(): KeptLive {
+    return liveCache && Date.now() - liveCache.at <= ttl
+      ? liveCache
+      : readKept();
+  }
 
   async function namesOf(ids: (string | null)[]) {
     const wanted = [...new Set(ids.filter((id): id is string => !!id))];
@@ -1038,20 +1068,31 @@ export function createComponents(
     /**
      * Published components, as live pages render them; kept ten seconds. A
      * deleted one's last published copy is here too, for an instance still
-     * on a live copy somewhere.
+     * on a live copy somewhere. With `need`, the ids a page just read
+     * holds: when one isn't among those kept, they're read again, as
+     * another process may have published it since (the site patch runs
+     * beside the server and adds the sample components in the transaction
+     * that writes the pages holding them, PRD 78 part A2), rather than the
+     * page drawing without it. Ids a read made after the page was read
+     * still doesn't find don't exist, so they're not read again for until
+     * the kept copies are stale.
      */
-    live(tx?: Transaction): Promise<LiveComponents> {
+    live(
+      tx?: Transaction,
+      need?: ReadonlySet<string>,
+    ): Promise<LiveComponents> {
       // Inside a transaction, as it sees them, and not kept.
       if (tx) return readLive(tx);
-      if (!liveCache || Date.now() - liveCache.at > ttl) {
-        const value = readLive(db);
-        const current = { at: Date.now(), value };
-        value.catch(() => {
-          if (liveCache === current) liveCache = null;
-        });
-        liveCache = current;
-      }
-      return liveCache.value;
+      const kept = keptLive();
+      if (!need?.size) return kept.value;
+      return kept.value.then((found) => {
+        const missing = [...need].filter((id) => !found.has(id));
+        // Read again, unless these copies were read after a page held the
+        // ones missing: then they don't exist, and reading again for every
+        // visitor wouldn't find them.
+        if (missing.every((id) => kept.missing.has(id))) return found;
+        return readKept(missing).value;
+      });
     },
 
     /**
