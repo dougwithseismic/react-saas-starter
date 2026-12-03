@@ -49,7 +49,7 @@ import {
 } from "../kit/glyph";
 import { type GlyphName, glyphs } from "../kit/glyph-data";
 import { useMediaImage } from "../kit/media";
-import { prefersReducedMotion } from "../kit/motion";
+import { prefersReducedMotion, useStill } from "../kit/motion";
 import { mergeRefs } from "../kit/refs";
 import { HtmlEmbed, MapEmbed, VideoEmbed } from "./embeds";
 import { Accordion, Item, Slideshow, Tabs } from "./interactive";
@@ -138,6 +138,7 @@ export const Page: UserComponent<{
 }> = ({ background, color, children }) => {
   const connect = useBlockRoot<HTMLElement>();
   const enabled = useEditing();
+  const still = useStill();
   const empty = useEmptyInEditor();
   const { part, nav, screen, overlay, teaser, main } = useSite();
   // The editor's Teaser screen (PRD 88, part C): the teaser canvas alone,
@@ -178,7 +179,9 @@ export const Page: UserComponent<{
       ref={connect}
       data-block="page"
       data-editor={enabled || undefined}
-      data-motion={!enabled && !prefersReducedMotion() ? "on" : undefined}
+      data-motion={
+        !enabled && !still && !prefersReducedMotion() ? "on" : undefined
+      }
       {...pageRoot({
         background,
         color,

@@ -16,6 +16,7 @@ import {
   DrawnTree,
   instanceTree,
 } from "../../site/component-instance";
+import { StillMotion } from "../../site/kit/motion";
 import { mainBox } from "../../site/primitives";
 import { pageLevel } from "../insert";
 import { shortcutText } from "../shortcuts";
@@ -245,8 +246,11 @@ export function Thumbnail({
           className={wide ? undefined : "mx-auto"}
           style={wide ? undefined : mainBox(componentWidth(component.tree))}
         >
+          {/* At rest: a figure shows its value, not a count from zero. */}
           {tree && near && (
-            <DrawnTree tree={tree} resolver={query.getOptions().resolver} />
+            <StillMotion>
+              <DrawnTree tree={tree} resolver={query.getOptions().resolver} />
+            </StillMotion>
           )}
         </div>
       </div>

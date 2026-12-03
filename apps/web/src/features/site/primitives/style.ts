@@ -17,7 +17,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { ssrContext } from "../../../lib/ssr";
-import { useEditing } from "../kit/motion";
+import { useEditing, useStill } from "../kit/motion";
 
 /** The layer the editor previews in a state or effect, and which. */
 export type StylePreview = { id: string; view: StyleView } | null;
@@ -122,9 +122,13 @@ function compile(styles: Styles | undefined, view: StyleView): Compiled {
   return hit;
 }
 
-/** The class for these styles ("" when there are none). */
+/**
+ * The class for these styles ("" when there are none). A still preview
+ * (StillMotion) draws them as the canvas does, with no scroll effect.
+ */
 export function useStyleClass(styles: Styles | undefined) {
   const editing = useEditing();
+  const still = useStill();
   const store = useContext(StylePreviewContext);
   const { id } = useNode();
   const previewed = useSyncExternalStore(
@@ -135,7 +139,10 @@ export function useStyleClass(styles: Styles | undefined) {
     },
     () => null,
   );
-  return useCompiledClass(styles, !editing ? "live" : (previewed ?? "canvas"));
+  return useCompiledClass(
+    styles,
+    editing ? (previewed ?? "canvas") : still ? "canvas" : "live",
+  );
 }
 
 /**

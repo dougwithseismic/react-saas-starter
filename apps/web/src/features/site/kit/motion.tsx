@@ -3,14 +3,17 @@
  * (docs/parity/pactum/recon/extract/motion-home.json): scroll reveals on a
  * one-second spring, lines that draw in, scroll-linked heading fills, quotes
  * that appear letter by letter, counters, tickers and a hero parallax. None of
- * it runs in the editor, and reduced motion turns it off.
+ * it runs in the editor or in a still preview (StillMotion), and reduced
+ * motion turns it off.
  */
 import { useEditor } from "@craftjs/core";
 import {
   type CSSProperties,
+  createContext,
   type ElementType,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -24,6 +27,33 @@ export function useEditing() {
 export const prefersReducedMotion = () =>
   typeof window !== "undefined" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const Still = createContext(false);
+
+/**
+ * Draws the motion inside it at rest, in its final state: figures at their
+ * value, headings filled, reveals shown, tickers and parallax held. For a
+ * thumbnail or preview that shows a block rather than plays it. Once still,
+ * everything inside stays still: `still={false}` below doesn't undo it.
+ *
+ * Reduced motion holds everything too, but only the browser knows about
+ * it, so motion checks prefersReducedMotion() where it starts.
+ */
+export function StillMotion({
+  still = true,
+  children,
+}: {
+  still?: boolean;
+  children?: ReactNode;
+}) {
+  const outer = useContext(Still);
+  return <Still.Provider value={outer || still}>{children}</Still.Provider>;
+}
+
+/** Whether this is inside a still preview (StillMotion). */
+export function useStill() {
+  return useContext(Still);
+}
 
 // One observer for every element that reveals as it scrolls into view.
 let observer: IntersectionObserver | null = null;
@@ -84,7 +114,8 @@ export function Reveal({
   children?: ReactNode;
 }) {
   const enabled = useEditing();
-  const ref = useInViewRef<HTMLElement>(!enabled);
+  const still = useStill();
+  const ref = useInViewRef<HTMLElement>(!enabled && !still);
   return (
     <Tag
       ref={ref}
@@ -118,7 +149,8 @@ export function Line({
   vertical?: boolean;
 }) {
   const enabled = useEditing();
-  const ref = useInViewRef<HTMLDivElement>(!enabled && !vertical);
+  const still = useStill();
+  const ref = useInViewRef<HTMLDivElement>(!enabled && !still && !vertical);
   return (
     <div
       ref={ref}
@@ -191,7 +223,7 @@ export function FillText({
 }) {
   const ref = useRef<HTMLElement | null>(null);
   const filled = useRef(-1);
-  const reduced = prefersReducedMotion();
+  const reduced = useStill() || prefersReducedMotion();
   useScrollFrame(() => {
     const element = ref.current;
     if (!element) return;
@@ -268,7 +300,7 @@ export function CharReveal({
   className?: string;
   style?: CSSProperties;
 }) {
-  const ref = useInViewRef<HTMLElement>(true);
+  const ref = useInViewRef<HTMLElement>(!useStill());
   let index = 0;
   return (
     <Tag
@@ -314,7 +346,8 @@ export function CharReveal({
  * The server's HTML and the first paint hold the real figure, so crawlers,
  * link previews and readers without JavaScript never read "0". Only a figure
  * still below or above the window after hydration drops to zero, out of
- * sight, and counts up once it's seen; one already on screen stays put.
+ * sight, and counts up once it's seen; one already on screen stays put. In
+ * a still preview it always shows the figure.
  */
 export function CountUp({
   text,
@@ -337,11 +370,12 @@ export function CountUp({
   const [shown, setShown] = useState(match ? target : null);
   const decimals = match?.[2]?.split(".")[1]?.length ?? 0;
   const counts = match !== null;
+  const still = useStill();
   useEffect(() => {
     const element = ref.current;
     if (!element || !counts) return;
     setShown(target);
-    if (prefersReducedMotion()) return;
+    if (still || prefersReducedMotion()) return;
     const box = element.getBoundingClientRect();
     if (box.bottom > 0 && box.top < window.innerHeight) return;
     setShown(0);
@@ -362,7 +396,7 @@ export function CountUp({
       io.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [target, duration, counts]);
+  }, [target, duration, counts, still]);
   if (!match || shown === null)
     return (
       <Tag ref={rootRef} className={className} style={style} {...attributes}>
@@ -407,6 +441,7 @@ export function Ticker({
 }) {
   const track = useRef<HTMLDivElement | null>(null);
   const [duration, setDuration] = useState(30);
+  const still = useStill();
   useEffect(() => {
     const element = track.current;
     if (!element) return;
@@ -428,7 +463,12 @@ export function Ticker({
       <div
         ref={track}
         className={vertical ? "site-ticker-y" : "site-ticker"}
-        style={{ "--ticker-duration": `${duration}s` } as CSSProperties}
+        style={
+          {
+            "--ticker-duration": `${duration}s`,
+            animationPlayState: still ? "paused" : undefined,
+          } as CSSProperties
+        }
       >
         <div
           style={{
@@ -456,12 +496,16 @@ export function Ticker({
 /** Moves the element down at a fraction of the scroll, for a hero background. */
 export function useParallax<T extends HTMLElement>(factor = 0.2) {
   const enabled = useEditing();
+  const still = useStill();
   const ref = useRef<T | null>(null);
-  useScrollFrame(() => {
-    const element = ref.current;
-    if (!element) return;
-    const y = Math.min(window.scrollY, window.innerHeight * 1.5) * factor;
-    element.style.transform = `translate3d(0, ${y}px, 0)`;
-  }, !enabled && !prefersReducedMotion());
+  useScrollFrame(
+    () => {
+      const element = ref.current;
+      if (!element) return;
+      const y = Math.min(window.scrollY, window.innerHeight * 1.5) * factor;
+      element.style.transform = `translate3d(0, ${y}px, 0)`;
+    },
+    !enabled && !still && !prefersReducedMotion(),
+  );
   return ref;
 }

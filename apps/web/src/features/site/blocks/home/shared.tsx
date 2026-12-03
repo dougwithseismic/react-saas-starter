@@ -14,7 +14,7 @@ import {
   useInViewRef,
 } from "../../kit/editable";
 import type { Field } from "../../kit/fields";
-import { prefersReducedMotion } from "../../kit/motion";
+import { prefersReducedMotion, useStill } from "../../kit/motion";
 import "./home.css";
 
 /**
@@ -116,19 +116,20 @@ export function StampTitle({
  * Scroll progress through an element, as Webflow's "while scrolling in view"
  * measures it: 0 when its top enters the bottom of the window, 1 when its
  * bottom leaves the top. `smoothing` (0-99) eases towards the target each
- * frame, as ix2 does. Calls back on every change; nothing runs in the editor
- * or with reduced motion.
+ * frame, as ix2 does. Calls back on every change; nothing runs in the
+ * editor, in a still preview or with reduced motion.
  */
 export function useScrollProgress<T extends HTMLElement>(
   onProgress: (progress: number, element: T) => void,
   smoothing = 0,
 ) {
   const editing = useEditing();
+  const still = useStill();
   const ref = useRef<T | null>(null);
   const saved = useRef(onProgress);
   saved.current = onProgress;
   useEffect(() => {
-    if (editing || prefersReducedMotion()) return;
+    if (editing || still || prefersReducedMotion()) return;
     let frame = 0;
     let current = -1;
     const target = () => {
@@ -162,7 +163,7 @@ export function useScrollProgress<T extends HTMLElement>(
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
-  }, [editing, smoothing]);
+  }, [editing, still, smoothing]);
   return ref;
 }
 
@@ -225,14 +226,16 @@ export const checksField = (key = "checks", label = "Checklist"): Field => ({
 
 /**
  * The index of the active item in a set that advances on its own every
- * `ms` milliseconds on the published page (never in the editor or with
- * reduced motion). `run` changes on every step, to restart progress bars.
+ * `ms` milliseconds on the published page (never in the editor, in a
+ * still preview or with reduced motion). `run` changes on every step, to
+ * restart progress bars.
  */
 export function useRotation(count: number, ms: number) {
   const editing = useEditing();
+  const still = useStill();
   const [index, setIndex] = useState(0);
   const [run, setRun] = useState(0);
-  const auto = !editing && count > 1;
+  const auto = !editing && !still && count > 1;
   // biome-ignore lint/correctness/useExhaustiveDependencies: restart the timer on every step
   useEffect(() => {
     if (!auto || prefersReducedMotion()) return;
