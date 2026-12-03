@@ -33,6 +33,11 @@ the web app:
   plan before it (`prepaidCovers`). Put a new plan where it ranks, not at the end.
 - `plans`: each plan's `name`, `description`, `pricing` (`flat` or `perSeat`), display `price`
   (a label only; Checkout shows the real amount), `trialDays` and `entitlements`.
+- `planCurrency` (USD): the currency the plans' Stripe prices charge in, which every `price`
+  label is written in (a unit test holds them to its symbol). While billing is on, Billing says
+  "Prices are in USD ($)" under the plans, and Admin → Store → Settings warns when the shop sells in another
+  currency, so the site doesn't show two unawares. Changing it means new labels and Stripe prices
+  in the new currency.
 - `entitlements`: `seats` and `projects` (`null` means no limit) and `features` from
   `featureIds` (`apiAccess`, `prioritySupport`, `auditLog`).
 - `entitledStatuses` (`active`, `trialing`, `past_due`) decide which subscription statuses grant

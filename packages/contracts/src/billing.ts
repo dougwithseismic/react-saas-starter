@@ -5,6 +5,10 @@ import { z } from "zod";
 // (STRIPE_PRICE_PRO, STRIPE_PRICE_TEAM); `price` is the label shown before
 // Checkout, which always shows the real amount. Keep the two in step.
 export const planIds = ["free", "pro", "team"] as const;
+// The currency the plans' Stripe prices charge in, which their labels are
+// written in. Admin → Store's settings say so when the shop sells in
+// another, so the site doesn't show two currencies unawares.
+export const planCurrency = "USD";
 export const paidPlanIds = ["pro", "team"] as const;
 export const planIdSchema = z.enum(planIds);
 export const paidPlanIdSchema = z.enum(paidPlanIds);

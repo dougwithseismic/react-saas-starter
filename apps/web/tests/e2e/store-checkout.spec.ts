@@ -557,6 +557,7 @@ test("a discount code: the server says why it won't take one, and checkout start
   await page.goto("/checkout");
   await expect(page.getByTestId("stripe-form")).toBeVisible();
   const order = page.getByRole("complementary", { name: "Your order" });
+  await expect(order.getByText("Charged in GBP (£).")).toBeVisible();
   await expect(order.getByText("Discount (TEN)")).toBeVisible();
   await order.getByRole("button", { name: "Remove code TEN" }).click();
   await expect(order.getByText("Discount (TEN)")).toHaveCount(0);

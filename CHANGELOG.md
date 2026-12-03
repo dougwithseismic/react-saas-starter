@@ -2,6 +2,13 @@
 
 ## 2026-12-03
 
+### Checkout says which currency it charges · Improved
+- The cart and checkout's order summary now end with the currency you're charged in, by its
+  code: "Charged in GBP (£)." A "$" alone could be US, Canadian or Australian dollars.
+- While billing is on, Billing says what currency plan prices are in, under the plans.
+- **Admin → Store → Settings** warns when your shop sells in a different currency from your
+  plans, so you know the site shows two currencies. Choose the plans' currency to show one.
+
 ### Sell a page on its own, or open a lock with any store purchase (PRD 94, part C) · New
 - **Bought a product** is a new rule for members-only content: pick up to 20 of your store's
   products, and anyone who bought one of them gets in, whatever plan they're on. It works on

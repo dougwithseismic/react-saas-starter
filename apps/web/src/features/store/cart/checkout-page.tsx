@@ -23,7 +23,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "../../../lib/auth-client";
 import { trackMeta } from "../../feeds/pixel";
 import { StoreFrame } from "./frame";
-import { CartDiscount, CartProblems, DiscountRows } from "./lines";
+import { CartDiscount, CartProblems, ChargedIn, DiscountRows } from "./lines";
 import { CartLink } from "./link";
 import { ConnectStripe, PreviewForm, PreviewNotice } from "./preview";
 import {
@@ -355,6 +355,7 @@ export default function CheckoutPage() {
                   <span>{formatPrice(shown.subtotal, shown.currency)}</span>
                 </p>
                 <DiscountRows cart={shown} />
+                <ChargedIn currency={shown.currency} />
               </details>
               {data && !starting && (
                 <CartDiscount cart={data} onChange={restart} />
