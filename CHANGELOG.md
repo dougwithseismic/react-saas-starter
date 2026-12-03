@@ -2,6 +2,20 @@
 
 ## 2026-12-03
 
+### Images in answers load at the right size, and uploads lose hidden details (PRD 75) · Improved
+- Library images in an answer, an Article and a product's or category's description now load at
+  the size the reader's screen needs, keep their space while they arrive, show a blurred
+  preview first and use the library's alt text when the image has none.
+- Previewing a draft A/B test's variant on the live site now shows its library images as
+  visitors will see them, at their proper sizes.
+- An uploaded SVG drops its comments and hidden author details, and an uploaded MP4 drops its
+  location, device and other tags, so they aren't published with the file. PDFs and WebM videos
+  still keep theirs: clear them before uploading if that matters.
+- Old copies of replaced files that were left behind when the server restarted are now cleared
+  from storage on their own after a day.
+- Try it: in Admin → Answers, add a library image to an answer's text, publish it, and open the
+  answer: the image comes in sharp on a phone and on a wide screen.
+
 ### MCP analytics starts with sample agent activity, and today reads as so far (PRD 113, part A2) · Improved
 - **Admin → Agents → Analytics** now opens with a month of sample agent activity, so you can see
   how the board reads before your own agents call: sessions in Claude Code, Cursor, VS Code and

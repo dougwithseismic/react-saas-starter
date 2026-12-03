@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import type { MediaAsset, MediaList, SitePage } from "@repo/contracts";
+import type {
+  AnswerPage,
+  MediaAsset,
+  MediaList,
+  SitePage,
+} from "@repo/contracts";
 import { createDatabase, desc, eq, inArray, schema } from "@repo/db";
 import sharp from "sharp";
 import { createApp } from "../../src/app.js";
@@ -585,6 +590,28 @@ test("media library: upload, serve, use, replace and delete, admins only", {
       .delete(schema.pageRules)
       .where(eq(schema.pageRules.pageId, pageId));
 
+    // An answer's Markdown images come with their entries too, so the page
+    // gives them srcset; a sealed answer's would go with its body.
+    const shownAnswer = `answer-media-shown-${suffix}`;
+    await db.insert(schema.answers).values({
+      id: shownAnswer,
+      slug: `media-answer-shown-${suffix}`,
+      question: "What does the office look like?",
+      body: `Like this:\n\n![](${asset.url})\n\nAnd [the price list](${pdf.url}).`,
+      status: "published",
+      publishedAt: new Date(),
+    });
+    try {
+      const answerPage = (await (
+        await call("GET", `/api/answers/media-answer-shown-${suffix}`)
+      ).json()) as AnswerPage;
+      assert.equal(answerPage.media?.[asset.id]?.srcset, entry.srcset);
+      assert.equal(answerPage.media?.[asset.id]?.alt, entry.alt);
+      assert.ok(answerPage.media?.[pdf.id], "a linked file has its entry");
+    } finally {
+      await db.delete(schema.answers).where(eq(schema.answers.id, shownAnswer));
+    }
+
     // Deleting it is refused while the page uses it.
     const refused = await call(
       "DELETE",
@@ -957,6 +984,74 @@ test("media library: upload, serve, use, replace and delete, admins only", {
     await new Promise((resolve) => setTimeout(resolve, 200));
     assert.deepEqual(await revisionFiles(first.revision), []);
     assert.ok((await revisionFiles(second.revision)).length > 0);
+
+    // The sweep: a replaced revision a restart kept from going goes once
+    // its files are a day old and its asset hasn't changed for
+    // retireAfterMs. The current revision, a revision still being written,
+    // a just-replaced file's old revision and a file of an asset this
+    // database doesn't have all stay.
+    const storage = diskStorage(dir);
+    const restarted = createMedia(db, {
+      storage,
+      secret: env.BETTER_AUTH_SECRET,
+      // As good as never, like a timer a restart lost.
+      retireAfterMs: 60 * 60 * 1000,
+    });
+    const kept = await restarted.upload(
+      admin.id,
+      { filename: "kept.jpg" },
+      new Uint8Array(await photo(400, 300)),
+    );
+    assets.push(kept.id);
+    const keptNow = await restarted.replace(
+      kept.id,
+      "kept 2.jpg",
+      new Uint8Array(await photo(500, 300)),
+    );
+    const recent = await restarted.upload(
+      admin.id,
+      { filename: "recent.jpg" },
+      new Uint8Array(await photo(400, 300)),
+    );
+    assets.push(recent.id);
+    await restarted.replace(
+      recent.id,
+      "recent 2.jpg",
+      new Uint8Array(await photo(500, 300)),
+    );
+    const foreign = `${"ab".repeat(16)}/0000cafe/original.jpg`;
+    await storage.put(foreign, new Uint8Array([1, 2, 3]), "image/jpeg");
+    const dayAgo = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    for (const file of await files())
+      await utimes(join(dir, file), dayAgo, dayAgo);
+    await db
+      .update(schema.mediaAssets)
+      .set({ updatedAt: new Date(Date.now() - 60 * 60 * 1000) })
+      .where(eq(schema.mediaAssets.id, kept.id));
+    const writing = `${kept.id}/0000beef/original.jpg`;
+    await storage.put(writing, new Uint8Array([1, 2, 3]), "image/jpeg");
+    const oldFiles = await revisionFiles(kept.revision);
+    assert.ok(oldFiles.length > 0);
+    const sweeper = createMedia(db, {
+      storage,
+      secret: env.BETTER_AUTH_SECRET,
+    });
+    const swept = await sweeper.sweep();
+    assert.ok(swept >= oldFiles.length);
+    assert.deepEqual(await revisionFiles(kept.revision), []);
+    assert.ok((await revisionFiles(keptNow.revision)).length > 0);
+    assert.ok((await revisionFiles(recent.revision)).length > 0);
+    const left = await files();
+    assert.ok(left.includes(writing), "a revision being written stays");
+    assert.ok(left.includes(foreign), "another database's file stays");
+    assert.equal(await sweeper.sweep(), 0, "nothing left to sweep");
+    // Storage that isn't set up is never swept.
+    const unset = createMedia(db, {
+      storage,
+      secret: env.BETTER_AUTH_SECRET,
+      status: { ready: false, kind: "disk", problem: "Not set up" },
+    });
+    assert.equal(await unset.sweep(), 0);
   } finally {
     await db.delete(schema.pages).where(eq(schema.pages.id, pageId));
     // The audit log is append-only, so its entries stay.

@@ -293,8 +293,11 @@
     background: none;
     color: inherit;
   }
+  /* A library image carries its width and height (PRD 75): kept in
+     proportion as the column narrows. */
   .site .answer-body img {
     max-width: 100%;
+    height: auto;
     border-radius: var(--radius);
   }
   .site .answer-body hr {

@@ -412,9 +412,10 @@ test("video companions: captions upload, poster and other format, uses and publi
             ["captions", "demo.vtt", encode(captions)],
           ] as const
         ).map(async ([role, filename, bytes]) => {
+          // As the publisher does: the revision from the file as recorded.
+          const revision = demoRevision(bytes);
           const prepared = await prepareMediaFile(bytes);
           const id = demoMediaId(feature, role);
-          const revision = demoRevision(bytes);
           return {
             file: {
               role,

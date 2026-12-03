@@ -51,6 +51,7 @@ import {
 } from "../experiments/runtime";
 import { ExperimentContext } from "../experiments/split-test";
 import { GlossaryTerms } from "../glossary/links";
+import { useFetchedMedia } from "../media/editor-media";
 import { breakOpened, newsletterBreakLock } from "../newsletter/blocks/data";
 import { SiteStylesContext, SiteStylesSheet } from "../site-styles/sheet";
 import { useSiteCode } from "./code";
@@ -197,8 +198,10 @@ export default function SiteView(): ReactNode {
   // The site's and the page's custom code (PRD 80), once the cookie banner
   // allows it (part D).
   useSiteCode(data?.code, useConsent().allowed);
-  // Library images' sizes and placeholders, by id (PRD 75).
-  const media = useMemo(() => ({ entries: data?.media ?? {} }), [data?.media]);
+  // Library images' sizes and placeholders, by id (PRD 75). The page's
+  // entries cover its running and paused tests; a variant an admin
+  // previews may be a draft test's, so its images are fetched as they show.
+  const media = useFetchedMedia(data?.media, admin && !!preview);
   // Overlays draw in the browser only, so the server's HTML is the page.
   const hydrated = useHydrated();
   const previewOverlay = admin

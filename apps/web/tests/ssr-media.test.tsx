@@ -6,8 +6,11 @@
  * responsive and reserves the image's box.
  */
 import { type PageContent, starterPageContent } from "@repo/contracts";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { render } from "../src/entry-server";
+import { AnswerMarkdown } from "../src/features/answers/markdown";
+import { MediaContext } from "../src/features/site/kit/media";
 
 const id = "e".repeat(32);
 const now = "2026-11-29T10:00:00.000Z";
@@ -89,5 +92,41 @@ describe("library images in the server render", () => {
     const tag = imageTag(html);
     expect(tag).toContain(`src="/media/${id}/original.jpg"`);
     expect(tag).not.toMatch(/srcset/i);
+  });
+});
+
+describe("library images in Markdown", () => {
+  const body = [
+    `![](/media/${id}/original.jpg)`,
+    "![Our own words](https://example.com/chart.png)",
+  ].join("\n\n");
+  const markdown = (entries: Record<string, typeof entry>) =>
+    renderToString(
+      <MediaContext.Provider value={{ entries }}>
+        <AnswerMarkdown body={body} />
+      </MediaContext.Provider>,
+    );
+
+  it("gives an answer's or an article's library images their sizes", () => {
+    const html = markdown({ [id]: entry });
+    const tag = imageTag(html);
+    expect(tag).toMatch(/srcset="[^"]*1920\.webp\?v=0a1b2c3d 1920w/i);
+    expect(tag).toContain('sizes="(min-width: 800px) 760px, 100vw"');
+    expect(tag).toContain('width="2400"');
+    expect(tag).toContain('height="1600"');
+    expect(tag).toContain(`alt="${entry.alt}"`);
+    expect(tag).toContain('loading="lazy"');
+    expect(tag).toContain("data:image/webp;base64,AAAA");
+    // Any other address shows as written, with its own alt text.
+    const other = html.match(/<img[^>]*chart\.png[^>]*>/)?.[0] ?? "";
+    expect(other).toContain('src="https://example.com/chart.png"');
+    expect(other).toContain('alt="Our own words"');
+    expect(other).not.toMatch(/srcset/i);
+  });
+
+  it("shows a library image as written until its entry arrives", () => {
+    const tag = imageTag(markdown({}));
+    expect(tag).toContain(`src="/media/${id}/original.jpg"`);
+    expect(tag).not.toMatch(/srcset|width=/i);
   });
 });

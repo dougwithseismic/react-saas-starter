@@ -127,16 +127,39 @@ files yet") and Admin → Setup shows Media storage "Done, In a bucket", with no
 Railway's credentials call the URL style `virtual-host`, which crashed the env parser before
 merge; both `virtual-host` and `virtual-hosted` now read as `virtual`.
 
+Polish (2026-12-03):
+- Paused tests were already covered: the page's manifest reads `runningExperimentIds`, which
+  takes running and paused tests. The gap was a draft test, which an admin can preview with
+  `?experiment=…&variant=…`: the site page now asks the admin manifest route for the images that
+  variant shows (`useFetchedMedia` in `editor-media.tsx`, the hook `EditorMedia` now uses),
+  only for an admin with a preview open, so visitors never make the request.
+- Formatted text: `components.img` in `features/answers/markdown.tsx` is `MarkdownImage`, which
+  goes through `useMediaImage` (sizes `(min-width: 800px) 760px, 100vw`, lazy, library alt text
+  when the Markdown has none). Articles and product and category descriptions already had a
+  manifest around them; answers' `GET /api/answers/{slug}` `media` now lists the body's library
+  images (`mediaIdsIn`, public assets only) beside its videos. `.site .answer-body img` keeps an
+  image inside the column with its aspect.
+- Metadata (`modules/media/metadata.ts`, called from `prepareMediaFile`): an SVG's comments
+  (outside CDATA) and `<metadata>` elements come out, and `svgRefusal` then checks what's kept, so
+  a removed comment can't join a script tag. An MP4's `udta`, `meta` and XMP `uuid` boxes (top
+  level, `moov`, each `trak`) become `free` boxes of the same size, zeroed in the buffer, so no
+  chunk offset moves; a box whose size doesn't add up stops the walk. The demo publisher now
+  takes a clip's revision from the recorded bytes before preparing them.
+- Sweep: `media.sweep()` lists the library's files with when they were written
+  (`storage.listLibrary()`: disk walk, or ListObjectsV2 over the whole bucket keeping root
+  keys) and removes files of a non-current revision older than a day for an asset unchanged for
+  longer than `retireAfterMs`. Files with no row in this database are left alone. `index.ts`
+  runs it in production only, at start and every 6 hours, since a development `MEDIA_DIR` can be
+  shared by several databases. No migration.
+
 Open:
-- An admin previewing a paused test's variant sees library images without srcset or library alt
-  text: the manifest covers running tests only.
-- Answers' markdown images aren't given srcset.
 - An accepted upload is still held in memory while processed (up to its kind's limit).
-- Metadata is kept on files served as uploaded: SVG (comments, `<metadata>`), PDF (author,
-  document info), MP4 and WebM (tags, possibly a location). The handbook says so.
+- PDFs (author, document info) and WebM files (tags) keep their metadata: stripping a PDF means
+  re-saving it with a PDF library, which can break signed or unusual files. The handbook says so.
+- Glossary term pages and newsletter posts render Markdown without a media manifest, so their
+  library images show as written (no srcset). Docs pages are files in the repo.
 - With `S3_PUBLIC_URL`, the bucket must serve only `*.webp` and video originals; Railway Buckets
   are private, so the default serves everything through the API.
-- Replaced files orphaned by a restart within the 10 minutes aren't swept.
 
 ### Part B: a private file field for forms (built 2026-11-30)
 

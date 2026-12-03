@@ -286,8 +286,10 @@ test("the live site loads a picked Google font from the site itself", async ({
         },
       }),
   );
-  await page.route("**/media/**", (route) =>
-    route.fulfill({ status: 200, contentType: "font/woff2", body: "" }),
+  await page.route(
+    (url) => url.pathname.startsWith("/media/"),
+    (route) =>
+      route.fulfill({ status: 200, contentType: "font/woff2", body: "" }),
   );
   await page.goto("/pricing");
   const heading = page.getByRole("heading", { level: 1, name: "Pricing" });

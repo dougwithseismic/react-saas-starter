@@ -135,7 +135,7 @@ every answer.
 | Route | Returns |
 | --- | --- |
 | `GET /api/answers?q=&topic=` | Published answers as cards, every topic with its count, and the total |
-| `GET /api/answers/{slug}` | One published answer, its author, its next step (or `defaultNextStep`) and up to four related answers; with `media`, the manifest of the body's library videos (none for a sealed answer) |
+| `GET /api/answers/{slug}` | One published answer, its author, its next step (or `defaultNextStep`) and up to four related answers; with `media`, the manifest of the body's library videos and images (none for a sealed answer) |
 | `GET /api/topics/{slug}` | A topic, its published answers and the other topics. A search within a topic is `GET /api/answers?q=&topic=` |
 | `GET /api/authors/{slug}` | An author and their published answers |
 | `GET /answers/rss.xml` | RSS 2.0 of the newest published answers, outside `/api` so readers find it at the site's address |

@@ -282,6 +282,85 @@ test("arrow keys move between variants and the arrows between tests", async ({
   await expect(page).not.toHaveURL(/experiment=/);
 });
 
+test("a draft test's variant shows library images with their sizes", async ({
+  page,
+}) => {
+  // The page's own entries cover running and paused tests only (PRD 75):
+  // previewing a draft's variant fetches its images' entries as they show.
+  const photoId = "e".repeat(32);
+  const pictured = starterPageContent("Pricing, pictured");
+  pictured.photo = {
+    type: { resolvedName: "Image" },
+    isCanvas: false,
+    props: { src: `/media/${photoId}/original.jpg`, alt: "" },
+    displayName: "Image",
+    custom: {},
+    hidden: false,
+    nodes: [],
+    linkedNodes: {},
+    parent: "hero",
+  };
+  pictured.hero?.nodes.push("photo");
+  const draft: PageExperiment = {
+    id: "exp_photo",
+    name: "Pricing photo",
+    kind: "page",
+    status: "draft",
+    variants: [
+      { key: "a", name: "Control", content: null },
+      { key: "b", name: "Pictured", content: pictured },
+    ],
+  };
+  const asked: string[] = [];
+  const visit = async (role: "admin" | null) => {
+    await signedIn(page, role);
+    await pricingPage(page, {
+      content: starterPageContent("Pricing"),
+      tests: [draft],
+      listed: [],
+    });
+    await page.route(
+      (url) => url.pathname.startsWith("/media/"),
+      (route) => route.fulfill({ status: 404 }),
+    );
+    await page.route("**/api/admin/media/manifest*", (route) => {
+      asked.push(new URL(route.request().url()).searchParams.get("ids") ?? "");
+      return route.fulfill({
+        json: {
+          [photoId]: {
+            width: 2400,
+            height: 1600,
+            alt: "The team on the office steps",
+            focus: null,
+            placeholder: null,
+            color: null,
+            src: `/media/${photoId}/1920.webp?v=0a1b2c3d`,
+            srcset: [320, 640, 960, 1280, 1920]
+              .map((w) => `/media/${photoId}/${w}.webp?v=0a1b2c3d ${w}w`)
+              .join(", "),
+          },
+        },
+      });
+    });
+    await page.goto("/pricing?experiment=exp_photo&variant=b");
+    return page.locator(`img[src*="/media/${photoId}/"]`);
+  };
+
+  const photo = await visit("admin");
+  await expect(photo).toHaveAttribute("srcset", /320\.webp\?v=0a1b2c3d 320w/);
+  await expect(photo).toHaveAttribute("width", "2400");
+  await expect(photo).toHaveAttribute("alt", "The team on the office steps");
+  expect([...new Set(asked)]).toEqual([photoId]);
+
+  // Anyone else never asks the admin route (the server shows them no
+  // preview; this stub does, to prove it).
+  asked.length = 0;
+  const shown = await visit(null);
+  await expect(shown).toHaveAttribute("src", `/media/${photoId}/original.jpg`);
+  await expect(shown).not.toHaveAttribute("srcset", /.+/);
+  expect(asked).toEqual([]);
+});
+
 test("visitors get no preview bar and never load it", async ({ page }) => {
   await signedIn(page, null);
   const asked = await pricingPage(page, {
