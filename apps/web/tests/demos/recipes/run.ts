@@ -384,7 +384,7 @@ export const runRecipes: Recipe[] = [
   {
     feature: "mcp-analytics",
     title: "MCP analytics",
-    alt: "Admin → Agents → Analytics: three weeks of agent calls against the week before, a tool's errors and slowest calls, the agents that call, one agent session's calls in order, what the people agents helped were doing, and what agents asked for that isn't there yet.",
+    alt: "Admin → Agents → Analytics: three weeks of agent calls against the week before, a tool's errors and slowest calls, what the people agents helped were doing, and what agents asked for that isn't there yet.",
     docs: "mcp-analytics",
     as: "admin",
     async run(d) {
@@ -408,23 +408,6 @@ export const runRecipes: Recipe[] = [
       const drawer = page.getByRole("complementary", { name: "Details" });
       await d.waitFor(drawer.getByText("Slowest calls"));
       d.caption("Open one for its errors, its slowest calls and who calls it.");
-      await d.hold(2600);
-      d.caption("Each agent is named from what it sends, never guessed.");
-      await d.click(view.getByRole("radio", { name: "Clients" }));
-      const clients = page.getByRole("region", {
-        name: "Clients",
-        exact: true,
-      });
-      await d.waitFor(clients.getByText("Claude Code").first());
-      await d.point(clients.getByText("ChatGPT").first());
-      await d.hold(2000);
-      d.caption("And each session's calls, in order.");
-      await d.click(view.getByRole("radio", { name: "Sessions" }));
-      const sessions = page.getByRole("region", { name: "Sessions" });
-      const session = sessions.getByText("Claude Code").first();
-      await d.waitFor(session);
-      await d.click(session);
-      await d.waitFor(drawer.getByText("Grouped by"));
       await d.hold(2600);
       d.caption(
         "What the person each agent helped was doing, worded alike together.",

@@ -99,6 +99,8 @@ async function renderPage(path: string, page: ReturnType<typeof stored>) {
 describe("plan prices on site pages", () => {
   const team = priceParts(plans.team);
 
+  // The first render loads the app's modules, which can take longer than the
+  // default 5 s while other suites run.
   it("the template's pricing cards show billing.ts's prices", async () => {
     const { html } = await renderPage("/pricing", stored("pricing"));
     const words = text(html);
@@ -107,7 +109,7 @@ describe("plan prices on site pages", () => {
     expect(words).toContain("£15 /month");
     expect(words).toContain("Billed per seat, up to 100");
     expect(words).not.toContain("{plan");
-  });
+  }, 30_000);
 
   it("a stored pricing page from before per-seat billing shows today's prices", async () => {
     const { html, head } = await renderPage(

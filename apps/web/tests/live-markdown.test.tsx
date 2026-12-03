@@ -91,9 +91,15 @@ function corpus() {
 }
 
 describe("live markdown", () => {
-  it.each(corpus())("renders %s as the page does", (_name, body) => {
-    expect(live(body)).toBe(whole(body));
-  });
+  // The largest handbook pages run to a few hundred KB, which can take longer
+  // than the default 5 s while other suites run.
+  it.each(corpus())(
+    "renders %s as the page does",
+    (_name, body) => {
+      expect(live(body)).toBe(whole(body));
+    },
+    30_000,
+  );
 
   it("cuts before each heading, outside code", () => {
     expect(

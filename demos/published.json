@@ -752,19 +752,19 @@
   "mcp-analytics": {
     "site": "starter.withseismic.com",
     "title": "MCP analytics",
-    "alt": "Admin → Agents → Analytics: three weeks of agent calls against the week before, a tool's errors and slowest calls, the agents that call, one agent session's calls in order, what the people agents helped were doing, and what agents asked for that isn't there yet.",
+    "alt": "Admin → Agents → Analytics: three weeks of agent calls against the week before, a tool's errors and slowest calls, what the people agents helped were doing, and what agents asked for that isn't there yet.",
     "docs": "mcp-analytics",
-    "duration": 29.98,
+    "duration": 20.39,
     "files": {
       "video": {
         "id": "463b4c918fd1f89f6461537ca615dc6e",
-        "revision": "fb20c4a1",
-        "bytes": 1798828
+        "revision": "c447c4d5",
+        "bytes": 1116417
       },
       "webm": {
         "id": "7b561c71734150db4203e7a9d6f537a4",
-        "revision": "af573db2",
-        "bytes": 1795347
+        "revision": "55628214",
+        "bytes": 1107083
       },
       "poster": {
         "id": "3bd54813704ef9802c1649374639221c",
@@ -773,11 +773,11 @@
       },
       "captions": {
         "id": "649405a6e870a62608351bb6fdd3a254",
-        "revision": "7098b154",
-        "bytes": 719
+        "revision": "d036477b",
+        "bytes": 566
       }
     },
-    "publishedAt": "2026-12-03T20:24:42.545Z"
+    "publishedAt": "2026-12-03T21:18:28.465Z"
   },
   "media": {
     "site": "starter.withseismic.com",
