@@ -210,6 +210,9 @@ describe("a frame's borrowed session", () => {
     const borrowed = frame.borrowedSession();
     expect(borrowed).toEqual(session);
     expect(borrowed).not.toBe(session);
+    // Signed out (a visitor on /ui-kit): it takes that too.
+    frame.lendSession(() => null);
+    expect(frame.borrowedSession()).toBeNull();
     // Nothing to lend yet: it asks the server.
     frame.lendSession(() => undefined);
     expect(frame.borrowedSession()).toBeUndefined();

@@ -1,6 +1,6 @@
 {
-  "commits": 158,
-  "point": 42,
+  "commits": 152,
+  "point": 43,
   "earlier": [
     "about",
     "account/members-home",
@@ -43,6 +43,7 @@
     "features/headers-and-files",
     "features/hooks",
     "features/languages",
+    "features/mcp-analytics",
     "features/media",
     "features/newsletter",
     "features/organisation-settings",
@@ -180,6 +181,7 @@
     "site-status/maintenance": 24,
     "store/category": 26,
     "store/product": 26,
+    "ui-kit": 43,
     "use-cases": 13,
     "use-cases/affiliate-launch": 13,
     "use-cases/agent-run-growth": 13,
@@ -245,6 +247,7 @@
     "courses/course": ["be1f94445f8370d1"],
     "courses/list": ["a6011ad61681cafb"],
     "customers/this-site": [
+      "05025defcfcf7103",
       "066c68afc5b3f973",
       "17dfa3edfa873682",
       "22b488a38f7804b3",
@@ -417,6 +420,7 @@
     ],
     "home": [
       "02d626290cc09bf1",
+      "0c1f457cadfb9b4e",
       "0c9daab5aa098a9f",
       "0ff86ca6fe1e4c1a",
       "11c4762d15c04c01",
@@ -550,6 +554,7 @@
     "site-status/maintenance": ["380595904ad386de"],
     "store/category": ["d11eb862a88bdced"],
     "store/product": ["b96292d0a91273ae"],
+    "ui-kit": ["58ee27d46180af00"],
     "use-cases": ["0a36b390ed4c873a", "4ceccd2dbf202395", "a6ad17900f30dec1"],
     "use-cases/affiliate-launch": [
       "1a9bc6a4f0d2e631",
@@ -643,6 +648,7 @@
       "a6011ad61681cafb": 30
     },
     "customers/this-site": {
+      "05025defcfcf7103": 43,
       "066c68afc5b3f973": 23,
       "17dfa3edfa873682": 31,
       "22b488a38f7804b3": 40,
@@ -894,6 +900,7 @@
     },
     "home": {
       "02d626290cc09bf1": 28,
+      "0c1f457cadfb9b4e": 43,
       "0c9daab5aa098a9f": 26,
       "0ff86ca6fe1e4c1a": 31,
       "11c4762d15c04c01": 37,
@@ -1042,6 +1049,9 @@
     },
     "store/product": {
       "b96292d0a91273ae": 26
+    },
+    "ui-kit": {
+      "58ee27d46180af00": 43
     },
     "use-cases": {
       "0a36b390ed4c873a": 23,

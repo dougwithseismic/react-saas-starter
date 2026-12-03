@@ -10,6 +10,7 @@ import { LegalText, NotFound } from "./legal";
 import { PostArticle } from "./post";
 import { PricingPlans } from "./pricing";
 import { AffiliateProgram } from "./program";
+import { UiKit } from "./ui-kit";
 
 /** The inner pages' sections, by the names in siteBlockNames. */
 export const pageBlocks: Record<string, UserComponent<never>> = {
@@ -30,4 +31,5 @@ export const pageBlocks: Record<string, UserComponent<never>> = {
   NotFound: NotFound as UserComponent<never>,
   AffiliateProgram: AffiliateProgram as UserComponent<never>,
   ChangelogFeed: ChangelogFeed as UserComponent<never>,
+  UiKit: UiKit as UserComponent<never>,
 };

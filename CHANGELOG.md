@@ -2,6 +2,21 @@
 
 ## 2026-12-03
 
+### See the UI kit live on your site (PRD 108, part C2) · New
+- A new **UI kit** page at /ui-kit shows every component the app is built from, drawn live by
+  the app itself: buttons, forms, menus, dialogs, tables, charts, the app's chrome and the rest,
+  in groups, each on a card of its own.
+- Each card switches its component between its states (hover, focus, disabled, open, an error
+  and more). Light and Dark switch every card's theme at once, without loading anything again.
+- Cards draw as they come near the screen, a few at a time, so the page stays quick on a phone.
+- The heading, the intro and the labels are yours to edit in the page editor. The components
+  come from the code, so the page always shows the kit as it ships. The site patch adds the page
+  to your site.
+- For developers, `pnpm test:visual` screenshots every workshop state at each of its widths and
+  fails on any pixel that changed from the committed baselines. `pnpm test:visual --update`
+  writes them again.
+- Try it: open /ui-kit, press Dark, then pick a state on the Button's card.
+
 ### Compare a test's variants, an agent's suggested edit, and share a compare with a link (PRD 110, part B) · New
 - An A/B test's **More actions → Compare with control** opens its first variant over the control
   in Compare, on the slider, the overlay with Difference or side by side. Either side can be any

@@ -67,6 +67,7 @@ const WorkshopComponentPage = lazy(
   () => import("../features/design/component-view"),
 );
 const WorkshopFramePage = lazy(() => import("../features/design/frame"));
+const UiKitFramePage = lazy(() => import("../features/design/kit-frame"));
 const DesignCompare = lazy(() => import("../features/design/compare/view"));
 const DesignCompareFrame = lazy(
   () => import("../features/design/compare/frame"),
@@ -316,6 +317,8 @@ import {
 import {
   designSearch,
   inScreenFrame,
+  uiKitFramePath,
+  uiKitFrameSearch,
   workshopFramePath,
   workshopFrameSearch,
   workshopSearch,
@@ -444,11 +447,12 @@ function Root() {
   // shared compare's (PRD 110, part B).
   const impersonating = Boolean(session.data?.session.impersonatedBy);
   const previewing = isPreviewLinkPath(pathname);
-  // The workshop's frames (PRD 108) draw one component, and compare's
-  // (PRD 110) one side of a page: untracked, without the app's overlays,
-  // in the theme the frame picks.
+  // The workshop's frames (PRD 108) draw one component, the UI kit's public
+  // ones (part C2) too, and compare's (PRD 110) one side of a page:
+  // untracked, without the app's overlays, in the theme the frame picks.
   const framed =
     pathname === workshopFramePath ||
+    pathname === uiKitFramePath ||
     pathname === compareFramePath ||
     isCompareShareFrame(pathname);
   // An app screen's live preview in Admin → Design (PRD 107, part B) is the
@@ -1571,6 +1575,14 @@ const designFrame = createRoute({
     await requireSession(location);
   },
 });
+// What the site's /ui-kit page draws in its iframes (PRD 108, part C2): a
+// UI kit component alone, for anyone, as the workshop's frame draws it.
+const uiKitFrame = createRoute({
+  getParentRoute: () => root,
+  path: uiKitFramePath,
+  validateSearch: (search) => uiKitFrameSearch.parse(search),
+  component: UiKitFramePage,
+});
 // Compare (PRD 110): two sides of a page, live, full window like the editor,
 // and the frame that draws each side.
 const designCompare = createRoute({
@@ -1817,6 +1829,7 @@ const routeTree = root.addChildren([
   ]),
   pageEditor,
   designFrame,
+  uiKitFrame,
   designCompare,
   designCompareFrame,
   formEditor,

@@ -66,6 +66,18 @@ from `tests/e2e/shell.ts` first, which answers the organisation, device-session,
 linked-account lists the shell reads. The specs record page errors and console errors in
 `beforeEach` and fail in `afterEach` if any occurred.
 
+### Visual checks (PRD 108, part C2)
+
+`pnpm test:visual` screenshots every workshop state (UI kit, site blocks, feature components) at
+each of its widths and fails on any pixel that changed from its committed baseline in
+`apps/web/tests/visual/baselines/<platform>/`. `pnpm test:visual --update` writes the baselines
+that changed and deletes those no state draws; commit them with the change. Any other argument
+goes to Playwright (`-g ui:Button`). It runs on its own config
+(`apps/web/playwright.visual.config.ts`, Chromium only) against the dev server on `WEB_PORT`,
+with the API stubbed, and isn't part of `pnpm verify`. Baselines are drawn on macOS, where the
+merge gate runs. How it keeps each shot the same, and the skip list, are in
+[the design workspace's handbook page](45-design-workspace.md).
+
 ### Demo clips (PRD 89)
 
 Every feature can have a short demo clip, recorded from the product itself by a script, so a
@@ -230,6 +242,8 @@ cancels its run still in progress. Two jobs run side by side:
 - `apps/web/tests/`: Vitest component and library tests.
 - `apps/web/tests/e2e/`: Playwright specs (`admin`, `affiliates`, `auth`, `billing`, `experiments`).
 - `apps/web/playwright.config.ts`, `apps/web/vitest.config.ts`: test runners.
+- `apps/web/playwright.visual.config.ts` and `apps/web/tests/visual/`: the visual checks and
+  their baselines.
 - `biome.json`, `lefthook.yml`: lint and git hooks.
 - `.github/workflows/ci.yml`: the CI pipeline.
 - `apps/web/tests/demos/`: the demo recorder (`record.ts`, `stack.ts`, `proxy.ts`,

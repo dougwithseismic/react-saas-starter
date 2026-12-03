@@ -49,6 +49,7 @@ export function useAppTheme(): "light" | "dark" {
 /* The frame ------------------------------------------------------------ */
 
 export function LiveFrame({
+  path,
   id,
   state,
   width,
@@ -66,6 +67,8 @@ export function LiveFrame({
 }: {
   /** Props and tokens edited in the view (PRD 108, part B). */
   live?: Omit<LiveMessage, "source" | "type">;
+  /** The frame's route: the workshop's, or the UI kit's public one. */
+  path?: string;
   /** The design record's id. */
   id: string;
   /** One state; every state when left out. */
@@ -108,8 +111,8 @@ export function LiveFrame({
   // The address holds the theme and background it starts with; changes
   // after that go by message.
   const src = useMemo(
-    () => frameSrc({ id, state, ...look.current }),
-    [id, state],
+    () => frameSrc({ id, state, ...look.current }, path),
+    [id, state, path],
   );
 
   useEffect(() => {

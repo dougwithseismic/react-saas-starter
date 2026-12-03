@@ -32,6 +32,8 @@ export const sitemap = {
   },
   partners: "/partners",
   changelog: "/changelog",
+  /** The app's UI kit, live (PRD 108, part C2). */
+  uiKit: "/ui-kit",
   tools: "/tools",
   answers: "/answers",
   glossary: "/glossary",
