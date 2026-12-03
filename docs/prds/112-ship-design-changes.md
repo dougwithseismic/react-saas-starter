@@ -220,3 +220,7 @@ Open items:
 - The agent reports the address once: a task closed without one shows "No pull request reported",
   and Ask again makes a new task. Whether the pull request was merged isn't tracked.
 
+**In production (2026-12-03).** Live in #187 (181040bc) with 188, 189 and 192 in one deploy.
+Migration `0108_ship-pull-requests` is applied (109 in all): `design_tasks.board_id` and `pr_url`,
+and `site_settings.ship_requires_approval`, which is off. `/api/admin/design/ship/settings`
+returns 401 signed out. No template point.
