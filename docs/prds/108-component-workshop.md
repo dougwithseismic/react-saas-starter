@@ -531,3 +531,19 @@ Open:
   banner), so it's left for a decision.
 - No link to `/ui-kit` in the site's header or footer yet.
 - The Map graph shipped with PRD 107 part C.
+
+### Part C2 in production (2026-12-03)
+
+Merged as e829a48a (#159) and deployed. There is no migration. The site patch (template point 43)
+added `/ui-kit` and replaced `/` and `/customers/this-site`, neither of which had been edited. It
+left `/store/product` alone because that page has unpublished changes, and a second dry run found
+nothing left to do.
+
+What was checked in production:
+- `/ui-kit` shows 69 component cards in 8 groups, with a light and dark switch. Frames load as they
+  near the screen, and the first three drew (`main[data-drawn]`).
+- `/ui-kit-frame` carries `<meta name="robots" content="noindex">`. Asked for a non-UI-kit id
+  (`route:/admin/users`), it draws "This has no workshop."
+
+With C2 live, every part of this PRD is done. The open items above stay as follow-ups.
+
