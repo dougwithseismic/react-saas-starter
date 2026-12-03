@@ -521,6 +521,6 @@ Migration `0109_mcp-intents` is applied (110 in all): `agent_capability_groups` 
 `mcp_analytics_settings.context_parameter`. `/api/admin/agent-tools/analytics/intents` returns 401
 signed out. No template point. Sample intents and requests arrive with the hourly top-up.
 
-Open items:
+The mcp-analytics clip was re-recorded with Intents and Missing and published on 2026-12-03.
 
-- Re-record and publish the mcp-analytics clip, so it shows Intents and Missing.
+Open items: none.
