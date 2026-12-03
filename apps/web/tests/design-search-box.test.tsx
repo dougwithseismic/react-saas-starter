@@ -6,7 +6,13 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { designSearch } from "../src/features/design/search";
 import { useSearchBox } from "../src/features/design/shell";
@@ -54,17 +60,23 @@ async function draw(at: string) {
 const pause = () => act(() => new Promise((done) => setTimeout(done, 400)));
 
 describe("Design's search box", () => {
-  it("puts what's typed in the address after a pause", async () => {
+  it("puts what's typed in the address after a pause", {
+    timeout: 10_000,
+  }, async () => {
     const router = await draw("/admin/design?view=map");
     fireEvent.change(screen.getByLabelText("Search"), {
       target: { value: "pricing" },
     });
-    await pause();
+    // After the pause, however long a busy run takes to get there.
+    await waitFor(
+      () =>
+        expect(router.state.location.search).toMatchObject({
+          view: "map",
+          q: "pricing",
+        }),
+      { timeout: 5000 },
+    );
     expect(router.state.location.pathname).toBe("/admin/design");
-    expect(router.state.location.search).toMatchObject({
-      view: "map",
-      q: "pricing",
-    });
   });
 
   it("drops a search still waiting when the admin has left Design", async () => {

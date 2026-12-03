@@ -19,14 +19,10 @@ import {
   vi,
 } from "vitest";
 import {
-  isMoving,
   isTopWindow,
-  markMoving,
-  onStill,
   places,
   settleAfter,
   turns,
-  whenStill,
 } from "../src/features/design/frames";
 import { PagePreview } from "../src/features/design/preview";
 
@@ -78,56 +74,62 @@ describe("turns", () => {
 });
 
 describe("while a canvas moves", () => {
-  // One clock for them all: the canvas's motion is the module's.
-  beforeAll(() =>
+  // One clock for them all: the canvas's motion is the module's, in a copy
+  // of their own. Their last move ends in fake time, which the real clock
+  // may not have reached when the previews below draw: in the previews'
+  // copy, no frame would load until some other move came to rest.
+  let motion: typeof import("../src/features/design/frames");
+  beforeAll(async () => {
+    vi.resetModules();
+    motion = await import("../src/features/design/frames");
     vi.useFakeTimers({
       toFake: ["setTimeout", "clearTimeout", "performance", "Date"],
-    }),
-  );
+    });
+  });
   afterAll(() => vi.useRealTimers());
 
   it("is moving until it has been still a moment, and says when it comes to rest", () => {
     const rested = vi.fn();
-    const stop = onStill(rested);
-    markMoving();
-    expect(isMoving()).toBe(true);
+    const stop = motion.onStill(rested);
+    motion.markMoving();
+    expect(motion.isMoving()).toBe(true);
     vi.advanceTimersByTime(settleAfter - 20);
     // Moved again before it settled: it waits from the last move.
-    markMoving();
+    motion.markMoving();
     vi.advanceTimersByTime(settleAfter - 20);
-    expect(isMoving()).toBe(true);
+    expect(motion.isMoving()).toBe(true);
     expect(rested).not.toHaveBeenCalled();
     vi.advanceTimersByTime(40);
-    expect(isMoving()).toBe(false);
+    expect(motion.isMoving()).toBe(false);
     expect(rested).toHaveBeenCalledTimes(1);
     stop();
   });
 
   it("does what waits for rest now when still, then, or not at all once cancelled", () => {
     const now = vi.fn();
-    whenStill(now);
+    motion.whenStill(now);
     expect(now).toHaveBeenCalledTimes(1);
 
-    markMoving();
+    motion.markMoving();
     const later = vi.fn();
     const dropped = vi.fn();
-    whenStill(later);
-    const cancel = whenStill(dropped);
+    motion.whenStill(later);
+    const cancel = motion.whenStill(dropped);
     cancel();
     expect(later).not.toHaveBeenCalled();
     vi.advanceTimersByTime(settleAfter);
     expect(later).toHaveBeenCalledTimes(1);
     expect(dropped).not.toHaveBeenCalled();
     // Once, not every time it rests.
-    markMoving();
+    motion.markMoving();
     vi.advanceTimersByTime(settleAfter);
     expect(later).toHaveBeenCalledTimes(1);
   });
 
   it("starts no turn while it moves, and the waiting ones once it rests", () => {
-    const take = turns(2, { paused: isMoving, resume: onStill });
+    const take = turns(2, { paused: motion.isMoving, resume: motion.onStill });
     const started: string[] = [];
-    markMoving();
+    motion.markMoving();
     const giveA = take(() => started.push("a"));
     take(() => started.push("b"));
     take(() => started.push("c"));
@@ -135,7 +137,7 @@ describe("while a canvas moves", () => {
     vi.advanceTimersByTime(settleAfter);
     expect(started).toEqual(["a", "b"]);
     // One given back mid-pan waits for rest too.
-    markMoving();
+    motion.markMoving();
     giveA();
     expect(started).toEqual(["a", "b"]);
     vi.advanceTimersByTime(settleAfter);
@@ -248,15 +250,21 @@ describe("frames only in the top window", () => {
     <QueryClientProvider client={queries}>{children}</QueryClientProvider>
   );
 
-  it("draws a page's preview in the top window, in the page itself, and only its placeholder in a frame", async () => {
+  // The preview loads the site's renderer when it first draws, which in a
+  // full parallel run can take longer than waitFor's default second.
+  it("draws a page's preview in the top window, in the page itself, and only its placeholder in a frame", {
+    timeout: 10_000,
+  }, async () => {
     const top = render(
       <PagePreview pageId="page_pricing" title="Pricing" width={64} />,
       { wrapper: withQueries },
     );
-    await waitFor(() =>
-      expect(
-        top.container.querySelector("[data-draft-preview]"),
-      ).not.toBeNull(),
+    await waitFor(
+      () =>
+        expect(
+          top.container.querySelector("[data-draft-preview]"),
+        ).not.toBeNull(),
+      { timeout: 5000 },
     );
     // No frame boots the app for it.
     expect(top.container.querySelector("iframe")).toBeNull();
