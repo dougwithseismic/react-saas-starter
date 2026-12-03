@@ -578,6 +578,26 @@ test("admins make, edit, publish, restore and delete components, and live pages 
       assert.equal(compared.page.content["inst--cta"]?.props.href, href, side);
       assert.deepEqual(instancesIn(compared.page.content), [], side);
     }
+    // A compare share link (PRD 110, part B) draws its sides the same way.
+    const shared = await ok<{ token: string }>(
+      await call(
+        "POST",
+        `/api/admin/compare/pages/${page.id}/links`,
+        admin.cookie,
+        { expiresInDays: 1, before: "live", after: "draft" },
+      ),
+      201,
+    );
+    for (const [slot, href] of [
+      ["before", "/pricing"],
+      ["after", "/buy"],
+    ] as const) {
+      const side = await ok<{ page: { content: PageContent } }>(
+        await call("GET", `/api/preview/compare/${shared.token}/${slot}`),
+      );
+      assert.equal(side.page.content["inst--cta"]?.props.href, href, slot);
+      assert.deepEqual(instancesIn(side.page.content), [], slot);
+    }
 
     // Detach all and delete: the page's draft and live copy hold plain
     // layers that look the same, and it's audited with the pages touched.

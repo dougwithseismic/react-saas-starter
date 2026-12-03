@@ -186,3 +186,134 @@ with 0 failed.
 
 Open: component pairs (PRD 109) and part B (experiments, agent proposals, share links, dev branch
 against main).
+
+### Part B (2026-12-03)
+
+Experiments, agent proposals, signed share links and the dev-only branch against `main`.
+Component pairs stay with PRD 109.
+
+Where things live:
+
+- **Contracts**:
+  - `packages/contracts/src/compare.ts`: the new sides `e.<editId>` (a suggested edit) and
+    `x.<experimentId>.<key>` (a test's variant), with `editSide`, `editIdOf`, `variantSide`,
+    `variantOf` and `compareSideKind`;
+  - the share link's body and answer, `compareSharePath` and `compareShareTokenOf`;
+  - `designMainBuildSchema` in `design.ts`;
+  - a preview link's `compare` pair in `page-preview.ts`.
+- **Server**:
+  - `modules/compare/service.ts` resolves the new sides and the shared pair.
+  - `modules/compare/routes.ts` adds `POST /api/admin/compare/pages/{pageId}/links` and the public
+    `GET /api/preview/compare/{token}` and `/{token}/{before|after}`.
+  - `modules/pages/preview-links.ts` keeps one link table and one token scheme for both kinds:
+    - `create` takes an optional pair;
+    - `open` refuses a compare token;
+    - `openCompare` refuses a draft token.
+  - `modules/design/main-build.ts` serves main's build, and `app.ts` mounts it only in its
+    development branch.
+  - `scripts/design-main.ts` is `pnpm design:main [ref]`.
+- **Web**, in `features/design/compare/`:
+  - `stage.tsx` holds the stage and the width controls, shared by the admin view, the shared view
+    and Compare variants;
+  - `shared.tsx` is the signed-out view, and `frame.tsx` gains `SharedCompareFramePage` and main's
+    frame;
+  - the router gains `sharedCompare` (`/preview/compare/$token`) and `sharedCompareFrame`, which
+    are public, untracked, `noindex` and bare for the frame.
+- **Web entry points**:
+  - the experiment's **More actions → Compare with control**;
+  - Compare variants' link to Compare;
+  - the suggested edit card's compare button in `editor/page-edits.tsx`;
+  - **Share** in the view, through `admin/page-share.tsx`;
+  - a component view's **Compare with main** in `design/live-view.tsx`.
+- **Migration**: `0094_compare-share-links` adds `compare_before` and `compare_after` to
+  `page_preview_links`, with a check that both are set or both are null. It follows main's
+  latest, MCP analytics' `0093_mcp-analytics`.
+- **Tests**:
+  - `apps/server/tests/integration/compare-sources.test.ts`;
+  - `apps/server/tests/unit/design-main.test.ts`;
+  - `apps/server/tests/integration/components.test.ts` (a share link's sides, extended);
+  - `apps/web/tests/design-compare.test.ts` (extended);
+  - `apps/web/tests/e2e/design-compare-sources.spec.ts`;
+  - `apps/web/tests/e2e/experiments.spec.ts` (extended).
+- **Docs**: handbook 45. No new dependency.
+
+Decisions made while building:
+
+- **Share links are preview links with two more columns, not a new table or token.** A compare
+  link has the same:
+  - token, hashed at rest;
+  - expiry choices;
+  - revoke;
+  - list in the editor's Share dialog;
+  - rate limit;
+  - `private, no-store`, `noindex` and `no-referrer` headers.
+
+  The sides are stored on the row when the link is made, and each is checked to resolve first.
+  The public routes read them from the row and nothing else, so editing the address can't widen
+  a link. The only side a request names is `before` or `after`, and only the slot. The request
+  log leaves the token out (`/api/preview/compare/:token/before`), as it does a preview link's.
+- **A link to a draft can't open a compare, and the reverse.** `open` and `openCompare` each
+  answer 404 for the other kind, so a draft preview's token can't be replayed against compare's
+  routes to reach a version or a variant it didn't name.
+- **A side that stops resolving shows "No longer available"** (a decided edit, a deleted version)
+  rather than failing the link. Expired or revoked links answer 410, as preview links do.
+- **A shared side is sealed by `sealPreview`**, the members-only cut a preview link applies, using
+  the page's slug as it is now.
+- **Creating a link is admin only and a write**: the demo account sees no Share, and the global
+  read-only middleware refuses it anyway. It's audited as `page.compare_link_created` with the
+  link's id, expiry and sides; revoking goes through the preview link route and its audit.
+- **A suggested edit's side is the draft with that edit's pending fields applied**, each only
+  where the draft still reads what the agent read (the same rule as Apply). An edit that's
+  decided, another page's or missing is 404.
+- **A variant's side is its content, or live** for the control and a page test's empty arm. A
+  header or footer section test applies its arm over live. The page must be published, and the
+  test must be this page's or a header or footer test.
+- **Variants need admin**, as the PRD says, via `requireAdmin` like every other side. The demo
+  account can look.
+- **Compare with main builds main locally, not from production's assets.** The PRD pictured
+  main drawn from the last production build. Production never ships the workshop's frame route
+  or the dev-only module, and its assets sit on another origin, so a frame from there couldn't
+  speak the compare protocol on this origin. Instead:
+  - `pnpm design:main` checks `origin/main` (or any ref) out into its own git worktree under
+    `node_modules/.cache/design-main`, installs and builds the web app for the base the server
+    serves it from, and writes `build.json` with the sha;
+  - the route serves it on the app's own origin, with a `boot.js` that moves main's router onto
+    the workshop's frame path;
+  - main's frame then speaks the workshop's `size` message, which the stage takes as ready.
+
+  It's behind the code dock's gate, now shared as `localAdmin` in `design/source.ts`:
+  - mounted only in development, and a request from this machine only;
+  - an admin only, not the demo account;
+  - the gate's refusal is the dock's `notLocalMessage`, so the server build fails if it's ever
+    bundled.
+
+  Main's hashed assets are cached; its frame, `boot.js` and status are not.
+- **Compare with main shows only once main is built.** Shown always, the extra button wrapped
+  the component view's toolbar at 1280 and pushed a stacked frame offscreen, so it never loaded.
+  Before main is built, the direct address explains how to build it.
+- **Compare variants shares Compare's width controls, `clampWidth` and scroll link.** Its address
+  moves from `device` to `width` and still reads an older `device=mobile`. A frame no longer
+  reloads when the width changes, since it's keyed by its address.
+- **The shared view keeps only how the sides are shown in its address** (mode, width, slider,
+  opacity, Difference and scheme). Which page and sides it shows come from the link, so a pasted
+  `before=` or `page=` is dropped.
+- **Component instances (PRD 78, which landed while this was built) draw as plain layers on the
+  new sides too**: a suggested edit with the components' drafts, like the draft side, and a
+  variant with what's published, like the live side. On a share link they're expanded after the
+  seal, as a preview link does.
+
+Open items:
+
+- A header or footer section test is compared on the test's own page, the header's or footer's
+  site part, so the middle of the page is empty. Picking a page to draw it on is left for later,
+  as is a test on a course page.
+- A test of one product's page (PRD 93, part D2, which landed while this was built) compares the
+  store's Product page as Compare draws that page, not as it shows for that product.
+- The workshop's `component-view.tsx` still has its own width controls and `clampWidth`. PRD 107
+  part C was changing that area while this was built, so sharing them is left for a follow-up.
+- `pnpm design:main` registers a git worktree at `node_modules/.cache/design-main/checkout`.
+  `git worktree list` shows it, and deleting `node_modules` leaves it to `git worktree prune`.
+- A component view's frame test, "--color-accent changes every frame at once"
+  (`workshop-live.spec.ts`), failed once when run beside other specs at two workers. It passes
+  alone and repeated, and it passed on main in the same combination. The stacked layout only
+  loads frames near the screen, which races under load.

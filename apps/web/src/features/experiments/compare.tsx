@@ -1,13 +1,9 @@
-import type { Experiment, ExperimentVariant } from "@repo/contracts";
 import {
-  Badge,
-  Button,
-  Segmented,
-  SegmentedItem,
-  SeriesSwatch,
-  Switch,
-  TopBar,
-} from "@repo/ui";
+  type Experiment,
+  type ExperimentVariant,
+  variantSide,
+} from "@repo/contracts";
+import { Badge, Button, SeriesSwatch, Switch, TopBar } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
@@ -15,19 +11,23 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ArrowLeft, ExternalLink, GitCompareArrows } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { pageOptions } from "../admin/queries";
+import { comparePath, compareWidths } from "../design/compare/search";
+import { WidthControls } from "../design/compare/stage";
+import { scrollLink } from "../design/compare/state";
 import { ChangeSummary, changeCountCopy } from "./changes";
 import { experimentOptions, keyIndex } from "./queries";
 import { useTestPath } from "./test-path";
 
 const route = "/admin/experiments/$experimentId/compare" as const;
 
-// The width each preview is laid out at, then scaled to fit its pane.
-const frameWidth = { desktop: 1280, mobile: 390 } as const;
-type Device = keyof typeof frameWidth;
+const [phoneWidth, , desktopWidth] = compareWidths;
+/** Older links name a device rather than a width. */
+const deviceWidth = (device: "mobile" | undefined) =>
+  device === "mobile" ? phoneWidth : undefined;
 
 const selectClass =
   "h-7 min-w-0 max-w-48 rounded-md border border-transparent bg-input px-[5px] font-[550] text-foreground outline-none focus:border-(--fr-input-border-active)";
@@ -36,15 +36,15 @@ const selectClass =
 const previewSrc = (path: string, experiment: Experiment, key: string) =>
   `${path}?experiment=${encodeURIComponent(experiment.id)}&variant=${key}`;
 
-/** A live preview laid out at a device width and scaled to fit its box. */
+/** A live preview laid out at a width and scaled to fit its box. */
 function PreviewFrame({
   src,
-  device,
+  width,
   title,
   onFrame,
 }: {
   src: string;
-  device: Device;
+  width: number;
   title: string;
   onFrame: (frame: HTMLIFrameElement | null) => void;
 }) {
@@ -63,7 +63,6 @@ function PreviewFrame({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const width = frameWidth[device];
   const scale = size.width ? Math.min(1, size.width / width) : 1;
   return (
     <div
@@ -72,7 +71,7 @@ function PreviewFrame({
     >
       {size.width > 0 && (
         <iframe
-          key={`${src}-${device}`}
+          key={src}
           ref={onFrame}
           src={src}
           title={title}
@@ -94,14 +93,14 @@ function Pane({
   experiment,
   variant,
   side,
-  device,
+  width,
   onPick,
   onFrame,
 }: {
   experiment: Experiment;
   variant: ExperimentVariant;
   side: "left" | "right";
-  device: Device;
+  width: number;
   onPick: (key: string) => void;
   onFrame: (frame: HTMLIFrameElement | null) => void;
 }) {
@@ -162,7 +161,7 @@ function Pane({
           experiment,
           variant.key,
         )}
-        device={device}
+        width={width}
         title={`${variant.name} preview`}
         onFrame={onFrame}
       />
@@ -171,7 +170,7 @@ function Pane({
 }
 
 /**
- * Two variants side by side, live, at a desktop or phone width. Scrolling
+ * Two variants side by side, live, at any width. Scrolling
  * one scrolls the other to the same place, so the same part of the page is
  * always compared.
  */
@@ -191,9 +190,9 @@ export default function CompareVariants() {
     null,
     null,
   ]);
-  // The position each frame was last scrolled to by the other, so that
-  // scroll isn't echoed back.
-  const placed = useRef<[number | null, number | null]>([null, null]);
+  // Compare's scroll link (PRD 110): the scroll a move causes isn't echoed
+  // back, and a shorter page stops at its end.
+  const [link] = useState(scrollLink);
   const attach = useCallback(
     (index: 0 | 1) => (frame: HTMLIFrameElement | null) => {
       frames.current[index] = frame;
@@ -201,22 +200,23 @@ export default function CompareVariants() {
       const listen = () => {
         const view = frame.contentWindow;
         if (!view) return;
-        view.addEventListener("scroll", () => {
-          const own = placed.current[index];
-          placed.current[index] = null;
-          if (!syncedRef.current || own === view.scrollY) return;
-          const other = 1 - index;
-          const target = frames.current[other]?.contentWindow;
-          if (!target) return;
-          target.scrollTo({ top: view.scrollY, behavior: "instant" });
-          placed.current[other] = target.scrollY;
-        });
+        view.addEventListener(
+          "scroll",
+          () => {
+            const y = link.moved(index, view.scrollY);
+            if (y === null || !syncedRef.current) return;
+            const other = index === 0 ? 1 : 0;
+            const target = frames.current[other]?.contentWindow;
+            if (target) link.place(other, target, y);
+          },
+          { passive: true },
+        );
       };
       // Each load (the first, or a reload inside the frame) gets a new
       // window to listen to.
       frame.addEventListener("load", listen);
     },
-    [],
+    [link],
   );
   // Stable, so React doesn't re-run them (and add listeners) every render.
   const left = useMemo(() => attach(0), [attach]);
@@ -242,11 +242,15 @@ export default function CompareVariants() {
     variants.find(
       (variant) => variant.key === search.right && variant.key !== first?.key,
     ) ?? variants.find((variant) => variant.key !== first?.key);
-  const device: Device = search.device ?? "desktop";
+  const width = search.width ?? deviceWidth(search.device) ?? desktopWidth;
   const published = page.data?.status === "published";
-  const set = (patch: { left?: string; right?: string; device?: "mobile" }) =>
+  const set = (patch: { left?: string; right?: string; width?: number }) =>
     void navigate({
-      search: (prev) => ({ ...prev, ...patch }),
+      search: ({ device, ...prev }) => ({
+        ...prev,
+        width: prev.width ?? deviceWidth(device),
+        ...patch,
+      }),
       replace: true,
     });
   // Picking the variant the other side shows swaps the two.
@@ -286,23 +290,10 @@ export default function CompareVariants() {
           </>
         }
         center={
-          <Segmented
-            type="single"
-            aria-label="Width"
-            value={device}
-            onValueChange={(value) =>
-              value &&
-              set({ device: value === "desktop" ? undefined : "mobile" })
-            }
-            className="w-auto whitespace-nowrap"
-          >
-            <SegmentedItem value="desktop" className="px-2.5">
-              Desktop
-            </SegmentedItem>
-            <SegmentedItem value="mobile" className="px-2.5">
-              Mobile
-            </SegmentedItem>
-          </Segmented>
+          <WidthControls
+            width={width}
+            onChange={(next) => set({ width: next })}
+          />
         }
         end={
           <div className="flex items-center gap-2 whitespace-nowrap text-muted-foreground">
@@ -314,6 +305,28 @@ export default function CompareVariants() {
             <label htmlFor="compare-sync" className="max-sm:sr-only">
               Scroll together
             </label>
+            {/* The same two, with a slider and an overlay (PRD 110). */}
+            {published && first && second && (
+              <Button
+                asChild
+                variant="ghost"
+                size="icon"
+                title="Slider and overlay"
+              >
+                <Link
+                  to={comparePath}
+                  search={{
+                    page: data.pageId,
+                    before: variantSide(data.id, first.key),
+                    after: variantSide(data.id, second.key),
+                    width,
+                  }}
+                  aria-label="Compare with a slider or overlay"
+                >
+                  <GitCompareArrows />
+                </Link>
+              </Button>
+            )}
           </div>
         }
       />
@@ -346,7 +359,7 @@ export default function CompareVariants() {
             experiment={data}
             variant={first}
             side="left"
-            device={device}
+            width={width}
             onPick={(key) => pick("left", key)}
             onFrame={left}
           />
@@ -354,7 +367,7 @@ export default function CompareVariants() {
             experiment={data}
             variant={second}
             side="right"
-            device={device}
+            width={width}
             onPick={(key) => pick("right", key)}
             onFrame={right}
           />

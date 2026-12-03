@@ -3,8 +3,14 @@
  * who has it, signed out, until it expires or is revoked. The full link is
  * shown once, as it's made; only its hash is kept. Made from the editor's
  * publish menu and from Admin → Pages.
+ *
+ * A compare share link (PRD 110, part B) is one too: it shows two sides of
+ * the page, as the compare view draws them, and is listed and revoked with
+ * the page's others.
  */
 import {
+  type ComparePageSide,
+  compareLinkCreatedSchema,
   type PagePreviewLink,
   type PagePreviewLinkCreated,
   type PreviewExpiryDays,
@@ -33,6 +39,7 @@ import { QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { siteOrigin } from "../../lib/ssr";
 import { relativeTime } from "../account/shared";
+import { compareLinksPath } from "../design/compare/queries";
 import { previewLinksOptions, previewLinksPath } from "./queries";
 
 const expiryLabels: Record<PreviewExpiryDays, string> = {
@@ -41,8 +48,17 @@ const expiryLabels: Record<PreviewExpiryDays, string> = {
   30: "30 days",
 };
 
+/** Two sides of a page to share, as the compare view shows them. */
+export type CompareToShare = {
+  before: ComparePageSide;
+  after: ComparePageSide;
+  labels: { before: string; after: string };
+  /** The view's mode, width and state, added to the link's address. */
+  view: string;
+};
+
 /** A page's preview links, and making and revoking them. */
-function usePreviewLinks(pageId: string) {
+function usePreviewLinks(pageId: string, compare?: CompareToShare) {
   const queryClient = useQueryClient();
   const options = previewLinksOptions(pageId);
   const query = useQuery(options);
@@ -50,9 +66,15 @@ function usePreviewLinks(pageId: string) {
     void queryClient.invalidateQueries({ queryKey: options.queryKey });
   const create = useMutation({
     mutationFn: (expiresInDays: PreviewExpiryDays) =>
-      post(previewLinksPath(pageId), pagePreviewLinkCreatedSchema, {
-        expiresInDays,
-      }),
+      compare
+        ? post(compareLinksPath(pageId), compareLinkCreatedSchema, {
+            before: compare.before,
+            after: compare.after,
+            expiresInDays,
+          })
+        : post(previewLinksPath(pageId), pagePreviewLinkCreatedSchema, {
+            expiresInDays,
+          }),
     onSuccess: (made) => {
       queryClient.setQueryData(
         options.queryKey,
@@ -101,6 +123,7 @@ function LinkRow({
           <span className="truncate font-[550] text-foreground">
             {previewExpiryCopy(link.expiresAt)}
           </span>
+          {link.compare && <Badge>Compare</Badge>}
           {fresh && <Badge variant="tint">New</Badge>}
         </span>
         <span className="truncate text-(--fr-text-muted)">
@@ -128,13 +151,15 @@ function ShareBody({
   pageId,
   readOnly,
   beforeCreate,
+  compare,
 }: {
   pageId: string;
   readOnly: boolean;
   beforeCreate?: () => Promise<void>;
+  compare?: CompareToShare;
 }) {
   const id = useId();
-  const { query, create, revoke } = usePreviewLinks(pageId);
+  const { query, create, revoke } = usePreviewLinks(pageId, compare);
   const [days, setDays] = useState<PreviewExpiryDays>(
     previewLinkLimits.defaultDays as PreviewExpiryDays,
   );
@@ -143,7 +168,8 @@ function ShareBody({
   const links = query.data?.links ?? [];
   const limit = query.data?.limit ?? previewLinkLimits.livePerPage;
   const full = links.length >= limit;
-  const url = made ? `${siteOrigin()}${made.path}` : "";
+  const address = (path: string) => `${path}${compare?.view ?? ""}`;
+  const url = made ? `${siteOrigin()}${address(made.path)}` : "";
   async function make() {
     try {
       await beforeCreate?.();
@@ -155,7 +181,9 @@ function ShareBody({
         setMade(result);
         setCopied(false);
         try {
-          await navigator.clipboard.writeText(`${siteOrigin()}${result.path}`);
+          await navigator.clipboard.writeText(
+            `${siteOrigin()}${address(result.path)}`,
+          );
           setCopied(true);
           toast.success("Link copied");
         } catch {
@@ -167,10 +195,13 @@ function ShareBody({
   return (
     <div className="grid gap-4">
       <div className="grid gap-1 pr-6">
-        <DialogTitle>Share a preview</DialogTitle>
+        <DialogTitle>
+          {compare ? "Share this compare" : "Share a preview"}
+        </DialogTitle>
         <DialogDescription>
-          Anyone with the link sees this page's draft, as it is when they open
-          it, without signing in. Search engines never list it.
+          {compare
+            ? `Anyone with the link sees ${compare.labels.before} and ${compare.labels.after} of this page, side by side, as they are when they open it, without signing in. The link shows these two and nothing else. Search engines never list it.`
+            : "Anyone with the link sees this page's draft, as it is when they open it, without signing in. Search engines never list it."}
         </DialogDescription>
       </div>
       {!readOnly && (
@@ -219,14 +250,18 @@ function ShareBody({
               className="grid gap-2 rounded-lg border border-(--fr-card-border) bg-panel p-2.5"
               aria-live="polite"
             >
-              <CopyField value={url} aria-label="Preview link" autoFocus />
+              <CopyField
+                value={url}
+                aria-label={compare ? "Compare link" : "Preview link"}
+                autoFocus
+              />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-(--fr-text-muted) leading-[1.5]">
                   {copied ? "Copied. " : ""}It's shown only now, so copy it
                   before you close this.
                 </p>
                 <Button asChild variant="secondary" size="sm">
-                  <a href={made.path} target="_blank" rel="noreferrer">
+                  <a href={address(made.path)} target="_blank" rel="noreferrer">
                     <ExternalLink />
                     Open
                   </a>
@@ -294,13 +329,17 @@ function ShareBody({
   );
 }
 
-/** Makes, copies, lists and revokes a page's preview links. */
+/**
+ * Makes, copies, lists and revokes a page's preview links: links to its
+ * draft, or with `compare` to two of its sides.
+ */
 export function ShareDialog({
   pageId,
   open,
   onOpenChange,
   readOnly = false,
   beforeCreate,
+  compare,
 }: {
   pageId: string;
   open: boolean;
@@ -308,14 +347,18 @@ export function ShareDialog({
   readOnly?: boolean;
   /** Saves the draft first, from the editor. */
   beforeCreate?: () => Promise<void>;
+  compare?: CompareToShare;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[min(460px,calc(100%-32px))]">
         <ShareBody
+          // Another pair is another link to make.
+          key={compare ? `${compare.before} ${compare.after}` : "draft"}
           pageId={pageId}
           readOnly={readOnly}
           beforeCreate={beforeCreate}
+          compare={compare}
         />
       </DialogContent>
     </Dialog>

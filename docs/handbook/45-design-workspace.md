@@ -1,6 +1,6 @@
 ---
 title: Design workspace
-summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws a site page's draft, live copy or saved versions live in two same-origin frames, side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL.
+summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws two sides of a site page live in two same-origin frames (its draft, live copy, saved versions, a test's variants or an agent's suggested edit), side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL; a signed, expiring share link shows only the two sides it names to someone signed out, and on a development machine a component can be compared with a local build of `main`.
 area: Platform
 order: 45
 ---
@@ -155,6 +155,31 @@ page or another version).
   place, the opacity and Difference. A reload or a shared link opens the same view.
 - On a phone (under 640 px) it opens on the slider at 390 px, with the handle low on the screen,
   and the page never scrolls sideways.
+
+Part B adds more sides, share links and main:
+
+- **An experiment's variants.** An experiment's ⋯ menu has **Compare with control**: the first
+  variant over the control. Compare variants (`/admin/experiments/<id>/compare`) has a button for
+  the same two with the slider and the overlay. The side menus then list the test's variants,
+  named as the test names them. A page test's variant is its own copy of the page. A section
+  test's is the live page with that arm showing. A header or footer section test compares on any
+  page. Variants draw on the live page, so the page has to be published.
+- **An agent's suggested edit.** The suggested edits card in the editor has a compare button. It
+  saves your own edits first, then opens the draft against the draft with the agent's waiting
+  text applied: what **Accept all** would write now. Once the edit is accepted or declined, that
+  side is gone.
+- **Share.** **Share** in the top bar makes a link to these two sides, for 1, 7 or 30 days. Anyone
+  with it sees the two sides signed out, at `/preview/compare/<token>`, and can change the mode,
+  width, scheme, slider and opacity, but not which sides they are. It's listed and revoked with the
+  page's preview links, marked **Compare**. Members-only content shows locked, as on a preview
+  link. The demo account can look but not share.
+- **Compare with main**, on your own machine only. Run `pnpm design:main`: it builds main's web
+  app beside your checkout (`node_modules/.cache/design-main`) without touching your working tree.
+  A component's view then has **Compare with main**: the component as this branch draws it
+  against main's. Run it again to pick up a newer main, or pass a ref (`pnpm design:main
+  origin/release`).
+- Compare variants (`/admin/experiments/<id>/compare`) now uses Compare's widths (390, 768,
+  1280 or typed) and its scroll link. Older links with `device=mobile` open at 390.
 
 PRD 108 part C2 adds visual baselines for feature components and shows them on the public
 Components page and in the Map. Saving props as variants and asking an agent to make a design
@@ -630,8 +655,9 @@ page mentions, so it draws as the site does. Component instances (PRD 78) come b
 layers: the draft side's from the components' drafts (`expandDrafts`), the live and version sides'
 from what's published (`expandLive`). The page row, the version, the styles and the header
 and footer are read at once. The route sits behind `requireAdmin` and answers with
-`cache-control: private, no-store`. A side that isn't `draft`, `live` or `v.` plus up to 64 word
-characters is 400 before anything is read.
+`cache-control: private, no-store`. A side that `comparePageSideSchema` refuses (`draft`, `live`,
+`v.` plus up to 64 word characters, or part B's `e.` and `x.` sides below) is 400 before anything
+is read.
 
 **The address** (`compare/search.ts`). `designCompareSearch` validates every value: the page id
 against `^[\w-]{1,100}$`, the sides with `comparePageSideSchema`, and the mode, width and scheme as
@@ -681,7 +707,77 @@ each frame keeps its scroll, and switching modes keeps the place on the page.
 `features/editor/editor.tsx`; not for a variant, a translation or an overlay). It saves, then
 opens `before=live&after=draft`. It's off, with a tooltip, until the page is published. History
 (`features/admin/page-history.tsx`) links the selected version against what it's being compared
-with, at the device width the history shows (1440, 810 or 390).
+with, at the device width the history shows (1440, 810 or 390). Part B adds:
+
+- the experiment page's ⋯ menu (`features/admin/experiment.tsx`), and a button in Compare
+  variants (`features/experiments/compare.tsx`), opening `x.<id>.<key>` sides;
+- the suggested edits card (`PageEditsReview` in `features/editor/page-edits.tsx`), which saves
+  and then opens `before=draft&after=e.<editId>`;
+- `live-view.tsx`'s **Compare with main**, in development, for an admin, once main is built
+  (`designMainOptions` answers), opening `?component=<id>`.
+
+**Part B's sides** (`service.ts`):
+
+- `e.<editId>`: the draft with each of the edit's pending fields applied where its text still
+  reads as the agent read it (`textAt` / `setTextAt`, as accepting does), in the draft's header,
+  footer and styles. The edit has to be this page's and still pending, or it's 404.
+- `x.<experimentId>.<key>`: the experiment has to run on this page, or be a section test on the
+  header or footer (`sitePartSlugs`), which runs everywhere. A page test's variant is
+  `variant.content` (the control, or a variant not yet changed, is the live page). A section
+  test's is the live page with `arms: { [experimentId]: key }`, which the frame puts in
+  `ExperimentContext`. Published header, footer and styles. 404 for an unknown experiment or key,
+  another page's test, or an unpublished page.
+
+A suggested edit's component instances come from the components' drafts, like the draft's; a
+variant's from what's published, like the live side's (`drafted` in `service.ts`). On a share
+link they're expanded after the seal, as on a preview link.
+
+**Share links** go through PRD 81's preview links (`modules/pages/preview-links.ts`). A compare
+link is a `page_preview_links` row with `compare_before` and `compare_after` set (a check
+constraint keeps both or neither). So it has the same random 32-byte token, kept only as its
+SHA-256 hash, with the same expiry (1, 7 or 30 days), live-link limit per page, revoking and
+pruning, and the same list in the share dialog.
+
+- `POST /api/admin/compare/pages/{pageId}/links` (`requireAdmin`; the read-only middleware refuses
+  the demo account) checks both sides resolve now (`describe`), then `links.create(..., { before,
+  after })`. It returns the token once, with `path: /preview/compare/<token>`. It's audited as
+  `page.compare_link_created` (the link's id, expiry and sides, never the token), and like every
+  admin write it needs the step-up.
+- `GET /api/preview/compare/{token}` returns the page's title, each side's kind and label, the
+  expiry and whether the site has a dark mode. `GET /api/preview/compare/{token}/{before|after}`
+  returns one side. Neither takes a side or a page from the caller: the token's row names both, so
+  editing the address can't widen what it shows. Members-only content is sealed by
+  `paywalls.sealPreview`, before the images and terms are read, as on a preview link.
+- `openCompare` refuses a draft link, and the draft preview's `open` refuses a compare link, both
+  as 404 `PREVIEW_NOT_FOUND`. Expired and revoked links are 410 `PREVIEW_EXPIRED` and
+  `PREVIEW_REVOKED`. A side that no longer resolves (its edit was decided, its version pruned)
+  is labelled "No longer available", and its slot is 404.
+- Both public routes are rate limited and answer `Cache-Control: private, no-store`,
+  `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer` (preview routes'
+  `previewAnswers`). The request log leaves the token out, as it does a preview link's.
+
+The web side: `/preview/compare/$token` (`compare/shared.tsx`) and its frames at
+`/preview/compare/$token/frame?slot=…&state=…` are root routes with no admin gate, drawn
+untracked like a preview link (the root and the experiments runtime read `isPreviewLinkPath`, and
+the root draws a frame bare by `isCompareShareFrame`). Their address takes only
+`compareShareSearch` (mode, width, state, split, opacity, Difference). The dialog adds the view's
+own (`shareViewSearch`) to the link. `CompareStage` (`compare/stage.tsx`) is the stage, toolbar,
+slider, overlay, scroll link and shortcuts that the admin's view and the shared one both draw.
+
+**Compare with main** (development only). `pnpm design:main [ref]` (`apps/server/scripts/
+design-main.ts`) fetches `origin/main` (or the ref given) and checks it out as a git worktree
+under `<repo>/node_modules/.cache/design-main/checkout`. It installs from the lockfile and runs
+`vite build --base /api/admin/design/main/` into `dist`, then writes `build.json` (ref, sha,
+time). `modules/design/main-build.ts` serves it at `/api/admin/design/main/*`. That's the status,
+`boot.js`, `frame` (main's `index.html` with `boot.js` first, which sets the address to
+`/admin/design/frame` and the query, so main's router draws its workshop frame) and the built
+files, with no `..` and nothing hidden. Only the hashed files under `assets/` are cached; the rest
+is no-store. It sits behind the code dock's gate (`localAdmin` in `source.ts`), which refuses
+other machines (`isLocalRequest`), signed-out callers, members and the demo account, and it's mounted
+only in `app.ts`'s development branch, so the production build never has it. The view
+(`ComponentCompare` in `compare/view.tsx`) frames main's frame and this branch's
+`/admin/design/frame?id=…`, both on the workshop's frame protocol (a `size` message means drawn;
+the scheme goes as a `view` message).
 
 ## Where it lives
 
@@ -744,15 +840,25 @@ with, at the device width the history shows (1440, 810 or 390).
   frames and the seeded query client they share.
 - Compare:
   - `packages/contracts/src/compare.ts`: the side ids (`comparePageSideSchema`, `versionSide`,
-    `versionIdOf`) and a side's data;
-  - `apps/server/src/modules/compare/`: `service.ts` (one side) and `routes.ts` (the admin
-    route), mounted in `apps/server/src/routes/index.ts`;
+    `editSide`, `variantSide` and what reads them), a side's data, and the share link's paths and
+    schemas; `packages/contracts/src/design.ts`: `designMainPath` and `designMainBuildSchema`;
+  - `apps/server/src/modules/compare/`: `service.ts` (one side, a share link's names) and
+    `routes.ts` (the admin route, making a share link, and the two public routes), mounted in
+    `apps/server/src/routes/index.ts`;
+  - `apps/server/src/modules/pages/preview-links.ts`: the links, compare ones included
+    (`openCompare`); `packages/db/src/schema/pages.ts`: `compare_before` and `compare_after`
+    (migration `0094_compare-share-links`);
+  - `apps/server/src/modules/design/main-build.ts` and `apps/server/scripts/design-main.ts`:
+    compare with main (development only);
   - `apps/web/src/features/design/compare/`: `search.ts` (the addresses and messages),
     `state.ts` (defaults, shortcuts, the stage, the slider and scrolling, all pure), `queries.ts`,
-    `view.tsx` and `frame.tsx`.
+    `stage.tsx` (the stage and toolbar every compare draws), `view.tsx` (a page's, or a component
+    against main), `shared.tsx` (a share link's) and `frame.tsx` (a page's side, or a share
+    link's);
+  - `apps/web/src/features/admin/page-share.tsx`: the share dialog, for preview and compare links.
 - `apps/web/src/app/router.tsx` (`adminDesign`, `adminDesignComponent`, `designFrame`,
-  `designCompare`, `designCompareFrame`) and `apps/web/src/features/admin/nav.ts` (Design, under
-  Site).
+  `designCompare`, `designCompareFrame`, `sharedCompare`, `sharedCompareFrame`) and
+  `apps/web/src/features/admin/nav.ts` (Design, under Site).
 
 ## Change it
 
@@ -831,15 +937,22 @@ action goes inside `if (extras)`.
 
 ### Compare another kind of pair
 
-Part A compares a site page's sides. A component's baseline and variants (PRD 109) are another
-kind of pair:
+Compare draws a site page's sides, or a component on this branch against main. A component's
+baseline and variants (PRD 109) are another kind of pair:
 
 1. Add the pair's side ids to `packages/contracts/src/compare.ts`, next to
    `comparePageSideSchema`, and a route in `modules/compare/routes.ts` that checks the
    permissions of what's compared.
-2. Add its record id to `designCompareSearch` beside `page`, and its states to `compareStates`.
-3. Draw a side in a frame of its own, or teach `compare/frame.tsx` the new kind. The view's
-   modes, widths, slider, scroll sync and shortcuts don't change.
+2. Add its record id to `designCompareSearch` beside `page` and `component`, and its states to
+   `compareStates`.
+3. Give it a view beside `PageCompare` and `ComponentCompare` that hands `CompareStage` two
+   sides. A side's frame speaks the compare protocol (`ready`/`error`) or the workshop's (`size`
+   means drawn). The modes, widths, slider, scroll sync and shortcuts don't change.
+
+To add a page side (another kind of page copy), give it a pattern and a kind in `compare.ts`,
+resolve it in `service.ts`'s `resolve` (checking it belongs to the page), label it in
+`sideLabel` and offer it in `SidePicker`. Share links take it with no change: they store side
+ids, and resolve them when opened.
 
 ### Add a page to the router
 
@@ -877,7 +990,17 @@ mistakes there.
   only". The manifest, the drafts and the site's draft styles they draw from come from
   `requireAdmin` routes. Compare's view and frame sit behind the same gate, and its sides come
   from a `requireAdmin` route: a member who opens a compare link gets "Admins only", and the API
-  answers 403.
+  answers 403. Experiment variants and suggested edits are read the same way.
+- **A share link shows the two sides it names, and only until it stops.** Its sides live in its
+  row, never in its address, and the public routes take only the token and a slot. Keep them on
+  preview links' tokens, expiry and revoking (no second token scheme), sealing members-only
+  content, and answering `private, no-store` with `noindex`. Making one is a write, so the demo
+  account is refused.
+- **Compare with main never reaches production.** Its route is mounted only in `app.ts`'s
+  development branch and sits behind the code dock's gate (`localAdmin`), which refuses other
+  machines, members and the demo account. The gate's refusal is the `notLocalMessage` the build
+  guard looks for, so the server build fails if any route behind it is bundled. Put any other
+  route that reads this machine's files behind the same gate.
 - **Compare draws the URL's ids, never its text.** Only validated ids and enums come from its
   address. A frame's messages are checked by origin and window, both ways.
 - **Previews only look.** A preview's frame is `inert`, and its links and forms do nothing. An app
@@ -908,11 +1031,12 @@ mistakes there.
 
 ```sh
 pnpm design:manifest      # writes apps/server/dist/design-manifest.json and prints the counts
-pnpm --filter @repo/server exec tsx --test tests/unit/design-manifest.test.ts tests/unit/design-source.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/design-manifest.test.ts tests/unit/design-source.test.ts tests/unit/design-main.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/design.test.ts
-TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/compare.test.ts
+TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/compare.test.ts tests/integration/compare-sources.test.ts
 pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/design-graph.test.ts tests/design-frames.test.tsx tests/workshop.test.tsx tests/workshop-live.test.tsx tests/feature-workshops.test.tsx tests/design-compare.test.ts
-pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/design-map.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts tests/e2e/workshop-features.spec.ts tests/e2e/design-compare.spec.ts
+pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/design-map.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts tests/e2e/workshop-features.spec.ts tests/e2e/design-compare.spec.ts tests/e2e/design-compare-sources.spec.ts
+pnpm design:main          # builds main for Compare with main; then open a component's view
 ```
 
 - The Map (PRD 107, part C):
@@ -1040,4 +1164,36 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
   - the keyboard, from the view and from inside a frame, and a typed width that switches nothing;
   - a version from History, and the swap;
   - on a phone: the slider at 390 px, the handle in thumb's reach, and no sideways scroll.
+- `tests/integration/compare-sources.test.ts` (part B):
+  - a suggested edit's side for the demo account and an admin, refused for a member, and 404
+    once it's decided, for another page's edit or a missing one. Only fields that still read as
+    the agent read them apply;
+  - a page test's variant, a header section test's from any page (with its arm), and 404 for
+    another page's test, a missing key or an unpublished page;
+  - share links: 401, 403 for a member, the demo account refused, and a side that doesn't
+    resolve refused before a link is made. Then the link's names and sides with `no-store` and
+    `noindex`, members-only content sealed, tampered paths and slots refused, a compare token
+    refused by the draft preview and a draft token by compare, a decided edit shown as "No longer
+    available", and 410 once revoked or expired.
+- `tests/integration/components.test.ts` (PRD 78) also checks a compare share link's sides draw a
+  component instance as plain layers: the draft's from the component's draft, live's from what's
+  published.
+- `tests/unit/design-main.test.ts`: the build's status, the frame with `boot.js`, a built file's
+  content type, 404 when main isn't built, refusals for another machine, signed out, a member and
+  the demo account, and traversal.
+- `tests/design-compare.test.ts` also covers part B's side ids and labels, the component id, the
+  share token in an address, and a share link's address keeping only how the sides are shown.
+- `tests/e2e/design-compare-sources.spec.ts`, on desktop and on a phone:
+  - a variant against its control, named as the test names them, and the picker's variants;
+  - a suggested edit opened from the editor's card, over the draft (desktop);
+  - Share: the dialog's link with the view's mode and width and no sides, the body sent, and the
+    link listed as Compare; the demo account sees no Share;
+  - a share link signed out: the sides the link names whatever the address adds, `noindex`, the
+    mode changed from the keyboard, no admin request and nothing tracked, and on a phone the
+    slider at 390 with nothing off the side;
+  - expired, revoked and unknown links;
+  - Compare with main: how to build main until it's built, then main's frame against this
+    branch's, and the component view's link once it's built (desktop).
+- `tests/e2e/experiments.spec.ts` checks Compare variants' widths (an older `device=mobile` link
+  too) and its link to Compare, and the experiment's **Compare with control**.
 - `pnpm build` writes `apps/server/dist/design-manifest.json`. Open Admin → Design to see it.

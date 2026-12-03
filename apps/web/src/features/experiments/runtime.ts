@@ -8,7 +8,7 @@ import {
   type ExperimentAssignment,
   type ExperimentGoal,
   experimentAssignResponseSchema,
-  previewTokenOf,
+  isPreviewLinkPath,
 } from "@repo/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { post } from "../../lib/api";
@@ -115,8 +115,9 @@ function convert(experimentId: string) {
 }
 
 function report(matches: (goal: ExperimentGoal) => boolean) {
-  // A preview link's draft (PRD 81, part B) counts towards no test.
-  if (previewTokenOf(window.location.pathname) !== null) return;
+  // Nothing on a preview link, a draft's (PRD 81, part B) or a shared
+  // compare's (PRD 110, part B), counts towards a test.
+  if (isPreviewLinkPath(window.location.pathname)) return;
   for (const [id, goal] of Object.entries(readGoals()))
     if (goal && matches(goal)) convert(id);
 }

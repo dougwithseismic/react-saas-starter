@@ -249,6 +249,20 @@ export function scrollLink() {
     placed(at: 0 | 1, y: number) {
       placed[at] = y;
     },
+    /**
+     * Moves frame `at`'s window to `y`, or as far as it scrolls, unless
+     * it's there already. The scroll that causes is then an echo.
+     */
+    place(at: 0 | 1, target: Window, y: number) {
+      const to = clampScroll(
+        y,
+        target.document.documentElement.scrollHeight,
+        target.innerHeight,
+      );
+      if (Math.abs(target.scrollY - to) < 1) return;
+      placed[at] = to;
+      target.scrollTo({ top: to, behavior: "instant" });
+    },
   };
 }
 

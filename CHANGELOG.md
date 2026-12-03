@@ -2,6 +2,30 @@
 
 ## 2026-12-03
 
+### Compare a test's variants, an agent's suggested edit, and share a compare with a link (PRD 110, part B) · New
+- An A/B test's **More actions → Compare with control** opens its first variant over the control
+  in Compare, on the slider, the overlay with Difference or side by side. Either side can be any
+  of the test's variants, named as the test names them.
+- **Compare variants** now has Compare's widths: 390, 768 or 1280 px, or type any width. Its new
+  button opens the same pair in Compare. Links from before still open on the phone width.
+- A suggested edit in the editor has a new compare button. It opens the page with the agent's
+  changes applied over your draft, so you can see what accepting it would do before you do.
+- **Share** in Compare makes a link to the two sides you're looking at, for someone who isn't
+  signed in. It opens the same pair, mode and width, and they can switch modes and widths
+  themselves. The link shows those two sides only, and changing its address can't show
+  anything else. It expires when you choose, like a preview link.
+- Your compare links are listed with your page's preview links in the editor's **Share**, marked
+  Compare, and you can revoke them there. A revoked or expired link says so.
+- A shared compare is never indexed by search engines, counts towards no test and isn't
+  tracked. Members-only parts of the page stay locked.
+- For developers, on their own machine: run `pnpm design:main` and a component's view in Design
+  gets **Compare with main**, drawing the component as it is on `main` beside your branch's.
+  It never reaches production.
+- The read-only demo account can compare variants and suggested edits too, but can't make a share
+  link.
+- Try it: open an A/B test, choose **More actions → Compare with control**, press `2` for the
+  slider, then **Share** and open the link in a private window.
+
 ### See what agents do with your MCP server (PRD 113, part A) · New
 - **Admin → Agents → Analytics** shows which agents call your MCP server and how each tool holds
   up: calls, error rate, how slow the slowest calls are, sessions and callers, over the last 24

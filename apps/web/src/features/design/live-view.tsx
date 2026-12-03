@@ -7,7 +7,8 @@
 import type { DesignRecord } from "@repo/contracts";
 import { Button } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { FileCode } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { FileCode, GitCompareArrows } from "lucide-react";
 import {
   lazy,
   type ReactNode,
@@ -20,6 +21,8 @@ import {
 } from "react";
 import { sessionOptions } from "../auth/queries";
 import { siteStylesOptions } from "../site-styles/queries";
+import { designMainOptions } from "./compare/queries";
+import { comparePath } from "./compare/search";
 import { Inspector, panelLabels, useWide } from "./inspector";
 import {
   decodeEdits,
@@ -233,6 +236,12 @@ export function useLiveView({
     import.meta.env.DEV && record && session.data?.user.role === "admin"
       ? record
       : undefined;
+  // This branch against main (PRD 110), on this machine only, once
+  // `pnpm design:main` has built main.
+  const mainBuilt = useQuery({
+    ...designMainOptions,
+    enabled: import.meta.env.DEV && session.data?.user.role === "admin",
+  }).isSuccess;
   const buttons = (
     <>
       {!wide &&
@@ -258,6 +267,14 @@ export function useLiveView({
         >
           <FileCode />
           Source
+        </Button>
+      )}
+      {mainBuilt && (
+        <Button asChild size="sm" variant="ghost">
+          <Link to={comparePath} search={{ component: entry.id }}>
+            <GitCompareArrows />
+            Compare with main
+          </Link>
         </Button>
       )}
     </>

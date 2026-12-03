@@ -11,6 +11,7 @@ import {
   type SitePage,
 } from "@repo/contracts";
 import type { Context } from "hono";
+import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import {
@@ -45,6 +46,16 @@ export const previewHeaders = {
   "Referrer-Policy": "no-referrer",
 } as const;
 
+/**
+ * Puts `previewHeaders` on a link's answer, errors too. Use it first: a
+ * 404, 410 or 429 is no more for keeping than what the link opens.
+ */
+export const previewAnswers = createMiddleware(async (c, next) => {
+  await next();
+  for (const [name, value] of Object.entries(previewHeaders))
+    c.res.headers.set(name, value);
+});
+
 /** Links to a page's draft (PRD 81, part B), and what one opens. */
 export function previewRoutes(
   auth: Auth,
@@ -66,14 +77,7 @@ export function previewRoutes(
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
-  // Errors too, so first: a 404, 410 or 429 is no more for keeping than
-  // the page.
-  app.use("/preview/*", async (c, next) => {
-    await next();
-    for (const [name, value] of Object.entries(previewHeaders))
-      c.res.headers.set(name, value);
-  });
-  app.use("/preview/*", rateLimit(publicLimit));
+  app.use("/preview/*", previewAnswers, rateLimit(publicLimit));
   app.use("/admin/pages/*", requireAdmin(auth));
   const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
     c.get("session").user.id;

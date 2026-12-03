@@ -1,4 +1,9 @@
-import { comparePageSideSchema } from "@repo/contracts";
+import {
+  type CompareShareSlot,
+  comparePageSideSchema,
+  compareShareFramePath,
+  compareShareSlotSchema,
+} from "@repo/contracts";
 import { defaultStringifySearch } from "@tanstack/react-router";
 import { z } from "zod";
 
@@ -35,9 +40,15 @@ const pageId = z.string().regex(/^[\w-]{1,100}$/);
 const percent = z.coerce.number().min(0).max(100);
 
 export const designCompareSearch = z.object({
-  // What's compared. Part A compares a site page's two sides; a component
-  // pair (PRD 109) adds its record id here as another kind of pair.
+  // What's compared: a site page's two sides, or (on a local checkout
+  // only, part B) a component on this branch against the same one on main,
+  // by its workshop id. A component pair (PRD 109) will be another kind.
   page: pageId.optional().catch(undefined),
+  component: z
+    .string()
+    .regex(/^[\w:.@/-]{1,200}$/)
+    .optional()
+    .catch(undefined),
   before: comparePageSideSchema.optional().catch(undefined),
   after: comparePageSideSchema.optional().catch(undefined),
   mode: z.enum(compareModes).optional().catch(undefined),
@@ -75,6 +86,48 @@ type CompareFrameSearch = z.infer<typeof compareFrameSearch>;
 /** A frame's src, written the way the router writes its URLs. */
 export function compareFrameSrc(search: CompareFrameSearch) {
   return `${compareFramePath}${defaultStringifySearch(search)}`;
+}
+
+/* Share links (part B) ------------------------------------------------- */
+
+/**
+ * A shared compare, for anyone with the link: the token names the page and
+ * its two sides, so the address holds only how they're shown.
+ */
+export const compareSharePagePath = "/preview/compare/$token";
+/** What each of a shared compare's two frames draws: one slot of the link. */
+export const compareShareFramePagePath = "/preview/compare/$token/frame";
+
+export const compareShareSearch = designCompareSearch.pick({
+  mode: true,
+  width: true,
+  state: true,
+  split: true,
+  opacity: true,
+  diff: true,
+});
+export type CompareShareSearch = z.infer<typeof compareShareSearch>;
+
+export const compareShareFrameSearch = z.object({
+  slot: compareShareSlotSchema.catch("before"),
+  state: z.enum(compareStates).catch("light"),
+});
+
+/** A shared compare's frame src. */
+export function compareShareFrameSrc(
+  token: string,
+  slot: CompareShareSlot,
+  state: CompareState,
+) {
+  return `${compareShareFramePath(token)}${defaultStringifySearch({ slot, state })}`;
+}
+
+/**
+ * What a shared compare's address keeps of the admin's view: how the two
+ * sides are shown, never which.
+ */
+export function shareViewSearch(search: CompareSearch): string {
+  return defaultStringifySearch(compareShareSearch.parse(search));
 }
 
 /* What the frames and the view tell each other ------------------------ */

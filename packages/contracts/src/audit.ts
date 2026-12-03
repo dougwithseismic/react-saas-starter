@@ -79,6 +79,8 @@ export const auditActions = {
   // recorded as page.published, as the admin who scheduled it.
   "page.preview_link_created": "Made a preview link",
   "page.preview_link_revoked": "Revoked a preview link",
+  // A share link to a compare of two sides (PRD 110, part B).
+  "page.compare_link_created": "Made a compare share link",
   "page.schedule_set": "Scheduled a page to publish or unpublish",
   "page.schedule_cancelled": "Cancelled a scheduled publish or unpublish",
   // Comments in the page editor (PRD 83, part A).

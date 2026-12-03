@@ -25,6 +25,7 @@ import {
   variantKeySchema,
 } from "@repo/contracts";
 import { z } from "zod";
+import { designCompareSearch } from "../design/compare/search";
 
 export const adminTabs = [
   "overview",
@@ -248,11 +249,13 @@ export const experimentSearch = z.object({
   segment: experimentSegmentSchema.optional().catch(undefined),
 });
 
-// Compare variants: the variant on each side and the width they're shown at.
-// Left out, the control is on the left, the next variant on the right, at a
-// desktop width.
+// Compare variants: the variant on each side and the width they're shown at,
+// as Compare (PRD 110) names widths. Left out, the control is on the left,
+// the next variant on the right, at a desktop width. `device` is what older
+// links said instead of a width.
 export const compareSearch = z.object({
   left: variantKeySchema.optional().catch(undefined),
   right: variantKeySchema.optional().catch(undefined),
+  width: designCompareSearch.shape.width,
   device: z.enum(["mobile"]).optional().catch(undefined),
 });

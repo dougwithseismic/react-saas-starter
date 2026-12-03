@@ -413,6 +413,14 @@ export const auditRules: AuditRule[] = [
     action: "page.preview_link_revoked",
     target: { type: "page", param: "pageId" },
   },
+  // A compare share link (PRD 110, part B) is a preview link naming two
+  // sides; it's revoked through the preview link route above.
+  {
+    method: "POST",
+    path: "/api/admin/compare/pages/{pageId}/links",
+    action: "page.compare_link_created",
+    target: { type: "page", param: "pageId" },
+  },
   {
     method: "PUT",
     path: "/api/admin/pages/{pageId}/schedule",

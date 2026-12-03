@@ -71,20 +71,28 @@ export function sourceFile(root: string, requested: string): string | null {
   if (!requested || requested.length > designSourceLimits.path) return null;
   if (/[\0\\]/.test(requested) || isAbsolute(requested)) return null;
   if (!inSourceTree(requested)) return null;
-  let real: string;
-  let realRoot: string;
-  try {
-    realRoot = realpathSync(root);
-    real = realpathSync(resolve(realRoot, requested));
-  } catch {
-    return null;
-  }
+  const found = realFileUnder(root, requested);
   // Where it really is, past any symlink, must pass the same test.
-  const inside = relative(realRoot, real).split(sep).join("/");
-  if (inside.startsWith("../") || isAbsolute(inside)) return null;
-  if (!inSourceTree(inside)) return null;
+  return found && inSourceTree(found.inside) ? found.file : null;
+}
+
+/**
+ * Where a relative path really leads under `root`, past any symlink: the
+ * file's absolute path and its path from the root (with `/`), or null when
+ * it leads out of the root or isn't a file. Compare with main's build
+ * (main-build.ts) is read through it too.
+ */
+export function realFileUnder(
+  root: string,
+  requested: string,
+): { file: string; inside: string } | null {
   try {
-    return statSync(real).isFile() ? real : null;
+    const realRoot = realpathSync(root);
+    const file = realpathSync(resolve(realRoot, requested));
+    const inside = relative(realRoot, file).split(sep).join("/");
+    if (!inside || inside === ".." || inside.startsWith("../")) return null;
+    if (isAbsolute(inside) || !statSync(file).isFile()) return null;
+    return { file, inside };
   } catch {
     return null;
   }
@@ -214,10 +222,12 @@ export async function sourceChanges(root: string) {
 }
 
 /**
- * The local-only gates every route here shares: this machine, an admin's
- * session, and the admin role itself.
+ * The local-only gates every route here shares, and compare with main's
+ * (main-build.ts): this machine, an admin's session, and the admin role
+ * itself. Its refusal is `notLocalMessage`, which fails the production
+ * build, so any route behind it is kept out of production.
  */
-function localAdmin(auth: Auth, refusal: string) {
+export function localAdmin(auth: Auth, refusal: string) {
   return [
     createMiddleware<AppEnv>(async (c, next) => {
       if (!isLocalRequest(c))

@@ -1,30 +1,45 @@
 /*
- * Compare (PRD 110, part A): one side of a page, as the compare view draws
- * it in a frame. The draft between the header's and footer's drafts in the
- * draft styles (as a preview link opens it), or the live copy or a saved
- * version between the published header and footer in the published styles
- * (as visitors see them today). Read at request time; never cached.
+ * Compare (PRD 110): one side of a page, as the compare view draws it in a
+ * frame. Read at request time; never cached.
+ *
+ * - The draft between the header's and footer's drafts in the draft styles
+ *   (as a preview link opens it), and an agent's suggested edit (PRD 58)
+ *   applied to that draft, as accepting it would write it.
+ * - The live copy, a saved version (PRD 81) or an experiment's variant
+ *   (PRD 22) between the published header and footer in the published
+ *   styles, as visitors see them today.
  */
 import {
   type ComparePageSide,
   type ComparePageSideData,
+  type CompareShare,
+  type CompareSideKind,
+  compareSideKind,
+  controlKey,
+  editIdOf,
   type LinkTerm,
   type MediaManifest,
   type PageContent,
   type PublicPage,
   type SitePage,
+  setTextAt,
   sitePartSlugs,
   siteParts,
+  type TextTree,
+  variantOf,
   versionIdOf,
 } from "@repo/contracts";
-import { type Database, eq, inArray, schema } from "@repo/db";
+import { and, type Database, eq, inArray, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { textAt } from "../pages/edits.js";
 import { draftOf } from "../pages/preview-links.js";
 import type { PageVersions } from "../pages/versions.js";
 import type { SiteStylesStore } from "../site-styles/service.js";
 
 type PageRow = typeof schema.pages.$inferSelect;
 type Copy = { title: string; description: string; content: unknown };
+
+const notFound = (message: string) => new HTTPException(404, { message });
 
 /** A published copy of a page: what's live, or a saved version. */
 function copyOf(slug: string, copy: Copy, at: Date | string): PublicPage {
@@ -44,6 +59,12 @@ function liveOf(row: PageRow): PublicPage | null {
     ? copyOf(row.slug, row.published, row.publishedAt)
     : null;
 }
+
+/** Sides drawn as the next publish would show them, rather than as now. */
+const drafted = new Set<CompareSideKind>(["draft", "proposal"]);
+
+/** One side, read and checked, before its images and terms are added. */
+export type SideBody = Omit<ComparePageSideData, "media" | "terms">;
 
 export function createCompare(
   db: Database,
@@ -66,64 +87,228 @@ export function createCompare(
     expand?: <T>(value: T, drafts: boolean) => Promise<T>;
   },
 ) {
+  /** An agent's edit of this page, while it's waiting for a decision. */
+  async function waitingEdit(pageId: string, editId: string) {
+    const [edit] = await db
+      .select()
+      .from(schema.pageEdits)
+      .where(
+        and(
+          eq(schema.pageEdits.id, editId),
+          eq(schema.pageEdits.pageId, pageId),
+        ),
+      );
+    if (!edit) throw notFound("That suggested edit doesn't exist");
+    if (edit.status !== "pending")
+      throw notFound(
+        "That suggested edit was already decided, so there's nothing left to compare",
+      );
+    return edit;
+  }
+
+  /**
+   * An experiment's variant shown on this page: the experiment's own page,
+   * or for a section test in the header or footer, any page, since it runs
+   * on all of them.
+   */
+  async function variantOnPage(
+    pageId: string,
+    { experimentId, key }: { experimentId: string; key: string },
+  ) {
+    const [found] = await db
+      .select({
+        experimentId: schema.experiments.id,
+        kind: schema.experiments.kind,
+        pageId: schema.experiments.pageId,
+        pageSlug: schema.pages.slug,
+        name: schema.experimentVariants.name,
+        content: schema.experimentVariants.content,
+      })
+      .from(schema.experimentVariants)
+      .innerJoin(
+        schema.experiments,
+        eq(schema.experiments.id, schema.experimentVariants.experimentId),
+      )
+      .innerJoin(schema.pages, eq(schema.pages.id, schema.experiments.pageId))
+      .where(
+        and(
+          eq(schema.experimentVariants.experimentId, experimentId),
+          eq(schema.experimentVariants.key, key),
+        ),
+      );
+    if (!found) throw notFound("That experiment or variant doesn't exist");
+    const everywhere =
+      found.kind === "block" && sitePartSlugs.includes(found.pageSlug);
+    if (found.pageId !== pageId && !everywhere)
+      throw notFound("That experiment doesn't run on this page");
+    return found;
+  }
+
+  /**
+   * What one side of a page is and draws, read and checked: the page alone,
+   * without the header, footer and styles around it.
+   */
+  async function read(pageId: string, side: ComparePageSide) {
+    const kind = compareSideKind(side);
+    const versionId = versionIdOf(side);
+    const editId = editIdOf(side);
+    const variant = variantOf(side);
+    const [[row], version, edit, tested] = await Promise.all([
+      db.select().from(schema.pages).where(eq(schema.pages.id, pageId)),
+      versionId ? versions.get(pageId, versionId) : null,
+      editId ? waitingEdit(pageId, editId) : null,
+      variant ? variantOnPage(pageId, variant) : null,
+    ]);
+    if (!row) throw notFound("That page doesn't exist");
+    const live = liveOf(row);
+    let page: PublicPage | null;
+    let label: string;
+    let arms: Record<string, string> | undefined;
+    if (kind === "draft") {
+      page = draftOf(row);
+      label = "Draft";
+    } else if (edit) {
+      // What accepting it now would write: each waiting field whose text
+      // still reads as the agent read it.
+      page = draftOf(row);
+      const tree = structuredClone(page.content) as TextTree;
+      for (const field of edit.fields)
+        if (
+          field.status === "pending" &&
+          textAt(tree, field.key) === field.before
+        )
+          setTextAt(tree, field.key, field.text);
+      page = { ...page, content: tree as PageContent };
+      label = "Suggested edit";
+    } else if (version) {
+      page = copyOf(version.slug, version, version.createdAt);
+      label = `Version ${version.number}`;
+    } else if (tested && variant) {
+      // Experiments run on the published page.
+      page = live;
+      label = tested.name;
+      if (tested.kind === "block")
+        arms = { [tested.experimentId]: variant.key };
+      else if (live && variant.key !== controlKey && tested.content)
+        page = { ...live, content: tested.content as PageContent };
+    } else {
+      page = live;
+      label = "Live";
+    }
+    if (!page)
+      throw notFound("This page isn't published, so nothing of it is live yet");
+    return { kind, label, page, slug: row.slug, arms };
+  }
+
+  /** One side of a page, read and checked, with all it's drawn between. */
+  async function resolve(
+    pageId: string,
+    side: ComparePageSide,
+  ): Promise<SideBody> {
+    const [{ kind, page, slug, arms }, state, parts] = await Promise.all([
+      read(pageId, side),
+      styles.state(),
+      db
+        .select()
+        .from(schema.pages)
+        .where(
+          inArray(schema.pages.slug, [siteParts.header, siteParts.footer]),
+        ),
+    ]);
+    const fromDraft = drafted.has(kind);
+    // The header and footer draw alone.
+    const part = (partSlug: string) => {
+      const found = sitePartSlugs.includes(slug)
+        ? undefined
+        : parts.find((item) => item.slug === partSlug);
+      if (!found) return null;
+      return fromDraft ? draftOf(found) : liveOf(found);
+    };
+    return {
+      kind,
+      page,
+      header: part(siteParts.header),
+      footer: part(siteParts.footer),
+      styles: fromDraft ? state.draft : state.published,
+      ...(arms ? { arms } : {}),
+    };
+  }
+
+  /**
+   * What a side is and is called ("Draft", "Version 3", "Variant B"),
+   * refused as `pageSide` refuses it: a share link checks both its sides
+   * this way before it's made.
+   */
+  async function describe(pageId: string, side: ComparePageSide) {
+    const { kind, label } = await read(pageId, side);
+    return { kind, label };
+  }
+
   return {
     /**
-     * One side of a page. A page that doesn't exist, a version of another
-     * page and the live side of a page that isn't published are 404.
+     * One side of a page. A page that doesn't exist, a version or edit of
+     * another page, an edit already decided, an experiment that doesn't
+     * run on the page, and the live side (or a variant) of a page that
+     * isn't published are 404. `seal` locks members-only content (PRD 94)
+     * before the images and terms are read, so none of it shows through.
      */
     async pageSide(
       pageId: string,
       side: ComparePageSide,
+      seal?: (data: SideBody) => Promise<SideBody>,
     ): Promise<ComparePageSideData> {
-      const versionId = versionIdOf(side);
-      const kind = versionId ? "version" : side === "draft" ? "draft" : "live";
-      const [[row], version, state, parts] = await Promise.all([
-        db.select().from(schema.pages).where(eq(schema.pages.id, pageId)),
-        versionId ? versions.get(pageId, versionId) : null,
-        styles.state(),
-        db
-          .select()
-          .from(schema.pages)
-          .where(
-            inArray(schema.pages.slug, [siteParts.header, siteParts.footer]),
-          ),
-      ]);
-      if (!row)
-        throw new HTTPException(404, { message: "That page doesn't exist" });
-      const page =
-        kind === "draft"
-          ? draftOf(row)
-          : version
-            ? copyOf(version.slug, version, version.createdAt)
-            : liveOf(row);
-      if (!page)
-        throw new HTTPException(404, {
-          message: "This page isn't published, so nothing of it is live yet",
-        });
-      // The header and footer draw alone.
-      const part = (slug: string) => {
-        const found = sitePartSlugs.includes(row.slug)
-          ? undefined
-          : parts.find((item) => item.slug === slug);
-        if (!found) return null;
-        return kind === "draft" ? draftOf(found) : liveOf(found);
-      };
+      const body = await resolve(pageId, side);
+      const data = seal ? await seal(body) : body;
+      // Component instances as plain layers, after the seal, as a preview
+      // link draws them: with the components' drafts on a drafted side.
       const drawn = {
-        page,
-        header: part(siteParts.header),
-        footer: part(siteParts.footer),
+        page: data.page,
+        header: data.header,
+        footer: data.footer,
       };
-      const site = expand ? await expand(drawn, kind === "draft") : drawn;
+      const site = expand ? await expand(drawn, drafted.has(data.kind)) : drawn;
       const [assets, mentioned] = await Promise.all([
         media ? media(site) : {},
         terms ? terms(site.page.content) : undefined,
       ]);
       return {
-        kind,
+        ...data,
         ...site,
-        styles: kind === "draft" ? state.draft : state.published,
         ...(Object.keys(assets).length ? { media: assets } : {}),
         ...(mentioned?.length ? { terms: mentioned } : {}),
+      };
+    },
+
+    describe,
+
+    /**
+     * What a share link opens before its sides: their names, and whether
+     * the site has a dark mode. A side that no longer draws (its version
+     * pruned, its edit decided) is still named, and its frame says why.
+     */
+    async share(link: {
+      pageId: string;
+      title: string;
+      before: ComparePageSide;
+      after: ComparePageSide;
+      expiresAt: string;
+    }): Promise<CompareShare> {
+      const name = (side: ComparePageSide) =>
+        describe(link.pageId, side).catch(() => ({
+          kind: compareSideKind(side),
+          label: "No longer available",
+        }));
+      const [before, after, state] = await Promise.all([
+        name(link.before),
+        name(link.after),
+        styles.state(),
+      ]);
+      return {
+        title: link.title,
+        before,
+        after,
+        expiresAt: link.expiresAt,
+        dark: Boolean(state.draft.dark || state.published.dark),
       };
     },
   };

@@ -9,6 +9,7 @@
  */
 import { useEditor } from "@craftjs/core";
 import {
+  editSide,
   type Page,
   type PageEdit,
   type PageEditField,
@@ -20,7 +21,14 @@ import {
 } from "@repo/contracts";
 import { Badge, Button, cn, Feedback, Input, PanelSection } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Sparkles, X } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  Check,
+  ChevronDown,
+  GitCompareArrows,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { useContext, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { post } from "../../lib/api";
@@ -39,6 +47,7 @@ import {
   useAgentTool,
 } from "../agent-tools/agent-handoff";
 import { agentToolsKey } from "../agent-tools/queries";
+import { comparePath } from "../design/compare/search";
 import { ChangedElsewhere, type useAutosave } from "./autosave";
 import { OverlayContext, useOverlayBox } from "./overlay";
 
@@ -64,6 +73,7 @@ export function PageEditsReview({
   autosave: Autosave;
 }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { actions, query } = useEditor();
   const edits = useQuery({
     ...pageEditsOptions(page.id),
@@ -185,10 +195,31 @@ export function PageEditsReview({
             </span>
             <h2 className="font-[550] text-foreground">Suggested edits</h2>
             <Badge variant="success">{waiting.length}</Badge>
+            {/* The edit over the draft, live and full width (PRD 110). */}
             <Button
               variant="ghost"
               size="icon-sm"
               className="ml-auto"
+              aria-label="Compare with the draft"
+              title="Compare with the draft"
+              onClick={async () => {
+                // Saved first, so the draft compared is the one on screen.
+                await autosave.save().catch(() => undefined);
+                await navigate({
+                  to: comparePath,
+                  search: {
+                    page: page.id,
+                    before: "draft",
+                    after: editSide(edit.id),
+                  },
+                });
+              }}
+            >
+              <GitCompareArrows />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
               aria-label="Hide suggested edits"
               onClick={() => setOpen(false)}
             >

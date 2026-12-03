@@ -953,11 +953,19 @@ test("compare shows two variants side by side", async ({ page }) => {
   await expect(page.getByLabel("Left variant")).toHaveValue("b");
   await expect(page.getByLabel("Right variant")).toHaveValue("a");
 
-  await page.getByRole("radio", { name: "Mobile" }).click();
-  await expect(page).toHaveURL(/device=mobile/);
+  await page.getByRole("radio", { name: "390" }).click();
+  await expect(page).toHaveURL(/width=390/);
   await expect(
     page.getByRole("region", { name: "Variant B preview" }).locator("iframe"),
   ).toHaveCSS("width", "390px");
+  // An older link names a device; it opens at that device's width.
+  await page.goto("/admin/experiments/exp_1/compare?device=mobile");
+  await expect(page.getByRole("radio", { name: "390" })).toBeChecked();
+
+  // The same pair opens in Compare, with a slider and an overlay.
+  await expect(
+    page.getByRole("link", { name: "Compare with a slider or overlay" }),
+  ).toHaveAttribute("href", /\/admin\/design\/compare\?.*before=x\.exp_1\.a/);
 
   await page.getByRole("link", { name: "Back to the experiment" }).click();
   await expect(page).toHaveURL(/\/admin\/experiments\/exp_1$/);
@@ -1267,6 +1275,18 @@ test("a running test shows results over time and suggests the winner", async ({
   await expect(
     page.getByRole("link", { name: "Compare" }).first(),
   ).toHaveAttribute("href", "/admin/experiments/exp_1/compare");
+  // A variant over its control, with a slider and an overlay (PRD 110).
+  await page.getByRole("button", { name: "More actions" }).click();
+  const withControl = page.getByRole("menuitem", {
+    name: "Compare with control",
+  });
+  await expect(withControl).toHaveAttribute(
+    "href",
+    /^\/admin\/design\/compare\?/,
+  );
+  await expect(withControl).toHaveAttribute("href", /before=x\.exp_1\.a/);
+  await expect(withControl).toHaveAttribute("href", /after=x\.exp_1\.b/);
+  await page.keyboard.press("Escape");
   await page.getByRole("radio", { name: "Visitors" }).click();
   await expect(page.getByRole("img", { name: /new visitors/i })).toBeVisible();
   await page.getByRole("button", { name: "Complete" }).click();
