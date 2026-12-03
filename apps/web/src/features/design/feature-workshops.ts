@@ -13,6 +13,7 @@
  */
 import type { Workshop } from "@repo/ui/workshop";
 import adminList from "../admin/list.workshop";
+import adminPageTranslations from "../admin/page-translations.workshop";
 import affiliatesLinks from "../affiliates/links.workshop";
 import agentHandoff from "../agent-tools/agent-handoff.workshop";
 import answersMarkdown from "../answers/markdown.workshop";
@@ -28,6 +29,7 @@ import storeCartPreviewLabel from "../store/cart/preview-label.workshop";
 /** Each workshop file's entries, by its component file's path under features/. */
 export const featureWorkshopFiles: Record<string, Record<string, Workshop>> = {
   "admin/list": adminList,
+  "admin/page-translations": adminPageTranslations,
   "affiliates/links": affiliatesLinks,
   "agent-tools/agent-handoff": agentHandoff,
   "answers/markdown": answersMarkdown,
