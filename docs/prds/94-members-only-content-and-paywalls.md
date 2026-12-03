@@ -570,3 +570,8 @@ Open:
   accept it (102C's lane).
 - Store purchases from a paywall aren't counted as that paywall's conversions in Admin →
   Paywalls.
+- Deleting a product a lock names takes the lock's access away from its buyers. Only a page's
+  own product refuses deletion (400); any other product named by a lock can still be deleted.
+- Switching an email lock that has free reads on to Pay to unlock keeps the free reads on.
+- The paywall's "Already a member? Sign in" footer shows to buyers too, where it reads oddly,
+  and the product editor's description hint doesn't fit a page product.
