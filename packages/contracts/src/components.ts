@@ -57,7 +57,7 @@ export const componentPropKinds = [
 ] as const;
 export type ComponentPropKind = (typeof componentPropKinds)[number];
 
-const variantIdPattern = /^[A-Za-z0-9_-]{1,40}$/;
+export const variantIdPattern = /^[A-Za-z0-9_-]{1,40}$/;
 const propKeyPattern = /^[a-z][a-zA-Z0-9]{0,39}$/;
 
 /**

@@ -39,6 +39,7 @@ export const panelLabels: Record<WorkshopPanel, string> = {
   props: "Props",
   tokens: "Tokens",
   explore: "Explore",
+  notes: "Notes",
 };
 
 /** The inspector's tabs: a view shows the ones it has. */

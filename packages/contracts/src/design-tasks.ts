@@ -16,7 +16,11 @@ import {
   componentOverrideSchema,
 } from "./component-instance.js";
 
-export const designTaskPresets = [
+/**
+ * What an admin picks in Explore. `fix` is a note's (PRD 111): Fix with
+ * agent makes it from the note, never Explore's form.
+ */
+export const designTaskAskPresets = [
   "alternatives",
   "polish",
   "screenshot",
@@ -24,6 +28,9 @@ export const designTaskPresets = [
   "states",
   "feature",
 ] as const;
+export type DesignTaskAskPreset = (typeof designTaskAskPresets)[number];
+
+export const designTaskPresets = [...designTaskAskPresets, "fix"] as const;
 export type DesignTaskPreset = (typeof designTaskPresets)[number];
 
 export const designTaskPresetLabels: Record<DesignTaskPreset, string> = {
@@ -33,6 +40,7 @@ export const designTaskPresetLabels: Record<DesignTaskPreset, string> = {
   figma: "Match a Figma frame",
   states: "Show all states",
   feature: "Try a new feature",
+  fix: "Fix a note",
 };
 
 /** The presets that work from an image the admin adds. */
@@ -172,7 +180,7 @@ export const designTaskCreateSchema = z
       .string()
       .regex(designTargetPattern, "Not a component's id")
       .nullable(),
-    preset: z.enum(designTaskPresets),
+    preset: z.enum(designTaskAskPresets),
     count: z
       .number()
       .int()
@@ -198,9 +206,10 @@ export const designTaskCreateSchema = z
 export type DesignTaskCreate = z.input<typeof designTaskCreateSchema>;
 
 /** The variants a task asks for. */
-export const designTaskCount = (
-  task: Pick<z.output<typeof designTaskCreateSchema>, "preset" | "count">,
-) =>
+export const designTaskCount = (task: {
+  preset: DesignTaskPreset;
+  count?: number;
+}) =>
   task.count ??
   (task.preset === "alternatives" ? designTaskLimits.count.default : 1);
 
@@ -357,6 +366,8 @@ function ask(task: Pick<DesignTask, "preset" | "count" | "targetName">) {
       return `show every state ${name} is missing (empty, loading, error, long text and the like)`;
     case "feature":
       return name ? `try a new feature in ${name}` : "make a new component";
+    case "fix":
+      return `fix what a note pinned on ${name} asks for`;
   }
 }
 
@@ -375,7 +386,12 @@ export function designTaskPrompt(
     `Design task ${task.id} in this site's admin (Design → Explore) asks you to ${ask(task)}.`,
     `Call get_component_context with taskId "${task.id}": it returns the component, its states, the tokens and site styles, where it's used and screenshots.`,
   ];
-  if (task.text) lines.push(`The admin adds: ${task.text}`);
+  if (task.preset === "fix") {
+    if (task.text) lines.push(`The note says: ${task.text}`);
+    lines.push(
+      `Call list_annotations with taskId "${task.id}" for the element it's pinned on, at the state and width in view. When it's fixed, call mark_annotation_fixed with the note's id and a line on what you changed: a person reviews it and resolves the note.`,
+    );
+  } else if (task.text) lines.push(`The admin adds: ${task.text}`);
   if (kind === "component")
     lines.push(
       `Save ${task.count === 1 ? "the variant" : `${task.count} variants`} with save_component_variants, each with a name, a one-line rationale (note) and overrides on the main's layers. They're saved as drafts: nothing on the site changes until an admin applies and publishes one.`,

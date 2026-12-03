@@ -100,4 +100,54 @@ Part A needs PRD 108 part A and PRD 109 part A.
 
 ## Implementation Notes
 
-(Filled in as each part ships.)
+### Part A (2026-12-03)
+
+Where things live:
+
+- **Contracts**: `packages/contracts/src/annotations.ts` (the pin, statuses and their labels,
+  filters, limits, the note, the list, Fix, the inbox, `annotationStatus`, `annotationReview`
+  and the tools' inputs); `compare.ts` gains a component's sides; `design-tasks.ts` gains the
+  `fix` preset, kept out of Explore's menu (`designTaskAskPresets`); `audit.ts` the actions.
+- **Database**: `page_comment_threads` gains `component`, `variant`, `pin`, `design_task_id` and
+  `fixed_at`, and `page_id` becomes nullable. Migration `0097_annotations` (generated with
+  drizzle-kit, `SET LOCAL lock_timeout = '5s'`).
+- **Server**: `modules/annotations/` (`service.ts`, `routes.ts`) over `pages/comments.ts`, which
+  now serves threads on pages and on components; `agent-tools/annotation-tools.ts`;
+  `compare`'s `componentSide` and `GET /api/admin/compare/components/{componentId}/{side}`.
+- **Web**: `apps/web/src/features/design/annotate/` (`use-notes.tsx`, `layer.tsx`, `snap.ts`,
+  `panel.tsx`, `inbox.tsx`, `queries.ts`); `LiveFrame` and `SideFrame` take an overlay; the
+  inspector's Notes tab; `VariantCompare` in `compare/view.tsx`; the inbox in the admin header
+  and the Design toolbar.
+
+Decisions:
+
+- A note is a PRD 83 thread with a component instead of a page, so replies, mentions, their
+  emails, unread and resolve are the same code, and authors show through the same helpers.
+- The status is worked out from the note and its task, never stored, so the agent's progress
+  on the task moves the note with no second writer.
+- The panel groups a component's notes by the part they're pinned on (Button, Price card),
+  because a component's view shows only that component's notes.
+- A pin keeps a path of child indexes from its state's root, skipping `<style>` and the state's
+  label, so it finds its part at any width and in compare's frame too. It falls back to its
+  place in the frame once the part has gone.
+- Pins show in every frame that draws their state, and only for notes that aren't resolved. In
+  compare they show on both sides side by side, and on the after side in the slider and the
+  overlay.
+- Ready to review needed a compare of a reusable component's variant against Current, which
+  PRD 110 had left open. This part adds it as a side read through the admin API (see PRD 110's
+  notes). A code component's note reviews against main.
+- Fix all sends the ticked notes, or every open note shown, up to 20 at once. The queue's room is
+  checked for all of them before any task is made, and a note already with the agent makes no
+  second task.
+- The inbox says where, never who, and the tools give agents notes without names, so PRD 114's
+  masking for the demo viewer has no new path to cover.
+- On a phone the header's Open app becomes an icon, so the inbox fits beside the site's name.
+
+Open items:
+
+- Part B: pins on app pages in dev, pins in the Map, Clear resolved with archive, and email
+  digests of mentions and ready-to-review items.
+- Pins on a compare of two page versions (PRD 110's page sides) aren't drawn; notes are on
+  components only.
+- A note pinned on a part that's since gone sits where it was in the frame, with no "removed"
+  label as a page comment has.

@@ -28,6 +28,11 @@ import {
   createEventStore,
   type EventStore,
 } from "../modules/analytics/store.js";
+import { annotationRoutes } from "../modules/annotations/routes.js";
+import {
+  type Annotations,
+  createAnnotations,
+} from "../modules/annotations/service.js";
 import { answerRoutes } from "../modules/answers/routes.js";
 import { answersFeedRoutes } from "../modules/answers/rss.js";
 import { answersSource } from "../modules/answers/seo.js";
@@ -371,6 +376,7 @@ export function apiRoutes(
       components,
       design,
     }),
+    annotations = createAnnotations(db, { comments, tasks: designTasks }),
     community = createCommunity(db),
     mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
       logger: createLogger(env),
@@ -451,6 +457,8 @@ export function apiRoutes(
     design?: Design;
     // Explore's design tasks (PRD 109); tests give one with their own storage.
     designTasks?: DesignTasks;
+    // Notes on components (PRD 111), sent to the agent as design tasks.
+    annotations?: Annotations;
     // The community (PRD 102); tests give one with their own link previews.
     community?: Community;
     // MCP analytics (PRD 113); tests give a fake PostHog client.
@@ -804,6 +812,7 @@ export function apiRoutes(
             drafts
               ? expandDrafts(value, components)
               : expandLive(value, components),
+          components,
         }),
         {
           links: previewLinks,
@@ -905,6 +914,7 @@ export function apiRoutes(
     .route("/api", designRoutes(auth, design))
     .route("/api", mcpAnalyticsRoutes(auth, mcpAnalytics))
     .route("/api", designTaskRoutes(auth, designTasks))
+    .route("/api", annotationRoutes(auth, annotations))
     .route(
       "/api",
       agentToolRoutes(
@@ -946,6 +956,7 @@ export function apiRoutes(
             design,
             mcpAnalytics,
             designTasks,
+            annotations,
             siteStyles,
           },
           {

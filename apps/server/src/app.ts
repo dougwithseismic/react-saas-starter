@@ -44,6 +44,7 @@ import {
   createEventStore,
   type EventStore,
 } from "./modules/analytics/store.js";
+import { annotationPaths } from "./modules/annotations/routes.js";
 import { answersSource } from "./modules/answers/seo.js";
 import { createAnswers } from "./modules/answers/service.js";
 import { type Audience, createAudience } from "./modules/audience/service.js";
@@ -553,8 +554,11 @@ export function createApp(
   newsletter.onPublished(clearSite);
   // Admin screens and the agent tools are where pages and tests change.
   app.use("/api/admin/*", (c, next) =>
-    // Comments and presence (PRD 83) change nothing visitors see.
-    commentPaths.test(c.req.path) || componentPresencePaths.test(c.req.path)
+    // Comments and presence (PRD 83) and notes (PRD 111) change nothing
+    // visitors see.
+    commentPaths.test(c.req.path) ||
+    componentPresencePaths.test(c.req.path) ||
+    annotationPaths.test(c.req.path)
       ? next()
       : clearRendered(c, next),
   );

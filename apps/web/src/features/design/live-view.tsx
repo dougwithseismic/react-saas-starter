@@ -116,6 +116,7 @@ export function useLiveView({
   bg,
   widths,
   stage,
+  notes,
 }: {
   entry: WorkshopEntry;
   record: DesignRecord | undefined;
@@ -128,6 +129,8 @@ export function useLiveView({
   /** The widths in view, and where their frames are, for Explore. */
   widths: readonly number[];
   stage: RefObject<HTMLElement | null>;
+  /** The Notes tab (PRD 111). */
+  notes: ReactNode;
 }): {
   live: LiveEdits;
   buttons: ReactNode;
@@ -268,6 +271,7 @@ export function useLiveView({
             }
           />
         ),
+        notes,
       }}
     />
   );

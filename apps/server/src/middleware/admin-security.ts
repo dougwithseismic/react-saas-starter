@@ -25,6 +25,8 @@ const notAdminChanges = [
   // The page editor's heartbeat and unread marks (PRD 83) change nothing.
   /^\/api\/admin\/pages\/[^/]+\/presence(\/[^/]+)?$/,
   /^\/api\/admin\/pages\/[^/]+\/comments\/read$/,
+  // Unread marks on notes (PRD 111), as on page comments.
+  /^\/api\/admin\/design\/annotations\/read$/,
   // A component's soft lock (PRD 78), as a page's.
   /^\/api\/admin\/components\/[^/]+\/presence(\/[^/]+)?$/,
 ];

@@ -29,7 +29,7 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
+import { AppWindow, ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
 import {
   type AnchorHTMLAttributes,
   type ForwardedRef,
@@ -40,6 +40,7 @@ import { Loading } from "../../components/query-state";
 import { useHydrated } from "../../lib/ssr";
 import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
+import { InboxButton } from "../design/annotate/inbox";
 import { SiteStatusBar } from "../site-status/admin-bar";
 import {
   type AdminSection,
@@ -408,9 +409,20 @@ export function AdminShell() {
           </span>
         }
         end={
-          <Button asChild variant="secondary">
-            <Link to="/account">Open app</Link>
-          </Button>
+          <span className="flex items-center gap-1">
+            <InboxButton />
+            {/* On a phone, an icon: the inbox beside it needs the room. */}
+            <Button
+              asChild
+              variant="secondary"
+              className="max-sm:w-7.5 max-sm:px-0"
+            >
+              <Link to="/account">
+                <AppWindow className="sm:hidden" aria-hidden />
+                <span className="max-sm:sr-only">Open app</span>
+              </Link>
+            </Button>
+          </span>
         }
       />
       {readOnly && (

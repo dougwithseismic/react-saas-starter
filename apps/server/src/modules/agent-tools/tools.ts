@@ -74,6 +74,7 @@ import {
 import { z } from "zod";
 import type { Admin } from "../admin/service.js";
 import type { Affiliates } from "../affiliates/service.js";
+import type { Annotations } from "../annotations/service.js";
 import type { Answers } from "../answers/service.js";
 import type { Auth } from "../auth/auth.js";
 import type { Automations } from "../automations/service.js";
@@ -107,6 +108,7 @@ import type { SiteStatusService } from "../site-status/service.js";
 import type { SiteStylesStore } from "../site-styles/service.js";
 import type { OrderAdmin } from "../store/order-admin.js";
 import type { Store } from "../store/service.js";
+import { annotationTools } from "./annotation-tools.js";
 import { checkPlacedInstances, componentTools } from "./component-tools.js";
 import { courseTools } from "./course-tools.js";
 import { designTaskTools } from "./design-task-tools.js";
@@ -203,6 +205,8 @@ export type AgentToolServices = {
   // the site's styles a task's context includes.
   designTasks?: DesignTasks;
   siteStyles?: Pick<SiteStylesStore, "state">;
+  // Annotate (PRD 111): the notes pinned on components.
+  annotations?: Annotations;
 };
 
 const readOnly = { readOnlyHint: true, destructiveHint: false } as const;
@@ -1718,6 +1722,11 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       components: services.components,
       design: services.design,
       siteStyles: services.siteStyles,
+      origin: services.origin,
+    }),
+    // Notes on components (PRD 111).
+    ...annotationTools({
+      annotations: services.annotations,
       origin: services.origin,
     }),
   ];

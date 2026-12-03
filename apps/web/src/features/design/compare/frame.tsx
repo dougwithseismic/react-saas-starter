@@ -19,6 +19,7 @@
  */
 import {
   type ComparePageSideData,
+  componentVariantSide,
   type NavMode,
   pagePath,
   withoutSitePartBlocks,
@@ -43,7 +44,11 @@ import { MediaContext } from "../../site/kit/media";
 import { Content } from "../../site/page";
 import { PagePaywallsContext } from "../../site/paywall/context";
 import { SiteStylesContext, SiteStylesSheet } from "../../site-styles/sheet";
-import { compareShareSideOptions, compareSideOptions } from "./queries";
+import {
+  compareComponentSideOptions,
+  compareShareSideOptions,
+  compareSideOptions,
+} from "./queries";
 import {
   type CompareFrameMessage,
   type CompareState,
@@ -229,19 +234,30 @@ function SideDrawing({
 // The return types are written out: inferring them reads the router's
 // types, which include these pages.
 
-/** The admin's frame: a page and one of its sides. */
+/**
+ * The admin's frame: a page and one of its sides, or a reusable
+ * component's Current or one of its variants (PRD 111).
+ */
 export default function CompareFramePage(): ReactNode {
   const search = useSearch({ from: compareFramePath });
-  const side = useQuery({
+  const component = search.component;
+  const pageSide = useQuery({
     ...compareSideOptions(search.page, search.side),
-    enabled: search.page !== "",
+    enabled: !component && search.page !== "",
+  });
+  const componentSide = useQuery({
+    ...compareComponentSideOptions(
+      component ?? "",
+      search.variant ? componentVariantSide(search.variant) : "main",
+    ),
+    enabled: Boolean(component),
   });
   return (
     <SideDrawing
-      side={side}
+      side={component ? componentSide : pageSide}
       initial={search.state}
       missing={
-        search.page === ""
+        !component && search.page === ""
           ? "Pick a page to compare from Admin → Pages."
           : undefined
       }

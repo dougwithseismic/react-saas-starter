@@ -44,9 +44,11 @@ import {
   useState,
 } from "react";
 import { siteStylesOptions } from "../site-styles/queries";
+import { useNotes } from "./annotate/use-notes";
 import { kindBadge } from "./card";
 import { entryFor } from "./entry";
 import { VariantsView } from "./explore/variants-view";
+import { useWide } from "./inspector";
 import { LiveFrame, useAppTheme } from "./live-frame";
 import { useLiveView } from "./live-view";
 import { designManifestOptions } from "./queries";
@@ -181,6 +183,32 @@ function ComponentView({
   // Side by side at one scale that fits them all, or stacked, each as large
   // as fits, when that scale gets too small to read.
   const widths = width === null ? entry.widths : [width];
+  // Notes pinned on it (PRD 111): a note opens as it was pinned. On a
+  // phone, annotate mode puts the sheet away, so the frames are in reach.
+  const wide = useWide();
+  const notes = useNotes({
+    component: entry.id,
+    name: entry.name,
+    annotating: Boolean(search.annotate),
+    noteId: search.note,
+    onAnnotating: (on) =>
+      set(
+        {
+          annotate: on || undefined,
+          ...(on && !wide ? { panel: undefined } : {}),
+        },
+        true,
+      ),
+    onNote: (note) => set({ note, panel: note ? "notes" : search.panel }, true),
+    onRestore: (note) =>
+      set({
+        note: note.id,
+        panel: "notes",
+        width: note.pin.width,
+        state: note.pin.state ?? undefined,
+        theme: note.pin.theme,
+      }),
+  });
   // Part B: props and tokens edited live, the inspector and the code dock;
   // and Explore (PRD 109), which sends what's in view to the admin's agent.
   const live = useLiveView({
@@ -193,6 +221,7 @@ function ComponentView({
     bg,
     widths,
     stage,
+    notes: notes.panel,
   });
   const total = widths.reduce((sum, value) => sum + value, 0);
   const besides = width === null ? gap * (widths.length - 1) : handle;
@@ -238,6 +267,14 @@ function ComponentView({
               live={live.live}
               title={`${entry.name}${shown ? `, ${shown}` : ""} at ${value} px`}
               onFocusState={(name) => set({ state: name })}
+              overlay={notes.layer({
+                key: `${shown ?? ""}:${value}`,
+                state: shown,
+                width: value,
+                theme,
+                variant: null,
+                view: "workshop",
+              })}
               className="rounded-md shadow-card ring-1 ring-(--fr-card-border)"
             />
             {width !== null && (
@@ -349,6 +386,7 @@ function ComponentView({
               </SegmentedItem>
             </Segmented>
           )}
+          {notes.button}
           {live.buttons}
         </div>
       </div>
@@ -391,6 +429,7 @@ function ComponentView({
       </div>
       {live.dock}
       {live.inspector}
+      {notes.box}
     </div>
   );
 }

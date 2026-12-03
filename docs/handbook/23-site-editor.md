@@ -280,6 +280,13 @@ cascades with the page and the user.
   `POST …/{threadId}/resolve` and `…/reopen`, `GET /api/admin/page-comment-people` (admins who
   aren't banned). Writes are audited as `page.comment_added`, `_replied`, `_edited`, `_deleted`,
   `_resolved`, `_reopened` and need the passkey step-up like other admin changes; reads don't.
+- Threads on components (PRD 111, part A): a thread can be pinned on a component in Admin →
+  Design instead of a page. It has no `page_id`; `component`, `variant`, `pin`,
+  `design_task_id` and `fixed_at` say where and how far its agent has got (migration
+  `0097_annotations`). The page routes never list them. Replies, mentions and their emails
+  (linking the note in Design), unread and resolve are the same code, behind
+  `/api/admin/design/annotations`; see [Design workspace](design-workspace). Unread mentions,
+  on pages and components, count in the inbox in the admin header.
 - Presence: `POST /api/admin/pages/{pageId}/presence` with `{ tab, editing }` upserts the
   tab's row and answers who else is there plus the draft's `updatedAt`; `GET` answers the same
   without beating (viewers); `DELETE …/presence/{tab}` is the goodbye; `GET

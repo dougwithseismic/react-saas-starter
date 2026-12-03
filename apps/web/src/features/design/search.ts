@@ -68,8 +68,8 @@ const workshopBackground = z
   .optional()
   .catch(undefined);
 
-/** The inspector's tabs (PRD 108, part B; Explore, PRD 109). */
-export const workshopPanels = ["props", "tokens", "explore"] as const;
+/** The inspector's tabs (PRD 108, part B; Explore, PRD 109; Notes, PRD 111). */
+export const workshopPanels = ["props", "tokens", "explore", "notes"] as const;
 export type WorkshopPanel = (typeof workshopPanels)[number];
 
 /**
@@ -110,6 +110,9 @@ export const workshopSearch = z.object({
     .regex(/^[A-Za-z0-9_-]{1,40}$/)
     .optional()
     .catch(undefined),
+  // PRD 111: annotate mode (A), and the note open in the Notes panel.
+  annotate: z.boolean().optional().catch(undefined),
+  note: z.uuid().optional().catch(undefined),
 });
 export type WorkshopSearch = z.infer<typeof workshopSearch>;
 

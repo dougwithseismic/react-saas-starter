@@ -7,13 +7,13 @@
  */
 import {
   type DesignTask,
-  type DesignTaskPreset,
+  type DesignTaskAskPreset,
   type DesignTaskView,
+  designTaskAskPresets,
   designTaskImagePresets,
   designTaskImageTypes,
   designTaskLimits,
   designTaskPresetLabels,
-  designTaskPresets,
   designTaskPrompt,
   designTaskStatusLabels,
   isOpenDesignTask,
@@ -64,7 +64,7 @@ const statusBadge = {
   cancelled: "label",
 } as const;
 
-const presetHints: Record<DesignTaskPreset, string> = {
+const presetHints: Record<DesignTaskAskPreset, string> = {
   alternatives: "Different takes on it, side by side with Current.",
   polish: "Spacing, type, alignment and states, keeping what it does.",
   screenshot: "Match an image you add.",
@@ -95,7 +95,7 @@ export function ExplorePanel({
   const readOnly = isReadOnly(session.data?.user.role);
   const tasks = useQuery(designTasksOptions(target ?? undefined));
   // A new component (no target) is only ever a new feature.
-  const [preset, setPreset] = useState<DesignTaskPreset>(
+  const [preset, setPreset] = useState<DesignTaskAskPreset>(
     target ? "alternatives" : "feature",
   );
   const [count, setCount] = useState<number>(designTaskLimits.count.default);
@@ -166,13 +166,15 @@ export function ExplorePanel({
             <Field label="What to try">
               <Select
                 value={preset}
-                onValueChange={(value) => setPreset(value as DesignTaskPreset)}
+                onValueChange={(value) =>
+                  setPreset(value as DesignTaskAskPreset)
+                }
               >
                 <SelectTrigger aria-label="What to try">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {designTaskPresets.map((each) => (
+                  {designTaskAskPresets.map((each) => (
                     <SelectItem key={each} value={each}>
                       {designTaskPresetLabels[each]}
                     </SelectItem>

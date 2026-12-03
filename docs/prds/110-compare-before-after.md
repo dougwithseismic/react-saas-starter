@@ -335,8 +335,23 @@ What was checked in production, read-only:
   route isn't in the production build.
 
 Still open:
-- A component's variants against its baseline waits for PRD 109 part A.
+- ~~A component's variants against its baseline waits for PRD 109 part A.~~ Done in PRD 111
+  part A (below).
 - A header or footer test is compared on the header's or footer's own page.
 - A test on one product's page is compared on the general Product page.
 - The workshop's component view keeps its own width controls.
 
+### A component's variants (PRD 111, part A, 2026-12-03)
+
+A reusable component's variant against Current, or against another variant, is now a compare.
+PRD 111's Ready to review links to it.
+
+- `GET /api/admin/compare/components/{componentId}/{side}` (`compare/routes.ts`, the service's
+  `componentSide`) returns `main` (the draft main) or `c.<variantId>` as a page side: the
+  component's `variantTree` with no header or footer, in the draft site styles, with its images.
+  Behind `requireAdmin`, `private, no-store`. A side `compareComponentSideSchema` refuses is 400,
+  a missing component or variant 404.
+- `/admin/design/compare?component=component:<id>&variant=<id>&base=<id>` draws it
+  (`VariantCompare` in `compare/view.tsx`), with menus for each side. The frames
+  (`/admin/design/compare/frame?component=…&variant=…`) read the side through that route, so the
+  address only names it. There's no share link for these sides; a public link can't name one.

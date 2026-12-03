@@ -422,6 +422,50 @@ export const auditRules: AuditRule[] = [
     action: "design_task.updated",
     target: { type: "design_task", param: "taskId" },
   },
+  // Notes on components (PRD 111), each on its note. Fix with agent sends
+  // several at once; the tasks it makes are design tasks. An agent's reply
+  // and "fixed" are agent_tool.called, with annotation.* beside them.
+  {
+    method: "POST",
+    path: "/api/admin/design/annotations",
+    action: "annotation.added",
+    target: { type: "annotation", response: "id" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/design/annotations/fix",
+    action: "annotation.fix_requested",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/design/annotations/{noteId}/replies",
+    action: "annotation.replied",
+    target: { type: "annotation", param: "noteId" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/design/annotations/{noteId}/comments/{commentId}",
+    action: "annotation.edited",
+    target: { type: "annotation", param: "noteId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/design/annotations/{noteId}/comments/{commentId}",
+    action: "annotation.deleted",
+    target: { type: "annotation", param: "noteId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/design/annotations/{noteId}/resolve",
+    action: "annotation.resolved",
+    target: { type: "annotation", param: "noteId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/design/annotations/{noteId}/reopen",
+    action: "annotation.reopened",
+    target: { type: "annotation", param: "noteId" },
+  },
   // Preview links and scheduling (PRD 81, part B). The token is never
   // recorded; a scheduled publish is recorded as it runs.
   {
@@ -1880,6 +1924,8 @@ export const notChanges = [
   // The page editor's heartbeat and unread marks (PRD 83).
   /^\/api\/admin\/pages\/[^/]+\/presence(\/[^/]+)?$/,
   /^\/api\/admin\/pages\/[^/]+\/comments\/read$/,
+  // Unread marks on notes (PRD 111), as on page comments.
+  /^\/api\/admin\/design\/annotations\/read$/,
   // A component's soft lock (PRD 78), as a page's.
   /^\/api\/admin\/components\/[^/]+\/presence(\/[^/]+)?$/,
   // Agent tool calls: write tools are recorded by the agent tools service.
