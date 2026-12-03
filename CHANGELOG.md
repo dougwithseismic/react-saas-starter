@@ -2,6 +2,15 @@
 
 ## 2026-12-03
 
+### Component thumbnails show the finished design · Fixed
+- In the editor's Insert tab, the Stat card's thumbnail read 0% or a figure partway through
+  counting, depending on where the list was scrolled. Thumbnails now show every component as it
+  ends: figures at their value, headings filled, and anything that slides, fades or scrolls in
+  already in place.
+- The same goes for a component's version history, components used on a page while you edit it,
+  and the overlay cards in Admin → Overlays. Your published pages animate as before.
+- Try it: open a page in the editor, open Insert, scroll to Components and look at the Stat card.
+
 ### Figures that count up read right before they move · Fixed
 - Stats that count up, like the about page's "Counted in the code", now carry their real figure
   in the page itself. Search engines, link previews and anyone without JavaScript read 20%, not

@@ -11,6 +11,7 @@ import type {
 } from "@repo/contracts";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SiteContext } from "../site/kit/editable";
+import { StillMotion } from "../site/kit/motion";
 import { type OverlayFrameProps, OverlayShell } from "../site/overlays/shell";
 import { upgradeContent } from "../site/primitives";
 import { resolver } from "../site/resolver";
@@ -106,9 +107,11 @@ export function OverlayPreview({
                 formSample: sample,
               }}
             >
-              <Editor resolver={resolver} enabled={false}>
-                <Frame data={data} />
-              </Editor>
+              <StillMotion>
+                <Editor resolver={resolver} enabled={false}>
+                  <Frame data={data} />
+                </Editor>
+              </StillMotion>
             </SiteContext.Provider>
           </OverlayShell>
         </div>

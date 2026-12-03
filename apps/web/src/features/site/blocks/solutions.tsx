@@ -24,7 +24,7 @@ import {
 } from "../kit/editable";
 import type { Field } from "../kit/fields";
 import { FeatureIconView } from "../kit/glyph";
-import { prefersReducedMotion } from "../kit/motion";
+import { prefersReducedMotion, useStill } from "../kit/motion";
 import { defineBlock, Kicker } from "../kit/ui";
 import { HeroBadge, Section } from "./pages/shared";
 import "./marketing.css";
@@ -322,15 +322,17 @@ const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
  * The reference's "Step Scroll Animation": over the middle of the list's
  * time in view (15% to 75%), each rail fills in turn and the next step
  * brightens from 10% as its rail fills. Smoothed a little, like the
- * reference's. Off in the editor and with reduced motion, where every step
- * shows in full.
+ * reference's. Off in the editor, in a still preview and with reduced
+ * motion, where every step shows in full.
  */
 function useStepScroll(count: number) {
   const ref = useRef<HTMLOListElement | null>(null);
   const editing = useEditing();
+  const still = useStill();
   useEffect(() => {
     const list = ref.current;
-    if (!list || editing || count < 2 || prefersReducedMotion()) return;
+    if (!list || editing || still || count < 2 || prefersReducedMotion())
+      return;
     const dashes = [...list.querySelectorAll<HTMLElement>("[data-step-dash]")];
     const cards = [...list.querySelectorAll<HTMLElement>("[data-step-card]")];
     const stops = Array.from(
@@ -376,7 +378,7 @@ function useStepScroll(count: number) {
       for (const dash of dashes) dash.style.transform = "";
       for (const card of cards) card.style.opacity = "";
     };
-  }, [count, editing]);
+  }, [count, editing, still]);
   return ref;
 }
 

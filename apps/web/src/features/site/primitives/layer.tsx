@@ -8,6 +8,7 @@ import { useNode } from "@craftjs/core";
 import type { Motion } from "@repo/contracts";
 import type { CSSProperties, ReactNode } from "react";
 import { useEditing, useInViewRef } from "../kit/editable";
+import { useStill } from "../kit/motion";
 
 export const cx = (...names: (string | false | undefined | null)[]) =>
   names.filter(Boolean).join(" ");
@@ -26,6 +27,7 @@ const noRef = () => {};
  */
 export function useMotion(motion: Motion | undefined, block: string) {
   const enabled = useEditing();
+  const still = useStill();
   const type = motion?.type;
   const watch =
     type === "reveal" ||
@@ -34,16 +36,19 @@ export function useMotion(motion: Motion | undefined, block: string) {
     type === "wipe" ||
     type === "line" ||
     type === "zoom-out";
-  const ref = useInViewRef<HTMLElement>(watch && !enabled);
+  const ref = useInViewRef<HTMLElement>(watch && !enabled && !still);
   const style: Record<string, string> = {};
   let className: string | undefined;
   let reveal: string | undefined;
   if (type === "appear" || type === "appear-zoom" || type === "appear-grow") {
-    className = cx(
-      "site-appear",
-      type === "appear-zoom" && "site-appear-zoom",
-      type === "appear-grow" && "site-appear-grow",
-    );
+    // A still preview draws it as it ends, as the editor does (site.css).
+    className = still
+      ? undefined
+      : cx(
+          "site-appear",
+          type === "appear-zoom" && "site-appear-zoom",
+          type === "appear-grow" && "site-appear-grow",
+        );
     if (motion?.delay !== undefined)
       style["--appear-delay"] = `${motion.delay}s`;
     if (motion?.y !== undefined) style["--appear-y"] = `${motion.y}px`;

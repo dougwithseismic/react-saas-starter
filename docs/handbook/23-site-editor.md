@@ -1397,6 +1397,14 @@ shared by the web and the server:
   `outline-dark`, `link`), `motionTypes` (`appear`, `appear-zoom` and `appear-grow` on load;
   `reveal`, `grow`, `fade` and `wipe` into view; `line`, `zoom`, `zoom-out`) and `textEffects`
   (`fill`, `chars`, `count`). Motion never runs in the editor, and reduced motion turns it off.
+  Nor does it run in a still preview: `StillMotion` (`site/kit/motion.tsx`) draws everything
+  inside it in its final state (figures at their value, headings filled, reveals and entrances
+  shown, scroll effects, tickers, parallax, rotations and step scrolls held). Insert's component
+  thumbnails and a component's version history, an instance on the editing canvas, and the
+  overlay cards and gallery starters (`admin/overlay-preview.tsx`) draw inside one. Motion reads
+  it through `useStill()`; the page root then leaves `data-motion` off, a layer drops its entrance
+  class, and `useStyleClass` draws the `canvas` view. A still preview stays still all the way
+  down: `still={false}` inside one doesn't undo it.
 - `compileStyles(styles, selector, view)`: one CSS rule per bucket, tablet and phone inside
   `@container page` queries at 1280 and 810, then the states, the transition and the scroll
   effect. `view` (`StyleView`) is where it's drawn: `live` for visitors, `canvas` for the

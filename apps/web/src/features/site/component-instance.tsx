@@ -27,7 +27,7 @@ import {
   useMemo,
   useRef,
 } from "react";
-import { useEditing } from "./kit/motion";
+import { StillMotion, useEditing } from "./kit/motion";
 import { upgradeContent } from "./primitives";
 
 export type EditorComponentsValue = {
@@ -158,7 +158,10 @@ export const ComponentInstance: UserComponent<
         context.edit(component, variant);
       }}
     >
-      <DrawnTree tree={tree} resolver={query.getOptions().resolver} />
+      {/* Its main draws read-only, so its motion would play: held while editing. */}
+      <StillMotion still={editing}>
+        <DrawnTree tree={tree} resolver={query.getOptions().resolver} />
+      </StillMotion>
     </div>
   );
 };
