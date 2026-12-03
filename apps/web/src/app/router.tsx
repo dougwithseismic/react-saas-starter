@@ -236,6 +236,9 @@ const CheckoutCompletePage = closedOr(
   SiteView,
 );
 const AdminGlossaryPage = lazy(() => import("../features/glossary/admin/list"));
+const AdminGlossaryImportPage = lazy(
+  () => import("../features/glossary/admin/import"),
+);
 const GlossaryEditor = lazy(() => import("../features/glossary/admin/editor"));
 const AdminAnswersPage = lazy(() => import("../features/answers/admin/list"));
 const AnswerEditor = lazy(() => import("../features/answers/admin/editor"));
@@ -335,6 +338,7 @@ import {
 } from "../features/glossary/routes";
 import {
   adminGlossarySearch,
+  glossaryImportSearch,
   glossarySearch,
 } from "../features/glossary/search";
 import {
@@ -1298,6 +1302,13 @@ const adminGlossary = createRoute({
   component: AdminGlossaryPage,
   validateSearch: (search) => adminGlossarySearch.parse(search),
 });
+// Import from a CSV, Framer or Webflow (part B).
+const adminGlossaryImport = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "glossary/import",
+  component: AdminGlossaryImportPage,
+  validateSearch: (search) => glossaryImportSearch.parse(search),
+});
 const adminAudience = createRoute({
   getParentRoute: () => adminRoute,
   path: "audience",
@@ -1805,6 +1816,7 @@ const routeTree = root.addChildren([
     adminSiteCommunity,
     adminAnswers,
     adminGlossary,
+    adminGlossaryImport,
     adminAudience,
     adminPaywalls,
     adminForms,

@@ -242,6 +242,7 @@ export const auditActions = {
   "glossary.deleted": "Deleted a glossary term",
   "glossary.revision_published": "Published an agent's revision of a term",
   "glossary.revision_discarded": "Discarded an agent's revision of a term",
+  "glossary.imported": "Imported glossary terms",
   "agent_tool.updated": "Changed an agent tool",
   "agent_tool.called": "Ran a write tool",
   "agent_proposal.approved": "Approved an agent's proposal",

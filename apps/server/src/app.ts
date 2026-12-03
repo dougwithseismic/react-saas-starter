@@ -98,6 +98,7 @@ import {
   signHookFileLinks,
 } from "./modules/forms/files.js";
 import { createForms, type Forms } from "./modules/forms/service.js";
+import { isGlossaryImportUpload } from "./modules/glossary/import-routes.js";
 import { glossarySource } from "./modules/glossary/seo.js";
 import { createGlossary } from "./modules/glossary/service.js";
 import { glossaryLinkSources } from "./modules/glossary/sources.js";
@@ -352,14 +353,15 @@ export function createApp(
       ),
   });
   // Uploads to the media library, to forms' file fields and community posts'
-  // images, course imports' export files, and design tasks' images (PRD
-  // 109), carry their own, larger limits.
+  // images, course and glossary imports' files, and design tasks' images
+  // (PRD 109), carry their own, larger limits.
   app.use("*", (c, next) =>
     isUpload(c.req.method, c.req.path) ||
     isFormUpload(c.req.method, c.req.path) ||
     isCommunityUpload(c.req.method, c.req.path) ||
     isCourseImportUpload(c.req.method, c.req.path) ||
-    isDesignTaskUpload(c.req.method, c.req.path)
+    isDesignTaskUpload(c.req.method, c.req.path) ||
+    isGlossaryImportUpload(c.req.method, c.req.path)
       ? next()
       : smallBodies(c, next),
   );

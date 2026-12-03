@@ -1632,6 +1632,13 @@ export const auditRules: AuditRule[] = [
     action: "glossary.revision_discarded",
     target: { type: "glossary_term", param: "termId" },
   },
+  // An import (PRD 96, part B) records its counts, never the file.
+  {
+    method: "POST",
+    path: "/api/admin/glossary/import",
+    action: "glossary.imported",
+    routeDetails: true,
+  },
   {
     method: "POST",
     path: "/api/admin/authors",
@@ -1837,6 +1844,8 @@ export const notChanges = [
   /^\/api\/admin\/analytics\/conversion$/,
   // A course import's dry run (PRD 99, part C2) writes nothing.
   /^\/api\/admin\/course-imports\/check$/,
+  // A glossary import's preview (PRD 96, part B) writes nothing.
+  /^\/api\/admin\/glossary\/import\/preview$/,
   // The page editor's heartbeat and unread marks (PRD 83).
   /^\/api\/admin\/pages\/[^/]+\/presence(\/[^/]+)?$/,
   /^\/api\/admin\/pages\/[^/]+\/comments\/read$/,

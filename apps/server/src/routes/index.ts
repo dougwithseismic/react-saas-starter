@@ -117,6 +117,8 @@ import {
 import { createFormFiles, signFileLinks } from "../modules/forms/files.js";
 import { formRoutes } from "../modules/forms/routes.js";
 import { createForms, type Forms } from "../modules/forms/service.js";
+import { glossaryImportRoutes } from "../modules/glossary/import-routes.js";
+import { createGlossaryImports } from "../modules/glossary/imports.js";
 import { glossaryRoutes } from "../modules/glossary/routes.js";
 import { glossarySource } from "../modules/glossary/seo.js";
 import { createGlossary, type Glossary } from "../modules/glossary/service.js";
@@ -827,6 +829,10 @@ export function apiRoutes(
         personal: async (c) =>
           readers.holds(c) || (await requestSession(c, auth)) !== null,
       }),
+    )
+    .route(
+      "/api",
+      glossaryImportRoutes(auth, createGlossaryImports(db, glossary)),
     )
     .route("/api", glossaryRoutes(auth, glossary))
     .route(

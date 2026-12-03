@@ -88,6 +88,13 @@ const {
 } = schema;
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+export type GlossaryTransaction = Transaction;
+/** The editor's write rules, inside a transaction (`glossary.transaction`). */
+export type GlossaryWriteRules = {
+  claimNames: (id: string, name: string, aliases: string[]) => Promise<void>;
+  topicIdsFor: (names: string[]) => Promise<string[]>;
+  fileUnder: (termId: string, ids: string[]) => Promise<void>;
+};
 type TermRow = typeof glossaryTerms.$inferSelect;
 type AuthorRow = typeof authors.$inferSelect;
 type AnswerRow = typeof answers.$inferSelect;
@@ -568,6 +575,29 @@ export function createGlossary(
   return {
     /** Forgets the cached terms (tests, and changes made elsewhere). */
     forget,
+
+    /**
+     * Runs `work` in one transaction with the editor's own write rules, for
+     * the import (imports.ts): names are claimed as the editor claims them,
+     * a clash refused with a 409 naming the term; topics are found or added
+     * the same way; and a race for a name or an address rolls it all back.
+     */
+    async transaction<T>(
+      work: (tx: Transaction, rules: GlossaryWriteRules) => Promise<T>,
+    ) {
+      return guarded(() =>
+        db.transaction((tx) =>
+          work(tx, {
+            claimNames: (id, name, aliases) =>
+              claimNames(tx, id, name, aliases),
+            topicIdsFor: (names) => topicIdsFor(tx, names),
+            fileUnder: (termId, ids) => fileUnder(tx, termId, ids),
+          }),
+        ),
+      );
+    },
+    /** The author a new term gets: the writer's own profile, or the only one. */
+    defaultAuthor,
 
     /* Public: published terms only --------------------------------------- */
 

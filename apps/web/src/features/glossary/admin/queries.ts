@@ -1,14 +1,16 @@
 import {
   adminGlossaryListSchema,
   adminGlossaryTermSchema,
+  type GlossaryImportInput,
   type GlossaryLetter,
   type GlossaryListView,
   type GlossaryStatus,
+  glossaryImportResultSchema,
   glossaryMissingSchema,
   glossaryResultsSchema,
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
-import { api } from "../../../lib/api";
+import { api, post } from "../../../lib/api";
 import { adminKey } from "../../admin/queries";
 
 // Under the admin key, so admin-wide invalidation refreshes these too.
@@ -69,3 +71,18 @@ export const glossaryMissingOptions = queryOptions({
   queryFn: ({ signal }) =>
     api("/api/admin/glossary/missing", glossaryMissingSchema, signal),
 });
+
+/** Import from a CSV, Framer or Webflow (part B): the preview, then the import. */
+export const glossaryImports = {
+  preview: (input: GlossaryImportInput) =>
+    post(
+      "/api/admin/glossary/import/preview",
+      glossaryImportResultSchema,
+      input,
+    ),
+  apply: (input: GlossaryImportInput) =>
+    post("/api/admin/glossary/import", glossaryImportResultSchema, input),
+};
+
+/** Every term as CSV, in the columns the import reads. */
+export const glossaryExportUrl = "/api/admin/glossary/export.csv";

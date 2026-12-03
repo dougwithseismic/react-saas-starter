@@ -43,7 +43,15 @@ import {
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Bot, ExternalLink, Pencil, Plus, SearchX } from "lucide-react";
+import {
+  Bot,
+  Download,
+  ExternalLink,
+  FileUp,
+  Pencil,
+  Plus,
+  SearchX,
+} from "lucide-react";
 import { useState } from "react";
 import { QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
@@ -62,6 +70,7 @@ import { formatDay } from "../../answers/format";
 import {
   adminGlossaryOptions,
   glossaryAdminKey,
+  glossaryExportUrl,
   glossaryMissingOptions,
   termPath,
   termResultsOptions,
@@ -515,6 +524,20 @@ export default function AdminGlossaryPage() {
         titleOnPhones={false}
       >
         <MissingDialog onWrite={setCreating} />
+        {/* Import from a CSV, Framer or Webflow, and every term as CSV
+            (part B). */}
+        <Button asChild variant="ghost" className="shrink-0">
+          <Link to="/admin/glossary/import">
+            <FileUp />
+            <span className="max-md:sr-only">Import</span>
+          </Link>
+        </Button>
+        <Button asChild variant="ghost" className="shrink-0">
+          <a href={glossaryExportUrl} download>
+            <Download />
+            <span className="max-md:sr-only">Export CSV</span>
+          </a>
+        </Button>
         <DraftTermWithAgentDialog />
         <Button className="shrink-0" onClick={() => setCreating("")}>
           <Plus />

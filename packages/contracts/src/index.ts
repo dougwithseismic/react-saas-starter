@@ -86,6 +86,7 @@ export * from "./form-scores.js";
 export * from "./form-screens.js";
 export * from "./forms.js";
 export * from "./glossary.js";
+export * from "./glossary-import.js";
 export * from "./handbook.js";
 export * from "./inline-markdown.js";
 export * from "./languages.js";
