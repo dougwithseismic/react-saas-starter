@@ -1,5 +1,6 @@
 /*
- * An instance's settings (PRD 78): its component, with Edit and Detach; the
+ * An instance's settings (PRD 78): its component, with Edit, Detach, Swap
+ * (another component in its place, part B) and where it's used; the
  * variant it shows; its props as plain fields, each showing the
  * component's value until it's set here; and its overrides of any other
  * setting of the main's layers. A value set here shows a blue dot, which
@@ -45,9 +46,10 @@ import {
   Textarea,
   Tooltip,
 } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ChevronDown,
   Component as ComponentIcon,
   Pencil,
   Plus,
@@ -62,8 +64,9 @@ import { depthOf, treeOrder } from "../layer-ops";
 import { ColorSwatch, parseValue, useSitePalette } from "../layout-panel";
 import { shortcutText } from "../shortcuts";
 import { knownComponent } from "./known";
-import { componentsOptions } from "./queries";
+import { componentsKey, componentsOptions } from "./queries";
 import { useComponentTools } from "./tools";
+import { UsageDialog, usageWords } from "./usage";
 
 type Kind = ComponentPropKind | "style";
 type Setting = {
@@ -144,6 +147,8 @@ export function InstancePanel() {
   }));
   const tools = useComponentTools();
   const list = useQuery(componentsOptions);
+  const [usage, setUsage] = useState(false);
+  const queryClient = useQueryClient();
   const component = list.data?.components.find(
     (each) => each.id === props.component,
   );
@@ -221,6 +226,7 @@ export function InstancePanel() {
   const goneKeys = new Set(gone.map((each) => `${each.layer} ${each.prop}`));
   const main = mainLayerOf(component.tree);
   const draftVariant = known?.draft === true;
+  const swaps = tools ? tools.swapsFor(component.id) : [];
 
   return (
     <>
@@ -245,9 +251,42 @@ export function InstancePanel() {
           <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-(--fr-component)/10 text-(--fr-component)">
             <ComponentIcon className="size-3.5" />
           </span>
-          <span className="min-w-0 flex-1 truncate font-[550] text-foreground">
-            {component.name}
-          </span>
+          {tools && swaps.length > 0 ? (
+            <DropdownMenu>
+              <Tooltip content="Swap component">
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={`Swap ${component.name} for another component`}
+                    className="-mx-1 flex min-w-0 flex-1 items-center gap-1 rounded-md px-1 py-0.5 text-left font-[550] text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="truncate">{component.name}</span>
+                    <ChevronDown className="size-3 shrink-0 text-(--fr-text-muted)" />
+                  </button>
+                </DropdownMenuTrigger>
+              </Tooltip>
+              <DropdownMenuContent
+                align="start"
+                aria-label="Swap for"
+                className="max-h-72 min-w-48 overflow-y-auto"
+              >
+                <DropdownMenuLabel>Swap for</DropdownMenuLabel>
+                {swaps.map((each) => (
+                  <DropdownMenuItem
+                    key={each.id}
+                    onSelect={() => tools.swap(id, each.id)}
+                  >
+                    <ComponentIcon className="text-(--fr-component)" />
+                    <span className="truncate">{each.name}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <span className="min-w-0 flex-1 truncate font-[550] text-foreground">
+              {component.name}
+            </span>
+          )}
           {component.hasUnpublishedChanges && (
             <Tooltip content="Its main has changes that aren't on live pages yet. Publish it from Edit component, or with this page.">
               <span className="shrink-0 rounded-sm bg-warning/15 px-1.25 text-[10px] text-warning">
@@ -256,6 +295,32 @@ export function InstancePanel() {
             </Tooltip>
           )}
         </div>
+        {tools && (
+          <div className="px-2.5 pb-1.5 pl-10.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => {
+                setUsage(true);
+                // The list's usage is the saved drafts' as of its last read.
+                void queryClient.invalidateQueries({ queryKey: componentsKey });
+              }}
+              className="rounded-sm text-(--fr-text-muted) underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {usageWords(component)}
+            </button>
+          </div>
+        )}
+        {usage && tools && (
+          <UsageDialog
+            component={component}
+            pageId={tools.pageId}
+            onShow={(pageId, node) => {
+              setUsage(false);
+              tools.show(pageId, node);
+            }}
+            onClose={() => setUsage(false)}
+          />
+        )}
         <PropertyRow label="Variant">
           <Select
             value={missingVariant || variant === null ? DEFAULT : variant}

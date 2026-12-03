@@ -18,7 +18,13 @@ import {
   isOverridePath,
 } from "./component-instance.js";
 import { embedIssue } from "./embeds.js";
-import { buttonVariants, layoutIssues } from "./layout.js";
+import {
+  buttonVariants,
+  layoutIssues,
+  primitiveNames,
+  type Styles,
+  styleStates,
+} from "./layout.js";
 import {
   experimentBlockNames,
   type PageContent,
@@ -253,6 +259,8 @@ export const siteComponentSchema = z.object({
 });
 export type SiteComponent = z.infer<typeof siteComponentSchema>;
 
+export const componentUsageLimits = { instances: 100 } as const;
+
 /** A page an instance of the component is on. */
 export const componentUsageSchema = z.object({
   id: z.string(),
@@ -263,6 +271,14 @@ export const componentUsageSchema = z.object({
   instances: z.number().int(),
   /** Of those, how many show each variant, by its id (Default isn't listed). */
   variants: z.record(z.string(), z.number().int()),
+  /**
+   * The draft's instances in the page's order (the first
+   * `componentUsageLimits.instances`): each one's layer id, to open the
+   * page at it, and the variant it shows (null: Default).
+   */
+  instancesAt: z
+    .array(z.object({ id: z.string(), variant: z.string().nullable() }))
+    .default([]),
   /** Its published copy holds an instance, so a publish changes it. */
   live: z.boolean(),
 });
@@ -770,6 +786,154 @@ export function instanceIssue(
   return null;
 }
 
+/* States (PRD 78, part B) ------------------------------------------------- */
+
+/**
+ * How a component's Hover and Pressed play on a page: "whole", every
+ * layer's at once while its instance is hovered or pressed anywhere, or
+ * "layers", each layer's while that layer is. Kept in ROOT's custom
+ * (`states`); a component without it plays them by layer, as before, and
+ * so does one whose main is a site block (it has no styles to group by).
+ */
+export type ComponentStates = "whole" | "layers";
+export const componentStates = (tree: Tree): ComponentStates =>
+  tree.ROOT?.custom?.states === "whole" && canPlayWhole(tree)
+    ? "whole"
+    : "layers";
+
+/** Whether the main is a layer with styles, so it can play as one. */
+export function canPlayWhole(tree: Tree) {
+  const main = mainLayerOf(tree);
+  const node = main ? tree[main] : undefined;
+  return !!node && isPrimitive(node);
+}
+
+/**
+ * The state group an instance of the component is: a short name from its
+ * id (FNV-1a, in base 36), the same on the server and in the editor.
+ */
+export function stateGroupOf(componentId: string) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < componentId.length; i++) {
+    hash ^= componentId.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `c${(hash >>> 0).toString(36)}`;
+}
+
+const isPrimitive = (node: TreeNode) =>
+  (primitiveNames as readonly string[]).includes(node.type.resolvedName);
+const stylesOf = (node: TreeNode) =>
+  (node.props.style ?? undefined) as Styles | undefined;
+const hasStates = (styles: Styles | undefined) =>
+  styleStates.some(
+    (state) => Object.keys((styles?.[state] as object) ?? {}).length > 0,
+  );
+
+/**
+ * A layer of an instance with its state group set (PRD 78, part B): with
+ * "whole" states, the main is the group and each layer inside with a state
+ * plays with it. Any group a layer kept from an earlier instance (layers
+ * detached, then made a component) goes first, so it never names one
+ * nothing on the page is.
+ */
+function withStateGroup(
+  node: TreeNode,
+  main: boolean,
+  group: string | null,
+): TreeNode {
+  if (!isPrimitive(node)) return node;
+  const { group: had, within: played, ...rest } = stylesOf(node) ?? {};
+  const set: Pick<Styles, "group" | "within"> | null = !group
+    ? null
+    : main
+      ? { group }
+      : hasStates(rest)
+        ? { within: group }
+        : null;
+  if (!set && had === undefined && played === undefined) return node;
+  return { ...node, props: { ...node.props, style: { ...rest, ...set } } };
+}
+
+/**
+ * The states a component made from these layers starts with: "whole",
+ * unless a layer inside the main has states of its own (they keep playing
+ * by layer, so the instance works as the layers did). A layer that played
+ * with its old instance's group counts as the component's.
+ */
+export function initialStates(tree: Tree): ComponentStates {
+  if (!canPlayWhole(tree)) return "layers";
+  const main = mainLayerOf(tree);
+  for (const [id, node] of Object.entries(tree)) {
+    if (id === "ROOT" || id === main) continue;
+    const styles = stylesOf(node);
+    if (hasStates(styles) && !styles?.within) return "layers";
+  }
+  return "whole";
+}
+
+/* Swapping an instance's component (PRD 78, part B) ------------------------ */
+
+export type Swapped = {
+  instance: ComponentInstance;
+  /** What didn't carry over: its variant, values and overrides. */
+  lost: { variant: boolean; values: number; overrides: number };
+};
+
+/**
+ * An instance moved to another component ("Swap component"): the variant
+ * of the same name if the new one has it (else Default), the values of
+ * props with the same key and kind that still fit, and the overrides of
+ * layers the new main has as the same kind of block (one duplicated from
+ * the other keeps them).
+ */
+export function swapInstance(
+  instance: Pick<ComponentInstance, "variant" | "values" | "overrides">,
+  from: Pick<ComponentData, "tree" | "props" | "variants">,
+  to: { id: string } & ComponentData,
+): Swapped {
+  const variantId = instance.variant ?? null;
+  const name = from.variants
+    .find((variant) => variant.id === variantId)
+    ?.name.trim()
+    .toLowerCase();
+  const variant =
+    name === undefined
+      ? null
+      : (to.variants.find((each) => each.name.trim().toLowerCase() === name)
+          ?.id ?? null);
+  const values: Record<string, unknown> = {};
+  let lostValues = 0;
+  for (const [key, value] of Object.entries(instance.values)) {
+    const was = from.props.find((prop) => prop.key === key);
+    const prop = to.props.find((each) => each.key === key);
+    if (
+      prop &&
+      (!was || was.kind === prop.kind) &&
+      (value === null || valueFits(prop, value))
+    )
+      values[key] = value;
+    else lostValues++;
+  }
+  const overrides = instance.overrides.filter((override) => {
+    const was = from.tree[override.layer];
+    const now = to.tree[override.layer];
+    return (
+      override.layer !== "ROOT" &&
+      !!now &&
+      (!was || was.type.resolvedName === now.type.resolvedName)
+    );
+  });
+  return {
+    instance: { component: to.id, variant, values, overrides },
+    lost: {
+      variant: variantId !== null && variant === null,
+      values: lostValues,
+      overrides: instance.overrides.length - overrides.length,
+    },
+  };
+}
+
 /** The id a component's layer gets inside an instance on a page. */
 export const instanceLayerId = (instanceId: string, layerId: string) =>
   `${instanceId}--${layerId}`;
@@ -790,6 +954,10 @@ export function instanceLayers(
   const { tree } = resolveInstance(data, parsed.data, options);
   const main = mainLayerOf(tree);
   if (!main || !tree[main]) return null;
+  const group =
+    componentStates(data.tree) === "whole"
+      ? stateGroupOf(parsed.data.component)
+      : null;
   const idFor =
     options.idFor ??
     ((layerId: string) => instanceLayerId(instanceId, layerId));
@@ -810,7 +978,7 @@ export function instanceLayers(
     if (!node || Object.hasOwn(nodes, mapped(id))) continue;
     const linked = node.linkedNodes ?? {};
     nodes[mapped(id)] = {
-      ...node,
+      ...withStateGroup(node, id === main, group),
       nodes: node.nodes.map(mapped),
       linkedNodes: Object.fromEntries(
         Object.entries(linked).map(([slot, child]) => [slot, mapped(child)]),
@@ -866,6 +1034,47 @@ export function instancesByVariant(
     counts[props.variant] = (counts[props.variant] ?? 0) + 1;
   }
   return counts;
+}
+
+/**
+ * A page's instances of the component in its order (layers, then slots,
+ * from ROOT down), up to `limit`: each one's id and variant.
+ */
+export function instancesIn(
+  content: Record<
+    string,
+    {
+      type: { resolvedName: string };
+      props: unknown;
+      nodes: string[];
+      linkedNodes?: Record<string, string>;
+    }
+  >,
+  componentId: string,
+  limit: number = componentUsageLimits.instances,
+): { id: string; variant: string | null }[] {
+  const found: { id: string; variant: string | null }[] = [];
+  const seen = new Set<string>();
+  const stack = ["ROOT"];
+  while (stack.length > 0 && found.length < limit) {
+    const id = stack.pop() as string;
+    const node = content[id];
+    if (!node || seen.has(id)) continue;
+    seen.add(id);
+    const props = node.props as { component?: unknown; variant?: unknown };
+    if (
+      node.type.resolvedName === componentInstanceBlock &&
+      props.component === componentId
+    )
+      found.push({
+        id,
+        variant: typeof props.variant === "string" ? props.variant : null,
+      });
+    stack.push(
+      ...[...node.nodes, ...Object.values(node.linkedNodes ?? {})].reverse(),
+    );
+  }
+  return found;
 }
 
 /**
@@ -1175,7 +1384,10 @@ export function layerSettings(node: TreeNode): ExposableSetting[] {
 /**
  * A component's tree made from layers of a page: the layer (with what's in
  * it) under a fresh ROOT, keeping its ids so the page's instance can show
- * the same thing. Null when the layer isn't there.
+ * the same thing. Null when the layer isn't there. Its states play as a
+ * whole unless a layer inside plays its own (`initialStates`); any state
+ * group the layers kept from an instance they were detached from goes, as
+ * the new instance sets its own.
  */
 export function componentTreeFrom(content: Tree, layerId: string): Tree | null {
   const top = content[layerId];
@@ -1202,6 +1414,14 @@ export function componentTreeFrom(content: Tree, layerId: string): Tree | null {
     tree[id] = id === layerId ? { ...node, parent: "ROOT" } : node;
     stack.push(...node.nodes, ...Object.values(node.linkedNodes ?? {}));
   }
+  const whole = initialStates(tree) === "whole";
+  for (const [id, node] of Object.entries(tree))
+    if (id !== "ROOT") tree[id] = withStateGroup(node, false, null);
+  if (whole)
+    tree.ROOT = {
+      ...(tree.ROOT as TreeNode),
+      custom: { states: "whole" },
+    };
   return tree;
 }
 

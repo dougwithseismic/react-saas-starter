@@ -266,6 +266,11 @@ export type VariantMode = {
   fixedLayers?: string;
   /** Rendered inside the editor, for what watches the canvas. */
   inside?: ReactNode;
+  /**
+   * A component's canvas: its states may be the whole component's (PRD 78,
+   * part B), which the bar and the Style panel then share.
+   */
+  componentStates?: true;
 };
 
 /** What a variant's own controls reach of the editor around them. */
@@ -1631,6 +1636,7 @@ function EditorChrome({
     },
   });
   const components = useComponentsFor({
+    pageId: page.id,
     enabled: withInstances && !language,
     save: autosave.save,
     layers: tools,
@@ -1958,17 +1964,17 @@ function EditorChrome({
         }
       />
       <SoftLockBanner lock={lock} noun={variant?.presence?.noun} />
-      {variant?.bar}
-      {publishError && (
-        <div className="border-border border-b bg-panel px-2.5 py-1.25">
-          <Feedback error={publishError.message} />
-        </div>
-      )}
-      {checks.dialog}
-      {withComponents.dialog}
-      {variant?.inside}
-      <FormScreenScope.Provider value={page.id}>
-        <StyleStateProvider>
+      <StyleStateProvider component={variant?.componentStates}>
+        {variant?.bar}
+        {publishError && (
+          <div className="border-border border-b bg-panel px-2.5 py-1.25">
+            <Feedback error={publishError.message} />
+          </div>
+        )}
+        {checks.dialog}
+        {withComponents.dialog}
+        {variant?.inside}
+        <FormScreenScope.Provider value={page.id}>
           <div className="flex min-h-0 flex-1">
             {!preview && (
               <SidePanel
@@ -2092,8 +2098,8 @@ function EditorChrome({
               </BreakpointContext.Provider>
             )}
           </div>
-        </StyleStateProvider>
-      </FormScreenScope.Provider>
+        </FormScreenScope.Provider>
+      </StyleStateProvider>
       {!preview && (
         <FloatingToolbar
           aria-label="Canvas"

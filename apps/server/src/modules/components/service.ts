@@ -27,6 +27,7 @@ import {
   expandInstances,
   freeName,
   instancesByVariant,
+  instancesIn,
   type NamedComponent,
   nothingElsewhere,
   type PageContent,
@@ -462,6 +463,7 @@ export function createComponents(
           path: pageHasAddress(row.slug) ? pagePath(row.slug) : null,
           instances: countInstances(draft, id),
           variants: instancesByVariant(draft, id),
+          instancesAt: instancesIn(draft, id),
           live: live.some((tree) => countInstances(tree, id) > 0),
         });
         byComponent.set(id, list);

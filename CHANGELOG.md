@@ -2,6 +2,24 @@
 
 ## 2026-12-03
 
+### Hover and Pressed for whole components, Swap component, and where each component is used (PRD 78, part B1) · New
+- A component's **Hover** and **Pressed** can now play for the **whole component**: point
+  anywhere on a card and its title, fill and button all change together, with each layer's own
+  transition. Choose it in the component's settings under **States**; new components start that
+  way, and components you already have keep playing layer by layer until you change it.
+- While editing a component, **Rest / Hover / Pressed** above the canvas shows every layer in
+  that state; select a layer and change its styles to set them for that state. Each variant can
+  have its own.
+- **Swap component**: click an instance's component name in its panel to put another
+  component in its place. It keeps the variant with the same name, the prop values that fit and
+  the overrides of layers the new one has, and tells you what it couldn't keep, with Undo.
+- **Where it's used**: every page with an instance, live or draft only, each instance with its
+  variant, filtered by variant, and **Show** to open the page with that instance selected. Open
+  it from the instance count under an instance's name, the variants bar or the component's
+  settings.
+- Try it: open a component, set **States** to Whole component, pick **Hover** above the canvas
+  and change a layer's colour, then hover an instance on the live page after publishing.
+
 ### The demo site's plans are priced in pounds · Improved
 - Pro is now £15 a month and Team £8 a seat a month, in pounds like the shop, so the pricing page,
   Billing, the cart and checkout show one currency. Billing says "Prices are in GBP (£)".

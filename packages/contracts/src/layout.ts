@@ -210,6 +210,20 @@ export function transitionEasingCss(
 }
 
 /**
+ * A state group (PRD 78, part B): Hover and Pressed that play when a layer
+ * around this one is hovered or pressed, rather than this one. A
+ * component's instance is one: its main is the group (`group`, which gives
+ * it the class `stateGroupClass`), and the layers inside it with states
+ * play with it (`within`). The name comes from the component's id, so one
+ * component inside another keeps its own states.
+ */
+export const stateGroupPattern = /^[a-z0-9]{1,24}$/;
+/** The class a state group's layer carries, which its layers' rules name. */
+export const stateGroupClass = (group: string) => `sg-${group}`;
+const isStateGroup = (value: unknown): value is string =>
+  typeof value === "string" && stateGroupPattern.test(value);
+
+/**
  * A scroll effect (PRD 79): the layer moves, scales, turns or fades from
  * `from` to `to` as it passes through the screen (`range`), or drifts at a
  * parallax `speed` (below 1 slower than the page, above 1 faster).
@@ -258,11 +272,16 @@ const scrollRangeCss: Record<ScrollRange, string> = {
 
 /**
  * A layer's styles: desktop, then what tablet and phone change, its hover
- * and pressed states, how it moves between them, and its scroll effect.
+ * and pressed states, how it moves between them, its scroll effect, and
+ * the state group it is or plays with (see `stateGroupPattern`).
  */
 export type Styles = Partial<Record<Breakpoint | StyleState, StyleMap>> & {
   transition?: Transition;
   scroll?: ScrollEffect;
+  /** This layer is a state group of this name. */
+  group?: string;
+  /** This layer's states play when the group of this name is hovered or pressed. */
+  within?: string;
 };
 /** The buckets that hold CSS properties. */
 const mapBuckets = [...breakpoints, ...styleStates] as const;
@@ -468,9 +487,39 @@ const motionAllowed = "@media (prefers-reduced-motion: no-preference)";
 const scrollTimelines = "@supports (animation-timeline: view())";
 
 /**
- * The states' rules. Live, hover is for fine pointers (a touch would leave
- * it stuck on) and keyboard focus, pressed is :active, and what moves the
- * layer (scale, rotate, translate) is left out for visitors who reduce
+ * Where a state plays, live: the layer itself, or the state group it plays
+ * with (PRD 78, part B). Hover is for fine pointers (a touch would leave it
+ * stuck on) and keyboard focus, on the layer or, for a group, anything in
+ * it; pressed is :active.
+ */
+function liveTargets(
+  styles: Styles,
+  selector: string,
+  state: StyleState,
+): [selector: string, at?: string][] {
+  const group = isStateGroup(styles.within)
+    ? `.${stateGroupClass(styles.within)}`
+    : null;
+  if (state === "pressed")
+    return [[group ? `${group}:active ${selector}` : `${selector}:active`]];
+  if (group)
+    return [
+      [`${group}:hover ${selector}`, finePointer],
+      [`${group}:has(:focus-visible) ${selector}`],
+    ];
+  return [
+    [`${selector}:hover`, finePointer],
+    [`${selector}:focus-visible`],
+    // A group's own states show while something in it has keyboard focus.
+    ...(isStateGroup(styles.group)
+      ? [[`${selector}:has(:focus-visible)`] as [string]]
+      : []),
+  ];
+}
+
+/**
+ * The states' rules (see liveTargets for where they play live). What moves
+ * the layer (scale, rotate, translate) is left out for visitors who reduce
  * motion. A preview draws the whole state outright, at a state's
  * specificity: the editor asked to see it.
  */
@@ -486,9 +535,7 @@ function stateRules(styles: Styles, selector: string, view: StyleView) {
     const targets: [selector: string, at?: string][] =
       view !== "live"
         ? [[`${selector}${selector}`]]
-        : state === "hover"
-          ? [[`${selector}:hover`, finePointer], [`${selector}:focus-visible`]]
-          : [[`${selector}:active`]];
+        : liveTargets(styles, selector, state);
     const wrap = (at: string | undefined, css: string) =>
       at ? within(at, css) : css;
     for (const [target, at] of targets) {
@@ -778,6 +825,10 @@ function styleIssue(value: unknown): LayoutIssue | null {
     }
     if (bucket === "scroll") {
       if (scrollIssue(map)) return "scroll";
+      continue;
+    }
+    if (bucket === "group" || bucket === "within") {
+      if (map !== undefined && !isStateGroup(map)) return "style";
       continue;
     }
     if (!styleBuckets.has(bucket)) return "style";

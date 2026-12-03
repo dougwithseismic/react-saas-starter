@@ -39,21 +39,23 @@ export function sx(
 }
 
 /**
- * Merges styles bucket by bucket; later values win. A later transition or
- * scroll effect replaces an earlier one.
+ * Merges styles bucket by bucket; later values win. A later transition,
+ * scroll effect or state group replaces an earlier one.
  */
 export function merge(...list: (Styles | undefined)[]): Styles {
   const out: Styles = {};
   for (const styles of list) {
     if (!styles) continue;
-    const { transition, scroll, ...buckets } = styles;
+    const { transition, scroll, group, within, ...buckets } = styles;
     for (const [bucket, map] of Object.entries(buckets) as [
-      Exclude<keyof Styles, "transition" | "scroll">,
+      Exclude<keyof Styles, "transition" | "scroll" | "group" | "within">,
       StyleMap,
     ][])
       out[bucket] = { ...out[bucket], ...map };
     if (transition) out.transition = transition;
     if (scroll) out.scroll = scroll;
+    if (group) out.group = group;
+    if (within) out.within = within;
   }
   return out;
 }

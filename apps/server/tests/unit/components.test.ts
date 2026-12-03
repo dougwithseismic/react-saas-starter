@@ -6,15 +6,19 @@ import {
   applyVariant,
   buildContent,
   type ComponentData,
+  compileStyles,
   componentDataSchema,
+  componentStates,
   componentTreeFrom,
   componentTreeIssue,
   componentUpdateSchema,
   diffOverrides,
   expandInstances,
   importPageInputSchema,
+  initialStates,
   instanceIssue,
   instanceLayers,
+  instancesIn,
   layerSettings,
   type PageContent,
   pageContentSchema,
@@ -24,8 +28,11 @@ import {
   readPath,
   readyVariants,
   resolveInstance,
+  type Styles,
   setInstanceText,
+  stateGroupOf,
   structureChanged,
+  swapInstance,
   tidyComponent,
   valueFits,
 } from "@repo/contracts";
@@ -662,4 +669,268 @@ test("Apply makes a variant the main: its settings in the layers, its props' def
   assert.deepEqual(compact?.props, card().props);
   assert.equal(applyVariant(card(), "gone"), null);
   assert.equal(base.tree.cta?.props.variant, "dark", "the input is untouched");
+});
+
+// Part B: states that play as a whole, Swap component and where it's used.
+
+const styleOf = (layer: PageContent[string] | undefined) =>
+  layer?.props.style as Styles | undefined;
+
+const styled = (states: "whole" | undefined): ComponentData => {
+  const data = card();
+  data.tree.ROOT = {
+    ...(data.tree.ROOT as PageContent[string]),
+    custom: states ? { states } : {},
+  };
+  data.tree.card = {
+    ...(data.tree.card as PageContent[string]),
+    props: { style: { hover: { background: "var(--sky)" } } },
+  };
+  data.tree.cta = {
+    ...(data.tree.cta as PageContent[string]),
+    props: {
+      ...data.tree.cta?.props,
+      style: { pressed: { scale: 0.98 }, within: "cstale" },
+    },
+  };
+  return data;
+};
+
+test("a group's states play on the layers inside it, by mouse, keyboard or press", () => {
+  const inside = compileStyles(
+    {
+      hover: { opacity: 0.5 },
+      pressed: { background: "var(--sky)" },
+      within: "cabc",
+    },
+    ".x",
+  );
+  assert.match(inside, /\.sg-cabc:hover \.x\{opacity:0\.5/);
+  assert.match(inside, /\.sg-cabc:has\(:focus-visible\) \.x\{opacity:0\.5/);
+  assert.match(inside, /\.sg-cabc:active \.x\{background:var\(--sky\)/);
+  assert.doesNotMatch(inside, /\.x:hover/);
+  const group = compileStyles({ hover: { opacity: 0.5 }, group: "cabc" }, ".x");
+  assert.match(group, /\.x:hover\{opacity:0\.5/);
+  assert.match(group, /\.x:has\(:focus-visible\)\{opacity:0\.5/);
+  // A name that isn't a group's plays on the layer itself.
+  const odd = compileStyles(
+    { hover: { opacity: 0.5 }, within: "x y{}" } as never,
+    ".x",
+  );
+  assert.match(odd, /\.x:hover\{opacity:0\.5/);
+  assert.doesNotMatch(odd, /sg-/);
+});
+
+test("a page's layer names its state group by a short plain word", () => {
+  const page = (style: unknown): PageContent => ({
+    ROOT: node("Page", {}, null, ["box"]),
+    box: node("Stack", { style }, "ROOT"),
+  });
+  assert.equal(
+    pageContentSchema.safeParse(page({ group: "c1x2", within: "c9" })).success,
+    true,
+  );
+  for (const style of [
+    { group: "C1" },
+    { within: "a b" },
+    { group: 3 },
+    { within: "x".repeat(25) },
+  ])
+    assert.equal(
+      pageContentSchema.safeParse(page(style)).success,
+      false,
+      JSON.stringify(style),
+    );
+});
+
+test("an instance whose states play as a whole groups its main, and layers with states play with it", () => {
+  const group = stateGroupOf("comp_1");
+  assert.match(group, /^c[a-z0-9]+$/);
+  assert.equal(stateGroupOf("comp_1"), group, "the same every time");
+  const whole = instanceLayers(
+    styled("whole"),
+    "i1",
+    {
+      parent: "ROOT",
+      hidden: false,
+      props: { component: "comp_1", values: {}, overrides: [] },
+    },
+    { drafts: true },
+  );
+  assert.ok(whole);
+  assert.equal(styleOf(whole.nodes.i1)?.group, group);
+  assert.equal(styleOf(whole.nodes["i1--cta"])?.within, group);
+  assert.equal(
+    styleOf(whole.nodes["i1--title"]),
+    undefined,
+    "a layer without states is left alone",
+  );
+  // By layer, the stale group a layer kept goes and none is set.
+  const layers = instanceLayers(
+    styled(undefined),
+    "i1",
+    {
+      parent: "ROOT",
+      hidden: false,
+      props: { component: "comp_1", values: {}, overrides: [] },
+    },
+    { drafts: true },
+  );
+  assert.ok(layers);
+  assert.equal(styleOf(layers.nodes.i1)?.group, undefined);
+  assert.equal(styleOf(layers.nodes["i1--cta"])?.within, undefined);
+  assert.deepEqual(styleOf(layers.nodes["i1--cta"])?.pressed, {
+    scale: 0.98,
+  });
+  assert.equal(componentStates(styled("whole").tree), "whole");
+  assert.equal(componentStates(styled(undefined).tree), "layers");
+});
+
+test("layers made a component play as a whole, unless a layer inside plays its own", () => {
+  const page = (inner: unknown): PageContent => ({
+    ROOT: node("Page", {}, null, ["box"]),
+    box: node("Stack", { style: { group: "cold" } }, "ROOT", ["label"]),
+    label: node("Text", { text: "Hi", style: inner }, "box"),
+  });
+  const played = componentTreeFrom(
+    page({ hover: { opacity: 1 }, within: "cold" }),
+    "box",
+  );
+  assert.ok(played);
+  assert.equal(
+    played.ROOT?.custom?.states,
+    "whole",
+    "its old group's layer counts",
+  );
+  assert.equal(styleOf(played.box)?.group, undefined, "the old group goes");
+  assert.equal(styleOf(played.label)?.within, undefined);
+  const own = componentTreeFrom(page({ hover: { opacity: 1 } }), "box");
+  assert.ok(own);
+  assert.equal(own.ROOT?.custom?.states, undefined);
+  assert.equal(initialStates(own), "layers");
+  // A site block's main has no styles to group by.
+  const block: PageContent = {
+    ROOT: node("Page", {}, null, ["hero"]),
+    hero: node("HeroBlock", {}, "ROOT"),
+  };
+  const tree = componentTreeFrom(block, "hero");
+  assert.ok(tree);
+  assert.equal(initialStates(tree), "layers");
+  tree.ROOT = {
+    ...(tree.ROOT as PageContent[string]),
+    custom: { states: "whole" },
+  };
+  assert.equal(componentStates(tree), "layers");
+});
+
+test("a swapped instance keeps the variant of the same name, the values that fit and the overrides of layers it has", () => {
+  const from = card();
+  from.props.push({
+    key: "price",
+    label: "Price",
+    kind: "text",
+    layer: "cta",
+    prop: "label",
+  });
+  const to: ComponentData & { id: string } = {
+    ...card(),
+    id: "comp_2",
+    tree: {
+      ROOT: node("Page", {}, null, ["card"]),
+      card: node("Stack", {}, "ROOT", ["title"]),
+      title: node("Text", { text: "Other" }, "card"),
+    },
+    props: [
+      {
+        key: "title",
+        label: "Title",
+        kind: "text",
+        layer: "title",
+        prop: "text",
+      },
+      {
+        key: "price",
+        label: "Price",
+        kind: "toggle",
+        layer: "title",
+        prop: "hidden",
+      },
+    ],
+    variants: [{ id: "v2", name: " secondary ", draft: false, overrides: [] }],
+  };
+  const swapped = swapInstance(
+    {
+      variant: "secondary",
+      values: { title: "Pro", price: "£9" },
+      overrides: [
+        { layer: "title", prop: "style.desktop.color", value: "red" },
+        { layer: "cta", prop: "label", value: "Go" },
+      ],
+    },
+    from,
+    to,
+  );
+  // A layer of the same id that's another kind of block drops its overrides.
+  const retyped = swapInstance(
+    {
+      variant: null,
+      values: {},
+      overrides: [{ layer: "card", prop: "style.desktop.gap", value: 4 }],
+    },
+    from,
+    {
+      ...to,
+      tree: {
+        ...to.tree,
+        card: {
+          ...(to.tree.card as PageContent[string]),
+          type: { resolvedName: "Grid" },
+        },
+      },
+    },
+  );
+  assert.equal(retyped.lost.overrides, 1);
+  assert.deepEqual(swapped.instance, {
+    component: "comp_2",
+    variant: "v2",
+    values: { title: "Pro" },
+    overrides: [{ layer: "title", prop: "style.desktop.color", value: "red" }],
+  });
+  assert.deepEqual(swapped.lost, { variant: false, values: 1, overrides: 1 });
+  const noVariant = swapInstance(
+    { variant: "compact", values: {}, overrides: [] },
+    from,
+    to,
+  );
+  assert.equal(noVariant.instance.variant, null);
+  assert.equal(noVariant.lost.variant, true);
+});
+
+test("a page's instances of a component come in its order, with their variants, up to the limit", () => {
+  const instance = (
+    component: string,
+    variant: string | null,
+    parent: string,
+  ) => node("ComponentInstance", { component, variant }, parent);
+  const page: PageContent = {
+    ROOT: node("Page", {}, null, ["one", "box", "four"]),
+    one: instance("comp_1", null, "ROOT"),
+    box: {
+      ...node("Stack", {}, "ROOT", ["two"]),
+      linkedNodes: { slot: "three" },
+    },
+    two: instance("comp_1", "secondary", "box"),
+    three: instance("comp_1", null, "box"),
+    four: instance("comp_2", null, "ROOT"),
+    loose: instance("comp_1", null, "nowhere"),
+  };
+  assert.deepEqual(instancesIn(page, "comp_1"), [
+    { id: "one", variant: null },
+    { id: "two", variant: "secondary" },
+    { id: "three", variant: null },
+  ]);
+  assert.deepEqual(
+    instancesIn(page, "comp_1", 2).map((each) => each.id),
+    ["one", "two"],
+  );
 });

@@ -400,6 +400,8 @@ test("admins make, edit, publish, restore and delete components, and live pages 
         path: `/${slug}`,
         instances: 1,
         variants: { secondary: 1 },
+        // Each instance in the page's order, for the usage view (part B).
+        instancesAt: [{ id: "inst", variant: "secondary" }],
         live: true,
       },
     ]);
