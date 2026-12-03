@@ -27,6 +27,7 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import { fullView, type Privacy, sampleRow } from "../../lib/demo-privacy.js";
+import { heldNow, reportedNow } from "../comments/service.js";
 import { overlayPages } from "../overlays/site.js";
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
@@ -160,6 +161,7 @@ export function createAdmin(db: Database) {
         pendingApplications,
         pendingProposals,
         pendingPageEdits,
+        waitingComments,
         pageCount,
         publishedPages,
       ] = await Promise.all([
@@ -186,6 +188,8 @@ export function createAdmin(db: Database) {
         ),
         // Agents' page edits wait in the editor (PRD 58).
         countOf(schema.pageEdits, eq(schema.pageEdits.status, "pending")),
+        // Comments held for approval or reported (PRD 101, part B).
+        countOf(schema.comments, or(heldNow, reportedNow)),
         // Overlays (PRD 79, part C) have their own list.
         countOf(pages, not(overlayPages)),
         countOf(pages, and(isNotNull(pages.published), not(overlayPages))),
@@ -200,6 +204,7 @@ export function createAdmin(db: Database) {
         affiliates: affiliateCount,
         pendingApplications,
         pendingProposals: pendingProposals + pendingPageEdits,
+        waitingComments,
         pages: pageCount,
         publishedPages,
       };

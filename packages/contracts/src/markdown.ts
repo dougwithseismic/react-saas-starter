@@ -81,6 +81,8 @@ export type DialectOptions = {
    * strikethrough or task lists.
    */
   compact?: boolean;
+  /** With `compact`: code and code blocks too (comments, PRD 101 part B). */
+  code?: boolean;
 };
 
 const compactRefusals: Partial<Record<Nodes["type"], string>> = {
@@ -122,11 +124,14 @@ export function dialectIssue(
   walk(tree, (node, parent) => {
     if (issue) return false;
     if (options.compact) {
-      const refused =
-        compactRefusals[node.type] ??
-        (node.type === "listItem" && typeof node.checked === "boolean"
-          ? "a task list"
-          : undefined);
+      const coded =
+        options.code && (node.type === "code" || node.type === "inlineCode");
+      const refused = coded
+        ? undefined
+        : (compactRefusals[node.type] ??
+          (node.type === "listItem" && typeof node.checked === "boolean"
+            ? "a task list"
+            : undefined));
       if (refused) {
         issue = `${refused}, which this field doesn't have`;
         return false;

@@ -49,6 +49,7 @@ import {
   adminSections,
   currentSection,
   siteSettingsPages,
+  waitingCounts,
 } from "./nav";
 import { overviewOptions } from "./queries";
 
@@ -176,11 +177,14 @@ function TourLink() {
   );
 }
 
-/** A section's count, or a warning while agents' proposals wait. */
+/**
+ * A section's count, or a warning while something waits (agents'
+ * proposals, comments to moderate).
+ */
 function SectionCount({ section }: { section: AdminSection }) {
   const overview = useQuery(overviewOptions);
   const value = section.count ? overview.data?.[section.count] : null;
-  const waiting = section.count === "pendingProposals";
+  const waiting = !!section.count && waitingCounts.includes(section.count);
   if (value == null || (waiting && !value)) return null;
   return (
     <Badge
@@ -333,7 +337,9 @@ function AdminNav({
             ? undefined
             : sections.find(
                 (section) =>
-                  section.count === "pendingProposals" && section !== active,
+                  !!section.count &&
+                  waitingCounts.includes(section.count) &&
+                  section !== active,
               );
           return (
             <div key={label} className="grid pt-3">

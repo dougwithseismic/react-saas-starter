@@ -2,6 +2,29 @@
 
 ## 2026-12-03
 
+### Comments on course lessons and newsletter posts (PRD 101, part B) · New
+- Lessons and posts now have a **Comments** section. Members ask questions and say what helped,
+  reply one level deep, and heart the comments that helped them, with a real count. Your
+  teachers' and authors' comments are marked, and you can pin one to the top.
+- Comments are written in a small editor with bold, italic, links, code and lists. Members can
+  edit theirs for 15 minutes, delete their own and report someone else's.
+- On lessons, whoever can open the lesson comments. On posts, anyone signed in, or only members
+  on a paid plan. A post's comments come with its page, so readers and search engines see them.
+- A member's first comment waits for approval, and so does one with a blocked word or a link from
+  a new account. Only its author sees it, marked "Waiting for approval", and admins hear about it
+  in their alerts. Busy commenters are slowed down.
+- **Admin → Comments** has a queue of held and reported comments with one-key actions: A to
+  approve, H to hide, L to leave it up, P to pin and D to delete. You can mute someone for a day,
+  a week or for good. All shows every comment with filters, and Settings has the rules. Every
+  action is in the audit log, and the menu shows how many wait.
+- Turn comments off for a course in its Details, for a post with its Comments switch, or for the
+  whole site in Settings. Nothing is deleted.
+- Members get an email when someone replies to their comment. Teachers and authors get one when
+  someone comments on their lesson or post. Either can be turned off in members' home.
+- Agents can list comments, read the queue, moderate a comment (once you turn that on) and sum
+  up what members said about a lesson to draft its update.
+- Try it: open a newsletter post signed in, leave a comment, then approve it in Admin →
+  Comments.
 ### Hover and Pressed for whole components, Swap component, and where each component is used (PRD 78, part B1) · New
 - A component's **Hover** and **Pressed** can now play for the **whole component**: point
   anywhere on a card and its title, fill and button all change together, with each layer's own

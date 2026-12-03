@@ -81,14 +81,19 @@ const compactActions = new Set(["paragraph", "bullet-list", "ordered-list"]);
 /**
  * Block actions in the order the menus show them, for a field's heading
  * levels; with `video` a library video too, and `compact` keeps a short
- * field's few.
+ * field's few (with `code`, a comment's: code blocks too).
  */
 export function blockActions(
   levels: readonly HeadingLevel[],
-  { video = false, compact = false } = {},
+  { video = false, compact = false, code = false } = {},
 ): BlockAction[] {
   const all = blockActionList(levels, video);
-  return compact ? all.filter((action) => compactActions.has(action.id)) : all;
+  return compact
+    ? all.filter(
+        (action) =>
+          compactActions.has(action.id) || (code && action.id === "code-block"),
+      )
+    : all;
 }
 
 function blockActionList(

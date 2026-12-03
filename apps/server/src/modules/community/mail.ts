@@ -42,6 +42,7 @@ import {
   sql,
 } from "@repo/db";
 import type { Logger } from "../../lib/logger.js";
+import type { CommentsService } from "../comments/service.js";
 import { readSettings } from "../newsletter/service.js";
 import {
   type OutgoingEmail,
@@ -56,6 +57,7 @@ import {
 } from "./service.js";
 
 const {
+  communityBans,
   communityEmails,
   communityMemberSettings,
   communityNotifications,
@@ -200,10 +202,16 @@ export function createCommunityMail(
     siteName,
     secret,
     membersHome = async () => "/members",
+    comments,
     logger,
     now = () => new Date(),
   }: {
     community: Pick<Community, "scopeFor" | "settings" | "digestFor">;
+    /**
+     * Comments on lessons and posts (PRD 101, part B): replies to a
+     * member's comment, and comments on what someone teaches or wrote.
+     */
+    comments?: Pick<CommentsService, "unmailed" | "unmark" | "reads">;
     /** PRD 100's provider adapter; null when the site has none. */
     transport: () => Transport | null;
     /** PRD 100's block: a reason sending can't go now, or null. */
@@ -511,6 +519,101 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
     }
   }
 
+  /* Comment emails (PRD 101, part B) ----------------------------------- */
+
+  /**
+   * A reply to someone's comment (their reply emails, the community's
+   * setting), and a comment on a lesson someone teaches or a post they
+   * wrote (their comment emails). Never to whoever wrote it, nor to
+   * someone who can't read it any more.
+   */
+  async function commentEmails(
+    run: CommunityMailRun,
+    sender: Transport,
+    from: string,
+  ) {
+    if (!comments) return;
+    const due = await comments.unmailed(communityMailTimes.batch);
+    if (!due.length) return;
+    const ms = communityMemberSettings;
+    const ids = [
+      ...new Set(due.flatMap((item) => [item.recipientId, item.commenterId])),
+    ];
+    const people = new Map(
+      (
+        await db
+          .select({
+            ...recipient,
+            replyEmails: ms.replyEmails,
+            commentEmails: ms.commentEmails,
+            mailable: sql<boolean>`${mailable}`,
+            banned: sql<boolean>`exists (select 1 from ${communityBans} where ${communityBans.userId} = ${users.id})`,
+          })
+          .from(users)
+          .leftJoin(ms, eq(ms.userId, users.id))
+          .where(inArray(users.id, ids))
+      ).map((row) => [row.id, row]),
+    );
+    const home = await membersHome();
+    for (const item of due) {
+      const person = people.get(item.recipientId);
+      const wants =
+        item.kind === "reply"
+          ? (person?.replyEmails ?? true)
+          : (person?.commentEmails ?? true);
+      if (
+        !person ||
+        !wants ||
+        !person.mailable ||
+        person.banned ||
+        isReadOnly(person.role) ||
+        !(await comments.reads(item.target.kind, item.target.id, person))
+      ) {
+        run.skipped++;
+        continue;
+      }
+      const key = `comment:${item.commentId}:${item.kind}`;
+      const claimId = await claim(person.id, `comment-${item.kind}`, key);
+      if (!claimId) continue;
+      const who = people.get(item.commenterId)?.name || "Someone";
+      const where = item.target.kind === "lesson" ? "lesson" : "post";
+      const href = `${origin}${item.target.href}#comment-${item.commentId}`;
+      const email = render(
+        person,
+        from,
+        {
+          subject:
+            item.kind === "reply"
+              ? `${who} replied to your comment on "${item.target.title}"`
+              : `${who} commented on "${item.target.title}"`,
+          intro:
+            item.kind === "reply"
+              ? `${who} replied to your comment on the ${where} "${item.target.title}".`
+              : `${who} commented on your ${where} "${item.target.title}".`,
+          items: [
+            {
+              title: item.target.title,
+              meta: who,
+              excerpt: communityExcerpt(item.body, 300),
+              href,
+            },
+          ],
+          action: { label: "Reply", href },
+          footer: `You get this from ${siteName}. Choose what you hear at ${origin}${home}.`,
+        },
+        item.kind === "reply" ? "reply" : "comments",
+      );
+      await transmit(
+        run,
+        sender,
+        claimId,
+        `community-${person.id}-${key}`,
+        email,
+        () => comments.unmark(item.commentId),
+      );
+    }
+  }
+
   /* Digests -------------------------------------------------------------- */
 
   async function digests(
@@ -708,8 +811,8 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
 
   return {
     /**
-     * One run: instant emails, then digests that are due, then reports
-     * that waited. Nothing while sending is blocked. Once a day it prunes
+     * One run: instant emails, comment emails, then digests that are
+     * due, then reports that waited. Nothing while sending is blocked. Once a day it prunes
      * old claims.
      */
     async tick(): Promise<CommunityMailRun> {
@@ -724,6 +827,7 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
       if (!sender || (await block())) return run;
       const from = fromAddress((await readSettings(db)).settings, siteName);
       await instant(run, sender, from);
+      await commentEmails(run, sender, from);
       await digests(run, sender, from);
       await alerts(run, sender, from);
       return run;

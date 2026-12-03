@@ -2136,6 +2136,42 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/community/drafts/{draftId}",
     action: "community.draft_discarded",
   },
+  // Comments on lessons and posts (PRD 101, part B): Admin → Comments.
+  ...(
+    [
+      ["POST", "/approve", "comment.approved"],
+      ["POST", "/hide", "comment.hidden"],
+      ["DELETE", "/hide", "comment.unhidden"],
+      ["DELETE", "", "comment.deleted"],
+      ["POST", "/dismiss", "comment.reports_dismissed"],
+      ["POST", "/pin", "comment.pinned"],
+      ["DELETE", "/pin", "comment.unpinned"],
+    ] as const
+  ).map(
+    ([method, verb, action]): AuditRule => ({
+      method,
+      path: `/api/admin/comments/{commentId}${verb}`,
+      action,
+      target: { type: "comment", param: "commentId" },
+    }),
+  ),
+  {
+    method: "POST",
+    path: "/api/admin/comments/mutes/{userId}",
+    action: "comment.member_muted",
+    target: { type: "user", param: "userId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/comments/mutes/{userId}",
+    action: "comment.member_unmuted",
+    target: { type: "user", param: "userId" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/comments/settings",
+    action: "comment.settings_updated",
+  },
 ];
 
 // Writes that change nothing worth recording, even while impersonating:

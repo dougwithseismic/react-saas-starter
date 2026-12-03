@@ -296,6 +296,9 @@ export const communityMemberSettings = pgTable("community_member_settings", {
   digest: text("digest").notNull().default("weekly"),
   mentionEmails: boolean("mention_emails").notNull().default(true),
   replyEmails: boolean("reply_emails").notNull().default(true),
+  // PRD 101, part B: emails about comments on lessons and posts they
+  // teach or wrote. Replies to their comments follow reply_emails.
+  commentEmails: boolean("comment_emails").notNull().default(true),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
 

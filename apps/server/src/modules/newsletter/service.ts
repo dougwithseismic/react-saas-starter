@@ -355,6 +355,7 @@ export function createNewsletterPosts(
       publishedAt: iso(found.publishedAt),
       createdAt: found.createdAt.toISOString(),
       updatedAt: found.updatedAt.toISOString(),
+      comments: found.comments,
       agentDrafted: !!found.agentDraftedAt,
       scheduleRequest: found.scheduleRequestedAt
         ? { at: found.scheduleRequestedAt.toISOString() }
@@ -961,6 +962,7 @@ export function createNewsletterPosts(
       const open = !check || check.open;
       const post: PublicPost = {
         ...(card as PostCard),
+        id: found.id,
         body: found.body,
         paidBody: access ? (open ? found.paidBody : null) : null,
         sealed:

@@ -544,6 +544,17 @@ the queue. It's for admins only, since an agent's writes act as an admin. The re
 account gets the digest and queue masked like the community (`communityView`). See
 [Community](community).
 
+The comment tools (PRD 101, part B, `comment-tools.ts`) are for admins. `list_comments` (reads)
+is every comment on lessons and posts, newest first, filtered by state (or `reported`), lessons
+or posts, one lesson's or post's (`target`), and words. `comment_moderation_queue` (reads) is
+the held and reported ones, longest waiting first, with why each was held and the reports'
+reasons and notes, never who reported. `moderate_comment` (writes, off until turned on)
+approves, hides, unhides, deletes, dismisses the reports on, pins or unpins a comment, audited
+like Admin → Comments. `summarise_feedback` (reads) is one lesson's or post's published comments
+as plain text from the last 90 days (or `days`), most hearted first, marked when they ask
+something or come from its teacher or author, for drafting its update. The read-only demo
+account gets them masked like the site (`commentsView`). See [Members' home](members-home).
+
 ## How it works
 
 **The registry.** Tools are defined in code with `defineTool` (`registry.ts`): a snake_case

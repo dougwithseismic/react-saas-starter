@@ -1166,6 +1166,7 @@ type DetailsDraft = {
   followLabel: string;
   followHref: string;
   certificates: boolean;
+  comments: boolean;
   seoTitle: string;
   seoDescription: string;
 };
@@ -1186,6 +1187,7 @@ const draftOf = (course: AdminCourse): DetailsDraft => ({
   followLabel: course.followUp?.label ?? "",
   followHref: course.followUp?.href ?? "",
   certificates: course.certificates,
+  comments: course.comments ?? true,
   seoTitle: course.seoTitle,
   seoDescription: course.seoDescription,
 });
@@ -1213,6 +1215,7 @@ const inputOf = (draft: DetailsDraft): CourseInput => ({
       }
     : null,
   certificates: draft.certificates,
+  comments: draft.comments,
   seoTitle: draft.seoTitle,
   seoDescription: draft.seoDescription,
 });
@@ -1239,6 +1242,7 @@ function Details({
     label: useId(),
     href: useId(),
     certificates: useId(),
+    comments: useId(),
     seoTitle: useId(),
     seoDescription: useId(),
   };
@@ -1607,6 +1611,30 @@ function Details({
               </div>
             </>
           )}
+        </SettingsCard>
+
+        <SettingsCard
+          title="Comments"
+          description="Members discuss each lesson under it. Admin → Comments holds the moderation and the site's switch."
+        >
+          <div className="grid gap-1">
+            <span className="flex items-center gap-2.5">
+              <Switch
+                id={ids.comments}
+                checked={draft.comments}
+                disabled={readOnly}
+                onCheckedChange={(on) => set("comments", on)}
+              />
+              <label htmlFor={ids.comments} className="text-foreground">
+                Comments on its lessons
+              </label>
+            </span>
+            <p className="pl-9.5 text-[12px] text-muted-foreground">
+              Students who can open a lesson comment under it and reply one
+              level deep; its teachers' comments are marked. Turning this off
+              hides them; nothing is deleted.
+            </p>
+          </div>
         </SettingsCard>
 
         <SettingsCard

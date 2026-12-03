@@ -54,6 +54,7 @@ Three columns do most of the work:
 If the break-even number looks easy to hit, the change waits. If losing that many customers would surprise us, it goes ahead, with an email to everyone it affects a month before.`;
 
 export const samplePost: PublicPost = {
+  id: "sample",
   slug: "sample",
   title: "What an annual plan taught us about pricing",
   subtitle:

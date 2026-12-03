@@ -5,7 +5,8 @@
  * sends a confirmation email first, like any signup form, with the
  * newsletter's consent line stored as proof. Once the member can read a
  * community space, the community's digest is chosen here too (PRD 102,
- * part A2), with a link to the rest of its notification settings.
+ * part A2), with a link to the rest of its notification settings; and
+ * emails about comments on lessons and posts (PRD 101, part B).
  */
 import {
   type CommunityDigest,
@@ -17,11 +18,12 @@ import {
   type SubscriberStatus,
 } from "@repo/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Mail, MessagesSquare } from "lucide-react";
+import { Check, Mail, MessageSquareText, MessagesSquare } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { useHydrated } from "../../lib/ssr";
+import { commentEmailOptions, saveCommentEmails } from "../comments/queries";
 import { preferencesOptions, savePreferences } from "../community/queries";
 import { newsletterConsent } from "../newsletter/blocks/shared";
 import { SiteLink } from "../site/kit/editable";
@@ -287,6 +289,83 @@ function CommunityDigestCard() {
   );
 }
 
+/**
+ * Emails about comments on lessons and posts (PRD 101, part B): replies to
+ * the member's comments (the community's reply setting, shared), and, for
+ * a teacher or an author, comments on what they teach or wrote.
+ */
+function CommentEmailsCard() {
+  const client = useQueryClient();
+  const hydrated = useHydrated();
+  const settings = useQuery({ ...commentEmailOptions, enabled: hydrated });
+  const save = useMutation({
+    mutationFn: saveCommentEmails,
+    onSuccess: (saved) => {
+      client.setQueryData(commentEmailOptions.queryKey, saved);
+      // Reply emails are one setting with the community's Notifications.
+      void client.invalidateQueries({ queryKey: preferencesOptions.queryKey });
+    },
+  });
+  if (!settings.data) return null;
+  const shown = { ...settings.data, ...(save.isPending ? save.variables : {}) };
+  const locked = shown.readOnly || save.isPending;
+  return (
+    <div className="mh-card">
+      <div className="mh-membership-head">
+        <span className="mh-row-icon" aria-hidden="true">
+          <MessageSquareText size={20} />
+        </span>
+        <div className="mh-row-main">
+          <p className="mh-row-title">Comments</p>
+          <p className="t-sm co-muted">
+            {shown.sending
+              ? "One email for each, sent to your account's address."
+              : "This site doesn't send email yet, so these wait until it does."}
+          </p>
+        </div>
+      </div>
+      <div className="mh-topics">
+        <label className="mh-choice">
+          <input
+            type="checkbox"
+            checked={shown.replyEmails}
+            disabled={locked}
+            onChange={(event) =>
+              save.mutate({ replyEmails: event.target.checked })
+            }
+          />
+          When someone replies to my comment
+        </label>
+        {shown.writes && (
+          <label className="mh-choice">
+            <input
+              type="checkbox"
+              checked={shown.commentEmails}
+              disabled={locked}
+              onChange={(event) =>
+                save.mutate({ commentEmails: event.target.checked })
+              }
+            />
+            When someone comments on a lesson I teach or a post I wrote
+          </label>
+        )}
+        {save.isError && (
+          <p className="mh-alert" role="alert">
+            {problem(save.error)}
+          </p>
+        )}
+        <span role="status" className="t-sm mh-saved">
+          {save.isSuccess && (
+            <>
+              <Check size={16} aria-hidden="true" /> Saved
+            </>
+          )}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function MembersEmailView(_: { heading?: string }) {
   const { home, editing } = useMembersHome();
   if (!home) return null;
@@ -330,6 +409,7 @@ function MembersEmailView(_: { heading?: string }) {
         )}
       </div>
       {!editing && <CommunityDigestCard />}
+      {!editing && <CommentEmailsCard />}
     </MembersSection>
   );
 }

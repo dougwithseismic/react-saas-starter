@@ -44,6 +44,9 @@ Admins can, in Admin → Courses (`/admin/courses`):
   from `/authors/<slug>`), outcomes, FAQ, the follow-up the completion screen offers, and SEO;
   and turn on **Give a certificate of completion** (part B2). Turning it off stops new
   certificates; ones already given keep working;
+- on **Details**, turn **Comments on its lessons** off or on (on by default; PRD 101 part B).
+  Off hides the Comments section under its lessons from members and deletes nothing. Who
+  comments, holds and the queue are in [Members' home](members-home) and Admin → Comments;
 - on **Access**, choose who can open it: anyone with an account, people on the email list,
   members of the plans picked, or plans with a feature. The tab says it back in a sentence
   ("Included with Pro.");

@@ -1,0 +1,142 @@
+/*
+ * The Comments section under a lesson or post (PRD 101, part B), built from
+ * the community's pieces (community.css): cards on the site's whitesmoke,
+ * replies indented one level, and actions at least 40px tall on a phone so
+ * a thumb reaches each.
+ */
+@layer components {
+  .cmt {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+    margin-top: 48px;
+    scroll-margin-top: var(--nav-space, 118px);
+  }
+  .site .cmt-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 0;
+    color: var(--neutral);
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 400;
+    line-height: 1.2;
+  }
+  .site .cmt-count {
+    color: var(--grey);
+    font-family: var(--font-body, inherit);
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  .site .cmt-empty {
+    margin: 0;
+  }
+  .site .cmt-link {
+    color: var(--neutral);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .cmt-list,
+  .cmt-replies {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cmt-thread {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+  }
+  .cmt-replies {
+    gap: 10px;
+    margin-left: 20px;
+    padding-left: 16px;
+    border-left: 2px solid var(--stroke);
+  }
+  .cmt-item {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    padding: 16px 18px;
+    border-radius: 12px;
+    background: var(--card);
+    scroll-margin-top: var(--nav-space, 118px);
+  }
+  .cmt-item:target {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .cmt-item[data-pinned] {
+    box-shadow: inset 3px 0 0 var(--neutral);
+  }
+  .cmt-item[data-held],
+  .cmt-item[data-hidden],
+  .cmt-item[data-deleted] {
+    outline: 1px dashed var(--stroke);
+    background: var(--page);
+  }
+  .cmt-item[data-deleted] p {
+    margin: 0;
+  }
+  .site .cmt-item .cm-prose {
+    overflow-wrap: anywhere;
+  }
+  .cmt-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    min-width: 0;
+  }
+  .site .cmt-heart[aria-pressed="true"] {
+    color: #c01048;
+  }
+  /* One they can't press (signed out, or their own) reads as a count. */
+  .site .cmt-heart[data-still]:not([aria-pressed="true"]) {
+    padding-inline: 2px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--grey);
+  }
+  .site .cmt-actions .cm-action {
+    min-height: 32px;
+  }
+  .cmt-composer {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+  }
+  .cmt-composer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  @container page (max-width: 479.98px) {
+    .cmt {
+      margin-top: 36px;
+    }
+    .cmt-item {
+      padding: 14px;
+    }
+    .cmt-replies {
+      margin-left: 8px;
+      padding-left: 10px;
+    }
+    .site .cmt-heart,
+    .site .cmt-actions .cm-action {
+      min-height: 40px;
+    }
+    .site .cmt-actions .cm-action {
+      padding: 4px 10px;
+    }
+    .cmt-composer-actions .site-btn {
+      flex: 1;
+    }
+  }
+}

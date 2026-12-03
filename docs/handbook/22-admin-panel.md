@@ -196,6 +196,7 @@ its siblings too. What a viewer sees:
 | Store orders and Meta events (`store/privacy.ts`, `feeds/routes.ts`) | the buyer to initials, email masked, phone, address, note and tracking hidden, attribution address and browser dropped, emails in errors masked |
 | Course students (`courses/service.ts`) | names to initials, emails masked |
 | Course imports (`courses/imports.ts`) | the dry run is refused, and `studentLabel` masks its addresses regardless; reports show a student by their line |
+| Comments on lessons and posts (`comments/privacy.ts`, PRD 101 part B) | members to initials without photos or profile links, what they wrote hidden, emails masked in Admin → Comments; the demo's own people and sample comments read whole |
 | Community (`community/privacy.ts`) | members to initials and without avatars, what they wrote hidden with its picture and link preview; the template's posts read in full, but a real reply on one doesn't. Search matches a reply by its own id and author |
 | Page comments (`pages/comment-routes.ts`) and notes on components (`annotations/routes.ts`, PRD 111) | authors, mentions and resolvers to initials without their avatars, what they wrote hidden (`commentShown`); a note's pin, status and task read whole, except the agent's note on the task, which can quote it: hidden. The design inbox says where, never who, and a viewer is never mentioned, so it isn't masked. A pin's element and state read whole everywhere (the notes, the inbox, the audit log), so the server takes only names the app writes there: an element named in sentence case as `nameOf` names one ("Button", "Menu item") or after its component, a state as a workshop's code names one (`hover`, `readOnly`), neither with an "@" or more than four digits |
 | Design tasks (`design-tasks/routes.ts`, PRD 109) | who asked to initials; the text, the agent's note, files and images read whole, as an admin's uploads in the media library do, except on a task made from a note (`preset: "fix"`): its text is the note's words, and the agent's note and its files' notes can quote them, so all three are hidden |
@@ -602,8 +603,9 @@ Status, Automations, Agents, Audit),
 with Docs and "Back to the app" at the foot (`adminFoot`). Each section has `to`, `label`, a
 Lucide `icon` and `count`, a key of `AdminOverview` shown as a badge (or `null`). A group's
 heading folds it away; the folded labels are a UI preference in the Zustand `ui-store`
-(`adminFolded`), and a folded group still shows the section you're in and Agents' waiting
-count on its heading. ⌥ plus the section's position in `adminSections` (the groups flattened:
+(`adminFolded`), and a folded group still shows the section you're in and a waiting count on its
+heading. The waiting counts (`waitingCounts` in `nav.ts`: Agents' proposals and Comments' held
+and reported comments) show only above zero, as a warning. ⌥ plus the section's position in `adminSections` (the groups flattened:
 ⌥1 Overview, ⌥2 Setup, ⌥3 Pages, and so on to ⌥7 Experiments, ⌥8 Answers and ⌥9 Glossary)
 switches to the first nine. The mode menu at the
 top left lists the same groups, opens Site settings into its pages and sets the theme. The left

@@ -483,6 +483,37 @@ export function createAudit(
             }
           : null;
       }
+      // A comment on a lesson or post (PRD 101, part B): its first words.
+      case "comment": {
+        const [row] = await db
+          .select({
+            body: schema.comments.body,
+            lessonId: schema.comments.lessonId,
+            postId: schema.comments.postId,
+            parentId: schema.comments.parentId,
+            heldAt: schema.comments.heldAt,
+            publishedAt: schema.comments.publishedAt,
+            hiddenAt: schema.comments.hiddenAt,
+            deletedAt: schema.comments.deletedAt,
+            pinnedAt: schema.comments.pinnedAt,
+          })
+          .from(schema.comments)
+          .where(eq(schema.comments.id, id));
+        return row
+          ? {
+              label: communityExcerpt(row.body, 80),
+              state: {
+                lessonId: row.lessonId,
+                postId: row.postId,
+                reply: !!row.parentId,
+                held: !row.publishedAt && !!row.heldAt,
+                hidden: !!row.hiddenAt,
+                deleted: !!row.deletedAt,
+                pinned: !!row.pinnedAt,
+              },
+            }
+          : null;
+      }
       // Growing the newsletter (PRD 100, part B): a welcome email by its
       // place in the sequence, a referral milestone by its reward.
       case "welcome_email": {

@@ -1,6 +1,6 @@
 ---
 title: Members' home
-summary: Each signed-in member's own page on the site, at /home (Site settings → Members' home changes the address): where to pick up their course and video, their courses with progress, downloads, membership with Manage billing and a two-step cancel through billing, orders with receipts and tracking, their newsletter choices and their profile, with a page of their own at /members/<handle>; designed once in the editor, rendered on the server for the member, and where a sign-in from the site lands.
+summary: Each signed-in member's own page on the site, at /home (Site settings → Members' home changes the address): where to pick up their course and video, their courses with progress, downloads, membership with Manage billing and a two-step cancel through billing, orders with receipts and tracking, their newsletter choices and their profile, with a page of their own at /members/<handle>, and comments under lessons and posts with Admin → Comments; designed once in the editor, rendered on the server for the member, and where a sign-in from the site lands.
 area: Product
 order: 44
 ---
@@ -282,6 +282,95 @@ would show one. Mentions, the mention picker and the reactions list still show a
 | `PATCH /api/admin/members/profiles/{userId}` | admins | any field, or `removeAvatar`; audited as `user.profile_updated` with the fields' names |
 | `POST /api/admin/members/profiles/{userId}/reset` | admins | resets it; audited as `user.profile_reset` with the handle it had |
 
+## Comments
+
+Part B of PRD 101 puts a **Comments** section under course lessons and newsletter posts.
+
+**Members** read the thread: pinned comments first, then oldest first, each with its replies
+one level deep (a reply to a reply joins its thread). The lesson's teacher or the post's author
+is marked **Teacher** or **Author**. Each comment has a heart ("helpful") with its real count;
+nobody hearts their own, and only someone who can write there hearts (taking a heart back always
+works), so a muted member can't. Members write in the formatted text editor's comment variant (bold,
+italic, links, inline code and code blocks, lists; no headings or images), edit their own for
+15 minutes (any edit marks it "edited"), delete their own, and **Report** someone else's with
+the community's reasons. A deleted comment with replies keeps its place: "Deleted. Its replies
+stay below." A held comment shows only to its author, marked **Waiting for approval**.
+
+Who can write:
+
+- **Lessons:** whoever can open the lesson: its course's access, and its timing (PRD 40, part
+  B1), so a lesson that hasn't opened for someone keeps its thread sealed too. A lesson's
+  comments are read with the lesson: someone who can't open it gets a 403 and sees no section. A
+  free preview's comments read like the preview; writing needs the course. Staff always can.
+- **Posts:** anyone signed in, or members on a paid plan (a setting). Anyone reads a published
+  post's comments.
+- Everyone needs a confirmed email address and an account that isn't read-only. A member muted
+  or banned in the community (PRD 102) can't comment either: one place says who can't write.
+
+A member's first comment waits for approval (on by default), and so does one with a blocked word
+(as a whole word) or a link from an account younger than the setting (7 days by default).
+Admins and the lesson's teachers or the post's authors never wait, and aren't rate limited. A
+member posts at most 5 comments in 10 minutes by default. A hidden field that form-filling bots
+fill in drops the comment without saying so.
+
+**Server render:** a post's comments come with its page's server render, as anyone signed out
+reads them (display names only, no write box), so readers and search get them. The browser then
+reads them again with the member's session (`staleTime: 0`) and only then shows what they can
+do. Lessons' comments are read in the browser only, behind the lesson's access.
+
+**Switches:** Admin → Comments → Settings turns comments on or off for all; each course
+(Courses → a course → Details → Comments) and each post (the post editor's Comments switch, for a
+post shown on the web) has its own. Turning one off hides the section from members, deletes
+nothing, and admins still see what was left there.
+
+**Admin → Comments** (in the admin menu after Community, with a count of what's waiting):
+
+- **Queue:** held and reported comments, longest waiting first, with why it was held, the
+  reports' reasons and notes (never who reported), and a link to where it shows. Focus a
+  comment for its keys: `A` approve, `H` hide or show, `L` leave it up (closes its reports),
+  `P` pin, `D` delete (asks first), `J` and `K` to move. **Mute** a member for a day, a week or
+  for good, or **Unmute**; mutes are the community's own, everywhere.
+- **All:** every comment, newest first, filtered by state (including Reported), lessons or posts,
+  and words in the comment or its author's name or email.
+- **Settings:** comments on or off, who comments on posts, hold first comments, blocked words,
+  the link hold's days, and the rate limit.
+
+Admins also act in place on the page: Approve, Hide or Show, and Pin or Unpin under each comment.
+Hiding takes a comment away from everyone but its author and admins at once. Each admin action
+is audited (`comment.approved`, `comment.hidden`, `comment.unhidden`, `comment.deleted`,
+`comment.reports_dismissed`, `comment.pinned`, `comment.unpinned`, `comment.member_muted`,
+`comment.member_unmuted`, and `comment.settings_updated`).
+
+**Emails:** a reply to someone's comment emails them (the community's reply setting, shared), and
+a comment on a lesson someone teaches or a post they wrote emails them (their comment setting).
+Members turn either off in members' home's Email section (**Comments**). They go out with the
+community's emails (`community/mail.ts`), so nothing is sent until the newsletter's sending is
+set up, never to whoever wrote it, and only to someone who can still read it. A held comment
+alerts admins (`comment.held`, PRD 82's channels) and is counted in the admin menu.
+
+**The demo (read-only) login** reads real members by their initials with no photo or link, and
+what they wrote as hidden (`comments/privacy.ts`); it can't write, heart or report.
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /api/comments/on/{kind}/{id}` | anyone who can read it | `Comments` as this person may read and write them, `private, no-store`; 403 for a lesson they can't open (or that hasn't opened for them), 404 for one that doesn't exist or a post not on the web |
+| `POST /api/comments/on/{kind}/{id}` | signed in, can write | a comment or reply; `{ id, held }`; 30 in 10 minutes, then the site's own limit |
+| `PATCH /api/comments/{commentId}` | its author, within 15 minutes | a new body |
+| `DELETE /api/comments/{commentId}` | its author | deletes it (its place stays if it has replies) |
+| `POST`/`DELETE /api/comments/{commentId}/heart` | can write there (taking it back: signed in), not its author | hearts a published comment or takes the heart back; 300 in 10 minutes |
+| `POST /api/comments/{commentId}/report` | signed in, not its author | a reason and note; `{ already }`; 20 in 10 minutes |
+| `GET`/`PUT /api/comments/email-settings` | signed in | their two comment emails |
+| `GET /api/admin/comments` | admins and viewers (`requireAdmin`) | the queue or every comment, by cursor, with what's waiting |
+| `GET`/`PUT /api/admin/comments/settings` | admins (viewers read) | `CommentSettings` |
+| `POST`/`DELETE /api/admin/comments/{commentId}/{approve,hide,dismiss,pin}`, `DELETE /api/admin/comments/{commentId}` | admins | the actions, audited |
+| `POST`/`DELETE /api/admin/comments/mutes/{userId}` | admins | mutes a member (a day, a week or for good) or lifts it, audited |
+
+Agents have `list_comments`, `comment_moderation_queue`, `moderate_comment` (needs `role`
+admin) and `summarise_feedback` (read-only; one lesson's or post's comments, for drafting an
+update), in `agent-tools/comment-tools.ts`, all for admins. `moderate_comment` writes, so it's
+off until an admin turns it on in Admin → Agents. The PRD's `moderation_queue` is named
+`comment_moderation_queue`, beside the community's `community_moderation_queue`.
+
 ## Where it lives
 
 | Path | What it holds |
@@ -303,6 +392,11 @@ would show one. Mentions, the mention picker and the reactions list still show a
 | `apps/web/src/features/admin/user-profile.tsx` | The Profile section in Admin → Users. |
 | `apps/web/src/features/auth/forms.tsx`, `two-factor.tsx` | The sign-in forms, which ask `landingAfterSignIn` where to go, and `signInCallback` where a social, emailed-link or SSO sign-in comes back to. |
 | `apps/web/src/app/router.tsx` | `/sign-in/done`, where those sign-ins come back to and land. |
+| `packages/contracts/src/comments.ts` | Comments: limits, hold reasons, the inputs and answers, Admin → Comments' query and actions, settings and their defaults, and the email settings. |
+| `packages/db/src/schema/comments.ts` | `comments`, `comment_reactions`, `comment_reports` and `comment_settings`; `courses.comments`, `newsletter_posts.comments` and `community_member_settings.comment_emails` are the switches and the email setting. |
+| `apps/server/src/modules/comments/` | The service (who reads and writes, holds, threads, hearts, reports, moderation, the emails' queue), its routes, and the read-only view (`privacy.ts`). |
+| `apps/server/src/modules/agent-tools/comment-tools.ts` | The four comment tools. |
+| `apps/web/src/features/comments/` | The Comments section (`section.tsx`), Admin → Comments (`admin.tsx`), its address (`search.ts`), queries and styles. |
 
 ## Change it
 
@@ -343,6 +437,13 @@ its name to `siteBlockNames` and put it in the template page, then run `pnpm --f
 
 ## Rules
 
+- Who reads a lesson's comments is decided as the lesson is: never answer a lesson's comments to
+  someone who can't open it. A post's server render has comments only as someone signed out
+  reads them; what the member can do comes from the browser's read with their session.
+- Writing checks the confirmed email, read-only, the community's mutes and bans, and access on
+  the server, every time. Mutes stay the community's: never add a second list.
+- An admin action on a comment is audited by the audit middleware's rules
+  (`audit/actions.ts`); a report never says who made it.
 - Every member route reads the session's user. Never take a user, order or organisation id from
   the request, and test that one member can't read another's home.
 - Members' home is never cached or indexed: `private, no-store` and `noindex`, rendered per
@@ -376,7 +477,21 @@ pnpm --filter @repo/web exec playwright test tests/e2e/members-home.spec.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/member-profiles.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/member-profiles.test.ts
 pnpm --filter @repo/web exec playwright test tests/e2e/member-profiles.spec.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/comments.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/comments.test.ts
+pnpm --filter @repo/web exec playwright test tests/e2e/comments.spec.ts
 ```
+
+For comments, `tests/unit/comments.test.ts` covers the body rules, blocked words as whole
+words, what counts as a link, and the settings' limits. `tests/integration/comments.test.ts` covers who reads and writes a lesson's and
+a post's comments (signed out, a member without access, a paid-only post, an unconfirmed
+address, a muted member, read-only), first-comment, blocked-word and link holds, replies one
+level deep, editing's 15 minutes, hearts, reports, the queue and every admin action with its
+audit entry, pins, mutes, the rate limit and the honeypot, the switches, the read-only view,
+the reply and comment emails, and the agent tools.
+`tests/e2e/comments.spec.ts` reads, hearts, replies to and reports comments on a post on a
+computer and a phone without sideways scrolling, asks someone signed out to sign in, and works
+Admin → Comments' queue by key, mutes a member and saves the settings.
 
 For profiles, `tests/unit/member-profiles.test.ts` covers handles and the names they're made
 from, profile addresses, what a member may save, the template page, the crop and the audit

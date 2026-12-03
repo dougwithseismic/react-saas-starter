@@ -21,6 +21,8 @@
  *
  * Part C2: its words come in the page's language (`site.words`), English
  * where the site hasn't translated one.
+ *
+ * Under it, members' comments (PRD 101, part B), for those who can open it.
  */
 import {
   type CourseProgress,
@@ -61,6 +63,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Comments } from "../comments/section";
 import { siteOptions } from "../site/queries";
 import { CertificateOffer, certificateShown } from "./certificate-offer";
 import { LessonQuiz } from "./lesson-quiz";
@@ -529,6 +532,8 @@ function Player({
               </Go>
             )}
           </div>
+          {/* Members' comments (PRD 101, part B), behind the lesson's access. */}
+          {!sealed && <Comments kind="lesson" id={lesson.id} />}
           <p className="co-sr" aria-live="polite">
             {said}
           </p>

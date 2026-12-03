@@ -258,6 +258,10 @@ async function learner(
   await page
     .context()
     .route("**/api/events", (route) => route.fulfill({ status: 204 }));
+  // Comments (PRD 101, part B) are tested in comments.spec.ts: none here.
+  await page.route("**/api/comments/**", (route) =>
+    route.fulfill({ status: 404, json: { message: "Not stubbed" } }),
+  );
   await page.route("**/api/site/consent", (route) =>
     route.fulfill({ json: { mode: "off", regional: false, required: false } }),
   );

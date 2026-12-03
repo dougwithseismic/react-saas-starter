@@ -10,6 +10,7 @@ import {
   type CommunityMuteInput,
   type CommunityQueue,
   type CommunityQueueItem,
+  type CommunityReportInput,
   type CommunityReportReason,
   type CommunityResolution,
   communityExcerpt,
@@ -169,15 +170,30 @@ export function MuteButton({
 
 /**
  * A member's report of a post or reply: a reason and an optional note for
- * the space's moderators, who never see who reported it.
+ * the space's moderators, who never see who reported it. `send` reports
+ * something else the same way (a comment on a lesson or post, PRD 101).
  */
-export function ReportButton({ postId }: { postId: string }) {
+export function ReportButton({
+  postId,
+  send,
+  told = "The moderators will take a look. You'll hear what they did in the bell, and they won't know it was you.",
+}: {
+  postId?: string;
+  send?: (input: CommunityReportInput) => Promise<{ already: boolean }>;
+  /** What happens next, once it's sent. */
+  told?: string;
+}) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<CommunityReportReason>("spam");
   const [note, setNote] = useState("");
   const report = useMutation({
-    mutationFn: () => reportPost(postId, { reason, note: note.trim() }),
+    mutationFn: () => {
+      const input = { reason, note: note.trim() };
+      if (send) return send(input);
+      if (!postId) throw new Error("Nothing to report.");
+      return reportPost(postId, input);
+    },
   });
   return (
     <Popover
@@ -200,10 +216,7 @@ export function ReportButton({ postId }: { postId: string }) {
               ? "You've reported this already"
               : "Thanks for telling us"}
           </p>
-          <p className="cm-small">
-            The moderators will take a look. You'll hear what they did in the
-            bell, and they won't know it was you.
-          </p>
+          <p className="cm-small">{told}</p>
         </div>
       ) : (
         <form

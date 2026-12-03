@@ -56,6 +56,7 @@ export * from "./automations.js";
 export * from "./billing.js";
 export * from "./captions.js";
 export * from "./changelog.js";
+export * from "./comments.js";
 export * from "./community.js";
 export * from "./compare.js";
 export * from "./components.js";

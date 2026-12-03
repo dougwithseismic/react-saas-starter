@@ -27,6 +27,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { Lock } from "lucide-react";
 import { type MouseEvent, useMemo } from "react";
 import { AnswerMarkdown } from "../../answers/markdown";
+import { Comments } from "../../comments/section";
 import "../../answers/answers.css";
 import { useMarkdownTermLinks, useTermMatcher } from "../../glossary/links";
 import { cx, PAD_Y, Section, WRAP } from "../../site/blocks/pages/shared";
@@ -255,6 +256,12 @@ function NewsletterPostView({
             text="signupText"
             className="nl-post-signup"
           />
+        )}
+        {/* Members' comments (PRD 101, part B), on a published post. */}
+        {!shown.sample && !shown.preview && !editing && (
+          <div className="nl-post-comments">
+            <Comments kind="post" id={post.id} />
+          </div>
         )}
       </div>
     </Section>

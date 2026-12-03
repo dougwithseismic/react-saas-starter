@@ -58,6 +58,9 @@ export const newsletterPosts = pgTable(
     preheader: text("preheader").default("").notNull(),
     seoTitle: text("seo_title").default("").notNull(),
     seoDescription: text("seo_description").default("").notNull(),
+    // Readers comment under it (PRD 101, part B), while comments are on
+    // for the site.
+    comments: boolean("comments").default(true).notNull(),
     scheduledAt: at("scheduled_at"),
     publishedAt: at("published_at"),
     // An agent wrote it and no person has edited it since.

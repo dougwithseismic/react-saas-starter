@@ -36,6 +36,7 @@ function stored(slug: string) {
 }
 
 const post: PublicPost = {
+  id: "post_renewal",
   slug: "renewal-notes",
   title: "Notes from our first renewal season",
   subtitle: "What changed when annual customers came up for renewal.",

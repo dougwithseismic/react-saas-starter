@@ -2,7 +2,7 @@
 title: The newsletter
 summary: Write posts in Admin → Newsletter, publish them to /newsletter on your site and email them to your confirmed subscribers from your own domain, with paid posts behind a paywall break, one-click unsubscribe and results you can trust.
 section: Growth
-updated: 2026-12-01
+updated: 2026-12-03
 ---
 
 The newsletter puts your posts on your own site and in your subscribers' inboxes, from your own domain, with your own Stripe plans deciding who reads the paid ones. You write a post once. Publishing puts it in your archive at `/newsletter` and sends it to everyone who confirmed their email.
@@ -16,6 +16,10 @@ The newsletter puts your posts on your own site and in your subscribers' inboxes
 A post with a paywall break shows everyone the part above the break. Readers whose plan passes the post's lock read the rest; everyone else sees a button to subscribe or upgrade where the paid part would be. The paid part never reaches a visitor's browser, the RSS feed, your sitemap, your `llms.txt` files or your site search.
 
 Your posts are in the RSS feed at `/newsletter/rss.xml`.
+
+### Comments
+
+A post on the web has a **Comments** section under it. Anyone signed in can comment, or only members on a paid plan if you choose so in **Admin → Comments → Settings**. Your authors' comments are marked **Author**. A post's comments come with its page, so readers and search engines see them with commenters' display names only. Moderate them in **Admin → Comments**, and turn them off for one post with its **Comments** switch in the editor.
 
 ## Set up sending
 

@@ -55,6 +55,11 @@ import {
 import { missingStoreCheckoutSettings } from "../modules/billing/config.js";
 import { billingRoutes } from "../modules/billing/routes.js";
 import type { Billing } from "../modules/billing/service.js";
+import { commentsRoutes } from "../modules/comments/routes.js";
+import {
+  type CommentsService,
+  createComments,
+} from "../modules/comments/service.js";
 import {
   communityPages,
   communityRoutes,
@@ -406,6 +411,19 @@ export function apiRoutes(
       membersHomePath: () =>
         siteSettings.current().then((saved) => saved.membersHome.path),
     }),
+    // Comments on lessons and posts (PRD 101, part B). A held one tells
+    // Admin's alert channels.
+    memberComments = createComments(db, {
+      profiles,
+      released: (lessonId, userId) => courses.lessonReleased(lessonId, userId),
+      onHeld: (held) =>
+        alerts.enqueue("comment.held", {
+          key: `comment.held:${held.id}`,
+          title: "A comment is waiting for approval",
+          body: `On the ${held.target.kind} "${held.target.title}".`,
+          url: "/admin/comments",
+        }),
+    }),
     mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
       logger: createLogger(env),
       beforeSend: appEvents.app.analytics.beforeSend,
@@ -494,6 +512,7 @@ export function apiRoutes(
     ship?: Ship;
     // The community (PRD 102); tests give one with their own link previews.
     community?: Community;
+    memberComments?: CommentsService;
     // MCP analytics (PRD 113); tests give a fake PostHog client.
     mcpAnalytics?: McpAnalytics;
     // The status page (PRD 72); the server's ticker runs its checks.
@@ -523,10 +542,11 @@ export function apiRoutes(
       audit,
     });
   // Community email (PRD 102, part A2) goes by the newsletter's sending.
-  community.connect({
-    mailReady: async () =>
-      !!newsletter.provider.transport && !(await newsletter.sending.block()),
-  });
+  const mailReady = async () =>
+    !!newsletter.provider.transport && !(await newsletter.sending.block());
+  community.connect({ mailReady });
+  // Comment emails go the same way (PRD 101, part B).
+  memberComments.connect({ mailReady });
   // Every published address, read fresh for each agent draft (PRD 59).
   const addressSources = [
     pagesSource(publishedPages(pages, 0)),
@@ -891,6 +911,7 @@ export function apiRoutes(
       ),
     )
     .route("/api", pageCommentRoutes(auth, comments, presence))
+    .route("/api", commentsRoutes(auth, memberComments))
     .route(
       "/api",
       previewRoutes(auth, previewLinks, {
@@ -1020,6 +1041,7 @@ export function apiRoutes(
             courseImports,
             newsletter,
             community,
+            memberComments,
             appEvents,
             feeds,
             meta,

@@ -315,6 +315,9 @@ export const courseDetailsSchema = z.object({
   followUp: courseFollowUpSchema.nullable(),
   // Whoever finishes it can get a certificate of completion (part B2).
   certificates: z.boolean(),
+  // Members comment on its lessons (PRD 101, part B), while comments are
+  // on for the site. Optional so the template's course reads as before.
+  comments: z.boolean().optional(),
   seoTitle: z.string().trim().max(courseLimits.seoTitle),
   seoDescription: z.string().trim().max(courseLimits.seoDescription),
 });

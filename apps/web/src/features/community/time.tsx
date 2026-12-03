@@ -29,7 +29,13 @@ export function when(iso: string, now = Date.now()) {
 
 export function When({ at }: { at: string }) {
   return (
-    <time dateTime={at} title={new Date(at).toLocaleString()}>
+    // A server render's "5 min ago" can read differently by the time the
+    // browser draws it (comments on a post, PRD 101).
+    <time
+      dateTime={at}
+      title={new Date(at).toLocaleString()}
+      suppressHydrationWarning
+    >
       {when(at)}
     </time>
   );

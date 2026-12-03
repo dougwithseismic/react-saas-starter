@@ -554,14 +554,23 @@ export function communityBodyUnsafe(markdown: string): boolean {
   );
 }
 
-export function communityBodyProblem(markdown: string): string | null {
+export function communityBodyProblem(
+  markdown: string,
+  /**
+   * A comment's (PRD 101, part B): the short field's dialect plus code, so
+   * no headings, images, tables or quotes.
+   */
+  { comment = false }: { comment?: boolean } = {},
+): string | null {
   if (linesTooDeep(markdown, communityLimits.nesting)) return tooDeep;
   if (formattingMarks(markdown) > communityLimits.marks)
     return `It can't be posted: it has more than ${communityLimits.marks} formatting marks (*, _ and ~). Take some out, or put code in a code block.`;
   const tree = bodyTree(markdown);
   if (!tree || treeTooDeep(tree as TreeNode, communityLimits.nesting))
     return tooDeep;
-  const issue = dialectIssue(markdown, [2, 3], tree);
+  const issue = comment
+    ? dialectIssue(markdown, [], tree, { compact: true, code: true })
+    : dialectIssue(markdown, [2, 3], tree);
   if (issue) return `It can't be posted: it has ${issue}.`;
   let problem: string | null = null;
   walkTree(tree as TreeNode, (node) => {
@@ -1134,11 +1143,13 @@ export type CommunityPreferencesInput = z.input<
 
 /**
  * What an email's one-click link turns off: the digest, mention or reply
- * emails, or one space's new-post emails (`space:<id>`).
+ * emails, one space's new-post emails (`space:<id>`), or emails about
+ * comments on the lessons and posts a member teaches or wrote (`comments`,
+ * PRD 101 part B). A reply to a comment is a reply.
  */
 export const communityEmailTopicSchema = z
   .string()
-  .regex(/^(?:digest|mention|reply|space:[A-Za-z0-9_-]{1,100})$/);
+  .regex(/^(?:digest|mention|reply|comments|space:[A-Za-z0-9_-]{1,100})$/);
 export type CommunityEmailTopic = z.infer<typeof communityEmailTopicSchema>;
 /** What turning a topic off means, for the page the link opens. */
 export function communityEmailTopicSentence(
@@ -1148,6 +1159,8 @@ export function communityEmailTopicSentence(
   if (topic === "digest") return "the community digest";
   if (topic === "mention") return "emails when someone mentions you";
   if (topic === "reply") return "emails when someone replies to you";
+  if (topic === "comments")
+    return "emails about comments on your lessons and posts";
   return spaceName
     ? `emails about new posts in ${spaceName}`
     : "emails about new posts in that space";

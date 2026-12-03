@@ -193,13 +193,15 @@ export default function RichTextEditorChunk({
   onDone,
   insertRef,
 }: RichTextProps) {
-  const compact = variant === "compact";
+  const code = variant === "comment";
+  const compact = variant === "compact" || code;
   const canvas = variant === "canvas";
   const levels = compact ? noLevels : markdownOutlines[outline];
-  const dialect = dialectFor(levels, { video, compact });
-  // What the limit counts, and how long the Markdown itself can be.
-  const measure = compact ? wordsLength : markdownLength;
-  const cap = compact ? shortMarkdownCap(limit) : limit;
+  const dialect = dialectFor(levels, { video, compact, code });
+  // What the limit counts, and how long the Markdown itself can be: a
+  // short field counts its words, a comment its Markdown.
+  const measure = compact && !code ? wordsLength : markdownLength;
+  const cap = compact && !code ? shortMarkdownCap(limit) : limit;
   const prefersMarkdown = useUiStore((state) =>
     state.markdownKinds.includes(kind),
   );
@@ -271,10 +273,10 @@ export default function RichTextEditorChunk({
 
   const actions = useMemo(
     () =>
-      blockActions(levels, { video, compact }).filter(
+      blockActions(levels, { video, compact, code }).filter(
         (action) => action.id !== "image" || providers?.ImagePicker,
       ),
-    [levels, video, compact, providers?.ImagePicker],
+    [levels, video, compact, code, providers?.ImagePicker],
   );
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
@@ -894,6 +896,7 @@ export default function RichTextEditorChunk({
           editor={editor}
           levels={levels}
           compact={compact}
+          code={code}
           markdown={mode === "markdown"}
           onMarkdown={(on) => (on ? toMarkdown() : toVisual())}
           uploading={uploading}

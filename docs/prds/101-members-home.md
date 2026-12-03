@@ -178,3 +178,30 @@ Profiles and `/members/<handle>`. Migration 0098_member-profiles adds `member_pr
 - Decisions: an admin's handle change leaves no redirect and doesn't start the member's month. A missing or private profile renders the page's "No profile here" text with a 200 and `noindex`, so the page can be designed in the editor. Page comment threads (which can now belong to a component, PRD 111A) don't show profiles yet; that's part B.
 - Known gaps: a deleted account's photo stays in the media library (its uploader set to none) until deleted there.
 - Handbook: `docs/handbook/44-members-home.md` (Profiles), with notes in 45 (community), 37 (media) and 22 (admin panel), and `docs/public/50-the-admin-panel.md`.
+
+### Part B built
+
+Comments on lessons and posts, Admin → Comments, reports, mutes, reply emails and agent tools. Migration 0110_comments adds `comments`, `comment_reactions`, `comment_reports` and `comment_settings`, and three switches with defaults: `courses.comments`, `newsletter_posts.comments` and `community_member_settings.comment_emails`. Template point 52 (51 is the GBP change to `/pricing`'s prices, from billing.ts): the section itself is part of the lesson player and the post block, not a page block, but the new `comment.held` alert adds a line to `/integrations/slack`'s list of alerts, so the site patch brings that page up to date where it's still the template's copy.
+
+- **Who reads and writes.** A lesson's comments are read with the lesson: its course's access or a free preview, else a 404 and no section. A published web post's are read by anyone. Writing needs a confirmed email address, an account that isn't read-only, and no community mute or ban. Lessons also need access. Posts are open to anyone signed in, or to paid plans, as Settings says.
+- **Holds.** A first comment, a blocked word or a link from a new account waits. Admins, teachers and post authors never wait. The rate limit is the setting (5 in 10 minutes by default) under a fixed 30 in 10 minutes per address. A honeypot field drops a bot's comment silently.
+- **Reports and mutes reuse the community's (PRD 102 part A2).** Reports use the community's reasons and report form. A comment report never names who reported. Admin → Comments' Mute writes `community_mutes` everywhere, so one list says who can't write.
+- **Server render.** A post's comments come with the page's server render, read as someone signed out: display names only, no write box. The browser reads them again with the session (`staleTime: 0`) and only then shows the write box and actions. `When` suppresses the hydration warning for relative times. Lessons aren't prefetched.
+- **Admin → Comments** (`/admin/comments`, after Community, with a warning count of held plus reported):
+  - the queue, with keys A, H, L, P, D, J and K;
+  - All, with state, kind and search in the URL;
+  - Settings.
+  - Every action is audited (`comment.*`). `moderate_comment` adds the same `comment.*` entry beside its `agent_tool.called`. A held comment raises the `comment.held` alert.
+- **Emails.** Reply and comment emails are a fourth stage of `community/mail.ts`, through the newsletter's sending, claimed once each. Members turn them off in members' home (**Comments** card) or by one-click topic (`reply`, `comments`).
+- **The read-only demo login** gets real members by initials, with bodies hidden, in the section, Admin → Comments and the agent tools (`comments/privacy.ts`).
+- **Agent tools:**
+  - `list_comments`, `comment_moderation_queue` (renamed from the PRD's `moderation_queue` beside the community's `community_moderation_queue`), `moderate_comment` (writes, off until turned on) and `summarise_feedback`.
+  - All are for admins.
+- **Decisions:**
+  - pins are admin-only (teachers and authors are marked but don't pin);
+  - turning comments off hides the section from members and deletes nothing, and admins still see what's there, marked "Comments are off here";
+  - a held reply closes its composer and shows in place, marked "Waiting for approval";
+  - a lesson's comments open with the lesson: its timing (PRD 40, part B1) seals the thread as it seals the lesson (`courses.lessonReleased`);
+  - a heart is joining in, so only someone who can write there hearts (a muted member can't); taking one back always works.
+- **Known gaps:** a lesson or post shows its first 200 top-level comments, with a note when there are more. The comment emails send nothing until the newsletter's sending is set up. Comments' mutes write the community's `community_mutes` rows themselves (with day choices of their own) rather than through the community service's mute.
+- Handbook: `docs/handbook/44-members-home.md` (Comments), with notes in 45 (community: shared mutes, the email stage), 32 (agent tools), 22 (admin panel: waiting counts, read-only masking), 40 (courses' switch) and 41 (posts' switch). Public docs: 24 (courses) and 56 (newsletter).
