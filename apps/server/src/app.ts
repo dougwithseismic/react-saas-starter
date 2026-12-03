@@ -151,6 +151,10 @@ import {
   siteInfo,
   toolsSource,
 } from "./modules/seo/sources.js";
+import {
+  isReviewShotsUpload,
+  reviewBoardPaths,
+} from "./modules/ship/routes.js";
 import { siteGate } from "./modules/site-status/gate.js";
 import {
   createSiteStatus,
@@ -374,14 +378,16 @@ export function createApp(
       ),
   });
   // Uploads to the media library, to forms' file fields and community posts'
-  // images, course and glossary imports' files, and design tasks' images
-  // (PRD 109), carry their own, larger limits.
+  // images, course and glossary imports' files, design tasks' images (PRD
+  // 109) and review boards' screenshots (PRD 112) carry their own, larger
+  // limits.
   app.use("*", (c, next) =>
     isUpload(c.req.method, c.req.path) ||
     isFormUpload(c.req.method, c.req.path) ||
     isCommunityUpload(c.req.method, c.req.path) ||
     isCourseImportUpload(c.req.method, c.req.path) ||
     isDesignTaskUpload(c.req.method, c.req.path) ||
+    isReviewShotsUpload(c.req.method, c.req.path) ||
     isGlossaryImportUpload(c.req.method, c.req.path)
       ? next()
       : smallBodies(c, next),
@@ -575,11 +581,12 @@ export function createApp(
   newsletter.referrals.enrolsWith(courses.enrolStudent);
   // Admin screens and the agent tools are where pages and tests change.
   app.use("/api/admin/*", (c, next) =>
-    // Comments and presence (PRD 83) and notes (PRD 111) change nothing
-    // visitors see.
+    // Comments and presence (PRD 83), notes (PRD 111) and review boards
+    // (PRD 112) change nothing visitors see; Ship's publish does.
     commentPaths.test(c.req.path) ||
     componentPresencePaths.test(c.req.path) ||
-    annotationPaths.test(c.req.path)
+    annotationPaths.test(c.req.path) ||
+    reviewBoardPaths.test(c.req.path)
       ? next()
       : clearRendered(c, next),
   );

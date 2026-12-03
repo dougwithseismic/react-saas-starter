@@ -66,6 +66,9 @@ const AdminDesignPage = lazy(() => import("../features/design/page"));
 const WorkshopComponentPage = lazy(
   () => import("../features/design/component-view"),
 );
+const ReviewBoardPage = lazy(
+  () => import("../features/design/ship/board-page"),
+);
 const WorkshopFramePage = lazy(() => import("../features/design/frame"));
 const UiKitFramePage = lazy(() => import("../features/design/kit-frame"));
 const DesignCompare = lazy(() => import("../features/design/compare/view"));
@@ -334,6 +337,7 @@ import {
   workshopFrameSearch,
   workshopSearch,
 } from "../features/design/search";
+import { reviewBoardSearch } from "../features/design/ship/search";
 import { docHead, docsHead, loadDoc, loadDocs } from "../features/docs/routes";
 import { docsSearch as publicDocsSearch } from "../features/docs/search";
 import { useMetaPixel } from "../features/feeds/pixel";
@@ -1316,6 +1320,13 @@ const adminDesignComponent = createRoute({
   component: WorkshopComponentPage,
   validateSearch: (search) => workshopSearch.parse(search),
 });
+// A review board: each change's before and after (PRD 112).
+const adminDesignBoard = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "design/boards/$boardId",
+  component: ReviewBoardPage,
+  validateSearch: (search) => reviewBoardSearch.parse(search),
+});
 const adminAudit = createRoute({
   getParentRoute: () => adminRoute,
   path: "audit",
@@ -1875,6 +1886,7 @@ const routeTree = root.addChildren([
     adminDevelopers,
     adminDesign,
     adminDesignComponent,
+    adminDesignBoard,
     adminSite,
     adminSiteCode,
     adminSiteCookies,

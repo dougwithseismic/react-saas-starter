@@ -124,6 +124,7 @@ export * from "./sample-data.js";
 export * from "./section-tests.js";
 export * from "./seo.js";
 export * from "./setup.js";
+export * from "./ship.js";
 export * from "./short-text.js";
 export * from "./site.js";
 export * from "./site-code.js";

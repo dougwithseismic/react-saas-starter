@@ -25,6 +25,7 @@ export * from "./page-comments.js";
 export * from "./page-rules.js";
 export * from "./pages.js";
 export * from "./paywalls.js";
+export * from "./review-boards.js";
 export * from "./site-status.js";
 export * from "./sso.js";
 export * from "./store.js";

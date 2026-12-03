@@ -2,6 +2,28 @@
 
 ## 2026-12-03
 
+### Send your design changes for review, then publish them in one go (PRD 112, part A) · New
+- A **Ship** button at the top right of Admin → Design counts what you've changed since you last
+  shipped: reusable components, the site's colours and type, and pages whose drafts differ from
+  what's live.
+- **Submit for review** lists those changes, draws any of them before and after, and makes a
+  **review board** with your title and brief. The notes you've resolved and the code your agent
+  wrote come along.
+- A board shows each change's live version beside its draft, or under a slider, at phone,
+  tablet and laptop widths. It takes screenshots of both as it opens and keeps them privately
+  with the board. Click either side to open the full compare, or the editor.
+- **Approve** covers exactly what's on the board. Change a draft afterwards and the board says
+  **Changed since approval** until you update it and someone approves the new version.
+  **Request changes** asks for a comment saying what should change.
+- **Publish** puts every change on a board live through the usual publish, with its versions,
+  history and audit log, and tells you if anything didn't go. You can publish straight from Ship
+  too, and that's kept on the record as well.
+- Design → **Reviews** lists every board with its first screenshot.
+- The demo account can open boards but can't submit, approve or publish, and sees people's names
+  as initials.
+- Try it: change a component or a page's draft, open Admin → Design and choose Ship → Submit
+  for review.
+
 ### The site runs its own features (PRD 106, part A1) · New
 - The site template now shows the features working, set up the way you'd run them, rather than
   only describing them. Install site template adds them to a new site, and the next site update

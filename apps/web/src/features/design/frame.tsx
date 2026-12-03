@@ -31,6 +31,7 @@ import {
   readLiveMessage,
   stateAllowed,
 } from "./live-edits";
+import { screenshot } from "./screenshot";
 import { type WorkshopFrameSearch, workshopFramePath } from "./search";
 import {
   type CaptureMessage,
@@ -88,25 +89,11 @@ function tell(message: FrameMessage) {
 }
 
 /**
- * A screenshot of what the frame draws, for a design task (PRD 109), as
- * WebP at the frame's own width. The library loads only when one's asked
- * for; a screenshot that fails is null, and the task goes without it.
+ * A screenshot of what the frame draws, for a design task (PRD 109). One
+ * that fails is null, and the task goes without it.
  */
 async function capture(element: HTMLElement | null, id: string) {
-  let image: Blob | null = null;
-  try {
-    if (element) {
-      const { domToBlob } = await import("modern-screenshot");
-      image = await domToBlob(element, {
-        type: "image/webp",
-        quality: 0.9,
-        scale: 1,
-        timeout: 8000,
-      });
-    }
-  } catch {
-    image = null;
-  }
+  const image = await screenshot(element, { quality: 0.9 });
   tell({ source: "workshop", type: "captured", id, image });
 }
 

@@ -141,9 +141,12 @@ const componentVariantSidePattern = new RegExp(
   `^c\\.${variantIdPattern.source.slice(1)}`,
 );
 
-/** The component's main as the draft has it, or one of its variants. */
+/**
+ * The component's main as the draft has it, one of its variants, or (for
+ * Ship's review boards, PRD 112) its main as live pages show it.
+ */
 export const compareComponentSideSchema = z.union([
-  z.literal("main"),
+  z.enum(["main", "live"]),
   z.string().regex(componentVariantSidePattern),
 ]);
 export type CompareComponentSide = z.infer<typeof compareComponentSideSchema>;

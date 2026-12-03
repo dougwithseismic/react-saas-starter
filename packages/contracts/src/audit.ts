@@ -95,6 +95,14 @@ export const auditActions = {
   "annotation.reopened": "Reopened a note",
   "annotation.fix_requested": "Sent notes to the agent to fix",
   "annotation.marked_fixed": "Marked a note fixed",
+  // Ship (PRD 112): review boards, reviewers' decisions on a version, and a
+  // publish from Ship, beside each part's own published entry.
+  "review_board.created": "Sent design changes for review",
+  "review_board.updated": "Sent a new version of a review board",
+  "review_board.screenshots_added": "Added screenshots to a review board",
+  "review_board.approved": "Approved a review board",
+  "review_board.changes_requested": "Asked for changes on a review board",
+  "review_board.published": "Published design changes from Ship",
   // Preview links and scheduling (PRD 81, part B). A scheduled publish is
   // recorded as page.published, as the admin who scheduled it.
   "page.preview_link_created": "Made a preview link",
@@ -422,6 +430,8 @@ export const auditTargetTypes = [
   "design_task",
   // Notes pinned on components (PRD 111).
   "annotation",
+  // Ship's review boards (PRD 112).
+  "review_board",
   "experiment",
   "affiliate",
   "affiliate_flag",

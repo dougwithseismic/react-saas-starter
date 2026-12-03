@@ -86,6 +86,7 @@ export function createAudit(
     topics,
     glossaryTerms,
     pageCommentThreads,
+    reviewBoards,
   } = schema;
 
   async function snapshot(
@@ -176,6 +177,25 @@ export function createAudit(
           ? {
               label: annotationLabel(row.pin.element.name, row.pin.name),
               state: { resolved: Boolean(row.resolvedAt) },
+            }
+          : null;
+      }
+      case "review_board": {
+        const [row] = await db
+          .select({
+            title: reviewBoards.title,
+            version: reviewBoards.version,
+            publishedAt: reviewBoards.publishedAt,
+          })
+          .from(reviewBoards)
+          .where(eq(reviewBoards.id, id));
+        return row
+          ? {
+              label: row.title,
+              state: {
+                version: row.version,
+                published: row.publishedAt?.toISOString() ?? null,
+              },
             }
           : null;
       }
