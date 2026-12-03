@@ -2,6 +2,27 @@
 
 ## 2026-12-03
 
+### Sell a page on its own, or open a lock with any store purchase (PRD 94, part C) · New
+- **Bought a product** is a new rule for members-only content: pick up to 20 of your store's
+  products, and anyone who bought one of them gets in, whatever plan they're on. It works on
+  pages, folders, Locked sections and answers.
+- Its paywall lists each product that's on sale with its price and a **Buy** button. Buy puts it
+  in the basket and goes to checkout, and once it's paid the order's page has a link back to the
+  page they were reading.
+- **Pay to unlock** sells one page by itself. In the page's Access settings, choose **Pay to
+  unlock** and set a price, and the page is on sale at once. Its paywall offers "This page" with
+  its price. Buying needs an account, each account buys it once, and **Account → Orders** links
+  to the page. The Access settings show how many people bought it.
+- The page's own product shows in **Admin → Store** as a **Page**, linked to the page, and never
+  appears in your shop, its search, your product feeds or bundles.
+- A full refund, a cancelled order or a line taken back locks the page again. A guest's purchase
+  counts once they sign up with the same email address and confirm it.
+- Choosing another rule takes the page off sale; its buyers' orders stay, and selling it again
+  reuses the same product at the new price. A page's product can't be deleted in Admin → Store,
+  since its buyers own the page through it.
+- Try it: open a page's Page settings, choose Access, pick **Pay to unlock**, set a price and
+  save, then open the page in a private window.
+
 ### Compare the starter with the platforms you know (PRD 115) · New
 - **/compare** lists a comparison with each of ten platforms, grouped as creators (Kajabi,
   Skool, Substack, Circle, Ghost), sites (Webflow, Framer, WordPress), commerce (Shopify) and

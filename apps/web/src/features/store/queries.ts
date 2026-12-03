@@ -13,6 +13,7 @@ import {
   bundleOwnedSchema,
   type CourseSaleInput,
   categoryListSchema,
+  lockOffersSchema,
   type ProductListQuery,
   productListSchema,
   productResponseSchema,
@@ -105,6 +106,22 @@ export const courseSaleOptions = (courseId: string) =>
       api(
         `/api/store/courses/${encodeURIComponent(courseId)}/sale`,
         publicCourseSaleResponseSchema,
+        signal,
+      ),
+    staleTime: 60_000,
+  });
+
+/**
+ * What a "Bought a product" paywall offers (PRD 94, part C): the lock's
+ * products that are on sale, in its order, with the variant Buy adds.
+ */
+export const lockOffersOptions = (ids: readonly string[]) =>
+  queryOptions({
+    queryKey: ["store-lock-offers", ...ids],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/store/offers?products=${encodeURIComponent(ids.join(","))}`,
+        lockOffersSchema,
         signal,
       ),
     staleTime: 60_000,
@@ -378,6 +395,7 @@ export function refreshStore() {
     "admin-store-bundle-items",
     "admin-store-course-sale",
     "store-course-sale",
+    "store-lock-offers",
     "store-products",
     "store-product-pages",
     "store-product",

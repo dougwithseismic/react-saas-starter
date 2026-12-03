@@ -1,7 +1,9 @@
 /*
  * After Stripe's form (/checkout/complete?session=…): waits for the webhook
  * to mark the order paid (a second or two, polled), then thanks the buyer
- * with the order's number, items, totals and address.
+ * with the order's number, items, totals and address. A course or a page
+ * bought on its own links to itself (PRD 94, part C), and a purchase made
+ * from a paywall offers the way back to the page it was on.
  */
 import {
   addressLines,
@@ -16,6 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { trackMetaPurchase } from "../../feeds/pixel";
 import { StoreFrame } from "./frame";
 import { CartLink } from "./link";
+import { type PaywallReturn, takePaywallReturn } from "./paywall-return";
 import { cartKey, orderOptions } from "./queries";
 
 const pollFor = 60_000;
@@ -29,6 +32,14 @@ export default function CompletePage() {
     },
   });
   const opened = useRef(Date.now());
+  // Read once, on the client: the page a paywall sent them from.
+  const [back, setBack] = useState<PaywallReturn | null>(null);
+  // Development runs effects twice: the second finds it taken, so it only
+  // ever sets what it found.
+  useEffect(() => {
+    const taken = takePaywallReturn();
+    if (taken) setBack(taken);
+  }, []);
   // Past a minute the page stops asking; it says so instead of spinning on.
   const [late, setLate] = useState(false);
   const [round, setRound] = useState(0);
@@ -133,6 +144,13 @@ export default function CompletePage() {
                 {item.title}
                 {item.variantTitle ? `, ${item.variantTitle}` : ""} ×{" "}
                 {item.quantity}
+                {item.href && (
+                  <span className="ct-includes">
+                    <a href={item.href}>
+                      {item.kind === "page" ? "Read it now" : "Open the course"}
+                    </a>
+                  </span>
+                )}
                 {item.includes?.length ? (
                   <span className="ct-includes">
                     With{" "}
@@ -196,9 +214,15 @@ export default function CompletePage() {
           </address>
         )}
         <div className="ck-actions">
-          <CartLink href={shopPath} className="site-btn" data-variant="dark">
-            Keep shopping
-          </CartLink>
+          {back && paid ? (
+            <a href={back.path} className="site-btn" data-variant="dark">
+              Back to {back.title}
+            </a>
+          ) : (
+            <CartLink href={shopPath} className="site-btn" data-variant="dark">
+              Keep shopping
+            </CartLink>
+          )}
         </div>
       </div>
     );

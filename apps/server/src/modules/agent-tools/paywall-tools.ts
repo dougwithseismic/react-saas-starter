@@ -43,7 +43,7 @@ const setInputSchema = z
     access: pageAccessSchema
       .nullable()
       .describe(
-        'Who can see it: { "rule": null } for Everyone (stays open in a locked folder); a rule ({ "signedIn": true }, { "paid": true }, { "email": true } for anyone who gives their email, { "plans": ["pro"] } or { "feature": "apiAccess" }) with "paywall" (a paywall id from list_paywalls, or null for the site\'s default), "visible" (how many of its first sections show above the paywall, 0 to 20), optionally "meter": true (visitors may open it with one of their free reads a month) and "opensAt" (an ISO date and time, with its offset, after which it\'s open to everyone: early access); or null to follow its folder again.',
+        'Who can see it: { "rule": null } for Everyone (stays open in a locked folder); a rule ({ "signedIn": true }, { "paid": true }, { "email": true } for anyone who gives their email, { "plans": ["pro"] }, { "feature": "apiAccess" } or { "products": ["<product id>"] } for people who bought one of them) with "paywall" (a paywall id from list_paywalls, or null for the site\'s default), "visible" (how many of its first sections show above the paywall, 0 to 20), optionally "meter": true (visitors may open it with one of their free reads a month) and "opensAt" (an ISO date and time, with its offset, after which it\'s open to everyone: early access); or null to follow its folder again.',
       ),
   })
   .strict();
@@ -58,7 +58,7 @@ const answerInputSchema = z
     access: answerAccessSchema
       .nullable()
       .describe(
-        'Who can read its full answer (the question and short answer always show): a rule ({ "signedIn": true }, { "paid": true }, { "email": true }, { "plans": ["pro"] } or { "feature": "apiAccess" }) with "paywall" (an id from list_paywalls, or null for the default), optionally "meter": true (a free read opens it) and "opensAt" (an ISO date and time with its offset: open to everyone after it); or null to open it to everyone.',
+        'Who can read its full answer (the question and short answer always show): a rule ({ "signedIn": true }, { "paid": true }, { "email": true }, { "plans": ["pro"] }, { "feature": "apiAccess" } or { "products": ["<product id>"] }) with "paywall" (an id from list_paywalls, or null for the default), optionally "meter": true (a free read opens it) and "opensAt" (an ISO date and time with its offset: open to everyone after it); or null to open it to everyone.',
       ),
   })
   .strict();
@@ -116,7 +116,7 @@ export function paywallTools({
       name: "set_page_access",
       title: "Set who can see a page",
       description:
-        "Sets who can see a page, on the live site at once (not a draft change): Everyone, or signed-in visitors, any paid plan, anyone who gives their email, some plans or a plan feature, with the paywall the rest see and how much of the page shows above it. It can also let visitors open it with a free read a month, and open it to everyone from a moment you give with its offset (early access; get_paywall_overview says the site's time zone). Locked content is cut out on the server for visitors without access, and from search and the llms files. Off until an admin turns it on.",
+        "Sets who can see a page, on the live site at once (not a draft change): Everyone, or signed-in visitors, any paid plan, anyone who gives their email, some plans, a plan feature or people who bought one of the store's products (their ids, from list_products; putting a page on sale by itself is a person's job, in its Access settings, and naming a page's own product here doesn't put it back on sale), with the paywall the rest see and how much of the page shows above it. It can also let visitors open it with a free read a month, and open it to everyone from a moment you give with its offset (early access; get_paywall_overview says the site's time zone). Locked content is cut out on the server for visitors without access, and from search and the llms files. Off until an admin turns it on.",
       audience: "admin",
       input: setInputSchema,
       annotations: changesAccess,

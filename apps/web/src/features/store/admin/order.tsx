@@ -96,6 +96,8 @@ const grantName = (grant: AdminOrderGrant) =>
 function grantEffect(grant: AdminOrderGrant) {
   if (grant.kind === "course")
     return "Their access to the course ends, unless they have it another way (a plan, another purchase, or free).";
+  if (grant.kind === "page")
+    return "The page locks for them again, unless they have it another way.";
   if (grant.kind === "digital") return "Its download links stop working.";
   if (grant.kind === "plan")
     return "The plan ends now: prepaid months stop, or the subscription it started is cancelled at Stripe at once.";
@@ -618,7 +620,9 @@ function Items({ order }: { order: AdminOrder }) {
                       ? "Bundle"
                       : item.kind === "course"
                         ? "Course"
-                        : "Physical")}
+                        : item.kind === "page"
+                          ? "Page, sold once"
+                          : "Physical")}
               </span>
               {item.grants?.length ? (
                 <ul
@@ -640,13 +644,15 @@ function Items({ order }: { order: AdminOrder }) {
                       <span>
                         {grant.kind === "course"
                           ? "Course"
-                          : grant.kind === "digital"
-                            ? "Download"
-                            : grant.kind === "plan"
-                              ? grant.endsAt && !grant.revokedAt
-                                ? `Plan, until ${formatDay(grant.endsAt)}`
-                                : "Plan"
-                              : "Ships"}
+                          : grant.kind === "page"
+                            ? "Page"
+                            : grant.kind === "digital"
+                              ? "Download"
+                              : grant.kind === "plan"
+                                ? grant.endsAt && !grant.revokedAt
+                                  ? `Plan, until ${formatDay(grant.endsAt)}`
+                                  : "Plan"
+                                : "Ships"}
                       </span>
                       {grant.revokedAt && (
                         <Badge variant="outline">Taken back</Badge>

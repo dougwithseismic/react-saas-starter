@@ -8,8 +8,10 @@ import {
   foldersOver,
   hasLockedBlocks,
   isPopupKind,
+  isUnlockRule,
   lockContent,
   lockedPageNode,
+  lockOffersQuerySchema,
   type PageContent,
   pageContentSchema,
   passes,
@@ -71,6 +73,42 @@ test("each rule opens for the plans it names, and admins always pass", () => {
   assert.equal(passes(null, signedOut), true);
   assert.deepEqual(plansFor({ feature: "apiAccess" }), ["pro", "team"]);
   assert.deepEqual(plansFor({ signedIn: true }), ["free"]);
+});
+
+test("a bought-product rule opens for anyone who owns one of its products, whatever their plan", () => {
+  const rule = { products: ["guide", "kit"] };
+  assert.equal(passes(rule, signedOut), false);
+  assert.equal(passes(rule, team), false);
+  assert.equal(passes(rule, { ...free, products: ["kit"] }), true);
+  assert.equal(passes(rule, { ...pro, products: ["other"] }), false);
+  // Owning it but signed out (a stale list) never opens it.
+  assert.equal(passes(rule, { ...signedOut, products: ["kit"] }), false);
+  assert.equal(passes(rule, admin), true);
+  assert.deepEqual(plansFor(rule), []);
+  assert.equal(readAccessRule({ products: [] }), null);
+  assert.deepEqual(readAccessRule(rule), rule);
+  assert.equal(
+    ruleSentence({ products: ["guide"] }),
+    "For people who bought the product.",
+  );
+  assert.equal(ruleSentence(rule), "For people who bought any of 2 products.");
+  assert.equal(rulePlanWords(rule), "a one-off purchase");
+  // "Unlock this page" is a rule naming the page's own product alone.
+  assert.equal(isUnlockRule({ products: ["guide"] }, "guide"), true);
+  assert.equal(isUnlockRule(rule, "guide"), false);
+  assert.equal(isUnlockRule({ products: ["guide"] }, null), false);
+  assert.equal(isUnlockRule({ paid: true }, "guide"), false);
+  assert.equal(isUnlockRule(null, "guide"), false);
+  // The offers' query: deduplicated, empties dropped, 20 at most.
+  assert.deepEqual(
+    lockOffersQuerySchema.parse({ products: "a,,b,a" }).products,
+    ["a", "b"],
+  );
+  const many = Array.from({ length: 30 }, (_, index) => `p${index}`);
+  assert.equal(
+    lockOffersQuerySchema.parse({ products: many.join(",") }).products.length,
+    20,
+  );
 });
 
 test("a person in several organisations passes on any of their plans", () => {

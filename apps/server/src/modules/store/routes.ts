@@ -14,6 +14,8 @@ import {
   categoryListSchema,
   categoryOrderSchema,
   courseSaleInputSchema,
+  lockOffersQuerySchema,
+  lockOffersSchema,
   opensAdmin,
   productCreateSchema,
   productInputSchema,
@@ -192,6 +194,28 @@ export function storeRoutes(
           c.header("Cache-Control", "private, no-store");
           return c.json(
             await store.owned(c.req.valid("param").ref, session.user.id),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/store/offers",
+          tags,
+          request: { query: lockOffersQuerySchema },
+          responses: {
+            200: {
+              description:
+                'What a "Bought a product" paywall offers (PRD 94, part C): each of these products that\'s on sale, in the order asked, with its price, the variant Buy adds (null when the buyer picks options on its page) and how buying works. Public.',
+              content: json(lockOffersSchema),
+            },
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "public, max-age=60");
+          return c.json(
+            await store.lockOffers(c.req.valid("query").products),
             200,
           );
         },
@@ -489,6 +513,9 @@ export function storeRoutes(
           request: { params: productParams },
           responses: {
             204: { description: "Deleted, with its variants" },
+            400: errorResponse(
+              "A page's own product (PRD 94, part C), which its buyers own the page through",
+            ),
             404: errorResponse("No such product"),
             ...adminErrors,
           },

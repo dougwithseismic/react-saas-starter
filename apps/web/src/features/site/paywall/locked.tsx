@@ -64,6 +64,7 @@ export function ruleBadge(rule: AccessRule) {
   if (kind === "email") return "Email";
   if (kind === "signedIn") return "Signed in";
   if (kind === "paid") return "Any paid plan";
+  if (kind === "products") return "Bought";
   const names = plansFor(rule).map((id) => plans[id].name);
   return names.length ? names.join(" or ") : "Members";
 }

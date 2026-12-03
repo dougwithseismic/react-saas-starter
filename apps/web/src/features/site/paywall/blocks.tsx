@@ -1,7 +1,8 @@
 /*
  * The blocks only a paywall offers (PRD 94): Plans (the plans that open
  * the lock, each with its price and a button; for "Free with your email",
- * part B, the email form instead), Sign in ("Already a member? Sign in",
+ * part B, the email form instead; for "Bought a product", part C, the
+ * products on sale with Buy), Sign in ("Already a member? Sign in",
  * back to the page) and Why it's locked (which plan opens it, in words).
  * They read the lock from LockContext; on the paywall's own canvas there's
  * none, so they show any paid plan.
@@ -35,10 +36,12 @@ import {
   signUpHref,
   startPaywallCheckout,
   trackClicked,
+  useSignedIn,
   workspaceHref,
 } from "./actions";
 import { type LockInfo, useLock } from "./context";
 import { PaywallEmailForm } from "./email";
+import { ProductOffers } from "./offers";
 
 /** What a paywall's canvas shows its blocks for: any paid plan. */
 const designRule: AccessRule = { paid: true };
@@ -52,15 +55,6 @@ function useShownLock() {
     lock,
     preview: enabled || !lock || !!lock.preview,
   };
-}
-
-/**
- * Whether the visitor is signed in, as far as the browser knows yet, and
- * whether it doesn't know yet (the server's HTML never does).
- */
-function useSignedIn(preview: boolean) {
-  const session = useQuery({ ...sessionOptions, enabled: !preview });
-  return { signedIn: !!session.data?.user, pending: session.isPending };
 }
 
 /** What a plan gives, in a few short lines. */
@@ -181,6 +175,16 @@ function PaywallPlansView(props: PlansProps) {
           label={props.emailLabel || "Read on free"}
         />
       </div>
+    );
+  // Bought a product (part C): buying one opens it, not a plan.
+  if ("products" in rule)
+    return (
+      <ProductOffers
+        ids={rule.products}
+        lock={lock}
+        preview={preview}
+        connect={connect}
+      />
     );
   return <PlanList {...props} connect={connect} />;
 }

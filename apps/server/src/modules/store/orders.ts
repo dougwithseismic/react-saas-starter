@@ -23,11 +23,13 @@ import {
   escapeHtml,
   firstPeriodTitle,
   formatPrice,
+  isAccountKind,
   type OrderGrantKind,
   type OrderStatus,
   orderPaid,
   type ProductKind,
   type PublicOrder,
+  pagePath,
   shippingRates,
   storeSettingsDefaults,
   storeSettingsSchema,
@@ -40,6 +42,7 @@ import {
   eq,
   gt,
   inArray,
+  isNotNull,
   or,
   schema,
   sql,
@@ -150,20 +153,65 @@ export const chargedLines = <T extends Pick<OrderItemRow, "bundleLineId">>(
   items: T[],
 ) => items.filter((item) => !item.bundleLineId);
 
-/** The published courses an order granted (bundled or sold alone), and their pages. */
-export async function courseLinks(
+/** What an order fulfilled when paid held, as its timeline says it. */
+function fulfilledWords(kinds: readonly string[]) {
+  const has = (kind: string) => kinds.includes(kind);
+  const words = [
+    has("plan") && "a plan",
+    "a download",
+    (has("plan") || has("course") || has("page")) && "a course",
+    has("page") && "a page",
+  ].filter((word): word is string => !!word);
+  const last = words.pop();
+  return `Fulfilled when paid: every item is ${words.length ? `${words.join(", ")} or ${last}` : last}`;
+}
+
+/**
+ * Where an order's grants open: each published course it granted (bundled
+ * or sold alone) by course id, and each published page it sold once (PRD
+ * 94, part C) by its product's id.
+ */
+export async function grantLinks(
   runner: Pick<BillingTransaction, "select">,
-  items: Pick<OrderItemRow, "courseId">[],
+  items: Pick<OrderItemRow, "courseId" | "kind" | "productId">[],
 ) {
   const ids = [
     ...new Set(items.flatMap((item) => (item.courseId ? [item.courseId] : []))),
   ];
-  if (!ids.length) return new Map<string, string>();
-  const rows = await runner
-    .select({ id: courses.id, slug: courses.slug })
-    .from(courses)
-    .where(and(inArray(courses.id, ids), eq(courses.status, "published")));
-  return new Map(rows.map((row) => [row.id, coursePath(row.slug)]));
+  const pageProducts = [
+    ...new Set(
+      items.flatMap((item) =>
+        item.kind === "page" && item.productId ? [item.productId] : [],
+      ),
+    ),
+  ];
+  const [courseRows, pageRows] = await Promise.all([
+    ids.length
+      ? runner
+          .select({ id: courses.id, slug: courses.slug })
+          .from(courses)
+          .where(and(inArray(courses.id, ids), eq(courses.status, "published")))
+      : [],
+    pageProducts.length
+      ? runner
+          .select({ id: schema.storeProducts.id, slug: schema.pages.slug })
+          .from(schema.storeProducts)
+          .innerJoin(
+            schema.pages,
+            eq(schema.pages.id, schema.storeProducts.pageId),
+          )
+          .where(
+            and(
+              inArray(schema.storeProducts.id, pageProducts),
+              isNotNull(schema.pages.published),
+            ),
+          )
+      : [],
+  ]);
+  return new Map([
+    ...courseRows.map((row) => [row.id, coursePath(row.slug)] as const),
+    ...pageRows.map((row) => [row.id, pagePath(row.slug)] as const),
+  ]);
 }
 
 /** When each prepaid plan line's term ends (part D2), or null once revoked. */
@@ -197,7 +245,7 @@ function firstPeriodOf(order: OrderRow, items: OrderItemRow[]) {
 
 /**
  * An order as its buyer sees it: the lines charged, a bundle's with what
- * it granted and a course's with its page (`links`: course pages to open;
+ * it granted and a course's or a page's with its page (`links`: what to open;
  * `ends`: when its prepaid plan terms end, part D2). Unknown codes and
  * coupons are left out.
  */
@@ -217,6 +265,8 @@ export function publicOrder(
     currency: order.currency,
     items: chargedLines(items).map((item) => {
       const parts = items.filter((each) => each.bundleLineId === item.id);
+      // A page's link is keyed by its product, a course's by the course.
+      const opens = item.kind === "page" ? item.productId : item.courseId;
       return {
         title: item.title,
         variantTitle: item.variantTitle,
@@ -244,14 +294,13 @@ export function publicOrder(
               })),
             }
           : {}),
-        // A course sold alone (PRD 99, part C1): its page while it stands.
-        ...(item.kind === "course"
+        // A course sold alone (PRD 99, part C1) or a page sold once (PRD 94,
+        // part C): its page while it stands.
+        ...(isAccountKind(item.kind)
           ? {
               revoked: !!item.revokedAt,
               href:
-                item.courseId && !item.revokedAt
-                  ? (links.get(item.courseId) ?? null)
-                  : null,
+                opens && !item.revokedAt ? (links.get(opens) ?? null) : null,
             }
           : {}),
       };
@@ -900,7 +949,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       goods.length &&
       goods.every(
         (item) =>
-          item.kind === "course" ||
+          isAccountKind(item.kind) ||
           item.kind === "plan" ||
           delivered.has(item.id),
       ) &&
@@ -915,11 +964,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       await recordOrderEvent(tx, {
         orderId: now.id,
         kind: "fulfilled",
-        message: goods.some((item) => item.kind === "plan")
-          ? "Fulfilled when paid: every item is a plan, a download or a course"
-          : goods.some((item) => item.kind === "course")
-            ? "Fulfilled when paid: every item is a download or a course"
-            : "Fulfilled when paid: every item is a download",
+        message: fulfilledWords(goods.map((item) => item.kind)),
         at: event.at,
       });
     }
@@ -927,7 +972,7 @@ export function storeOrderHooks(deps: OrderWriterDeps): BillingHooks {
       now,
       items,
       settings.pricesIncludeTax,
-      await courseLinks(tx, items),
+      await grantLinks(tx, items),
       await planEnds(tx, items),
     );
     await deps.onPaid?.(

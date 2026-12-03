@@ -26,6 +26,7 @@ import {
   type Discount,
   type DiscountList,
   type discountInputSchema,
+  isAccountKind,
   paywallPayerCodes,
   planItemTitle,
   plans,
@@ -63,7 +64,9 @@ import {
   priceRows,
   variantTitle,
 } from "./cart.js";
-import { courseLinks, publicOrder } from "./orders.js";
+import { grantLinks, publicOrder } from "./orders.js";
+import { ownedProducts } from "./owned.js";
+import { listedProduct } from "./page-sales.js";
 
 const {
   storeCarts: carts,
@@ -137,7 +140,7 @@ const superseded = () =>
     message:
       "Checkout was opened again, in another tab or window. Carry on there, or reload this page.",
   });
-const signInFirst = (what: "a course" | "a plan" = "a course") =>
+const signInFirst = (what: "a course" | "a plan" | "a page" = "a course") =>
   new HTTPException(401, {
     message: `Your cart has ${what} in it, which goes on your account: sign in to check out.`,
   });
@@ -359,10 +362,11 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
       if (!cartReady(cart)) throw cartChanged();
       // A course goes on an account (part D1, and PRD 99 part C1 for one
       // sold alone): no account, no course.
+      // A page sold once (PRD 94, part C) opens on an account too.
       if (
         !visitor.userId &&
         cart.lines.some(
-          (line) => line.kind === "course" || line.bundle?.needsAccount,
+          (line) => isAccountKind(line.kind) || line.bundle?.needsAccount,
         )
       )
         throw signInFirst(
@@ -370,7 +374,11 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             line.bundle?.items.some((item) => item.kind === "plan"),
           )
             ? "a plan"
-            : "a course",
+            : cart.lines.some(
+                  (line) => line.kind === "course" || line.bundle?.needsAccount,
+                )
+              ? "a course"
+              : "a page",
         );
       const settings = await deps.settings();
       const plan = await cartPlan(cart, visitor, settings.currency);
@@ -591,8 +599,10 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
           }
           // Checked again on what's charged: a bundle may have gained a
           // course since the cart was read, or lost its plan.
+          const pagesSold = sold.filter((line) => line.kind === "page");
           if (!visitor.userId && sold.some((line) => line.courseId))
             throw signInFirst();
+          if (!visitor.userId && pagesSold.length) throw signInFirst("a page");
           if (plan && !sold.some((line) => line.kind === "plan"))
             throw new CartChanged();
           // A course sold alone (part C1) is never charged for what the
@@ -611,7 +621,8 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               throw new HTTPException(409, {
                 message: `${line.title} is in your cart twice, on its own and in a bundle: take the one on its own out.`,
               });
-          if (alone.length && visitor.userId) {
+          // Nor a page they bought already (PRD 94, part C).
+          if ((alone.length || pagesSold.length) && visitor.userId) {
             const [learner] = await tx
               .select({
                 id: schema.user.id,
@@ -620,10 +631,17 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               })
               .from(schema.user)
               .where(eq(schema.user.id, visitor.userId));
-            const owned = new Set(
-              learner ? await courseGrants(tx, learner) : [],
-            );
-            const have = alone.find((line) => owned.has(line.courseId ?? ""));
+            const [courses, products] = learner
+              ? await Promise.all([
+                  alone.length ? courseGrants(tx, learner) : [],
+                  pagesSold.length ? ownedProducts(tx, learner) : [],
+                ])
+              : [[], []];
+            const owned = new Set(courses);
+            const bought = new Set(products);
+            const have =
+              alone.find((line) => owned.has(line.courseId ?? "")) ??
+              pagesSold.find((line) => bought.has(line.productId ?? ""));
             if (have)
               throw new HTTPException(409, {
                 message: `You have ${have.title} already: take it out of your cart.`,
@@ -794,7 +812,7 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
         order,
         items,
         settings.pricesIncludeTax,
-        await courseLinks(db, items),
+        await grantLinks(db, items),
       );
       // Links to products still on sale. The lines shown are the ones
       // charged: a bundle's items are inside its line.
@@ -806,9 +824,7 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
         ? await db
             .select({ id: products.id, slug: products.slug })
             .from(products)
-            .where(
-              and(inArray(products.id, ids), eq(products.status, "active")),
-            )
+            .where(and(inArray(products.id, ids), listedProduct))
         : [];
       return {
         ...shown,

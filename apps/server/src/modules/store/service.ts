@@ -19,12 +19,17 @@ import {
   type categoryInputSchema,
   categoryPath,
   fairUpgradePrice,
+  isAccountKind,
+  isListedKind,
+  type LockOffer,
+  type LockOffers,
   type MediaManifest,
   mediaIdsIn,
   mergeVariants,
   type ProductCourse,
   type ProductData,
   type ProductList,
+  type ProductPage,
   type ProductSummary,
   type ProductVariantInput,
   type PublicCategory,
@@ -85,6 +90,7 @@ import {
   resolveItem,
   saveBundleItems,
 } from "./bundles.js";
+import { liveOwners } from "./cart.js";
 import {
   coursePublished,
   createCourseSales,
@@ -92,6 +98,7 @@ import {
   productCourse,
   unpublishedCourse,
 } from "./course-sales.js";
+import { freePage, listedProduct, productPage } from "./page-sales.js";
 import { createStoreSamples } from "./samples.js";
 
 const {
@@ -241,6 +248,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
     categoryIds: string[],
     items?: LoadedItem[],
     course?: ProductCourse,
+    page?: ProductPage,
   ): AdminProduct {
     return {
       id: row.id,
@@ -282,6 +290,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
           : null,
       ...(items ? { bundle: adminBundle(items) } : {}),
       ...(course ? { course } : {}),
+      ...(page ? { page } : {}),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       publishedAt: iso(row.publishedAt),
@@ -291,7 +300,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
   async function findProduct(id: string) {
     const [row] = await db.select().from(products).where(eq(products.id, id));
     if (!row) throw notFound("product");
-    const [rows, linked, bundles, course] = await Promise.all([
+    const [rows, linked, bundles, course, page] = await Promise.all([
       variantsOf([id]).then((map) => map.get(id) ?? []),
       db
         .select({ categoryId: links.categoryId })
@@ -299,6 +308,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         .where(eq(links.productId, id)),
       row.kind === "bundle" ? loadBundles(db, [id]) : null,
       productCourse(db, row.courseId),
+      productPage(db, row.pageId),
     ]);
     return adminProduct(
       row,
@@ -306,6 +316,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
       linked.map((link) => link.categoryId),
       bundles ? (bundles.get(id) ?? []) : undefined,
       course,
+      page,
     );
   }
 
@@ -523,7 +534,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
   async function sourceOf(
     query: z.output<typeof productListQuerySchema>,
   ): Promise<{ rows: ProductRow[]; sort: StoreSort }> {
-    const active = eq(products.status, "active");
+    const active = listedProduct;
     const limit = storeLimits.source;
     if (query.source === "category" && query.category) {
       const [category] = await db
@@ -629,6 +640,60 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
     courseSale: courseSales.adminSale,
     sellCourse: courseSales.sell,
     publicCourseSale: courseSales.publicSale,
+
+    /**
+     * What a "Bought a product" paywall offers (PRD 94, part C): each of
+     * its products on sale, in the lock's order, with its price and the
+     * variant Buy adds. A product whose options or bundle items the buyer
+     * picks has no variant here: Buy opens its page. A course or a page
+     * sells only while it's on the site. Public: it's what a shop shows.
+     */
+    async lockOffers(ids: string[]): Promise<LockOffers> {
+      if (!ids.length) return { offers: [] };
+      const [rows, saved] = await Promise.all([
+        db
+          .select()
+          .from(products)
+          .where(and(inArray(products.id, ids), eq(products.status, "active"))),
+        settings(),
+      ]);
+      const [byProduct, liveOf] = await Promise.all([
+        variantsOf(rows.map((row) => row.id)),
+        liveOwners(db, rows),
+      ]);
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const offers = ids.flatMap((id): LockOffer[] => {
+        const row = byId.get(id);
+        if (!row || liveOf(row) === false) return [];
+        const list = (byProduct.get(row.id) ?? []).filter(
+          (variant) => variant.available,
+        );
+        const price = priceRange(row, list)?.min ?? row.price;
+        if (price === null || !list.length) return [];
+        const single =
+          row.kind !== "bundle" &&
+          row.options.length === 0 &&
+          list.length === 1;
+        return [
+          {
+            productId: row.id,
+            title: row.title,
+            kind: row.kind as LockOffer["kind"],
+            slug: isListedKind(row.kind) ? row.slug : null,
+            image: row.media[0]?.src ?? null,
+            price,
+            compareAtPrice: single
+              ? (list[0]?.compareAtPrice ?? row.compareAtPrice)
+              : null,
+            currency: saved.currency,
+            variantId: single ? (list[0]?.id ?? null) : null,
+            needsAccount: isAccountKind(row.kind),
+            ...buying(saved),
+          },
+        ];
+      });
+      return { offers };
+    },
 
     async saveSettings(input: StoreSettingsUpdate) {
       const at = new Date();
@@ -862,6 +927,11 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         upgradeFloor?: number | null;
       },
     ) {
+      if (isAccountKind(input.kind))
+        throw new HTTPException(400, {
+          message:
+            "Pages and courses go on sale from their own settings, not as a new product",
+        });
       const id = crypto.randomUUID();
       const at = new Date();
       try {
@@ -1021,10 +1091,18 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
               message:
                 "A course goes on sale from its own page: open it in Admin → Courses and turn on Sell in the store",
             });
-          const course = input.kind === "course";
-          if (course && input.price !== null && input.price <= 0)
-            throw freeCourse();
-          if (bundle || course) {
+          // A page's own product (PRD 94, part C) is made from the page's
+          // Access settings and stays one, sold the same way as a course.
+          if (existing.pageId) input.kind = "page";
+          else if (input.kind === "page")
+            throw new HTTPException(400, {
+              message:
+                "A page goes on sale from its own Access settings: open it in the editor and choose Pay to unlock",
+            });
+          const once = isAccountKind(input.kind);
+          if (once && input.price !== null && input.price <= 0)
+            throw input.kind === "page" ? freePage() : freeCourse();
+          if (bundle || once) {
             input.options = [];
             input.trackStock = false;
             input.sellWhenOut = false;
@@ -1040,7 +1118,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
                 : variant,
             )
             .map((variant) =>
-              bundle || course
+              bundle || once
                 ? {
                     ...variant,
                     options: [],
@@ -1050,7 +1128,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
                   }
                 : variant,
             )
-            .slice(0, bundle || course ? 1 : undefined);
+            .slice(0, bundle || once ? 1 : undefined);
           const next = mergeVariants(input.options, sent, {
             options: existing.options,
             variants: current.map(storedVariant),
@@ -1304,11 +1382,18 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
                 .for("no key update")
             : [];
           const [row] = await tx
-            .select({ id: products.id })
+            .select({ id: products.id, pageId: products.pageId })
             .from(products)
             .where(eq(products.id, id))
             .for("update");
           if (!row) throw notFound("product");
+          // A page's own product (PRD 94, part C) is how its buyers own
+          // the page: deleting it would lock them out.
+          if (row.pageId)
+            throw new HTTPException(400, {
+              message:
+                "A page's product can't be deleted: its buyers would lose the page. Take it off sale from the page's Access settings instead.",
+            });
           // A category save that added it in between locked the product
           // first; its category wasn't locked here, so start again.
           const after = (await linkedTo()).map((link) => link.categoryId);
@@ -1686,7 +1771,12 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
           .select()
           .from(products)
           .where(eq(products.slug, at.slug));
-        if (!row || (row.status !== "active" && !admin))
+        // A page's own product has no shop page: the page is where it's sold.
+        if (
+          !row ||
+          !isListedKind(row.kind) ||
+          (row.status !== "active" && !admin)
+        )
           throw notFound("product");
         return {
           slug: storePageSlugs.product,
@@ -1752,10 +1842,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         .select()
         .from(products)
         .where(
-          and(
-            or(eq(products.id, ref), eq(products.slug, ref)),
-            eq(products.status, "active"),
-          ),
+          and(or(eq(products.id, ref), eq(products.slug, ref)), listedProduct),
         )
         .limit(1);
       if (!row) throw notFound("product");
@@ -1926,7 +2013,7 @@ export function createStore(db: Database, deps: StoreDeps = {}) {
         db
           .select()
           .from(products)
-          .where(eq(products.status, "active"))
+          .where(listedProduct)
           .orderBy(asc(products.title)),
         db
           .select()

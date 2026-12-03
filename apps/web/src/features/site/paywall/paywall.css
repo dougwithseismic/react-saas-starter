@@ -141,6 +141,16 @@
     transform: rotate(-45deg);
     opacity: 0.8;
   }
+  /* A product's name (part C) reads as its title, not a plan's label. */
+  .site-paywall-plans[data-products] .site-paywall-plan-name {
+    font-size: 20px;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .site-paywall-plan-was {
+    margin-right: 6px;
+    opacity: 0.7;
+  }
   .site-paywall-plan .site-btn {
     width: 100%;
     margin-top: auto;

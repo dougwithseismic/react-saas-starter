@@ -238,6 +238,7 @@ export function createViewers(
   {
     courses,
     clocks,
+    products,
     subscriber,
   }: {
     /**
@@ -255,6 +256,15 @@ export function createViewers(
      * part B1), for timed lessons.
      */
     clocks?: (userId: string) => Promise<Record<string, CourseClock>>;
+    /**
+     * The store products they own (part C), for "Bought a product" locks:
+     * paid orders of theirs, or a guest's with their verified address.
+     */
+    products?: (user: {
+      id: string;
+      email: string;
+      emailVerified: boolean;
+    }) => Promise<string[]>;
     /**
      * Whether "Free with your email" opens for this visitor (PRD 94, part
      * B): an address given in this browser session, or a confirmed
@@ -296,17 +306,19 @@ export function createViewers(
         : { signedIn: true, plans: [], staff: true };
     }
     if (preview) return everyoneViewer;
-    const [plans, granted, started, gave] = await Promise.all([
+    const [plans, granted, started, gave, owned] = await Promise.all([
       plansOf(db, session.user.id),
       courses?.(session.user) ?? [],
       clocks?.(session.user.id) ?? {},
       email ? (subscriber?.(c, session.user) ?? false) : false,
+      products?.(session.user) ?? [],
     ]);
     return {
       signedIn: true,
       plans,
       staff: false,
       ...(granted.length ? { courses: granted } : {}),
+      ...(owned.length ? { products: owned } : {}),
       ...(Object.keys(started).length ? { courseClocks: started } : {}),
       ...(gave ? { subscriber: true } : {}),
     };

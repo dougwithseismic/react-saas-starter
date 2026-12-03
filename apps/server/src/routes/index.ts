@@ -261,6 +261,7 @@ import { createCheckout } from "../modules/store/checkout.js";
 import { checkoutRoutes } from "../modules/store/checkout-routes.js";
 import { createOrderAdmin } from "../modules/store/order-admin.js";
 import { orderRoutes } from "../modules/store/order-routes.js";
+import { ownedProducts } from "../modules/store/owned.js";
 import { storePages, storeRoutes } from "../modules/store/routes.js";
 import {
   checkoutOn,
@@ -586,6 +587,9 @@ export function apiRoutes(
     // When each course's clock started for them (PRD 99, part B1), for
     // lessons that open on a timer.
     clocks: (userId) => courses.clocksOf(userId),
+    // What they bought from the store (PRD 94, part C), for "Bought a
+    // product" locks and pages they unlocked.
+    products: (user) => ownedProducts(db, user),
     subscriber: (c, user) => readers.subscriber(c, user),
   });
   // A quiz passed completes the lessons it's set to complete (part B1).
@@ -595,7 +599,14 @@ export function apiRoutes(
   // A lesson's quiz opens with the lesson: its questions can't be read or
   // taken before then (admins excepted).
   forms.gateQuizzes((formId, userId) => courses.quizOpenTo(formId, userId));
-  const paywalls = createPaywalls(db, { pages, viewers, billing, readers });
+  const paywalls = createPaywalls(db, {
+    pages,
+    viewers,
+    billing,
+    readers,
+    // "Unlock this page" is priced in the store's currency (PRD 94, part C).
+    storeCurrency: () => store.settings().then((saved) => saved.currency),
+  });
   // The store's cart and checkout (PRD 93, part B), on billing's Stripe.
   const cart = createCart(db, {
     settings: () => store.settings(),

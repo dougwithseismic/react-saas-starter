@@ -41,6 +41,7 @@ import {
   feedPushHoldSchema,
   feedRulesSchema,
   storeSettingsDefaults,
+  unlistedKinds,
 } from "@repo/contracts";
 import {
   and,
@@ -347,6 +348,8 @@ export function createFeeds(
       db
         .select()
         .from(products)
+        // A page's own product (PRD 94, part C) is sold on its page alone.
+        .where(notInArray(products.kind, [...unlistedKinds]))
         .orderBy(asc(products.createdAt), asc(products.id)),
       db
         .select()

@@ -320,6 +320,14 @@ export const auditRules: AuditRule[] = [
     action: "page.access_changed",
     target: { type: "page", param: "pageId" },
   },
+  // Part C: "Unlock this page" sells the page and locks it to buyers, so
+  // it's the same change, with the product and its price in the details.
+  {
+    method: "PUT",
+    path: "/api/admin/pages/{pageId}/unlock",
+    action: "page.access_changed",
+    target: { type: "page", param: "pageId" },
+  },
   {
     method: "PUT",
     path: "/api/admin/page-folders/access",

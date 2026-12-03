@@ -25,6 +25,7 @@ import {
   type adminOrderListQuerySchema,
   adminOrderPageSize,
   formatPrice,
+  isAccountKind,
   mediaIdOf,
   type OrderCancel,
   type OrderEvent,
@@ -84,9 +85,9 @@ import { readDownloadToken } from "./downloads.js";
 import { downloadsEmail, shippedEmail } from "./order-emails.js";
 import {
   chargedLines,
-  courseLinks,
   downloadableItems,
   downloadLinks,
+  grantLinks,
   orderUrlFor,
   planEnds,
   publicOrder,
@@ -450,11 +451,12 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
     const shown = publicOrder(order, items, includeTax, undefined, ends);
     const charged = chargedLines(items);
     // What a bundle's line granted, each revocable (part D1); a course's
-    // own line is its one grant (PRD 99, part C1).
+    // own line is its one grant (PRD 99, part C1), as a page's is (PRD 94,
+    // part C).
     const grantsOf = (line: ItemRow): AdminOrderGrant[] =>
       items
         .filter((part) =>
-          line.kind === "course"
+          isAccountKind(line.kind)
             ? part.id === line.id
             : part.bundleLineId === line.id,
         )
@@ -493,7 +495,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         productId: item.productId,
         variantId: item.variantId,
         download: withFile.has(item.id),
-        ...(item.kind === "bundle" || item.kind === "course"
+        ...(item.kind === "bundle" || isAccountKind(item.kind)
           ? { grants: grantsOf(item) }
           : {}),
       })),
@@ -720,10 +722,12 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         return { order: now, items };
       });
       // What went in the box: not a bundle's line (its items are), a
-      // course, or anything taken back.
+      // course, a page, or anything taken back.
       const shipped = done.items.filter(
         (item) =>
-          item.kind !== "bundle" && item.kind !== "course" && !item.revokedAt,
+          item.kind !== "bundle" &&
+          !isAccountKind(item.kind) &&
+          !item.revokedAt,
       );
       const told = input.notify
         ? await sendShipped(done.order, shipped)
@@ -1076,7 +1080,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
         order,
         items,
         await pricesIncludeTax(),
-        open ? await courseLinks(db, items) : undefined,
+        open ? await grantLinks(db, items) : undefined,
         await planEnds(db, items),
       );
       const files = open ? await downloadableItems(db, items) : [];

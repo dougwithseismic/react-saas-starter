@@ -78,7 +78,12 @@ export const postSlugSchema = answerSlugSchema;
  * paywall the rest see in its place (null for the site's default).
  */
 export const postAccessSchema = z.strictObject({
-  rule: accessRuleSchema,
+  // Not "Bought a product" (PRD 94, part C): a send can't tell who bought
+  // what, so buyers would be emailed the cut-down copy.
+  rule: accessRuleSchema.refine(
+    (rule) => !("products" in rule),
+    "A post can't be locked to buyers of a product. Choose a plan or Free with your email.",
+  ),
   paywall: z.string().min(1).max(200).nullable().default(null),
 });
 export type PostAccess = z.infer<typeof postAccessSchema>;

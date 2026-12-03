@@ -14,6 +14,7 @@ import {
 } from "./billing.js";
 import type { CourseClock } from "./course-release.js";
 import { siteTimeLabel, zonedPickerMoment } from "./site-status.js";
+import { moneySchema, productKinds, productStatuses } from "./store.js";
 
 /*
  * Members-only content (PRD 94). One system in two halves:
@@ -33,12 +34,17 @@ import { siteTimeLabel, zonedPickerMoment } from "./site-status.js";
 
 /* Who gets in --------------------------------------------------------- */
 
+/** How many products one "Bought a product" lock can name (part C). */
+export const accessProductLimit = 20;
+
 /**
  * A lock's rule: free with your email (part B: the visitor joins the
  * audience's list), any account (free included), any paid plan, one of
- * these plans, or a plan with this feature (so a plan that gains it later
- * opens it too). Written the same in the editor, the API and code:
- * `{ plans: ["team"] }`.
+ * these plans, a plan with this feature (so a plan that gains it later
+ * opens it too), or bought one of these store products (part C: a paid
+ * order line of theirs, a bundle's included; "Unlock this page" is a page
+ * product the page names). Written the same in the editor, the API and
+ * code: `{ plans: ["team"] }`, `{ products: ["…"] }`.
  */
 export const accessRuleSchema = z.union([
   z.strictObject({ email: z.literal(true) }),
@@ -51,6 +57,16 @@ export const accessRuleSchema = z.union([
       .max(paidPlanIds.length),
   }),
   z.strictObject({ feature: z.enum(featureIds) }),
+  z.strictObject({
+    products: z
+      .array(z.string().min(1).max(200))
+      .min(1, "Choose at least one product")
+      .max(accessProductLimit, `Choose ${accessProductLimit} products at most`)
+      .refine(
+        (ids) => new Set(ids).size === ids.length,
+        "Choose each product once",
+      ),
+  }),
 ]);
 export type AccessRule = z.infer<typeof accessRuleSchema>;
 export type AccessRuleKind =
@@ -58,13 +74,15 @@ export type AccessRuleKind =
   | "signedIn"
   | "paid"
   | "plans"
-  | "feature";
+  | "feature"
+  | "products";
 export const accessRuleKinds = [
   "email",
   "signedIn",
   "paid",
   "plans",
   "feature",
+  "products",
 ] as const satisfies readonly AccessRuleKind[];
 export const accessRuleKindLabels: Record<AccessRuleKind, string> = {
   email: "Free with your email",
@@ -72,12 +90,14 @@ export const accessRuleKindLabels: Record<AccessRuleKind, string> = {
   paid: "Any paid plan",
   plans: "These plans",
   feature: "This feature",
+  products: "Bought a product",
 };
 export function accessRuleKind(rule: AccessRule): AccessRuleKind {
   if ("email" in rule) return "email";
   if ("signedIn" in rule) return "signedIn";
   if ("paid" in rule) return "paid";
   if ("plans" in rule) return "plans";
+  if ("products" in rule) return "products";
   return "feature";
 }
 /** A rule of this kind with the plans or feature it last had, or the first. */
@@ -92,6 +112,11 @@ export function accessRuleOf(
     return previous && "plans" in previous
       ? previous
       : { plans: [paidPlanIds[0]] };
+  if (kind === "products")
+    // An empty list until one's picked: saving asks for one.
+    return previous && "products" in previous
+      ? previous
+      : ({ products: [] } as unknown as AccessRule);
   return previous && "feature" in previous
     ? previous
     : { feature: featureIds[0] };
@@ -133,6 +158,12 @@ export type AccessViewer = {
    */
   courseClocks?: Readonly<Record<string, CourseClock>>;
   /**
+   * The store products they own (part C): a line of a paid order of theirs
+   * (a bundle's items included) that wasn't refunded or taken back. Read
+   * on the server (`createViewers`), never in the browser.
+   */
+  products?: readonly string[];
+  /**
    * Whether "Free with your email" opens for them (part B): they gave their
    * email in this browser session, or a confirmed subscriber backs this
    * browser (signed out) or their verified address (signed in). Decided on
@@ -160,10 +191,10 @@ export function planOfSubscriptions(
 /**
  * The plans that pass a rule, cheapest first ("free" for any account).
  * None sells "Free with your email": the email does (paid members pass it
- * all the same).
+ * all the same). None opens "Bought a product" either: buying it does.
  */
 export function plansFor(rule: AccessRule): PlanId[] {
-  if ("email" in rule) return [];
+  if ("email" in rule || "products" in rule) return [];
   if ("signedIn" in rule) return ["free"];
   if ("paid" in rule) return [...paidPlanIds];
   if ("plans" in rule)
@@ -187,6 +218,9 @@ export function passes(
     );
   if (!viewer.signedIn) return false;
   if ("signedIn" in rule) return true;
+  // Bought it (part C): a purchase opens it, whatever their plan.
+  if ("products" in rule)
+    return rule.products.some((id) => viewer.products?.includes(id) === true);
   if ("paid" in rule) return viewer.plans.some((plan) => plan !== "free");
   const opens = plansFor(rule);
   return viewer.plans.some((plan) => opens.includes(plan));
@@ -206,6 +240,7 @@ const names = (ids: readonly PlanId[]) => {
  */
 export function rulePlanWords(rule: AccessRule): string {
   if ("email" in rule) return "a free subscription";
+  if ("products" in rule) return "a one-off purchase";
   if ("signedIn" in rule) return "a free account";
   if ("paid" in rule) return "any paid plan";
   return names(plansFor(rule)) || "a paid plan";
@@ -217,6 +252,10 @@ export function ruleSentence(rule: AccessRule | null | undefined): string {
   if ("email" in rule)
     return "Free with your email: visitors join your list to read on.";
   if ("signedIn" in rule) return "Free with an account.";
+  if ("products" in rule)
+    return rule.products.length === 1
+      ? "For people who bought the product."
+      : `For people who bought any of ${rule.products.length} products.`;
   if ("paid" in rule) return "For members on any paid plan.";
   if ("plans" in rule) return `For members on ${names(plansFor(rule))}.`;
   const opens = plansFor(rule);
@@ -232,6 +271,8 @@ export function whyLockedText(rule: AccessRule | null | undefined): string {
     return "This is free to read. Leave your email to keep reading.";
   if ("signedIn" in rule)
     return "This is free to read with an account. Sign up in a few seconds, or sign in.";
+  if ("products" in rule)
+    return "This opens when you buy it. Pay once and it's yours to read, on your account.";
   if ("paid" in rule)
     return "This is for members on any of our paid plans. Choose one to read on.";
   const opens = plansFor(rule);
@@ -891,6 +932,101 @@ export const pageAccessStateSchema = z.object({
     .nullable(),
 });
 export type PageAccessState = z.infer<typeof pageAccessStateSchema>;
+
+/* Sell it once (part C) ---------------------------------------------------- */
+
+/**
+ * "Unlock this page": a one-off purchase that opens one page for good. The
+ * page's own store product (kind `page`, made the first time, never listed
+ * in the shop) is what's sold, and the page's lock is "Bought a product"
+ * naming it, with its paywall, what shows above it and its lead-ins as any
+ * lock has them. Saved at once, like the rest of Access.
+ */
+export const pageUnlockInputSchema = pageAccessSchema
+  .omit({ rule: true })
+  .extend({
+    price: moneySchema.refine(
+      (price) => price > 0,
+      "Set a price. To give the page away, choose Signed in or Free with your email",
+    ),
+  });
+export type PageUnlockInput = z.input<typeof pageUnlockInputSchema>;
+export type PageUnlockData = z.output<typeof pageUnlockInputSchema>;
+
+/** A page's own product, as its Access settings show it. */
+export const pageSaleSchema = z.object({
+  productId: z.string(),
+  price: z.number().int().nullable(),
+  status: z.enum(productStatuses),
+  /** The page's own lock names it: the page is sold now. */
+  selling: z.boolean(),
+  /** Paid orders that bought it, refunds left out. */
+  sold: z.number().int().nonnegative(),
+});
+export type PageSale = z.infer<typeof pageSaleSchema>;
+export const pageUnlockStateSchema = z.object({
+  /** Null until the page is first sold. */
+  unlock: pageSaleSchema.nullable(),
+  /** The store's currency, which the price is in. */
+  currency: z.string(),
+});
+export type PageUnlockState = z.infer<typeof pageUnlockStateSchema>;
+/** What saving "Unlock this page" returns: the page's access and its sale. */
+export const pageUnlockSavedSchema = pageAccessStateSchema.extend(
+  pageUnlockStateSchema.shape,
+);
+export type PageUnlockSaved = z.infer<typeof pageUnlockSavedSchema>;
+
+/** Whether a rule is "Unlock this page": bought, naming only this product. */
+export function isUnlockRule(
+  rule: AccessRule | null | undefined,
+  productId: string | null | undefined,
+) {
+  return (
+    !!rule &&
+    !!productId &&
+    "products" in rule &&
+    rule.products.length === 1 &&
+    rule.products[0] === productId
+  );
+}
+
+/**
+ * What a "Bought a product" paywall offers (part C): each product on sale,
+ * with its price and the variant Buy puts in the cart. `variantId` is null
+ * for a product whose options the buyer picks on its own page (`slug`); a
+ * page product has no shop page (`slug` null). `needsAccount`: it goes on
+ * an account (a page, a course), so signing in comes first.
+ */
+export const lockOfferSchema = z.object({
+  productId: z.string(),
+  title: z.string(),
+  kind: z.enum(productKinds),
+  slug: z.string().nullable(),
+  image: z.string().nullable(),
+  price: z.number().int(),
+  compareAtPrice: z.number().int().nullable(),
+  currency: z.string(),
+  variantId: z.string().nullable(),
+  needsAccount: z.boolean(),
+  /** How buying works, as a product's page has it (PRD 104). */
+  checkout: z.boolean(),
+  checkoutPreview: z.boolean(),
+});
+export type LockOffer = z.infer<typeof lockOfferSchema>;
+export const lockOffersSchema = z.object({ offers: z.array(lockOfferSchema) });
+export type LockOffers = z.infer<typeof lockOffersSchema>;
+export const lockOffersQuerySchema = z.object({
+  products: z
+    .string()
+    .max(accessProductLimit * 201)
+    .transform((value) =>
+      [...new Set(value.split(",").filter(Boolean))].slice(
+        0,
+        accessProductLimit,
+      ),
+    ),
+});
 
 /* Free reads (part B) ------------------------------------------------------ */
 

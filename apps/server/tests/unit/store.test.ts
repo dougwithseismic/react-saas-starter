@@ -587,6 +587,15 @@ test("a product can't go on sale without a price or a cover image, and says whic
     ["a price for 1 combination"],
   );
   assert.deepEqual(activationIssues({ ...priced, variants: sized }), []);
+  // A page's own product shows no cover anywhere, so it needs none.
+  assert.deepEqual(
+    activationIssues({ media: [], price: 900, variants: [], kind: "page" }),
+    [],
+  );
+  assert.deepEqual(
+    activationIssues({ media: [], price: null, variants: [], kind: "page" }),
+    ["a price"],
+  );
   // A combination not on sale needs no price; every one off is an issue.
   assert.deepEqual(
     activationIssues({

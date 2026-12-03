@@ -15,8 +15,11 @@ import {
   type MeterSettings,
   meterSettingsSchema,
   type PageAccessSetting,
+  type PageUnlockInput,
   type PaywallSummary,
   pageAccessStateSchema,
+  pageUnlockSavedSchema,
+  pageUnlockStateSchema,
   paywallListSchema,
   paywallOverviewSchema,
   paywallResultsSchema,
@@ -29,6 +32,7 @@ import {
 } from "@tanstack/react-query";
 import { api, post } from "../../lib/api";
 import { adminKey, pagesKey } from "../admin/queries";
+import { refreshStore } from "../store/queries";
 
 export const paywallsKey = [...adminKey, "paywalls"] as const;
 
@@ -138,6 +142,7 @@ export function useSetMeter() {
 /** Sets a page's access, or with null makes it follow its folder again. */
 export function useSetPageAccess(pageId: string) {
   const refresh = useRefresh();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (access: PageAccessSetting | null) =>
       post(
@@ -146,7 +151,49 @@ export function useSetPageAccess(pageId: string) {
         { access },
         "PUT",
       ),
-    onSuccess: () => void refresh(),
+    onSuccess: () => {
+      void refresh();
+      // A lock that stops naming the page's own product (part C) takes it
+      // off sale: only a page with one changes the store.
+      if (queryClient.getQueryData(pageUnlockOptions(pageId).queryKey)?.unlock)
+        refreshStore();
+    },
+  });
+}
+
+/**
+ * "Unlock this page" (part C): the page's own store product, whether the
+ * page is sold now, how many bought it, and the store's currency.
+ */
+export const pageUnlockOptions = (pageId: string) =>
+  queryOptions({
+    queryKey: [...paywallsKey, "unlock", pageId],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/pages/${encodeURIComponent(pageId)}/unlock`,
+        pageUnlockStateSchema,
+        signal,
+      ),
+  });
+
+/**
+ * Sells a page once at a price and locks it to its buyers, at once. The
+ * store's products change with it.
+ */
+export function useSetPageUnlock(pageId: string) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: (input: PageUnlockInput) =>
+      post(
+        `/api/admin/pages/${encodeURIComponent(pageId)}/unlock`,
+        pageUnlockSavedSchema,
+        input,
+        "PUT",
+      ),
+    onSuccess: () => {
+      void refresh();
+      refreshStore();
+    },
   });
 }
 

@@ -27,6 +27,8 @@ import {
   cartLimits,
   fairUpgradePrice,
   formatPrice,
+  isAccountKind,
+  isListedKind,
   type ProductKind,
   planItemTitle,
   type StoreSettings,
@@ -38,6 +40,7 @@ import {
   eq,
   gt,
   inArray,
+  isNotNull,
   isNull,
   or,
   schema,
@@ -133,7 +136,7 @@ export function priceLine(
  * The courses on the site among these course products' (PRD 99, part C1):
  * a course's product sells only while its course is published.
  */
-export async function liveCourses(
+async function liveCourses(
   executor: Executor,
   list: (Pick<ProductRow, "kind" | "courseId"> | null)[],
 ) {
@@ -155,10 +158,58 @@ export async function liveCourses(
 }
 
 /**
- * A course's line (PRD 99, part C1): bought once, so one is all there is,
- * and only while the course is on the site.
+ * The pages on the site among these page products' (PRD 94, part C): a
+ * page's own product sells only while the page is published.
  */
-export function priceCourse(
+async function livePages(
+  executor: Executor,
+  list: (Pick<ProductRow, "kind" | "pageId"> | null)[],
+) {
+  const ids = [
+    ...new Set(
+      list.flatMap((product) =>
+        product?.kind === "page" && product.pageId ? [product.pageId] : [],
+      ),
+    ),
+  ];
+  if (!ids.length) return new Set<string>();
+  const rows = await executor
+    .select({ id: schema.pages.id })
+    .from(schema.pages)
+    .where(
+      and(inArray(schema.pages.id, ids), isNotNull(schema.pages.published)),
+    );
+  return new Set(rows.map((row) => row.id));
+}
+
+/**
+ * Whether each of these products' course or page is on the site, which a
+ * course's or a page's product is sold only while it is; null for the
+ * kinds that sell regardless.
+ */
+export async function liveOwners(
+  executor: Executor,
+  list: (Pick<ProductRow, "kind" | "courseId" | "pageId"> | null)[],
+) {
+  const [courses, pages] = await Promise.all([
+    liveCourses(executor, list),
+    livePages(executor, list),
+  ]);
+  return (
+    product: Pick<ProductRow, "kind" | "courseId" | "pageId"> | null,
+  ): boolean | null =>
+    product?.kind === "course"
+      ? courses.has(product.courseId ?? "")
+      : product?.kind === "page"
+        ? pages.has(product.pageId ?? "")
+        : null;
+}
+
+/**
+ * A course's line (PRD 99, part C1), or a page's (PRD 94, part C): bought
+ * once, so one is all there is, and only while it's on the site.
+ */
+export function priceOnce(
   priced: ReturnType<typeof priceLine>,
   quantity: number,
   live: boolean,
@@ -268,9 +319,9 @@ export async function priceRows(
   for (const list of bundles.values())
     for (const loaded of list)
       for (const variant of loaded.variants) variantIds.add(variant.id);
-  const [held, live] = await Promise.all([
+  const [held, liveOf] = await Promise.all([
     heldStock(executor, [...variantIds], cartId),
-    liveCourses(
+    liveOwners(
       executor,
       rows.map((row) => row.product),
     ),
@@ -314,10 +365,9 @@ export async function priceRows(
         taken(item.variantId),
         item.seenPrice,
       );
+      const live = liveOf(product);
       const priced =
-        product?.kind === "course"
-          ? priceCourse(line, item.quantity, live.has(product.courseId ?? ""))
-          : line;
+        live === null ? line : priceOnce(line, item.quantity, live);
       take(item.variantId, priced.buyable);
       return { row, priced, bundle: null };
     }
@@ -679,7 +729,11 @@ export function createCart(db: Database, deps: CartDeps) {
       lines.push({
         variantId: item.variantId,
         productId: product?.id ?? null,
-        slug: product?.status === "active" ? product.slug : null,
+        // A page's own product has no shop page to link to.
+        slug:
+          product?.status === "active" && isListedKind(product.kind)
+            ? product.slug
+            : null,
         title: product?.title ?? "An item no longer sold",
         variantTitle: variant ? variantTitle(variant) : "",
         image: variant?.image ?? product?.media[0]?.src ?? null,
@@ -774,10 +828,8 @@ export function createCart(db: Database, deps: CartDeps) {
       held.get(variantId) ?? 0,
       null,
     );
-    const priced =
-      row.product.kind === "course"
-        ? priceCourse(line, 0, (await liveCourses(db, [row.product])).size > 0)
-        : line;
+    const live = (await liveOwners(db, [row.product]))(row.product);
+    const priced = live === null ? line : priceOnce(line, 0, live);
     if (priced.issue === "unavailable") throw notForSale();
     return {
       ...row,
@@ -889,10 +941,9 @@ export function createCart(db: Database, deps: CartDeps) {
       let wanted = Math.min(had + quantity, cartLimits.quantity);
       let notice: string | null = null;
       if (available !== null && wanted > available) {
-        notice =
-          product.kind === "course"
-            ? "The course is in your cart already"
-            : shortNotice(available, had);
+        notice = isAccountKind(product.kind)
+          ? `The ${product.kind} is in your cart already`
+          : shortNotice(available, had);
         wanted = available;
       } else if (had + quantity > cartLimits.quantity)
         notice = `You can buy ${cartLimits.quantity} at most`;
@@ -962,8 +1013,8 @@ export function createCart(db: Database, deps: CartDeps) {
         if (available !== null && wanted > available) {
           wanted = Math.max(available, 0);
           notice =
-            product?.kind === "course"
-              ? "A course is bought once"
+            product && isAccountKind(product.kind)
+              ? `A ${product.kind} is bought once`
               : available > 0
                 ? `Only ${available} left`
                 : "That's sold out: take it out of your cart";

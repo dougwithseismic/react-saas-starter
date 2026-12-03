@@ -13,6 +13,7 @@ import {
   cartLimits,
   cartReady,
   formatPrice,
+  isAccountKind,
   productPath,
 } from "@repo/contracts";
 import { Minus, Plus } from "lucide-react";
@@ -219,9 +220,9 @@ function Line({
           busy={busy}
           onPick={(choices) => change(line.quantity, choices)}
         />
-        {line.kind === "course" && (
+        {isAccountKind(line.kind) && (
           <p className="ct-fine">
-            The course goes on your account, so you sign in at checkout.
+            The {line.kind} goes on your account, so you sign in at checkout.
           </p>
         )}
         <div className="ct-actions">
