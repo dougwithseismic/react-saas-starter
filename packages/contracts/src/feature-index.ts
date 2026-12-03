@@ -432,6 +432,15 @@ export const featureIndex: FeatureSummary[] = [
     clip: "agents",
   },
   {
+    key: "mcp-analytics",
+    name: "MCP analytics",
+    short: "Which agents call your tools, and how",
+    group: "run",
+    icon: "activity",
+    docs: "mcp-analytics",
+    clip: "mcp-analytics",
+  },
+  {
     key: "automations",
     name: "Automations",
     short: "Weekly reports and site audits",

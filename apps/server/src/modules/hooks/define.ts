@@ -270,6 +270,33 @@ export class ToolError extends AgentToolFailure {
   }
 }
 
+/**
+ * An MCP analytics event on its way to PostHog (PRD 113): its name
+ * (`$mcp_tool_call`, `$mcp_tools_list`…), who it's about (a user id or a
+ * hashed caller key, never an email) and PostHog's `$mcp_*` properties.
+ */
+export type PostHogEvent = {
+  event: string;
+  distinctId: string;
+  properties: Record<string, unknown>;
+};
+
+export type AppAnalytics = {
+  /**
+   * Sees each MCP event before it goes to PostHog. Return it, changed or
+   * not, or null to drop it; it may be async. One that throws or takes
+   * longer than 50 ms drops the event (logged once), so a failing scrubber
+   * never sends what it was meant to remove. It runs after the agent's call
+   * has been answered and logged. Keep synchronous work small: while it
+   * runs nothing else on the server can, so a slow loop or regex holds up
+   * every request for as long as it takes (the event is still dropped).
+   * Wait for slow work (a lookup) with `await` instead.
+   */
+  beforeSend?(
+    event: PostHogEvent,
+  ): PostHogEvent | null | Promise<PostHogEvent | null>;
+};
+
 export type AppDefinition = {
   hooks?: { [N in AppEventName]?: Hook<N>[] };
   guards?: { [G in GuardName]?: Guard<G> };
@@ -279,6 +306,8 @@ export type AppDefinition = {
   routes?: AppRoutes[];
   /** Your agent tools, made with `defineTool`. */
   tools?: Tool[];
+  /** What MCP analytics sends to PostHog: `{ beforeSend(event) }`. */
+  analytics?: AppAnalytics;
 };
 
 export type RegisteredHook = {
@@ -315,6 +344,7 @@ export type App = {
   routes: AppRoutes[];
   tools: RegisteredTool[];
   tool(name: string): RegisteredTool | undefined;
+  analytics: AppAnalytics;
 };
 
 const hookName = /^[A-Za-z_$][\w$.:-]{0,99}$/;
@@ -504,6 +534,15 @@ export function defineApp(definition: AppDefinition = {}): App {
     );
   const seenTools = new Set<string>();
   const tools = listed.map((tool) => registerTool(tool, seenTools));
+  const analytics = definition.analytics ?? {};
+  if (
+    typeof analytics !== "object" ||
+    (analytics.beforeSend !== undefined &&
+      typeof analytics.beforeSend !== "function")
+  )
+    throw new Error(
+      "Analytics: give beforeSend as a function, as in analytics: { beforeSend(event) { return event; } }",
+    );
   return {
     hooks,
     find: (event, name) =>
@@ -515,6 +554,7 @@ export function defineApp(definition: AppDefinition = {}): App {
     routes: [...routes],
     tools,
     tool: (name) => tools.find((tool) => tool.name === name),
+    analytics: { beforeSend: analytics.beforeSend },
   };
 }
 

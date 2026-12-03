@@ -24,6 +24,10 @@ the control.
 
 PostHog is optional. With a key, it gets every event as well, for funnels and retention.
 
+What agents do with the site's MCP server is counted separately, in Admin → Agents → Analytics
+(PRD 113, [Agent tools](agent-tools)). It goes to PostHog's MCP Analytics only with the server's
+key set and that page's switch on.
+
 ## How it works
 
 ### The registry
@@ -166,6 +170,44 @@ reduced to a host other than our own.
 `POSTHOG_PROJECT_KEY`, to PostHog, behind `protectAnalytics`. Billing and affiliate events are
 held until the webhook transaction commits. Webhook events without a known user (sent as
 `organization:<id>`) are stored with no user id.
+
+### MCP analytics and PostHog (PRD 113)
+
+Agent tool calls aren't events in this registry.
+
+- Their record is the agent tools' call log, with its daily rollups. Agents → Analytics reads it
+  (see [Agent tools](agent-tools)).
+- They are sent to PostHog only with `POSTHOG_PROJECT_KEY` set and "Send MCP events to PostHog"
+  on in Agents → Analytics. The switch is on by default, but it does nothing without the key.
+- `modules/mcp-analytics/posthog.ts` sends them. It uses its own `posthog-node` client, with GeoIP
+  off, and doesn't go through `createAnalytics`, so `protectAnalytics`'s property list doesn't
+  apply. The `$mcp_*` properties are PostHog's own.
+
+What is sent:
+
+- `$mcp_tool_call` and `$mcp_unknown_tool`, with `$mcp_tool_name`, `$mcp_duration_ms`,
+  `$mcp_is_error`, `$mcp_error_type`, `$mcp_client_name`, `$mcp_client_version`,
+  `$mcp_protocol_version`, `$session_id` (a UUIDv7 whose time is the agent session's start, or
+  for a session the client names the start of its UTC day, as PostHog asks, and whose other bits
+  come from the session's key; a derived session's key comes from the call log, so every server
+  gives the same id) and the input's key names.
+- `$mcp_tools_list` and `$mcp_initialize` as counts: after each write of the listing counts, an
+  event per client and method written, with `count` and `day`, about no one (distinct id
+  `mcp-server:<name>`, no person profile, no `$session_id`). Sum `count` in PostHog. The client name, user agent and `x-anthropic-client` are redacted
+  before they're cut. The client version loses tokens, keys, emails and phone numbers, but not
+  IP addresses or build numbers (131.0.6778.85), which a version is made of.
+- Arguments and responses only with full capture on, and they are redacted. PostHog keeps them
+  for as long as the PostHog project keeps events.
+- A call's distinct id is the user id, or the hashed caller key. It is never an email.
+
+How it is sent:
+
+- The call log is written first, then the event goes through a bounded queue that drops events
+  when it's full, and is sent 50 at a time. Turning sending off drops what's queued.
+- `defineApp({ analytics: { beforeSend } })` may change or drop each event ([Hooks](hooks)).
+- If `beforeSend` throws or takes longer than 50 ms, the event is dropped and a warning is logged
+  once. A synchronous one that runs long blocks the server while it runs.
+- Neither the queue nor PostHog can fail or slow an agent's call.
 
 ### Sessions, engagement and bounces
 
@@ -345,6 +387,8 @@ guard checks it.
 - A new public route that sets or reads a visitor id goes behind the consent middleware in
   `routes/index.ts`, and a new browser tracker goes through `analytics` (or checks `allowed()`).
 - Metrics are computed on the server; the browser only lays them out.
+- Nothing about MCP calls leaves the server without `POSTHOG_PROJECT_KEY` and the Agents →
+  Analytics switch, and never with an email as the distinct id.
 
 ## Check it
 

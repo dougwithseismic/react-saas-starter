@@ -22,6 +22,7 @@ import {
   Zap,
 } from "lucide-react";
 import { type ComponentProps, type ReactNode, useEffect } from "react";
+import { openLayer } from "../../lib/layers";
 import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
 import { PaymentBanner } from "../billing/banner";
@@ -112,12 +113,11 @@ export function AppShell() {
   // Close the drawer when the page changes (back button included).
   // biome-ignore lint/correctness/useExhaustiveDependencies: on navigation
   useEffect(() => close(), [pathname, close]);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && close();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, close]);
+  // Escape closes it, unless something opened over it takes the Escape.
+  useEffect(
+    () => (open ? openLayer({ name: "navigation", close }) : undefined),
+    [open, close],
+  );
   const mac = isMac();
   return (
     <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">

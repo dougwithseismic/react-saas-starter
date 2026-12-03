@@ -19,6 +19,7 @@ export {
   lt,
   lte,
   max,
+  min,
   ne,
   not,
   notInArray,

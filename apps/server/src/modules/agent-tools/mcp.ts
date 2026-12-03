@@ -15,6 +15,7 @@ const metaKey = {
   version: "io.modelcontextprotocol/protocolVersion",
   capabilities: "io.modelcontextprotocol/clientCapabilities",
   serverInfo: "io.modelcontextprotocol/serverInfo",
+  clientInfo: "io.modelcontextprotocol/clientInfo",
 } as const;
 export const serverInfo = {
   name: "react-saas-starter",
@@ -32,16 +33,39 @@ export const rpcErrors = {
   internal: -32603,
   headerMismatch: -32020,
   unsupportedVersion: -32022,
+  // Ours, in JSON-RPC's range for servers: over the rate limit.
+  rateLimited: -32029,
 } as const;
 
 type Id = string | number | null;
+/** What one MCP request says about its client, for MCP analytics (PRD 113). */
+export type McpRequestInfo = {
+  method: string;
+  // The revision it spoke: the header, or what initialize asked for.
+  protocolVersion: string | null;
+  // `{ name, version }` from `_meta` (2026-07-28) or initialize's params.
+  clientInfo: unknown;
+  meta: Record<string, unknown> | null;
+};
 export type McpReply = {
-  status: 200 | 202 | 400 | 404;
+  status: 200 | 202 | 400 | 404 | 429;
   body: Record<string, unknown> | null;
+  // Seconds, when over the rate limit.
+  retryAfter?: number;
 };
 export type McpHandlers = {
   list(): Promise<AgentToolDescriptor[]>;
-  call(name: string, input: unknown): Promise<CallOutcome>;
+  call(
+    name: string,
+    input: unknown,
+    request: McpRequestInfo,
+  ): Promise<CallOutcome>;
+  // Told about each initialize, server/discover and tools/list, for MCP
+  // analytics (PRD 113) to count. Returns at once.
+  listed?(request: McpRequestInfo): void;
+  // Counts a handshake (or a signed-out listing) against the caller's
+  // tool-call limit: seconds to wait when over it, else null.
+  throttle?(): number | null;
   // Lets clients cache a signed-out listing across callers.
   signedIn: boolean;
 };
@@ -202,14 +226,52 @@ export async function handleMcp(
         "Mcp-Name doesn't match the tool name",
       );
   }
+  // What the request says about its client (PRD 113): initialize carries
+  // it in params, the current revision in _meta.
+  const request: McpRequestInfo = {
+    method,
+    protocolVersion:
+      method === "initialize"
+        ? typeof params.protocolVersion === "string"
+          ? params.protocolVersion
+          : null
+        : headerVersion,
+    clientInfo:
+      method === "initialize" ? params.clientInfo : meta?.[metaKey.clientInfo],
+    meta: meta ?? null,
+  };
   const complete = modern ? { resultType: "complete" } : {};
   const ok = (result: Record<string, unknown>): McpReply => ({
     status: 200,
     body: { jsonrpc: "2.0", id, result: { ...complete, ...result } },
   });
 
+  // Handshakes share the caller's tool-call limit, and so does a signed-out
+  // caller's tools/list, so one address can't flood the server with them.
+  // They're counted in memory and reach PostHog as those counts (MCP
+  // analytics' listings.ts), never one event each.
+  if (
+    method === "initialize" ||
+    method === "server/discover" ||
+    (method === "tools/list" && !handlers.signedIn)
+  ) {
+    const wait = handlers.throttle?.() ?? null;
+    if (wait !== null)
+      return {
+        ...error(
+          429,
+          id,
+          rpcErrors.rateLimited,
+          "Too many requests; try again shortly",
+          { retryAfter: wait },
+        ),
+        retryAfter: wait,
+      };
+  }
+
   switch (method) {
     case "initialize": {
+      handlers.listed?.(request);
       const requested = params.protocolVersion;
       return ok({
         protocolVersion:
@@ -224,6 +286,7 @@ export async function handleMcp(
     case "ping":
       return ok({});
     case "server/discover":
+      handlers.listed?.(request);
       return ok({
         supportedVersions,
         capabilities: { tools: { listChanged: false } },
@@ -234,6 +297,7 @@ export async function handleMcp(
       });
     case "tools/list": {
       const tools = (await handlers.list()).map(tool);
+      handlers.listed?.(request);
       return ok(
         modern
           ? {
@@ -260,7 +324,11 @@ export async function handleMcp(
           rpcErrors.invalidParams,
           "params.arguments must be an object",
         );
-      const outcome = await handlers.call(params.name, params.arguments ?? {});
+      const outcome = await handlers.call(
+        params.name,
+        params.arguments ?? {},
+        request,
+      );
       if (!outcome.ok && outcome.missing)
         return error(
           200,

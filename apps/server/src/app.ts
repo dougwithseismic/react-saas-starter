@@ -104,6 +104,7 @@ import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
 import { appRoutes } from "./modules/hooks/app-routes.js";
 import { type AppEvents, createAppEvents } from "./modules/hooks/service.js";
+import type { McpAnalytics } from "./modules/mcp-analytics/index.js";
 import { isMediaFile, isUpload } from "./modules/media/routes.js";
 import { createMedia } from "./modules/media/service.js";
 import { storageFromEnv } from "./modules/media/storage.js";
@@ -232,6 +233,10 @@ export function createApp(
   // Product feeds (PRD 103). The server's builds on its schedule; without
   // one, the routes make their own.
   givenFeeds?: Feeds,
+  // MCP analytics (PRD 113): the call log, its rollups and PostHog. Tests
+  // give one with a fake PostHog client; without one, the routes make
+  // their own from the environment, with the buyer's beforeSend.
+  givenMcpAnalytics?: McpAnalytics,
 ) {
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
@@ -324,7 +329,9 @@ export function createApp(
       origin: env.APP_ORIGIN,
       credentials: true,
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowHeaders: ["Content-Type", "Authorization"],
+      // X-Agent-Client: the site's own agent clients name themselves for
+      // MCP analytics (PRD 113).
+      allowHeaders: ["Content-Type", "Authorization", "X-Agent-Client"],
       exposeHeaders: ["X-Request-Id"],
     }),
   );
@@ -663,6 +670,7 @@ export function createApp(
       meta,
       feeds: givenFeeds,
       readers,
+      mcpAnalytics: givenMcpAnalytics,
     }),
   );
   // The buyer's own routes (PRD 105, part B) under /api/app, if any.

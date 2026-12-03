@@ -1,0 +1,49 @@
+/*
+ * The agent tool log's upkeep (PRD 113), from the server's hourly schedule
+ * (src/index.ts) and never in a request: finished days of calls roll up
+ * into MCP analytics' daily rollups, a day at a time, then calls and
+ * approval proposals older than 30 days go. The hour is claimed in
+ * job_runs, so one server does it each hour.
+ */
+import { agentToolLimits } from "@repo/contracts";
+import { type Database, lt, schema, sql } from "@repo/db";
+import type { McpAnalytics } from "../mcp-analytics/index.js";
+import { dayMs } from "../mcp-analytics/rollups.js";
+
+const hourMs = 3_600_000;
+const agentToolsPruneJob = "agent-tools-prune";
+
+/** Rolls up and prunes now, unclaimed. */
+export async function pruneAgentTools(
+  db: Database,
+  analytics: McpAnalytics,
+  at: Date,
+) {
+  await analytics.prune(at);
+  // Proposals hold their input, so they go after the same 30 days.
+  const cutoff = new Date(at.getTime() - agentToolLimits.days * dayMs);
+  await db
+    .delete(schema.agentToolProposals)
+    .where(lt(schema.agentToolProposals.createdAt, cutoff));
+}
+
+/** Runs the upkeep if no server has this hour yet; false if one has. */
+export async function pruneAgentToolsHourly(
+  db: Database,
+  analytics: McpAnalytics,
+  at = new Date(),
+) {
+  const hour = new Date(Math.floor(at.getTime() / hourMs) * hourMs);
+  const claimed = await db
+    .insert(schema.jobRuns)
+    .values({ name: agentToolsPruneJob, lastRunAt: at })
+    .onConflictDoUpdate({
+      target: schema.jobRuns.name,
+      set: { lastRunAt: at },
+      setWhere: sql`${schema.jobRuns.lastRunAt} < ${hour.toISOString()}`,
+    })
+    .returning({ name: schema.jobRuns.name });
+  if (!claimed.length) return false;
+  await pruneAgentTools(db, analytics, at);
+  return true;
+}

@@ -1656,6 +1656,12 @@ export const auditRules: AuditRule[] = [
     action: "agent_proposal.declined",
     target: { type: "agent_proposal", param: "proposalId" },
   },
+  // MCP analytics (PRD 113): full capture and sending to PostHog.
+  {
+    method: "PATCH",
+    path: "/api/admin/mcp-analytics/settings",
+    action: "mcp_analytics.settings_updated",
+  },
   // Audience.
   {
     method: "PATCH",

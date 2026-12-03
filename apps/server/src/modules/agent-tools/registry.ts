@@ -9,15 +9,23 @@ import {
   isReadOnly,
   opensAdmin,
   readOnlyMessage,
+  safeKeyName,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AuditAlso, Session } from "../../lib/context.js";
+import type { McpRequestInfo } from "./mcp.js";
 
 /** Who is calling: the Better Auth session (or none) and the request's headers. */
 export type AgentCaller = {
   session: Session | null;
   headers: Headers;
   ip: string;
+  // The MCP request a call came in, for its client and harness (PRD 113).
+  request?: McpRequestInfo;
+  // Which of the site's own clients made a REST call (X-Agent-Client: admin
+  // or webmcp), for its harness; admin only from an admin. MCP calls never
+  // have one.
+  client?: string | null;
 };
 
 export type AgentToolContext<A extends AgentToolAudience> = {
@@ -141,11 +149,23 @@ export function admit(
   const parsed = tool.input.safeParse(input ?? {});
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    const where = issue?.path.length ? `${issue.path.join(".")}: ` : "";
+    // Keys are the caller's text, so only ones that look like names are
+    // repeated back; the log (PRD 113) and the agent get the same message.
+    const path = (issue?.path ?? []).map((part) =>
+      typeof part === "number" ? String(part) : safeKeyName(part),
+    );
+    const where = path.length ? `${path.join(".")}: ` : "";
+    const keys = issue?.code === "unrecognized_keys" ? issue.keys : null;
+    const message = keys
+      ? `Unrecognized ${keys.length === 1 ? "key" : "keys"}: ${keys
+          .slice(0, 5)
+          .map((key) => `"${safeKeyName(key)}"`)
+          .join(", ")}${keys.length > 5 ? ` and ${keys.length - 5} more` : ""}`
+      : (issue?.message ?? "Check the input");
     return {
       ok: false,
       code: "INVALID_INPUT",
-      message: `${where}${issue?.message ?? "Check the input"}`,
+      message: `${where}${message}`,
       status: 400,
     };
   }

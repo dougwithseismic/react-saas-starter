@@ -133,6 +133,7 @@ export const featureDocTitles: Record<string, string> = {
   "plans-and-billing": "Plans and billing",
   "the-admin-panel": "The admin panel",
   "agents-and-the-api": "Agents and the API",
+  "mcp-analytics": "MCP analytics",
   automations: "Automations",
   "webhooks-and-alerts": "Webhooks and alerts",
   hooks: "Hooks: run your code when things happen",

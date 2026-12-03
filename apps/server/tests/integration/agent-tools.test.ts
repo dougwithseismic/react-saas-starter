@@ -7,6 +7,7 @@ import { z } from "zod";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
+import { pruneAgentTools } from "../../src/modules/agent-tools/prune.js";
 import { defineTool } from "../../src/modules/agent-tools/registry.js";
 import { createAgentTools } from "../../src/modules/agent-tools/service.js";
 import type { AgentToolServices } from "../../src/modules/agent-tools/tools.js";
@@ -360,7 +361,8 @@ test("agent tools list, call, authorise, log and expose MCP", {
       403,
     );
 
-    // Every call to a known tool is logged, never with its input.
+    // Every call is logged with its input's key names only (PRD 113: the
+    // input itself only with full capture on, which is off by default).
     const rows = await db
       .select()
       .from(schema.agentToolCalls)
@@ -368,18 +370,13 @@ test("agent tools list, call, authorise, log and expose MCP", {
     assert.ok(rows.length >= 15);
     for (const row of rows) {
       assert.ok(!JSON.stringify(row).includes(marker), "no input is stored");
-      assert.deepEqual(Object.keys(row).sort(), [
-        "audience",
-        "createdAt",
-        "durationMs",
-        "errorCode",
-        "id",
-        "ok",
-        "source",
-        "tool",
-        "userId",
-      ]);
+      assert.equal(row.arguments, null);
+      assert.equal(row.response, null);
     }
+    assert.ok(
+      rows.some((row) => row.argKeys?.includes("experimentId")),
+      "key names are kept",
+    );
     const lookup = rows.find(
       (row) => row.tool === "get_experiment_results" && row.userId === admin.id,
     );
@@ -387,7 +384,11 @@ test("agent tools list, call, authorise, log and expose MCP", {
     assert.equal(lookup?.errorCode, "NOT_FOUND");
     assert.equal(lookup?.audience, "admin");
     assert.ok(rows.some((row) => row.source === "mcp" && row.ok));
-    assert.ok(!rows.some((row) => row.tool === "no_such_tool"));
+    // A name no tool has is logged too, as an unknown tool.
+    assert.equal(
+      rows.find((row) => row.tool === "no_such_tool")?.errorType,
+      "unknown_tool",
+    );
 
     response = await request("GET", "/api/admin/agent-tools", {
       cookie: admin.cookie,
@@ -521,6 +522,31 @@ test("tool calls are rate-limited per user and address, and old calls pruned", {
       "api",
     );
     assert.equal(!third.ok && third.code, "RATE_LIMITED");
+    // MCP handshakes share the limit with calls.
+    const shaker = caller("10.7.7.7");
+    assert.deepEqual(
+      [1, 2, 3].map(() => agentTools.throttle(shaker)),
+      [null, null, null],
+    );
+    assert.ok((agentTools.throttle(shaker) ?? 0) > 0);
+    const after = await agentTools.call(shaker, name, { secret: "s" }, "api");
+    assert.equal(!after.ok && after.code, "RATE_LIMITED");
+    // An IPv6 caller is counted by its /64, so stepping through the
+    // addresses in it doesn't reset the count.
+    const block = `2001:db8:${randomInt(1, 0xffff).toString(16)}:7`;
+    assert.deepEqual(
+      [1, 2, 3].map((n) => agentTools.throttle(caller(`${block}::${n}`))),
+      [null, null, null],
+    );
+    assert.ok((agentTools.throttle(caller(`${block}:0:0:0:ffff`)) ?? 0) > 0);
+    assert.equal(agentTools.throttle(caller(`${block}1::1`)), null);
+    // The server's hourly upkeep prunes; a call never does.
+    assert.equal(
+      await db.$count(schema.agentToolCalls, eq(schema.agentToolCalls.id, old)),
+      1,
+      "calls don't prune",
+    );
+    await pruneAgentTools(db, agentTools.analytics, new Date());
     const remaining = await db
       .select({ id: schema.agentToolCalls.id })
       .from(schema.agentToolCalls)
@@ -552,6 +578,9 @@ test("tool calls are rate-limited per user and address, and old calls pruned", {
     await db
       .delete(schema.agentToolCalls)
       .where(eq(schema.agentToolCalls.tool, name));
+    await db
+      .delete(schema.mcpUsageDaily)
+      .where(eq(schema.mcpUsageDaily.tool, name));
     await pool.end();
   }
 });
@@ -603,6 +632,45 @@ test("a costly read can keep viewers out and have a limit of its own", {
     await db
       .delete(schema.agentToolCalls)
       .where(eq(schema.agentToolCalls.tool, name));
+    await pool.end();
+  }
+});
+
+test("MCP and listing requests are limited per address, an IPv6 one by its /64", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const env = readEnvironment({
+    DATABASE_URL: process.env.TEST_DATABASE_URL,
+    BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+    BETTER_AUTH_URL: "http://localhost:4300",
+    APP_ORIGIN: "http://localhost:4300",
+    NODE_ENV: "test",
+    LOG_LEVEL: "silent",
+  });
+  const { db, pool } = createDatabase(env.DATABASE_URL);
+  const analytics = { capture() {}, identify() {}, async shutdown() {} };
+  const app = createApp(db, createAuth(db, env, analytics), env);
+  const block = `2001:db8:${randomInt(1, 0xffff).toString(16)}:9`;
+  // A notification: answered with nothing, so only the limit is at work.
+  const notify = (ip: string) =>
+    app.request("/api/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", [CLIENT_IP_HEADER]: ip },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        method: "notifications/initialized",
+      }),
+    });
+  try {
+    for (let n = 1; n <= 240; n++) {
+      const response = await notify(`${block}::${n.toString(16)}`);
+      assert.equal(response.status, 202, String(n));
+    }
+    const over = await notify(`${block}:ffff:ffff:ffff:ffff`);
+    assert.equal(over.status, 429);
+    assert.ok(Number(over.headers.get("retry-after")) > 0);
+    assert.equal((await notify(`${block}1::1`)).status, 202);
+  } finally {
     await pool.end();
   }
 });

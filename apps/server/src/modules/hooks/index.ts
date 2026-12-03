@@ -12,6 +12,7 @@ export {
   requireUser,
 } from "./app-routes.js";
 export {
+  type AppAnalytics,
   type AppDefinition,
   type AppRoutes,
   defineApp,
@@ -26,6 +27,7 @@ export {
   type Job,
   type JobContext,
   type JobFunction,
+  type PostHogEvent,
   type Tool,
   type ToolContext,
   ToolError,

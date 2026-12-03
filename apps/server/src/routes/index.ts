@@ -120,6 +120,11 @@ import type { Handbook } from "../modules/handbook/service.js";
 import { healthRoutes } from "../modules/health/routes.js";
 import { hookRoutes } from "../modules/hooks/routes.js";
 import { type AppEvents, createAppEvents } from "../modules/hooks/service.js";
+import {
+  type McpAnalytics,
+  mcpAnalyticsFromEnv,
+} from "../modules/mcp-analytics/index.js";
+import { mcpAnalyticsRoutes } from "../modules/mcp-analytics/routes.js";
 import { mediaRoutes } from "../modules/media/routes.js";
 import { createMedia, type Media } from "../modules/media/service.js";
 import { storageFromEnv } from "../modules/media/storage.js";
@@ -352,6 +357,10 @@ export function apiRoutes(
       expand: (value) => expandDrafts(value, components),
     }),
     community = createCommunity(db),
+    mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
+      logger: createLogger(env),
+      beforeSend: appEvents.app.analytics.beforeSend,
+    }),
   }: {
     // Reusable components (PRD 78); `pages` expands their instances.
     components?: Components;
@@ -427,6 +436,8 @@ export function apiRoutes(
     design?: Design;
     // The community (PRD 102); tests give one with their own link previews.
     community?: Community;
+    // MCP analytics (PRD 113); tests give a fake PostHog client.
+    mcpAnalytics?: McpAnalytics;
   } = {},
 ) {
   const gate =
@@ -838,6 +849,7 @@ export function apiRoutes(
     .route("/api", formRoutes(auth, forms, { countryHeader }))
     .route("/api", formDestinationRoutes(auth, destinations))
     .route("/api", designRoutes(auth, design))
+    .route("/api", mcpAnalyticsRoutes(auth, mcpAnalytics))
     .route(
       "/api",
       agentToolRoutes(
@@ -877,10 +889,12 @@ export function apiRoutes(
             store,
             storeOrders,
             design,
+            mcpAnalytics,
           },
           {
             logger: createLogger(env),
             mcpUrl: env.MCP_URL,
+            analytics: mcpAnalytics,
             onWrite: (call) => {
               // An agent's page or test write changes where components
               // show (PRD 78): the list counts again.

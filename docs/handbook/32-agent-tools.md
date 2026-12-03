@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -40,7 +40,8 @@ changes them at Admin → Agents (`/admin/agents`). A tool that writes has three
 **Approval** (an agent's call is queued as a proposal and runs only when an admin approves it) and
 **On** (calls run straight away). There an admin also approves or declines proposals, rewords a
 tool's description, sees each tool's calls and errors over 30 days, reads the recent call log,
-and runs a tool as themselves.
+and runs a tool as themselves. Agents → Analytics (`/admin/agents/analytics`, PRD 113) shows which
+agents call, how each tool holds up and what each agent session did; see "MCP analytics" below.
 
 The growth tools (PRD 51) let an agent run the testing loop: `create_experiment` drafts a page
 test from one change (`headline`, `cta` or `pricing`, the experiment templates) with Variant B's
@@ -519,8 +520,10 @@ with any description override applied. Disabled tools are never listed.
 
 **Calling** (`service.call`) checks, in this order:
 
-1. Rate limits: 60 calls a minute per signed-in user and 120 per address, both counted for every
-   call (429 `RATE_LIMITED` with `Retry-After`).
+1. Rate limits: 60 calls a minute per signed-in user and 120 per address (an IPv6 address by
+   its /64, `addressBlock`), both counted for every call (429 `RATE_LIMITED` with
+   `Retry-After`). MCP's `initialize` and `server/discover`, and a signed-out caller's
+   `tools/list`, count against the same limits.
 2. The tool exists and is enabled. A disabled tool answers 404 `NOT_FOUND`, the same as a missing
    one.
 3. The audience: 401 `UNAUTHORIZED` when signed out, 403 `FORBIDDEN` for a non-admin calling an
@@ -534,13 +537,21 @@ Then the handler runs. An `AgentToolFailure` thrown by a handler keeps its code 
 becomes `TOOL_ERROR` 503 with a fixed message, and any other error becomes `INTERNAL_ERROR` 500,
 so internals never reach an agent. (The buyer's tools never get that far: `runTool` turns
 anything but a `ToolError` into `INTERNAL_ERROR` itself.) `OUTCOME_UNKNOWN` 504 is a buyer's
-tool that writes past its time limit. Every call after the existence check is written to
-`agent_tool_calls` with the tool, user, audience, source (`api` or `mcp`), ok, duration and error
-code. The input is never stored. Rows older than 30 days are pruned, at most once an hour.
+tool that writes past its time limit. Every call past the rate limits is written to
+`agent_tool_calls` through `analytics.record` (the one logging seam in `service.ts`; the module is
+`modules/mcp-analytics/`), a tool that doesn't exist or is switched off too (`unknown_tool`), and
+one the caller may not use (`forbidden`). Each row has the tool, user, audience, source (`api` or
+`mcp`), ok, duration and error code, plus the client, harness, protocol, error type, a redacted
+error message, the caller and session keys, and the input's key names (see "MCP analytics"
+below). The input's values are kept only with full capture on. The server's hourly upkeep
+(`agent-tools/prune.ts`, started in `src/index.ts` and claimed in `job_runs` so one server runs
+it) rolls finished days up, then deletes calls and proposals older than 30 days, 5,000 rows a
+statement. No request rolls up or prunes.
 
 **Rate limits.** On top of the per-call limits above, `GET /api/agent/tools`,
 `POST /api/agent/tools/{name}` and `POST /api/mcp` share the address limit of 240 requests a
-minute (`requestLimit` in `routes.ts`). All counters live in memory, per server process.
+minute (`requestLimit` in `routes.ts`), an IPv6 address counted by its /64 so stepping through a
+block doesn't reset it. All counters live in memory, per server process.
 
 **REST endpoints** (all in the OpenAPI document under "Agent tools"):
 
@@ -555,6 +566,11 @@ minute (`requestLimit` in `routes.ts`). All counters live in memory, per server 
 | `POST /api/admin/agent-tools/proposals/{id}/decline` `{ reason? }` | admin | declines it; 409 when already decided or expired |
 | `GET /api/admin/agent-tools/calls?tool=&limit=` | admin | recent calls, newest first |
 | `GET /api/admin/agent-tools/stats` | admin | calls and errors per day over 30 days, with totals |
+| `GET /api/admin/mcp-analytics/usage?range=&harness=` | admin or viewer | Agents → Analytics: totals against the same length of time before, the series, each tool and each client (PRD 113) |
+| `GET /api/admin/mcp-analytics/tools/{name}?range=&harness=` | admin or viewer | a tool's errors by type, slowest calls, harnesses, argument keys and captured calls |
+| `GET /api/admin/mcp-analytics/sessions?range=&harness=&tool=` | admin or viewer | agent sessions, newest first |
+| `GET /api/admin/mcp-analytics/sessions/{key}` | admin or viewer | one session's calls in order |
+| `GET`, `PATCH /api/admin/mcp-analytics/settings` `{ captureArguments?, sendToPostHog? }` | admin (PATCH audited) | full capture and sending to PostHog |
 
 A POST to the call route or to `/api/mcp` with an `Origin` header other than `APP_ORIGIN` is
 refused with 403. Clients that send no `Origin` (most non-browser MCP clients) pass. This also
@@ -574,7 +590,15 @@ revisions:
 
 Methods: `initialize`, `ping`, `server/discover`, `tools/list`, `tools/call`. A tool failure comes
 back as a result with `isError: true` and the typed error in `structuredContent`. An unknown or
-disabled tool is JSON-RPC error `-32602`. Calls over MCP are logged with source `mcp`.
+disabled tool is JSON-RPC error `-32602`, and is logged as `unknown_tool`. Calls over MCP are
+logged with source `mcp`, with the client read from `initialize`'s `clientInfo` or the
+2026-07-28 `_meta` (`io.modelcontextprotocol/clientInfo`). `initialize` and `server/discover`
+count against the caller's call limits (`handlers.throttle`, the service's `throttle`), and so
+does `tools/list` from a signed-out caller, so one address can't flood the server with them.
+Past it they answer 429 with JSON-RPC error `-32029` and `Retry-After`, and aren't counted. A
+signed-in caller's `tools/list` doesn't take from its calls. `initialize`, `server/discover` and
+`tools/list` are counted per harness per day (`handlers.listed`), without the reply waiting for
+the count, and reach PostHog only as those counts, never an event each (see PostHog, below).
 
 **WebMCP in the browser.** `<AgentTools />` is mounted once in `apps/web/src/app/router.tsx`.
 `findModelContext` (`model-context.ts`) looks for `document.modelContext` (the current draft),
@@ -606,7 +630,247 @@ Decline with an optional reason the agent sees) above the recently decided ones,
 with an Off / Approval / On control for tools that write and a switch for the rest, the recent
 calls, and an inspector with the
 description override and a "Run as you" runner seeded from the input schema. The runner calls the
-REST route, so its calls log as `api`, and it only runs enabled tools.
+REST route, so its calls log as `api`, and it only runs enabled tools. It sends
+`X-Agent-Client: admin` and the WebMCP provider `X-Agent-Client: webmcp`, so their calls show as
+the "Admin panel" and "Browser (WebMCP)" harnesses; an approved proposal's run is logged as
+"Admin panel" too, under whoever it ran as. Only the REST call route reads the header (as the
+caller's `client`); `/api/mcp` ignores it. It only names a harness: it grants nothing.
+
+### MCP analytics
+
+PRD 113 part A. `modules/mcp-analytics/` (`createMcpAnalytics`) writes each call, reads the
+numbers back, rolls days up and forwards to PostHog. `service.ts` only calls `analytics.record`
+where it used to insert the row; the hourly upkeep calls `analytics.prune`.
+
+Anyone can call `/api/mcp`, so everything a caller names is untrusted text: it's cut, kept only
+when it looks like a name, and capped in number (below).
+
+**What a call row holds.**
+
+- `tool`: a name no tool has is kept only if it looks like a tool's (`safeToolName`:
+  `[a-z0-9_.-]`, 64 characters at most); anything else is `(invalid name)`.
+- `client_name` and `client_version`: from `clientInfo` (in `initialize`, or in `_meta` on
+  2026-07-28). Failing that, from the first product in the user agent ("Cursor/2.3.1" gives
+  Cursor 2.3.1). `clientOf` (`client.ts`) cleans the caller's text once: control characters out,
+  well-formed (a lone half of a surrogate pair is U+FFFD, as Postgres would store it), then
+  redacted before it's cut, so an email or key across the limit goes whole. Names are at most
+  64 characters and redacted (below); versions (and the protocol version) at most 50, with
+  tokens, email addresses and phone numbers out (`redactVersion`) but not IP addresses or
+  builds, since 131.0.0.0 and 131.0.6778.85 are versions. A name or version of `(other)` is
+  `(invalid name)`, since `(other)` is the rollups' own. The user agent and
+  `x-anthropic-client` are redacted there too, for PostHog.
+- `harness`: from `harnessRules` in `packages/contracts/src/mcp-analytics.ts`. The client name is
+  matched first, then the user agent.
+  - Anything the table doesn't know is `Other (<name>)`. A call with no name and no user agent is
+    `Unknown`. Nothing is guessed.
+  - `X-Agent-Client` on the REST call route gives `Browser (WebMCP)` or `Admin panel`. MCP
+    requests never take it, and the route believes `admin` only from a signed-in admin.
+- `protocol_version`.
+- `error_type`: one of `mcpErrorTypes`, from `errorTypeOf`. A 504 `OUTCOME_UNKNOWN` is `timeout`,
+  with its full duration.
+- `error_message`: redacted and at most 500 characters.
+- `caller_key`: `u:<userId>`, or `n:<hmac>` of the address keyed by `BETTER_AUTH_SECRET` (an IPv6
+  address by its /64). The raw address is never stored. Deleting an account nulls it on that user's calls, with their
+  captured `arguments` and `response` (`forget.ts`, from Better Auth's `deleteUser` hook);
+  `user_id` is nulled by its foreign key.
+- `session_key` (see sessions, below).
+- `arg_keys`: the input's top-level key names, each `(invalid name)` unless it matches
+  `safeKeyName` (`[A-Za-z0-9_.-]`, 64 characters at most). A validation error repeats keys back
+  by the same rule, at most five.
+- With full capture on, `arguments` and `response`: redacted JSON, at most 2 KB each, never for an
+  admin tool (`redact.ts`).
+
+**Redaction** (`redact.ts`). Each string is cut to its limit plus 256 characters before any
+pattern runs, and every pattern is bounded, so a megabyte costs what a short string does. A cut
+that lands inside a run of the characters keys, emails and IPv6 addresses are made of (letters
+and digits in any script written with spaces between words, and `_+/=.~%@:-`; Chinese, Japanese,
+Thai and the like are cut where they are), or inside a phone or card number written with spaces,
+brackets or slashes,
+replaces that run's visible part with `…`, before redacting and again at the limit, since part
+of a secret is too short for the rules to know. That holds for client names, versions, the user
+agent and `x-anthropic-client` too: `cleanClientText` (contracts) collapses whitespace and
+control characters into one space first, then cuts well past the limit by the same rule
+(`cutText`), so padding can't pull a cut address inside it, and redaction cuts again. What comes
+out is well-formed. Taken out:
+
+- values under keys with a secret word (`[redacted]`), by `isSecretKey`. A key is split into
+  words on camelCase, snake_case, kebab-case and digits, and counts when a word is key, secret,
+  token, password, passwd, passphrase, passcode, pass, pwd, pw, PIN, OTP, TOTP, MFA, 2FA, CVV,
+  CVC, SSN, IBAN, account, auth, authorization, credential(s), cookie, session or signature, or
+  two words run together or apart are API key, access or refresh token, client secret, private
+  key, credit card, card number, cc number or routing number. `code` counts (`smsCode`,
+  `recoveryCode`, `sortCode`) unless the word before it is zip, postal, post, country, language,
+  lang, locale, currency, status, error, http, region, area or product. Matching whole words
+  keeps `keyword`, `pinned`, `passed`, `sortBy`, `maxTokens` and `shipping` readable. Text and
+  numbers under email keys are `[email]`, and under keys with a phone word (phone, telephone,
+  mobile, tel, msisdn: `phoneNumber`, `mobile_number`, not `hotel` or `telemetry`) `[phone]`,
+  lists and objects under them included (`{ phone: { value: … } }`);
+- number values of 13 to 19 digits that pass the Luhn check (`[card]`), except millisecond times
+  from 2000 to 2100; integers too big for a double to hold exactly (`[number]`), since they
+  can't be checked. A number is otherwise never a phone number;
+- Bearer and Basic credentials, `sk_`/`ghp_`/`xox…`/`whsec_` style tokens, AWS key ids, JWTs,
+  Slack and Discord webhook paths, secrets in a URL's query or fragment (however short), long
+  base64, long hex and long opaque ids (`[token]`);
+- email addresses, accented ones included (`jöhn@exämple.de`), IPv4 and IPv6 addresses, card
+  numbers that pass the Luhn check, and phone numbers: 9 to 15 digits split by spaces, dots,
+  dashes, brackets or a slash (`030/12345678`), not a date. A run that spaces merge past 15
+  digits is split into numbers (`07700 900123 07700 900124` is two), leaving any date in it. In
+  free text, digits split by dots alone are a phone (`06.12.34.56.78`, `131.0.6778.85`) unless
+  they follow `/` or `v` (`Chrome/131.0.6778.85` in a user agent). Only in a client's version
+  and protocol version (`redactVersion`) are they a build number and kept, unless laid out with
+  spaces, brackets or a leading `+`; so a phone number written with dots alone stays there.
+
+Names, postal addresses and other free text stay as sent. Arrays and objects stop at 50 entries,
+and the walk stops once it has spent the 2 KB: each value, key and container costs at least 8
+bytes of it, so a megabyte of empty strings or arrays costs what 2 KB of text does.
+
+**Sessions** (`sessions.ts`).
+
+- A client that names its conversation gets `c:<hash>` of it:
+  - the `Mcp-Session-Id` header;
+  - or the harness's `_meta` key, such as `com.anthropic/session` or `gen_ai.conversation.id`.
+- Otherwise calls by one caller from one harness less than 30 minutes apart share a session,
+  read from the call log alone, never from a server's memory, so every server gives a call the
+  same one:
+  - a call joins the session of the earliest derived call the log has from its caller and
+    harness in the 30 minutes before it (earliest, so two sessions started at once on two
+    servers become one from the next call);
+  - with none, it starts `d:<window>.<hash>`: the 30-minute window it starts in, in milliseconds
+    in base 36, and a hash of the caller, harness and window. Two servers starting one at the
+    same moment agree; two runs of calls are 30 minutes apart, so they never share a window.
+  - Listings don't look sessions up or start them.
+
+**Rollups** (`rollups.ts`).
+
+- `rollUp` writes each finished UTC day whole, one transaction a day, oldest first, and is
+  idempotent:
+  - `mcp_usage_daily` per tool, harness and client version: calls, errors, p50, p95 and a latency
+    histogram (`histogram.ts`);
+  - `mcp_callers_daily` per harness, and `""` for every harness: how many callers and sessions
+    the day had. Counts only: no user id or visitor key outlives the 30-day log.
+  - Past a day's busiest 100 names that no tool has, the rest are summed as `(other)`. Its
+    busiest 100 clients (harness and version, by calls and listings) are decided once for all
+    three tables: any other is `(other)` under its harness if that harness keeps a client, else
+    harness `(other)`, in the usage, callers and listing counts alike.
+- It rolls every finished day that has none yet, and always the last two again, so a call that
+  landed after a day was rolled (or a second demo seed) is counted. Days the log no longer holds
+  whole are never rolled again.
+- The hourly upkeep rolls up before it deletes calls older than 30 days. The first run after a
+  deploy rolls the whole log, a day at a time, in the background.
+- Rollups are kept 13 months.
+- `mcp_list_counts` counts `initialize`, `server/discover` and `tools/list` per day, harness,
+  client version and method (`listings.ts`):
+  - counted in memory and written every 5 seconds, or at 200 rows, in one upsert, one write at a
+    time, so a flood of handshakes is a write every few seconds, not one each. Shutdown and
+    `idle()` write what's left;
+  - a server names up to 1,000 clients a day (`listingNamesHeld`), and one address (an IPv6 one
+    by its /64) up to 5 new ones (`newNamesPerAddress`); past either, a client is counted as
+    `(other)` the way the rollup names them, under its harness if it's a known one or keeps a
+    client, so one caller can't fill the day's names;
+  - the hourly upkeep caps any finished day whose listings name more than 100 clients to its
+    busiest 100, by that day's rollups and listings, whatever its age, and folds the rest into
+    `(other)`. So 100 made-up names sent at midnight can't push out a busy client that comes
+    later. Rows already `(other)` don't take one of the 100. It locks the day's rows
+    (`FOR UPDATE`) in the transaction that reads them, deletes exactly the rows it folds and adds
+    what they held to the `(other)` rows, so a flush meanwhile waits and loses nothing (a count
+    added to a folded client after the fold lands as a new row, folded next time);
+  - text is well-formed before it's counted, so two names Postgres would store alike are one
+    row. A write Postgres refused (an error with a SQLSTATE, `refused`) is written again a row
+    at a time, so a bad row loses only its own count; after three failures in a row the rest are
+    dropped. One that may have been written (a timeout, a lost connection, a shutdown: no
+    SQLSTATE, or class 08, 57P or XX) is never written again, so a count is never added twice.
+    Either way it warns once.
+
+**Reading** (`report.ts`).
+
+- `usage`, `tool`, `sessions` and `session` serve Agents → Analytics and `get_mcp_usage`. None of
+  them rolls up.
+- Ranges are `24h`, `7d`, `30d` and `90d`. Up to 30 days they read each call: exact
+  percentiles, and each caller and session counted once (`counted: "distinct"`).
+- `90d` reads the rollups through the last day rolled up, and each call after it. Its percentiles come from the merged histograms, so they're within about a
+  tenth. Rollups know no one, so callers are the average a day and sessions are counted by day
+  (`counted: "daily"`).
+- `comparison` holds the range and the same length of time ending where it starts, counted the
+  same way. When the log holds both (24h, 7d) they're read from each call; otherwise (30d, 90d)
+  it's the range's whole UTC days, today left out, against as many days before, from daily totals
+  (at 90d, from the rows the range already read). `comparison.from` and `to` say which period
+  `current` covers. Flat traffic reads the same on both sides.
+- Tools and clients past the busiest 100 that callers named are summed as `(other)`.
+- Listings are counted by UTC day, so they're counted from the start of the day `from` falls on.
+- A tool's drawer and the sessions reach back 30 days. The sessions list picks the 50 sessions
+  with the newest calls from the newest 5,000 calls in range, then adds up only theirs.
+- `get_mcp_usage` (`tools.ts`) is admin-only and read-only, and returns the same `usage` as
+  `GET /api/admin/mcp-analytics/usage`, with each string a caller chose (a name no tool has, an
+  `Other (…)` harness, a client version, an error message) as `{ callerSupplied: "…" }`. Its
+  description tells the agent those are data, not instructions.
+
+**Settings.** `mcp_analytics_settings` has one row:
+
+- `captureArguments`: off by default.
+- `sendToPostHog`: on by default, but it does nothing without `POSTHOG_PROJECT_KEY`.
+
+A PATCH is admin-only (viewers get 403) and audited as `mcp_analytics.settings_updated`. Each
+server caches the row for 10 seconds, so a change reaches the others within that. Turning
+`sendToPostHog` off also drops the events this server still has queued.
+
+**PostHog** (`posthog.ts`). Only with the key set and `sendToPostHog` on.
+
+- The call row is written first. The event is then queued, in a bounded queue of 1,000 that drops
+  events when it's full, and sent 50 at a time with the server's `posthog-node` client with GeoIP
+  off.
+- Events use `@posthog/mcp`'s names:
+  - `$mcp_tool_call`, or `$mcp_unknown_tool` for a tool that doesn't exist;
+  - `$mcp_tools_list`;
+  - `$mcp_initialize`, for `initialize` and `server/discover`.
+- Properties are PostHog's `$mcp_*` ones, plus `$session_id`. PostHog wants a UUIDv7 whose time
+  is at or before the session's first event, and counts an id's events for 24 hours from then,
+  so ours (`sessionUuid`) has the session's start as its 48-bit time and the rest from a hash
+  of the session key. The start comes from the key and the event's time alone
+  (`sessionStartOf`), so the same session gives the same id on any server and after a restart:
+  a derived session's start (its window's) is in its key, which every server reads from the
+  log, and a client-named one (`c:`) takes the start of the event's UTC day, so its id changes
+  at midnight. A session longer than a day takes a new id each day. The user agent and
+  `x-anthropic-client` are the ones `clientOf` redacted.
+- Listings go from the counts, not one event each: after each flush writes them, an event per
+  row written (`$mcp_tools_list`, or `$mcp_initialize` for `initialize` and `server/discover`)
+  with `count`, `day`, `$mcp_method`, `harness` and `$mcp_client_version`. It's about no one
+  (distinct id `mcp-server:<server name>`, `$process_person_profile: false`) and has no
+  `$session_id`, tool names or user agent, so listings cost PostHog an event per client and
+  method every few seconds at most, signed in or not. Sum `count` for how many there were.
+- A call's distinct id is the user id, or the hashed caller key (`n:<hmac>`). It is never an
+  email.
+- `defineApp({ analytics: { beforeSend } })` sees each event first; see [Hooks](hooks).
+  - If it throws, takes longer than 50 ms or returns something that isn't an event, the event is
+    dropped and a warning is logged once.
+  - A synchronous one is timed too, and dropped past 50 ms, but it has held up the whole server
+    while it ran: nothing can cut it off. So the queue gives `beforeSend` about 10 ms of each
+    turn of the event loop and yields (`setImmediate`) between batches, letting requests run
+    however long the queue is.
+  - The original is never sent instead.
+
+**Agents → Analytics** (`apps/web/src/features/admin/agents-analytics.tsx`, route
+`/admin/agents/analytics`).
+
+- The URL holds the view (`overview`, `tools`, `clients` or `sessions`), the range, `harness`,
+  `sort`, and an open `tool` or `session`.
+- Overview has five tiles with sparklines, a calls and errors chart, the busiest tools, the top
+  clients, and the settings (with loading and error states). Each tile's change is against
+  `comparison`; at 30d and 90d a line says how many whole days, by day. At 90d the tiles read
+  "Agent sessions (counted by day)" and "Callers a day (average)".
+- Tools is a sortable table (Calls, Error rate, p50, p95, …), with a drawer of errors by type, the
+  slowest calls, harnesses, parameters sent, captured calls, and "Sessions that called it".
+- Clients are harness and version rows (Error rate, and Listings, "since <day>" when the range
+  starts mid-day). Clicking one filters by its harness.
+- `(other)` rows have no drawer and can't be picked.
+- Sessions is a list, with a drawer showing the calls in order.
+- Drawers (`Inspector` in `list.tsx`, shared with the other admin lists) take focus when they
+  cover the page (fixed, under 1100 px), close on Escape outside a text field, menu or dialog,
+  and hand focus to the shown item's row (see [Admin panel](admin-panel)). Lists leave Escape
+  to them.
+- The call log on Admin → Agents keeps its Client column, the link to the call's session, at
+  every width.
+- With no calls, the page shows the Connect panel.
+- The shared tabs and the Connect panel are in `agents-shared.tsx`.
 
 **Handbook tools.** `list_handbook_pages`, `read_handbook_page` and `search_handbook` read this
 handbook through `services.handbook`, created in `apps/server/src/app.ts` and passed to
@@ -645,7 +909,19 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - `apps/web/src/features/agent-tools/provider.tsx`: `<AgentTools />`, `serverTool`,
   `clientTools`, `useWebMcp`.
 - `apps/web/src/features/agent-tools/queries.ts`: list and admin queries, `callAgentTool`.
-- `apps/web/src/features/admin/agents.tsx`: Admin → Agents.
+- `apps/web/src/features/admin/agents.tsx`: Admin → Agents; `agents-shared.tsx`: its tabs and
+  the Connect panel; `agents-analytics.tsx`: Agents → Analytics (PRD 113).
+- `packages/contracts/src/mcp-analytics.ts`: limits, the harness table and `detectHarness`, error
+  types, ranges, the usage, tool, session and settings DTOs (PRD 113).
+- `packages/db/src/schema/agent-tools.ts`: also the call log's analytics columns,
+  `mcp_usage_daily`, `mcp_callers_daily`, `mcp_list_counts` and `mcp_analytics_settings`
+  (migration `packages/db/drizzle/<number>_mcp-analytics.sql`, which sets a 5-second
+  `lock_timeout` so it fails rather than queue calls behind a long query).
+- `apps/server/src/modules/mcp-analytics/`: `index.ts` (`createMcpAnalytics`: record, listed,
+  prune, settings), `client.ts` (client, harness, conversation and caller key), `sessions.ts`,
+  `redact.ts`, `rollups.ts`, `histogram.ts`, `report.ts`, `routes.ts`, `tools.ts`
+  (`get_mcp_usage`), `posthog.ts` and `forget.ts` (a deleted account's calls).
+- `apps/server/src/modules/agent-tools/prune.ts`: the hourly upkeep (`pruneAgentToolsHourly`).
 - `packages/contracts/src/page-edits.ts`: `propose_page_edit`'s input, the edit DTOs, the
   accept and decline bodies and `wordDiff`, the editor's word diff (PRD 58).
 - `packages/db/src/schema/pages.ts`: `page_edits` (migration
@@ -752,9 +1028,14 @@ add their props and where they're used. See [Design workspace](design-workspace)
   Never name a starter tool `app_…`.
 - `readOnlyHint` must be true only for tools that change nothing. It decides whether a tool is on
   by default and whether browsers ask the visitor before running it.
-- Never log or store tool inputs, except a proposal's, which must be kept to run it later and is
-  shown only to admins and pruned after 30 days. The call log keeps the tool, user, outcome and
-  timing only; keep it that way, and don't put inputs in log lines from handlers.
+- Never log or store tool inputs' values, except a proposal's (kept to run it later, shown only to
+  admins and pruned after 30 days) and full capture's (PRD 113: an admin setting, off by default,
+  redacted, at most 2 KB, never for admin tools). The call log keeps the input's key names only;
+  keep it that way, and don't put inputs in log lines from handlers.
+- MCP analytics never stores a caller's raw address (only `callerKeyOf`'s keyed hash), never
+  guesses a harness (add a row to `harnessRules`, with a test, instead), and never sends an email
+  to PostHog. The call log is written before anything goes to PostHog, and nothing PostHog or
+  `beforeSend` does may fail or slow a call.
 - An approved proposal of a starter tool runs as the approving admin. Don't change it to run as
   the agent's user: their role may have changed since, and the approver is who is accountable.
   A buyer's tool runs as the person who asked, in the organisation they asked from, but only
@@ -790,6 +1071,19 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/components.test.ts`
   and `tests/unit/components.test.ts`: `list_components` and `get_component` for admins only, and
   an `import_page` instance checked against the component (PRD 78).
+- `pnpm --filter @repo/server exec tsx --test tests/unit/mcp-analytics.test.ts`: the harness table
+  (known clients, `Other (…)`, `Unknown`, never a guess), error types, redaction, the 2 KB cut,
+  derived and client sessions, the latency histogram, and `beforeSend` with a fake PostHog client
+  (changes, drops, throws, runs late, a failing capture, a full queue, and sending never waits),
+  and `defineApp`'s check of `analytics`.
+- `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/mcp-analytics.test.ts`:
+  real MCP calls as Claude Code, Cursor, an unknown client and none; unknown and forbidden calls
+  logged; listing counts; sessions; rollups and the prune; every route's auth (viewer reads,
+  admin-only PATCH, audited); full capture; `get_mcp_usage` matching the REST numbers; PostHog
+  only with a key and the setting on.
+- `pnpm --filter @repo/web exec playwright test tests/e2e/agents-analytics.spec.ts`: Agents →
+  Analytics with the API stubbed, on desktop and mobile: range and harness in the URL, tool sort
+  and drawer, clients, a session drawer, the settings and the empty state.
 - `TEST_DATABASE_URL=<migrated disposable db> pnpm --filter @repo/server exec tsx --test tests/integration/agent-tools.test.ts`:
   every route and its auth, enable and disable, description overrides on REST and MCP, logging
   without input, the call log and stats, rate limits per user and address, pruning, and hidden
@@ -807,7 +1101,9 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - By hand, with `pnpm dev` running:
   `curl -s localhost:4301/api/agent/tools` lists the public tools, and
   `curl -s -X POST localhost:4301/api/mcp -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`
-  returns them over MCP.
+  returns them over MCP. Add `-H 'User-Agent: Cursor/2.3.1'`, or an `initialize` with
+  `"clientInfo":{"name":"claude-code","version":"2.1.4"}`, and the call shows under that harness
+  in Agents → Analytics.
 - `pnpm --filter @repo/server exec tsx --test tests/unit/page-edits.test.ts` and
   `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/page-edits.test.ts`:
   `propose_page_edit`'s modes (off, Approval, On), its refusals, the draft unchanged until an

@@ -18,7 +18,7 @@ import {
 import type { Context } from "hono";
 import { z } from "zod";
 import type { Environment } from "../../config/env.js";
-import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
+import { addressBlock, CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv } from "../../lib/context.js";
 import {
   errorResponse,
@@ -34,7 +34,7 @@ import {
   personalTokenPrefix,
 } from "../auth/auth.js";
 import { handleMcp, rpcErrors } from "./mcp.js";
-import type { AgentCaller } from "./registry.js";
+import { type AgentCaller, audienceOf } from "./registry.js";
 import type { AgentTools } from "./service.js";
 
 const tags = ["Agent tools"];
@@ -64,7 +64,9 @@ export function agentToolRoutes(
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
-  const limited = rateLimit(limits);
+  // By address, an IPv6 one by its /64, so stepping through a block
+  // doesn't reset the count.
+  const limited = rateLimit({ ...limits, key: addressBlock });
   app.use("/agent/tools", limited);
   app.use("/agent/tools/*", limited);
   app.use("/mcp", limited);
@@ -162,8 +164,12 @@ export function agentToolRoutes(
     const reply = await handleMcp(await c.req.text(), c.req.raw.headers, {
       signedIn: who.session !== null,
       list: () => agentTools.list(who),
-      call: (name, input) => agentTools.call(who, name, input, "mcp"),
+      call: (name, input, request) =>
+        agentTools.call({ ...who, request }, name, input, "mcp"),
+      listed: (request) => agentTools.analytics.listed({ ...who, request }),
+      throttle: () => agentTools.throttle(who),
     });
+    if (reply.retryAfter) c.header("Retry-After", String(reply.retryAfter));
     if (!reply.body) return c.body(null, 202);
     return c.json(reply.body, reply.status);
   });
@@ -239,8 +245,15 @@ export function agentToolRoutes(
           );
         const { name } = c.req.valid("param");
         const body = c.req.valid("json") as { input?: unknown } | undefined;
+        // The site's own clients name themselves (PRD 113). Anyone can send
+        // the header, so "admin" is believed only from an admin.
+        const who = await caller(c);
+        const client = c.req.header("x-agent-client");
+        const spoofed =
+          client?.trim().toLowerCase() === "admin" &&
+          audienceOf(who.session) !== "admin";
         const outcome = await agentTools.call(
-          await caller(c),
+          { ...who, client: spoofed ? undefined : client },
           name,
           body?.input ?? {},
           "api",
@@ -299,7 +312,7 @@ export function agentToolRoutes(
         responses: {
           200: {
             description:
-              "The most recent tool calls, newest first: tool, user, audience, transport, success, duration and error code. Inputs are never stored.",
+              "The most recent tool calls, newest first: tool, user, audience, transport, success, duration, error code, harness and agent session. Only the names of a call's inputs are kept unless full capture is on (Agents → Analytics).",
             content: json(agentToolCallLogSchema),
           },
           400: errorResponse("The query is not valid"),

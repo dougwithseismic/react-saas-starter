@@ -154,6 +154,9 @@ export const agentToolCallLogEntrySchema = z.object({
   ok: z.boolean(),
   durationMs: z.number().int(),
   errorCode: z.string().nullable(),
+  // The harness it came from and its agent session (PRD 113).
+  harness: z.string().nullable(),
+  sessionKey: z.string().nullable(),
   createdAt: z.string(),
 });
 export type AgentToolCallLogEntry = z.infer<typeof agentToolCallLogEntrySchema>;
