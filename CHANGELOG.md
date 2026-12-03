@@ -256,27 +256,34 @@
   only describing them. Install site template adds them to a new site, and the next site update
   brings them to yours.
 - A **What's new** bar across the top links to the changelog. It makes room so nothing jumps,
-  scrolls away with the page, and stays gone once closed.
+  scrolls away with the page, and stays gone once closed, after which pages load none of the
+  overlays' code unless another overlay can still open.
 - Each guide ends with the **launch checklist** as a content upgrade: leave an email and the
-  download link arrives by email. The docs and answers end with **Was this helpful?**
+  download link arrives by email. The docs and answers end with **Was this helpful?**, whose
+  follow-up is a choice rather than typed text. Both are in the page as it loads, so nothing
+  jumps.
 - Returning visitors who aren't signed in get one **Welcome back** slide-in, six seconds in and
-  never on a phone, that opens the demo tour where they left it. It's the only overlay that
-  opens by itself, and it's gone once closed or followed.
+  never on a phone, that opens the demo tour where they left it. It's the only pop-up that
+  opens by itself, and it's gone once closed or followed. The What's new bar doesn't hold it
+  back.
 - **Get started** in the header now asks "What are you building?" in two steps and takes each
   answer to the page that fits, with Create your account beside it.
 - A **members' guide**, chapter 2 of Fit for Business, opens to anyone and is free to finish
   with an email, or as one of the month's free reads.
-- The home page shows **products from the shop**, led by Fit for Business, and the **sample
-  course** with its free lesson one click away. The header has **Shop** and **Courses**, and a
+- The home page shows the shop's **four newest products** (none, and nothing of the shop, while
+  it has none) and the **sample course** with its free lesson one click away. The header has **Shop** and **Courses**, and a
   Community link that appears once the community is live.
 - Nothing is made up: no counts, testimonials or countdowns. Every overlay can be closed, waits
   while the cookie banner asks, and keeps still for visitors who ask for reduced motion.
 - If you've edited, moved or deleted any of these, the update leaves your version as it is and
-  says so in its report.
+  says so in its report. One whose form you deleted, or whose form's address another form has,
+  is left out rather than shown with an empty form, and a page of your own at one of their
+  addresses (your own /get-started) is left as it is. The forms they add are in the audit log
+  as whoever installed them.
 
 ### What's built in? and Built with (PRD 106, part A1) · New
-- Turn on **What's built in?** in the footer, or in the Features menu, to outline every feature
-  running on the page. Each outline's name links to that feature's page, and a bar at the foot
+- Turn on **What's built in?** in the footer to outline every feature running on the page; the
+  Features menu gets the same switch. Off in the footer, there's no switch anywhere. Each outline's name links to that feature's page, and a bar at the foot
   counts them, lists them and turns it off. Nothing on the page moves.
 - It's in the address (`?spot=1`), so you can share a page with it on. Escape turns it off. On a
   phone the outlines show without names, and the list opens as a sheet.
@@ -290,10 +297,15 @@
   overlay, fill in a form, see Fit for Business in the shop, read the members' guide or start
   the free lesson.
 - The form you try is a **sandbox**: its answers stay in its own inbox and never reach your
-  audience, webhooks or hooks. The form's Connect tab says so.
+  audience, webhooks or hooks, or count as a conversion. The form's Connect tab says so.
+- A form can **keep only its answers** (Settings): no account, email, campaign, device or
+  country with them, just what it asked and the page it was sent from. A sandbox always does,
+  and so do the showcases' forms.
 - **Try it** for an admin screen now opens the read-only demo at that screen without typing a
-  password. If you're already signed in, it opens with your own account instead. Anything the
-  demo tries to change is refused with "This is a read-only demo".
+  password. An admin already signed in goes there as themselves; anyone else signed in is asked
+  first. In the demo the public site still works as it does for a visitor (the newsletter, a
+  members' read, Add to basket), and only admin changes are refused. Search engines don't
+  follow these links.
 - Forms can send visitors to a page by their answers: Settings → After sending → **By their
   answer**. The first match wins, and with none the form does what After sending says.
 - In place overlays now show on the docs and answers too, after the text.
