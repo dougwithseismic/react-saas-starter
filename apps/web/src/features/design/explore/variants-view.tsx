@@ -6,12 +6,13 @@
  * main, Discard removes a draft one, Edit opens it in the component editor
  * over a page, and Publish puts the main on every page that uses it, with
  * versions (PRD 81) to restore. Explore, beside it, asks the admin's agent
- * for more. Each frame boots the app and reads the component itself, so a
- * frame is drawn again whenever the component is saved.
+ * for more. Each frame boots the app and reads the component itself once,
+ * so a frame is drawn again when what it draws changes: the main's layers
+ * and props, and a variant's own overrides.
  */
 import {
   type ComponentVariant,
-  isOpenDesignTask,
+  componentTarget,
   isReadOnly,
   type SiteComponent,
 } from "@repo/contracts";
@@ -32,25 +33,21 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Check, History, PenLine, Trash2 } from "lucide-react";
-import {
-  type ReactNode,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { relativeTime } from "../../account/shared";
 import { sessionOptions } from "../../auth/queries";
 import {
+  componentOptions,
   componentsOptions,
   componentVersionsOptions,
   publishComponent,
   restoreComponentVersion,
 } from "../../editor/components/queries";
 import { siteStylesOptions } from "../../site-styles/queries";
+import { useRoom } from "../frames";
 import { Inspector, panelLabels, useWide } from "../inspector";
-import { plural } from "../layout";
+import { fitCards, plural } from "../layout";
 import { LiveFrame } from "../live-frame";
 import { designPagesOptions } from "../queries";
 import type { WorkshopSearch } from "../search";
@@ -59,14 +56,8 @@ import { ExplorePanel } from "./explore-panel";
 import {
   applyComponentVariant,
   changeComponentVariant,
-  componentOptions,
   designTasksOptions,
-  keepSiteComponent,
-  waitingPoll,
 } from "./queries";
-
-/** A reusable component's view id: `component:<id>`. */
-export const componentPrefix = "component:";
 
 const widths = [390, 768, 1280] as const;
 const defaultWidth = 1280;
@@ -77,21 +68,42 @@ const card = { least: 260, most: 420 };
 const message = (cause: unknown, fallback: string) =>
   cause instanceof Error ? cause.message : fallback;
 
+/** A short fingerprint of what a frame draws, for its key. */
+function drawnFrom(value: unknown) {
+  const text = JSON.stringify(value);
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++)
+    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+  return (hash >>> 0).toString(36);
+}
+
 export function VariantsView({ id }: { id: string }): ReactNode {
-  const target = `${componentPrefix}${id}`;
+  const target = componentTarget(id);
   const search = useSearch({ from: "/admin/design/c/$id" });
   const navigate = useNavigate({ from: "/admin/design/c/$id" });
   const set = (patch: Partial<WorkshopSearch>, replace = false) =>
     void navigate({ search: (prev) => ({ ...prev, ...patch }), replace });
+  const queryClient = useQueryClient();
   const tasks = useQuery(designTasksOptions(target));
-  // While the agent works, the variants it saves show up as it saves them.
-  const waiting = Boolean(
-    tasks.data?.tasks.some((task) => isOpenDesignTask(task.status)),
+  const component = useQuery(componentOptions(id));
+  // The variants agents saved, which the tasks' own polling brings in: when
+  // there are more, the component is read again so the row shows them.
+  const saved = useMemo(
+    () => tasks.data?.tasks.flatMap((task) => task.variants) ?? [],
+    [tasks.data],
   );
-  const component = useQuery({
-    ...componentOptions(id),
-    refetchInterval: waiting ? waitingPoll : false,
-  });
+  const savedKey = tasks.data ? saved.join(",") : null;
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (savedKey === null) return;
+    const before = seen.current;
+    seen.current = savedKey;
+    if (before !== null && before !== savedKey)
+      void queryClient.invalidateQueries({
+        queryKey: componentOptions(id).queryKey,
+      });
+  }, [savedKey, id, queryClient]);
+  const fromAgent = useMemo(() => new Set(saved), [saved]);
 
   if (component.isPending) return <Loading />;
   if (component.isError)
@@ -111,9 +123,7 @@ export function VariantsView({ id }: { id: string }): ReactNode {
       target={target}
       search={search}
       set={set}
-      fromAgent={
-        new Set(tasks.data?.tasks.flatMap((task) => task.variants) ?? [])
-      }
+      fromAgent={fromAgent}
     />
   );
 }
@@ -163,34 +173,25 @@ function Variants({
   // The stage's width, for the cards' and the large frame's scale.
   const stage = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLUListElement>(null);
-  const [room, setRoom] = useState(0);
-  useLayoutEffect(() => {
-    const element = stage.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([item]) =>
-      setRoom(item?.contentRect.width ?? 0),
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  // As many cards a line as fit at their least, every one in view: a frame
-  // scrolled out of sight wouldn't draw.
-  const count = component.variants.length + 1;
-  const columns = Math.max(
-    1,
-    Math.min(count, Math.floor((room + gap) / (card.least + gap))),
-  );
-  const cardWidth = Math.floor(
-    Math.min(
-      card.most,
-      room > 0 ? (room - gap * (columns - 1)) / columns : card.least,
-    ),
-  );
+  const room = useRoom(stage);
+  // As many cards a line as fit at their least, so every variant is in view
+  // beside Current at once.
+  const { width: cardWidth } = fitCards(room, {
+    ...card,
+    gap,
+    count: component.variants.length + 1,
+  });
   // The card's padding either side of its frame.
   const cardScale = Math.min(1, (cardWidth - 16) / width);
   const bigScale = room > 0 ? Math.min(1, room / width) : 1;
-  // A frame is drawn again once the component is saved: each reads it once.
-  const drawn = `${component.id}:${component.updatedAt}`;
+  // A frame reads the component once, so it's drawn again (a new key) when
+  // what it draws changes, and only then: an agent's new variant or a
+  // discarded one leaves the other frames as they are.
+  const main = useMemo(
+    () => drawnFrom([component.tree, component.props]),
+    [component.tree, component.props],
+  );
+  const shown: (ComponentVariant | null)[] = [null, ...component.variants];
 
   const inspector = (
     <Inspector
@@ -332,39 +333,22 @@ function Variants({
             aria-label="Variants"
             className="flex min-w-0 flex-wrap items-start gap-4"
           >
-            <VariantCard
-              key={`current:${drawn}`}
-              component={component}
-              variant={null}
-              number={0}
-              width={width}
-              cardWidth={cardWidth}
-              scale={cardScale}
-              theme={theme}
-              bg={bg}
-              selected={!selected}
-              onSelect={() => set({ variant: undefined }, true)}
-              editPage={editPage}
-              readOnly={readOnly}
-              fromAgent={false}
-              onApplied={() => set({ variant: undefined }, true)}
-            />
-            {component.variants.map((variant, index) => (
+            {shown.map((variant, number) => (
               <VariantCard
-                key={`${variant.id}:${drawn}`}
+                key={`${variant?.id ?? "current"}:${main}:${variant ? drawnFrom(variant.overrides) : ""}`}
                 component={component}
                 variant={variant}
-                number={index + 1}
+                number={number}
                 width={width}
                 cardWidth={cardWidth}
                 scale={cardScale}
                 theme={theme}
                 bg={bg}
-                selected={selected?.id === variant.id}
-                onSelect={() => set({ variant: variant.id }, true)}
+                selected={(selected ?? null) === variant}
+                onSelect={() => set({ variant: variant?.id }, true)}
                 editPage={editPage}
                 readOnly={readOnly}
-                fromAgent={fromAgent.has(variant.id)}
+                fromAgent={variant ? fromAgent.has(variant.id) : false}
                 onApplied={() => set({ variant: undefined }, true)}
               />
             ))}
@@ -390,8 +374,8 @@ function Variants({
               </p>
             )}
             <LiveFrame
-              key={`big:${selected?.id ?? ""}:${drawn}`}
-              id={`${componentPrefix}${component.id}`}
+              key={`big:${selected?.id ?? ""}:${main}:${selected ? drawnFrom(selected.overrides) : ""}`}
+              id={componentTarget(component.id)}
               state={selected?.id}
               width={width}
               scale={bigScale}
@@ -535,7 +519,7 @@ function VariantCard({
         {fromAgent && <Badge variant="tint">Agent</Badge>}
       </button>
       <LiveFrame
-        id={`${componentPrefix}${component.id}`}
+        id={componentTarget(component.id)}
         state={variant?.id}
         width={width}
         scale={scale}
@@ -614,8 +598,7 @@ function PublishDialog({
     setPending(true);
     setError(null);
     try {
-      const saved = await publishComponent(queryClient, component.id, []);
-      keepSiteComponent(queryClient, saved);
+      await publishComponent(queryClient, component.id, []);
       onClose();
       toast.success(
         live.length
@@ -701,12 +684,7 @@ function HistoryDialog({
     setPending(versionId);
     setError(null);
     try {
-      const saved = await restoreComponentVersion(
-        queryClient,
-        component.id,
-        versionId,
-      );
-      keepSiteComponent(queryClient, saved);
+      await restoreComponentVersion(queryClient, component.id, versionId);
       onClose();
       toast.success(`Version ${number} is the draft again`, {
         id: "component",

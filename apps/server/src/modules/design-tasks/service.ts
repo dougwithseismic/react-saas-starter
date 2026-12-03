@@ -13,6 +13,7 @@ import {
   type DesignTaskImage,
   type DesignTaskList,
   type DesignTaskStatus,
+  designTargetId,
   designTargetKind,
   type designTaskAdminStatuses,
   type designTaskAgentStatuses,
@@ -20,6 +21,7 @@ import {
   type designTaskCreateSchema,
   designTaskImagePresets,
   designTaskLimits,
+  designTaskOpenStatuses,
   isOpenDesignTask,
   type MediaStorageStatus,
   mediaErrorCodes,
@@ -44,8 +46,6 @@ export type DesignTaskUploads = {
   screenshots: Uint8Array[];
 };
 
-const openStatuses: DesignTaskStatus[] = ["open", "in_progress", "needs_input"];
-
 const notFound = () =>
   new HTTPException(404, { message: "That design task doesn't exist" });
 const closed = (status: DesignTaskStatus) =>
@@ -55,7 +55,7 @@ const closed = (status: DesignTaskStatus) =>
   });
 
 /** Where a task's image is read, for admins and their agents. */
-export const designTaskFilePath = (id: string, file: string) =>
+const designTaskFilePath = (id: string, file: string) =>
   `/api/admin/design/tasks/${id}/files/${file}`;
 
 /** The file names a task's images are read by: image.webp, shot-1.webp… */
@@ -123,6 +123,9 @@ export function createDesignTasks(
     const names = await namesOf(rows);
     return rows.map((row) => shown(row, names));
   }
+  async function showOne(row: Row) {
+    return shown(row, await namesOf([row]));
+  }
   async function find(id: string) {
     const [row] = await db
       .select()
@@ -139,7 +142,7 @@ export function createDesignTasks(
    */
   async function targetName(target: string): Promise<string | null> {
     const kind = designTargetKind(target);
-    const id = target.slice(target.indexOf(":") + 1);
+    const id = designTargetId(target);
     if (kind === "component") {
       if (!components) return null;
       try {
@@ -176,7 +179,7 @@ export function createDesignTasks(
       return saved;
     });
     if (!row) throw notFound();
-    return (await showAll([row]))[0] as DesignTask;
+    return showOne(row);
   }
 
   /** Refused while the agent can't work on it any more. */
@@ -204,14 +207,14 @@ export function createDesignTasks(
       const rows = await db
         .select()
         .from(designTasks)
-        .where(inArray(designTasks.status, openStatuses))
+        .where(inArray(designTasks.status, designTaskOpenStatuses))
         .orderBy(asc(designTasks.createdAt))
         .limit(designTaskLimits.list);
       return showAll(rows);
     },
 
     async get(id: string): Promise<DesignTask> {
-      return (await showAll([await find(id)]))[0] as DesignTask;
+      return showOne(await find(id));
     },
 
     /**
@@ -245,7 +248,7 @@ export function createDesignTasks(
       const [waiting] = await db
         .select({ value: count() })
         .from(designTasks)
-        .where(inArray(designTasks.status, openStatuses));
+        .where(inArray(designTasks.status, designTaskOpenStatuses));
       if ((waiting?.value ?? 0) >= designTaskLimits.open)
         throw new HTTPException(409, {
           message: `There are ${designTaskLimits.open} open tasks already: close some in Explore first.`,
@@ -309,7 +312,7 @@ export function createDesignTasks(
           })
           .returning();
         if (!row) throw new Error("The task wasn't saved");
-        return (await showAll([row]))[0] as DesignTask;
+        return await showOne(row);
       } catch (error) {
         await storage.remove(kept).catch(() => {});
         throw error;
@@ -343,8 +346,8 @@ export function createDesignTasks(
     },
 
     /**
-     * Refuses a task the agent can't add to: closed, or not about the
-     * kind of component it's saving for. Read before the save itself.
+     * Refuses a task the agent can't add to any more: a closed one. Read
+     * before the save itself; the tool checks the task's target.
      */
     async writable(id: string) {
       const row = await find(id);
@@ -403,15 +406,25 @@ export function createDesignTasks(
     async images(id: string, budget: number) {
       const row = await find(id);
       const all = [...(row.image ? [row.image] : []), ...row.screenshots];
+      // Read together (a task has at most five), then kept in order.
+      const read = await Promise.all(
+        all.map(async (stored) => {
+          const stream = await storage.get(stored.key);
+          return stream
+            ? {
+                label: stored.label,
+                data: Buffer.from(await new Response(stream).arrayBuffer()),
+              }
+            : null;
+        }),
+      );
       const out: { label: string; data: Buffer }[] = [];
       let used = 0;
-      for (const stored of all) {
-        const stream = await storage.get(stored.key);
-        if (!stream) continue;
-        const data = Buffer.from(await new Response(stream).arrayBuffer());
-        if (used + data.length > budget) break;
-        used += data.length;
-        out.push({ label: stored.label, data });
+      for (const each of read) {
+        if (!each) continue;
+        if (used + each.data.length > budget) break;
+        used += each.data.length;
+        out.push(each);
       }
       return out;
     },

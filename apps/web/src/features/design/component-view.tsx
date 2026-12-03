@@ -7,7 +7,12 @@
  * site block on the page background picked. All of it is in the URL.
  * Part B adds the props and tokens panels and the code dock (live-view.tsx).
  */
-import { type DesignRecord, designKindLabels } from "@repo/contracts";
+import {
+  componentTargetPrefix,
+  type DesignRecord,
+  designKindLabels,
+  designTargetId,
+} from "@repo/contracts";
 import {
   Badge,
   Button,
@@ -41,7 +46,7 @@ import {
 import { siteStylesOptions } from "../site-styles/queries";
 import { kindBadge } from "./card";
 import { entryFor } from "./entry";
-import { componentPrefix, VariantsView } from "./explore/variants-view";
+import { VariantsView } from "./explore/variants-view";
 import { LiveFrame, useAppTheme } from "./live-frame";
 import { useLiveView } from "./live-view";
 import { designManifestOptions } from "./queries";
@@ -64,14 +69,14 @@ const clampWidth = (width: number) =>
 // which include this page.
 export default function WorkshopComponentPage(): ReactNode {
   const { id } = useParams({ from: "/admin/design/c/$id" });
+  // A reusable component (PRD 78): its main and variants side by side, for
+  // Explore (PRD 109). It isn't in the manifest, so that isn't read.
+  const reusable = id.startsWith(componentTargetPrefix);
   // Only for where it's declared: the view doesn't wait for it.
-  const manifest = useQuery(designManifestOptions);
+  const manifest = useQuery({ ...designManifestOptions, enabled: !reusable });
   const entry = useMemo(() => entryFor(id), [id]);
 
-  // A reusable component (PRD 78): its main and variants side by side, for
-  // Explore (PRD 109).
-  if (id.startsWith(componentPrefix))
-    return <VariantsView id={id.slice(componentPrefix.length)} />;
+  if (reusable) return <VariantsView id={designTargetId(id)} />;
   if (!entry)
     return (
       <Missing>

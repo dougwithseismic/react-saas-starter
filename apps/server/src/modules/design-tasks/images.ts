@@ -1,5 +1,7 @@
 import {
+  designTaskImageTypes,
   designTaskLimits,
+  formatBytes,
   mediaErrorCodes,
   mediaLimits,
 } from "@repo/contracts";
@@ -20,13 +22,7 @@ import { sniff } from "../media/sniff.js";
 
 export type TaskImageData = { data: Buffer; width: number; height: number };
 
-const rasters = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/avif",
-  "image/gif",
-]);
+const rasters = new Set<string>(designTaskImageTypes);
 // One at a time: an admin asks rarely, and decoding a large image is heavy.
 const work = limitConcurrency(1);
 
@@ -42,7 +38,7 @@ export async function taskImage(
   if (bytes.length > max)
     throw refuse(
       413,
-      `The ${what} is larger than ${Math.round(max / 1024 / 1024)} MB`,
+      `The ${what} is larger than ${formatBytes(max)}`,
       mediaErrorCodes.tooLarge,
     );
   const found = sniff(bytes);

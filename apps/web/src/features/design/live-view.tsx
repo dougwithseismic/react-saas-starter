@@ -37,7 +37,11 @@ import {
 } from "./live-edits";
 import { PropsPanel, propFields } from "./props-panel";
 import { designManifestOptions } from "./queries";
-import type { WorkshopPanel, WorkshopSearch } from "./search";
+import {
+  type WorkshopPanel,
+  type WorkshopSearch,
+  workshopPanels,
+} from "./search";
 import {
   changedTokensCss,
   compactEdits,
@@ -282,7 +286,7 @@ export function useLiveView({
   const buttons = (
     <>
       {!wide &&
-        (["props", "tokens", "explore"] as const).map((name) => (
+        workshopPanels.map((name) => (
           <Button
             key={name}
             size="sm"

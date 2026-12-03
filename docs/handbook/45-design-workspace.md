@@ -964,13 +964,19 @@ publish, and its versions (PRD 81) keep the main it had.
 - `ExplorePanel` (`explore/explore-panel.tsx`) is the inspector's `explore` tab. `panel=explore`
   is in the URL, and so is the selected variant (`variant`).
 - `designTasksOptions` (`explore/queries.ts`) asks again every 4 seconds while a task is open.
+  The component itself isn't polled: when a task's saved variant ids change, the view reloads it
+  (`componentOptions`, shared with the component editor, which keeps it fresh after a save).
 - `VariantsView` (`explore/variants-view.tsx`) draws each card through `LiveFrame` with the frame
   address `id=component:<id>&state=<variantId>`. The frame draws it with `component-frame.tsx`:
   the draft through `variantTree`, the site's draft styles and the page background.
-- The cards wrap, with as many columns as fit, rather than scrolling sideways. A frame clipped
-  inside a scrolling row would never come near enough to the screen to load.
-- Each frame boots the app with its own query client, so its key holds the component's
-  `updatedAt` and a save draws it again.
+- The cards wrap, with as many columns as fit, rather than scrolling sideways, so every variant
+  is in view beside Current at once.
+- Each frame boots the app with its own query client and reads the component once, so its key
+  is a fingerprint of what it draws (the main's layers and props, and the variant's overrides).
+  A change to that draws it again; an agent's new variant or a discarded one leaves the other
+  frames as they are.
+- A frame that can't draw (the component or variant is gone, or it throws) says why on its card
+  (`LiveFrame` takes the frame's `error` message, as the page previews do).
 - `ExploreView` (`explore/explore-view.tsx`) is Design → Explore.
 
 ## Where it lives

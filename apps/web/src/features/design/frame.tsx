@@ -10,6 +10,7 @@
  * nothing (the root route leaves it untracked). Admins only, as every admin
  * route: the route is behind the admin gate.
  */
+import { componentTargetPrefix, designTargetId } from "@repo/contracts";
 import { forcePseudoStates, WorkshopState } from "@repo/ui/workshop";
 import { useSearch } from "@tanstack/react-router";
 import {
@@ -44,7 +45,6 @@ const BlockStates = lazy(() => import("./block-frame"));
 const DraftFrame = lazy(() => import("./draft-frame"));
 // A reusable component's main or variant, for Explore (PRD 109).
 const ComponentFrame = lazy(() => import("./explore/component-frame"));
-const componentPrefix = "component:";
 // Feature components' workshops (PRD 108, part C1) load only in a frame
 // that draws one: a UI kit frame or a page preview never pays for them.
 let featureEntries: Promise<typeof import("./entry")> | undefined;
@@ -160,12 +160,12 @@ export function WorkshopFrame({
   );
   // Drawn once what it shows has loaded: a page's draft (PRD 107, part B),
   // Explore's reusable component (PRD 109), or every state with any chunk
-  // it needs (a site block's). Until then the
-  // frame doesn't report a height, so the view waits for it, and `<main>`
-  // has no `data-drawn`, which `pnpm test:visual` waits for.
+  // it needs (a site block's). Until then the frame doesn't report a
+  // height, so the view waits for it, and `<main>` has no `data-drawn`,
+  // which `pnpm test:visual` waits for.
   const draft = search.page;
-  const component = search.id.startsWith(componentPrefix)
-    ? search.id.slice(componentPrefix.length)
+  const component = search.id.startsWith(componentTargetPrefix)
+    ? designTargetId(search.id)
     : null;
   const [drawn, setDrawn] = useState(false);
 
@@ -307,11 +307,9 @@ export function WorkshopFrame({
             variant={search.state}
             background={view.bg ?? "#ffffff"}
             onDrawn={() => setDrawn(true)}
-            onError={(message) => {
-              // The view sizes the frame to the message it draws.
-              setDrawn(true);
-              tell({ source: "workshop", type: "error", message });
-            }}
+            onError={(message) =>
+              tell({ source: "workshop", type: "error", message })
+            }
           />
         </Suspense>
       </main>

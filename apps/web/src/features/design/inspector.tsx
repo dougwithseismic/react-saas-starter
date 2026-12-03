@@ -42,7 +42,7 @@ export const panelLabels: Record<WorkshopPanel, string> = {
 };
 
 /** The inspector's tabs: a view shows the ones it has. */
-export type InspectorTabs = Partial<Record<WorkshopPanel, ReactNode>>;
+type InspectorTabs = Partial<Record<WorkshopPanel, ReactNode>>;
 
 const tabNames = (tabs: InspectorTabs) =>
   workshopPanels.filter((name) => tabs[name] !== undefined);

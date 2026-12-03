@@ -68,8 +68,22 @@ export const designTaskAgentStatuses = [
 export const designTaskAdminStatuses = ["open", "done", "cancelled"] as const;
 
 /** Still waiting on the agent or the admin. */
+export const designTaskOpenStatuses: readonly DesignTaskStatus[] = [
+  "open",
+  "in_progress",
+  "needs_input",
+];
 export const isOpenDesignTask = (status: DesignTaskStatus) =>
-  status === "open" || status === "in_progress" || status === "needs_input";
+  designTaskOpenStatuses.includes(status);
+
+/** The images a task takes, as an admin adds them: raster only, no SVG. */
+export const designTaskImageTypes = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+  "image/gif",
+] as const;
 
 export const designTaskLimits = {
   count: { least: 1, default: 3, most: 6 },
@@ -98,6 +112,14 @@ export function designTargetKind(target: string): DesignTargetKind | null {
   if (!designTargetPattern.test(target)) return null;
   return target.slice(0, target.indexOf(":")) as DesignTargetKind;
 }
+
+/** A reusable component's view id: `component:<id>`. */
+export const componentTargetPrefix = "component:";
+export const componentTarget = (id: string) => `${componentTargetPrefix}${id}`;
+
+/** The id after a target's kind: the component's id or the record's name. */
+export const designTargetId = (target: string) =>
+  target.slice(target.indexOf(":") + 1);
 
 /**
  * Where a code component's variants go: beside its file, in a folder named

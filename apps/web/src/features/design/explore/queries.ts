@@ -1,9 +1,9 @@
 /*
  * Explore's remote data (PRD 109): the design tasks asked of the admin's
- * agent, a reusable component's draft as its view and frames draw it, and
- * the writes. Tasks change as the agent works, so a list with an open task
- * asks again every few seconds; a component with an open task does too, so
- * the variants an agent saves show up in the row.
+ * agent, and the writes. Tasks change as the agent works, so a list with an
+ * open task asks again every few seconds; the variants view reloads its
+ * component when a task says the agent saved more. A component's own query
+ * is the editor's (componentOptions).
  */
 import {
   type ComponentVariantPatch,
@@ -21,14 +21,13 @@ import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { api, post, postForm } from "../../../lib/api";
 import { adminKey } from "../../admin/queries";
 import {
-  componentsKey,
   keepComponent,
   updateComponent,
 } from "../../editor/components/queries";
 
-export const designTasksKey = [...adminKey, "design", "tasks"] as const;
-/** How often a list with an open task, or its component, asks again. */
-export const waitingPoll = 4000;
+const designTasksKey = [...adminKey, "design", "tasks"] as const;
+/** How often a list with an open task asks again. */
+const waitingPoll = 4000;
 
 const anyOpen = (list: DesignTaskList | undefined) =>
   Boolean(list?.tasks.some((task) => isOpenDesignTask(task.status)));
@@ -47,18 +46,6 @@ export const designTasksOptions = (target?: string) =>
       ),
     refetchInterval: (query) =>
       anyOpen(query.state.data) ? waitingPoll : false,
-  });
-
-/** A reusable component's draft (PRD 78), as Explore's view and frames draw it. */
-export const componentOptions = (id: string) =>
-  queryOptions({
-    queryKey: [...componentsKey, "one", id],
-    queryFn: ({ signal }) =>
-      api(
-        `/api/admin/components/${encodeURIComponent(id)}`,
-        siteComponentSchema,
-        signal,
-      ),
   });
 
 /** The view's screenshots, each with what it shows. */
@@ -109,15 +96,6 @@ export async function setDesignTaskStatus(
   return saved;
 }
 
-/** The component as saved, in its own query and in the list. */
-export function keepSiteComponent(
-  queryClient: QueryClient,
-  saved: SiteComponent,
-) {
-  queryClient.setQueryData(componentOptions(saved.id).queryKey, saved);
-  keepComponent(queryClient, saved);
-}
-
 /**
  * One variant's change (Discard removes it; Undo puts it back), against the
  * draft as the view has it: a draft changed since is refused.
@@ -127,12 +105,10 @@ export async function changeComponentVariant(
   component: Pick<SiteComponent, "id" | "updatedAt">,
   variant: ComponentVariantPatch,
 ) {
-  const saved = await updateComponent(queryClient, component.id, {
+  return updateComponent(queryClient, component.id, {
     variant,
     baseUpdatedAt: component.updatedAt,
   });
-  keepSiteComponent(queryClient, saved);
-  return saved;
 }
 
 /**
@@ -149,6 +125,6 @@ export async function applyComponentVariant(
     siteComponentSchema,
     { baseUpdatedAt: component.updatedAt },
   );
-  keepSiteComponent(queryClient, saved);
+  keepComponent(queryClient, saved);
   return saved;
 }

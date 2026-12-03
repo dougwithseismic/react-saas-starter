@@ -129,6 +129,18 @@ const notFound = () =>
   new HTTPException(404, { message: "That component doesn't exist" });
 /** A delete's scans missed a page or translation that now holds it. */
 class HoldersMoved extends Error {}
+/** A draft saved elsewhere since the caller's `baseUpdatedAt` is refused. */
+function checkBase(before: { updatedAt: Date }, baseUpdatedAt?: string) {
+  if (
+    baseUpdatedAt &&
+    new Date(baseUpdatedAt).getTime() !== before.updatedAt.getTime()
+  )
+    throw new HTTPException(409, {
+      message:
+        "This component changed elsewhere since you opened it. Reload to see it.",
+      cause: { code: "CONFLICT" },
+    });
+}
 const nameTaken = (name: string) =>
   new HTTPException(409, {
     message: `There's a component called ${name} already. Pick another name.`,
@@ -807,15 +819,7 @@ export function createComponents(
       const row = await withNameCheck(name ?? "", () =>
         db.transaction(async (tx) => {
           const before = await find(id, tx, true);
-          if (
-            baseUpdatedAt &&
-            new Date(baseUpdatedAt).getTime() !== before.updatedAt.getTime()
-          )
-            throw new HTTPException(409, {
-              message:
-                "This component changed elsewhere since you opened it. Reload to see it.",
-              cause: { code: "CONFLICT" },
-            });
+          checkBase(before, baseUpdatedAt);
           if (name !== undefined) await checkName(tx, name, id);
           const base = before.draft as ComponentData;
           // One variant's change, made to the variants as they are now.
@@ -862,15 +866,7 @@ export function createComponents(
     ) {
       const row = await db.transaction(async (tx) => {
         const before = await find(id, tx, true);
-        if (
-          baseUpdatedAt &&
-          new Date(baseUpdatedAt).getTime() !== before.updatedAt.getTime()
-        )
-          throw new HTTPException(409, {
-            message:
-              "This component changed elsewhere since you opened it. Reload to see it.",
-            cause: { code: "CONFLICT" },
-          });
+        checkBase(before, baseUpdatedAt);
         const next = applyVariant(before.draft as ComponentData, variantId);
         if (!next)
           throw new HTTPException(404, {

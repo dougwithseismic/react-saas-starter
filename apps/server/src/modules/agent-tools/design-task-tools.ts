@@ -21,6 +21,7 @@ import {
   componentLimits,
   type DesignRecord,
   type DesignTask,
+  designTargetId,
   designTargetKind,
   designTaskIdSchema,
   designTaskPresetLabels,
@@ -222,17 +223,16 @@ export function designTaskTools({
 
   /** Everything about a code component, from the design manifest. */
   async function codeComponent(target: string, task: DesignTask | null) {
-    const found = await record(target);
-    if (!found) {
-      if (!(await design?.manifest()))
-        throw new AgentToolFailure(
-          "TOOL_ERROR",
-          "The design manifest hasn't been built. Run pnpm design:manifest.",
-          503,
-        );
-      throw new AgentToolFailure("NOT_FOUND", "No such component", 404);
-    }
     const manifest = await design?.manifest();
+    if (!manifest)
+      throw new AgentToolFailure(
+        "TOOL_ERROR",
+        "The design manifest hasn't been built. Run pnpm design:manifest.",
+        503,
+      );
+    const found = manifest.records.find((each) => each.id === target);
+    if (!found)
+      throw new AgentToolFailure("NOT_FOUND", "No such component", 404);
     const pages = found.kind === "block" ? ((await design?.pages()) ?? []) : [];
     return {
       component: {
@@ -276,7 +276,7 @@ export function designTaskTools({
             }
           : {
               files: found.uses,
-              routes: (manifest?.records ?? [])
+              routes: manifest.records
                 .filter((each) => each.renders.includes(found.id))
                 .map((each) => each.path ?? each.id),
             },
@@ -336,7 +336,7 @@ export function designTaskTools({
                 save: "This task asks for a new component: write it in the repo with a workshop file beside it, then set the task done with update_design_task, naming the file in the note.",
               }
             : designTargetKind(target) === "component"
-              ? await siteComponent(target.slice(target.indexOf(":") + 1))
+              ? await siteComponent(designTargetId(target))
               : await codeComponent(target, task);
         const images = task
           ? [...(task.image ? [task.image] : []), ...task.screenshots].map(
@@ -379,7 +379,7 @@ export function designTaskTools({
             "This task asks for a new component: write it in the repo, then set the task done with update_design_task",
             400,
           );
-        const id = task.target.slice(task.target.indexOf(":") + 1);
+        const id = designTargetId(task.target);
         const actor = session.user.id;
 
         if (kind !== "component") {

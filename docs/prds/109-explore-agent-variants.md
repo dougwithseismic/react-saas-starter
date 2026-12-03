@@ -138,7 +138,7 @@ Where things live:
     folder (`codeVariantsFolder`, `codeVariantPathIssue`);
   - `components.ts` gains `applyVariant` and `componentApplySchema`; `audit.ts` gains the four
     actions and the `design_task` target.
-- **Database**: `packages/db/src/schema/design-tasks.ts`, migration `0094_design-tasks`
+- **Database**: `packages/db/src/schema/design-tasks.ts`, migration `0095_design-tasks`
   (generated with drizzle-kit; renumbered at merge).
 - **Server**:
   - `apps/server/src/modules/design-tasks/` (`service.ts`, `images.ts`, `routes.ts`);
@@ -185,8 +185,7 @@ Decisions made while building:
   leaves the list; a published one stays, since live pages may show it. It takes `baseUpdatedAt`
   (409 when stale). Versions keep the main it had, so Restore brings it back.
 - **The variants row wraps.** The cards are laid out in as many columns as fit, rather than in a
-  row that scrolls sideways. A frame only loads near the screen, and one clipped inside a
-  scrolling row never came near enough to draw.
+  row that scrolls sideways, so every variant is in view beside Current at once.
 - **Publish from the row publishes the main only.** Draft variants and draft forms stay drafts;
   the editor's Publish takes those live. The dialog names the live pages it updates.
 - **Discard has Undo**, which puts the variant back where it was.
@@ -198,8 +197,9 @@ Decisions made while building:
 - **Code components' slot for part B.** A task for a UI kit, block or feature component is kept,
   and `save_component_variants` takes `files`. These are `<slug>.tsx` paths inside
   `<name>.variants/`, which get attached to the task and listed on it. Drawing them is part B.
-- **Tasks poll.** A list with an open task, and a component with one, ask again every 4 seconds,
-  so the agent's variants and notes show without a reload.
+- **Tasks poll.** A list with an open task asks again every 4 seconds. When a task's saved
+  variant ids change, the view reloads the component, so the agent's variants and notes show
+  without a reload. Each frame is keyed by what it draws, so only the new ones load.
 
 Acceptance criteria:
 

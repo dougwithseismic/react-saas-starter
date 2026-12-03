@@ -9,13 +9,14 @@
 import { type PageContent, variantTree } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
+import { componentOptions } from "../../editor/components/queries";
 import { ExperimentContext } from "../../experiments/split-test";
 import { EditorMedia } from "../../media/editor-media";
 import { SiteContext } from "../../site/kit/editable";
 import { Content } from "../../site/page";
 import { DraftSiteStyles } from "../../site-styles/draft";
 import { siteStylesOptions } from "../../site-styles/queries";
-import { componentOptions } from "./queries";
+import { DrawBoundary } from "../draft-frame";
 
 const noTests = {};
 // Drawn as a shared part is: as tall as the component, no screen height.
@@ -90,14 +91,19 @@ export default function ComponentFrame({
     );
   if (!tree) return null;
   return (
-    <DraftSiteStyles>
-      <EditorMedia>
-        <ExperimentContext.Provider value={noTests}>
-          <SiteContext.Provider value={site}>
-            <Content content={tree} />
-          </SiteContext.Provider>
-        </ExperimentContext.Provider>
-      </EditorMedia>
-    </DraftSiteStyles>
+    <DrawBoundary
+      what="component"
+      onError={(message) => said.current.onError(message)}
+    >
+      <DraftSiteStyles>
+        <EditorMedia>
+          <ExperimentContext.Provider value={noTests}>
+            <SiteContext.Provider value={site}>
+              <Content content={tree} />
+            </SiteContext.Provider>
+          </ExperimentContext.Provider>
+        </EditorMedia>
+      </DraftSiteStyles>
+    </DrawBoundary>
   );
 }

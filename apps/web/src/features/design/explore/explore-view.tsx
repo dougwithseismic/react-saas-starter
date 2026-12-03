@@ -5,6 +5,7 @@
  * about from its own view's Explore tab.
  */
 import {
+  componentTarget,
   type DesignTaskView,
   isOpenDesignTask,
   isReadOnly,
@@ -12,16 +13,16 @@ import {
 import { Badge, Button, SidePanel } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { sessionOptions } from "../../auth/queries";
 import { componentsOptions } from "../../editor/components/queries";
+import { useRoom } from "../frames";
 import { useWide } from "../inspector";
-import { plural } from "../layout";
+import { fitCards, plural } from "../layout";
 import { LiveFrame } from "../live-frame";
 import { ExplorePanel } from "./explore-panel";
 import { designTasksOptions } from "./queries";
-import { componentPrefix } from "./variants-view";
 
 const gap = 16;
 const least = 260;
@@ -60,18 +61,8 @@ function Gallery() {
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
   const box = useRef<HTMLDivElement>(null);
-  const [room, setRoom] = useState(0);
-  useLayoutEffect(() => {
-    const element = box.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([item]) =>
-      setRoom(item?.contentRect.width ?? 0),
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  const columns = Math.max(1, Math.floor((room + gap) / (least + gap)));
-  const cardWidth = room > 0 ? (room - gap * (columns - 1)) / columns : least;
+  const room = useRoom(box);
+  const { columns, width: cardWidth } = fitCards(room, { least, gap });
   const scale = Math.min(1, (cardWidth - 16) / drawnAt);
   const waiting = useMemo(() => {
     const open = new Map<string, number>();
@@ -123,7 +114,7 @@ function Gallery() {
           }}
         >
           {list.map((component) => {
-            const id = `${componentPrefix}${component.id}`;
+            const id = componentTarget(component.id);
             const open = waiting.get(id) ?? 0;
             return (
               <li

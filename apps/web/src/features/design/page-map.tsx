@@ -12,6 +12,7 @@
  * used. Cards can be dragged; where they were put is kept per admin.
  */
 import {
+  componentTarget,
   type DesignKind,
   type DesignPage,
   type DesignRecord,
@@ -1192,7 +1193,7 @@ function actionsFor(
       element: (
         <Link
           to="/admin/design/c/$id"
-          params={{ id: `component:${edit.component}` }}
+          params={{ id: componentTarget(edit.component) }}
           search={{ panel: "explore" }}
           className={itemClass}
         >

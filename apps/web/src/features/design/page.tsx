@@ -71,14 +71,15 @@ type Uses = ReturnType<typeof blockUses>;
 // include this page, and the loop leaves other routes' search untyped.
 export default function AdminDesignPage(): ReactNode {
   const search = useSearch({ from: "/admin/design" });
-  const manifest = useQuery(designManifestOptions);
-  const pages = useQuery(designPagesOptions);
   const view = search.view ?? "components";
+  // Explore (PRD 109) reads neither: it draws reusable components and tasks.
+  const explore = view === "explore";
+  const manifest = useQuery({ ...designManifestOptions, enabled: !explore });
+  const pages = useQuery({ ...designPagesOptions, enabled: !explore });
   // Pages and the Map draw the site's pages; Components only counts uses.
   const needsPages = view === "pages" || view === "map";
 
-  // Explore (PRD 109) draws reusable components and design tasks.
-  if (view === "explore")
+  if (explore)
     return (
       <Shell view={view}>
         <ExploreView />

@@ -10,6 +10,7 @@ import {
   type DesignTaskPreset,
   type DesignTaskView,
   designTaskImagePresets,
+  designTaskImageTypes,
   designTaskLimits,
   designTaskPresetLabels,
   designTaskPresets,
@@ -44,6 +45,7 @@ import {
   useAgentTool,
 } from "../../agent-tools/agent-handoff";
 import { sessionOptions } from "../../auth/queries";
+import { plural } from "../layout";
 import {
   createDesignTask,
   designTasksOptions,
@@ -53,7 +55,6 @@ import {
 
 const saveTool = "save_component_variants";
 const statusTool = "update_design_task";
-const imageTypes = "image/png,image/jpeg,image/webp,image/avif,image/gif";
 
 const statusBadge = {
   open: "neutral",
@@ -93,8 +94,10 @@ export function ExplorePanel({
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
   const tasks = useQuery(designTasksOptions(target ?? undefined));
-  const presets = target ? designTaskPresets : (["feature"] as const);
-  const [preset, setPreset] = useState<DesignTaskPreset>(presets[0]);
+  // A new component (no target) is only ever a new feature.
+  const [preset, setPreset] = useState<DesignTaskPreset>(
+    target ? "alternatives" : "feature",
+  );
   const [count, setCount] = useState<number>(designTaskLimits.count.default);
   const [text, setText] = useState("");
   const [image, setImage] = useState<File | null>(null);
@@ -136,7 +139,7 @@ export function ExplorePanel({
       setImage(null);
       toast.success(
         screenshots.length
-          ? `Asked your agent, with ${screenshots.length} screenshot${screenshots.length === 1 ? "" : "s"}`
+          ? `Asked your agent, with ${plural(screenshots.length, "screenshot")}`
           : "Asked your agent",
       );
     } catch (caught) {
@@ -169,7 +172,7 @@ export function ExplorePanel({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {presets.map((each) => (
+                  {designTaskPresets.map((each) => (
                     <SelectItem key={each} value={each}>
                       {designTaskPresetLabels[each]}
                     </SelectItem>
@@ -220,13 +223,13 @@ export function ExplorePanel({
               }
             />
           </Field>
-          <ImageInput
-            image={image}
-            onImage={setImage}
-            required={needsImage}
-            label={preset === "figma" ? "Figma frame" : "Image to match"}
-            shown={needsImage}
-          />
+          {needsImage && (
+            <ImageInput
+              image={image}
+              onImage={setImage}
+              label={preset === "figma" ? "Figma frame" : "Image to match"}
+            />
+          )}
           {capture && (
             <CheckboxField
               label="Send screenshots of what's in view"
@@ -308,27 +311,22 @@ function Handoff({ task }: { task: DesignTask }) {
 function ImageInput({
   image,
   onImage,
-  required,
   label,
-  shown,
 }: {
   image: File | null;
   onImage: (file: File | null) => void;
-  required: boolean;
   label: string;
-  shown: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  if (!shown) return null;
   return (
     <Field label={label} hint="PNG, JPEG, WebP, AVIF or GIF. No SVG.">
       <div className="flex min-w-0 items-center gap-2">
         <input
           ref={input}
           type="file"
-          accept={imageTypes}
+          accept={designTaskImageTypes.join(",")}
           aria-label={label}
-          required={required}
+          required
           className="sr-only"
           onChange={(event) => {
             onImage(event.target.files?.[0] ?? null);

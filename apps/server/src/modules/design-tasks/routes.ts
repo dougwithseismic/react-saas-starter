@@ -18,11 +18,7 @@ import {
 } from "../../lib/openapi.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
-import {
-  type DesignTasks,
-  designTaskFilePattern,
-  designTaskUploadLimit,
-} from "./service.js";
+import { type DesignTasks, designTaskUploadLimit } from "./service.js";
 
 /*
  * Explore's design tasks (PRD 109), under Admin → Design. requireAdmin
@@ -271,9 +267,8 @@ export function designTaskRoutes(auth: Auth, tasks: DesignTasks) {
       }),
       async (c) => {
         const { taskId, file } = c.req.valid("param");
-        const stream = designTaskFilePattern.test(file)
-          ? await tasks.file(taskId, file)
-          : null;
+        // Only a task's own file names are read (tasks.file checks).
+        const stream = await tasks.file(taskId, file);
         if (!stream)
           throw new HTTPException(404, {
             message: "File not found",
