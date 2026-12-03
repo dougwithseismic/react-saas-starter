@@ -64,7 +64,12 @@ export async function stub(page: Page, media: MediaManifest = {}) {
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({ contentType: "application/json", body: "null" }),
   );
-  await page.route("**/media/**", (route) => route.fulfill({ status: 404 }));
+  // Uploaded files only: in dev, "**/media/**" would also catch source
+  // modules under src/features/media/.
+  await page.route(
+    (url) => url.pathname.startsWith("/media/"),
+    (route) => route.fulfill({ status: 404 }),
+  );
   await page.route(
     (url) => url.pathname === "/api/pages",
     (route) => {
