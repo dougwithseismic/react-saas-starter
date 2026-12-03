@@ -7,39 +7,15 @@ import { Avatar, Button } from "@repo/ui";
 import { ImageUp } from "lucide-react";
 import { useRef } from "react";
 import { remove, upload } from "../../lib/api";
+import { shrinkImage } from "../../lib/shrink-image";
 import { useOrganisation, useOrganisationAction } from "./context";
 
 const logoPath = (id: string) =>
   `/api/organizations/${encodeURIComponent(id)}/logo`;
 
-/**
- * The picked image, no larger than the server needs: drawn onto a canvas
- * at most 512 px on its longest side (the first frame of an animation).
- * The original goes when the browser can't read it and it's small enough.
- */
-export async function shrinkLogo(file: File): Promise<Blob> {
-  const { sendSize } = organizationLogoLimits;
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, sendSize / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    canvas
-      .getContext("2d")
-      ?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const encode = (type: string) =>
-      new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.9));
-    // WebP keeps transparency and stays small; PNG where it isn't made.
-    const webp = await encode("image/webp");
-    const blob = webp?.type === "image/webp" ? webp : await encode("image/png");
-    if (blob) return blob;
-  } catch {
-    // Read by the server instead.
-  }
-  return file;
-}
+/** The picked image at most 512 px on its longest side. */
+export const shrinkLogo = (file: File) =>
+  shrinkImage(file, organizationLogoLimits.sendSize);
 
 /** The organisation's logo, or its initials, with upload and remove. */
 export function LogoField() {

@@ -1,0 +1,242 @@
+/*
+ * Member profiles (PRD 101, part A2) in members' home's language: the
+ * Profile section's form on members' home, and the profile page at
+ * /members/<handle>. Phone first; every line of text can wrap, so nothing
+ * runs off a 390px screen.
+ */
+@layer components {
+  .mp-avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--peach, var(--card));
+    color: var(--ink);
+    font-weight: 600;
+    object-fit: cover;
+  }
+  .mp-avatar[data-size="md"] {
+    width: 72px;
+    height: 72px;
+    font-size: 24px;
+  }
+  .mp-avatar[data-size="lg"] {
+    width: 96px;
+    height: 96px;
+    font-size: 32px;
+  }
+
+  /* --- The form on members' home ------------------------------------------- */
+  .mp-form {
+    display: grid;
+    gap: 18px;
+  }
+  .mp-photo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+  }
+  .mp-photo-side {
+    display: grid;
+    flex: 1 1 200px;
+    gap: 6px;
+    min-width: 0;
+  }
+  .mp-photo-side .mh-actions {
+    margin-top: 0;
+  }
+  .mp-photo-side .mh-text-btn {
+    margin-top: 0;
+  }
+  .mp-field {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .mp-label {
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .mp-hint {
+    color: var(--disable);
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .site .mp-input {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    background: var(--field);
+    color: var(--ink);
+    font: inherit;
+    font-size: 16px;
+  }
+  .site textarea.mp-input {
+    min-height: 96px;
+    resize: vertical;
+  }
+  .site .mp-input:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 1px;
+  }
+  .site .mp-input:disabled {
+    opacity: 0.7;
+  }
+  .mp-handle {
+    display: flex;
+    align-items: stretch;
+    min-width: 0;
+  }
+  .mp-handle-prefix {
+    display: flex;
+    flex: none;
+    align-items: center;
+    border: 1px solid var(--stroke);
+    border-right: 0;
+    border-radius: var(--radius) 0 0 var(--radius);
+    padding-inline: 10px;
+    background: var(--card);
+    color: var(--disable);
+    font-size: 15px;
+  }
+  .site .mp-handle .mp-input {
+    border-radius: 0 var(--radius) var(--radius) 0;
+  }
+  .mp-links {
+    display: grid;
+    gap: 8px;
+  }
+  .mp-link-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: start;
+  }
+  .mp-link-inputs {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+  }
+  .mp-icon-btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius);
+    color: var(--disable);
+  }
+  .mp-icon-btn:hover {
+    background: var(--card);
+    color: var(--ink);
+  }
+  .mp-choice-hint {
+    margin: -4px 0 4px 28px;
+  }
+  .mp-counter {
+    justify-self: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* --- The profile page ---------------------------------------------------- */
+  .mp-page {
+    display: grid;
+    gap: 20px;
+    max-width: 40rem;
+  }
+  .mp-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px 20px;
+  }
+  .mp-names {
+    display: grid;
+    flex: 1 1 220px;
+    gap: 4px;
+    min-width: 0;
+  }
+  .mp-name {
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .mp-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    color: var(--disable);
+    font-size: 15px;
+  }
+  .mp-meta > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .mp-bio {
+    color: var(--ink);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .mp-link-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .mp-link-list a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    border: 1px solid var(--line-soft);
+    border-radius: 999px;
+    padding: 6px 14px;
+    color: var(--ink);
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+  .mp-link-list a:hover {
+    background: var(--card);
+  }
+  .mp-visibility {
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    background: var(--field);
+    color: var(--disable);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .mp-missing {
+    display: grid;
+    gap: 12px;
+    max-width: 40rem;
+  }
+  .mp-skeleton {
+    height: 160px;
+    border-radius: var(--radius-m);
+    background: linear-gradient(90deg, var(--card), var(--field), var(--card));
+  }
+
+  @media (min-width: 640px) {
+    .mp-link-inputs {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    }
+  }
+  @media (min-width: 768px) {
+    .mp-avatar[data-size="lg"] {
+      width: 120px;
+      height: 120px;
+      font-size: 40px;
+    }
+  }
+}

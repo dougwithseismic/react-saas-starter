@@ -18,7 +18,7 @@ import {
   inFolder,
   isCommunityPageSlug,
   isCoursePageSlug,
-  isMembersHomePageSlug,
+  isMembersPageSlug,
   isModePageSlug,
   isNewsletterPageSlug,
   isOverlaySlug,
@@ -952,10 +952,12 @@ export function createPages(
           message:
             "The newsletter's Post and Archive pages can't be deleted. Edit them instead.",
         });
-      // Members' home is every member's own page (PRD 101).
-      if (found && isMembersHomePageSlug(found.slug))
+      // Members' home is every member's own page, and the Member's page
+      // shows every member's profile (PRD 101).
+      if (found && isMembersPageSlug(found.slug))
         throw new HTTPException(400, {
-          message: "Members' home can't be deleted. Edit it instead.",
+          message:
+            "Members' home and the Member's page can't be deleted. Edit them instead.",
         });
       // The community's page shows every address under it (PRD 102).
       if (found && isCommunityPageSlug(found.slug))

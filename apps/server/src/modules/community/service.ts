@@ -83,6 +83,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import { viewerOf } from "../courses/service.js";
+import type { Profiles } from "../members/profiles.js";
 import { createLinkPreviewer, type LinkPreviewer } from "./link-preview.js";
 
 const {
@@ -105,6 +106,9 @@ const {
 type SpaceRow = typeof communitySpaces.$inferSelect;
 type PostRow = typeof communityPosts.$inferSelect;
 type ModeratorRow = typeof communityModerators.$inferSelect;
+
+/** An account as the community shows it, with its profile's page. */
+type Person = typeof schema.user.$inferSelect & { path?: string | null };
 
 /** Who's asking: their account (null when signed out). */
 export type CommunityPerson = {
@@ -192,7 +196,13 @@ export function createCommunity(
   {
     preview = createLinkPreviewer(),
     now = () => new Date(),
-  }: { preview?: LinkPreviewer; now?: () => Date } = {},
+    profiles,
+  }: {
+    preview?: LinkPreviewer;
+    now?: () => Date;
+    // Member profiles (PRD 101, part A2): how each author shows.
+    profiles?: Pick<Profiles, "cards">;
+  } = {},
 ) {
   /* Settings ------------------------------------------------------------ */
 
@@ -434,24 +444,59 @@ export function createCommunity(
 
   /* Cards and threads ---------------------------------------------------- */
 
-  async function peopleById(ids: readonly (string | null)[]) {
+  /**
+   * The accounts behind these ids. Shown to `scope`'s viewer, a member with
+   * a profile shows by its name and photo, with a link to its page, as
+   * the profile allows them (PRD 101, part A2).
+   */
+  async function peopleById(
+    ids: readonly (string | null)[],
+    scope?: CommunityScope,
+  ) {
     const wanted = [...new Set(ids.filter((id): id is string => !!id))];
-    if (!wanted.length) return new Map<string, typeof users.$inferSelect>();
-    const rows = await db.select().from(users).where(inArray(users.id, wanted));
-    return new Map(rows.map((row) => [row.id, row]));
+    if (!wanted.length) return new Map<string, Person>();
+    const [rows, cards] = await Promise.all([
+      db.select().from(users).where(inArray(users.id, wanted)),
+      scope && profiles
+        ? profiles.cards(
+            wanted,
+            scope.person
+              ? { id: scope.person.id, role: scope.person.role }
+              : null,
+          )
+        : undefined,
+    ]);
+    return new Map(
+      rows.map((row): [string, Person] => {
+        const card = cards?.get(row.id);
+        return [
+          row.id,
+          card
+            ? { ...row, name: card.name, image: card.avatar, path: card.path }
+            : row,
+        ];
+      }),
+    );
   }
 
   function authorOf(
     scope: CommunityScope,
-    person: typeof users.$inferSelect | undefined,
+    person: Person | undefined,
     spaceId: string,
   ): CommunityAuthor {
     if (!person)
-      return { id: null, name: "Former member", image: null, role: "member" };
+      return {
+        id: null,
+        name: "Former member",
+        image: null,
+        role: "member",
+        path: null,
+      };
     return {
       id: person.id,
       name: person.name,
       image: person.image,
+      path: person.path ?? null,
       role:
         person.role === "admin"
           ? "admin"
@@ -540,7 +585,10 @@ export function createCommunity(
     const ids = rows.map((row) => row.id);
     const me = scope.person?.id;
     const [people, replies, reactions, reads, visit] = await Promise.all([
-      peopleById(rows.map((row) => row.authorId)),
+      peopleById(
+        rows.map((row) => row.authorId),
+        scope,
+      ),
       db
         .select({ parentId: communityPosts.parentId, count: count() })
         .from(communityPosts)
@@ -975,7 +1023,10 @@ export function createCommunity(
         .limit(communityLimits.replies);
       const [[card], people, reactions, reads, names] = await Promise.all([
         cardsOf(scope, [post]),
-        peopleById(replyRows.map((row) => row.authorId)),
+        peopleById(
+          replyRows.map((row) => row.authorId),
+          scope,
+        ),
         reactionsOf(
           scope,
           replyRows.map((row) => row.id),
@@ -1118,7 +1169,10 @@ export function createCommunity(
         )
         .limit(communityLimits.searchResults + 1);
       const shown = rows.slice(0, communityLimits.searchResults);
-      const people = await peopleById(shown.map((row) => row.post.authorId));
+      const people = await peopleById(
+        shown.map((row) => row.post.authorId),
+        scope,
+      );
       return {
         hits: shown.map(({ post, threadTitle, threadBody, threadSpaceId }) => {
           const spaceId = threadSpaceId ?? post.spaceId;
@@ -1723,6 +1777,7 @@ export function createCommunity(
       ]);
       const people = await peopleById(
         rows.flatMap((row) => row.note.actors.slice(0, 3)),
+        scope,
       );
       return {
         notifications: rows.map(({ note, post, thread: top }) => {

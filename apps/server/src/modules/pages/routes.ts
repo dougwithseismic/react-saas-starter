@@ -98,6 +98,7 @@ export function pageRoutes(
     course,
     newsletter,
     members,
+    profile,
     community,
     viewer,
     meter,
@@ -169,6 +170,12 @@ export function pageRoutes(
     // Members' home's address (PRD 101): its system page. Null for any
     // other address. Asked first: "/home" is otherwise the home page's slug.
     members?: (path: string) => Promise<{ slug: string; path: string } | null>;
+    // A member's profile, /members/<handle> (PRD 101, part A2): its system
+    // page and the handle. Null for any other address. The profile itself
+    // is asked for apart, as the visitor may see it.
+    profile?: (
+      path: string,
+    ) => { slug: string; handle: string; path: string } | null;
     // The community's addresses (PRD 102): its system page and what the
     // address shows. Null for any other address.
     community?: (path: string) => Promise<{
@@ -294,8 +301,16 @@ export function pageRoutes(
             home || shop || learn || letter
               ? null
               : ((await community?.(path)) ?? null);
+          // A member's profile (PRD 101, part A2): /members/ is the app's,
+          // so no page or other system page has the address.
+          const member = address ? null : (profile?.(path) ?? null);
           const system =
-            home ?? shop ?? (address ? null : learn) ?? letter ?? talk;
+            home ??
+            shop ??
+            (address ? null : learn) ??
+            letter ??
+            talk ??
+            member;
           // No page can have this address (the coming soon and maintenance
           // pages among them: no address reaches site-status/).
           // A course's address in another language (part C2) shows its
@@ -371,7 +386,13 @@ export function pageRoutes(
                     }
                   : talk
                     ? { ...shown, community: talk.community, path: talk.path }
-                    : shown;
+                    : member
+                      ? {
+                          ...shown,
+                          memberProfile: { handle: member.handle },
+                          path: member.path,
+                        }
+                      : shown;
           const [assets, mentioned] = await Promise.all([
             media ? media(page) : {},
             // A translation links the terms translated into its language
@@ -403,7 +424,8 @@ export function pageRoutes(
             shop?.private ||
             learn?.private ||
             letter?.private ||
-            talk
+            talk ||
+            member
           )
             c.header("X-Robots-Tag", "noindex");
           return c.json(

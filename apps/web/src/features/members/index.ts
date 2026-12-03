@@ -1,6 +1,6 @@
 /*
- * Members' home's blocks (PRD 101, part A), by the names pages store
- * (siteBlockNames in packages/contracts).
+ * Members' home's blocks (PRD 101, part A) and member profiles (part A2),
+ * by the names pages store (siteBlockNames in packages/contracts).
  */
 import type { UserComponent } from "@craftjs/core";
 import {
@@ -11,8 +11,10 @@ import {
   MembersWelcome,
 } from "./blocks";
 import { MembersEmail } from "./email";
+import { MemberProfile } from "./member-profile";
 import { MembersMembership } from "./membership";
 import { MembersOrders } from "./orders";
+import { MembersProfile } from "./profile";
 
 export const membersBlockNames = [
   "MembersWelcome",
@@ -23,6 +25,8 @@ export const membersBlockNames = [
   "MembersOrders",
   "MembersEmail",
   "MembersOffers",
+  "MembersProfile",
+  "MemberProfile",
 ] as const;
 
 export const membersBlocks: Record<
@@ -37,4 +41,6 @@ export const membersBlocks: Record<
   MembersOrders: MembersOrders as UserComponent<never>,
   MembersEmail: MembersEmail as UserComponent<never>,
   MembersOffers: MembersOffers as UserComponent<never>,
+  MembersProfile: MembersProfile as UserComponent<never>,
+  MemberProfile: MemberProfile as UserComponent<never>,
 };

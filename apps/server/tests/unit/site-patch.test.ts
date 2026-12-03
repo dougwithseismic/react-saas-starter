@@ -806,8 +806,12 @@ test("the about page with any set of the sample components is the template's, an
     string,
     Record<string, number>
   >;
+  // All at the point the about page last changed, which later points
+  // leave as it was.
+  const recorded = points.about?.[prints[0] ?? ""];
+  assert.ok(recorded && recorded <= templatePoint, "the about page's point");
   for (const print of prints)
-    assert.equal(points.about?.[print], templatePoint, print);
+    assert.equal(points.about?.[print], recorded, print);
   // Pages without instances have one set: their own content.
   assert.deepEqual(withEachSampleSet(row("pricing").content), [
     row("pricing").content,

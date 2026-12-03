@@ -8,6 +8,7 @@ import {
   coursePath,
   defaultMembersHome,
   type MembersHome,
+  type MyProfile,
 } from "@repo/contracts";
 import { editorSampleCourse } from "../courses/sample";
 
@@ -126,4 +127,24 @@ export const editorSampleHome: MembersHome = {
     products: [],
     newsletter: true,
   },
+};
+
+/**
+ * The sample member's profile (PRD 101, part A2), for the Profile section
+ * and the profile page in the editor.
+ */
+export const editorSampleProfile: MyProfile = {
+  saved: true,
+  handle: "sam-rivera",
+  displayName: "Sam Rivera",
+  ownDisplayName: "",
+  accountName: "Sam Rivera",
+  avatar: null,
+  bio: "Designer by day, learning to build and sell my own products by night. Ask me about type, colour and shipping small things.",
+  location: "Lisbon",
+  links: [{ label: "Portfolio", url: "https://example.com" }],
+  visibility: "members",
+  memberSince: at(-120 * day),
+  handleFreeAt: null,
+  readOnly: false,
 };

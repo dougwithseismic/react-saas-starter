@@ -1290,6 +1290,33 @@ test("the read-only demo login never shows a real person", {
     const upload = /\/media\/([0-9a-f]{32})\//.exec(uploaded.src)?.[1];
     assert.ok(upload, uploaded.src);
     created.media.push(upload);
+    // Their profile (PRD 101, part A2), members-only, with a handle, a bio,
+    // a location and a link all their own, and a photo: it shows beside
+    // their posts, in Admin → Users and in the media library.
+    await ok(
+      await call("PUT", "/api/members/profile", real.cookie, {
+        handle: `margot-quill-${tag}`,
+        displayName: person.name,
+        bio: person.words,
+        location: person.street,
+        links: [
+          { label: "Margot", url: `https://quillfeather-${tag}.example` },
+        ],
+        visibility: "members",
+      }),
+    );
+    const profile = await ok<{ avatar: string | null }>(
+      await call(
+        "PUT",
+        "/api/members/profile/avatar",
+        real.cookie,
+        new Uint8Array(png),
+        { "content-type": "image/png", "content-length": String(png.length) },
+      ),
+    );
+    const photo = /\/media\/([0-9a-f]{32})\//.exec(profile.avatar ?? "")?.[1];
+    assert.ok(photo, profile.avatar ?? "No photo");
+    created.media.push(photo);
     const post = await ok<{ id: string }>(
       await call(
         "POST",
@@ -1466,6 +1493,8 @@ test("the read-only demo login never shows a real person", {
         orderId: ids.order,
         endpointId: ids.endpoint,
         userId: real.id,
+        // Their profile's page (members-only), which the demo login can't open.
+        handle: `margot-quill-${tag}`,
         organizationId: ids.sharedOrg,
         slug,
         // Nothing of a person's lives under these; they answer 404.

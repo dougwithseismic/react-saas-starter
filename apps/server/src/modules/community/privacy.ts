@@ -37,11 +37,13 @@ export function communityView(privacy: Privacy) {
   // Its words show when the post is the seed's or its author's shown.
   const shows = (postId: string, authorId: string | null) =>
     isSamplePost(postId) || privacy.shows(authorId);
-  // A real member's name and face: initials, and no avatar.
+  // A real member's name and face: initials, no avatar, and no link to
+  // their profile's page (its address is their handle).
   const author = (row: CommunityPost["author"]) => ({
     ...row,
     name: privacy.name(row.name, row.id),
     image: privacy.shows(row.id) ? row.image : null,
+    ...(row.path && !privacy.shows(row.id) ? { path: null } : {}),
   });
   const post = <P extends CommunityPost>(row: P): P => {
     const words = shows(row.id, row.author.id);

@@ -30,6 +30,10 @@ Members get, at `/community`:
   mentions notify at most 40 people in 10 minutes, and nobody hears about the same member more
   than once a minute;
 - **reactions** from a fixed set (👍 ❤️ 🎉 💡 😂), with real counts and who reacted;
+- **profiles** (PRD 101, part A2): an author with a profile shows with its name, and with its
+  photo and a link to their page at `/members/<handle>` when their profile allows it (see
+  [Members' home](members-home#profiles)). Mentions, the mention picker and the reactions list
+  still show account names;
 - **unread markers** on each post and a count on each space, cleared when the thread is opened;
 - **search** over the posts and replies in the spaces they can read (`?q=` in the address);
 - **edits**: free for 15 minutes, then the post or reply says "edited". Every earlier version is
@@ -40,7 +44,7 @@ Members get, at `/community`:
 
 Nobody signed out reads anything: the community asks them to sign in or create an account. The
 read-only demo account can read but can't post, reply, react or mark anything read. It reads
-real members by their initials and without avatars, and what they wrote, its picture and its
+real members by their initials, without avatars or a link to their profile's page, and what they wrote, its picture and its
 link preview hidden (`community/privacy.ts`, PRD 114). A real reply on a template post is
 still hidden, and its search matches a reply by the reply's own id and author.
 
@@ -229,6 +233,8 @@ every write from the demo account.
   (`body.tsx`), the bell (`bell.tsx`, in `site/blocks/nav.tsx`), queries, and `admin/` for Admin
   → Community and the address card in Site settings.
 - `apps/web/src/features/members/blocks.tsx`: the Community link in members' home's welcome.
+- `apps/server/src/modules/members/profiles.ts`: `cards`, the profiles laid over authors
+  (`createCommunity(db, { profiles })`); `AuthorName` in `body.tsx` links to the page.
 
 ## Change it
 

@@ -1,8 +1,9 @@
 /*
  * The community's small pieces: a post's or reply's Markdown (mentions shown
  * by the member's current name, links to other sites opened apart and
- * marked as members' own), an author's avatar and name, when something was
- * written, and the reactions bar with real counts and who reacted.
+ * marked as members' own), an author's avatar and name (a link to their
+ * profile, PRD 101), when something was written, and the reactions bar with
+ * real counts and who reacted.
  */
 import {
   type CommunityAuthor,
@@ -28,6 +29,7 @@ import {
 } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { SiteLink } from "../site/kit/editable";
 import { communityKey, problemOf, react, reactorsOptions } from "./queries";
 import { useFitted } from "./time";
 
@@ -61,6 +63,24 @@ export function Avatar({
     <span className="cm-avatar" style={style} aria-hidden="true">
       {initials(author.name)}
     </span>
+  );
+}
+
+/**
+ * An author's name, a link to their profile when they have one this viewer
+ * may open (PRD 101, part A2).
+ */
+export function AuthorName({
+  author,
+}: {
+  author: Pick<CommunityAuthor, "name" | "path">;
+}) {
+  return author.path ? (
+    <SiteLink href={author.path} className="cm-author cm-author-link">
+      {author.name}
+    </SiteLink>
+  ) : (
+    <span className="cm-author">{author.name}</span>
   );
 }
 

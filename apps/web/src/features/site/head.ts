@@ -65,8 +65,10 @@ export function siteHead(data: SiteResult | undefined, pathname: string) {
       !!store?.preview ||
       !!data.course?.preview ||
       !!post?.preview ||
-      // The community is members' own (PRD 102).
-      !!data.community,
+      // The community is members' own (PRD 102), and profiles are kept
+      // out of search engines (PRD 101, part A2).
+      !!data.community ||
+      !!data.memberProfile,
     siteName: site?.name,
     // The page's own share image, else the site's, else a generated card.
     image: shown?.image || page.shareImage || site?.shareImage || undefined,

@@ -107,6 +107,9 @@ export const siteBlockNames = [
   "MembersOrders",
   "MembersEmail",
   "MembersOffers",
+  // Member profiles (PRD 101, part A2): the member's own, and its page.
+  "MembersProfile",
+  "MemberProfile",
   // The community (PRD 102, part A1)
   "Community",
   // The UI kit, live (PRD 108, part C2)
@@ -219,7 +222,8 @@ export const reservedPaths = [
   "l",
   // Product feeds (PRD 103): the files ad platforms fetch.
   "feeds",
-  // Members (PRD 101): members' home's system page, and later profiles.
+  // Members (PRD 101): members' home's system page, and each member's
+  // profile at /members/<handle> (part A2).
   "members",
   // The community (PRD 102): its home, spaces and threads, and its system
   // page. An owner can move it elsewhere in Site settings → Community.

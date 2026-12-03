@@ -3,14 +3,17 @@
 // the one Site settings → Members' home names (/home by default). Each
 // section shows only when the member has something in it; a member with
 // nothing yet sees what the site offers.
-import { membersHomePageSlug } from "../../members-site.js";
+import {
+  memberProfilePageSlug,
+  membersHomePageSlug,
+} from "../../members-site.js";
 import type { TemplatePage } from "../build.js";
 
 export const membersHomePage: TemplatePage = {
   slug: membersHomePageSlug,
   title: "Members' home",
   description:
-    "Each member's own page: where to pick up, their courses, downloads, membership, orders and email.",
+    "Each member's own page: where to pick up, their courses, downloads, membership, orders, email and profile.",
   sections: [
     {
       block: "MembersWelcome",
@@ -57,12 +60,37 @@ export const membersHomePage: TemplatePage = {
       props: { heading: "Email" },
     },
     {
+      block: "MembersProfile",
+      name: "Profile",
+      props: { heading: "Profile" },
+    },
+    {
       block: "MembersOffers",
       name: "Get started",
       props: {
         heading: "Start here",
         intro:
           "Nothing here yet. Here's what you can do with your account today.",
+      },
+    },
+  ],
+};
+
+// A member's page (PRD 101, part A2): designed once, shown at
+// /members/<handle> for every member whose profile the visitor may see.
+export const memberProfilePage: TemplatePage = {
+  slug: memberProfilePageSlug,
+  title: "Member's page",
+  description:
+    "Each member's page at /members/<handle>: their photo, name, bio, location and links.",
+  sections: [
+    {
+      block: "MemberProfile",
+      name: "Profile",
+      props: {
+        missingHeading: "No profile here",
+        missingText:
+          "This member's page is private or doesn't exist. Members' pages are for signed-in members unless the member makes theirs public.",
       },
     },
   ],

@@ -275,10 +275,26 @@ export function createMedia(db: Database, options: MediaOptions) {
       .digest("base64url")
       .slice(0, 32);
   }
+  /** A link to a private file that works until `expires` (in seconds). */
+  function signedUntil(row: Row, file: string, expires: number) {
+    return `${mediaPath(row.id, file)}?exp=${expires}&sig=${signature(row.id, file, expires)}`;
+  }
   /** A link to a file that works for a while, for private files. */
   function signedPath(row: Row, file: string, seconds = 3600) {
-    const expires = Math.floor(now().getTime() / 1000) + seconds;
-    return `${mediaPath(row.id, file)}?exp=${expires}&sig=${signature(row.id, file, expires)}`;
+    return signedUntil(row, file, Math.floor(now().getTime() / 1000) + seconds);
+  }
+  /**
+   * A link to a private file that stays the same all day (UTC) and works
+   * until the next one ends, so what shows it can be cached and a page drawn
+   * twice draws the same address (a member's profile photo, PRD 101).
+   */
+  function dailyPath(row: Row, file: string) {
+    const day = 86_400;
+    return signedUntil(
+      row,
+      file,
+      (Math.floor(now().getTime() / 1000 / day) + 2) * day,
+    );
   }
   function validSignature(
     id: string,
@@ -465,23 +481,33 @@ export function createMedia(db: Database, options: MediaOptions) {
    * The library as a read-only account sees it (PRD 114): the site's own
    * files, uploaded by an admin or by the demo seed, and not what members
    * uploaded (a community post's picture), whose names and files are
-   * theirs. Null for everyone else, who see it all.
+   * theirs. Profile photos (the members module's "Profiles" folder) are
+   * people's faces whoever uploaded them, an admin's own included. Null
+   * for everyone else, who see it all.
    */
   function siteMedia(privacy: Privacy): SQL | undefined {
     if (!privacy.masks) return undefined;
     return or(
       sampleRow(mediaAssets.id),
       sampleRow(mediaAssets.uploadedBy),
-      inArray(
-        mediaAssets.uploadedBy,
-        db
-          .select({ id: schema.user.id })
-          .from(schema.user)
-          .where(eq(schema.user.role, "admin")),
+      and(
+        ne(mediaAssets.folder, "Profiles"),
+        or(
+          inArray(
+            mediaAssets.uploadedBy,
+            db
+              .select({ id: schema.user.id })
+              .from(schema.user)
+              .where(eq(schema.user.role, "admin")),
+          ),
+          // An admin's account since deleted: the site's, unless it's in
+          // the community's folder.
+          and(
+            isNull(mediaAssets.uploadedBy),
+            ne(mediaAssets.folder, "Community"),
+          ),
+        ),
       ),
-      // An admin's account since deleted: the site's, unless it's in the
-      // community's folder.
-      and(isNull(mediaAssets.uploadedBy), ne(mediaAssets.folder, "Community")),
     );
   }
   /** An asset with its uploader and, unless it's brand new, where it's used. */
@@ -1315,7 +1341,13 @@ export function createMedia(db: Database, options: MediaOptions) {
 
     async upload(
       actorId: string,
-      input: { filename: string; folder?: string },
+      input: {
+        filename: string;
+        folder?: string;
+        // Private files open only through signed links (a member's profile
+        // photo, PRD 101). Public unless asked.
+        visibility?: "public" | "private";
+      },
       bytes: Uint8Array,
     ) {
       assertWritable();
@@ -1331,7 +1363,7 @@ export function createMedia(db: Database, options: MediaOptions) {
             revision,
             filename: input.filename,
             folder: input.folder ?? "",
-            visibility: "public",
+            visibility: input.visibility ?? "public",
             uploadedBy: actorId,
             ...fileColumns(prepared),
           })
@@ -1658,6 +1690,25 @@ export function createMedia(db: Database, options: MediaOptions) {
         mime: row.mime,
         size: row.bytes,
       };
+    },
+
+    /**
+     * Links to private images' largest sizes that stay the same all day
+     * (see dailyPath), by id; one that's gone or isn't an image has none.
+     * Each link opens that one file only.
+     */
+    async dailyImagePaths(ids: string[]) {
+      const links = new Map<string, string>();
+      const unique = [...new Set(ids)];
+      if (!unique.length) return links;
+      const rows = await db
+        .select()
+        .from(mediaAssets)
+        .where(inArray(mediaAssets.id, unique));
+      for (const row of rows)
+        if (row.kind === "image" && row.renditions.length)
+          links.set(row.id, dailyPath(row, largestFile(row)));
+      return links;
     },
 
     read: (key: string, range?: { start: number; end: number }) =>

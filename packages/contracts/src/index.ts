@@ -97,6 +97,7 @@ export * from "./layout.js";
 export * from "./markdown.js";
 export * from "./mcp-analytics.js";
 export * from "./media.js";
+export * from "./member-profiles.js";
 export * from "./members-home.js";
 export * from "./members-site.js";
 export * from "./money.js";

@@ -142,6 +142,12 @@ import { mcpAnalyticsRoutes } from "../modules/mcp-analytics/routes.js";
 import { mediaRoutes } from "../modules/media/routes.js";
 import { createMedia, type Media } from "../modules/media/service.js";
 import { storageFromEnv } from "../modules/media/storage.js";
+import { memberProfileRoutes } from "../modules/members/profile-routes.js";
+import {
+  createProfiles,
+  memberProfilePage,
+  type Profiles,
+} from "../modules/members/profiles.js";
 import { membersHomePages, membersRoutes } from "../modules/members/routes.js";
 import {
   createMembersHome,
@@ -377,7 +383,9 @@ export function apiRoutes(
       design,
     }),
     annotations = createAnnotations(db, { comments, tasks: designTasks }),
-    community = createCommunity(db),
+    // Member profiles (PRD 101, part A2), which the community shows.
+    profiles = createProfiles(db, { media, logger: createLogger(env) }),
+    community = createCommunity(db, { profiles }),
     mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
       logger: createLogger(env),
       beforeSend: appEvents.app.analytics.beforeSend,
@@ -459,6 +467,7 @@ export function apiRoutes(
     designTasks?: DesignTasks;
     // Notes on components (PRD 111), sent to the agent as design tasks.
     annotations?: Annotations;
+    profiles?: Profiles;
     // The community (PRD 102); tests give one with their own link previews.
     community?: Community;
     // MCP analytics (PRD 113); tests give a fake PostHog client.
@@ -713,6 +722,7 @@ export function apiRoutes(
           paywalls.lockCheck(c, access),
         ),
         members: membersHomePages(siteSettings, () => membersHomeReady(db)),
+        profile: memberProfilePage,
         community: communityPages(community),
         viewer: (c, needs) => viewers.of(c, needs),
         meter: (c, target) => readers.meter(c, target, { use: true }),
@@ -750,6 +760,7 @@ export function apiRoutes(
     .route("/api", storeRoutes(auth, store, pages))
     .route("/api", orderRoutes(auth, storeOrders))
     .route("/api", membersRoutes(auth, membersHome, viewers, siteSettings))
+    .route("/api", memberProfileRoutes(auth, profiles))
     .route(
       "/api",
       courseRoutes(auth, courses, pages, viewers, env.BETTER_AUTH_SECRET, {

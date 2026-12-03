@@ -71,6 +71,8 @@ export const featureWorkshopsLeftOut: Record<string, string> = {
     "A context provider that fetches the media library's manifest for the files it shows.",
   "markdown/markdown-editor#MarkdownEditor":
     "The rich-text editor with the app's link search, link checks, pickers and uploads wired in: each reads the server (checking its text's links fetches the site's pages).",
+  "members/shared#MembersSection":
+    "A members' home block's section: its heading is the block's editable text, which needs the page editor's node, like the site's blocks. The blocks are drawn whole in the editor with sample content.",
 };
 
 /**

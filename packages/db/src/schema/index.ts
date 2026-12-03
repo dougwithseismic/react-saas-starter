@@ -18,6 +18,7 @@ export * from "./forms.js";
 export * from "./glossary.js";
 export * from "./hooks.js";
 export * from "./media.js";
+export * from "./member-profiles.js";
 export * from "./newsletter.js";
 export * from "./organizations.js";
 export * from "./page-comments.js";

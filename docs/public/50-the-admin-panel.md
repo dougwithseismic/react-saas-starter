@@ -24,7 +24,7 @@ The admin panel at `/admin` is where you run the business: users, organisations,
 | Audience | Subscribers, enquiries and downloads |
 | Paywalls | What's locked and its lead-ins, the free reads a month and this month's use, and what paywalls earned in the last 30 days; see [Members-only content](/docs/members-only-content) |
 | Affiliates | Applications, affiliates, groups, invites, commissions, statements and payouts |
-| Users | Search users, see their organisations and sessions, change roles, impersonate, ban, end sessions |
+| Users | Search users, see their organisations, sessions and profile, change roles, impersonate, ban, end sessions, change or reset a profile |
 | Organisations | Search organisations and see each one's members and plan |
 | Subscriptions | Read subscriptions as Stripe last reported them (read-only) |
 | Site settings | One page each: General (site name, summary, share image, icons, Search Console tag, extra robots lines), Custom code, Cookie banner, Languages, Countries, Redirects, Response headers and Files |
@@ -59,6 +59,8 @@ From a user's panel in Admin → Users:
 - **Sign out everywhere**, or end one session.
 
 None of these appear on your own account.
+
+A user's panel also shows their member profile: the handle (linking to their page at `/members/<handle>`), name, who can see it, photo, bio, location and links. **Change…** edits any of it, **Take photo off** deletes the photo, and **Reset…** clears it and gives a new handle, for a profile that breaks your rules. Each is written to the audit log by the fields' names, not what the member wrote. Viewers see a real member's name by its initials, the handle by its first letter and who can see it, not the bio, location, links or photo; the demo's sample members read in full.
 
 ## Alerts
 

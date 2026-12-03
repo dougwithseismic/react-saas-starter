@@ -152,7 +152,8 @@ image's original is never served here (its largest WebP is): originals keep the 
 metadata and all, and only admins can download them (`/api/admin/media/{id}/original`; viewers
 get 403). A viewer's library and `list_media` hold only the site's files, an admin's or the demo
 seed's uploads (`siteMedia` in `media/service.ts`): members' uploads, a community post's
-picture, are left out, and their detail answers 404 (PRD 114). Addresses with the current `?v=` get `Cache-Control: public, max-age=31536000, immutable`;
+picture, are left out, and their detail answers 404 (PRD 114). So are profile photos (the
+**Profiles** folder), whoever uploaded them, an admin's own included. Addresses with the current `?v=` get `Cache-Control: public, max-age=31536000, immutable`;
 without it, 5 minutes. Video and PDFs answer Range requests. `HEAD` answers with the headers
 alone and never opens the file or the bucket stream (Hono runs the GET handler for HEAD and drops
 the body without closing it, so the handlers check `c.req.method`). Responses carry `nosniff` and
@@ -247,7 +248,8 @@ Used on, so it can't be deleted.
   (`MediaAsset`, `MediaList`, `MediaManifest`), `mediaIdOf`, `mediaIdsIn`, `mediaSizeProblem` and
   the error codes.
 - `packages/db/src/schema/media.ts`: `media_assets` (migration `0044_media-library`): kind,
-  visibility (`public`, `private` for forms' file fields), filename, mime, bytes, width, height,
+  visibility (`public`, `private` for forms' file fields and members' profile photos in the
+  **Profiles** folder, PRD 101), filename, mime, bytes, width, height,
   alt, focus, folder, renditions, placeholder, colour, revision, uploaded by, and a video's
   `poster_id`, `captions_id` and `alternate_id`, each indexed (migration `0063_video-companions`).
 - `packages/contracts/src/captions.ts`: `parseVtt`, `formatVtt`, `vttTime`.
@@ -256,7 +258,9 @@ Used on, so it can't be deleted.
 - `apps/server/src/modules/media/storage.ts`: the disk and S3 stores (`put`, `get`, `head`,
   `remove`, `list`) and the key and folder patterns.
 - `apps/server/src/modules/media/service.ts`: upload, list, update, replace, delete, usage,
-  manifests, signed links for private files, reading a file for serving, and `adopt` for the
+  manifests, signed links for private files (`dailyImagePaths`: one that stays the same for a
+  day, for profile photos; a browser keeps a private file opened by a signed link while the
+  link works, a day at most), reading a file for serving, and `adopt` for the
   demo publisher. `prepareMediaFile`, `mediaFileColumns`, `mediaFilesOf` and `mediaKeysOf` are
   exported so the publisher makes exactly the files and keys an upload would.
 - `apps/server/src/modules/media/routes.ts`: `/api/admin/media` (list, upload, `/manifest`,

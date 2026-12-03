@@ -1,6 +1,6 @@
 ---
 title: Members' home
-summary: Each signed-in member's own page on the site, at /home (Site settings → Members' home changes the address): where to pick up their course and video, their courses with progress, downloads, membership with Manage billing and a two-step cancel through billing, orders with receipts and tracking, and their newsletter choices; designed once in the editor, rendered on the server for the member, and where a sign-in from the site lands.
+summary: Each signed-in member's own page on the site, at /home (Site settings → Members' home changes the address): where to pick up their course and video, their courses with progress, downloads, membership with Manage billing and a two-step cancel through billing, orders with receipts and tracking, their newsletter choices and their profile, with a page of their own at /members/<handle>; designed once in the editor, rendered on the server for the member, and where a sign-in from the site lands.
 area: Product
 order: 44
 ---
@@ -9,8 +9,9 @@ order: 44
 
 Members' home is the page a member sees when they sign in from the site, at `/home`. It's a
 page in the site's own look, designed once in the editor, and it shows only that member's own
-things. Part A1 of PRD 101 is the home itself and where sign-ins land. Profiles,
-`/members/<handle>` and comments come later.
+things. Part A1 of PRD 101 is the home itself and where sign-ins land. Part A2 adds each
+member's profile and their page at `/members/<handle>` (see [Profiles](#profiles)). Comments
+come later.
 
 Members see, each section only when it has something in it:
 
@@ -34,7 +35,9 @@ Members see, each section only when it has something in it:
   totals and tracking, and a link to the full receipt in Account → Orders;
 - **Email**: their newsletter subscription by their account's address: every issue or only some
   topics, and **Unsubscribe from everything**. Someone not on the list gets **Subscribe**, with
-  the newsletter's consent line. Only a verified address can change it. There's no digest.
+  the newsletter's consent line. Only a verified address can change it. There's no digest;
+- **Profile**: their photo, display name, handle, bio, location, links and who sees them, with
+  **View your page** (see [Profiles](#profiles)).
 
 A member with nothing yet sees "Nothing here yet" and **Start here**: up to three courses that
 are free or free with an email, the newsletter and up to three products. A signed-out visitor sees "Your members' home" and a
@@ -66,8 +69,11 @@ Admins can, in Admin → Site settings → **Members' home** (`/admin/site/membe
 The page itself is Members' home in Admin → Pages, badged Members, with "/home, for each
 signed-in member" for its address (its slug is `account/members-home`). It's edited like any page and can't be deleted. Its blocks
 are the editor's Members' home group: Members' welcome, Continue learning, Your courses, Your
-downloads, Your membership, Your orders, Your email and Start here. In the editor each shows
-sample content, so the whole design can be checked.
+downloads, Your membership, Your orders, Your email, Your profile and Start here. In the editor
+each shows sample content, so the whole design can be checked. The Member's page
+(`account/member-profile`, badged Members, "/members/…, for each member's profile") is the
+design every member's page uses: one Member's page block, edited like any page and never
+deleted.
 
 ## How it works
 
@@ -172,6 +178,110 @@ webhook still writes the subscription: members' home only reads it.
 audited as `site.members_home_updated`. `members` is a reserved first segment, kept for
 profiles. A site page made before that keeps answering at its address.
 
+## Profiles
+
+Part A2 of PRD 101 gives each member a profile and a page of their own at `/members/<handle>`.
+
+**Members** edit theirs in members' home's **Profile** section:
+
+- a **photo**: Add a photo, Change photo or Remove photo, once the profile is saved. A JPEG,
+  PNG, WebP, AVIF or GIF; the browser shrinks it to 1024 px, and the server crops it to a
+  512 px square WebP without its metadata (where it was taken, the camera);
+- a **display name**: empty shows their account's name;
+- a **handle**, their page's address: lowercase letters, numbers and single hyphens, 3 to 30
+  characters, unique, never one of the site's own words (admin, support, staff, members…).
+  Until the first save it's a suggestion from their name. It can change once every 30 days, and
+  the old address keeps working;
+- a **bio** of up to 300 characters (line breaks kept), an optional **location**, and up to
+  five **links**, https only, each with an optional label;
+- **who sees it**: Members only (the default), Public or Hidden, each with a line saying what
+  it means.
+
+A read-only account (the demo) sees the form but can't save it.
+
+**Their page** shows the photo (or initials), name, @handle, location, "Member since", bio and
+links (new tab, `rel="nofollow ugc"`). The member sees who can see it and **Edit your
+profile**; an admin sees **Open in Admin**. A visitor who may not see it gets the page's
+**No profile here** heading and text (editable in the editor), with Sign in and Create an
+account when signed out. The page is never indexed.
+
+**Beside community posts** (PRD 102) a member shows with their profile's name, and its photo
+and a link to their page as it allows. With no photo of their own, their account's picture (a
+Google one, say) shows where the profile's photo would.
+
+| Who sees it | Their page | Beside their posts |
+| --- | --- | --- |
+| Members only | signed-in accounts, the member and admins | name, photo and link for signed-in viewers |
+| Public | anyone with the link | name, photo and link |
+| Hidden | the member and admins only | name only, no photo or link |
+
+A banned member's page shows to admins only, and their posts show their name only.
+
+The read-only demo login (`viewer`, PRD 114) is anyone's, so a real member's members-only page
+doesn't open to it, as if it were signed out (`linksFor` asks `privacyFor(viewer).shows`): only
+its own and the demo seed's members-only profiles do. Public ones still open to it, as to
+anyone. Beside posts, `community/privacy.ts` shows a real member to it by their initials, with
+no photo and no link to their page.
+
+**Admins**, in Admin → Users, get a **Profile** section in the user's inspector: the handle
+(linking to the page), names, who sees it, photo, bio, location, links and dates. **Change…**
+edits any field and takes off links that break the rules; **Take photo off** deletes the photo;
+**Reset…** clears the display name, bio, location, links and photo and gives a new
+`member-…` handle, its old addresses no longer working. Who sees it stays, and the member can
+pick a handle again at once. A read-only account
+(`viewer`) sees a real member as the users list does (`privacyOf`, PRD 114): the names by their
+initials, the handle by its first letter (`maskEmail`), who sees it and the dates; the bio,
+location, links and photo are empty (`masked`), and there's nothing to change. The demo
+seed's members and its own account read in full.
+
+**Storage.** `member_profiles` (one row per member who saved, keyed by `user_id` and deleted with
+the account: handle (unique), display name, bio, location, links, `avatar_id` → `media_assets`,
+visibility, `handle_changed_at`) and `member_handle_redirects` (an old handle → its member),
+migration `0098_member-profiles.sql`. A deleted account's photo stays in Media → Profiles, with
+no uploader, until someone deletes it there: nothing tells the media library an account went.
+
+**Handles** (`apps/server/src/modules/members/profiles.ts`). A handle is claimed inside the save's
+transaction under an advisory lock on the handle, checked against both tables, so two members
+never get one and nobody takes another's old handle. A member can take back their own old one.
+A change keeps the old handle in `member_handle_redirects` and sets `handle_changed_at`; another
+within 30 days gets 409 with the date it's free. An admin's change leaves no redirect and
+doesn't start the member's month. A reset deletes every redirect.
+
+**The page.** The template's Member's page (`account/member-profile`, in
+`site-template/pages/members.ts`) has no address of its own, like members' home. The pages API
+asks `memberProfilePages()` for any `/members/<handle>` and serves it with `memberProfile:
+{ handle }`, `Cache-Control: public, max-age=60` and `X-Robots-Tag: noindex`: it holds no one's
+details, so it caches like any page. The MemberProfile block asks `GET
+/api/members/profiles/{handle}` in the browser, which answers the profile as this visitor may
+see it, `moved` for an old handle (only to someone who may see the profile), or 404 with no
+hint whether it exists. The block then replaces the address with the new one. An old handle
+never gets a real 301: browsers keep those, and the handle can be live again (its member takes
+it back, or a reset frees it for someone else). `members` is a reserved first segment, so no
+page can have these addresses.
+
+**The photo** is a private file in the media library's **Profiles** folder, uploaded by the
+member, so it's never served from a public address and its original never at all. Its link is
+signed for that one file (an HMAC over the asset, the file and the expiry) and stays the same
+until the end of the next day, so pages that show it cache and a link opens nothing else.
+Replacing or removing a photo deletes the old file. Organisation logos and profile photos share
+the crop (`modules/media/square.ts`).
+
+**Community authors.** `createCommunity(db, { profiles })` lays each author's profile card
+(`profiles.cards`) over their account's name and image in feeds, threads, search and
+notifications; a card with no photo of its own keeps the account's image where the profile
+would show one. Mentions, the mention picker and the reactions list still show account names.
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /api/members/profile` | signed in | their own profile, saved or the suggestion (`MyProfile`), `no-store` |
+| `PUT /api/members/profile` | signed in, not read-only | saves it; 409 for a taken handle or one changed in the last 30 days; 30 in 10 minutes |
+| `PUT /api/members/profile/avatar` | signed in, profile saved | the image as the body, up to 900 KB; 409 unsaved, 413, 415, 422; 10 in 10 minutes |
+| `DELETE /api/members/profile/avatar` | signed in | takes the photo off and deletes it |
+| `GET /api/members/profiles/{handle}` | anyone | `ProfileView` as this visitor may see it, or 404; `no-store`, `noindex` |
+| `GET /api/admin/members/profiles/{userId}` | admins and viewers (`requireAdmin`) | `AdminProfile`, a real member `masked` for a viewer |
+| `PATCH /api/admin/members/profiles/{userId}` | admins | any field, or `removeAvatar`; audited as `user.profile_updated` with the fields' names |
+| `POST /api/admin/members/profiles/{userId}/reset` | admins | resets it; audited as `user.profile_reset` with the handle it had |
+
 ## Where it lives
 
 | Path | What it holds |
@@ -185,6 +295,12 @@ profiles. A site page made before that keeps answering at its address.
 | `apps/server/src/modules/billing/` | The portal's optional `returnPath` and `flow`. |
 | `apps/web/src/features/members/` | The blocks (`blocks.tsx`, `membership.tsx`, `orders.tsx`, `email.tsx`), the editor's samples, queries, styles and `landing.ts`. |
 | `apps/web/src/features/admin/site-members.tsx` | Admin → Site settings → Members' home. |
+| `packages/contracts/src/member-profiles.ts` | Profiles: handles and their rules, limits, who sees it, the inputs and answers, `profileAddress`. |
+| `packages/db/src/schema/member-profiles.ts` | `member_profiles` and `member_handle_redirects`. |
+| `apps/server/src/modules/members/profiles.ts`, `profile-routes.ts` | The profiles service (saving, handles, the photo, who sees what, cards, admin changes and reset), its routes, the redirects and the pages API's hook. |
+| `apps/server/src/modules/media/square.ts` | The square crop shared with organisation logos. |
+| `apps/web/src/features/members/profile.tsx`, `member-profile.tsx`, `profile-parts.tsx` | The Your profile block, the Member's page block and the avatar. |
+| `apps/web/src/features/admin/user-profile.tsx` | The Profile section in Admin → Users. |
 | `apps/web/src/features/auth/forms.tsx`, `two-factor.tsx` | The sign-in forms, which ask `landingAfterSignIn` where to go, and `signInCallback` where a social, emailed-link or SSO sign-in comes back to. |
 | `apps/web/src/app/router.tsx` | `/sign-in/done`, where those sign-ins come back to and land. |
 
@@ -210,6 +326,13 @@ pnpm --filter @repo/server site:patch --apply
 The patch report names it by its slug, `/account/members-home`. It answers at the address in
 Site settings, not at that slug.
 
+### Add profiles to a site installed before part A2
+
+The same patch adds the Member's page (`/account/member-profile`) and puts the Your profile
+section on members' home, if its page is still as the template left it. On a members' home
+someone has edited, add the **Your profile** block from the editor's Members' home group. Until
+the Member's page is there and published, `/members/<handle>` is a not-found page.
+
 ### Add a section
 
 Add what it needs to `membersHomeSchema`, read it in `createMembersHome` from the module that
@@ -224,6 +347,13 @@ its name to `siteBlockNames` and put it in the template page, then run `pnpm --f
   the request, and test that one member can't read another's home.
 - Members' home is never cached or indexed: `private, no-store` and `noindex`, rendered per
   request.
+- A member's page holds no one's details: the profile is read in the browser, as that visitor
+  may see it, and neither is indexed. An old handle says where it went only to someone who may
+  see the profile.
+- A profile photo is a private file behind a link signed for that file. Never give it a public
+  address or serve its original.
+- An admin's change to a profile is audited by the fields' names, never by what the member
+  wrote.
 - It only reads billing. Manage billing and Cancel go through billing's portal route, and
   Stripe's webhook writes the result.
 - Downloads go through the store's own order helpers, so a cancelled or refunded order's files
@@ -243,7 +373,21 @@ its name to `siteBlockNames` and put it in the template page, then run `pnpm --f
 pnpm --filter @repo/server exec tsx --test tests/unit/members-home.test.ts
 TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/members-home.test.ts
 pnpm --filter @repo/web exec playwright test tests/e2e/members-home.spec.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/member-profiles.test.ts
+TEST_DATABASE_URL=postgresql://... pnpm --filter @repo/server exec tsx --test tests/integration/member-profiles.test.ts
+pnpm --filter @repo/web exec playwright test tests/e2e/member-profiles.spec.ts
 ```
+
+For profiles, `tests/unit/member-profiles.test.ts` covers handles and the names they're made
+from, profile addresses, what a member may save, the template page, the crop and the audit
+rules. `tests/integration/member-profiles.test.ts` saves profiles, refuses taken, reserved and
+too-soon handles, follows old handles (in the browser, never a 301), checks who sees a page
+(visitor, member, viewer, admin, a banned member), uploads photos and checks a photo's link
+opens only that file, masks Admin → Users for a viewer, audits an admin's change and reset, and
+shows profiles beside community posts as each allows. `tests/e2e/member-profiles.spec.ts` fills
+in a profile on members' home, adds a photo and opens the page, shows a page on a computer and a
+phone without sideways scrolling, follows a moved handle, asks a visitor to sign in, and changes
+and resets a profile in Admin → Users (masked for a viewer).
 
 `apps/server/tests/unit/members-home.test.ts` covers the address rules, the landing choice
 (ready or not), `atMembersHome`, the empty state, and the template page and its slug.

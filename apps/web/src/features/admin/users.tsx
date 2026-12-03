@@ -59,6 +59,7 @@ import {
   SelectableRow,
 } from "./list";
 import { adminKey, userOptions, usersOptions } from "./queries";
+import { UserProfileSection } from "./user-profile";
 
 const when = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -499,6 +500,7 @@ function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
               <Feedback error={setRole.error?.message} />
             </div>
           </PanelSection>
+          <UserProfileSection userId={id} canEdit={!readOnly} />
           {canAct && <UserActions user={user.data} onChanged={refresh} />}
           <UserSessions user={user.data} canAct={canAct} onChanged={update} />
           <FirstTouchSection subject={{ userId: id }} />

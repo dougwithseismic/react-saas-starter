@@ -442,6 +442,11 @@ export function mediaRoutes(auth: Auth, media: Media) {
         if (!found) throw missing();
         const { row } = found;
         const etag = `"${row.revision}-${found.file}"`;
+        // A signed link to a private file is cached while it works (a day at
+        // most), so a profile photo's day-long link isn't asked for again.
+        const left = Number(query.exp) - Math.floor(Date.now() / 1000);
+        const privateAge =
+          Number.isInteger(left) && left > 0 ? Math.min(left, 86_400) : 300;
         const headers: Record<string, string> = {
           // Captions are UTF-8 text, checked at upload (PRD 89).
           "Content-Type":
@@ -450,7 +455,7 @@ export function mediaRoutes(auth: Auth, media: Media) {
           "Accept-Ranges": "bytes",
           "Cache-Control":
             row.visibility === "private"
-              ? "private, max-age=300"
+              ? `private, max-age=${privateAge}`
               : query.v === row.revision
                 ? year
                 : "public, max-age=300",

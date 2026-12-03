@@ -1,6 +1,6 @@
 {
   "commits": 160,
-  "point": 45,
+  "point": 46,
   "earlier": [
     "about",
     "account/members-home",
@@ -97,6 +97,7 @@
   ],
   "since": {
     "about": 1,
+    "account/member-profile": 46,
     "account/members-home": 39,
     "alternatives": 10,
     "blog": 1,
@@ -201,7 +202,8 @@
       "cc461f4bca778327",
       "d9c40bd4c0065f88"
     ],
-    "account/members-home": ["12f38affd7c45cf4"],
+    "account/member-profile": ["6cc841e8e6837038"],
+    "account/members-home": ["12f38affd7c45cf4", "a6560c0809f115b6"],
     "alternatives": [
       "8aaea6c3799628f6",
       "afb22e552a5ee27a",
@@ -258,6 +260,7 @@
       "17dfa3edfa873682",
       "22b488a38f7804b3",
       "2d7f0104e5e45895",
+      "2dd76da5d9433e1a",
       "2fb307c846d80b5f",
       "405f157a947cded4",
       "5883ec80dc03c690",
@@ -451,6 +454,7 @@
       "a56779af40e446bc",
       "a6250056cb30c6f6",
       "ab40df5298ff3c31",
+      "ad98ea1b4c4550b3",
       "b91045d83ddf5018",
       "ba5b69f9ceacefef",
       "c02781676a9cca70",
@@ -598,8 +602,12 @@
       "cc461f4bca778327": 23,
       "d9c40bd4c0065f88": 45
     },
+    "account/member-profile": {
+      "6cc841e8e6837038": 46
+    },
     "account/members-home": {
-      "12f38affd7c45cf4": 39
+      "12f38affd7c45cf4": 39,
+      "a6560c0809f115b6": 46
     },
     "alternatives": {
       "8aaea6c3799628f6": 10,
@@ -666,6 +674,7 @@
       "17dfa3edfa873682": 31,
       "22b488a38f7804b3": 40,
       "2d7f0104e5e45895": 38,
+      "2dd76da5d9433e1a": 46,
       "2fb307c846d80b5f": 11,
       "405f157a947cded4": 39,
       "5883ec80dc03c690": 20,
@@ -939,6 +948,7 @@
       "a56779af40e446bc": 20,
       "a6250056cb30c6f6": 14,
       "ab40df5298ff3c31": 9,
+      "ad98ea1b4c4550b3": 46,
       "b91045d83ddf5018": 40,
       "ba5b69f9ceacefef": 38,
       "c02781676a9cca70": 32,

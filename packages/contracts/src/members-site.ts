@@ -18,6 +18,19 @@ export function isMembersHomePageSlug(slug: string) {
 }
 
 /**
+ * The editor-designed page every member's profile shows, at
+ * /members/<handle> (part A2). Kept under `account/` like members' home.
+ */
+export const memberProfilePageSlug = "account/member-profile";
+export function isMemberProfilePageSlug(slug: string) {
+  return slug === memberProfilePageSlug;
+}
+/** Members' system pages: members' home and the profile page. */
+export function isMembersPageSlug(slug: string) {
+  return isMembersHomePageSlug(slug) || isMemberProfilePageSlug(slug);
+}
+
+/**
  * Where a member lands after signing in from the site: members' home, the
  * app, or the page they came from. A sign-in that names a page to go back
  * to (a locked lesson, a paywall, the cart) always goes back there.
