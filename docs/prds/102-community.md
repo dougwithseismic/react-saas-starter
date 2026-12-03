@@ -391,3 +391,13 @@ list the catalogue.
   moderator's agent can't moderate (see Agents); "Earlier versions" shows on a fresh post (A1);
   an "Every space" mute on a member who moderates one space applies everywhere but there; the
   digest goes only to members who have opened the community at least once.
+
+### Part A2 in production
+
+Merged as 1b4443ef (#186) on 2026-12-03; server and web deployed. The database holds 106
+migrations, ending at 0105_community-run, with the seven new tables (bans, drafts, emails, member
+settings, mutes, reports, space settings). The site patch to template point 49 added
+`/features/community` and replaced /, /features, /demos and /pricing; a second dry run showed 112
+pages up to date (the store product page left alone for its unpublished changes). Preferences,
+the moderation queue and Admin → Community analytics answer 401 signed out; an unknown
+unsubscribe token is refused. No emails go out until PRD 100's provider is configured.
