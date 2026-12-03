@@ -221,7 +221,8 @@ no model: your agent picks it up over MCP.
   every task asked and a form to ask for a new component.
 - Elsewhere, the tokens panel's **Ask your agent** opens Explore, and a page map card for a
   component instance has **Open in Explore**.
-- The read-only demo account can look at all of it, but can't ask, apply, discard or publish.
+- The read-only demo account can look at all of it, but can't ask, apply, discard or publish. It
+  sees who asked for a task by their initials (PRD 114).
 
 Part B adds variants of code components, as files the agent writes beside the component. Today an
 agent attaches the paths of those files to the task, and the task lists them.
@@ -257,7 +258,10 @@ agent.
 - The **inbox** in the admin header counts design tasks waiting for an agent, notes ready to
   review and comments that mention you that you haven't read, and lists the last two kinds with
   links. On Admin → Design it names each count.
-- The read-only demo account sees the notes but can't pin, reply, resolve or send them.
+- The read-only demo account sees the notes but can't pin, reply, resolve or send them. It sees
+  who wrote, was mentioned in or resolved one by their initials, and what they wrote reads
+  "Hidden in the demo", as on a page's comments (PRD 114). A design task made from a note hides
+  the note's words the same way.
 
 Part B adds pins on app pages and the Map, Clear resolved, and email digests.
 

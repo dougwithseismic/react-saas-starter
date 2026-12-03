@@ -1088,6 +1088,100 @@ test("the read-only demo login never shows a real person", {
       seenAt: beat,
       editingAt: beat,
     });
+    // An admin's comment on the page in their words, through the route, so
+    // the audit log has what it said.
+    await ok(
+      await call("POST", `/api/admin/pages/${page.id}/comments`, admin.cookie, {
+        body: `${person.words}, says ${person.name}`,
+        anchor: {
+          nodeId: null,
+          x: 0.5,
+          y: 0.5,
+          pageX: 10,
+          pageY: 10,
+          breakpoint: "desktop",
+        },
+      }),
+      201,
+    );
+
+    // A note on the component (PRD 111) in their words, mentioning the demo
+    // account, with a reply naming them; sent to the agent (Fix with agent
+    // makes a task from its words), then resolved. An admin writes through
+    // the routes, so the audit log has it, and the note goes on them.
+    const designTarget = `component:${component.id}`;
+    const note = await ok<{ id: string; comments: { id: string }[] }>(
+      await call("POST", "/api/admin/design/annotations", admin.cookie, {
+        component: designTarget,
+        pin: {
+          state: null,
+          width: 390,
+          theme: "light",
+          element: { name: "Heading", path: "0.0" },
+          x: 0.5,
+          y: 0.5,
+          frameX: 10,
+          frameY: 10,
+          view: "workshop",
+        },
+        body: `${person.words} <@${viewer.id}> <@${real.id}>`,
+      }),
+      201,
+    );
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/design/annotations/${note.id}/replies`,
+        admin.cookie,
+        { body: `Ask ${person.name} on 07700 900461` },
+      ),
+      201,
+    );
+    await ok(
+      await call("POST", "/api/admin/design/annotations/fix", admin.cookie, {
+        ids: [note.id],
+      }),
+    );
+    await ok(
+      await call(
+        "POST",
+        `/api/admin/design/annotations/${note.id}/resolve`,
+        admin.cookie,
+      ),
+    );
+    await db
+      .update(schema.pageComments)
+      .set({ authorId: real.id })
+      .where(eq(schema.pageComments.threadId, note.id));
+    await db
+      .update(schema.pageCommentThreads)
+      .set({ resolvedBy: real.id })
+      .where(eq(schema.pageCommentThreads.id, note.id));
+    // And a design task (PRD 109) they asked for, whose words are the
+    // design work and read whole.
+    const askForm = new FormData();
+    askForm.set(
+      "task",
+      JSON.stringify({
+        target: designTarget,
+        preset: "polish",
+        text: "Calmer spacing on the card",
+        view: { widths: [390], state: null, states: [], theme: "light" },
+        screenshots: [],
+      }),
+    );
+    const designTask = await ok<{ id: string }>(
+      await app.request("/api/admin/design/tasks", {
+        method: "POST",
+        headers: { origin: env.APP_ORIGIN, cookie: admin.cookie },
+        body: askForm,
+      }),
+      201,
+    );
+    await db
+      .update(schema.designTasks)
+      .set({ createdBy: real.id })
+      .where(eq(schema.designTasks.target, designTarget));
 
     // A community post.
     const space = await ok<{ id: string }>(
@@ -1285,6 +1379,9 @@ test("the read-only demo login never shows a real person", {
         key: agentSession,
         courseId: ids.course,
         importId: ids.courseImport,
+        // The task they asked for; its files are images, none here.
+        taskId: designTask.id,
+        file: "image.webp",
         // A page's draft beside its live copy: the site's own words.
         side: "draft",
         eventId: ids.appEvent,
@@ -1674,6 +1771,10 @@ test("the read-only demo login never shows a real person", {
       "/api/admin/developers/hooks",
       "/api/admin/newsletter/suppressions",
       "/api/admin/pages/:pageId/comments",
+      "/api/admin/design/annotations",
+      "/api/admin/design/inbox",
+      "/api/admin/design/tasks",
+      "/api/admin/design/tasks/:taskId",
       "/api/community/feed",
       "/api/community/posts/:postId",
       "/api/organizations/:organizationId/audit",
@@ -1773,6 +1874,94 @@ test("the read-only demo login never shows a real person", {
       ),
       "keys nobody named are counted",
     );
+    // Their note reads as a page's comments do: initials, no avatar, the
+    // words hidden, the demo's own mention whole; where it's pinned and
+    // its task read whole. Their task reads whole but for who asked, and
+    // the task made from their note hides the note's words.
+    type Person = { id: string; name: string; image?: string | null };
+    const notes = await ok<{
+      annotations: {
+        id: string;
+        pin: { element: { name: string } };
+        task: { id: string } | null;
+        resolvedBy: Person | null;
+        comments: { author: Person | null; body: string; mentions: Person[] }[];
+      }[];
+    }>(
+      await call(
+        "GET",
+        `/api/admin/design/annotations?component=${encodeURIComponent(designTarget)}`,
+        viewer.cookie,
+      ),
+    );
+    const theirNote = notes.annotations.find((each) => each.id === note.id);
+    assert.ok(theirNote, "the viewer sees their note");
+    assert.equal(theirNote.pin.element.name, "Heading");
+    assert.ok(theirNote.task, "the note's task is named");
+    assert.equal(theirNote.resolvedBy?.name, "M. Q.");
+    const [noted, replied] = theirNote.comments;
+    assert.equal(noted?.author?.name, "M. Q.");
+    assert.equal(noted?.author?.image, null);
+    assert.equal(noted?.body, hiddenInDemo);
+    assert.equal(replied?.body, hiddenInDemo);
+    const ownMention = noted?.mentions.find((each) => each.id === viewer.id);
+    assert.equal(ownMention?.name, "sweep-viewer");
+    type Task = {
+      id: string;
+      preset: string;
+      text: string;
+      createdBy: Person | null;
+    };
+    const asked = await ok<Task>(
+      await call(
+        "GET",
+        `/api/admin/design/tasks/${designTask.id}`,
+        viewer.cookie,
+      ),
+    );
+    assert.equal(asked.text, "Calmer spacing on the card");
+    assert.equal(asked.createdBy?.name, "M. Q.");
+    const taskList = await ok<{ tasks: Task[] }>(
+      await call(
+        "GET",
+        `/api/admin/design/tasks?target=${encodeURIComponent(designTarget)}`,
+        viewer.cookie,
+      ),
+    );
+    const fromNote = taskList.tasks.find(
+      (each) => each.id === theirNote.task?.id,
+    );
+    assert.equal(fromNote?.preset, "fix");
+    assert.equal(fromNote?.text, hiddenInDemo);
+    assert.equal(
+      taskList.tasks.find((each) => each.id === designTask.id)?.text,
+      "Calmer spacing on the card",
+    );
+    // What an admin wrote in a comment or a note is hidden in the audit
+    // log, though a page's own changes read whole there.
+    for (const action of ["page.comment_added", "annotation.added"]) {
+      const logged = await ok<{ entries: Entry[] }>(
+        await call("GET", `/api/admin/audit?action=${action}`, viewer.cookie),
+      );
+      const entry = logged.entries.find((each) =>
+        [page.id, note.id].includes(each.targetId ?? ""),
+      );
+      assert.ok(entry, `${action} is in the audit log`);
+      assert.equal(entry.details?.body, hiddenInDemo, action);
+    }
+    // What was asked of the agent is the design work: whole.
+    const askedLog = await ok<{ entries: Entry[] }>(
+      await call(
+        "GET",
+        "/api/admin/audit?action=design_task.created",
+        viewer.cookie,
+      ),
+    );
+    const askedEntry = askedLog.entries.find(
+      (each) => each.targetId === designTask.id,
+    );
+    assert.ok(askedEntry, "the task is in the audit log");
+    assert.equal(askedEntry.details?.target, designTarget);
 
     /* Filters on a real person ------------------------------------------- */
 
@@ -1914,6 +2103,11 @@ test("the read-only demo login never shows a real person", {
       `/api/admin/components/${component.id}/versions/${componentVersion.id}`,
       `/api/admin/components/${component.id}/presence`,
       "/api/admin/page-presence",
+      `/api/admin/design/annotations?component=${encodeURIComponent(designTarget)}`,
+      `/api/admin/design/tasks?target=${encodeURIComponent(designTarget)}`,
+      `/api/admin/design/tasks/${designTask.id}`,
+      "/api/admin/audit?action=page.comment_added",
+      "/api/admin/audit?action=annotation.added",
       `/api/community/posts/${post.id}`,
       `/api/organizations/${ids.sharedOrg}/audit`,
       "/api/admin/media?folder=Community",
@@ -1987,6 +2181,16 @@ test("the read-only demo login never shows a real person", {
       await db
         .delete(schema.communitySpaces)
         .where(inArray(schema.communitySpaces.id, created.spaces))
+        .catch(() => {});
+    }
+    for (const id of created.components) {
+      await db
+        .delete(schema.pageCommentThreads)
+        .where(eq(schema.pageCommentThreads.component, `component:${id}`))
+        .catch(() => {});
+      await db
+        .delete(schema.designTasks)
+        .where(eq(schema.designTasks.target, `component:${id}`))
         .catch(() => {});
     }
     if (created.components.length)

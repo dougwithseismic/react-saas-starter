@@ -506,6 +506,8 @@ export function createAudit(
     "author",
     "topic",
     "glossary_term",
+    // What was asked of the agent and how it went (PRD 109).
+    "design_task",
     "webhook",
     "form",
     "media",
@@ -523,6 +525,8 @@ export function createAudit(
     "community_group",
     "affiliate_group",
   ] satisfies AuditTargetType[]);
+  // A comment on a page is what someone wrote, not the page's content.
+  const commentAction = /^page\.comment_/;
   /**
    * An entry as a read-only account sees it (PRD 114): the actor's email,
    * the target's id (a suppression's is its address) and label, and the
@@ -535,6 +539,7 @@ export function createAudit(
   function shown<
     E extends {
       id: string;
+      action: string;
       actorId: string | null;
       actorEmail: string;
       targetType: string | null;
@@ -566,7 +571,9 @@ export function createAudit(
       // An admin's content change, not one in a workspace (a buyer's
       // agent tool writes there).
       details:
-        contentTargets.has(entry.targetType ?? "") && !entry.organizationId
+        contentTargets.has(entry.targetType ?? "") &&
+        !entry.organizationId &&
+        !commentAction.test(entry.action)
           ? privacy.people(entry.details, target)
           : privacy.details(entry.details, target),
       ipAddress: privacy.drop(entry.ipAddress, entry.actorId),

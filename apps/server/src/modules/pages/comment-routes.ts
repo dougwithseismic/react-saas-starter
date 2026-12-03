@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   commentPeopleSchema,
+  type PageComment,
   type PageCommentList,
   pageCommentInputSchema,
   pageCommentListSchema,
@@ -29,35 +30,50 @@ import type { PagePresenceStore } from "./presence.js";
 const id = z.string().min(1).max(200);
 
 /**
- * The page's threads as a read-only account reads them: the team by their
- * initials, and what they wrote hidden, unless the demo's own people
- * (sample ids, or the viewer) wrote it.
+ * Someone in a comment as a read-only account sees them: their initials and
+ * no avatar, unless they're the demo's own (a sample id, or the viewer).
  */
-function commentsShown(
-  list: PageCommentList,
-  privacy: Privacy,
-): PageCommentList {
-  // Their initials, and no avatar.
-  const person = <
-    P extends { id: string; name: string; image?: string | null } | null,
-  >(
-    who: P,
-  ): P =>
+export function commenterShown<
+  P extends { id: string; name: string; image?: string | null } | null,
+>(who: P, privacy: Privacy): P {
+  return (
     who && {
       ...who,
       name: privacy.name(who.name, who.id),
       ...("image" in who && !privacy.shows(who.id) ? { image: null } : {}),
-    };
+    }
+  );
+}
+
+/**
+ * A comment as a read-only account reads it, on a page or a component's
+ * note (PRD 111): the team by their initials, and what they wrote hidden,
+ * unless the demo's own people (sample ids, or the viewer) wrote it.
+ */
+export function commentShown(
+  comment: PageComment,
+  privacy: Privacy,
+): PageComment {
+  return {
+    ...comment,
+    author: commenterShown(comment.author, privacy),
+    body: privacy.text(comment.body, comment.id, comment.author?.id),
+    mentions: comment.mentions.map((who) => commenterShown(who, privacy)),
+  };
+}
+
+/** The page's threads as a read-only account reads them. */
+function commentsShown(
+  list: PageCommentList,
+  privacy: Privacy,
+): PageCommentList {
   return {
     threads: list.threads.map((thread) => ({
       ...thread,
-      resolvedBy: person(thread.resolvedBy),
-      comments: thread.comments.map((comment) => ({
-        ...comment,
-        author: person(comment.author),
-        body: privacy.text(comment.body, comment.id, comment.author?.id),
-        mentions: comment.mentions.map(person),
-      })),
+      resolvedBy: commenterShown(thread.resolvedBy, privacy),
+      comments: thread.comments.map((comment) =>
+        commentShown(comment, privacy),
+      ),
     })),
   };
 }

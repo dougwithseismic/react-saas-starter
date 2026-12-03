@@ -1,5 +1,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  type DesignTask,
+  type DesignTaskList,
   designTaskCreateSchema,
   designTaskListQuerySchema,
   designTaskListSchema,
@@ -10,6 +12,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
+import { maskedJson, type Privacy } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -90,6 +93,20 @@ async function readTask(request: Request) {
   return { input: parsed.data, image, screenshots };
 }
 
+/**
+ * A task as the read-only demo account reads it (PRD 114): who asked by
+ * their initials. What was asked, the agent's note, its files and the
+ * screenshots are the design work and read whole, except a task made from
+ * a note (Fix with agent), whose text is the note's words: hidden, as they
+ * are on the note.
+ */
+function taskShown(task: DesignTask, privacy: Privacy): DesignTask {
+  const shown = privacy.who(task);
+  return task.preset === "fix"
+    ? { ...shown, text: privacy.text(task.text) }
+    : shown;
+}
+
 export function designTaskRoutes(auth: Auth, tasks: DesignTasks) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -97,6 +114,16 @@ export function designTaskRoutes(auth: Auth, tasks: DesignTasks) {
   app.use("/admin/design/tasks", requireAdmin(auth));
   app.use("/admin/design/tasks/*", requireAdmin(auth));
   app.on("POST", "/admin/design/tasks", uploads);
+  app.use(
+    "/admin/design/tasks",
+    maskedJson((list: DesignTaskList, privacy) => ({
+      tasks: list.tasks.map((task) => taskShown(task, privacy)),
+    })),
+  );
+  app.use(
+    "/admin/design/tasks/:taskId",
+    maskedJson((task: DesignTask, privacy) => taskShown(task, privacy)),
+  );
   // What a task holds is the admins' own, and changes as the agent works.
   app.use("/admin/design/tasks/*", async (c, next) => {
     await next();
