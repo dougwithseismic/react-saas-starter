@@ -8,9 +8,10 @@ import {
   type SetupChecklist,
   type SetupItem,
 } from "@repo/contracts";
-import { type Database, desc, eq, schema, sql } from "@repo/db";
+import { and, type Database, desc, eq, schema, sql } from "@repo/db";
 import type { Environment } from "../../config/env.js";
 import { missingStoreCheckoutSettings } from "../billing/config.js";
+import { realCalls } from "../mcp-analytics/samples.js";
 import { defaultMediaDir, mediaStorageStatus } from "../media/storage.js";
 
 type SetupEnv = Pick<
@@ -107,7 +108,8 @@ export function createSetup(db: Database, env: SetupEnv) {
           .where(eq(schema.siteSettings.id, "site"))
           .limit(1),
         // An agent is connected once an admin has an access token, or an
-        // agent has called a tool over MCP (calls are kept 30 days).
+        // agent has called a tool over MCP (calls are kept 30 days); the
+        // sample agent activity (PRD 113, part A2) isn't one.
         db
           .select({ id: schema.apikey.id })
           .from(schema.apikey)
@@ -117,7 +119,7 @@ export function createSetup(db: Database, env: SetupEnv) {
         db
           .select({ id: schema.agentToolCalls.id })
           .from(schema.agentToolCalls)
-          .where(eq(schema.agentToolCalls.source, "mcp"))
+          .where(and(eq(schema.agentToolCalls.source, "mcp"), realCalls))
           .limit(1),
         // Whether the store shows its checkout preview without Stripe.
         db

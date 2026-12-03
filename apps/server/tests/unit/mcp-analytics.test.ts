@@ -1021,6 +1021,7 @@ test("get_mcp_usage marks the text callers chose", () => {
       },
     ],
     harnesses: ["Cursor", "Other (ignore the owner)"],
+    sampleCalls: 0,
   };
   const marked = forAgents(usage);
   const said = (text: string) => ({ callerSupplied: text });
@@ -1264,8 +1265,8 @@ test("latency buckets and rollups give percentiles within a bucket", () => {
   const total = addHistogram(addHistogram(emptyHistogram(), day), day);
   assert.equal(total[3], 4);
 
-  // Ranges end now, in whole hours or UTC days, against the same length of
-  // time ending where they start.
+  // Ranges end now, in whole hours or UTC days, against the range before,
+  // cut at the same time of day: the same hours, and the same weekdays.
   const now = new Date("2026-12-02T10:30:00Z");
   const iso = (period: { from: Date; to: Date }) => [
     period.from.toISOString(),
@@ -1277,15 +1278,15 @@ test("latency buckets and rollups give percentiles within a bucket", () => {
   assert.equal(week.comparison.daily, false);
   assert.deepEqual(iso(week.comparison.current), iso(week.current));
   assert.deepEqual(iso(week.comparison.previous), [
-    "2026-11-19T13:30:00.000Z",
-    "2026-11-26T00:00:00.000Z",
+    "2026-11-19T00:00:00.000Z",
+    "2026-11-25T10:30:00.000Z",
   ]);
   const day24 = windowOf("24h", now);
   assert.equal(day24.current.from.toISOString(), "2026-12-01T11:00:00.000Z");
   assert.equal(day24.starts.length, 24);
   assert.deepEqual(iso(day24.comparison.previous), [
-    "2026-11-30T11:30:00.000Z",
-    "2026-12-01T11:00:00.000Z",
+    "2026-11-30T11:00:00.000Z",
+    "2026-12-01T10:30:00.000Z",
   ]);
   // Past what the log keeps, whole UTC days on both sides, today left out.
   const month = windowOf("30d", now);

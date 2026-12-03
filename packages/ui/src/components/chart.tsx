@@ -185,21 +185,38 @@ function niceMax(value: number) {
   return 10 * step;
 }
 
+/** What the readout says after the last point's label when it's `partial`. */
+const soFar = "so far";
+/** A sparkline readout's lead: "3 Dec: ", "3 Dec so far: " or "So far: ". */
+const readout = (name: string | undefined, underWay: boolean | undefined) =>
+  underWay
+    ? name
+      ? `${name} ${soFar}: `
+      : "So far: "
+    : name
+      ? `${name}: `
+      : "";
+
 /**
  * Lines over shared x labels (dates). Hovering shows a crosshair and every
- * series' value at that point. `format` writes the y values.
+ * series' value at that point. `format` writes the y values. `partial`
+ * says the last point is a period still under way (today, or this hour):
+ * its segment is dashed, its marker hollow, and the tooltip says "so far",
+ * so a day half over doesn't read as a fall.
  */
 export function TrendChart({
   series,
   format,
   height = 220,
   label,
+  partial,
   className,
 }: {
   series: TrendSeries[];
   format: (value: number) => string;
   height?: number;
   label: string;
+  partial?: boolean;
   className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -277,7 +294,10 @@ export function TrendChart({
             </g>
           ))}
           {xs.map((value, i) =>
-            i % labelEvery === 0 || i === xs.length - 1 ? (
+            // Every few, and the last, but not one so near the last that
+            // the two overlap.
+            i === xs.length - 1 ||
+            (i % labelEvery === 0 && xs.length - 1 - i >= labelEvery / 2) ? (
               <text
                 key={value}
                 x={x(i)}
@@ -307,30 +327,29 @@ export function TrendChart({
             />
           )}
           {series.map((line) => {
-            const path = line.points
-              .map((point, i) =>
-                point.y === null ? null : `${x(i)},${y(point.y)}`,
-              )
-              .filter(Boolean)
-              .join(" L ");
-            const hovered = hover === null ? undefined : line.points[hover]?.y;
-            const lastIndex = line.points.reduce(
-              (found, point, i) => (point.y === null ? found : i),
-              -1,
+            const drawn = line.points.flatMap((point, i) =>
+              point.y === null ? [] : [{ i, y: point.y }],
             );
+            // The period under way is dashed from the point before it.
+            const tail =
+              partial && drawn.length > 1 && drawn.at(-1)?.i === xs.length - 1;
+            const path = (points: typeof drawn) =>
+              points.map((point) => `${x(point.i)},${y(point.y)}`).join(" L ");
+            const solid = path(tail ? drawn.slice(0, -1) : drawn);
+            const hovered = hover === null ? undefined : line.points[hover]?.y;
+            const last = drawn.at(-1);
             const marker =
               hover !== null
                 ? hovered == null
                   ? null
                   : { i: hover, y: hovered }
-                : lastIndex < 0
-                  ? null
-                  : { i: lastIndex, y: line.points[lastIndex]?.y as number };
+                : (last ?? null);
+            const hollow = partial && marker?.i === xs.length - 1;
             return (
               <g key={line.id}>
-                {path && (
+                {solid && (
                   <path
-                    d={`M ${path}`}
+                    d={`M ${solid}`}
                     fill="none"
                     stroke={seriesColor(line.index)}
                     strokeWidth={2}
@@ -338,13 +357,28 @@ export function TrendChart({
                     strokeLinecap="round"
                   />
                 )}
+                {tail && (
+                  <path
+                    data-so-far=""
+                    d={`M ${path(drawn.slice(-2))}`}
+                    fill="none"
+                    stroke={seriesColor(line.index)}
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeDasharray="3 4"
+                  />
+                )}
                 {marker && (
                   <circle
                     cx={x(marker.i)}
                     cy={y(marker.y)}
                     r={4}
-                    fill={seriesColor(line.index)}
-                    stroke="var(--background)"
+                    fill={
+                      hollow ? "var(--background)" : seriesColor(line.index)
+                    }
+                    stroke={
+                      hollow ? seriesColor(line.index) : "var(--background)"
+                    }
                     strokeWidth={2}
                   />
                 )}
@@ -359,7 +393,10 @@ export function TrendChart({
           className="pointer-events-none absolute top-2 z-10 grid w-[168px] gap-1 rounded-(--fr-radius) bg-(--fr-menu) p-2.5 text-(--fr-menu-text) shadow-(--fr-menu-shadow)"
           style={{ left: tooltipLeft }}
         >
-          <span className="opacity-70">{xs[hover]}</span>
+          <span className="opacity-70">
+            {xs[hover]}
+            {partial && hover === xs.length - 1 && `, ${soFar}`}
+          </span>
           {series.map((line) => {
             const value = line.points[hover]?.y;
             return (
@@ -386,6 +423,8 @@ export function TrendChart({
 /**
  * A small trend with no axes, for a tile or a card. Hovering marks the day
  * and shows its value; `labels` name the points (dates) for that readout.
+ * `partial`, as on TrendChart, dashes the last segment, a period still
+ * under way, and its readout says "so far".
  */
 export function Sparkline({
   values,
@@ -395,6 +434,7 @@ export function Sparkline({
   neutral,
   label,
   height = 32,
+  partial,
   className,
 }: {
   values: number[];
@@ -404,6 +444,7 @@ export function Sparkline({
   neutral?: boolean;
   label: string;
   height?: number;
+  partial?: boolean;
   className?: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -413,7 +454,14 @@ export function Sparkline({
   const x = (i: number) => (last <= 0 ? width / 2 : (i / last) * width);
   // Two px of headroom so the 2px line isn't clipped at the top or bottom.
   const y = (value: number) => 2 + (1 - value / max) * (height - 4);
-  const line = values.map((value, i) => `${x(i)},${y(value)}`).join(" L ");
+  const tail = partial && last > 0;
+  // The filled line stops at the last whole period; the one under way is
+  // a dashed segment on its own.
+  const end = tail ? last - 1 : last;
+  const line = values
+    .slice(0, end + 1)
+    .map((value, i) => `${x(i)},${y(value)}`)
+    .join(" L ");
   const colour = neutral
     ? "var(--fr-text-muted)"
     : index === undefined
@@ -440,7 +488,7 @@ export function Sparkline({
         {values.length > 0 && (
           <>
             <path
-              d={`M ${x(0)},${height} L ${line} L ${x(last)},${height} Z`}
+              d={`M ${x(0)},${height} L ${line} L ${x(end)},${height} Z`}
               fill={colour}
               opacity={0.12}
             />
@@ -452,6 +500,17 @@ export function Sparkline({
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
             />
+            {tail && (
+              <path
+                data-so-far=""
+                d={`M ${x(end)},${y(values[end] ?? 0)} L ${x(last)},${y(values[last] ?? 0)}`}
+                fill="none"
+                stroke={colour}
+                strokeWidth={2}
+                strokeDasharray="2 3"
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
           </>
         )}
         {hover !== null && (
@@ -475,7 +534,7 @@ export function Sparkline({
             transform: `translateX(${shown > last / 2 ? "-100%" : "0"})`,
           }}
         >
-          {labels?.[shown] ? `${labels[shown]}: ` : ""}
+          {readout(labels?.[shown], tail && shown === last)}
           {format(values[shown] ?? 0)}
         </span>
       )}

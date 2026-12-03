@@ -262,6 +262,11 @@ test("the sample-data seed is idempotent and touches nothing else", {
       payouts: 0,
     });
 
+    // A month of sample agent activity (PRD 113, part A2), once: a second
+    // run adds only calls made in the seconds between.
+    assert.ok(first.agentCalls > 1000, `${first.agentCalls} agent calls`);
+    assert.ok(second.agentCalls < 3, `${second.agentCalls} agent calls`);
+
     // Three draft overlays, two with a draft form, once (PRD 88, part B).
     assert.deepEqual(first.overlays, { overlays: 3, forms: 2 });
     assert.deepEqual(second.overlays, { overlays: 0, forms: 0 });
@@ -392,6 +397,7 @@ test("the sample-data seed is idempotent and touches nothing else", {
     assert.equal(removed.affiliates, 1);
     assert.equal(removed.overlays, 3);
     assert.equal(removed.overlayForms, 2);
+    assert.equal(removed.agentCalls, first.agentCalls + second.agentCalls);
     assert.equal(
       (
         await db

@@ -120,11 +120,6 @@ export const webMcpHarness = "Browser (WebMCP)";
 export const adminHarness = "Admin panel";
 /** Nothing to read: no client name and no user agent. */
 export const unknownHarness = "Unknown";
-/**
- * The made-up client in the demo seed's calls (PRD 113). The demo login
- * reads its "Other (acme-agent)" whole, like the harnesses above (PRD 114).
- */
-export const sampleMcpClient = "acme-agent";
 /** The `x-agent-client` values the site's own clients send. */
 const ownClients: ReadonlyMap<string, string> = new Map([
   ["webmcp", webMcpHarness],
@@ -443,6 +438,10 @@ export const mcpUsageSchema = z.object({
   clients: z.array(mcpClientUsageSchema),
   // Every harness seen in the range, for the filter.
   harnesses: z.array(z.string()),
+  // How many of the range's calls are sample activity (PRD 113, part A2):
+  // made-up calls from sample people, counted like any call until an admin
+  // removes them.
+  sampleCalls: int,
 });
 export type McpUsage = z.infer<typeof mcpUsageSchema>;
 
@@ -551,3 +550,7 @@ export const mcpAnalyticsSettingsUpdateSchema = z
 export type McpAnalyticsSettingsUpdate = z.infer<
   typeof mcpAnalyticsSettingsUpdateSchema
 >;
+
+/** Removing the sample activity: how many sample calls went. */
+export const mcpSamplesRemovedSchema = z.object({ removed: int });
+export type McpSamplesRemoved = z.infer<typeof mcpSamplesRemovedSchema>;

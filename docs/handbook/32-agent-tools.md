@@ -634,11 +634,12 @@ block doesn't reset it. All counters live in memory, per server process.
 | `POST /api/admin/agent-tools/proposals/{id}/decline` `{ reason? }` | admin | declines it; 409 when already decided or expired |
 | `GET /api/admin/agent-tools/calls?tool=&limit=` | admin | recent calls, newest first |
 | `GET /api/admin/agent-tools/stats` | admin | calls and errors per day over 30 days, with totals |
-| `GET /api/admin/mcp-analytics/usage?range=&harness=` | admin or viewer | Agents → Analytics: totals against the same length of time before, the series, each tool and each client (PRD 113) |
+| `GET /api/admin/mcp-analytics/usage?range=&harness=` | admin or viewer | Agents → Analytics: totals against the range before, the series, each tool and each client, and `sampleCalls` (PRD 113) |
 | `GET /api/admin/mcp-analytics/tools/{name}?range=&harness=` | admin or viewer | a tool's errors by type, slowest calls, harnesses, argument keys and captured calls |
 | `GET /api/admin/mcp-analytics/sessions?range=&harness=&tool=` | admin or viewer | agent sessions, newest first |
 | `GET /api/admin/mcp-analytics/sessions/{key}` | admin or viewer | one session's calls in order |
 | `GET`, `PATCH /api/admin/mcp-analytics/settings` `{ captureArguments?, sendToPostHog? }` | admin (PATCH audited) | full capture and sending to PostHog |
+| `DELETE /api/admin/mcp-analytics/samples` | admin (audited) | removes the sample agent activity for good: `{ removed }` (PRD 113, part A2) |
 
 A POST to the call route or to `/api/mcp` with an `Origin` header other than `APP_ORIGIN` is
 refused with 403. Clients that send no `Origin` (most non-browser MCP clients) pass. This also
@@ -861,12 +862,23 @@ bytes of it, so a megabyte of empty strings or arrays costs what 2 KB of text do
 - `90d` reads the rollups through the last day rolled up, and each call after it. Its percentiles come from the merged histograms, so they're within about a
   tenth. Rollups know no one, so callers are the average a day and sessions are counted by day
   (`counted: "daily"`).
-- `comparison` holds the range and the same length of time ending where it starts, counted the
-  same way. When the log holds both (24h, 7d) they're read from each call; otherwise (30d, 90d)
-  it's the range's whole UTC days, today left out, against as many days before, from daily totals
-  (at 90d, from the rows the range already read). `comparison.from` and `to` say which period
-  `current` covers. Flat traffic reads the same on both sides.
+- `comparison` holds the range and the one before it, counted the same way.
+  - When the log holds both (24h, 7d) they're read from each call, and the one before is the
+    same range a whole range earlier: 7d runs from midnight six days ago to now, so it's against
+    midnight thirteen days ago to this time a week ago, the same weekdays and the same part of
+    today. (It used to end where the range starts, so today so far met the evening before the
+    range, and a quiet weekend fell on one side only.) Sample activity (below) reaches only as
+    far as its last hourly top-up, so the one before counts its samples only as far back from
+    its end (`sampleActivityReach`, one read of the job row): 50 minutes after a top-up, both
+    sides are 50 minutes short of samples, not just the range.
+  - Otherwise (30d, 90d) it's the range's whole UTC days, today left out, against as many days
+    before, from daily totals (at 90d, from the rows the range already read). Both sides hold
+    whole weeks or nearly, so the weekday mix moves a delta by 2% at most.
+  - `comparison.from` and `to` say which period `current` covers. Flat traffic reads the same on
+    both sides.
 - Tools and clients past the busiest 100 that callers named are summed as `(other)`.
+- `sampleCalls` is how many of the range's calls (under the harness filter) are sample activity
+  (below).
 - Listings are counted by UTC day, so they're counted from the start of the day `from` falls on.
 - A tool's drawer and the sessions reach back 30 days. The sessions list picks the 50 sessions
   with the newest calls from the newest 5,000 calls in range, then adds up only theirs.
@@ -878,10 +890,68 @@ bytes of it, so a megabyte of empty strings or arrays costs what 2 KB of text do
   caller in `privacy.ts`: who called, a client's own name and odd version, kept arguments,
   responses and error messages, a tool name no registered tool has ("Unknown tool") and an
   argument key the tool doesn't take ("Other keys (n)"). The demo login's own sessions are masked
-  too, since every visitor shares it. The seed's `sample_` calls, its `c:sample_…` and
-  `d:sample_…` sessions and its client ("Other (acme-agent)") read whole, and `get_mcp_usage`
-  doesn't mark the product's placeholders as `callerSupplied`. The rules are under "Demo privacy"
+  too, since every visitor shares it. The sample activity's `sample_` calls and its `c:sample_…`
+  and `d:sample_…` sessions read whole, people and all; its clients are harnesses the app names,
+  so they read whole anyway. A tool no tool has, like the sample `create_page`, still reads
+  "Unknown tool" in the totals. `get_mcp_usage` doesn't mark
+  the product's placeholders as `callerSupplied`. The rules are under "Demo privacy"
   in [the admin panel's page](22-admin-panel.md).
+
+**Sample activity** (`samples.ts`, PRD 113 part A2). The demo, and a new site, should open on a
+board that reads, not the Connect panel, so the site patch adds 30 days of sample agent calls,
+the way sample data adds orders (see [Admin panel](admin-panel)).
+
+- One generator makes them, for the site patch, the demo script and the stage (`demos-stage.ts`,
+  through `applySampleData`): each UTC day's calls come from that day alone (`sampleCallsOn`,
+  seeded by the day), so they're the same whenever they're made, and ids are
+  `sample_mcp_v1_<YYYYMMDD>_<n>`. `v1` is the generator's version: a change to what it makes
+  takes a new one, so a day's new calls never meet its old ones' ids (`ON CONFLICT DO NOTHING`
+  would keep the old), and `sample_mcp_` still covers every version. Weekdays are busier than weekends, sessions fall mostly in
+  Europe's afternoon (between 01:00 and 22:30 UTC, so none crosses midnight), and about one call
+  in twenty fails (a timeout, bad input, a missing record, Cursor asking for a `create_page`
+  there isn't).
+- Callers are three sample people (`sample_user_priya`, `_marcus`, `_lena`, at
+  `@northwind.example`) in Claude Code, Cursor and VS Code, a quarter of the time signed out
+  (`n:sample_visitor_a`, `_b`), and ChatGPT as a visitor of its own (`n:sample_visitor_c`).
+  `user_id` is null on every row, so no real account has a sample call; the sessions list and
+  the call log name the sample person from the caller key (`sampleCallerOf`).
+- Sessions are keyed `c:sample_…` and `d:sample_…`, and the entries the script and the site patch
+  write to the audit log have `sample_` ids, so the read-only demo reads all of it whole (PRD
+  114), while a real admin's calls beside them stay masked.
+- Rows go into `agent_tool_calls` directly: never through `record`, so never to PostHog.
+- The job row `mcp-sample-activity` marks them as there, and its time is how far they reach. The
+  hourly upkeep tops them up to now after it rolls up and prunes (`topUpSampleActivity`, under
+  the row's lock, inserting with `ON CONFLICT DO NOTHING`), so the 7-day board never runs dry,
+  and a failed top-up is logged without holding up the prune. It deletes those on the day that
+  has left the 30, since the prune cuts at 30 days to the minute and the samples start on a
+  whole day; until it does (in the hour after midnight UTC), the report reads only those on the
+  30 days (`sampleCallsAt`).
+- Sample calls are the `sample_mcp_` id prefix alone (`sampleCalls`), and every other call is
+  real (`realCalls`), so between them they're every call, once. A partial index holds just
+  them (`agent_tool_calls_sample_idx` on `created_at`, migration `0101_sample-calls.sql`), and
+  `sampleCalls` writes the same pattern out rather than binding it, so the planner always
+  matches the two: reading the samples in a range, or removing them, never scans the log. Deleting an account
+  (`forgetMcpCaller`) forgets only its real calls, so a sample person keeps hers even when the
+  demo's sample account of that name goes, and Setup's "Connect an agent" counts only a real
+  agent's call.
+- Rollups skip them (`realCalls`): the report adds them back from the log on days it read from
+  rollups (at 90d, through `rolledThrough`). So removing them leaves every rollup as it was, and
+  a sample is never counted twice.
+- They count wherever calls count, `get_mcp_usage` and the Agents call log and stats included,
+  as sample orders count in revenue.
+- `DELETE /api/admin/mcp-analytics/samples` (admin only; viewers get 403) deletes the marker and
+  every sample call in one transaction, and writes `mcp-sample-activity-removed`, even when there
+  was nothing to remove; the audit rule records `mcp_analytics.samples_removed` with how many.
+  The upkeep holds the marker row locked while it tops up, so a removal at that moment waits for
+  it and then deletes what it added; a top-up after a removal finds no row and adds nothing. Removing sample data
+  (`pnpm demo:sample-data --remove`) removes them too.
+- The site patch adds them once: not while the marker is there, and never after the removed row
+  says an admin took them away. Adding is audited as `mcp_analytics.samples_added`.
+
+**Today so far.** A range ends now, so its last hour or day is under way. The Overview chart, the
+tiles' sparklines and the tools' sparklines draw the last point dashed with a hollow marker, and
+its readout says "so far", so a day that has barely begun reads as under way, not as a fall. A
+line under the tiles says what the changes compare.
 
 **Settings.** `mcp_analytics_settings` has one row:
 
@@ -934,7 +1004,11 @@ server caches the row for 10 seconds, so a change reaches the others within that
   `sort`, and an open `tool` or `session`.
 - Overview has five tiles with sparklines, a calls and errors chart, the busiest tools, the top
   clients, and the settings (with loading and error states). Each tile's change is against
-  `comparison`; at 30d and 90d a line says how many whole days, by day. At 90d the tiles read
+  `comparison`, and a line under them says against what: the same hours the day before (24h),
+  the same days and hours a week before (7d), or how many whole days, by day (30d, 90d).
+- While the range holds sample activity, a note above every view says how many calls are
+  samples (`agents-samples.tsx`). Admins get "Remove sample activity", asked first; viewers read
+  "An admin can remove them." At 90d the tiles read
   "Agent sessions (counted by day)" and "Callers a day (average)".
 - Tools is a sortable table (Calls, Error rate, p50, p95, …), with a drawer of errors by type, the
   slowest calls, harnesses, parameters sent, captured calls, and "Sessions that called it".
@@ -967,7 +1041,8 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - `packages/contracts/src/agent-tools.ts`: audiences, name rule, limits, descriptor, call
   result, error codes, setting update, call log and admin DTOs.
 - `packages/db/src/schema/agent-tools.ts`: `agent_tool_settings` and `agent_tool_calls`
-  (migration `packages/db/drizzle/0008_agent-tools.sql`).
+  (migration `packages/db/drizzle/0008_agent-tools.sql`; the sample calls' partial index,
+  `0101_sample-calls.sql`).
 - `apps/server/src/modules/agent-tools/registry.ts`: `defineTool`, `noInput`, `audienceOf`,
   `canUse`, `AgentToolFailure`, `createRegistry`, JSON Schema output.
 - `apps/server/src/modules/agent-tools/tools.ts`: `AgentToolServices` and `startingTools`.
@@ -999,7 +1074,12 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - `apps/server/src/modules/mcp-analytics/`: `index.ts` (`createMcpAnalytics`: record, listed,
   prune, settings), `client.ts` (client, harness, conversation and caller key), `sessions.ts`,
   `redact.ts`, `rollups.ts`, `histogram.ts`, `report.ts`, `routes.ts`, `tools.ts`
-  (`get_mcp_usage`), `posthog.ts` and `forget.ts` (a deleted account's calls).
+  (`get_mcp_usage`), `posthog.ts`, `forget.ts` (a deleted account's calls) and `samples.ts`
+  (sample activity: generator, add, top-up, remove).
+- `apps/web/src/features/admin/agents-samples.tsx`: the sample activity note and its remove
+  dialog.
+- `packages/ui/src/components/chart.tsx`: `TrendChart` and `Sparkline`, with `partial` for the
+  period under way.
 - `apps/server/src/modules/agent-tools/prune.ts`: the hourly upkeep (`pruneAgentToolsHourly`).
 - `packages/contracts/src/page-edits.ts`: `propose_page_edit`'s input, the edit DTOs, the
   accept and decline bodies and `wordDiff`, the editor's word diff (PRD 58).
@@ -1158,7 +1238,15 @@ add their props and where they're used. See [Design workspace](design-workspace)
   (known clients, `Other (…)`, `Unknown`, never a guess), error types, redaction, the 2 KB cut,
   derived and client sessions, the latency histogram, and `beforeSend` with a fake PostHog client
   (changes, drops, throws, runs late, a failing capture, a full queue, and sending never waits),
-  and `defineApp`'s check of `analytics`.
+  and `defineApp`'s check of `analytics`; the comparison windows.
+- `pnpm --filter @repo/server exec tsx --test tests/unit/mcp-analytics-samples.test.ts`: the
+  sample generator: the same calls each time, unique dated ids, sample people and visitors
+  through known clients only, failures, days kept whole, quieter weekends.
+- `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/mcp-analytics-samples.test.ts`:
+  the site patch adding them once (dry run, apply, audit), rollups untouched by them, every
+  range's totals, harnesses, comparison and 90d series matching the log, sessions by sample
+  people, the hourly top-up, and the remove route (auth, audit, rollups as they were, an empty
+  board after, never added again).
 - `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/mcp-analytics.test.ts`:
   real MCP calls as Claude Code, Cursor, an unknown client and none; unknown and forbidden calls
   logged; listing counts; sessions; rollups and the prune; every route's auth (viewer reads,
@@ -1166,7 +1254,8 @@ add their props and where they're used. See [Design workspace](design-workspace)
   only with a key and the setting on.
 - `pnpm --filter @repo/web exec playwright test tests/e2e/agents-analytics.spec.ts`: Agents →
   Analytics with the API stubbed, on desktop and mobile: range and harness in the URL, tool sort
-  and drawer, clients, a session drawer, the settings and the empty state.
+  and drawer, clients, a session drawer, the settings and the empty state; today drawn as so far;
+  the sample note, removing it as an admin, and a viewer without the button.
 - `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/design-tasks.test.ts`
   and `tests/unit/design-tasks.test.ts`: Explore's four tools for admins only (members, viewers
   and signed-out callers refused), the writers' tool-off error, the context with images inline

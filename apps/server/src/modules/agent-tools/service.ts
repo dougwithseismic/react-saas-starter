@@ -42,6 +42,7 @@ import {
   type McpAnalytics,
 } from "../mcp-analytics/index.js";
 import { registerToolKeys, type ToolKeys } from "../mcp-analytics/privacy.js";
+import { sampleCallerOf } from "../mcp-analytics/samples.js";
 import { appTools, callerOrganization, UnsettledWrite } from "./app-tools.js";
 import { proposalShown } from "./privacy.js";
 import {
@@ -894,7 +895,10 @@ export function createAgentTools(
       return rows.map(({ call, user }) => ({
         id: call.id,
         tool: call.tool,
-        user: user ? { id: user.id, name: user.name, email: user.email } : null,
+        // A sample call's caller is a sample person (PRD 113, part A2).
+        user: user
+          ? { id: user.id, name: user.name, email: user.email }
+          : sampleCallerOf(call.callerKey),
         audience: agentToolAudienceSchema.catch("public").parse(call.audience),
         source: agentToolSourceSchema.catch("api").parse(call.source),
         ok: call.ok,

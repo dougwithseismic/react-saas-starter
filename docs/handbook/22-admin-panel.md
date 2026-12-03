@@ -204,7 +204,7 @@ its siblings too. What a viewer sees:
 | Webhook deliveries (`webhooks/service.ts`) | event, status, timing and response codes stay; payload, response and error read "Hidden in the demo" |
 | Automation runs, hook runs and guard runs | emails and names in outputs and messages masked |
 | Agent call log and proposals (`agent-tools/routes.ts`, `agent-tools/privacy.ts`) | callers and deciders to initials, a client's own harness name (`Other (…)`) to its initials, a tool name no tool has to "Unknown tool". A proposal's input and result go through the strict allowlist, as an audit entry's details do (a tool picks its own keys: a note tool returns the note's words under `text` and `replies`), so ids, counts, the product's codes, masked emails and initials stay and every other string is hidden; the demo's own proposals read whole |
-| Agents → Analytics and `get_mcp_usage` (`mcp-analytics/privacy.ts`, PRD 113) | a signed-in caller to initials with their email masked; kept arguments and responses, and error messages (which can repeat the input), hidden. A harness this app names (Claude Code, Cursor, …) reads whole; a client's own name reads `Other (<initials>)`, and a version only when it's shaped like one (digits and dots and a short pre-release, like `1.0.0-beta.2`, with at most eight digits; `1.0-jo` and a phone number split by dots, `07700.900123`, are hidden). A tool name reads whole only when the server registers that tool (admin tools included); the rest are one "Unknown tool" row. An argument key reads whole only when it's in that tool's input; the rest are counted as "Other keys (n)". The agent tools hand each tool's input keys to MCP analytics (`registerToolKeys`). Filtering by a client's own name or a made-up tool matches nothing, and a made-up tool's drawer opens empty. Counts, timings and error types stay. The seed's calls (`sample_` ids), its sessions (`c:sample_…`, `d:sample_…`) and its made-up client (`sampleMcpClient`, "Other (acme-agent)", in the aggregates and as a filter) read whole, and so do sample callers. The demo login's own sessions don't: every visitor shares it, so one visitor's client name, version and tool names are masked for the next. A filter on a client's own name is answered as "(hidden in the demo)", and `get_mcp_usage` marks only callers' text as `callerSupplied`, not the product's placeholders |
+| Agents → Analytics and `get_mcp_usage` (`mcp-analytics/privacy.ts`, PRD 113) | a signed-in caller to initials with their email masked; kept arguments and responses, and error messages (which can repeat the input), hidden. A harness this app names (Claude Code, Cursor, …) reads whole; a client's own name reads `Other (<initials>)`, and a version only when it's shaped like one (digits and dots and a short pre-release, like `1.0.0-beta.2`, with at most eight digits; `1.0-jo` and a phone number split by dots, `07700.900123`, are hidden). A tool name reads whole only when the server registers that tool (admin tools included); the rest are one "Unknown tool" row. An argument key reads whole only when it's in that tool's input; the rest are counted as "Other keys (n)". The agent tools hand each tool's input keys to MCP analytics (`registerToolKeys`). Filtering by a client's own name or a made-up tool matches nothing, and a made-up tool's drawer opens empty. Counts, timings and error types stay. The sample activity's calls (`sample_` ids) and sessions (`c:sample_…`, `d:sample_…`) read whole, and so do sample callers; its clients are harnesses the app names (PRD 113, part A2). The demo login's own sessions don't: every visitor shares it, so one visitor's client name, version and tool names are masked for the next. A filter on a client's own name is answered as "(hidden in the demo)", and `get_mcp_usage` marks only callers' text as `callerSupplied`, not the product's placeholders |
 | Member home (`members/routes.ts`) | the workspace a membership is billed to, if it isn't the demo's, by its initials |
 | Signed-in devices (Better Auth's `/api/auth/list-sessions`, `readOnlySessions`) | only the session the viewer is using |
 | Better Auth's organisation and admin reads (`/api/auth/organization/*`, `/api/auth/admin/*`, `readOnlyAuthReads`) | after Better Auth answers, `maskedAuthRead` masks other members' names, emails and avatars, invitees' addresses (an invitation to the viewer's own address reads whole), inviters, ban reasons, and the name, slug, logo and metadata of a workspace that isn't sample. Choosing the active workspace (`POST /api/auth/organization/set-active`), a write a viewer may make, answers with the workspace, so it's masked too |
@@ -336,6 +336,19 @@ overlays (published or not, with a rule or from before part B) are left as they 
 deletes the three and their forms with any answers. The code is
 `apps/server/src/modules/demo/sample-overlays.ts`.
 
+**The demo's sample agent activity (PRD 113, part A2).** The same script writes the last 30 days
+of sample MCP calls, so Agents → Analytics has sessions, tools, clients and a chart to read: about
+2,000 calls, fewer at weekends, from the three teammates in Claude Code, Cursor and VS Code, and
+from signed-out visitors, ChatGPT's among them. Ids are `sample_mcp_v1_<day>_<n>` from one generator, so a second run inserts
+nothing. Once they're there, the server's hourly upkeep adds each hour's calls as it passes, so
+the 7-day board stays full; the job row `mcp-sample-activity` marks them. They never go to
+PostHog, the daily rollups leave them out (the report reads them from the log), and the board
+says so above every view. Admins can remove them there (`DELETE /api/admin/mcp-analytics/samples`,
+audited), as `--remove` does; either one leaves a `mcp-sample-activity-removed` row, so the site
+patch, which adds them to every site once, never adds them again. See
+[Agent tools](agent-tools) ("Sample activity"). The code is
+`apps/server/src/modules/mcp-analytics/samples.ts`.
+
 Every id it writes starts `sample_`, and that is how the app keeps it inert: billing returns no
 invoices for a `sample_` Stripe customer and refuses checkout and the portal (409); a visit
 through the sample affiliate's link counts nothing and sets no cookie, a referral cookie naming
@@ -344,7 +357,8 @@ and Admin → Users, Organisations and Affiliates label the rows "Sample data"
 (`sampleDataCopy.organization`, `.affiliate`, `.badge`). The hourly approval job approves its
 pending commissions as they come due, like any other. `--remove` deletes the sample affiliate's
 commissions and payouts, the account, every `sample_` organisation (with its members, billing
-rows and referrals) and person, and the `sample_` billing events; the demo account stays.
+rows and referrals) and person, the `sample_` billing events and the sample agent calls; the demo
+account stays.
 
 **The server check.** `requireAdmin(auth)` in `apps/server/src/middleware/admin.ts` reads the
 Better Auth session. No session is 401 ("Sign in to continue"). A role other than `admin` or
@@ -912,7 +926,7 @@ wrapped in `AdminGate`.
   `tour.tsx`); `packages/ui/src/components/coachmark.tsx` for the card.
 - `apps/server/src/modules/demo/sample-data.ts` and `apps/server/scripts/demo-sample-data.ts`:
   the tour's sample data and its daily refresh; `packages/contracts/src/sample-data.ts` for its
-  ids and labels.
+  ids and labels; `apps/server/src/modules/mcp-analytics/samples.ts` for the sample agent calls.
 - `apps/web/src/features/admin/overview.tsx`, `users.tsx`, `organisations.tsx`, `subscriptions.tsx`, `pages.tsx`, `experiments.tsx`, `experiment.tsx`, `affiliates.tsx`, `audit.tsx`, `setup.tsx`, `alerts.tsx`: the screens.
 - `apps/web/src/features/store/admin/`: Admin → Store (PRD 93): `products.tsx`, `product.tsx`,
   `categories.tsx`, `settings.tsx` and their parts; `apps/server/src/modules/store/routes.ts`
@@ -1079,7 +1093,9 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
   against the test database: the dry run writes nothing, the second apply inserts nothing, no
   organisation, user, page or real test changes, and the guards refuse the sample rows. It also
   runs the daily refresh: nothing (not even a `job_runs` row) before the seed, a reset of an old
-  pending proposal, once a UTC day, and a decided proposal left alone.
+  pending proposal, once a UTC day, and a decided proposal left alone. The first apply adds a
+  month of sample agent calls, a second only those made in the seconds between, and `--remove`
+  takes them all.
 - `apps/server/tests/integration/demo-sample-affiliate.test.ts` applies the demo organisation
   and affiliate account: the dry run writes nothing; the commissions come out pending,
   approved, paid and reversed with the planned payouts; the overview and dashboard read it as a

@@ -8,6 +8,9 @@
  * sessions are counted by day. Nothing here rolls up. Each range is compared
  * with the same length of time just before it, both counted the same way.
  * Drawers and sessions read each call, so they reach back 30 days at most.
+ * Sample calls (samples.ts) are never rolled up, so on rolled-up days
+ * they're read from the call log and added: they count like any call
+ * until they're removed.
  */
 import {
   errorTypeOf,
@@ -39,6 +42,7 @@ import {
   inArray,
   isNotNull,
   lt,
+  or,
   type SQL,
   schema,
   sql,
@@ -63,6 +67,13 @@ import {
   usageRows,
   versionOf,
 } from "./rollups.js";
+import {
+  realCalls,
+  sampleActivityReach,
+  sampleCallerOf,
+  sampleCallsAt,
+  sampleListingsPerSession,
+} from "./samples.js";
 
 const hourMs = 3_600_000;
 // The newest calls a sessions list is picked from.
@@ -80,9 +91,9 @@ type Window = {
   size: number;
   starts: number[];
   current: Period;
-  // The range against the same length of time ending where it starts,
-  // counted alike: from each call when the log still holds both, else from
-  // whole UTC days (today left out), counted by day.
+  // The range against the one before it, counted alike: from each call
+  // when the log still holds both, else from whole UTC days (today left
+  // out), counted by day.
   comparison: { current: Period; previous: Period; daily: boolean };
 };
 
@@ -96,6 +107,16 @@ const before = (period: Period): Period => ({
   from: new Date(2 * period.from.getTime() - period.to.getTime()),
   to: period.from,
 });
+/**
+ * `period`, `span` earlier. A range runs from the start of its first hour
+ * or day to now, so the one before it, a whole range earlier, stops at the
+ * same time of day: today so far against the same hours a week ago, on the
+ * same weekdays, not against the evening before the range began.
+ */
+const earlier = (period: Period, span: number): Period => ({
+  from: new Date(period.from.getTime() - span),
+  to: new Date(period.to.getTime() - span),
+});
 
 /** A range's buckets, its period (to now) and what it's compared with. */
 export function windowOf(range: McpRange, now: Date): Window {
@@ -104,6 +125,7 @@ export function windowOf(range: McpRange, now: Date): Window {
   const first =
     Math.floor(now.getTime() / size) * size - (info.buckets - 1) * size;
   const current = { from: new Date(first), to: now };
+  const previous = earlier(current, info.buckets * size);
   const days = { from: current.from, to: startOfDay(now) };
   return {
     bucket: info.bucket,
@@ -111,8 +133,8 @@ export function windowOf(range: McpRange, now: Date): Window {
     starts: Array.from({ length: info.buckets }, (_, i) => first + i * size),
     current,
     comparison:
-      before(current).from >= rawFrom(now)
-        ? { current, previous: before(current), daily: false }
+      previous.from >= rawFrom(now)
+        ? { current, previous, daily: false }
         : { current: days, previous: before(days), daily: true },
   };
 }
@@ -159,6 +181,7 @@ async function rawTotals(
   db: Database,
   period: Period,
   harness?: string,
+  only?: SQL,
 ): Promise<PeriodTotals> {
   const result = await db.execute<
     AggregateRow & { sessions: number; callers: number }
@@ -166,7 +189,7 @@ async function rawTotals(
     select ${aggregates()},
       count(distinct ${calls.sessionKey})::int as sessions,
       count(distinct ${calls.callerKey})::int as callers
-    from ${calls} where ${inRange(period.from, period.to, harness)}`);
+    from ${calls} where ${inRange(period.from, period.to, harness, only)}`);
   const row = result.rows[0];
   return {
     ...totalsOfRow(row),
@@ -273,12 +296,15 @@ type DayRows = { period: Period; usage: UsageRow[]; people: CallersRow[] };
 
 /**
  * Whole UTC days (the last one may be today, so far) from the daily
- * rollups through `through`, and from each call after it, as rollup rows.
+ * rollups through `through`, with the sample calls those leave out (those
+ * on the 30 days they fill as of `at`), and from each call after it, as
+ * rollup rows. Sample callers are nobody else, so their counts add.
  */
 async function dayRows(
   db: Database,
   period: Period,
   through: string | null,
+  at: Date,
   harness?: string,
 ): Promise<DayRows> {
   const rolledEnd = through ? Date.parse(`${through}T00:00:00Z`) + dayMs : 0;
@@ -287,41 +313,53 @@ async function dayRows(
   );
   const stored = split > period.from;
   const live = split < period.to;
-  const [storedUsage, freshUsage, storedPeople, freshPeople] =
-    await Promise.all([
-      stored
-        ? db
-            .select()
-            .from(mcpUsageDaily)
-            .where(
-              and(
-                gte(mcpUsageDaily.day, dayOf(period.from)),
-                lt(mcpUsageDaily.day, dayOf(split)),
-                harness ? eq(mcpUsageDaily.harness, harness) : undefined,
-              ),
-            )
-        : [],
-      live ? usageRows(db, split, period.to, harness) : [],
-      stored
-        ? db
-            .select()
-            .from(mcpCallersDaily)
-            .where(
-              and(
-                gte(mcpCallersDaily.day, dayOf(period.from)),
-                lt(mcpCallersDaily.day, dayOf(split)),
-                eq(mcpCallersDaily.harness, harness ?? allHarnesses),
-              ),
-            )
-        : [],
-      live ? callersRows(db, split, period.to, harness) : [],
-    ]);
+  const [
+    storedUsage,
+    freshUsage,
+    storedPeople,
+    freshPeople,
+    sampleUsage,
+    samplePeople,
+  ] = await Promise.all([
+    stored
+      ? db
+          .select()
+          .from(mcpUsageDaily)
+          .where(
+            and(
+              gte(mcpUsageDaily.day, dayOf(period.from)),
+              lt(mcpUsageDaily.day, dayOf(split)),
+              harness ? eq(mcpUsageDaily.harness, harness) : undefined,
+            ),
+          )
+      : [],
+    live ? usageRows(db, split, period.to, harness) : [],
+    stored
+      ? db
+          .select()
+          .from(mcpCallersDaily)
+          .where(
+            and(
+              gte(mcpCallersDaily.day, dayOf(period.from)),
+              lt(mcpCallersDaily.day, dayOf(split)),
+              eq(mcpCallersDaily.harness, harness ?? allHarnesses),
+            ),
+          )
+      : [],
+    live ? callersRows(db, split, period.to, harness) : [],
+    stored ? usageRows(db, period.from, split, harness, sampleCallsAt(at)) : [],
+    stored
+      ? callersRows(db, period.from, split, harness, sampleCallsAt(at))
+      : [],
+  ]);
   return {
     period,
-    usage: [...storedUsage, ...freshUsage],
+    usage: [...storedUsage, ...sampleUsage, ...freshUsage],
     people: [
       ...storedPeople,
-      ...freshPeople.filter((row) => row.harness === (harness ?? allHarnesses)),
+      ...[...samplePeople, ...freshPeople].filter(
+        (row) => row.harness === (harness ?? allHarnesses),
+      ),
     ],
   };
 }
@@ -509,9 +547,40 @@ export function createReport(db: Database, options: ReportOptions) {
 
   /**
    * tools/list, server/discover and initialize, per client, on the period's
-   * days: they're counted by day, so from the start of its first.
+   * days: they're counted by day, so from the start of its first. Sample
+   * sessions list as their clients would; nothing stores those.
    */
-  function lists(period: Period, harness?: string) {
+  async function lists(period: Period, at: Date, harness?: string) {
+    const [stored, samples] = await Promise.all([
+      storedLists(period, harness),
+      db
+        .select({
+          harness: harnessOf,
+          version: versionOf,
+          sessions: sql<number>`count(distinct ${calls.sessionKey})::int`,
+        })
+        .from(calls)
+        .where(
+          inRange(
+            startOfDay(period.from),
+            period.to,
+            harness,
+            sampleCallsAt(at),
+          ),
+        )
+        .groupBy(sql`1`, sql`2`),
+    ]);
+    return [
+      ...stored,
+      ...samples.map((row) => ({
+        harness: row.harness,
+        version: row.version,
+        count: Number(row.sessions) * sampleListingsPerSession(row.harness),
+      })),
+    ];
+  }
+
+  function storedLists(period: Period, harness?: string) {
     return db
       .select({
         harness: mcpListCounts.harness,
@@ -534,10 +603,15 @@ export function createReport(db: Database, options: ReportOptions) {
     const rollups = period.from < rawFrom(at);
     const limit = mcpAnalyticsLimits.namesKept;
     const [live, stored] = await Promise.all([
+      // Days rolled up leave out the sample calls, so those are read here.
       db
         .select({ harness: harnessOf })
         .from(calls)
-        .where(inRange(rollups ? startOfDay(at) : period.from, period.to))
+        .where(
+          rollups
+            ? sql`(${inRange(startOfDay(at), period.to)}) or (${inRange(period.from, period.to, undefined, sampleCallsAt(at))})`
+            : inRange(period.from, period.to),
+        )
         .groupBy(sql`1`)
         .orderBy(sql`count(*) desc`)
         .limit(limit),
@@ -566,31 +640,70 @@ export function createReport(db: Database, options: ReportOptions) {
       const byDay = window.current.from < rawFrom(at);
       const through =
         byDay || comparison.daily ? await rolledThrough(db) : null;
-      const days = byDay ? dayRows(db, window.current, through, harness) : null;
+      const days = byDay
+        ? dayRows(db, window.current, through, at, harness)
+        : null;
       const totalsOf = (period: Period) =>
-        comparison.daily
-          ? dayRows(db, period, through, harness).then(dailyTotals)
-          : rawTotals(db, period, harness);
-      const [stats, compared, previous, errors, seen, listed, harnesses] =
-        await Promise.all([
-          days
-            ? days.then(dailyStats)
-            : rawStats(db, window.current, window.size, harness),
-          // From each call, the range's own totals are the comparison's; by
-          // day, its whole days are, from the rows already read if it was.
-          !comparison.daily
-            ? null
-            : days
-              ? days.then((rows) =>
-                  dailyTotals(daysUntil(rows, comparison.current.to)),
-                )
-              : totalsOf(comparison.current),
-          totalsOf(comparison.previous),
-          lastErrors(window.current, at, harness),
-          lastSeen(window.current, at, harness),
-          lists(window.current, harness),
-          harnessesIn(window.current, at),
-        ]);
+        dayRows(db, period, through, at, harness).then(dailyTotals);
+      // Samples reach only as far as the last hourly top-up, so 50 minutes
+      // after one the range has 50 minutes fewer of them than it will. From
+      // each call, the period before counts its samples only as far, one
+      // period earlier, so like meets like.
+      const previousOf = async (period: Period) => {
+        if (comparison.daily) return totalsOf(period);
+        const reach = await sampleActivityReach(db);
+        const shift = comparison.current.to.getTime() - period.to.getTime();
+        return rawTotals(
+          db,
+          period,
+          harness,
+          reach
+            ? or(
+                realCalls,
+                lt(calls.createdAt, new Date(reach.getTime() - shift)),
+              )
+            : undefined,
+        );
+      };
+      const [
+        stats,
+        compared,
+        previous,
+        errors,
+        seen,
+        listed,
+        harnesses,
+        samples,
+      ] = await Promise.all([
+        days
+          ? days.then(dailyStats)
+          : rawStats(db, window.current, window.size, harness),
+        // From each call, the range's own totals are the comparison's; by
+        // day, its whole days are, from the rows already read if it was.
+        !comparison.daily
+          ? null
+          : days
+            ? days.then((rows) =>
+                dailyTotals(daysUntil(rows, comparison.current.to)),
+              )
+            : totalsOf(comparison.current),
+        previousOf(comparison.previous),
+        lastErrors(window.current, at, harness),
+        lastSeen(window.current, at, harness),
+        lists(window.current, at, harness),
+        harnessesIn(window.current, at),
+        db
+          .select({ calls: sql<number>`count(*)::int` })
+          .from(calls)
+          .where(
+            inRange(
+              window.current.from,
+              window.current.to,
+              harness,
+              sampleCallsAt(at),
+            ),
+          ),
+      ]);
       const tools = cap(
         [...stats.tools.entries()]
           .sort(([a, x], [b, y]) => busiest([a, x.calls], [b, y.calls]))
@@ -635,7 +748,8 @@ export function createReport(db: Database, options: ReportOptions) {
       const listCounts = new Map<string, number>();
       for (const row of listed) {
         clientOf(stats, row.harness, row.version);
-        listCounts.set(clientId(row.harness, row.version), Number(row.count));
+        const id = clientId(row.harness, row.version);
+        listCounts.set(id, (listCounts.get(id) ?? 0) + Number(row.count));
       }
       const clients = cap(
         [...stats.clients.values()]
@@ -706,6 +820,7 @@ export function createReport(db: Database, options: ReportOptions) {
         tools,
         clients,
         harnesses,
+        sampleCalls: Number(samples[0]?.calls ?? 0),
       };
     },
 
@@ -889,6 +1004,9 @@ export function createReport(db: Database, options: ReportOptions) {
         userId: sql<
           string | null
         >`(array_agg(${calls.userId} order by ${calls.createdAt} desc))[1]`,
+        callerKey: sql<
+          string | null
+        >`(array_agg(${calls.callerKey} order by ${calls.createdAt} desc))[1]`,
       })
       .from(calls)
       .where(where)
@@ -913,7 +1031,9 @@ export function createReport(db: Database, options: ReportOptions) {
       key: row.key,
       harness: row.harness,
       clientVersion: row.version,
-      user: (row.userId && byId.get(row.userId)) || null,
+      // A sample session's caller is a sample person (samples.ts).
+      user:
+        (row.userId && byId.get(row.userId)) || sampleCallerOf(row.callerKey),
       explicit: row.key.startsWith("c:"),
       startedAt: new Date(row.startedAt).toISOString(),
       endedAt: new Date(row.endedAt).toISOString(),

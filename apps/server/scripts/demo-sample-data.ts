@@ -12,7 +12,9 @@
  * over a page, read-only. And (PRD 93, part C) eight orders of the sample
  * products, paid and refunded through billing's webhook code, some
  * fulfilled and one cancelled, for Admin → Store → Orders (add the sample
- * products in Admin → Store first).
+ * products in Admin → Store first). And (PRD 113, part A2) 30 days of
+ * sample agent calls from the teammates and visitors for Admin → Agents →
+ * Analytics, which the server's hourly upkeep keeps up to date.
  *
  * A dry run by default: it prints what it would insert and writes nothing.
  *
@@ -31,7 +33,8 @@
  * it reads the server's whole environment (run it where the server runs,
  * or with its variables); it never calls Stripe or sends email. --remove
  * deletes the sample organisations, people, affiliate account and events,
- * the sample overlays with their forms, and the sample orders.
+ * the sample overlays with their forms, the sample orders and the sample
+ * agent calls.
  */
 import { createDatabase } from "@repo/db";
 import { readEnvironment } from "../src/config/env.js";
@@ -67,6 +70,9 @@ try {
       `Removed ${removed.overlays} sample overlay(s) and ${removed.overlayForms} sample form(s).`,
     );
     console.log(`Removed ${removed.storeOrders} sample store order(s).`);
+    console.log(
+      `Removed ${removed.agentCalls} sample agent call(s); the hourly upkeep adds no more.`,
+    );
   } else {
     if (!demoEmail) throw new Error("Set DEMO_EMAIL to the demo login");
     const plan = await planSampleData(db, {
@@ -75,6 +81,9 @@ try {
       env: readEnvironment(),
     });
     console.log(describeSampleData(plan));
+    console.log(
+      "Agent calls: the last 30 days of sample MCP calls for Agents → Analytics, kept up to date by the server's hourly upkeep; calls already there stay as they are.",
+    );
     console.log("");
     if (!apply) {
       console.log("Dry run: nothing was written. Pass --apply to write it.");
@@ -94,6 +103,11 @@ try {
       const { orders } = result;
       console.log(
         `Inserted ${orders.orders} sample order(s); billing paid ${orders.paid} and applied ${orders.refunds} refund(s); ${orders.fulfilled} fulfilled and ${orders.cancelled} cancelled.`,
+      );
+      console.log(
+        result.agentCalls
+          ? `Inserted ${result.agentCalls} sample agent call(s) over the last 30 days; the hourly upkeep keeps them coming.`
+          : "The sample agent calls were already there; the hourly upkeep keeps them coming.",
       );
       if (result.refreshedProposal)
         console.log(

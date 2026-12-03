@@ -1,7 +1,7 @@
 /*
  * Admin → Agents → Analytics (PRD 113): what agents do with this app's MCP
  * server. Overview (calls, error rate, p95, sessions and callers against the
- * same length of time before), Tools (a table and a drawer per tool),
+ * range before), Tools (a table and a drawer per tool),
  * Clients (harness and version) and Sessions (a timeline per agent session),
  * over 24 hours to 90 days. The view, range, filter, sort and open drawer
  * are in the URL. The server checks the admin and works out every number;
@@ -69,6 +69,7 @@ import {
   shortDay,
   signedPercent,
 } from "../experiments/queries";
+import { SampleActivityNotice } from "./agents-samples";
 import { AgentsTabs, Connection, when } from "./agents-shared";
 import {
   EmptyRow,
@@ -149,24 +150,34 @@ function ErrorTypeBadge({ type }: { type: McpCall["errorType"] }) {
 // ----------------------------------------------------------------- Overview
 
 /**
- * What the range is compared with. Up to 7 days, the same length of time
- * just before it, from each call; past that, the whole days the server
- * compared (today isn't over) against as many days before, from daily
- * totals.
+ * What the range is compared with, and the note that says how. Up to 7
+ * days, the range before it, from each call, cut at the same time of day
+ * (the hour or day under way meets the same part of one); past that, the
+ * whole days the server compared (today isn't over) against as many days
+ * before, from daily totals.
  */
-function comparedWith({ range, comparison }: McpUsage) {
+function comparedWith({ range, bucket, comparison }: McpUsage) {
   if (comparison.current.counted !== "daily")
-    return { before: `the ${mcpRangeInfo[range].label} before`, days: 0 };
+    return {
+      before: `the ${mcpRangeInfo[range].label} before`,
+      note:
+        bucket === "hour"
+          ? "Changes compare with the same hours the day before."
+          : "Changes compare with the same days and hours a week before, so today so far meets the same part of that day.",
+    };
   const days = Math.round(
     (Date.parse(comparison.to) - Date.parse(comparison.from)) / dayMs,
   );
-  return { before: `the ${days} days before`, days };
+  return {
+    before: `the ${days} days before`,
+    note: `Changes compare the ${days} whole days before today with the ${days} days before those, from daily totals: callers as the average a day, sessions counted by day.`,
+  };
 }
 
 function Totals({ usage }: { usage: McpUsage }) {
   const { totals, range } = usage;
   const { current, previous } = usage.comparison;
-  const { before, days } = comparedWith(usage);
+  const { before, note } = comparedWith(usage);
   const daily = totals.counted === "daily";
   const labels = usage.series.map((point) =>
     bucketLabel(point.at, usage.bucket),
@@ -185,6 +196,7 @@ function Totals({ usage }: { usage: McpUsage }) {
             label={`Tool calls, ${mcpRangeInfo[range].label}`}
             values={usage.series.map((point) => point.calls)}
             labels={labels}
+            partial
           />
         </Tile>
         <Tile
@@ -197,6 +209,7 @@ function Totals({ usage }: { usage: McpUsage }) {
             values={usage.series.map((point) => point.errors)}
             labels={labels}
             neutral
+            partial
           />
         </Tile>
         <Tile
@@ -215,13 +228,7 @@ function Totals({ usage }: { usage: McpUsage }) {
           hint={change(current.callers, previous.callers, before)}
         />
       </div>
-      {days > 0 && (
-        <p className="text-(--fr-text-muted) leading-[1.6]">
-          Changes compare the {days} whole days before today with the {days}{" "}
-          days before those, from daily totals: callers as the average a day,
-          sessions counted by day.
-        </p>
-      )}
+      <p className="text-(--fr-text-muted) leading-[1.6]">{note}</p>
     </div>
   );
 }
@@ -254,6 +261,7 @@ function Trend({ usage }: { usage: McpUsage }) {
         series={series}
         format={count}
         height={200}
+        partial
       />
     </div>
   );
@@ -463,6 +471,7 @@ function ToolsTable({
                 label={`${tool.tool}'s calls over the range`}
                 values={tool.series}
                 height={20}
+                partial
               />
             </TableCell>
           </UsageRow>
@@ -1243,6 +1252,11 @@ export default function AdminAgentAnalyticsPage() {
               ))}
             </select>
           </div>
+          {!!data?.sampleCalls && (
+            <div className="px-5 pt-4">
+              <SampleActivityNotice calls={data.sampleCalls} />
+            </div>
+          )}
           {usage.isError ? (
             <div className="p-5">
               <QueryError error={usage.error} retry={() => usage.refetch()} />

@@ -25,6 +25,10 @@ import {
 import { and, type Database, eq, inArray, schema, sql } from "@repo/db";
 import type { Environment } from "../../config/env.js";
 import {
+  installSampleActivity,
+  removeSampleActivity,
+} from "../mcp-analytics/samples.js";
+import {
   applySampleAffiliate,
   describeSampleAffiliate,
   planSampleAffiliate,
@@ -390,6 +394,8 @@ export type SampleDataResult = {
   overlays: SampleOverlaysResult;
   /** Sample orders written, paid, refunded, fulfilled and cancelled. */
   orders: SampleOrdersResult;
+  /** Sample agent calls written for MCP analytics (PRD 113, part A2). */
+  agentCalls: number;
 };
 
 /**
@@ -449,7 +455,8 @@ export async function applySampleData(
     sampleDataError,
   );
   const orders = await applySampleOrders(db, plan.orders, plan.env);
-  return { ...tour, affiliate, orders };
+  const agentCalls = await installSampleActivity(db);
+  return { ...tour, affiliate, orders, agentCalls };
 }
 
 /**
@@ -538,6 +545,7 @@ export async function removeSampleData(db: Database) {
     const overlays = await removeSampleOverlays(tx);
     const affiliate = await removeSampleAffiliate(tx);
     const orders = await removeSampleOrders(tx);
+    const agentCalls = await removeSampleActivity(tx);
     return {
       experiments: experiments.length,
       proposals: proposals.length,
@@ -545,6 +553,7 @@ export async function removeSampleData(db: Database) {
       overlayForms: overlays.forms,
       ...affiliate,
       storeOrders: orders.orders,
+      agentCalls,
     };
   });
 }

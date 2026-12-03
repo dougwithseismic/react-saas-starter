@@ -5,6 +5,7 @@ import { createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { installSampleActivity } from "../../src/modules/mcp-analytics/samples.js";
 import { createSetup } from "../../src/modules/setup/service.js";
 
 const secrets = {
@@ -152,6 +153,9 @@ test("Admin → Setup says what's done and what's left, without secrets", {
         assert.equal(none?.status, "optional");
         assert.equal(none?.title, "Connect an agent");
         assert.match(none?.step ?? "", /Account → Tokens/);
+        // Sample agent activity (PRD 113, part A2) is no agent of theirs.
+        await installSampleActivity(tx, { at: new Date() });
+        assert.equal((await agentItem())?.status, "optional");
         // A member's token doesn't count; an admin's does.
         const at = new Date();
         const token = (referenceId: string) => ({

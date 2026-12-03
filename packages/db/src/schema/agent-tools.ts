@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   date,
@@ -80,6 +81,13 @@ export const agentToolCalls = pgTable(
       t.createdAt,
     ),
     index("agent_tool_calls_session_idx").on(t.sessionKey, t.createdAt),
+    // Sample agent activity (PRD 113, part A2): its calls are the ids that
+    // start sample_mcp_, as `sampleCalls` in the server's
+    // mcp-analytics/samples.ts writes the same pattern out, so reports and
+    // the removal read only them.
+    index("agent_tool_calls_sample_idx")
+      .on(t.createdAt)
+      .where(sql`${t.id} like 'sample\\_mcp\\_%'`),
   ],
 );
 

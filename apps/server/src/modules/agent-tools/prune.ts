@@ -2,13 +2,16 @@
  * The agent tool log's upkeep (PRD 113), from the server's hourly schedule
  * (src/index.ts) and never in a request: finished days of calls roll up
  * into MCP analytics' daily rollups, a day at a time, then calls and
- * approval proposals older than 30 days go. The hour is claimed in
- * job_runs, so one server does it each hour.
+ * approval proposals older than 30 days go; last, sample activity, where
+ * it's installed, gets the calls made since the last hour (part A2), so a
+ * failure there costs no rollup or prune (the schedule logs it). The hour
+ * is claimed in job_runs, so one server does it each hour.
  */
 import { agentToolLimits } from "@repo/contracts";
 import { type Database, lt, schema, sql } from "@repo/db";
 import type { McpAnalytics } from "../mcp-analytics/index.js";
 import { dayMs } from "../mcp-analytics/rollups.js";
+import { topUpSampleActivity } from "../mcp-analytics/samples.js";
 
 const hourMs = 3_600_000;
 const agentToolsPruneJob = "agent-tools-prune";
@@ -25,6 +28,7 @@ export async function pruneAgentTools(
   await db
     .delete(schema.agentToolProposals)
     .where(lt(schema.agentToolProposals.createdAt, cutoff));
+  await topUpSampleActivity(db, at);
 }
 
 /** Runs the upkeep if no server has this hour yet; false if one has. */

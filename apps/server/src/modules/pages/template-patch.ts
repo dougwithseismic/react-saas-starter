@@ -38,7 +38,8 @@
  *
  * A site without courses also gets the sample course (PRD 99), its lessons
  * published, unless an admin deleted it before. A community with no spaces
- * gets the sample spaces and posts (PRD 102, part A1 follow-up), once.
+ * gets the sample spaces and posts (PRD 102, part A1 follow-up), once,
+ * and MCP analytics the sample agent activity (PRD 113, part A2), once.
  * The template's sample components (PRD 78, part A2), which the about
  * page's cards are instances of, are added before the pages: a missing one
  * once, never one an admin deleted (components/samples.ts). A page it
@@ -1074,6 +1075,8 @@ export type SitePatch = {
   components?: string;
   /** The showcases' forms it added (or would add), by name (PRD 106). */
   forms?: string[];
+  /** Its line about the sample agent activity (PRD 113, part A2), if it looked. */
+  agents?: string;
 };
 
 /**
@@ -1100,6 +1103,7 @@ export async function runSitePatch(
     components,
     forms,
     held,
+    agents,
     onPublished,
     at = new Date(),
   }: {
@@ -1197,6 +1201,15 @@ export async function runSitePatch(
      * with an empty form. Read in the transaction.
      */
     held?: (tx: Transaction) => Promise<{ slug: string; reason: string }[]>;
+    /**
+     * Adds the sample agent activity (PRD 113, part A2) to MCP analytics,
+     * once; with `apply` false, says whether it would. Returns the report's
+     * line. Only on a site the template is on or is being added to.
+     */
+    agents?: (
+      tx: Transaction,
+      options: { apply: boolean; at: Date },
+    ) => Promise<string>;
     /**
      * Hears each page it publishes (one it adds, one it replaces), in the
      * transaction: the command raises `page.published` (PRD 105), as a
@@ -1364,6 +1377,8 @@ export async function runSitePatch(
     const withStore = reach ? store : undefined;
     const withCommunity = reach ? community : undefined;
     const withForms = reach ? forms : undefined;
+    // And the sample agent activity.
+    const withAgents = reach ? agents : undefined;
     const formOptions = {
       apply,
       at,
@@ -1388,6 +1403,7 @@ export async function runSitePatch(
         forms: ((await withForms?.(tx, formOptions)) ?? []).map(
           (form) => form.name,
         ),
+        ...(withAgents ? { agents: await withAgents(tx, { apply, at }) } : {}),
       };
 
     const bySlug = new Map(pages.map((page) => [page.slug, page]));
@@ -1513,6 +1529,7 @@ export async function runSitePatch(
       : undefined;
     // After the pages, whose Form blocks name them. It audits them.
     const showcaseForms = (await withForms?.(tx, formOptions)) ?? [];
+    const calls = withAgents ? await withAgents(tx, { apply, at }) : undefined;
     if (course.length)
       await tx.insert(schema.auditLog).values(
         course.map((path) => ({
@@ -1538,6 +1555,7 @@ export async function runSitePatch(
       ...(talk ? { community: talk } : {}),
       ...(samples?.line ? { components: samples.line } : {}),
       forms: showcaseForms.map((form) => form.name),
+      ...(calls ? { agents: calls } : {}),
     };
   });
 }
@@ -1557,6 +1575,7 @@ export function describeSitePatch(
     community,
     components,
     forms = [],
+    agents,
   }: {
     apply: boolean;
     installed?: boolean;
@@ -1569,6 +1588,7 @@ export function describeSitePatch(
     community?: string;
     components?: string;
     forms?: string[];
+    agents?: string;
   },
 ): string {
   const count = (kind: PatchAction["kind"]) =>
@@ -1651,6 +1671,8 @@ export function describeSitePatch(
     lines.push(
       `Forms: ${forms.length} the showcases use ${apply ? "added, live" : "to add"} (${forms.join("; ")}). Forms a person deleted, or whose address another form has, are left alone.`,
     );
+  // The sample agent activity (PRD 113, part A2), in one line.
+  if (agents) lines.push(agents);
   lines.push(
     apply
       ? "Done. Pages with new sections in the draft wait for a person to publish them."

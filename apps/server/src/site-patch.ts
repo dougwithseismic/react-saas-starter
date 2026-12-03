@@ -7,8 +7,9 @@
 // the sample course (PRD 99), a community with no spaces the sample spaces
 // and posts (PRD 102, part A1 follow-up), the site the sample components
 // the about page's cards are made of (PRD 78, part A2), unless an admin
-// deleted them, and the showcases' pages come with the forms they use
-// (PRD 106). A dry run unless told
+// deleted them, the showcases' pages come with the forms they use
+// (PRD 106), and MCP analytics gets the sample agent activity once
+// (PRD 113, part A2). A dry run unless told
 // `--apply`. Run inside the server's container, where its database is:
 //
 //   node apps/server/dist/site-patch.mjs                  # what it would do
@@ -18,6 +19,7 @@
 //   node apps/server/dist/site-patch.mjs --skip store-samples  # no sample products
 //   node apps/server/dist/site-patch.mjs --skip community-samples  # no sample spaces
 //   node apps/server/dist/site-patch.mjs --skip sample-components  # no sample components
+//   node apps/server/dist/site-patch.mjs --skip agent-samples  # no sample agent calls
 //   node apps/server/dist/site-patch.mjs --replace home   # over its edits
 //
 // `--skip <slug>` and `--replace <slug>` (or its address, like /pricing)
@@ -44,6 +46,7 @@ import {
 } from "./modules/forms/showcases.js";
 import { createGlossary } from "./modules/glossary/service.js";
 import { createAppEvents } from "./modules/hooks/service.js";
+import { sitePatchSampleActivity } from "./modules/mcp-analytics/samples.js";
 import {
   describeSitePatch,
   pageFingerprint,
@@ -79,17 +82,20 @@ for (let index = 0; index < args.length; index++) {
 // `--skip glossary` leaves the template's glossary out (PRD 96),
 // `--skip store-samples` the store's sample products (PRD 98),
 // `--skip community-samples` the community's sample spaces (PRD 102) and
-// `--skip sample-components` the sample components (PRD 78, part A2).
+// `--skip sample-components` the sample components (PRD 78, part A2) and
+// `--skip agent-samples` the sample agent activity (PRD 113, part A2).
 const skipGlossary = lists.skip.includes("glossary");
 const skipSamples = lists.skip.includes("store-samples");
 const skipCommunity = lists.skip.includes("community-samples");
 const skipComponents = lists.skip.includes("sample-components");
+const skipAgents = lists.skip.includes("agent-samples");
 const skip = lists.skip.filter(
   (slug) =>
     slug !== "glossary" &&
     slug !== "store-samples" &&
     slug !== "community-samples" &&
-    slug !== "sample-components",
+    slug !== "sample-components" &&
+    slug !== "agent-samples",
 );
 const { replace } = lists;
 const slugs = new Set(siteTemplate.map((page) => page.slug));
@@ -178,6 +184,11 @@ try {
     // showcase whose form can't be added is left out.
     forms: (tx, options) => installShowcaseForms(tx, options),
     held: (tx) => showcasePagesHeld(tx),
+    // MCP analytics' sample agent activity (PRD 113, part A2), once.
+    agents: skipAgents
+      ? undefined
+      : (tx, { apply, at }) =>
+          sitePatchSampleActivity(tx, { apply, at, actor: sitePatchActor }),
   });
   console.log(
     describeSitePatch(patch.actions, {
@@ -196,6 +207,9 @@ try {
         : patch.community,
       components: patch.components,
       forms: patch.forms,
+      agents: skipAgents
+        ? "MCP analytics: sample agent activity left out, as --skip agent-samples asks."
+        : patch.agents,
     }),
   );
 } catch (error) {
