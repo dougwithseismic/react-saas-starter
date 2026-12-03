@@ -168,13 +168,16 @@ experiment and its read-only results, and a decision on what a campaign visitor'
     opening, then the rest free with an email or as a free read (`meter: true`), using an Article
     with its title and lead off;
   - the four forms they use, with fixed `template_form_` ids, installed live beside their pages
-    by `installShowcaseForms`, with `form.created` audit entries by the site patch; the Try it
+    by `installShowcaseForms`, each form, step and download in the audit log by whoever
+    installed it (the admin, or the site patch with its point); the Try it
     here form is a sandbox (`settings.sandbox`: answers stay in its inbox; no destination,
     webhook or hook hears of them) that asks nothing personal.
 - **The site patch** adds a missing showcase overlay by its id: one a person moved stays where it
   is, and one the audit log shows deleted stays deleted, whatever the site's template point. A
   form a person deleted (`form.deleted`) or whose id or address is taken is left alone, and so is
-  the launch checklist download after `download.deleted`.
+  the launch checklist download after `download.deleted`. A showcase whose form can't be added
+  for one of those reasons is left out too (`showcasePagesHeld`), by the patch, Install site
+  template and `site:reset`, rather than added with an empty form.
 - **Home**: the shop's products (led by Fit for Business, with the bundle) under Sell, and the
   sample course with "Start the free lesson" under Teach (`homeShowcases`).
 - **Header**: Shop, Courses, and Community with `whenLive: "community"`, which stays hidden until

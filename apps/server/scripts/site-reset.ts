@@ -23,7 +23,10 @@ import {
 } from "../src/modules/community/samples.js";
 import { describeSampleComponents } from "../src/modules/components/samples.js";
 import { installSampleCourse } from "../src/modules/courses/service.js";
-import { installShowcaseForms } from "../src/modules/forms/showcases.js";
+import {
+  installShowcaseForms,
+  showcasePagesHeld,
+} from "../src/modules/forms/showcases.js";
 import { createGlossary } from "../src/modules/glossary/service.js";
 import { sitePatchActor } from "../src/modules/pages/template-patch.js";
 import { resetTemplatePages } from "../src/modules/pages/template-reset.js";
@@ -37,15 +40,20 @@ const { db, pool } = createDatabase(url);
 // In one transaction: a failure, or a glossary name taken meanwhile,
 // leaves the site as it was.
 const { slugs, components, community } = await db.transaction(async (tx) => {
+  // A showcase whose form can't be added is left out (PRD 106).
+  const held = await showcasePagesHeld(tx);
+  for (const page of held)
+    console.log(`Left out ${page.slug}: ${page.reason}.`);
   const { slugs, components } = await resetTemplatePages(tx, {
     at,
     details: { siteReset: true },
+    leave: held.map((page) => page.slug),
   });
   const within = tx as unknown as Database;
   await createAnswers(within).installTemplate(null);
   await createGlossary(within).installTemplate(null);
   await installSampleCourse(tx, { actorId: null });
-  await installShowcaseForms(tx, { actorId: null });
+  await installShowcaseForms(tx, { actor: sitePatchActor, at });
   return { slugs, components, community: await installCommunitySamples(tx) };
 });
 const samples = createStoreSamples(db);

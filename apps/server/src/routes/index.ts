@@ -122,7 +122,10 @@ import {
 import { createFormFiles, signFileLinks } from "../modules/forms/files.js";
 import { formRoutes } from "../modules/forms/routes.js";
 import { createForms, type Forms } from "../modules/forms/service.js";
-import { installShowcaseForms } from "../modules/forms/showcases.js";
+import {
+  installShowcaseFormsFor,
+  showcasePagesHeld,
+} from "../modules/forms/showcases.js";
 import { glossaryEmbedRoutes } from "../modules/glossary/embed.js";
 import { glossaryImportRoutes } from "../modules/glossary/import-routes.js";
 import { createGlossaryImports } from "../modules/glossary/imports.js";
@@ -698,8 +701,9 @@ export function apiRoutes(
             await createAnswers(within).installTemplate(actorId);
             await createGlossary(within).installTemplate(actorId);
             await installSampleCourse(tx, { actorId });
-            // The forms the showcases use (PRD 106), beside their pages.
-            await installShowcaseForms(tx, { actorId });
+            // The forms the showcases use (PRD 106), beside their pages,
+            // in the audit log as the admin who installed them.
+            await installShowcaseFormsFor(tx, actorId);
           });
           glossary.forget();
           courses.lessons.forget();
@@ -710,6 +714,7 @@ export function apiRoutes(
             );
           });
         },
+        heldTemplatePages: () => showcasePagesHeld(db),
         media: (site) => media.siteManifest(site),
         access,
         templates: pageTemplates,

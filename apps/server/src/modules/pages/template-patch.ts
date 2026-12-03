@@ -49,8 +49,10 @@
  * (its overlays, which links and forms name). One a person moved to
  * another address is found by its id and left there, and one the audit
  * log shows a person deleted stays deleted, whatever the release. The
- * forms they use come with them (installShowcaseForms), unless a person
- * deleted those.
+ * forms they use come with them (installShowcaseForms), each in the audit
+ * log; a showcase whose form can't be added (a person deleted it or its
+ * download, or another form has its address) is left out
+ * (showcasePagesHeld) rather than added with an empty form.
  *
  * Every page it adds, replaces or drafts is in the audit log, by the "Site
  * patch" actor, in the same transaction: page.published for adds and
@@ -460,6 +462,11 @@ export type Gone = {
    * their id: deleted for good, whichever release this is.
    */
   removed?: Iterable<string>;
+  /**
+   * Why a page can't be added now, by slug: a showcase whose form can't
+   * be (PRD 106), so its overlay would show an empty form.
+   */
+  held?: Record<string, string>;
 };
 
 /** What the patch would do to each template page. */
@@ -496,7 +503,7 @@ export function planSitePatch({
   const earlier = new Set(installed ? gone.earlier : []);
   const deleted = new Set(installed ? gone.deleted : []);
   const removed = new Set(gone.removed);
-  const { since = {}, reached = null, moved = {} } = gone;
+  const { since = {}, reached = null, moved = {}, held = {} } = gone;
   const skipped = new Set(skip);
   const replacing = new Set(replace);
   return template.map((page): PatchAction => {
@@ -509,6 +516,8 @@ export function planSitePatch({
     const row = bySlug.get(page.slug);
     const forced = replacing.has(page.slug);
     if (!row) {
+      const hold = held[page.slug];
+      if (hold) return leave(`it can't be added: ${hold}`);
       if (forced) return { kind: "add", slug: page.slug };
       if (moved[page.slug])
         return leave(
@@ -980,6 +989,7 @@ export async function runSitePatch(
     community,
     components,
     forms,
+    held,
     onPublished,
     at = new Date(),
   }: {
@@ -1062,8 +1072,21 @@ export async function runSitePatch(
      */
     forms?: (
       tx: Transaction,
-      options: { apply: boolean; at: Date; adding: string[] },
+      options: {
+        apply: boolean;
+        at: Date;
+        adding: string[];
+        /** Who the audit log records as adding them, and with what. */
+        actor: typeof sitePatchActor;
+        details: Record<string, unknown>;
+      },
     ) => Promise<{ id: string; name: string }[]>;
+    /**
+     * Template pages it can't add now, and why (showcasePagesHeld, PRD
+     * 106): a showcase whose form can't be added is left out, not added
+     * with an empty form. Read in the transaction.
+     */
+    held?: (tx: Transaction) => Promise<{ slug: string; reason: string }[]>;
     /**
      * Hears each page it publishes (one it adds, one it replaces), in the
      * transaction: the command raises `page.published` (PRD 105), as a
@@ -1133,12 +1156,24 @@ export async function runSitePatch(
       known: prints,
       points,
     });
+    const holding = Object.fromEntries(
+      ((await held?.(tx)) ?? []).map((page) => [page.slug, page.reason]),
+    );
     const plan = (pages: TemplatePageRow[]) =>
       planSitePatch({
         template: pages,
         known,
         installed,
-        gone: { redirected, earlier, since, reached, deleted, moved, removed },
+        gone: {
+          redirected,
+          earlier,
+          since,
+          reached,
+          deleted,
+          moved,
+          removed,
+          held: holding,
+        },
         skip,
         replace,
         stored: rows.map((row) => ({
@@ -1205,6 +1240,13 @@ export async function runSitePatch(
     const withStore = reach ? store : undefined;
     const withCommunity = reach ? community : undefined;
     const withForms = reach ? forms : undefined;
+    const formOptions = {
+      apply,
+      at,
+      adding,
+      actor: sitePatchActor,
+      details: { sitePatch: true, templatePoint: point },
+    };
     if (!apply)
       return {
         actions,
@@ -1219,7 +1261,7 @@ export async function runSitePatch(
           ? { community: await withCommunity(tx, { apply, at }) }
           : {}),
         ...(samples?.line ? { components: samples.line } : {}),
-        forms: ((await withForms?.(tx, { apply, at, adding })) ?? []).map(
+        forms: ((await withForms?.(tx, formOptions)) ?? []).map(
           (form) => form.name,
         ),
       };
@@ -1360,21 +1402,8 @@ export async function runSitePatch(
     const talk = withCommunity
       ? await withCommunity(tx, { apply, at })
       : undefined;
-    // After the pages, whose Form blocks name them.
-    const showcaseForms = (await withForms?.(tx, { apply, at, adding })) ?? [];
-    if (showcaseForms.length)
-      await tx.insert(schema.auditLog).values(
-        showcaseForms.map((form) => ({
-          id: randomUUID(),
-          createdAt: at,
-          ...sitePatchActor,
-          action: "form.created",
-          targetType: "form",
-          targetId: form.id,
-          targetLabel: form.name,
-          details: { sitePatch: true, templatePoint: point, showcase: true },
-        })),
-      );
+    // After the pages, whose Form blocks name them. It audits them.
+    const showcaseForms = (await withForms?.(tx, formOptions)) ?? [];
     if (course.length)
       await tx.insert(schema.auditLog).values(
         course.map((path) => ({

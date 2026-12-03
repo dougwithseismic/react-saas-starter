@@ -2232,7 +2232,14 @@ Install site template, `site:reset` and the site patch bring them, and a person'
 - **The forms** they use (`showcaseForms`, fixed `template_form_` ids), installed live beside
   the page that shows each (`installShowcaseForms` in `modules/forms/showcases.ts`): the launch
   checklist's email form, Was this helpful?, Get started's qualifier, and the Try it here form, a
-  sandbox that asks nothing personal.
+  sandbox that asks nothing personal. A page counts as there by its address or, moved, by its
+  fixed id. Install site template, `site:reset` and the site patch each install them, and each
+  form, its steps and the launch checklist download are in the audit log (`form.created`,
+  `form.destination_added`, `download.created`) as whoever ran it: the admin, or "Site patch"
+  with the template's point. A form that can't be added holds its page back
+  (`showcasePagesHeld`): when a person deleted it (`form.deleted`), another form has its address,
+  or a person deleted the download it sends (`download.deleted`), the installs leave that page
+  out (the patch says why), so no overlay shows an empty form.
 - **The home page**: under the Sell band a `ProductGrid` of the shop's products led by Fit for
   Business, and under Teach the sample course with its free lesson one click away
   (`homeShowcases`, which `home.ts` puts after each group's band; `freeLessonPath`). The course's
@@ -2872,7 +2879,7 @@ then the new one, which looks the same.
   `showcaseForms`, `showcaseFormIds`, `homeShowcases`, `getStartedPage`, `membersGuidePage`,
   `freeLessonPath`, `builtWith`, `isTemplateOwned`); `liveSummary` and the header's `whenLive` in
   `feature-index.ts` and `blocks/nav.tsx`; `apps/server/src/modules/forms/showcases.ts`
-  (`installShowcaseForms`); `inPlaceAt` and `GET /api/site/in-place` in
+  (`installShowcaseForms`, `installShowcaseFormsFor`, `showcasePagesHeld`); `inPlaceAt` and `GET /api/site/in-place` in
   `modules/overlays/`; `apps/web/src/features/site/overlays/in-place-at.tsx` and
   `in-place-queries.ts`; `blocks/built-with.tsx` and `.css`; `spotting/` (`state.ts`,
   `blocks.ts`, `switch.tsx`, `layer.tsx` and their CSS); `apps/server/tests/unit/showcases.test.ts`,

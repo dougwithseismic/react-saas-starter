@@ -38,7 +38,10 @@ import {
   skippedSampleComponents,
 } from "./modules/components/samples.js";
 import { installSampleCourse } from "./modules/courses/service.js";
-import { installShowcaseForms } from "./modules/forms/showcases.js";
+import {
+  installShowcaseForms,
+  showcasePagesHeld,
+} from "./modules/forms/showcases.js";
 import { createGlossary } from "./modules/glossary/service.js";
 import { createAppEvents } from "./modules/hooks/service.js";
 import {
@@ -171,9 +174,10 @@ try {
     // The sample components (PRD 78, part A2), before the pages that hold
     // their instances; left out, the pages draw their cards as plain layers.
     components: skipComponents ? skippedSampleComponents : sitePatchComponents,
-    // The forms the showcases use (PRD 106), beside their pages.
-    forms: (tx, { apply, at, adding }) =>
-      installShowcaseForms(tx, { actorId: null, at, apply, adding }),
+    // The forms the showcases use (PRD 106), beside their pages; a
+    // showcase whose form can't be added is left out.
+    forms: (tx, options) => installShowcaseForms(tx, options),
+    held: (tx) => showcasePagesHeld(tx),
   });
   console.log(
     describeSitePatch(patch.actions, {

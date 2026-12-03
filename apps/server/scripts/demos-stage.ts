@@ -38,6 +38,7 @@ import {
   planSampleData,
 } from "../src/modules/demo/sample-data.js";
 import { installShowcaseForms } from "../src/modules/forms/showcases.js";
+import { sitePatchActor } from "../src/modules/pages/template-patch.js";
 import { resetTemplatePages } from "../src/modules/pages/template-reset.js";
 import { createStoreSamples } from "../src/modules/store/samples.js";
 import { stageBusinessClips } from "./demos-stage-biz.js";
@@ -111,7 +112,7 @@ try {
   // The sample course, for its lesson clips (PRD 99, part B2).
   await installSampleCourse(db, { actorId: null, at });
   // The forms the showcases use (PRD 106).
-  await installShowcaseForms(db, { actorId: null, at });
+  await installShowcaseForms(db, { actor: sitePatchActor, at });
 
   const auth = createAuth(db, env);
   // A just-signed-up account under a `sample_` id, with its sign-in and

@@ -3,6 +3,7 @@ import test from "node:test";
 import type { PageContent } from "@repo/contracts";
 import {
   pagePath,
+  showcaseFormIds,
   showcaseForms,
   showcaseOverlayIds,
   storePageSlugs,
@@ -21,7 +22,10 @@ import {
 } from "@repo/db";
 import { createAnswers } from "../../src/modules/answers/service.js";
 import { publishedBetween } from "../../src/modules/automations/publishes.js";
-import { installShowcaseForms } from "../../src/modules/forms/showcases.js";
+import {
+  installShowcaseForms,
+  showcasePagesHeld,
+} from "../../src/modules/forms/showcases.js";
 import { createGlossary } from "../../src/modules/glossary/service.js";
 import { createAppEvents } from "../../src/modules/hooks/service.js";
 import {
@@ -31,6 +35,7 @@ import {
   runSitePatch,
   sitePatchActor,
   type TemplatePageRow,
+  templatePoint,
   templateReach,
   templateRows,
 } from "../../src/modules/pages/template-patch.js";
@@ -1099,14 +1104,13 @@ test("the showcases come with their forms, once, and stay as a person left them"
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
   const made = await emptyDatabases([`site_patch_showcases_${suffix}`]);
   if (!made) return t.skip("the test database's user can't create databases");
-  const forms: Parameters<typeof runSitePatch>[1]["forms"] = (
-    tx,
-    { apply, at, adding },
-  ) => installShowcaseForms(tx, { actorId: null, apply, at, adding });
+  const forms: Parameters<typeof runSitePatch>[1]["forms"] = (tx, options) =>
+    installShowcaseForms(tx, options);
+  const held = showcasePagesHeld;
   const site = createDatabase(made.urls[0] as string);
   try {
     const { db } = site;
-    const dry = await runSitePatch(db, { apply: false, forms });
+    const dry = await runSitePatch(db, { apply: false, forms, held });
     assert.deepEqual(
       [...(dry.forms ?? [])].sort(),
       showcaseForms.map((form) => form.name).sort(),
@@ -1121,7 +1125,7 @@ test("the showcases come with their forms, once, and stay as a person left them"
       new RegExp(`Forms: ${showcaseForms.length} the showcases use to add`),
     );
 
-    const applied = await runSitePatch(db, { apply: true, forms });
+    const applied = await runSitePatch(db, { apply: true, forms, held });
     assert.equal(applied.forms?.length, showcaseForms.length);
     const stored = await db
       .select({
@@ -1159,19 +1163,48 @@ test("the showcases come with their forms, once, and stay as a person left them"
       .from(schema.pages)
       .where(inArray(schema.pages.id, Object.values(showcaseOverlayIds)));
     assert.equal(overlays.length, Object.values(showcaseOverlayIds).length);
-    const created = await db
-      .select({ targetId: schema.auditLog.targetId })
+    // Each form, its steps and the download, in the audit log by the
+    // patch, with its point.
+    const audited = await db
+      .select({
+        action: schema.auditLog.action,
+        targetId: schema.auditLog.targetId,
+        details: schema.auditLog.details,
+      })
       .from(schema.auditLog)
       .where(
         and(
-          eq(schema.auditLog.action, "form.created"),
+          inArray(schema.auditLog.action, [
+            "form.created",
+            "form.destination_added",
+            "download.created",
+          ]),
           eq(schema.auditLog.actorId, sitePatchActor.actorId),
         ),
       );
-    assert.equal(created.length, showcaseForms.length);
+    const of = (action: string) =>
+      audited
+        .filter((row) => row.action === action)
+        .map((row) => row.targetId)
+        .sort();
+    assert.deepEqual(
+      of("form.created"),
+      showcaseForms.map((form) => form.id).sort(),
+    );
+    assert.deepEqual(
+      of("form.destination_added"),
+      showcaseForms
+        .flatMap((form) => form.destinations.map(() => form.id))
+        .sort(),
+    );
+    assert.deepEqual(of("download.created"), [
+      "template_download_launch_checklist",
+    ]);
+    for (const row of audited)
+      assert.equal(row.details.templatePoint, templatePoint, row.action);
 
     // Again: nothing to add.
-    const again = await runSitePatch(db, { apply: false, forms });
+    const again = await runSitePatch(db, { apply: false, forms, held });
     assert.ok(!again.actions.some((action) => action.kind === "add"));
     assert.deepEqual(again.forms, []);
 
@@ -1214,7 +1247,7 @@ test("the showcases come with their forms, once, and stay as a person left them"
         targetLabel: pagePath(removed.slug),
       },
     ]);
-    const after = await runSitePatch(db, { apply: true, forms });
+    const after = await runSitePatch(db, { apply: true, forms, held });
     assert.deepEqual(after.forms, []);
     assert.ok(!after.actions.some((action) => action.kind === "add"));
     const left = new Map(
@@ -1243,6 +1276,133 @@ test("the showcases come with their forms, once, and stay as a person left them"
       .from(schema.pages)
       .where(eq(schema.pages.id, movedId));
     assert.equal(still?.slug, moved.slug);
+  } finally {
+    await site.pool.end();
+    await made.drop();
+  }
+});
+
+test("a showcase whose form can't be added is left out, and a moved one still gets its form", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async (t) => {
+  const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  const made = await emptyDatabases([`site_patch_held_${suffix}`]);
+  if (!made) return t.skip("the test database's user can't create databases");
+  const site = createDatabase(made.urls[0] as string);
+  try {
+    const { db } = site;
+    const at = new Date();
+    const person = { actorId: "owner", actorEmail: "owner@example.com" };
+    const checklist = showcaseForms.find(
+      (form) => form.id === showcaseFormIds.launchChecklist,
+    );
+    const helpful = showcaseForms.find(
+      (form) => form.id === showcaseFormIds.helpful,
+    );
+    const tryForm = showcaseForms.find(
+      (form) => form.id === showcaseFormIds.tryForm,
+    );
+    assert.ok(checklist && helpful && tryForm);
+    // The site has a form of its own at Was this helpful?'s address, and a
+    // person deleted the template's download before.
+    await db.insert(schema.forms).values({
+      id: `own_${suffix}`,
+      name: "Our own",
+      slug: helpful.slug,
+      draft: helpful.definition,
+    });
+    await db.insert(schema.auditLog).values({
+      id: crypto.randomUUID(),
+      createdAt: at,
+      ...person,
+      action: "download.deleted",
+      targetType: "download",
+      targetId: "template_download_launch_checklist",
+      targetLabel: templateDownload.title,
+    });
+    const options = {
+      forms: ((tx, options) =>
+        installShowcaseForms(tx, options)) satisfies Parameters<
+        typeof runSitePatch
+      >[1]["forms"],
+      held: showcasePagesHeld,
+    };
+    const dry = await runSitePatch(db, { apply: false, ...options });
+    const left = new Map(
+      dry.actions.flatMap((action) =>
+        action.kind === "leave" ? [[action.slug, action.reason]] : [],
+      ),
+    );
+    assert.match(
+      left.get(checklist.usedBy) ?? "",
+      /can't be added: a person deleted the download its form sends/,
+    );
+    assert.match(
+      left.get(helpful.usedBy) ?? "",
+      /can't be added: another form is at its form's address/,
+    );
+    assert.deepEqual(
+      [...(dry.forms ?? [])].sort(),
+      showcaseForms
+        .filter((form) => form !== checklist && form !== helpful)
+        .map((form) => form.name)
+        .sort(),
+    );
+
+    await runSitePatch(db, { apply: true, ...options });
+    const pages = await db
+      .select({ id: schema.pages.id })
+      .from(schema.pages)
+      .where(
+        inArray(schema.pages.id, [
+          showcaseOverlayIds.launchChecklist,
+          showcaseOverlayIds.helpful,
+        ]),
+      );
+    assert.deepEqual(pages, [], "no overlay with an empty form");
+    const stored = await db.select({ id: schema.forms.id }).from(schema.forms);
+    assert.deepEqual(
+      stored.map((form) => form.id).sort(),
+      [
+        `own_${suffix}`,
+        ...showcaseForms
+          .filter((form) => form !== checklist && form !== helpful)
+          .map((form) => form.id),
+      ].sort(),
+    );
+    assert.deepEqual(
+      await db.select({ id: schema.downloads.id }).from(schema.downloads),
+      [],
+    );
+
+    // A person moves the sandbox overlay, and its form goes (without a
+    // trace, as on a site that had it before forms came with it): found by
+    // its id, the overlay still gets its form, in the audit log as whoever
+    // installs it.
+    await db
+      .update(schema.pages)
+      .set({ slug: `overlays/ours-${suffix}` })
+      .where(eq(schema.pages.id, showcaseOverlayIds.tryForm));
+    await db.delete(schema.forms).where(eq(schema.forms.id, tryForm.id));
+    const added = await installShowcaseForms(db, { actor: person, at });
+    assert.deepEqual(added, [{ id: tryForm.id, name: tryForm.name }]);
+    const [entry] = await db
+      .select({
+        actorId: schema.auditLog.actorId,
+        details: schema.auditLog.details,
+      })
+      .from(schema.auditLog)
+      .where(
+        and(
+          eq(schema.auditLog.action, "form.created"),
+          eq(schema.auditLog.targetId, tryForm.id),
+          eq(schema.auditLog.actorId, person.actorId),
+        ),
+      );
+    assert.deepEqual(entry, {
+      actorId: person.actorId,
+      details: { showcase: true },
+    });
   } finally {
     await site.pool.end();
     await made.drop();

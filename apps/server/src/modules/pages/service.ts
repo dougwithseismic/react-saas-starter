@@ -53,13 +53,11 @@ import {
   type SitePage,
   siteLanguage,
   siteParts,
-  siteTemplate,
   slugFromPath,
   slugInRenamedFolder,
   splitLanguage,
   starterPageContent,
   storiesAwaitingApproval,
-  templateContent,
   withMeterNote,
   withoutEditorKeys,
   withSampleComponents,
@@ -125,7 +123,11 @@ import {
   pagePasswordMatches,
 } from "./gate.js";
 import { refuseUnsafeLinks } from "./links.js";
-import { templatePagesNow, templatePoint } from "./template-patch.js";
+import {
+  templatePagesNow,
+  templatePoint,
+  templateRows,
+} from "./template-patch.js";
 import { recordFirstVersions, recordVersion } from "./versions.js";
 
 type Row = typeof schema.pages.$inferSelect;
@@ -2200,37 +2202,47 @@ export function createPages(
      * Adds the site template's pages, published, or only those with the
      * slugs in `only` (the store's system pages, PRD 93). Pages whose
      * address is already taken are left alone, so it never overwrites
-     * anyone's work. The whole template comes with its sample components
-     * (PRD 78, part A2), which the about page's cards are instances of: a
-     * missing one is added first, never one an admin deleted, each add or
-     * update audited as the admin (`actorEmail`) in the same transaction,
-     * and a page holds instances only of the ones whose live copy is the
-     * template's. An older template's copy used on pages that aren't the
-     * template's now is kept if the template's drops something it had
-     * (`used`).
+     * anyone's work, and so are those in `leave` (a showcase whose form
+     * can't be added, PRD 106). The whole template comes with its sample
+     * components (PRD 78, part A2), which the about page's cards are
+     * instances of: a missing one is added first, never one an admin
+     * deleted, each add or update audited as the admin (`actorEmail`) in the
+     * same transaction, and a page holds instances only of the ones whose
+     * live copy is the template's. An older template's copy used on pages
+     * that aren't the template's now is kept if the template's drops
+     * something it had (`used`).
      */
     async installTemplate(
       actorId: string,
       {
         only,
         actorEmail = "",
-      }: { only?: readonly string[]; actorEmail?: string } = {},
+        leave = [],
+      }: {
+        only?: readonly string[];
+        actorEmail?: string;
+        leave?: readonly string[];
+      } = {},
     ) {
       const at = now();
-      const chosen = only
-        ? siteTemplate.filter((page) => only.includes(page.slug))
-        : siteTemplate;
+      const template = only
+        ? templateRows().filter((page) => only.includes(page.slug))
+        : templateRows();
+      const chosen = template.filter((page) => !leave.includes(page.slug));
+      const left = template
+        .filter((page) => leave.includes(page.slug))
+        .map((page) => page.slug);
       if (!chosen.length)
         return {
           created: [],
-          skipped: [],
+          skipped: left,
           components: [],
           updated: [],
           used: [],
         };
       const rowsFor = (ready: ReadonlySet<string>) =>
         chosen.map((page) => {
-          const content = withSampleComponents(templateContent(page), ready);
+          const content = withSampleComponents(page.content, ready);
           return {
             // A showcase's fixed id (PRD 106), which its forms and links name.
             id: page.id ?? crypto.randomUUID(),
@@ -2298,9 +2310,12 @@ export function createPages(
       );
       return {
         created: created.map((row) => row.slug),
-        skipped: chosen
-          .map((page) => page.slug)
-          .filter((slug) => !created.some((row) => row.slug === slug)),
+        skipped: [
+          ...chosen
+            .map((page) => page.slug)
+            .filter((slug) => !created.some((row) => row.slug === slug)),
+          ...left,
+        ],
         /** The sample components it added, by name. */
         components,
         /** The older copies of them it brought up to the template, by name. */

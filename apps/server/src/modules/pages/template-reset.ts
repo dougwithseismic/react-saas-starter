@@ -50,11 +50,21 @@ export function templatePageRows(ready: ReadonlySet<string>, at: Date) {
  * In `tx`: locks the template's pages, adds the sample components (audited
  * as the site patch, with `details`), and replaces every template page.
  * One an admin deleted or changed stays as it is, and the pages draw its
- * cards as plain layers.
+ * cards as plain layers. The pages in `leave` (a showcase whose form can't
+ * be added, PRD 106) are taken away and not put back. Returns the slugs it
+ * put back.
  */
 export async function resetTemplatePages(
   tx: Transaction,
-  { at, details }: { at: Date; details: Record<string, unknown> },
+  {
+    at,
+    details,
+    leave = [],
+  }: {
+    at: Date;
+    details: Record<string, unknown>;
+    leave?: readonly string[];
+  },
 ): Promise<{ slugs: string[]; components: SampleComponents }> {
   const slugs = siteTemplate.map((page) => page.slug);
   const replacing = or(
@@ -81,6 +91,9 @@ export async function resetTemplatePages(
     audit: { ...sitePatchActor, details: { ...details, templatePoint } },
   });
   await tx.delete(schema.pages).where(replacing);
-  await tx.insert(schema.pages).values(templatePageRows(components.ready, at));
-  return { slugs, components };
+  const rows = templatePageRows(components.ready, at).filter(
+    (row) => !leave.includes(row.slug),
+  );
+  if (rows.length) await tx.insert(schema.pages).values(rows);
+  return { slugs: rows.map((row) => row.slug), components };
 }
