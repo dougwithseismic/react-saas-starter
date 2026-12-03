@@ -151,3 +151,14 @@ Open items:
   components only.
 - A note pinned on a part that's since gone sits where it was in the frame, with no "removed"
   label as a page comment has.
+- The read-only demo viewer passes `requireAdmin` for reads, so `GET /api/admin/design/annotations`
+  and `/api/admin/design/inbox` show it notes' author names, avatars, bodies and mentions
+  unmasked. PRD 114A's viewer masking takes these on (found by its builder on ebe1d7e7).
+
+**In production (2026-12-03)**
+
+Merged as ebe1d7e7 (#164), deployed 06:06Z; migration 0097 ran on deploy. Checked live: the
+annotation, inbox and fix routes answer 401 without a session; as the demo viewer the admin header
+shows "Inbox: 0 waiting for an agent, 0 ready to review, 0 mentions", `/admin/design/c/block:Section`
+draws its three frames, and Notes shows "0 open · 0 resolved" with its filters and "No notes yet".
+Production had no comment threads at deploy, so no note was exposed to the viewer.
