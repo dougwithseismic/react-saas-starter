@@ -134,6 +134,13 @@ const AdminNewsletterPostPage = lazy(
 const AdminNewsletterSendingPage = lazy(
   () => import("../features/newsletter/admin/sending"),
 );
+// Account emails edited in the admin (PRD 116, part B)
+const AdminEmailTemplatesPage = lazy(
+  () => import("../features/email/admin/templates"),
+);
+const AdminEmailTemplatePage = lazy(
+  () => import("../features/email/admin/template"),
+);
 // Welcome emails and referrals (PRD 100, part B)
 const AdminNewsletterGrowPage = lazy(
   () => import("../features/newsletter/admin/grow"),
@@ -1521,6 +1528,17 @@ const adminNewsletterPost = createRoute({
   component: AdminNewsletterPostPage,
   validateSearch: (search) => newsletterPostSearch.parse(search),
 });
+// Admin → Email → Templates (PRD 116, part B): the kind is in the URL.
+const adminEmailTemplates = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "email/templates",
+  component: AdminEmailTemplatesPage,
+});
+const adminEmailTemplate = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "email/templates/$kind",
+  component: AdminEmailTemplatePage,
+});
 // The landing pages of the audience's email links: never indexed.
 const landing = (page: "ConfirmPage" | "UnsubscribePage" | "DownloadPage") =>
   lazyRouteComponent(() => import("../features/audience/landing"), page);
@@ -1953,6 +1971,8 @@ const routeTree = root.addChildren([
     adminNewsletterSending,
     adminNewsletterGrow,
     adminNewsletterPost,
+    adminEmailTemplates,
+    adminEmailTemplate,
     adminCommunity,
     adminComments,
   ]),

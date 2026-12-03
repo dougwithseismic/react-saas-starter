@@ -1,6 +1,6 @@
 ---
 title: Email
-summary: Every email through one provider, Resend by default or Amazon SES. Account mail (resets, verification, sign-in links, invitations, orders, forms, courses and the rest) goes from EMAIL_FROM on a mail. subdomain, each kind a React Email template in packages/emails, and the newsletter from news.; bounces for both come back on one webhook. Also how to change a template or add a kind.
+summary: Every email through one provider, Resend by default or Amazon SES. Account mail (resets, verification, sign-in links, invitations, orders, forms, courses and the rest) goes from EMAIL_FROM on a mail. subdomain, each kind a React Email template in packages/emails that admins can reword in Admin → Emails, and the newsletter from news.; bounces for both come back on one webhook. Also how to change a template or add a kind.
 area: Platform
 order: 12
 ---
@@ -21,10 +21,14 @@ are two streams, each from its own subdomain, so one can't hurt the other's repu
   their own suppressions.
 
 Each kind of account email is a React Email template in `packages/emails/src/templates/`, in
-the repo. To change what an email says or how it looks, edit its template. There are no
-templates to publish anywhere and no per-email settings: with a provider and `EMAIL_FROM` set,
-every kind sends, so magic links, order confirmations, course emails and the rest are all on
-together. Account mail never adds anyone to a marketing list.
+the repo. Admins can reword any of them without a deploy in **Admin → Emails**: the subject,
+preview line and words, in React Email's editor, with the variables that email is given. The
+frame stays the template's (the site's name on top, the footer saying why the email came), a
+saved edit is what the next email of its kind sends, every save is kept as a version, and Reset
+goes back to the template in code. To change how every email looks, edit the templates. There
+are no templates to publish anywhere and no per-email settings: with a provider and
+`EMAIL_FROM` set, every kind sends, so magic links, order confirmations, course emails and the
+rest are all on together. Account mail never adds anyone to a marketing list.
 
 Email is optional. Without a provider or `EMAIL_FROM` the app runs, nothing throws, and each
 feature says email isn't set up: the sign-in page leaves out magic links, Admin → Audience says
@@ -163,6 +167,60 @@ server (below), or set `RESEND_API_KEY` and an `EMAIL_FROM` on a domain verified
   enquiries go (`CONTACT_EMAIL`, or every admin).
 - **Sign-in by emailed link.** On once account email is set up.
 
+**Edits made in the admin (PRD 116, part B).** Admin → Emails saves an edit as a row in
+`email_templates` (`packages/db/src/schema/email-templates.ts`): the kind, a version number per
+kind, the subject, the preview line, the words as the editor's JSON (`content`), who saved it and
+when. A Reset is a row whose `content` is null. The sender looks up the kind's latest row before
+each send, through `templateEdit(kind)` in `apps/server/src/modules/email/edits.ts`, which
+`app.ts` (and the `jobs:run` and `hooks:fire` scripts) point at the table with
+`setTemplateEdits`; with no row, or a Reset, it sends the template in code. If the lookup fails,
+or the saved edit won't render, it logs a warning and sends the template in code, so neither a
+database fault nor a broken edit ever stops a password reset. A caller can pass `{ edit }` as the sender's second
+argument to choose the words itself (the test send does).
+
+`renderEmail(kind, data, brand, edit)` renders an edit inside the kind's own template: the
+template's `Layout` draws the frame and `editedWords` (`packages/emails/src/edited.tsx`) draws
+the words in its place, through TipTap's static renderer into the same React Email parts the
+templates use (a level-1 heading is a `Title`, a button an `Action`, paragraphs, lists, quotes,
+dividers, code and columns' contents). So an edited email has the same HTML-and-text pair, the
+same footer and the same `List-Unsubscribe` as the template. Variables are written `{{name}}`
+and filled with the email's values, escaped like any text:
+
+- Each kind is given only some variables (`emailTemplateVariables` in
+  `packages/contracts/src/emails.ts`), and some it can't do without: `{{url}}` for the link
+  emails, `{{body}}` for the message emails. Saving refuses a draft that uses a variable the kind
+  isn't given or leaves out one it needs, naming it (`emailTemplateProblem`).
+- `{{body}}` on a paragraph of its own is the message itself, as the server wrote it: its
+  paragraphs, or its HTML where the server made a table or report (an order, a weekly report).
+- A link or button whose address isn't `http:`, `https:` or `mailto:` once filled in is dropped
+  (a button with a blank `{{url}}` too); the words of a link stay.
+- The subject is filled in and kept to one line. A blank preview line falls back to the
+  template's.
+
+The editor starts from each template's own words: `templateDefault(kind, origin)` renders the
+template in words-only mode (`useWordsOnly` in `layout.tsx`), where `Title`, `Paragraph`,
+`Note` and `Action` draw plain `<h1>`, `<p>` and the editor's button link, with `{{name}}`
+tokens in place of values. The preview and test send use the template's `PreviewProps` as
+sample values (`sampleData`), with the site's own address. The preview is the server's render,
+so it's what arrives; the page compares its size with Gmail's clip (102 KB, the same
+`newsletterLimits.clipBytes` the newsletter checks), warning from 90 KB.
+
+The API (`apps/server/src/modules/email/routes.ts`), all behind `requireAdmin`, so viewers read
+and only admins write:
+
+| Route | Does |
+| --- | --- |
+| `GET /api/admin/email/templates` | every kind, whether an edit sends, its version and who saved it |
+| `GET /api/admin/email/templates/{kind}` | its variables, its template in code, what sends now with sample values, the latest edit and the last 50 versions, without their words |
+| `GET /api/admin/email/templates/{kind}/versions/{version}` | one version's words, to load into the editor; `edit` is null for a Reset |
+| `POST /api/admin/email/templates/{kind}/preview` | a draft rendered with sample values, and its size; saves nothing |
+| `PUT /api/admin/email/templates/{kind}` | saves a draft as the next version; 400 names a missing or unknown variable |
+| `POST /api/admin/email/templates/{kind}/reset` | back to the template in code, kept as a version |
+| `POST /api/admin/email/templates/{kind}/test` | sends the draft given, or what sends now, to the signed-in admin; 400 for a draft Save would refuse, 409 when email isn't set up, 502 when the provider refuses |
+
+Saves, resets and test sends are in the audit log (`email.template_saved`,
+`email.template_reset`, `email.template_test_sent`, target `email_template`); previews aren't.
+
 **Bounces and complaints.** The newsletter's webhook serves both streams: Resend's at
 `/api/newsletter/webhooks/resend`, or SES's SNS topic at `/api/newsletter/webhooks/ses`. Each
 event carries the stream its message was tagged with. Newsletter events work as the
@@ -206,7 +264,17 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
   `subject` and preview props.
 - `packages/emails/src/layout.tsx`: the shared frame and palette (`Layout`, `Title`,
   `Paragraph`, `Action`, `Note`, `Words`).
-- `packages/emails/src/index.ts`: the `templates` map and `renderEmail`.
+- `packages/emails/src/index.ts`: the `templates` map, `renderEmail`, `templateDefault` and
+  `sampleData`.
+- `packages/emails/src/edited.tsx`: `editedWords`, an admin's edit as React Email parts.
+- `packages/contracts/src/emails.ts`: also `emailTemplateVariables`, `emailTemplateProblem`,
+  the clip sizes and the editor API's schemas.
+- `packages/db/src/schema/email-templates.ts`: `email_templates`, every saved version.
+- `apps/server/src/modules/email/templates.ts`: `createEmailTemplates` (list, detail, preview,
+  save, reset, test send); `edits.ts`: `setTemplateEdits` and `templateEdit`; `routes.ts`: the
+  admin API.
+- `apps/web/src/features/email/admin/`: the list (`templates.tsx`), the editor
+  (`template.tsx`) and React Email's editor with variable chips (`body-editor.tsx`).
 - `apps/server/src/modules/auth/email.ts`: `TransactionalEmail`, `createEmailSender`,
   `emailConfigured`, `missingEmailSettings`, `emailSetupHint`, `createTemplateEmail`.
 - `apps/server/src/modules/email/transport.ts`: the Resend, SES and fake transports, shared by
@@ -223,6 +291,9 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
 - `apps/server/src/config/env.ts`: the settings above.
 - `apps/server/src/index.ts`: the start-up warning for missing settings.
 - `apps/server/tests/unit/email.test.ts`: every kind, the transports, failures and the settings.
+- `apps/server/tests/unit/email-templates.test.ts` and
+  `tests/integration/email-templates.test.ts`: edits, defaults, the variable checks and the
+  admin API.
 - `apps/server/tests/fixtures/email.ts`: `testEmailEnv` and `recordingEmail`, the real sender
   over the fake transport.
 
@@ -237,6 +308,26 @@ They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/co
 3. For a change to every email (the palette, the type, the footer), edit
    `packages/emails/src/layout.tsx`.
 4. Run `pnpm --filter @repo/server exec tsx --test tests/unit/email.test.ts`.
+
+### Reword an email without a deploy
+
+1. Open Admin → Emails and choose the email.
+2. Change the subject, preview line or words. Press `/` in the words for blocks (headings,
+   buttons, lists, columns) and select text for formatting and links. A variable chip adds
+   `{{name}}` where the cursor was; a struck-through variable is one this email isn't given.
+3. Read the preview on the right: it's the server's render with sample values. Send me a test
+   sends the draft to your own address.
+4. Save. The next email of the kind uses it. History loads any earlier version back into the
+   editor; Reset to default goes back to the template in code.
+
+### Give an email another variable
+
+1. If `EmailData` doesn't carry the value, add it there and to the senders that know it.
+2. Add its name and label to `emailVariables`, and to the kind's list in
+   `emailTemplateVariables` (in `required` too if the email is no use without it).
+3. Map it to the email's value in `variableValues` (`packages/emails/src/edited.tsx`).
+4. Run `tests/unit/email-templates.test.ts`: it checks every kind's starting words use only
+   its variables.
 
 ### Send a new kind of email from a module
 
@@ -255,8 +346,11 @@ Say a `"welcome"` email:
 5. Call it after your database work commits, and decide what a failure means. The sender
    throws; catch and log if the email must not undo the action. Check `emailConfigured(env,
    "welcome")` first if the feature should say email isn't set up instead.
-6. The unit test sends every kind in `emailKinds`, so it covers the new one. Add a case for
-   anything special about it.
+6. Give it variables in `emailTemplateVariables`, a label and description in
+   `emailKindLabels`, and words that `templateDefault` can draw (use `Title`, `Paragraph`,
+   `Note` and `Action` from `layout.tsx`). Admin → Emails lists it.
+7. The unit tests send every kind in `emailKinds` and check every kind's starting words, so they
+   cover the new one. Add a case for anything special about it.
 
 ### Set up Resend
 
@@ -301,6 +395,10 @@ Easy DKIM, and add the three DKIM records SES shows for it.
 - Don't send mail from the browser. Only the server holds the provider's keys.
 - Tests never call Resend or SES. They use `fakeTransport` and the fixtures in
   `tests/fixtures/email.ts`.
+- An admin's edit changes the words, never the frame: the brand, the footer and
+  `List-Unsubscribe` stay the template's. Fill variables as text (escaped), and only let
+  `http:`, `https:` and `mailto:` addresses through.
+- The sender never waits on or fails for an edit: a failed lookup sends the template in code.
 
 ## Check it
 
@@ -311,6 +409,14 @@ Easy DKIM, and add the three DKIM records SES shows for it.
 - `tests/integration/auth-features.test.ts` (needs `TEST_DATABASE_URL`) sends through the fake
   transport: sign-up survives a failing verification email, and a magic link sent through it
   signs in.
+- `pnpm --filter @repo/server exec tsx --test tests/unit/email-templates.test.ts`: an edit
+  inside the frame with variables filled and escaped, unsafe links dropped, `{{body}}` keeping
+  the server's HTML, every kind's starting words, and saving's variable checks.
+- `tests/integration/email-templates.test.ts` (needs `TEST_DATABASE_URL`): the list and
+  detail, refused drafts, the preview, a viewer's read-only access, a save that the next email
+  uses, the test send, Reset, a failing lookup still sending, and the audit log.
+- `pnpm --filter @repo/web exec playwright test tests/e2e/email-templates.spec.ts`: the editor
+  against a stubbed API.
 - `pnpm --filter @repo/emails preview`, then open http://localhost:3070 to read every template.
 - Start the server without `RESEND_API_KEY` or `EMAIL_FROM` and look for the warning in the log
   and the Account emails row in Admin → Setup.

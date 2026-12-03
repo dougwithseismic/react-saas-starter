@@ -13,6 +13,8 @@ import { createLogger } from "./lib/logger.js";
 import { createEventStore } from "./modules/analytics/store.js";
 import { createTemplateEmail } from "./modules/auth/email.js";
 import { organizationEntitlements } from "./modules/billing/queries.js";
+import { setTemplateEdits } from "./modules/email/edits.js";
+import { createEmailTemplates } from "./modules/email/templates.js";
 import { signHookFileLinks } from "./modules/forms/files.js";
 import { createAppEvents } from "./modules/hooks/service.js";
 
@@ -44,6 +46,10 @@ if (!app.job(name)) {
 const env = readEnvironment();
 const { db, pool } = createDatabase(env.DATABASE_URL);
 const logger = createLogger(env);
+// Emails go out with the edits admins saved, as the server sends them.
+setTemplateEdits(createEmailTemplates(db, env).current, (message) =>
+  logger.warn(message),
+);
 const events = createEventStore(db, { logger });
 // The same context the server gives a job: plans as billing reads them,
 // analytics and email.

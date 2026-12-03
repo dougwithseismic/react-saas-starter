@@ -1,0 +1,36 @@
+import {
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import { user } from "./auth.js";
+
+/**
+ * An admin's edits to an account email (PRD 116, part B), one row per save.
+ * A kind's latest row is what sends; one whose content is null is a Reset,
+ * so the kind is back on its template in code. Older rows are its history.
+ */
+export const emailTemplates = pgTable(
+  "email_templates",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind").notNull(),
+    version: integer("version").notNull(),
+    subject: text("subject"),
+    preview: text("preview"),
+    // The editor's TipTap document; null for a Reset.
+    content: jsonb("content").$type<Record<string, unknown>>(),
+    authorId: text("author_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex("email_templates_kind_version_idx").on(t.kind, t.version),
+  ],
+);

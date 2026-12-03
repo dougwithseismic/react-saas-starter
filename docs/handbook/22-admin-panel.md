@@ -598,7 +598,7 @@ Drizzle renders unqualified columns in single-table selects.
 current page in an `<Outlet />`. The sections come from `adminGroups` in
 `apps/web/src/features/admin/nav.ts`: Overview and Setup with no heading, then Site (Pages,
 Overlays, Media, Forms, Experiments), SEO (Answers, Glossary), Growth (Analytics, Audience,
-Affiliates), Customers (Users, Organisations, Subscriptions) and Settings (Site settings, Integrations, Developers, Alerts,
+Affiliates), Customers (Users, Organisations, Subscriptions) and Settings (Site settings, Emails, Integrations, Developers, Alerts,
 Status, Automations, Agents, Audit),
 with Docs and "Back to the app" at the foot (`adminFoot`). Each section has `to`, `label`, a
 Lucide `icon` and `count`, a key of `AdminOverview` shown as a badge (or `null`). A group's
@@ -633,6 +633,14 @@ engines won't see the switch. While the site isn't live,
 `AdminShell`, saying what visitors see (with coming soon's launch time, in the site's time zone), See
 what visitors see and Change status (hidden on the Site status page itself). It reads
 `siteStatusOptions` without retrying and draws nothing if the status can't be read.
+
+**Emails (PRD 116, part B).** Emails (`/admin/email/templates`) lists the 15 kinds of account
+email, whether each sends an admin's edit or its template in code, and who changed it last. A row
+opens its editor at `/admin/email/templates/<kind>` (`features/email/admin/`): the subject,
+preview line and words in React Email's editor, the variables that email is given, the server's
+preview of the draft with its size against Gmail's clip, Send me a test, Reset to default and the
+version history. [Email](email) has how edits send. Viewers see the editor read-only; the server
+refuses their writes (`requireAdmin`), and saves, resets and test sends are in the audit log.
 
 **Store (PRD 93, part A).** One sidebar entry, Store (`/admin/store`), opens three tabs at their
 own addresses: Products (`/admin/store`, with `?q=`, `?status=` and `?page=`), Categories

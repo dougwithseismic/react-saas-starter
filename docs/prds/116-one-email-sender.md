@@ -112,3 +112,43 @@ The research's section 7 lists the files, settings, tests and docs that change. 
 - The email demo clip still showed Loops' setup row after the deploy (the recipe had changed but
   the clip hadn't been re-recorded), so it was re-recorded and published.
 - Open: an unused `_kind` argument, and setup hints that name only Resend when SES is chosen.
+
+### Part B (built 2026-12-04, branch `autopilot/116b-email-templates`, from main after part A)
+
+- **Data.** `email_templates` (migration 0112, numbered again at merge if another lands first): one row per saved version,
+  `(kind, version)` unique, `content` jsonb null for a Reset. The next version is
+  `coalesce(max(version), 0) + 1` in the insert, retried once on a unique violation.
+- **Sending.** `createEmailSender` asks `templateEdit(kind)` (`modules/email/edits.ts`) for the
+  kind's latest words before rendering; `app.ts`, `jobs-run.ts` and `hooks-fire.ts` register the
+  lookup with `setTemplateEdits`, so the ten or so places that build a sender didn't change. A
+  lookup failure, or a saved edit that won't render, logs and sends the code template.
+  `SendOptions.edit` overrides it (the test send, which refuses a draft Save would refuse).
+- **Rendering.** `renderEmail(kind, data, brand, edit)` renders the kind's own template with the
+  edit's words in place of its children (a `LayoutContext` mode), so the frame, footer, text part
+  and `List-Unsubscribe` are the template's. `editedWords` maps TipTap JSON through
+  `renderJSONContentToReactElement` onto `Title`, `Paragraph`, `Action`, `Section`, `Hr` and the
+  marks; unknown nodes render their children. Variables are filled as text; links and buttons
+  keep only `http(s):`/`mailto:` addresses; `{{body}}` alone in a paragraph becomes the server's
+  body (its HTML where there is one).
+- **The editor's start.** `templateDefault` renders each template in a words-only mode with
+  `{{name}}` tokens, giving plain `<h1>`/`<p>`/button-link HTML the editor parses into its own
+  nodes. A unit test checks every kind's start uses only its allowed variables and includes the
+  required ones.
+- **Variables.** `emailTemplateVariables`: link kinds get `name`, `url`, `siteName` (+
+  `organizationName` or `title`), `url` required; message kinds get `subject`, `body`, `url`,
+  `siteName` (+ `name`, `replyTo`), `body` required. `emailTemplateProblem` is shared by the page
+  and the server.
+- **Web.** `/admin/email/templates` and `/admin/email/templates/$kind` (Settings → Emails).
+  `@react-email/editor` 1.8 with its default theme CSS, a decoration plugin that shows
+  `{{name}}` as chips (struck through when not allowed), the server's preview in an iframe
+  (debounced, 400 ms), the size against the newsletter's `newsletterLimits.clipBytes` (warning
+  from 90 KB), test send, Reset, History with Load (each version's words are fetched from
+  `…/versions/{version}` when loaded; the detail lists versions without them), unsaved-changes
+  guard and ⌘S. The template in code and its sample render once per kind per server. The editor's bubble menus are hidden while it
+  isn't focused: its button menu otherwise opened on load.
+- **Optional extras.** The demo login reads (server `requireAdmin`, the page read-only). The
+  newsletter shell and the agent drafting tool aren't built.
+- **Tests.** Unit `email-templates.test.ts` (5) and a sender case in `email.test.ts` (saved edit,
+  explicit null, broken edit falls back), integration `email-templates.test.ts` (1, the whole
+  flow incl. versions, a refused test draft and audit), e2e `email-templates.spec.ts` (2 ×
+  desktop/mobile).
