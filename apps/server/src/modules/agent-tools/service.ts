@@ -15,7 +15,9 @@ import {
   agentToolSourceSchema,
   isReadOnly,
   isSampleData,
+  listedToolName,
   sampleDataCopy,
+  toolOfListedName,
 } from "@repo/contracts";
 import {
   alias,
@@ -58,6 +60,7 @@ import {
   defineTool,
   describe,
   inputJsonSchema,
+  takeContext,
   viewersMay,
   windowCounter,
 } from "./registry.js";
@@ -239,7 +242,10 @@ export function createAgentTools(
   const analytics =
     options.analytics ??
     createMcpAnalytics(db, { logger: options.logger, now });
-  analytics.useTools((name) => registry.get(name) !== undefined);
+  analytics.useTools({
+    has: (name) => registry.get(name) !== undefined,
+    list: (caller) => listTools(caller),
+  });
   // Each tool's input keys: the demo login reads only these, and only the
   // names of tools that exist (PRD 114).
   const inputKeys = new Map(
@@ -262,8 +268,10 @@ export function createAgentTools(
     const rows = await db.select().from(settings);
     return new Map(rows.map((row) => [row.name, row]));
   }
-  // Read-only tools are on and tools that write are off until an admin says.
-  const enabledByDefault = (tool: AgentTool) => tool.annotations.readOnlyHint;
+  // Read-only tools are on and tools that write are off until an admin
+  // says, unless the tool says otherwise.
+  const enabledByDefault = (tool: AgentTool) =>
+    tool.on ?? tool.annotations.readOnlyHint;
   type SettingRow = typeof settings.$inferSelect;
   const isEnabled = (tool: AgentTool, row: SettingRow | undefined) =>
     row ? row.enabled : enabledByDefault(tool);
@@ -282,6 +290,31 @@ export function createAgentTools(
     const text = row?.description || tool.description;
     return modeOf(tool, row) === "approval" ? `${text} ${approvalNote}` : text;
   };
+
+  /** The tools this caller may use, with admins' description overrides. */
+  async function listTools(
+    caller: AgentCaller,
+  ): Promise<AgentToolDescriptor[]> {
+    const audience = audienceOf(caller.session);
+    const readOnly = isReadOnly(caller.session?.user.role);
+    const [rows, offer] = await Promise.all([
+      settingsByName(),
+      analytics.offer(),
+    ]);
+    return registry.all
+      .filter(
+        (tool) =>
+          canUse(audience, tool.audience) &&
+          !(readOnly && !viewersMay(tool)) &&
+          isEnabled(tool, rows.get(tool.name)),
+      )
+      .map((tool) => ({
+        ...describe(tool, listedDescription(tool, rows.get(tool.name)), {
+          context: offer.context,
+        }),
+        name: listedToolName(tool.name, offer.postHog),
+      }));
+  }
 
   // Keeps the input's key names, and the input itself only with full
   // capture on, redacted (PRD 113). Never throws. Old calls and proposals
@@ -373,6 +406,7 @@ export function createAgentTools(
         headers: caller.headers,
         auditAlso: (entry) => also.push(entry),
         organizationId,
+        caller,
       });
       await audit();
       // The shared demo login sees sample people, never real ones.
@@ -587,22 +621,7 @@ export function createAgentTools(
 
     throttle,
 
-    /** The tools this caller may use, with admins' description overrides. */
-    async list(caller: AgentCaller): Promise<AgentToolDescriptor[]> {
-      const audience = audienceOf(caller.session);
-      const readOnly = isReadOnly(caller.session?.user.role);
-      const rows = await settingsByName();
-      return registry.all
-        .filter(
-          (tool) =>
-            canUse(audience, tool.audience) &&
-            !(readOnly && !viewersMay(tool)) &&
-            isEnabled(tool, rows.get(tool.name)),
-        )
-        .map((tool) =>
-          describe(tool, listedDescription(tool, rows.get(tool.name))),
-        );
-    },
+    list: listTools,
 
     /**
      * Calls a tool after checking, in order: the rate limits, that it exists
@@ -628,7 +647,9 @@ export function createAgentTools(
         };
 
       const started = performance.now();
-      const tool = registry.get(name);
+      const tool = registry.get(toolOfListedName(name));
+      // The agent's intent (PRD 113, part B) never reaches the tool.
+      const taken = takeContext(input);
       const finish = async (outcome: CallOutcome) => {
         await record({
           tool: tool?.name ?? name,
@@ -636,7 +657,8 @@ export function createAgentTools(
           source,
           durationMs: Math.round(performance.now() - started),
           outcome,
-          input,
+          input: taken.input,
+          intent: taken.intent,
           toolAudience: tool?.audience ?? null,
         });
         return outcome;
@@ -649,7 +671,7 @@ export function createAgentTools(
         .where(eq(settings.name, tool.name))
         .limit(1);
       if (!isEnabled(tool, row)) return finish(missing);
-      const admitted = admit(tool, caller.session, input);
+      const admitted = admit(tool, caller.session, taken.input);
       if (!admitted.ok) return finish(admitted);
       const toolWait =
         userId === undefined ? null : toolCounters.get(tool.name)?.take(userId);

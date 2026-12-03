@@ -433,3 +433,82 @@ applies.
 - `apps/server/tests/unit/mcp-analytics.test.ts`: the new comparison windows.
 - `apps/web/tests/e2e/agents-analytics.spec.ts`: today drawn as so far, an admin removing the
   samples, and the viewer's note without the button.
+
+### Part B: intent and missing capabilities (2026-12-03)
+
+Branch `autopilot/113b-intents-and-missing`, migration `mcp-intents` (`0109_mcp-intents.sql`, numbered
+at merge): `agent_tool_calls.intent` and `intent_source`, `mcp_analytics_settings.context_parameter`
+(default on), the tables `agent_capability_requests` and `agent_capability_groups`, and partial
+indexes on `agent_tool_calls.created_at` for calls with an intent and for calls to a name no tool
+has, so Intents and Missing don't scan the whole log. No template point: no template page changes.
+
+**Intent.**
+
+- `describe()` in `agent-tools/registry.ts` adds the optional `context` string to every tool's
+  listing while the setting is on (`contextParameter` in `packages/contracts/src/mcp-analytics.ts`:
+  15 to 25 words, at most 300 characters). `takeContext` takes it off the input before `admit`
+  whatever the setting, so no tool or strict schema ever sees it, and `createRegistry` refuses a
+  tool whose input has a `context` of its own.
+- `record` keeps it as the call's intent (`intent_source = "context_parameter"`) only while the
+  setting is on, cleaned like a client's text and redacted. Nothing is inferred.
+- Intents are clustered when read, with no model (`wording.ts`): filler words dropped, endings
+  cut by a small stemmer, and two wordings sharing at least half their words join. The cluster's
+  label is its commonest wording. The Intents view reads the newest 5,000 calls with an intent in
+  the range; a tool's drawer lists its top five; a session carries its first.
+
+**Missing.**
+
+- `request_capability` is public and on by default (`on: true`, though it writes), takes `goal`,
+  `wanted`, `rating` (1 to 5) and `feedback`, and answers with up to five of the caller's own
+  listed tools closest to the request by shared words (rarer words and name words count more).
+  It's listed as `get_more_tools` while PostHog is sending, and answers to both names.
+- 20 requests an hour from one caller key (429 `RATE_LIMITED`). Requests are kept 90 days.
+- Requests are grouped when stored, against the first request of the newest 500 groups, so a
+  group never moves. Unknown-tool calls join the feed as `tool:<name>` from the call log (30 days).
+- Marks (`planned`, `built` with the tool it became, `wont_do`; `open` takes it off) are in
+  `agent_capability_groups`, audited as `mcp_analytics.capability_updated`. The prune drops marks
+  on request groups with no request left; marks on unknown tools stay.
+- PostHog gets `$mcp_intent` and `$mcp_intent_source` on tool calls, and `$mcp_missing_capability`
+  and `$mcp_feedback` from the tool.
+
+**Admin → Agents → Analytics.** Two more views, Intents and Missing (`agents-intents.tsx`), in the
+URL like the rest. Missing's marks are a select per group (built asks which tool); viewers read
+them but can't change them. The tool drawer lists top intents; the session list shows each
+session's intent and the drawer each call's where it changes. Settings gain "Ask agents what
+they're doing". At 390px the six view buttons fill the row edge to edge.
+
+**The Sessions list is now headed by its last call.** It was headed "Started" but ordered by the
+latest call, so a long session that began days ago sat at the top with an old date. The column is
+now "Last call" with the last call's time, and the line above says the list is the 50 with the
+latest calls.
+
+**`get_mcp_usage`** adds the top ten intent clusters and the top ten missing groups with their
+marks, ratings and notes, every caller's wording as `{ callerSupplied }`.
+
+**Demo privacy (PRD 114).** A real agent's intent, request, note and client name read "Hidden in the
+demo", counts kept. The sample activity's calls never share an intent cluster with real ones, and a
+real request never joins a sample group, so the clusters and groups the demo reads whole hold only
+sample text. An unknown tool's name is hidden in its key too.
+
+**Deleting an account** nulls its calls' intents and deletes its capability requests.
+
+**Samples.** The sample activity now says what each session is doing most of the time, and asks
+for something on most days (some with a rating), from generators of their own, so the calls are
+unchanged and the generator stays `v1`. Calls written before part B have no intent; the hourly
+top-up fills in from there, so production's board shows intents for new days first.
+
+**Clip.** The `mcp-analytics` recipe adds the Intents and Missing views after Sessions; it needs
+re-recording and publishing after merge.
+
+**Tests.**
+
+- `apps/server/tests/unit/mcp-intents.test.ts`: stemming, likeness, clustering (sample and real
+  apart), closest tools, the `context` argument and the request schema.
+- `apps/server/tests/integration/mcp-intents.test.ts`: the new routes' auth, intent over MCP, the setting,
+  `get_more_tools` under PostHog, grouping, closest tools, Missing and its marks (audit,
+  404), ratings, `get_mcp_usage`, the rate limit, forgetting an account, the prune, and a real
+  request kept out of a sample group.
+- `apps/server/tests/unit/demo-privacy.test.ts`: Intents and Missing as the demo reads them.
+- `apps/web/tests/e2e/agents-analytics.spec.ts`: drawer intents, the session's intent, the
+  setting, Intents and Missing (marking one built), a viewer reading Missing without marking, and
+  the view switch at 390px.

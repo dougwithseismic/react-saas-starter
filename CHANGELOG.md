@@ -2,6 +2,24 @@
 
 ## 2026-12-03
 
+### See what agents are helping people do, and what they couldn't find (PRD 113, part B) · New
+- Every MCP tool now offers agents an optional `context` input: in 15 to 25 words, what the
+  person they're helping is trying to do. The tool never sees it; the call keeps it, with contact
+  details taken out. Turn it off with **Ask agents what they're doing** under the Overview.
+- **Admin → Agents → Analytics → Intents** groups what agents said, alike wordings together, with
+  the tools used for each and sessions to open. A tool's details list its top intents, and each
+  session shows what it was doing.
+- A new `request_capability` tool lets an agent say what it was trying to do and what would have
+  helped. It gets back the closest tools it can use, and can rate your server and leave a note.
+  With PostHog sending it's `get_more_tools`, so PostHog's missing-capability view fills too.
+- **Missing** lists what agents asked for and tool names they called that don't exist, most asked
+  first. Mark each **Planned**, **Built** (with the tool it became) or **Won't do**; agents'
+  ratings and notes are below.
+- Your agent's `get_mcp_usage` now includes the top intents and missing tools.
+- Fixed: Sessions was headed "Started" but listed sessions by their latest call. It's now headed
+  **Last call**, with that call's time.
+- Try it: open **Admin → Agents → Analytics** and choose **Intents**.
+
 ### Open a pull request through your agent, and publish only approved reviews (PRD 112, part B) · New
 - **Open a pull request** in Ship's menu, or on a review board, hands the code your agent wrote
   for design tasks back to it. Your agent commits it on its branch and opens the pull request with

@@ -16,7 +16,7 @@ Each caller sees only the tools for who they are:
 
 | Audience | Who | Starting tools |
 | --- | --- | --- |
-| `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
+| `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms`, `request_capability` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
 | `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component`, `get_mcp_usage`, `list_design_tasks`, `get_component_context`, `save_component_variants`, `update_design_task`, `list_annotations`, `reply_to_annotation`, `mark_annotation_fixed`, `get_status`, `draft_incident_update`, `get_review_bundle`, `write_review_brief` |
 
@@ -706,7 +706,10 @@ block doesn't reset it. All counters live in memory, per server process.
 | `GET /api/admin/mcp-analytics/tools/{name}?range=&harness=` | admin or viewer | a tool's errors by type, slowest calls, harnesses, argument keys and captured calls |
 | `GET /api/admin/mcp-analytics/sessions?range=&harness=&tool=` | admin or viewer | agent sessions, newest first |
 | `GET /api/admin/mcp-analytics/sessions/{key}` | admin or viewer | one session's calls in order |
-| `GET`, `PATCH /api/admin/mcp-analytics/settings` `{ captureArguments?, sendToPostHog? }` | admin (PATCH audited) | full capture and sending to PostHog |
+| `GET /api/admin/mcp-analytics/intents?range=&harness=` | admin or viewer | what agents said they were doing, clustered (PRD 113, part B) |
+| `GET /api/admin/mcp-analytics/missing?range=&harness=` | admin or viewer | requested capabilities and unknown tools, grouped and marked, with agents' ratings (part B) |
+| `PATCH /api/admin/mcp-analytics/missing/{key}` `{ status, builtTool? }` | admin (audited) | marks a group `open`, `planned`, `built` or `wont_do`; 404 when there's no such group (part B) |
+| `GET`, `PATCH /api/admin/mcp-analytics/settings` `{ captureArguments?, sendToPostHog?, contextParameter? }` | admin (PATCH audited) | full capture, sending to PostHog and the `context` argument |
 | `DELETE /api/admin/mcp-analytics/samples` | admin (audited) | removes the sample agent activity for good: `{ removed }` (PRD 113, part A2) |
 
 A POST to the call route or to `/api/mcp` with an `Origin` header other than `APP_ORIGIN` is
@@ -778,7 +781,7 @@ caller's `client`); `/api/mcp` ignores it. It only names a harness: it grants no
 
 ### MCP analytics
 
-PRD 113 part A. `modules/mcp-analytics/` (`createMcpAnalytics`) writes each call, reads the
+PRD 113 parts A and B. `modules/mcp-analytics/` (`createMcpAnalytics`) writes each call, reads the
 numbers back, rolls days up and forwards to PostHog. `service.ts` only calls `analytics.record`
 where it used to insert the row; the hourly upkeep calls `analytics.prune`.
 
@@ -819,6 +822,12 @@ when it looks like a name, and capped in number (below).
   by the same rule, at most five.
 - With full capture on, `arguments` and `response`: redacted JSON, at most 2 KB each, never for an
   admin tool (`redact.ts`).
+- `intent` and `intent_source` (part B): what the agent said in the `context` argument, cleaned
+  like a client's text, redacted and at most 300 characters, with `context_parameter`; null when
+  it sent none or the setting is off. Nothing is inferred. Deleting an account nulls them too.
+  Intents reads them through a partial index of the calls that have one
+  (`agent_tool_calls_intent_idx`), and Missing reads calls to a name no tool has through another
+  (`agent_tool_calls_unknown_idx`).
 
 **Redaction** (`redact.ts`). Each string is cut to its limit plus 256 characters before any
 pattern runs, and every pattern is bounded, so a megabyte costs what a short string does. A cut
@@ -961,7 +970,10 @@ bytes of it, so a megabyte of empty strings or arrays costs what 2 KB of text do
   too, since every visitor shares it. The sample activity's `sample_` calls and its `c:sample_…`
   and `d:sample_…` sessions read whole, people and all; its clients are harnesses the app names,
   so they read whole anyway. A tool no tool has, like the sample `create_page`, still reads
-  "Unknown tool" in the totals. `get_mcp_usage` doesn't mark
+  "Unknown tool" in the totals. In part B a real agent's intent, request, note and own client
+  name read "Hidden in the demo" (or as its initials): an intent cluster reads whole only when
+  every session it names is a sample's, a request group only when it's a sample group, and an
+  unknown tool's name never, in its key too. `get_mcp_usage` doesn't mark
   the product's placeholders as `callerSupplied`. The rules are under "Demo privacy"
   in [the admin panel's page](22-admin-panel.md).
 
@@ -987,6 +999,13 @@ the way sample data adds orders (see [Admin panel](admin-panel)).
   write to the audit log have `sample_` ids, so the read-only demo reads all of it whole (PRD
   114), while a real admin's calls beside them stay masked.
 - Rows go into `agent_tool_calls` directly: never through `record`, so never to PostHog.
+- Part B: most sessions say what the person was doing (`intent`, worded a couple of ways so the
+  Intents view groups them), and on most days an agent asks for something with
+  `request_capability`, sometimes rating the server (`sampleRequestsOn`, ids
+  `sample_mcp_v1_req_<YYYYMMDD>_<n>`, in groups `r:sample_mcp_v1_req_<n>`). Both come from
+  generators of their own, so the calls are as before and `v1` stands: calls written before part
+  B have no intent, and the top-up fills in from there. Topping up, the day-30 trim and removal
+  treat sample requests as they do sample calls (`sampleRequests`).
 - The job row `mcp-sample-activity` marks them as there, and its time is how far they reach. The
   hourly upkeep tops them up to now after it rolls up and prunes (`topUpSampleActivity`, under
   the row's lock, inserting with `ON CONFLICT DO NOTHING`), so the 7-day board never runs dry,
@@ -1021,10 +1040,57 @@ tiles' sparklines and the tools' sparklines draw the last point dashed with a ho
 its readout says "so far", so a day that has barely begun reads as under way, not as a fall. A
 line under the tiles says what the changes compare.
 
+**Intent and missing tools** (part B).
+
+- **The `context` argument.** While `contextParameter` is on, every tool's listing (`tools/list`
+  and `GET /api/agent/tools`, through `describe(tool, …, { context: true })` in `registry.ts`)
+  offers an optional `context` string of at most 300 characters asking for a 15 to 25 word
+  summary of what the person is trying to do, the convention PostHog's MCP analytics reads.
+  `call()` takes it off the input before `admit` (`takeContext`), whatever the setting, so no
+  tool ever sees it and a tool's own strict schema doesn't refuse it; `createRegistry` refuses a
+  tool whose input has a `context` of its own. `record` keeps it as the call's intent only while
+  the setting is on.
+- **Intents are grouped when they're read** (`wording.ts`): words are lower-cased, filler words
+  left out and endings cut (`stem`, so "pages" and "paging" meet), and two wordings sharing at
+  least half their words (`likeness` ≥ `alike`) join one cluster. `report.intents` clusters the
+  newest 5,000 calls with an intent in the range (30 days at most, like every per-call read),
+  labels each cluster with its commonest wording, and keeps up to three other wordings, its top
+  tools and three sessions; `tool()` lists the tool's top five, and sessions carry their first
+  intent. No model reads them. The sample activity's calls cluster apart from real ones, so a
+  real agent's words never join a cluster the demo reads whole.
+- **`request_capability`** (`tools.ts`; public, on by default though it writes, since `on: true`
+  overrides `readOnlyHint` for the default) takes `goal`, `wanted`, a `rating` from 1 to 5 and
+  `feedback` (`capabilityRequestSchema`; at least one). With PostHog sending it's listed as
+  `get_more_tools`, the name PostHog's missing-capability view reads, and answers to both
+  (`call()` maps the name back). `analytics.requestCapability`:
+  - refuses past 20 requests an hour from one caller key (429 `RATE_LIMITED`);
+  - cleans and redacts the text like an intent (500 characters, the note 1,000);
+  - answers with up to five of the caller's own listed tools closest to what it asked
+    (`closestTools`: shared words weighted by rarity, a name's words counting double), so the
+    agent may still finish;
+  - stores it in `agent_capability_requests` (`capabilities.ts`), in the group of the newest 500
+    groups' first requests it's most alike, or a group of its own (`r:<id>`); a rating alone is
+    group `feedback`. Groups are made when stored, so they never move; requests are kept 90 days.
+    A real request never joins a sample group (`r:sample_…`).
+- **Missing** (`capabilities.missing`) puts request groups beside names agents called that no tool
+  has (`unknown_tool` calls, read from each call, so 30 days at most, as `tool:<name>`; a name a
+  tool has since taken drops out), most asked first, 100 at most, with three examples each (an
+  unknown tool's example is the caller's intent then), the tools agents were pointed to, and the
+  ratings' average and newest 20 notes. `PATCH /api/admin/mcp-analytics/missing/{key}` marks a
+  group `planned`, `built` (with the tool it became, which must be one) or `wont_do` in
+  `agent_capability_groups`; `open` takes the mark off. It's admin-only and audited as
+  `mcp_analytics.capability_updated`. The prune drops requests after 90 days and marks on
+  request groups with none left; marks on unknown tools stay, since a name can come back.
+- **`get_mcp_usage`** adds `intents` (top ten clusters) and `missing` (top ten groups with their
+  marks, the ratings and notes), every caller's wording as `{ callerSupplied }`.
+- **Signed-in requests** are audited as any write tool's call is ("Ran a write tool").
+
 **Settings.** `mcp_analytics_settings` has one row:
 
 - `captureArguments`: off by default.
 - `sendToPostHog`: on by default, but it does nothing without `POSTHOG_PROJECT_KEY`.
+- `contextParameter` (part B): on by default; off, tools stop offering `context` and any sent is
+  dropped. Clients see the change when they next list the tools.
 
 A PATCH is admin-only (viewers get 403) and audited as `mcp_analytics.settings_updated`. Each
 server caches the row for 10 seconds, so a change reaches the others within that. Turning
@@ -1036,7 +1102,10 @@ server caches the row for 10 seconds, so a change reaches the others within that
   events when it's full, and sent 50 at a time with the server's `posthog-node` client with GeoIP
   off.
 - Events use `@posthog/mcp`'s names:
-  - `$mcp_tool_call`, or `$mcp_unknown_tool` for a tool that doesn't exist;
+  - `$mcp_tool_call`, or `$mcp_unknown_tool` for a tool that doesn't exist, with `$mcp_intent`
+    and `$mcp_intent_source` when the call had one (part B);
+  - `$mcp_missing_capability` (`goal`, `wanted`, `suggested_tools`) and `$mcp_feedback`
+    (`rating`, `feedback`) from `request_capability`, whose calls are named `get_more_tools`;
   - `$mcp_tools_list`;
   - `$mcp_initialize`, for `initialize` and `server/discover`.
 - Properties are PostHog's `$mcp_*` ones, plus `$session_id`. PostHog wants a UUIDv7 whose time
@@ -1068,8 +1137,9 @@ server caches the row for 10 seconds, so a change reaches the others within that
 **Agents → Analytics** (`apps/web/src/features/admin/agents-analytics.tsx`, route
 `/admin/agents/analytics`).
 
-- The URL holds the view (`overview`, `tools`, `clients` or `sessions`), the range, `harness`,
-  `sort`, and an open `tool` or `session`.
+- The URL holds the view (`overview`, `tools`, `clients`, `sessions`, `intents` or `missing`),
+  the range, `harness`, `sort`, and an open `tool` or `session`. On a phone the six views fill
+  the row edge to edge.
 - Overview has five tiles with sparklines, a calls and errors chart, the busiest tools, the top
   clients, and the settings (with loading and error states). Each tile's change is against
   `comparison`, and a line under them says against what: the same hours the day before (24h),
@@ -1079,11 +1149,18 @@ server caches the row for 10 seconds, so a change reaches the others within that
   "An admin can remove them." At 90d the tiles read
   "Agent sessions (counted by day)" and "Callers a day (average)".
 - Tools is a sortable table (Calls, Error rate, p50, p95, …), with a drawer of errors by type, the
-  slowest calls, harnesses, parameters sent, captured calls, and "Sessions that called it".
+  slowest calls, harnesses, parameters sent, top intents, captured calls, and "Sessions that
+  called it".
 - Clients are harness and version rows (Error rate, and Listings, "since <day>" when the range
   starts mid-day). Clicking one filters by its harness.
 - `(other)` rows have no drawer and can't be picked.
-- Sessions is a list, with a drawer showing the calls in order.
+- Sessions is a list of the 50 with the latest calls, headed by its last call's time, with each
+  session's intent, and a drawer showing the intent and the calls in order (a call's own intent
+  where it changes).
+- Intents and Missing are in `agents-intents.tsx`. Intents lists the clusters with their other
+  wordings, their tools (which open the tool's drawer) and sessions (which open the session).
+  Missing lists the groups with a select to mark each (built asks which tool; viewers can't),
+  and the ratings.
 - Drawers (`Inspector` in `list.tsx`, shared with the other admin lists) take focus when they
   cover the page (fixed, under 1100 px), close on Escape outside a text field, menu or dialog,
   and hand focus to the shown item's row (see [Admin panel](admin-panel)). Lists leave Escape
@@ -1258,11 +1335,14 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - The buyer's tools join this registry; never give them a list, route or check of their own.
   Never name a starter tool `app_…`.
 - `readOnlyHint` must be true only for tools that change nothing. It decides whether a tool is on
-  by default and whether browsers ask the visitor before running it.
+  by default (unless `on` says otherwise, as `request_capability`'s does) and whether browsers
+  ask the visitor before running it.
 - Never log or store tool inputs' values, except a proposal's (kept to run it later, shown only to
   admins and pruned after 30 days) and full capture's (PRD 113: an admin setting, off by default,
-  redacted, at most 2 KB, never for admin tools). The call log keeps the input's key names only;
-  keep it that way, and don't put inputs in log lines from handlers.
+  redacted, at most 2 KB, never for admin tools), and part B's `context` and
+  `request_capability` text, which agents are told reaches the site's owner, cleaned and redacted.
+  The call log keeps the input's key names only; keep it that way, and don't put inputs in log
+  lines from handlers.
 - MCP analytics never stores a caller's raw address (only `callerKeyOf`'s keyed hash), never
   guesses a harness (add a row to `harnessRules`, with a test, instead), and never sends an email
   to PostHog. The call log is written before anything goes to PostHog, and nothing PostHog or

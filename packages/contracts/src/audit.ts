@@ -281,6 +281,7 @@ export const auditActions = {
   "agent_proposal.approved": "Approved an agent's proposal",
   "agent_proposal.declined": "Declined an agent's proposal",
   "mcp_analytics.settings_updated": "Changed the MCP analytics settings",
+  "mcp_analytics.capability_updated": "Marked a missing agent capability",
   // Sample agent activity (PRD 113, part A2): the site patch or the sample
   // data script adds it; an admin or the script removes it.
   "mcp_analytics.samples_added": "Added the sample agent activity",

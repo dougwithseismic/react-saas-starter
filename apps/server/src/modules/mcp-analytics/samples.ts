@@ -27,6 +27,13 @@
  *   leaves every rollup as true as it was. They count wherever calls count,
  *   as sample orders do in the store's numbers, get_mcp_usage included, and
  *   never reach PostHog: they're written here, never through record().
+ * - Most sessions say what the person was doing (part B's intent), as an
+ *   agent filling the `context` argument would, worded a couple of ways so
+ *   the Intents view groups them; and now and then an agent asks for what
+ *   it didn't find (part B's request_capability), sometimes rating the
+ *   server, with `sample_mcp_v1_req_` ids. Both are drawn from generators of
+ *   their own, so the calls are the same as before part B: calls written
+ *   then have no intent, and the board fills in as the upkeep adds days.
  * - Removing them deletes the row and every sample call in one transaction,
  *   and notes the removal even when there was nothing to remove. An upkeep
  *   holds the row locked while it adds, so a removal waits for it or the
@@ -60,7 +67,12 @@ import { type Random, seeded } from "../experiments/stats.js";
 import { userCallerKey } from "./client.js";
 import { conversationKey, derivedKey } from "./sessions.js";
 
-const { agentToolCalls: calls, auditLog, jobRuns } = schema;
+const {
+  agentToolCalls: calls,
+  agentCapabilityRequests: requests,
+  auditLog,
+  jobRuns,
+} = schema;
 const hour = 3_600_000;
 const day = 24 * hour;
 
@@ -113,6 +125,8 @@ export function sampleCallerOf(callerKey: string | null) {
  * and reports and the removal read only them.
  */
 export const sampleCalls = sql`${calls.id} like ${sql.raw(`'${idPattern}%'`)}`;
+/** Sample capability requests (part B), by the same prefix. */
+export const sampleRequests = sql`${requests.id} like ${sql.raw(`'${idPattern}%'`)}`;
 /** Every call but the samples: together they're every call, once. */
 export const realCalls = not(sampleCalls);
 
@@ -292,6 +306,108 @@ const missing: Tool = {
 };
 const timeLimitMs = 10_000;
 
+// What the people agents help are doing (part B), each said two ways, as
+// different agents would put it.
+const teamIntents: (readonly [string, number])[] = [
+  [
+    "Checking which pricing experiment is winning so the team can pick a variant before Friday's launch",
+    3,
+  ],
+  ["Seeing which pricing test variant is winning before Friday's launch", 2],
+  ["Updating the pricing page copy to match the new annual plan discount", 2],
+  ["Changing the pricing page text for the annual plan discount", 1],
+  ["Summarising this week's contact form submissions for the sales meeting", 2],
+  ["Summarising contact form submissions for the weekly sales meeting", 1],
+  [
+    "Auditing the site for broken links and slow pages before the redesign goes live",
+    1,
+  ],
+  ["Finding which agent tools fail most often and why", 1],
+];
+const visitorIntents: (readonly [string, number])[] = [
+  [
+    "Comparing this product's pricing plans for a five-person marketing team",
+    3,
+  ],
+  ["Comparing pricing plans for a small marketing team", 2],
+  ["Finding out what the affiliate program pays and how to join", 2],
+];
+// How many sessions say what they're doing.
+const intentShare = 0.7;
+
+type Request = {
+  // Its group, as storing them would make it: requests worded alike.
+  group: string;
+  goal: string;
+  wanted: string;
+  suggested: string[];
+  team: boolean;
+};
+// What agents asked for (part B), and the tools they were pointed to.
+const asked: (readonly [Request, number])[] = [
+  [
+    {
+      group: "page",
+      goal: "Adding a landing page for the spring sale",
+      wanted: "A tool to create a new page from a title and path",
+      suggested: ["propose_page_edit", "get_page_text", "list_site_pages"],
+      team: true,
+    },
+    3,
+  ],
+  [
+    {
+      group: "page",
+      goal: "Making a new page for the webinar sign-up",
+      wanted: "Create a new page with a title and a path",
+      suggested: ["propose_page_edit", "get_page_text", "list_site_pages"],
+      team: true,
+    },
+    2,
+  ],
+  [
+    {
+      group: "schedule",
+      goal: "Publishing the launch announcement at 9am on Monday",
+      wanted: "A tool to schedule a page to publish at a set time",
+      suggested: ["propose_page_edit", "get_page_text"],
+      team: true,
+    },
+    2,
+  ],
+  [
+    {
+      group: "traffic",
+      goal: "Reporting last month's signups by traffic source",
+      wanted: "Read access to traffic and conversion numbers by source",
+      suggested: ["get_experiments_dashboard", "get_site_audit"],
+      team: true,
+    },
+    2,
+  ],
+  [
+    {
+      group: "trial",
+      goal: "Signing up after comparing the plans",
+      wanted: "A way to start a free trial from the chat",
+      suggested: ["get_pricing"],
+      team: false,
+    },
+    2,
+  ],
+];
+const notes: (readonly [readonly [number, string], number])[] = [
+  [
+    [
+      4,
+      "The experiment tools are clear and quick; page editing needs a way to create pages.",
+    ],
+    2,
+  ],
+  [[5, "Pricing and terms answered everything I was asked."], 1],
+  [[3, "Proposals work, but I couldn't schedule anything."], 1],
+];
+
 function pick<T>(random: Random, items: readonly (readonly [T, number])[]) {
   const total = items.reduce((sum, [, weight]) => sum + weight, 0);
   let at = random() * total;
@@ -322,10 +438,17 @@ export function sampleCallsOn(start: number): SampleCall[] {
   const sessions = Math.round((swell + random() * 5) * (weekend ? 0.45 : 1));
   const stamp = new Date(start).toISOString().slice(0, 10).replaceAll("-", "");
   const rows: SampleCall[] = [];
+  // Intents come from a generator of their own, so the calls are as they
+  // were before part B.
+  const says = seeded(226_000 + number);
   for (let n = 0; n < sessions; n++) {
     const client = pick(random, clients);
     const harness = harnesses.get(client) as string;
     const visitor = !client.person || random() < 0.25;
+    const intent =
+      says() < intentShare
+        ? pick(says, visitor ? visitorIntents : teamIntents)
+        : null;
     const callerKey = !client.person
       ? partner
       : visitor
@@ -367,6 +490,8 @@ export function sampleCallsOn(start: number): SampleCall[] {
             )
           : null,
         argKeys: tool.args(random),
+        intent,
+        intentSource: intent ? "context_parameter" : null,
         createdAt: new Date(at),
       });
       at += (20 + random() * 220) * 1000;
@@ -390,6 +515,67 @@ export function sampleCallsOn(start: number): SampleCall[] {
       row.sessionKey = key;
     }
   }
+  return rows;
+}
+
+type SampleRequest = typeof requests.$inferInsert & {
+  createdAt: Date;
+};
+
+/**
+ * One UTC day's sample capability requests (part B): none to two, the same
+ * whenever they're made, each in the group of those worded alike.
+ */
+function sampleRequestsOn(start: number): SampleRequest[] {
+  const number = Math.floor(start / day);
+  const random = seeded(339_000 + number);
+  const weekday = new Date(start).getUTCDay();
+  const count = Math.floor(random() * (weekday === 0 || weekday === 6 ? 2 : 3));
+  const stamp = new Date(start).toISOString().slice(0, 10).replaceAll("-", "");
+  const rows: SampleRequest[] = [];
+  for (let n = 0; n < count; n++) {
+    const request = pick(random, asked);
+    const client = request.team
+      ? (pick(random, clients.slice(0, 3)) as Client)
+      : (clients[3]?.[0] as Client);
+    const harness = harnesses.get(client) as string;
+    const callerKey = client.person
+      ? userCallerKey(client.person.id)
+      : (visitors[n % visitors.length] as string);
+    const note = random() < 0.4 ? pick(random, notes) : null;
+    rows.push({
+      id: `${sampleDataPrefix}mcp_${generatorVersion}_req_${stamp}_${n}`,
+      groupKey: `r:${sampleDataPrefix}mcp_${generatorVersion}_req_${request.group}`,
+      goal: request.goal,
+      wanted: request.wanted,
+      rating: note?.[0] ?? null,
+      feedback: note?.[1] ?? null,
+      suggested: request.suggested,
+      userId: null,
+      callerKey,
+      harness,
+      clientVersion: client.version,
+      sessionKey: sampleSession(
+        conversationKey(callerKey, harness, `sample-req-${stamp}-${n}`),
+      ),
+      createdAt: new Date(start + (9 + random() * 9) * hour),
+    });
+  }
+  return rows;
+}
+
+/** What a day's generator `on` makes from `from` up to `to` (ms). */
+function between<Row extends { createdAt: Date }>(
+  on: (start: number) => Row[],
+  from: number,
+  to: number,
+) {
+  const rows: Row[] = [];
+  for (let start = Math.floor(from / day) * day; start < to; start += day)
+    for (const row of on(start)) {
+      const time = row.createdAt.getTime();
+      if (time >= from && time < to) rows.push(row);
+    }
   return rows;
 }
 
@@ -419,13 +605,21 @@ export async function sampleActivityReach(db: Database) {
 
 /** The sample calls made from `from` up to `to` (ms). */
 export function sampleCallsBetween(from: number, to: number) {
-  const rows: SampleCall[] = [];
-  for (let start = Math.floor(from / day) * day; start < to; start += day)
-    for (const row of sampleCallsOn(start)) {
-      const time = row.createdAt.getTime();
-      if (time >= from && time < to) rows.push(row);
-    }
-  return rows;
+  return between(sampleCallsOn, from, to);
+}
+
+/**
+ * Writes the calls (and part B's requests) made from `from` up to `to` not
+ * there yet; returns how many calls it wrote.
+ */
+async function insertBetween(tx: Transaction, from: number, to: number) {
+  const asks = between(sampleRequestsOn, from, to);
+  if (asks.length)
+    await tx
+      .insert(requests)
+      .values(asks)
+      .onConflictDoNothing({ target: requests.id });
+  return insertCalls(tx, sampleCallsBetween(from, to));
 }
 
 /** Writes calls not there yet; returns how many it wrote. */
@@ -477,10 +671,7 @@ export async function installSampleActivity(
         .set({ lastRunAt: sql`greatest(${jobRuns.lastRunAt}, ${at})` })
         .where(eq(jobRuns.name, sampleActivityJob));
     const time = at.getTime();
-    const added = await insertCalls(
-      tx,
-      sampleCallsBetween(firstDay(time), time),
-    );
+    const added = await insertBetween(tx, firstDay(time), time);
     if (fresh)
       await tx.insert(auditLog).values({
         id: auditId(),
@@ -512,12 +703,14 @@ export async function topUpSampleActivity(db: Database, at = new Date()) {
       .for("update");
     if (!row) return null;
     const time = at.getTime();
+    const oldest = new Date(firstDay(time));
+    await tx.delete(calls).where(and(sampleCalls, lt(calls.createdAt, oldest)));
     await tx
-      .delete(calls)
-      .where(and(sampleCalls, lt(calls.createdAt, new Date(firstDay(time)))));
+      .delete(requests)
+      .where(and(sampleRequests, lt(requests.createdAt, oldest)));
     const from = Math.max(row.lastRunAt.getTime(), firstDay(time));
     if (from >= time) return 0;
-    const added = await insertCalls(tx, sampleCallsBetween(from, time));
+    const added = await insertBetween(tx, from, time);
     await tx
       .update(jobRuns)
       .set({ lastRunAt: at })
@@ -546,6 +739,7 @@ export async function removeSampleActivity(
       .where(eq(jobRuns.name, sampleActivityJob))
       .returning({ name: jobRuns.name });
     const gone = await tx.delete(calls).where(sampleCalls);
+    await tx.delete(requests).where(sampleRequests);
     const removed = gone.rowCount ?? 0;
     await tx
       .insert(jobRuns)

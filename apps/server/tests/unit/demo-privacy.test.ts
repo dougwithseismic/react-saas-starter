@@ -14,6 +14,8 @@ import { studentLabel } from "../../src/modules/courses/imports.js";
 import { scoredAnswersShown } from "../../src/modules/forms/privacy.js";
 import {
   mcpHarnessShown,
+  mcpIntentsShown,
+  mcpMissingShown,
   mcpPlaceholders,
   mcpQueryFor,
   mcpSessionShown,
@@ -451,6 +453,7 @@ test("MCP analytics shows a caller's client and words only on sample calls", () 
     argKeys: ["note"],
     arguments: '{"note":"Biscuit knows"}',
     response: null,
+    intent: "Renewing Margot Quillfeather's plan",
   });
   const session = (key: string, user: { id: string } | null) => ({
     key,
@@ -467,6 +470,7 @@ test("MCP analytics shows a caller's client and words only on sample calls", () 
     calls: 1,
     errors: 1,
     tools: ["get_my_account"],
+    intent: "Renewing Margot Quillfeather's plan",
   });
   const real = mcpSessionShown(
     {
@@ -489,12 +493,15 @@ test("MCP analytics shows a caller's client and words only on sample calls", () 
   assert.equal(real.calls[0]?.arguments, hiddenInDemo);
   assert.equal(real.calls[0]?.errorMessage, hiddenInDemo);
   assert.equal(real.calls[0]?.response, null);
+  // What the agent said it was doing can name who it helped.
+  assert.equal(real.calls[0]?.intent, hiddenInDemo);
+  assert.equal(real.session.intent, hiddenInDemo);
   // get_my_account takes no input: a key sent to it is a caller's.
   assert.deepEqual(real.calls[0]?.argKeys, ["Other keys (1)"]);
   // The demo seed's calls and callers read whole.
   const sample = mcpSessionShown(
     {
-      session: session("c:seed", { id: "sample_user_priya" }),
+      session: session("c:sample_seed", { id: "sample_user_priya" }),
       calls: [call("sample_mcp_20261203_1", "c:seed")],
     },
     viewer,
@@ -503,6 +510,8 @@ test("MCP analytics shows a caller's client and words only on sample calls", () 
   assert.equal(sample.session.user?.name, "Margot Quillfeather");
   assert.equal(sample.calls[0]?.arguments, '{"note":"Biscuit knows"}');
   assert.deepEqual(sample.calls[0]?.argKeys, ["note"]);
+  assert.equal(sample.calls[0]?.intent, "Renewing Margot Quillfeather's plan");
+  assert.equal(sample.session.intent, "Renewing Margot Quillfeather's plan");
   assert.equal(
     mcpHarnessShown("Other (Margot's agent)", viewer, "sample_mcp_1"),
     "Other (Margot's agent)",
@@ -619,6 +628,26 @@ test("MCP analytics names only the tools and keys the server has", () => {
         { key: "quillfeather", calls: 2 },
       ],
       samples: [],
+      intents: [
+        {
+          label: "Finding Margot's form",
+          calls: 3,
+          sessions: 2,
+          tools: [{ tool: "get_form", calls: 3 }],
+          wordings: ["Margot's form"],
+          sessionKeys: ["c:real", "c:sample_one"],
+          lastAt: "2026-12-03T00:00:00.000Z",
+        },
+        {
+          label: "Checking the sample form",
+          calls: 1,
+          sessions: 1,
+          tools: [{ tool: "get_form", calls: 1 }],
+          wordings: [],
+          sessionKeys: ["c:sample_two"],
+          lastAt: "2026-12-03T00:00:00.000Z",
+        },
+      ],
     },
     viewer,
     registered,
@@ -627,6 +656,18 @@ test("MCP analytics names only the tools and keys the server has", () => {
     { key: "formId", calls: 4 },
     { key: "Other keys (2)", calls: 4 },
   ]);
+  // Intents: a cluster with any real session is hidden, counts kept; the
+  // seed's read whole.
+  assert.deepEqual(detail.intents[0], {
+    label: hiddenInDemo,
+    calls: 3,
+    sessions: 2,
+    tools: [{ tool: "get_form", calls: 3 }],
+    wordings: [],
+    sessionKeys: ["c:sample_one"],
+    lastAt: "2026-12-03T00:00:00.000Z",
+  });
+  assert.equal(detail.intents[1]?.label, "Checking the sample form");
   // A name no tool has opens empty, and filters on one match nothing.
   assert.equal(mcpToolFor("get_form", viewer, registered), "get_form");
   assert.notEqual(mcpToolFor("margot_q", viewer, registered), "margot_q");
@@ -710,6 +751,7 @@ test("MCP analytics hides versions that aren't one, and the demo login's own ses
         calls: 2,
         errors: 1,
         tools: ["get_my_account", "margot.quillfeather.07700900461"],
+        intent: null,
       },
       calls: [],
     },
@@ -777,6 +819,133 @@ test("MCP analytics reads the sample activity's sessions whole", () => {
     ).session.user?.name,
     "Margot Quillfeather",
   );
+});
+
+test("MCP analytics shows the sample activity's intents and requests, and hides a real agent's", () => {
+  const at = "2026-12-03T00:00:00.000Z";
+  const cluster = (label: string, sessionKeys: string[]) => ({
+    label,
+    calls: 4,
+    sessions: 2,
+    tools: [{ tool: "get_pricing", calls: 4 }],
+    wordings: [`${label}, put another way`],
+    sessionKeys,
+    lastAt: at,
+  });
+  const intents = mcpIntentsShown(
+    {
+      range: "7d",
+      days: 7,
+      calls: 9,
+      withIntent: 8,
+      read: 8,
+      clusters: [
+        cluster("Comparing plans for a team", ["c:sample_1", "d:sample_2"]),
+        {
+          ...cluster("Renewing Margot's plan", ["c:real", "d:sample_3"]),
+          tools: [
+            { tool: "get_form", calls: 2 },
+            { tool: "renew_margot", calls: 1 },
+            { tool: "email_margot", calls: 1 },
+          ],
+        },
+        cluster("Reading the terms", []),
+      ],
+    },
+    viewer,
+    registered,
+  );
+  assert.equal(intents.clusters[0]?.label, "Comparing plans for a team");
+  assert.equal(intents.clusters[1]?.label, hiddenInDemo);
+  assert.deepEqual(intents.clusters[1]?.wordings, []);
+  assert.deepEqual(intents.clusters[1]?.sessionKeys, ["d:sample_3"]);
+  assert.equal(intents.clusters[1]?.calls, 4);
+  // A name no tool has is one "Unknown tool", its calls added up.
+  assert.deepEqual(intents.clusters[1]?.tools, [
+    { tool: "get_form", calls: 2 },
+    { tool: "Unknown tool", calls: 2 },
+  ]);
+  assert.equal(intents.clusters[2]?.label, hiddenInDemo);
+
+  const example = (sessionKey: string, harness: string) => ({
+    goal: "Helping Margot renew",
+    wanted: "A renewal tool",
+    harness,
+    sessionKey,
+    at,
+  });
+  const group = {
+    count: 2,
+    callers: 2,
+    lastAt: at,
+    suggested: ["get_pricing"],
+    status: "open" as const,
+    builtTool: null,
+    updatedAt: null,
+  };
+  const missing = mcpMissingShown(
+    {
+      range: "7d",
+      groups: [
+        {
+          ...group,
+          key: "r:sample_mcp_v1_req_0",
+          kind: "request",
+          label: "A tool to create a page",
+          examples: [example("c:sample_1", "Other (margot-bot)")],
+        },
+        {
+          ...group,
+          key: "r:3f1c",
+          kind: "request",
+          label: "A renewal tool",
+          // A real request, though its newest example came from a sample.
+          examples: [example("c:sample_2", "Cursor")],
+        },
+        {
+          ...group,
+          key: "tool:renew_margot",
+          kind: "unknown_tool",
+          label: "renew_margot",
+          examples: [example("c:real", "Other (margot-bot)")],
+        },
+      ],
+      feedback: {
+        ratings: 2,
+        average: 4,
+        notes: [
+          {
+            rating: 5,
+            note: "Lovely",
+            harness: "Cursor",
+            sessionKey: "c:sample_1",
+            at,
+          },
+          {
+            rating: 3,
+            note: "Margot says hi",
+            harness: "Other (margot-bot)",
+            sessionKey: "c:real",
+            at,
+          },
+        ],
+      },
+    },
+    viewer,
+  );
+  const [seeded, real, unknown] = missing.groups;
+  assert.equal(seeded?.label, "A tool to create a page");
+  assert.equal(seeded?.examples[0]?.harness, "Other (margot-bot)");
+  assert.equal(real?.label, hiddenInDemo);
+  assert.equal(real?.count, 2);
+  assert.equal(unknown?.label, "Unknown tool");
+  assert.doesNotMatch(unknown?.key ?? "", /margot/);
+  assert.equal(unknown?.examples[0]?.goal, hiddenInDemo);
+  assert.doesNotMatch(unknown?.examples[0]?.harness ?? "", /margot/);
+  assert.equal(missing.feedback.notes[0]?.note, "Lovely");
+  assert.equal(missing.feedback.notes[1]?.note, hiddenInDemo);
+  assert.doesNotMatch(missing.feedback.notes[1]?.harness ?? "", /margot/);
+  assert.equal(mcpMissingShown(missing, fullView), missing);
 });
 
 test("MCP analytics echoes a hidden filter as it is, and its placeholders aren't a caller's", () => {

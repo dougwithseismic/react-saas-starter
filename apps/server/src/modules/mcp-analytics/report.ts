@@ -14,9 +14,11 @@
  */
 import {
   errorTypeOf,
+  isSampleData,
   type McpCall,
   type McpClientUsage,
   type McpErrorType,
+  type McpIntentList,
   type McpRange,
   type McpSession,
   type McpSessionDetail,
@@ -74,6 +76,7 @@ import {
   sampleCallsAt,
   sampleListingsPerSession,
 } from "./samples.js";
+import { intentClusters } from "./wording.js";
 
 const hourMs = 3_600_000;
 // The newest calls a sessions list is picked from.
@@ -100,7 +103,7 @@ type Window = {
 const rawFrom = (now: Date) =>
   new Date(now.getTime() - mcpAnalyticsLimits.rawDays * dayMs);
 /** `from`, or the oldest call the log still keeps if that's later. */
-const kept = (from: Date, at: Date) =>
+export const kept = (from: Date, at: Date) =>
   from > rawFrom(at) ? from : rawFrom(at);
 /** The same length of time, ending where `period` starts. */
 const before = (period: Period): Period => ({
@@ -836,52 +839,60 @@ export function createReport(db: Database, options: ReportOptions) {
         ),
         eq(calls.tool, name),
       );
-      const [totals, failures, slowest, harnesses, parameters, samples] =
-        await Promise.all([
-          db
-            .select({ calls: sql<number>`count(*)::int` })
-            .from(calls)
-            .where(where),
-          db
-            .select({
-              type: calls.errorType,
-              code: calls.errorCode,
-              count: sql<number>`count(*)::int`,
-              lastAt: sql<Date>`max(${calls.createdAt})`,
-              lastMessage: sql<
-                string | null
-              >`(array_agg(${calls.errorMessage} order by ${calls.createdAt} desc))[1]`,
-            })
-            .from(calls)
-            .where(and(where, eq(calls.ok, false)))
-            .groupBy(calls.errorType, calls.errorCode),
-          db
-            .select()
-            .from(calls)
-            .where(where)
-            .orderBy(desc(calls.durationMs), desc(calls.createdAt))
-            .limit(mcpAnalyticsLimits.slowestCalls),
-          db
-            .select({
-              harness: harnessOf,
-              calls: sql<number>`count(*)::int`,
-            })
-            .from(calls)
-            .where(where)
-            .groupBy(sql`1`)
-            .orderBy(sql`2 desc`, sql`1`),
-          db.execute<{ key: string; calls: number }>(sql`
+      const [
+        totals,
+        failures,
+        slowest,
+        harnesses,
+        parameters,
+        samples,
+        intents,
+      ] = await Promise.all([
+        db
+          .select({ calls: sql<number>`count(*)::int` })
+          .from(calls)
+          .where(where),
+        db
+          .select({
+            type: calls.errorType,
+            code: calls.errorCode,
+            count: sql<number>`count(*)::int`,
+            lastAt: sql<Date>`max(${calls.createdAt})`,
+            lastMessage: sql<
+              string | null
+            >`(array_agg(${calls.errorMessage} order by ${calls.createdAt} desc))[1]`,
+          })
+          .from(calls)
+          .where(and(where, eq(calls.ok, false)))
+          .groupBy(calls.errorType, calls.errorCode),
+        db
+          .select()
+          .from(calls)
+          .where(where)
+          .orderBy(desc(calls.durationMs), desc(calls.createdAt))
+          .limit(mcpAnalyticsLimits.slowestCalls),
+        db
+          .select({
+            harness: harnessOf,
+            calls: sql<number>`count(*)::int`,
+          })
+          .from(calls)
+          .where(where)
+          .groupBy(sql`1`)
+          .orderBy(sql`2 desc`, sql`1`),
+        db.execute<{ key: string; calls: number }>(sql`
             select key, count(*)::int as calls
             from ${calls}, unnest(${calls.argKeys}) as key
             where ${where}
             group by key order by 2 desc, 1 limit 30`),
-          db
-            .select()
-            .from(calls)
-            .where(and(where, isNotNull(calls.arguments)))
-            .orderBy(desc(calls.createdAt))
-            .limit(10),
-        ]);
+        db
+          .select()
+          .from(calls)
+          .where(and(where, isNotNull(calls.arguments)))
+          .orderBy(desc(calls.createdAt))
+          .limit(10),
+        intentRows(where),
+      ]);
       // Old calls (a code, no type) join the type their code gives.
       const errors = new Map<
         McpErrorType,
@@ -927,6 +938,40 @@ export function createReport(db: Database, options: ReportOptions) {
           calls: Number(row.calls),
         })),
         samples: samples.map(callOf),
+        intents: intentClusters(intents, mcpAnalyticsLimits.toolIntents),
+      };
+    },
+
+    /**
+     * What agents said the person was doing (part B): the newest calls'
+     * intents in the range, worded alike counted together. Read from each
+     * call, so 90 days shows the 30 the log keeps.
+     */
+    async intents(query: McpUsageQuery): Promise<McpIntentList> {
+      const at = now();
+      const window = windowOf(query.range, at);
+      const from = kept(window.current.from, at);
+      const where = inRange(from, window.current.to, query.harness);
+      const [[totals], rows] = await Promise.all([
+        db
+          .select({
+            calls: sql<number>`count(*)::int`,
+            withIntent: sql<number>`(count(*) filter (where ${calls.intent} is not null))::int`,
+          })
+          .from(calls)
+          .where(where),
+        intentRows(where),
+      ]);
+      return {
+        range: query.range,
+        days: Math.min(
+          Math.ceil((window.current.to.getTime() - from.getTime()) / dayMs),
+          mcpAnalyticsLimits.rawDays,
+        ),
+        calls: Number(totals?.calls ?? 0),
+        withIntent: Number(totals?.withIntent ?? 0),
+        read: rows.length,
+        clusters: intentClusters(rows, mcpAnalyticsLimits.intentClusters),
       };
     },
 
@@ -983,6 +1028,25 @@ export function createReport(db: Database, options: ReportOptions) {
     },
   };
 
+  /** The newest calls with an intent, as many as a report clusters. */
+  async function intentRows(where: SQL | undefined) {
+    const rows = await db
+      .select({
+        id: calls.id,
+        intent: calls.intent,
+        tool: calls.tool,
+        sessionKey: calls.sessionKey,
+        at: calls.createdAt,
+      })
+      .from(calls)
+      .where(and(where, isNotNull(calls.intent)))
+      .orderBy(desc(calls.createdAt))
+      .limit(mcpAnalyticsLimits.intentsRead);
+    return rows.flatMap(({ id, intent, ...row }) =>
+      intent ? [{ ...row, intent, sample: isSampleData(id) }] : [],
+    );
+  }
+
   async function sessionRows(
     where: SQL | undefined,
     limit: number,
@@ -1007,6 +1071,10 @@ export function createReport(db: Database, options: ReportOptions) {
         callerKey: sql<
           string | null
         >`(array_agg(${calls.callerKey} order by ${calls.createdAt} desc))[1]`,
+        // The first intent the agent gave in it.
+        intent: sql<
+          string | null
+        >`(array_agg(${calls.intent} order by ${calls.createdAt}) filter (where ${calls.intent} is not null))[1]`,
       })
       .from(calls)
       .where(where)
@@ -1040,6 +1108,7 @@ export function createReport(db: Database, options: ReportOptions) {
       calls: Number(row.calls),
       errors: Number(row.errors),
       tools: [...(row.tools ?? [])].sort(),
+      intent: row.intent,
     }));
   }
 }
@@ -1060,5 +1129,6 @@ function callOf(row: typeof calls.$inferSelect): McpCall {
     argKeys: row.argKeys ?? [],
     arguments: row.arguments,
     response: row.response,
+    intent: row.intent,
   };
 }

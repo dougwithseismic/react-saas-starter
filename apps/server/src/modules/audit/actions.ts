@@ -1939,6 +1939,13 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/mcp-analytics/settings",
     action: "mcp_analytics.settings_updated",
   },
+  // Marking what agents found missing (PRD 113, part B); details hold the
+  // group and its new status.
+  {
+    method: "PATCH",
+    path: "/api/admin/mcp-analytics/missing/{key}",
+    action: "mcp_analytics.capability_updated",
+  },
   // Removing the sample agent activity (PRD 113, part A2); details hold how
   // many calls went.
   {

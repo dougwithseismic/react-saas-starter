@@ -32,6 +32,9 @@ export const mcpEvents = {
   toolsList: "$mcp_tools_list",
   initialize: "$mcp_initialize",
   unknownTool: "$mcp_unknown_tool",
+  // request_capability (part B).
+  missingCapability: "$mcp_missing_capability",
+  feedback: "$mcp_feedback",
 } as const;
 
 const queueLimit = 1000;

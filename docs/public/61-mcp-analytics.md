@@ -1,11 +1,11 @@
 ---
 title: MCP analytics
-summary: See which agents call your MCP server, how often, how fast and how each call ended, tool by tool, agent by agent and session by session, at Admin → Agents → Analytics. An admin's agent can ask for the same numbers, and with PostHog set up the calls go there too.
+summary: See which agents call your MCP server, how often, how fast, how each call ended and what they were helping someone do, tool by tool, agent by agent and session by session, at Admin → Agents → Analytics, along with the tools agents asked for and didn't find. An admin's agent can ask for the same numbers, and with PostHog set up the calls go there too.
 section: Operate
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
-Every site ships with an MCP server for AI agents (see [Agents and the API](/docs/agents-and-the-api)). MCP analytics tells you what those agents do with it: which agents call, which tools they use, which tools fail or run slowly, and what each agent did in one sitting. It's built in, so there's nothing to sign up for, and the numbers sit in **Admin → Agents → Analytics** beside the rest of the admin.
+Every site ships with an MCP server for AI agents (see [Agents and the API](/docs/agents-and-the-api)). MCP analytics tells you what those agents do with it: which agents call, which tools they use, which tools fail or run slowly, what each agent did in one sitting, what the people they help are trying to do, and what agents looked for and didn't find. It's built in, so there's nothing to sign up for, and the numbers sit in **Admin → Agents → Analytics** beside the rest of the admin.
 
 ::video{demo="mcp-analytics" title="MCP analytics"}
 
@@ -18,7 +18,8 @@ Each tool call is logged with:
 - the MCP protocol revision it used;
 - how long it took and how it ended, with an error type and a short message when it failed, with secrets and contact details taken out (the same list as [Keep arguments and responses](#keep-arguments-and-responses));
 - the session it belongs to (below);
-- the names of the inputs it sent, such as `experimentId`, but not their values.
+- the names of the inputs it sent, such as `experimentId`, but not their values;
+- what the agent said the person was doing, when it says (below).
 
 Calls that fail before a tool runs are logged too: a tool that doesn't exist (or is switched off) shows as **Unknown tool**, and one the caller may not use as **Not allowed**. They show what agents went looking for. A call that runs out of time is logged as **Timed out**, with how long it ran.
 
@@ -36,6 +37,18 @@ Claude Code, Claude Desktop, Claude.ai, Cursor, VS Code, Windsurf, ChatGPT, Open
 
 Anything else shows as **Other** with the name it gave, like "Other (acme-agent)", and a call with no name and no user agent as **Unknown**. Nothing is guessed. Calls from the tools in a visitor's browser are **Browser (WebMCP)**, and calls you run from Admin → Agents, or approve there, are **Admin panel**.
 
+## What agents say they're doing
+
+Each tool offers agents an optional `context` input asking, in 15 to 25 words, what the person they're helping is trying to do, the same convention PostHog's MCP analytics uses, so agents already know it. The tool itself never sees it. What an agent writes there is kept with the call as its intent, at most 300 characters, with contact details and secrets taken out as in [Keep arguments and responses](#keep-arguments-and-responses). Nothing is guessed: a call without one has no intent.
+
+To stop asking, turn off **Ask agents what they're doing** under the Overview. Tools stop offering `context` when agents next list them, and any sent anyway is dropped.
+
+## What agents couldn't find
+
+Every server also has a `request_capability` tool, open to any caller. An agent that can't find a tool for the job can say what it was trying to do and what would have helped, and it gets back up to five of the tools it can use that come closest, so it may still finish. It can also rate the server from 1 to 5 and leave a note. One caller can ask 20 times an hour. Requests are kept 90 days, and requests worded alike are grouped when they arrive.
+
+With PostHog sending on, the tool is listed as `get_more_tools`, the name PostHog's missing-capability view reads.
+
 ## Sessions
 
 A session is one agent's run of calls. When the agent sends an id for its conversation, each conversation is a session. Otherwise, calls from the same caller in the same app are one session for as long as they come less than 30 minutes apart.
@@ -47,7 +60,9 @@ Open **Admin → Agents** and choose **Analytics**. Pick the last 24 hours, 7 da
 - **Overview**: calls, error rate, how slow the slowest calls are (p95), sessions and callers, a chart of calls and errors, the busiest tools and the apps that call most.
 - **Tools**: every tool with its calls, error rate, typical (p50) and slow (p95) time, the app that calls it most, its last error and a daily trend. Sort by calls, error rate, p95 or name. Open one to see its errors by type, its slowest calls, the apps that call it, the inputs agents send and the sessions that called it.
 - **Clients**: each app and version, with its calls, error rate, p95, how often it asked for the list of tools (counted by day, so over 24 hours it's since midnight UTC the day before), the tool that fails most for it and when it was last seen. Click one to filter everything to it.
-- **Sessions**: each session with when it started, its app, caller, calls, errors, tools and length. Open one for its calls in order, each with how long it took and how it ended.
+- **Sessions**: the 50 sessions with the latest calls, each with when its last call was, its app, caller, what it was doing, calls, errors, tools and length. Open one for its calls in order, each with how long it took, how it ended and what the agent said it was doing when that changed.
+- **Intents**: what agents said they were doing, with alike wordings grouped (no AI reads them: two wordings that share at least half their words go together). Each group shows how many sessions and calls, other ways it was put, the tools used for it, and sessions to open. A tool's details list its top intents too.
+- **Missing**: what agents asked for with `request_capability`, and tool names they called that don't exist, most asked first, with examples of what they were doing and the tools they were pointed to. Mark each one **Planned**, **Built** (choose the tool it became) or **Won't do**; read-only viewers see the marks but can't change them, and each change is in the audit log. Below them are agents' ratings and notes.
 
 The 90-day range reads the daily totals, so its percentiles are within about a tenth, callers are shown as the average a day, sessions are counted day by day, and a tool's details and the sessions reach back 30 days.
 
@@ -69,13 +84,14 @@ Names, postal addresses and other free text are kept as sent, so think about wha
 
 ## Ask your agent
 
-Admins' agents get a read-only tool, `get_mcp_usage`, with the same numbers as the tab: totals against the period before, each tool, and each app and version. Text an agent chose (a made-up tool name, an app's name or version, an error message) is marked as theirs, so your agent reads it as data rather than instructions. Give it a range (`24h`, `7d`, `30d` or `90d`) and, if you like, a harness. Ask, for example, "which of my MCP tools fail most this week, and from which agent?"
+Admins' agents get a read-only tool, `get_mcp_usage`, with the same numbers as the tab: totals against the period before, each tool, each app and version, the top ten intents, and the top ten missing tools with their marks and agents' ratings. Text an agent chose (a made-up tool name, an app's name or version, an error message) is marked as theirs, so your agent reads it as data rather than instructions. Give it a range (`24h`, `7d`, `30d` or `90d`) and, if you like, a harness. Ask, for example, "which of my MCP tools fail most this week, and from which agent?"
 
 ## Send to PostHog
 
 If you use PostHog, the same calls can go to PostHog's MCP analytics as well, in its own format, so its MCP dashboards fill too. Once `POSTHOG_PROJECT_KEY` is set on the server, they're sent unless you turn off **Send MCP events to PostHog** under the Overview. Without the key, or with the switch off, no MCP data leaves your server.
 
-- Tool calls are sent as `$mcp_tool_call` (calls to a tool that doesn't exist as `$mcp_unknown_tool`), with PostHog's `$mcp_*` properties.
+- Tool calls are sent as `$mcp_tool_call` (calls to a tool that doesn't exist as `$mcp_unknown_tool`), with PostHog's `$mcp_*` properties, including `$mcp_intent` when the agent said what it was doing.
+- What agents ask for is sent as `$mcp_missing_capability`, and their ratings and notes as `$mcp_feedback`.
 - Tool lists and handshakes are sent as counts, not one event each: every few seconds, a `$mcp_tools_list` or `$mcp_initialize` per app and version with a `count` of how many there were. Sum `count` in PostHog to see them. These events aren't about any person.
 - Each tool call is about the signed-in person's id, or the hashed key of a signed-out caller, never an email address. Location lookup is off, and contact details in an agent's user agent, name and version are taken out.
 - Your own log is written first. Sending happens afterwards and in the background, so PostHog being slow or down never fails or slows an agent's call. Turning sending off also drops events still waiting to go.

@@ -384,7 +384,7 @@ export const runRecipes: Recipe[] = [
   {
     feature: "mcp-analytics",
     title: "MCP analytics",
-    alt: "Admin → Agents → Analytics: three weeks of agent calls against the week before, a tool's errors and slowest calls, the agents that call, and one agent session's calls in order.",
+    alt: "Admin → Agents → Analytics: three weeks of agent calls against the week before, a tool's errors and slowest calls, the agents that call, one agent session's calls in order, what the people agents helped were doing, and what agents asked for that isn't there yet.",
     docs: "mcp-analytics",
     as: "admin",
     async run(d) {
@@ -426,6 +426,21 @@ export const runRecipes: Recipe[] = [
       await d.click(session);
       await d.waitFor(drawer.getByText("Grouped by"));
       await d.hold(2600);
+      d.caption(
+        "What the person each agent helped was doing, worded alike together.",
+      );
+      await d.click(view.getByRole("radio", { name: "Intents" }));
+      const intents = page.getByRole("region", { name: "Intents" });
+      await d.waitFor(intents.getByRole("listitem").first());
+      await d.hold(2800);
+      d.caption(
+        "And what agents asked for that isn't here yet, to plan or mark built.",
+      );
+      await d.click(view.getByRole("radio", { name: "Missing" }));
+      const missing = page.getByRole("region", { name: "Missing" });
+      await d.waitFor(missing.getByRole("listitem").first());
+      await d.point(missing.getByRole("combobox").first());
+      await d.hold(2800);
     },
   },
   {
