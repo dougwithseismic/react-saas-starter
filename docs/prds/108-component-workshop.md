@@ -491,7 +491,9 @@ theme without loading it again.
   template's paths), `UiKit` in `siteBlockNames`, and `ui-kit-frame` in `appPaths` and
   `reservedPaths`.
 - **Server:** `template-versions.json` regenerated. The template is point 43 (main had 42); the
-  lead renumbers it at merge. No migration, no new dependency.
+  lead renumbers it at merge. Besides adding `ui-kit`, it refreshes `/` and
+  `/customers/this-site`, which count the site blocks (`siteBlockNames.length`). No migration,
+  no new dependency.
 - **Tests:** `apps/web/tests/e2e/ui-kit.spec.ts` (desktop and mobile), and a `null` session case
   in `tests/design-frames.test.tsx`.
 
