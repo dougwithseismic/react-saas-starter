@@ -6,7 +6,8 @@
 // admin deleted or purged one, and the about page is built from plain
 // layers for any sample that isn't the template's, so it always shows the
 // template's cards. A server that cached the components before the patch
-// still draws the new about's cards.
+// still draws the new about's cards. Notes pinned on them in Admin → Design
+// (PRD 111) stay on them through an update and on the demo.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -18,6 +19,7 @@ import { promisify } from "node:util";
 import {
   type ComponentData,
   componentInstanceBlock,
+  componentTarget,
   countInstances,
   expandInstances,
   type PageContent,
@@ -115,6 +117,19 @@ after(async () => {
   await server.pool.end();
   await made.drop();
 });
+
+/** Where a note is pinned on a component's card, at desktop width. */
+const notePin = {
+  state: null,
+  width: 1280,
+  theme: "light",
+  element: { name: "Card", path: "0" },
+  x: 0.5,
+  y: 0.5,
+  frameX: 120,
+  frameY: 48,
+  view: "workshop",
+};
 
 /** A site on one of the new databases, with its app and readers. */
 function site(url: string) {
@@ -232,6 +247,45 @@ function site(url: string) {
       apply: true,
     },
   ) => runSitePatch(db, { ...options, components: sitePatchComponents });
+  /** Pins a note on a component in Admin → Design (PRD 111), as `cookie`. */
+  const pin = async (
+    cookie: string,
+    id: string,
+    variant: string | null,
+    body: string,
+  ) => {
+    const response = await call(
+      "POST",
+      "/api/admin/design/annotations",
+      cookie,
+      {
+        component: componentTarget(id),
+        variant,
+        pin: notePin,
+        body,
+      },
+    );
+    assert.equal(response.status, 201, await response.clone().text());
+  };
+  /** A component's notes, as `cookie` lists them: variant, words, status. */
+  const notes = async (cookie: string, id: string) => {
+    const { annotations } = await ok<{
+      annotations: {
+        variant: string | null;
+        comments: { body: string }[];
+        status: string;
+      }[];
+    }>(
+      await call(
+        "GET",
+        `/api/admin/design/annotations?component=${encodeURIComponent(componentTarget(id))}`,
+        cookie,
+      ),
+    );
+    return annotations
+      .map((note) => [note.variant, note.comments[0]?.body, note.status])
+      .sort();
+  };
   return {
     db,
     pool,
@@ -244,6 +298,8 @@ function site(url: string) {
     about,
     shown,
     patch,
+    pin,
+    notes,
     components: createComponents(db),
   };
 }
@@ -538,11 +594,27 @@ test("Install site template adds the sample components as the admin, a viewer ca
       await s.call("GET", `/api/admin/pages/${page.id}`, viewer.cookie),
     );
     assert.deepEqual(instances(opened.content), [8, 4]);
+    // The admin pins notes on both (PRD 111), one on the Feature card's
+    // Highlighted variant; the viewer reads them but can't pin one.
+    await s.pin(admin.cookie, feature.id, "highlighted", "Softer border");
+    await s.pin(admin.cookie, stat.id, null, "Bigger number");
+    assert.deepEqual(await s.notes(viewer.cookie, feature.id), [
+      ["highlighted", "Softer border", "open"],
+    ]);
     for (const [method, path, body] of [
       ["PATCH", `/api/admin/components/${stat.id}`, { name: "Mine" }],
       ["POST", `/api/admin/components/${stat.id}/publish`, {}],
       ["DELETE", `/api/admin/components/${stat.id}`, undefined],
       ["POST", "/api/admin/pages/template", undefined],
+      [
+        "POST",
+        "/api/admin/design/annotations",
+        {
+          component: componentTarget(stat.id),
+          pin: notePin,
+          body: "Mine",
+        },
+      ],
     ] as const)
       assert.equal(
         (await s.call(method, path, viewer.cookie, body)).status,
@@ -597,6 +669,10 @@ test("Install site template adds the sample components as the admin, a viewer ca
       targetId: stat.id,
       details: { templateInstall: true, sample: true },
     });
+    // Its note stays pinned on it, on the template's copy.
+    assert.deepEqual(await s.notes(admin.cookie, stat.id), [
+      [null, "Bigger number", "open"],
+    ]);
 
     // Deleted through the route, Install doesn't bring it back.
     assert.equal(
@@ -813,6 +889,23 @@ test("site:reset and demos:stage add the sample components and build about from 
       );
       assert.deepEqual(instances((await demo.about()).published), [8, 4]);
       assert.deepEqual(texts(await demo.shown()), templateTexts);
+      // An admin on the demo pins notes on both (PRD 111), and the site
+      // patch that follows leaves the samples and their notes as they are.
+      const demoAdmin = await demo.person("demo-admin", "admin");
+      await demo.pin(demoAdmin.cookie, feature.id, null, "Tighter padding");
+      await demo.pin(demoAdmin.cookie, stat.id, "dark", "Lighter label");
+      const patched = await demo.patch();
+      assert.equal(
+        patched.components,
+        "Components: the sample components are up to date.",
+      );
+      assert.equal(aboutKind(patched.actions), "current");
+      assert.deepEqual(await demo.notes(demoAdmin.cookie, feature.id), [
+        [null, "Tighter padding", "open"],
+      ]);
+      assert.deepEqual(await demo.notes(demoAdmin.cookie, stat.id), [
+        ["dark", "Lighter label", "open"],
+      ]);
     } finally {
       await demo.pool.end();
     }
