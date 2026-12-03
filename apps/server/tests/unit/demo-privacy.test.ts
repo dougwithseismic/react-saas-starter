@@ -14,6 +14,7 @@ import { studentLabel } from "../../src/modules/courses/imports.js";
 import { scoredAnswersShown } from "../../src/modules/forms/privacy.js";
 import {
   mcpHarnessShown,
+  mcpPlaceholders,
   mcpQueryFor,
   mcpSessionShown,
   mcpToolFor,
@@ -22,6 +23,7 @@ import {
   mcpUsageShown,
   type ToolKeys,
 } from "../../src/modules/mcp-analytics/privacy.js";
+import { forAgents } from "../../src/modules/mcp-analytics/tools.js";
 
 const viewer = privacyFor({ id: "viewer_1", role: "viewer" });
 
@@ -225,8 +227,8 @@ test("details keep ids, numbers and codes, and hide every other string", () => {
     note: "Asked by phone, 07700 900461",
     name: "Margot Fielding",
     email: "margot@example.com",
-    tokenId: "tok_8Fh2kQ9x",
-    userIds: ["rsHAxuoNhrpHl8lFZOviaM4OyFJmKz5H", "sample_user_1"],
+    tokenId: "aev_0b9e3f0e-5a52-4b4c-9a51-7d3f2c1e9a10",
+    ids: ["rsHAxuoNhrpHl8lFZOviaM4OyFJmKz5H", "sample_user_1"],
     count: 3,
     banned: true,
     detail: "Bounced for margot@example.com",
@@ -241,8 +243,9 @@ test("details keep ids, numbers and codes, and hide every other string", () => {
     note: hiddenInDemo,
     name: "M. F.",
     email: "m•••@e•••.com",
-    tokenId: "tok_8Fh2kQ9x",
-    userIds: ["rsHAxuoNhrpHl8lFZOviaM4OyFJmKz5H", "sample_user_1"],
+    tokenId: "aev_0b9e3f0e-5a52-4b4c-9a51-7d3f2c1e9a10",
+    // Better Auth's random ids could be anything someone sent as one.
+    ids: [hiddenInDemo, hiddenInDemo],
     count: 3,
     banned: true,
     detail: hiddenInDemo,
@@ -260,9 +263,11 @@ test("details pass only codes the product names, and only ids that look like ids
   assert.deepEqual(
     viewer.details({
       // An impersonation's reason, typed as one word.
-      a: { reason: "margot" },
-      b: { reason: "07700900461" },
-      c: { reason: "margot.quillfeather" },
+      changes: [
+        { reason: "margot" },
+        { reason: "07700900461" },
+        { reason: "margot.quillfeather" },
+      ],
       status: "margot",
       type: "margot",
       to: "margot",
@@ -275,19 +280,20 @@ test("details pass only codes the product names, and only ids that look like ids
       mobileNumber: 7700900461,
     }),
     {
-      a: { reason: hiddenInDemo },
-      b: { reason: hiddenInDemo },
-      c: { reason: hiddenInDemo },
+      changes: [
+        { reason: hiddenInDemo },
+        { reason: hiddenInDemo },
+        { reason: hiddenInDemo },
+      ],
       status: hiddenInDemo,
       type: hiddenInDemo,
       to: hiddenInDemo,
       state: hiddenInDemo,
       source: hiddenInDemo,
       userId: hiddenInDemo,
-      customer_id: hiddenInDemo,
-      referrerId: hiddenInDemo,
       phone: hiddenInDemo,
-      mobileNumber: hiddenInDemo,
+      // customer_id, referrerId and mobileNumber: keys nobody named.
+      "Other keys (3)": hiddenInDemo,
     },
   );
   // The product's own codes and ids still read.
@@ -299,8 +305,8 @@ test("details pass only codes the product names, and only ids that look like ids
     from: "member",
     to: "admin,member",
     pageId: "0b9e3f0e-5a52-4b4c-9a51-7d3f2c1e9a10",
-    organizationId: "sample_demo_org",
-    count: 7700900461,
+    organizationId: "org_0b9e3f0e-5a52-4b4c-9a51-7d3f2c1e9a10",
+    count: 7700,
   };
   assert.deepEqual(viewer.details(codes), codes);
   // A code-shaped word under a free-text key is someone's words in a scrub.
@@ -308,6 +314,58 @@ test("details pass only codes the product names, and only ids that look like ids
     reason: hiddenInDemo,
     state: "closed",
   });
+});
+
+test("details show only the keys the product names, and numbers only as counts", () => {
+  // Better Auth keeps whatever else a body sends, so a key can be anything.
+  assert.deepEqual(
+    viewer.details({
+      name: "Margot's second team",
+      slug: "margots-second",
+      metadata: {
+        "Margot Quillfeather 07700 900461": true,
+        "margot.quillfeather@fernmail.example": 1,
+        whatsapp: 447700900461,
+        kind: "New",
+      },
+      "Margot Quillfeather": true,
+      "margot@fernmail.example": 1,
+      contactNumber: 7700900461,
+      nested: { "Margot Quillfeather": { "07700 900461": false } },
+      amount: 447700900461,
+      phone: 7700900461,
+      count: 3,
+      ownerId: "margot-quillfeather-fernmail-example",
+      userId: "MargotQuillfeather1984",
+      referrerId: "margot_quillfeather_07700900461",
+      customer_id: "Biscuit-knows-the-plan-2",
+      tokenId: "447700900461447700900461",
+      ids: [
+        "sample_margot_quillfeather",
+        "0b9e3f0e-5a52-4b4c-9a51-7d3f2c1e9a10",
+      ],
+      changes: { title: "x", position: 2, Margot: 1 },
+    }),
+    {
+      name: "M. S. T.",
+      slug: hiddenInDemo,
+      metadata: hiddenInDemo,
+      amount: hiddenInDemo,
+      phone: hiddenInDemo,
+      count: 3,
+      userId: hiddenInDemo,
+      tokenId: hiddenInDemo,
+      ids: [hiddenInDemo, "0b9e3f0e-5a52-4b4c-9a51-7d3f2c1e9a10"],
+      changes: {
+        title: hiddenInDemo,
+        position: 2,
+        "Other keys (1)": hiddenInDemo,
+      },
+      "Other keys (7)": hiddenInDemo,
+    },
+  );
+  // Metadata with nothing in it says so.
+  assert.deepEqual(viewer.details({ metadata: null }), { metadata: null });
 });
 
 test("what a sample record holds without an id of its own reads whole", () => {
@@ -596,13 +654,223 @@ test("MCP analytics names only the tools and keys the server has", () => {
   );
 });
 
-test("a long run without an address is cheap to check for one", () => {
+test("MCP analytics hides versions that aren't one, and the demo login's own sessions", () => {
+  const usage = (clientVersion: string) =>
+    mcpUsageShown(
+      {
+        harnesses: [],
+        clients: [{ harness: "Cursor", clientVersion }],
+        tools: [],
+        harness: null,
+      } as never,
+      viewer,
+      registered,
+    ).clients[0]?.clientVersion;
+  for (const shaped of [
+    "2.1.4",
+    "v1.107.0",
+    "0.4.0",
+    "1.0.0-beta.2",
+    "0.9.0-rc1",
+    "1.107.0-insider",
+    "2025.1",
+  ])
+    assert.equal(usage(shaped), shaped);
+  for (const named of [
+    "1.0-margot.quillfeather",
+    "2-margot.quill",
+    "3-margot",
+    "7-margot-quillfeather",
+    "1.2.3-beta-margot",
+    "1.0+margot",
+    "quillfeather-1",
+  ])
+    assert.equal(usage(named), hiddenInDemo);
+
+  // The demo login is everyone's: its own session reads masked too.
+  const own = mcpSessionShown(
+    {
+      session: {
+        key: "d:mx735sw0.abc",
+        harness: "Other (Margot Quillfeather's laptop)",
+        clientVersion: "9-margot",
+        user: {
+          id: "viewer_1",
+          name: "Demo Viewer",
+          email: "demo@site.example",
+        },
+        explicit: false,
+        startedAt: "2026-12-03T00:00:00.000Z",
+        endedAt: "2026-12-03T00:00:00.000Z",
+        calls: 2,
+        errors: 1,
+        tools: ["get_my_account", "margot.quillfeather.07700900461"],
+      },
+      calls: [],
+    },
+    viewer,
+    registered,
+  ).session;
+  assert.equal(own.harness, "Other (M. Q. L.)");
+  assert.equal(own.clientVersion, hiddenInDemo);
+  assert.deepEqual(own.tools, ["get_my_account", "Unknown tool"]);
+  // The demo account itself is no one's secret.
+  assert.equal(own.user?.name, "Demo Viewer");
+});
+
+test("MCP analytics reads the demo seed's sessions and client whole", () => {
+  const seeded = mcpSessionShown(
+    {
+      session: {
+        key: "d:sample_3_1",
+        harness: "Other (acme-agent)",
+        clientVersion: "0.4.0",
+        user: {
+          id: "user_real",
+          name: "Margot Quillfeather",
+          email: "m@f.example",
+        },
+        explicit: false,
+        startedAt: "2026-12-03T00:00:00.000Z",
+        endedAt: "2026-12-03T00:00:00.000Z",
+        calls: 1,
+        errors: 0,
+        tools: ["create_page"],
+      },
+      calls: [
+        {
+          id: "sample_mcp_3_1_0",
+          tool: "create_page",
+          at: "2026-12-03T00:00:00.000Z",
+          ok: false,
+          durationMs: 3,
+          errorType: "unknown_tool",
+          errorMessage: "No such tool",
+          harness: "Other (acme-agent)",
+          clientVersion: "0.4.0",
+          source: "mcp",
+          sessionKey: "d:sample_3_1",
+          argKeys: ["title"],
+          arguments: null,
+          response: null,
+        },
+      ],
+    } as never,
+    viewer,
+    registered,
+  );
+  assert.equal(seeded.session.harness, "Other (acme-agent)");
+  assert.deepEqual(seeded.session.tools, ["create_page"]);
+  assert.equal(seeded.calls[0]?.tool, "create_page");
+  assert.equal(seeded.calls[0]?.errorMessage, "No such tool");
+  // A Claude Code session's key names its conversation.
+  assert.equal(
+    mcpSessionShown(
+      { session: { ...seeded.session, key: "c:sample_3_2" }, calls: [] },
+      viewer,
+      registered,
+    ).session.user?.name,
+    "Margot Quillfeather",
+  );
+  // The seed's client is named in the aggregates, and as a filter.
+  const usage = mcpUsageShown(
+    {
+      harnesses: ["Other (acme-agent)"],
+      clients: [{ harness: "Other (acme-agent)", clientVersion: "0.4.0" }],
+      tools: [],
+      harness: null,
+    } as never,
+    viewer,
+    registered,
+  );
+  assert.deepEqual(usage.harnesses, ["Other (acme-agent)"]);
+  assert.equal(usage.clients[0]?.harness, "Other (acme-agent)");
+  assert.equal(
+    mcpQueryFor({ harness: "Other (acme-agent)" }, viewer, registered).harness,
+    "Other (acme-agent)",
+  );
+});
+
+test("MCP analytics echoes a hidden filter as it is, and its placeholders aren't a caller's", () => {
+  const query = mcpQueryFor(
+    { harness: "Other (Margot Quillfeather's laptop)" },
+    viewer,
+    registered,
+  );
+  const usage = mcpUsageShown(
+    {
+      harnesses: [],
+      clients: [
+        {
+          harness: "Other (Margot's agent)",
+          clientVersion: "1.0-margot",
+          failingTool: { tool: "margot_q", errors: 1 },
+        },
+      ],
+      tools: [
+        {
+          tool: "margot_q",
+          known: false,
+          calls: 1,
+          errors: 1,
+          errorRate: 1,
+          p50Ms: 1,
+          p95Ms: 1,
+          topHarness: "Other (Margot's agent)",
+          lastError: {
+            type: "unknown_tool",
+            message: "No margot_q",
+            at: "2026-12-03T00:00:00.000Z",
+          },
+          series: [1],
+        },
+      ],
+      harness: query.harness,
+    } as never,
+    viewer,
+    registered,
+  );
+  assert.equal(usage.harness, query.harness);
+  assert.ok(mcpPlaceholders.has(usage.harness ?? ""));
+  const agents = forAgents(usage, true);
+  assert.equal(agents.harness, query.harness);
+  assert.equal(agents.tools[0]?.tool, "Unknown tool");
+  assert.equal(agents.tools[0]?.lastError?.message, hiddenInDemo);
+  assert.equal(agents.clients[0]?.clientVersion, hiddenInDemo);
+  assert.equal(agents.clients[0]?.failingTool?.tool, "Unknown tool");
+  // Initials are still from a caller's text.
+  assert.deepEqual(agents.clients[0]?.harness, {
+    callerSupplied: "Other (M. A.)",
+  });
+  // For an admin, the same words are a caller's.
+  assert.deepEqual(forAgents({ ...usage, harness: null }).tools[0]?.tool, {
+    callerSupplied: "Unknown tool",
+  });
+});
+
+test("a long run is cheap to check for an address, with an @ or without", () => {
   const run = "a".repeat(80_000);
   const started = performance.now();
   assert.equal(maskEmailsIn(run), run);
   assert.equal(viewer.details({ metadata: run }).metadata, hiddenInDemo);
   viewer.people({ note: run });
+  for (const text of [`${run}@`, `${run}@${run}`, `${run}@x.com`]) {
+    maskEmailsIn(text);
+    viewer.details({ title: text });
+    viewer.people({ note: text });
+  }
   assert.ok(performance.now() - started < 200);
+  // A local part past 64 characters is masked whole, not from its 65th.
+  const long = `margotquillfeather${"x".repeat(70)}@fernmail.example`;
+  assert.equal(maskEmailsIn(`To ${long}.`), "To m•••@f•••.example.");
+  assert.equal(viewer.details({ email: long }).email, "m•••@f•••.example");
+  // Not an address: no dot in the domain, or no local part.
+  assert.equal(maskEmailsIn("a@localhost, @margot"), "a@localhost, @margot");
+  assert.equal(maskEmailsIn("x@ü.example!"), "x•••@ü•••.example!");
+  assert.equal(
+    maskEmailsIn("jo@x.com and ana@y.org"),
+    "j•••@x•••.com and a•••@y•••.org",
+  );
 });
 
 test("a read-only account reads only sample rows and its own whole", () => {
@@ -672,7 +940,7 @@ test("Better Auth's organisation reads mask other members and invitees", () => {
     name: "M. T.",
     slug: "m•••",
     logo: null,
-    metadata: { plan: "pro", note: hiddenInDemo },
+    metadata: hiddenInDemo,
     members: [
       {
         ...full.members[0],

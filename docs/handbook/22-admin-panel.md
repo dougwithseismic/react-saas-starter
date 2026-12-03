@@ -147,13 +147,22 @@ masks only who did what, `privacy.people(body)` every email and person's name, a
 `hard_bounce` under `reason`, stays). A person's workspaces in a result (under `organisations`)
 read by their initials with a masked slug, since a workspace is often named for its owner. JSON
 whose keys nobody controls, an audit entry's details, goes through `privacy.details(body)`, an
-allowlist: booleans and numbers stay (not a number under a phone key), an email is masked, a name
-becomes initials, a value under an id key (`id`, `…Id`, `…Ids`, `…_id`) stays only if it looks
-like an id, and a code stays only if the product names it under that key. `isKnownCode(key,
-value)` in `lib/demo-codes.ts` reads those from every enum and literal in `@repo/contracts`'
-schemas, by field name, plus the roles under `role`, `from` and `to`, so `reason: "hard_bounce"`
-stays and `reason: "jo"` (an impersonation's one-word reason) doesn't. Every other string
-reads "Hidden in the demo". Register `maskedJson` on the exact path: middleware on a sub-app runs for
+allowlist. A key stays only if the product names it (`isKnownField`: any field in
+`@repo/contracts`' schemas, plus the keys of Better Auth's organisation and admin bodies the audit
+records); the others are counted as one "Other keys (n)" entry, since Better Auth keeps whatever
+else a body sends and a key can be a name or an address. Free-form JSON (Better Auth's
+`metadata`) reads "Hidden in the demo" whole. Booleans stay. A number stays only under a field the
+contracts keep a number in (`isCountField`: a count, an amount, a position), never one a person is
+reached by (phone, WhatsApp, contact and the like), and not from a million up, a phone number's
+length. An email is masked and a name becomes initials. A value under an id key (`id`, `ids`,
+`…Id`, `…Ids`, `…_id`) stays only if it's one of the app's own ids, a uuid (bare or prefixed like
+`aev_<uuid>`); Better Auth's random ids and `sample_…` read hidden too, since a name can be sent as
+one (an entry about a sample record reads whole anyway). A code stays only if the product names it under that key: `isKnownCode(key,
+value)` in `lib/demo-codes.ts` reads those from every enum and literal in the contracts' schemas,
+by field name, plus the roles under `role`, `from` and `to`, so `reason: "hard_bounce"` stays and
+`reason: "jo"` (an impersonation's one-word reason) doesn't. Every other string reads "Hidden in
+the demo". Finding addresses in text takes one pass from each "@" (`maskEmailsIn`), so a long run
+before one costs no more than its length. Register `maskedJson` on the exact path: middleware on a sub-app runs for
 its siblings too. What a viewer sees:
 
 | Where | Masked for a viewer |
@@ -175,7 +184,7 @@ its siblings too. What a viewer sees:
 | Webhook deliveries (`webhooks/service.ts`) | event, status, timing and response codes stay; payload, response and error read "Hidden in the demo" |
 | Automation runs, hook runs and guard runs | emails and names in outputs and messages masked |
 | Agent call log and proposals (`agent-tools/routes.ts`, `agent-tools/privacy.ts`) | callers and deciders to initials, a client's own harness name (`Other (…)`) to its initials, a tool name no tool has to "Unknown tool", inputs and results scrubbed |
-| Agents → Analytics and `get_mcp_usage` (`mcp-analytics/privacy.ts`, PRD 113) | a signed-in caller to initials with their email masked; kept arguments and responses, and error messages (which can repeat the input), hidden. A harness this app names (Claude Code, Cursor, …) reads whole; a client's own name reads `Other (<initials>)`, and a version only when it looks like one. A tool name reads whole only when the server registers that tool (admin tools included); the rest are one "Unknown tool" row. An argument key reads whole only when it's in that tool's input; the rest are counted as "Other keys (n)". The agent tools hand each tool's input keys to MCP analytics (`registerToolKeys`). Filtering by a client's own name or a made-up tool matches nothing, and a made-up tool's drawer opens empty. Counts, timings and error types stay. The seed's calls (`sample_` ids) and sample callers read whole |
+| Agents → Analytics and `get_mcp_usage` (`mcp-analytics/privacy.ts`, PRD 113) | a signed-in caller to initials with their email masked; kept arguments and responses, and error messages (which can repeat the input), hidden. A harness this app names (Claude Code, Cursor, …) reads whole; a client's own name reads `Other (<initials>)`, and a version only when it's shaped like one (digits and dots and a short pre-release, like `1.0.0-beta.2`; `1.0-jo` is hidden). A tool name reads whole only when the server registers that tool (admin tools included); the rest are one "Unknown tool" row. An argument key reads whole only when it's in that tool's input; the rest are counted as "Other keys (n)". The agent tools hand each tool's input keys to MCP analytics (`registerToolKeys`). Filtering by a client's own name or a made-up tool matches nothing, and a made-up tool's drawer opens empty. Counts, timings and error types stay. The seed's calls (`sample_` ids), its sessions (`c:sample_…`, `d:sample_…`) and its made-up client (`sampleMcpClient`, "Other (acme-agent)", in the aggregates and as a filter) read whole, and so do sample callers. The demo login's own sessions don't: every visitor shares it, so one visitor's client name, version and tool names are masked for the next. A filter on a client's own name is answered as "(hidden in the demo)", and `get_mcp_usage` marks only callers' text as `callerSupplied`, not the product's placeholders |
 | Member home (`members/routes.ts`) | the workspace a membership is billed to, if it isn't the demo's, by its initials |
 | Signed-in devices (Better Auth's `/api/auth/list-sessions`, `readOnlySessions`) | only the session the viewer is using |
 | Better Auth's organisation and admin reads (`/api/auth/organization/*`, `/api/auth/admin/*`, `readOnlyAuthReads`) | after Better Auth answers, `maskedAuthRead` masks other members' names, emails and avatars, invitees' addresses (an invitation to the viewer's own address reads whole), inviters, ban reasons, and the name, slug, logo and metadata of a workspace that isn't sample. Choosing the active workspace (`POST /api/auth/organization/set-active`), a write a viewer may make, answers with the workspace, so it's masked too |

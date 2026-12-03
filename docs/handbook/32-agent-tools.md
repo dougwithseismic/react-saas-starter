@@ -872,8 +872,11 @@ bytes of it, so a megabyte of empty strings or arrays costs what 2 KB of text do
 - For the read-only demo account (PRD 114), the routes and `get_mcp_usage` mask what came from a
   caller in `privacy.ts`: who called, a client's own name and odd version, kept arguments,
   responses and error messages, a tool name no registered tool has ("Unknown tool") and an
-  argument key the tool doesn't take ("Other keys (n)"). The seed's `sample_` calls read whole. The rules are under "Demo
-  privacy" in [the admin panel's page](22-admin-panel.md).
+  argument key the tool doesn't take ("Other keys (n)"). The demo login's own sessions are masked
+  too, since every visitor shares it. The seed's `sample_` calls, its `c:sample_…` and
+  `d:sample_…` sessions and its client ("Other (acme-agent)") read whole, and `get_mcp_usage`
+  doesn't mark the product's placeholders as `callerSupplied`. The rules are under "Demo privacy"
+  in [the admin panel's page](22-admin-panel.md).
 
 **Settings.** `mcp_analytics_settings` has one row:
 

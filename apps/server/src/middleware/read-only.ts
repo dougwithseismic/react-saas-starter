@@ -2,7 +2,12 @@ import { isReadOnly, isSampleData, readOnlyMessage } from "@repo/contracts";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import type { AppEnv } from "../lib/context.js";
-import { maskEmail, type Privacy, privacyFor } from "../lib/demo-privacy.js";
+import {
+  hiddenInDemo,
+  maskEmail,
+  type Privacy,
+  privacyFor,
+} from "../lib/demo-privacy.js";
 import { requestSession } from "../lib/request-session.js";
 import type { Auth } from "../modules/auth/auth.js";
 
@@ -119,8 +124,12 @@ export function maskedAuthRead(
     typeof row[key] === "string" ? (row[key] as string) : null;
   const out: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(row)) {
+    // Free-form JSON its owner fills: hidden whole, keys and all.
     if (key === "metadata") {
-      out[key] = privacy.details(item, id);
+      out[key] =
+        item === null || item === undefined || item === "" || privacy.shows(id)
+          ? item
+          : hiddenInDemo;
       continue;
     }
     if (typeof item !== "string") {

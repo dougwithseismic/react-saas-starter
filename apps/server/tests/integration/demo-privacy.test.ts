@@ -21,6 +21,7 @@ import {
   appEventNames,
   type FormDetail,
   formFields,
+  sampleMcpClient,
 } from "@repo/contracts";
 import { createDatabase, eq, inArray, or, schema } from "@repo/db";
 import sharp from "sharp";
@@ -232,6 +233,7 @@ test("the read-only demo login never shows a real person", {
     sampleAudit: `sample_audit_sweep_${tag}`,
     proposal: `proposal_${tag}`,
     toolCall: `call_${tag}`,
+    sampleToolCall: `sample_mcp_sweep_${tag}`,
     automationRun: `autorun_${tag}`,
     appEvent: `appevt_${tag}`,
     hookRun: `hookrun_${tag}`,
@@ -284,6 +286,35 @@ test("the read-only demo login never shows a real person", {
       }),
     );
     created.orgs.push(team.id);
+    // And one whose keys are theirs too: a name, an address and a number
+    // as keys, numbers under keys a contact is kept by, and a name with
+    // digits where an id goes. Better Auth keeps what it doesn't take, so
+    // the audit's summary of the body has all of it.
+    const crafted = await wrote<{ id: string }>(
+      await call("POST", "/api/auth/organization/create", real.cookie, {
+        name: "Margot's second team",
+        slug: `margots-second-${tag}`,
+        metadata: {
+          [`${person.name} 07700 900461`]: true,
+          [person.email]: 1,
+          whatsapp: 447700900461,
+          referrerId: "MargotQuillfeather1984",
+          ownerId: "margot-quillfeather-fernmail-example",
+          kind: "New",
+        },
+        [person.name]: true,
+        [person.email]: 1,
+        whatsapp: 447700900461,
+        contactNumber: 7700900461,
+        amount: 447700900461,
+        // Better Auth drops a `userId`, but keeps these.
+        pageId: "MargotQuillfeather1984",
+        ids: ["margot-quillfeather-fernmail-example"],
+        formId: "sample_margot_quillfeather",
+        nested: { [person.name]: { "07700 900461": false } },
+      }),
+    );
+    created.orgs.push(crafted.id);
     await wrote(
       await call("POST", "/api/auth/organization/update", real.cookie, {
         organizationId: team.id,
@@ -1130,11 +1161,21 @@ test("the read-only demo login never shows a real person", {
         captureArguments: true,
       }),
     );
-    const agentCall = async (tool: string, args: Record<string, unknown>) => {
+    // A version that starts like one and carries their name.
+    const theirAgent = {
+      cookie: real.cookie,
+      name: "Margot's agent",
+      version: `1.0-margot.${tag}`,
+    };
+    const agentCall = async (
+      tool: string,
+      args: Record<string, unknown>,
+      agent = theirAgent,
+    ) => {
       const response = await call(
         "POST",
         "/api/mcp",
-        real.cookie,
+        agent.cookie,
         {
           jsonrpc: "2.0",
           id: tool,
@@ -1146,8 +1187,8 @@ test("the read-only demo login never shows a real person", {
               "io.modelcontextprotocol/protocolVersion": modernVersion,
               "io.modelcontextprotocol/clientCapabilities": {},
               "io.modelcontextprotocol/clientInfo": {
-                name: "Margot's agent",
-                version: `quillfeather-${tag}`,
+                name: agent.name,
+                version: agent.version,
               },
             },
           },
@@ -1170,6 +1211,36 @@ test("the read-only demo login never shows a real person", {
     });
     await agentCall("get_form", { formId: form.id, note: person.words });
     await agentCall("margot_q", { margot_q: 1 });
+    // A visitor's agent on the shared demo login: what it sent is the next
+    // visitor's to read, so it's masked like anyone's.
+    const demoAgent = {
+      cookie: viewer.cookie,
+      name: `${person.name}'s laptop`,
+      version: "9-margot",
+    };
+    await agentCall("get_my_account", {}, demoAgent);
+    await agentCall("margot.quillfeather.07700900461", {}, demoAgent);
+    // The demo seed's calls (PRD 113): a `d:sample_…` session from its
+    // made-up client, which reads whole, calls and all.
+    const seededSession = `d:sample_sweep_${tag}`;
+    await db.insert(schema.agentToolCalls).values({
+      id: ids.sampleToolCall,
+      tool: "create_page",
+      userId: null,
+      audience: "admin",
+      source: "mcp",
+      ok: false,
+      durationMs: 3,
+      errorCode: "NOT_FOUND",
+      errorType: "unknown_tool",
+      errorMessage: "No such tool",
+      clientName: sampleMcpClient,
+      clientVersion: "0.4.0",
+      harness: `Other (${sampleMcpClient})`,
+      callerKey: "n:sample_visitor_a",
+      sessionKey: seededSession,
+      argKeys: ["title"],
+    });
     await mcpAnalytics.idle();
     const agentSessions = await ok<{
       sessions: { key: string; user: { id: string } | null }[];
@@ -1347,6 +1418,55 @@ test("the read-only demo login never shows a real person", {
       ),
     );
     assert.equal(madeUp.calls, 0);
+    // A filter on their client's own name says it was hidden, as it is.
+    const filtered = await ok<{ harness: string | null }>(
+      await call(
+        "GET",
+        `/api/admin/mcp-analytics/usage?range=24h&harness=${encodeURIComponent(`Other (${demoAgent.name})`)}`,
+        viewer.cookie,
+      ),
+    );
+    assert.equal(filtered.harness, "(hidden in the demo)");
+    // The demo login's own session is masked like anyone's: every visitor
+    // shares it.
+    const demoSessions = await ok<{
+      sessions: {
+        key: string;
+        harness: string | null;
+        clientVersion: string | null;
+        user: { id: string } | null;
+        tools: string[];
+      }[];
+    }>(await call("GET", "/api/admin/mcp-analytics/sessions", viewer.cookie));
+    const demoSession = demoSessions.sessions.find(
+      (session) => session.user?.id === viewer.id,
+    );
+    assert.ok(demoSession, "the demo login's agent makes a session");
+    assert.equal(demoSession.harness, "Other (M. Q. L.)");
+    assert.equal(demoSession.clientVersion, hiddenInDemo);
+    assert.ok(demoSession.tools.includes("Unknown tool"));
+    // The seed's session and client read whole, and filter as named.
+    const seeded = await ok<{
+      session: { harness: string | null; tools: string[] };
+      calls: { tool: string; harness: string | null }[];
+    }>(
+      await call(
+        "GET",
+        `/api/admin/mcp-analytics/sessions/${encodeURIComponent(seededSession)}`,
+        viewer.cookie,
+      ),
+    );
+    assert.equal(seeded.session.harness, `Other (${sampleMcpClient})`);
+    assert.deepEqual(seeded.session.tools, ["create_page"]);
+    assert.equal(seeded.calls[0]?.harness, `Other (${sampleMcpClient})`);
+    const seededUsage = await ok<{ totals: { calls: number } }>(
+      await call(
+        "GET",
+        `/api/admin/mcp-analytics/usage?range=24h&harness=${encodeURIComponent(`Other (${sampleMcpClient})`)}`,
+        viewer.cookie,
+      ),
+    );
+    assert.ok(seededUsage.totals.calls > 0, "the seed's client filters");
     // The feedback form's answers and scores.
     for (const path of [
       `/api/admin/forms/${feedback.id}/submissions`,
@@ -1633,6 +1753,26 @@ test("the read-only demo login never shows a real person", {
     );
     assert.ok(impersonation, "the impersonation is in the audit log");
     assert.equal(impersonation.details?.reason, hiddenInDemo);
+    // Their second workspace's metadata is hidden whole, and the keys they
+    // made up are counted, not named.
+    const createdOrgs = await call(
+      "GET",
+      "/api/admin/audit?action=organization.created&pageSize=50",
+      viewer.cookie,
+    );
+    const createdText = await createdOrgs.clone().text();
+    sweep("GET /api/admin/audit?action=organization.created", createdText);
+    const craftedEntry = (
+      (await createdOrgs.json()) as { entries: Entry[] }
+    ).entries.find((entry) => entry.targetId === crafted.id);
+    assert.ok(craftedEntry, "the crafted workspace is in the audit log");
+    assert.equal(craftedEntry.details?.metadata, hiddenInDemo);
+    assert.ok(
+      Object.keys(craftedEntry.details ?? {}).some((key) =>
+        /^Other keys \(\d+\)$/.test(key),
+      ),
+      "keys nobody named are counted",
+    );
 
     /* Filters on a real person ------------------------------------------- */
 
@@ -1933,6 +2073,7 @@ test("the read-only demo login never shows a real person", {
       .where(
         or(
           eq(schema.agentToolCalls.id, ids.toolCall),
+          eq(schema.agentToolCalls.id, ids.sampleToolCall),
           users.length
             ? inArray(schema.agentToolCalls.userId, users)
             : undefined,

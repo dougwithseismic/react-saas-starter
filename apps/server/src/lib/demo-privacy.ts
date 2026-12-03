@@ -16,7 +16,7 @@ import { isReadOnly, isSampleData, sampleDataPrefix } from "@repo/contracts";
 import { type SQL, type SQLWrapper, sql } from "@repo/db";
 import type { Context, MiddlewareHandler } from "hono";
 import type { AppEnv } from "./context.js";
-import { isKnownCode } from "./demo-codes.js";
+import { isCountField, isKnownCode, isKnownField } from "./demo-codes.js";
 
 /** What a viewer reads in place of free text a real person wrote. */
 export const hiddenInDemo = "Hidden in the demo";
@@ -48,15 +48,82 @@ export function initials(value: string): string {
     .join(" ");
 }
 
-const emailPattern =
-  /[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
+// The addresses in a text, found in one pass from each "@" (a pattern was
+// tried again from every character of a long run before one). An address
+// is letters, digits and `._%+'-` before the "@", and a domain after it:
+// labels of letters, digits and `-`, with at least one dot between them.
+const letterOrDigit = /^[\p{L}\p{N}]$/u;
+const isWord = (char: string) => {
+  const code = char.charCodeAt(0);
+  if (code < 128)
+    return (
+      (code >= 48 && code <= 57) ||
+      (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122)
+    );
+  return letterOrDigit.test(char);
+};
+const localMarks = new Set([".", "_", "%", "+", "'", "-"]);
+// The character (one or two code units) that ends before `at`, or after it.
+function before(value: string, at: number) {
+  const low = value.charCodeAt(at - 1);
+  return low >= 0xdc00 && low <= 0xdfff && at >= 2
+    ? value.slice(at - 2, at)
+    : value.charAt(at - 1);
+}
+const after = (value: string, at: number) =>
+  String.fromCodePoint(value.codePointAt(at) ?? 0);
+
+/** Where each address in `value` starts and ends. */
+function addressesIn(value: string): [number, number][] {
+  const found: [number, number][] = [];
+  let done = 0;
+  for (let at = value.indexOf("@"); at !== -1; ) {
+    let start = at;
+    while (start > done) {
+      const char = before(value, start);
+      if (!isWord(char) && !localMarks.has(char)) break;
+      start -= char.length;
+    }
+    // Labels and the dots between them; it ends after a label past a dot.
+    let end = -1;
+    let dots = 0;
+    let label = 0;
+    for (let next = at + 1; next < value.length; ) {
+      const char = after(value, next);
+      if (isWord(char) || char === "-") {
+        label += 1;
+        next += char.length;
+        if (dots) end = next;
+      } else if (char === "." && label) {
+        dots += 1;
+        label = 0;
+        next += 1;
+      } else break;
+    }
+    if (start < at && end !== -1) {
+      found.push([start, end]);
+      done = end;
+      at = value.indexOf("@", end);
+    } else at = value.indexOf("@", at + 1);
+  }
+  return found;
+}
 
 /** Text with every email address in it masked. */
 export function maskEmailsIn(value: string): string {
-  // The pattern is slow on a long run without an "@": skip it then.
   if (!value.includes("@")) return value;
-  return value.replace(emailPattern, (found) => maskEmail(found));
+  let out = "";
+  let done = 0;
+  for (const [start, end] of addressesIn(value)) {
+    out += value.slice(done, start) + maskEmail(value.slice(start, end));
+    done = end;
+  }
+  return out + value.slice(done);
 }
+
+/** What a read-only account reads for the keys it doesn't show, by count. */
+export const otherKeys = (count: number) => `Other keys (${count})`;
 
 // Keys a JSON blob (a webhook's payload, an audit entry's details, a
 // tool's input) holds people's details under.
@@ -166,47 +233,68 @@ const personKeys = new Set([
 // status, a role) reads whole wherever it is, even under a key that
 // otherwise holds free text; anything else under it doesn't.
 const enumValue = isKnownCode;
-// A key holding a record's id (`id`, `pageId`, `tokenIds`), and what an id
-// looks like: no spaces or dots, with letters and digits (or long and
-// random), so a name, a handle or a phone number under one isn't an id.
-const idKey = /^id$|Ids?$|_id$/;
+// A key holding a record's id (`id`, `pageId`, `tokenIds`), and the ids
+// that read whole under one: the app's own, a uuid (bare or prefixed like
+// `aev_<uuid>`). Anything else, Better Auth's random ids and `sample_…`
+// included, could be a name or a number someone sent as an id; an entry
+// about the demo's own records reads whole anyway.
+const idKey = /^ids?$|Ids?$|_ids?$/;
 const idShaped = (value: string) =>
-  /^[A-Za-z0-9_-]{8,128}$/.test(value) &&
-  ((/\d/.test(value) && /[A-Za-z]/.test(value)) ||
-    value.length >= 24 ||
-    isSampleData(value));
-// A phone number kept as a number.
-const phoneKey = /phone|mobile|^tel$|telephone/i;
-const wholeEmail = new RegExp(`^${emailPattern.source}$`, "u");
-const anyEmail = new RegExp(emailPattern.source, "u");
+  /^(?:[a-z]{1,12}_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+// Free-form JSON its writer fills (Better Auth's `metadata`): hidden whole.
+const freeFormKeys = new Set(["metadata"]);
+// A number this long is more likely a phone number than a count.
+const countLimit = 1_000_000;
 
 /**
  * An allowlist walk, for JSON whose keys nobody controls (an audit entry's
- * details, summarised from a request body): numbers (but a phone number),
- * booleans and id-shaped ids pass, an email is masked, a name becomes
- * initials, a code the product names under that key passes, and every
- * other string reads "Hidden in the demo". Unlike `scrubbed`, a key it
- * doesn't know is hidden, not shown.
+ * details, summarised from a request body). A key reads only when the
+ * product names it (`isKnownField`); the others are counted ("Other keys
+ * (2)"), since a key can be a name or an address too, and free-form JSON
+ * (`metadata`) is hidden whole. Booleans pass; a number passes only where
+ * the product keeps a count or an amount, and not one as long as a phone
+ * number; an id passes when it's shaped like the app's; an email is
+ * masked, a name becomes initials, a code the product names under that key
+ * passes, and every other string reads "Hidden in the demo".
  */
 function allowed(value: unknown, key: string | null): unknown {
   if (Array.isArray(value)) return value.map((item) => allowed(item, key));
-  if (value && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value).map(([field, item]) => [
-        field,
-        allowed(item, field),
-      ]),
-    );
   if (
-    typeof value === "number" &&
     key !== null &&
-    (hiddenKeys.has(key) || phoneKey.test(key))
+    freeFormKeys.has(key) &&
+    value !== null &&
+    value !== "" &&
+    typeof value !== "boolean"
   )
     return hiddenInDemo;
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    let others = 0;
+    for (const [field, item] of Object.entries(value)) {
+      if (isKnownField(field) || freeFormKeys.has(field))
+        out[field] = allowed(item, field);
+      else others++;
+    }
+    if (others) out[otherKeys(others)] = hiddenInDemo;
+    return out;
+  }
+  if (typeof value === "number")
+    return key !== null &&
+      isCountField(key) &&
+      !hiddenKeys.has(key) &&
+      Math.abs(value) < countLimit
+      ? value
+      : hiddenInDemo;
   if (typeof value !== "string" || value === "") return value;
   if (value.includes("@")) {
-    if (wholeEmail.test(value.trim())) return maskEmail(value.trim());
-    if (anyEmail.test(value)) return hiddenInDemo;
+    const trimmed = value.trim();
+    const [only, ...more] = addressesIn(trimmed);
+    // An address on its own is masked; one inside other words hides them.
+    if (only && !more.length && only[0] === 0 && only[1] === trimmed.length)
+      return maskEmail(trimmed);
+    if (only) return hiddenInDemo;
   }
   if (key !== null && idKey.test(key))
     return idShaped(value) ? value : hiddenInDemo;

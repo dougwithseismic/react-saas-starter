@@ -5,12 +5,14 @@
  * (kept arguments and responses, and error messages, which can repeat
  * their input) reads "Hidden in the demo". A harness this app names reads
  * whole; a client's own name ("Other (…)") is the caller's text, so it
- * reads as its initials, and a version only when it looks like one.
- * A tool name reads whole only when the server registers that tool, and an
- * argument key only when it's in that tool's input; any other is a name a
- * caller made up ("Unknown tool", "Other keys (n)"). Counts, timings and
- * error types stay. The demo seed's calls and sessions (`sample_` ids and
- * keys) read whole.
+ * reads as its initials, and a version only when it's shaped like one
+ * (2.1.4, 1.0.0-beta.2). A tool name reads whole only when the server
+ * registers that tool, and an argument key only when it's in that tool's
+ * input; any other is a name a caller made up ("Unknown tool", "Other keys
+ * (n)"). Counts, timings and error types stay. The demo seed's calls and
+ * sessions (`sample_` ids, `c:sample_…` and `d:sample_…` keys) and its
+ * client read whole. The demo login's own sessions don't: every visitor
+ * shares it, so what one visitor's agent sent is masked for the next.
  */
 import {
   adminHarness,
@@ -25,12 +27,14 @@ import {
   type McpUsage,
   mcpInvalidName,
   mcpOtherName,
+  sampleMcpClient,
   unknownHarness,
   webMcpHarness,
 } from "@repo/contracts";
 import {
   hiddenInDemo,
   initials,
+  otherKeys,
   type Privacy,
 } from "../../lib/demo-privacy.js";
 
@@ -41,9 +45,17 @@ const named = new Set([
   adminHarness,
   unknownHarness,
   mcpOtherName,
+  `Other (${sampleMcpClient})`,
 ]);
 const other = /^Other \((.*)\)$/s;
-const version = /^v?\d[0-9A-Za-z.+_-]{0,31}$/;
+// A version as clients write one: digits and dots, and a short pre-release
+// (2.1.4, v1.107.0, 1.0.0-beta.2, 0.9.0-rc1). Anything else can carry a
+// name ("1.0-margot"), so it's hidden.
+const version =
+  /^v?\d{1,6}(?:\.\d{1,6}){0,3}(?:-(?:(?:alpha|beta|rc|pre|preview|dev|next|canary|nightly|insiders?|snapshot)\d{0,6}|\d{1,6})(?:[.-]\d{1,6}){0,3})?$/i;
+// The demo seed's sessions: `c:sample_…` and `d:sample_…` (PRD 113).
+const sampleSession = (key: string | null | undefined) =>
+  isSampleData(key) || /^[a-z]:sample_/.test(key ?? "");
 
 function harnessShown(harness: string): string {
   if (named.has(harness)) return harness;
@@ -84,7 +96,8 @@ export const toolKeysOf =
 /** What a read-only account reads for a tool name no tool has. */
 export const unknownTool = "Unknown tool";
 /** What it reads for the argument keys a tool doesn't take. */
-export const otherKeys = (count: number) => `Other keys (${count})`;
+export { otherKeys };
+
 // The names this app gives a call: a name that didn't look like one, and
 // those past the day's cap.
 const ours = (name: string) => name === mcpInvalidName || name === mcpOtherName;
@@ -135,8 +148,15 @@ const versionShown = (value: string | null) =>
   value === null || version.test(value) ? value : hiddenInDemo;
 const hidden = (value: string | null) => (value === null ? null : hiddenInDemo);
 
-// Matches nothing: what a filter on a caller's own name becomes.
+// Matches nothing: what a filter on a caller's own name becomes, and what
+// the answer says it was filtered by.
 const nothing = "(hidden in the demo)";
+/** What the product writes in place of a caller's text, never theirs. */
+export const mcpPlaceholders: ReadonlySet<string> = new Set([
+  hiddenInDemo,
+  unknownTool,
+  nothing,
+]);
 
 /**
  * The query a viewer may ask: filtering by a client's own name, or a tool
@@ -191,7 +211,10 @@ export function mcpUsageShown(
   );
   return {
     ...usage,
-    harness: usage.harness && harnessShown(usage.harness),
+    harness:
+      usage.harness && usage.harness !== nothing
+        ? harnessShown(usage.harness)
+        : usage.harness,
     tools: [
       ...rows.filter((row) => toolShown(row.tool, tools) === row.tool),
       ...(unknown ? [unknown] : []),
@@ -210,7 +233,7 @@ export function mcpUsageShown(
 }
 
 function callShown(call: McpCall, privacy: Privacy, tools: ToolKeys): McpCall {
-  if (!privacy.masks || isSampleData(call.id) || isSampleData(call.sessionKey))
+  if (!privacy.masks || isSampleData(call.id) || sampleSession(call.sessionKey))
     return call;
   return {
     ...call,
@@ -269,12 +292,8 @@ function sessionShown(
   privacy: Privacy,
   tools: ToolKeys,
 ): McpSession {
-  if (
-    !privacy.masks ||
-    isSampleData(session.key) ||
-    privacy.shows(session.user?.id)
-  )
-    return session;
+  // Not the viewer's own either: the demo login is everyone's.
+  if (!privacy.masks || sampleSession(session.key)) return session;
   return {
     ...session,
     harness: session.harness && harnessShown(session.harness),

@@ -29,7 +29,12 @@
  * clips.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { detectHarness, sampleTour, stripeActorId } from "@repo/contracts";
+import {
+  detectHarness,
+  sampleMcpClient,
+  sampleTour,
+  stripeActorId,
+} from "@repo/contracts";
 import { type Database, eq, schema, sql } from "@repo/db";
 import type Stripe from "stripe";
 import { applyStripeEvent } from "../src/modules/billing/webhook.js";
@@ -1078,7 +1083,7 @@ async function mcpUsage(db: Database, adminId: string, now: Date) {
     [["claude-code", "2.1.4"], 5],
     [["cursor-vscode", "2.3.1"], 3],
     [["Visual Studio Code", "1.107.0"], 1.5],
-    [["acme-agent", "0.4.0"], 0.5],
+    [[sampleMcpClient, "0.4.0"], 0.5],
   ];
   // name, weight, typical duration (ms), chance it fails and how.
   type Tool = [name: string, ms: number, fails: number, as: string];
