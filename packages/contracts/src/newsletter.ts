@@ -681,6 +681,14 @@ export const sendingOverviewSchema = z.object({
   /** The name emails carry: the From name when blank, the header, the footer. */
   siteName: z.string(),
   dns: dnsCheckSchema.nullable(),
+  /**
+   * Account mail's domain (EMAIL_FROM's, PRD 116) and its last check: null
+   * when it's unset or the newsletter's own. Nothing waits on it.
+   */
+  account: z.object({
+    domain: z.string().nullable(),
+    dns: dnsCheckSchema.nullable(),
+  }),
   /** Why a send past the test list would be refused now; null when it may go. */
   blocked: z.string().nullable(),
   warmup: z.object({

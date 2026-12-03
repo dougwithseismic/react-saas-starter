@@ -16,6 +16,7 @@ import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import type { TransactionalEmail } from "../../src/modules/auth/email.js";
 import { createPageComments } from "../../src/modules/pages/comments.js";
+import { testEmailEnv } from "../fixtures/email.js";
 
 // Comments, mentions and presence in the page editor (PRD 83, part A).
 test("admins comment, mention and see each other on a page; viewers only read", {
@@ -32,8 +33,7 @@ test("admins comment, mention and see each other on a page; viewers only read", 
   // Email is set up for the comments only; the stub below sends it.
   const mailEnv = {
     ...env,
-    LOOPS_API_KEY: "loops-test-key",
-    LOOPS_NOTICE_TEMPLATE_ID: "notice-template",
+    ...testEmailEnv,
   };
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const mail: TransactionalEmail[] = [];
@@ -813,7 +813,6 @@ test("mention emails are skipped, with the reason logged, when email isn't set u
     APP_ORIGIN: "http://localhost:4300",
     NODE_ENV: "test",
     LOG_LEVEL: "silent",
-    LOOPS_API_KEY: "",
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
@@ -862,7 +861,10 @@ test("mention emails are skipped, with the reason logged, when email isn't set u
     await comments.flush();
     assert.equal(sent.length, 0);
     assert.equal(logged[0]?.message, "Mention emails skipped");
-    assert.match(String(logged[0]?.fields.reason), /LOOPS_API_KEY/);
+    assert.match(
+      String(logged[0]?.fields.reason),
+      /RESEND_API_KEY and EMAIL_FROM/,
+    );
   } finally {
     await db.delete(schema.pages).where(eq(schema.pages.id, pageId));
     await db.delete(schema.user).where(inArray(schema.user.id, userIds));

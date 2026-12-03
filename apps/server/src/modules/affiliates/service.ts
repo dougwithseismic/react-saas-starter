@@ -94,7 +94,7 @@ export type AffiliatesOptions = {
   analytics?: AnalyticsSink;
   logger?: Pick<Logger, "warn" | "error"> & Partial<Pick<Logger, "info">>;
   now?: () => Date;
-  // Delivers the program's emails; the auth module's Loops sender by default.
+  // Delivers the program's emails; the auth module's sender by default.
   sendEmail?: SendEmail;
   // Stripe promotion codes for coupon codes (PRD 45). By default the Stripe
   // client when billing is configured; null turns codes off.

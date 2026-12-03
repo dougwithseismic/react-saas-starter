@@ -1,8 +1,8 @@
 /*
  * The emails an order sends after its confirmation (PRD 93, part C): on its
  * way (with tracking), refunded, and the download links digital items
- * carry. They go through the order template (LOOPS_ORDER_TEMPLATE_ID),
- * which shows `subject`, `body` (or `html`), `url` and `name`.
+ * carry. They go through the order template (packages/emails), which
+ * shows `subject`, `body` (or `html`) and `url`.
  */
 import { escapeHtml, formatPrice } from "@repo/contracts";
 import { lineText } from "./cart.js";

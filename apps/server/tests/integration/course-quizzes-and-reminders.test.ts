@@ -851,7 +851,7 @@ test("course quizzes, release rules, cohorts and reminders hold up", {
     let finisherFailures = 2;
     const tried: { email: string; key?: string; subject?: string }[] = [];
     const busy = () =>
-      Object.assign(new Error("Loops is busy"), { retryable: true });
+      Object.assign(new Error("The provider is busy"), { retryable: true });
     const flaky = createCourseMail(db, {
       send: async (message, options) => {
         if (!/^You finished/.test(message.subject ?? "")) return;
@@ -901,7 +901,7 @@ test("course quizzes, release rules, cohorts and reminders hold up", {
     const delivered = await claimOf(finisher.id);
     assert.equal(delivered.status, "sent");
     assert.equal(delivered.tries, 3);
-    // The same words and key every time, so Loops sends it once.
+    // The same words and key every time, so the provider sends it once.
     assert.equal(triesOf(finisher).length, 3);
     assert.deepEqual(
       [...new Set(triesOf(finisher).map((one) => one.key))],

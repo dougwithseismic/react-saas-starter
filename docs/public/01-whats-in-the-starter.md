@@ -2,7 +2,7 @@
 title: What's in the starter
 summary: The parts the starter ships with, the stack they're built on, and which ones need an outside account before they switch on.
 section: Get started
-updated: 2026-11-29
+updated: 2026-12-03
 ---
 
 The starter is a full-stack codebase for a subscription business. You clone it, rename it, set your plans and prices, and deploy it. Accounts, teams, billing, a marketing site you edit in the browser, A/B tests and an affiliate programme are already built.
@@ -32,7 +32,7 @@ The starter is a full-stack codebase for a subscription business. You clone it, 
 | Database | Postgres through Drizzle |
 | Authentication | Better Auth |
 | Payments | Stripe Checkout, the Customer Portal and webhooks |
-| Email | Loops transactional templates |
+| Email | Resend (or Amazon SES), with every email a React Email template in the repo |
 | Analytics | Your own Postgres, with PostHog as an option |
 | Repository | A pnpm and Turborepo monorepo |
 
@@ -45,7 +45,7 @@ The app runs with none of these. Each one turns on when you add its keys.
 | Service | What it switches on | Without it |
 | --- | --- | --- |
 | Stripe | Paid plans, Checkout, the Customer Portal, invoices | Every organisation is on Free and the billing page says billing is off |
-| Loops | Password reset, verification, sign-in links, invitations, audience emails | Those emails aren't sent; the sign-in page leaves out emailed links |
+| Resend, or Amazon SES | Every email: password reset, verification, sign-in links, invitations, audience emails, orders, courses and the newsletter | No email is sent, each feature says email isn't set up, and the sign-in page leaves out emailed links |
 | PostHog | Funnels and retention in PostHog | Analytics still work from your own database |
 | Google or GitHub | Social sign-in buttons | Password, emailed link and passkey sign-in still work |
 

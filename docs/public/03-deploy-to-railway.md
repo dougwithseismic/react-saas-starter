@@ -2,7 +2,7 @@
 title: Deploy to Railway
 summary: Deploy the starter in one click with the Railway template, the quickest and recommended way, then connect your repository, add your own domain and switch on the extras.
 section: Get started
-updated: 2026-11-30
+updated: 2026-12-03
 ---
 
 The quickest and recommended way to put the starter live is the one-click Railway template:
@@ -57,7 +57,7 @@ Each one is off until its variables are set on `server` in Railway, or in `apps/
 | Turn on | What you set | More |
 | --- | --- | --- |
 | Payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` (test mode first) | [Plans and billing](/docs/plans-and-billing) |
-| Account emails | `LOOPS_API_KEY` and the template ids | [Email](/docs/email) |
+| Every email | `RESEND_API_KEY`, `EMAIL_FROM` (an address on a `mail.` subdomain verified in Resend) and `RESEND_WEBHOOK_SECRET` | [Email](/docs/email) |
 | Google or GitHub sign-in | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` | [Sign-in and accounts](/docs/sign-in-and-accounts) |
 | Analytics in PostHog | `POSTHOG_PROJECT_KEY` and `POSTHOG_HOST` on `server`, plus `VITE_POSTHOG_PROJECT_KEY` and `VITE_POSTHOG_HOST` on `web` | [Analytics and the audience](/docs/analytics-and-the-audience) |
 | A public demo login | `DEMO_EMAIL` and `DEMO_PASSWORD` for an account whose role is `viewer` | [The admin panel](/docs/the-admin-panel) |
@@ -65,7 +65,9 @@ Each one is off until its variables are set on `server` in Railway, or in `apps/
 
 The `VITE_POSTHOG_*` values are compiled into the web app, so change them and rebuild `web`.
 
-Until Loops is set up, password-reset and verification emails can't be delivered. Set it up before you invite real users.
+Until email is set up, password-reset and verification emails can't be delivered. Set it up before you invite real users.
+
+Upgrading a deployment that used Loops: remove the 17 Loops variables (every name starting `LOOPS`) from `server`, set `EMAIL_FROM`, `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET`, and rename `NEWSLETTER_PROVIDER` to `EMAIL_PROVIDER` if it's set. Then redeploy `server`.
 
 In production, new passwords are checked against Have I Been Pwned, which needs outbound HTTPS from `server`. Set `PWNED_PASSWORD_CHECK=off` to skip it. Admin changes need a passkey sign-in from the last 15 minutes; set `ADMIN_PASSKEY_STEP_UP=off` only where admins can't use passkeys.
 

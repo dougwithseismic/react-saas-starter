@@ -509,7 +509,7 @@ const pages: Solution[] = [
         },
         {
           label: "Needs",
-          value: "Loops for emails and Stripe for payments, both optional",
+          value: "Resend for emails and Stripe for payments, both optional",
         },
       ],
     },
@@ -941,7 +941,7 @@ const pages: Solution[] = [
       {
         question: "What do I set after deploying?",
         answer:
-          "Your domain, on port 8080, with BETTER_AUTH_URL and APP_ORIGIN pointed at it. Then the extras you want, such as Stripe, Loops and social sign-in, by setting their variables and redeploying.",
+          "Your domain, on port 8080, with BETTER_AUTH_URL and APP_ORIGIN pointed at it. Then the extras you want, such as Stripe, Resend and social sign-in, by setting their variables and redeploying.",
       },
     ],
   },

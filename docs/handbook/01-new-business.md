@@ -98,13 +98,17 @@ A new paid plan id also needs a price variable in `apps/server/src/config/env.ts
 
 ## 6. Email sender
 
-1. In Loops, verify your sending domain. The sender name and address are set on each Loops
-   template; the code has none.
-2. Publish three transactional templates: password reset, email verification (also used for email
-   changes) and invitation. Each uses `url` and `name`; the invitation also uses
-   `organizationName`.
-3. Set `LOOPS_API_KEY`, `LOOPS_RESET_PASSWORD_TEMPLATE_ID`, `LOOPS_VERIFY_EMAIL_TEMPLATE_ID` and
-   `LOOPS_INVITATION_TEMPLATE_ID` in `apps/server/.env`. See [Email](email).
+1. In Resend, verify `mail.<your domain>` for account mail and `news.<your domain>` for the
+   newsletter, adding the DNS records it shows.
+2. Create an API key and set it as `RESEND_API_KEY` in `apps/server/.env`.
+3. Set `EMAIL_FROM` to an address on `mail.`, such as `Acme <hello@mail.acme.com>`. Every
+   account email (resets, verification, invitations, sign-in links, orders and the rest) now
+   sends.
+4. Once deployed, add a Resend webhook at `https://<web domain>/api/newsletter/webhooks/resend`
+   and set its signing secret as `RESEND_WEBHOOK_SECRET` on the server, so bounces and
+   complaints come back.
+5. To change what an email says, edit its template in `packages/emails/src/templates/`. See
+   [Email](email).
 
 ## 7. Analytics
 

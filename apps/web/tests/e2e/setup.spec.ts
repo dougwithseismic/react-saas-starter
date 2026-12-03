@@ -33,8 +33,8 @@ const items: SetupItem[] = [
     group: "Email",
     title: "Account emails",
     status: "missing",
-    detail: "No Loops key: no email goes out",
-    step: "Set LOOPS_API_KEY.",
+    detail: "Not set: RESEND_API_KEY, EMAIL_FROM",
+    step: "Set RESEND_API_KEY and EMAIL_FROM.",
     handbook: { slug: "email", heading: "environment" },
   }),
   item({

@@ -383,6 +383,55 @@ const statusBadge: Record<
   warn: { label: "Check", variant: "warning" },
 };
 
+/**
+ * Checks both domains' records again (the newsletter's and account mail's);
+ * `done` says how it went.
+ */
+function useDnsCheck(done: (dns: DnsCheck | null) => string) {
+  return useMutation({
+    mutationFn: () =>
+      post(`${newsletterApi}/dns-check`, dnsCheckSchema.nullable()),
+    onSuccess: (dns: DnsCheck | null) => {
+      queryClient.setQueryData(sendingOptions.queryKey, (old) =>
+        old ? { ...old, dns } : old,
+      );
+      // The block and account mail's records follow.
+      void queryClient.invalidateQueries({ queryKey: newsletterKey });
+      toast.success(done(dns));
+    },
+    onError: (error) => toast.error(error.message),
+  });
+}
+
+/** "Check again", and when the records were last checked. */
+function CheckRow({
+  readOnly,
+  done,
+  checked,
+}: {
+  readOnly: boolean;
+  done: (dns: DnsCheck | null) => string;
+  checked: string;
+}) {
+  const check = useDnsCheck(done);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {!readOnly && (
+        <Button
+          size="sm"
+          variant="secondary"
+          loading={check.isPending}
+          onClick={() => check.mutate()}
+        >
+          <RefreshCw />
+          Check again
+        </Button>
+      )}
+      <span className="text-muted-foreground">{checked}</span>
+    </div>
+  );
+}
+
 function DnsCard({
   overview,
   readOnly,
@@ -390,23 +439,6 @@ function DnsCard({
   overview: SendingOverview;
   readOnly: boolean;
 }) {
-  const check = useMutation({
-    mutationFn: () =>
-      post(`${newsletterApi}/dns-check`, dnsCheckSchema.nullable()),
-    onSuccess: (dns: DnsCheck | null) => {
-      queryClient.setQueryData(sendingOptions.queryKey, (old) =>
-        old ? { ...old, dns } : old,
-      );
-      // The block follows the records.
-      void queryClient.invalidateQueries({ queryKey: newsletterKey });
-      toast.success(
-        dns?.passes
-          ? "Checked. SPF, DKIM and DMARC all pass."
-          : "Checked. Some records still need adding.",
-      );
-    },
-    onError: (error) => toast.error(error.message),
-  });
   const dns = overview.dns;
   const domain = overview.settings.domain;
   return (
@@ -419,89 +451,119 @@ function DnsCard({
       }
     >
       {domain && (
-        <div className="flex flex-wrap items-center gap-2">
-          {!readOnly && (
-            <Button
-              size="sm"
-              variant="secondary"
-              loading={check.isPending}
-              onClick={() => check.mutate()}
-            >
-              <RefreshCw />
-              Check again
-            </Button>
-          )}
-          <span className="text-muted-foreground">
-            {dns
+        <CheckRow
+          readOnly={readOnly}
+          done={(dns) =>
+            dns?.passes
+              ? "Checked. SPF, DKIM and DMARC all pass."
+              : "Checked. Some records still need adding."
+          }
+          checked={
+            dns
               ? `Checked ${relativeTime(dns.checkedAt)}${dns.domain !== domain ? `, for ${dns.domain}` : ""}.`
-              : "Not checked yet."}
-          </span>
-        </div>
+              : "Not checked yet."
+          }
+        />
       )}
-      {dns && (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Record</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead>Value</TableHead>
-              <TableHead>Status</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {dns.records.map((record) => (
-              <TableRow key={record.id}>
-                <TableCell className="align-top">
-                  <span className="grid gap-0.5">
-                    <span className="flex items-center gap-1.5 font-[550] text-foreground">
-                      {record.label}
-                      {!record.required && (
-                        <Badge variant="outline">Optional</Badge>
-                      )}
-                    </span>
-                    {record.note && (
-                      <span className="max-w-60 whitespace-normal text-muted-foreground leading-[1.5]">
-                        {record.note}
-                      </span>
-                    )}
+      {dns && <RecordsTable check={dns} />}
+    </SettingsCard>
+  );
+}
+
+/** A domain's records: what to add where, and whether each was found. */
+function RecordsTable({ check }: { check: DnsCheck }) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Record</TableHead>
+          <TableHead>Type</TableHead>
+          <TableHead>Name</TableHead>
+          <TableHead>Value</TableHead>
+          <TableHead>Status</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {check.records.map((record) => (
+          <TableRow key={record.id}>
+            <TableCell className="align-top">
+              <span className="grid gap-0.5">
+                <span className="flex items-center gap-1.5 font-[550] text-foreground">
+                  {record.label}
+                  {!record.required && (
+                    <Badge variant="outline">Optional</Badge>
+                  )}
+                </span>
+                {record.note && (
+                  <span className="max-w-60 whitespace-normal text-muted-foreground leading-[1.5]">
+                    {record.note}
                   </span>
-                </TableCell>
-                <TableCell className="align-top font-mono text-[11px]">
-                  {record.type}
-                </TableCell>
-                <TableCell className="max-w-40 align-top">
-                  <span className="flex items-center gap-1">
-                    <code className="truncate text-[11px]" title={record.name}>
-                      {record.name}
-                    </code>
-                    <CopyButton
-                      value={record.name}
-                      label={`the ${record.label} name`}
-                    />
-                  </span>
-                </TableCell>
-                <TableCell className="max-w-48 align-top">
-                  <span className="flex items-center gap-1">
-                    <code className="truncate text-[11px]" title={record.value}>
-                      {record.value}
-                    </code>
-                    <CopyButton
-                      value={record.value}
-                      label={`the ${record.label} value`}
-                    />
-                  </span>
-                </TableCell>
-                <TableCell className="align-top">
-                  <Badge variant={statusBadge[record.status].variant}>
-                    {statusBadge[record.status].label}
-                  </Badge>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
+                )}
+              </span>
+            </TableCell>
+            <TableCell className="align-top font-mono text-[11px]">
+              {record.type}
+            </TableCell>
+            <TableCell className="max-w-40 align-top">
+              <span className="flex items-center gap-1">
+                <code className="truncate text-[11px]" title={record.name}>
+                  {record.name}
+                </code>
+                <CopyButton
+                  value={record.name}
+                  label={`the ${record.label} name`}
+                />
+              </span>
+            </TableCell>
+            <TableCell className="max-w-48 align-top">
+              <span className="flex items-center gap-1">
+                <code className="truncate text-[11px]" title={record.value}>
+                  {record.value}
+                </code>
+                <CopyButton
+                  value={record.value}
+                  label={`the ${record.label} value`}
+                />
+              </span>
+            </TableCell>
+            <TableCell className="align-top">
+              <Badge variant={statusBadge[record.status].variant}>
+                {statusBadge[record.status].label}
+              </Badge>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+/**
+ * Account mail's domain (PRD 116): resets, invitations and the rest go from
+ * EMAIL_FROM's domain, mail. on yours. Nothing waits on these records: the
+ * provider itself won't send from a domain it hasn't verified.
+ */
+function AccountDnsCard({
+  account,
+  readOnly,
+}: {
+  account: SendingOverview["account"];
+  readOnly: boolean;
+}) {
+  if (!account.domain) return null;
+  const dns = account.dns;
+  return (
+    <SettingsCard
+      title="Account mail's domain"
+      description={`Password resets, invitations, orders and every other account email go from ${account.domain}. Add these at its DNS host too; the provider won't send from it until it's verified there.`}
+    >
+      <CheckRow
+        readOnly={readOnly}
+        done={() => "Checked."}
+        checked={
+          dns ? `Checked ${relativeTime(dns.checkedAt)}.` : "Not checked yet."
+        }
+      />
+      {dns && <RecordsTable check={dns} />}
     </SettingsCard>
   );
 }
@@ -861,6 +923,7 @@ export default function AdminNewsletterSendingPage() {
             <ProviderCard provider={data.provider} />
             <SenderCard overview={data} readOnly={readOnly} />
             <DnsCard overview={data} readOnly={readOnly} />
+            <AccountDnsCard account={data.account} readOnly={readOnly} />
             <WarmupCard warmup={data.warmup} />
             <HealthCard health={data.health} />
             <SuppressionsCard overview={data} readOnly={readOnly} />

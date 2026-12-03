@@ -357,8 +357,8 @@ The admin course carries `withoutCohort`, how many students are in none, and `PO
 `course.students_moved`, with how many).
 
 **Emails (part B1, `modules/courses/mail.ts`).** The server ticks `createCourseMail` every five
-minutes (`apps/server/src/index.ts`), sending through the Loops sender as the `course` kind,
-with `subject`, `body`, `url` and `name`:
+minutes (`apps/server/src/index.ts`), sending through the account sender as the `course` kind
+(`packages/emails/src/templates/course.tsx`), with `subject`, `body`, `url` and `name`:
 
 - a welcome, once per enrolment, within two days of enrolling. When some lessons are timed, it
   says an email follows as each one opens;
@@ -385,15 +385,14 @@ people enrolled, nudges by when the unfinished were last here, completions by wh
 finished, and openings by the enrolment or cohort dates that put a timed lesson's opening in
 the last two days (at most 2,000 candidates per course per run). Each email is written, then
 claimed with an insert on `course_emails`' unique key, with its words, before it's sent, so a
-second run or a second server finds the claim and sends nothing. A send Loops was too busy
-for (429 or 5xx) or that got no answer, and a claim a crash left unsent for 15 minutes, is
-tried again with the same words and the same idempotency key (`course-email-<id>`, so Loops
-sends it once), 5 and then 20 minutes later, three tries in all; a refusal (a bad address, a
-missing template) fails at once. Someone who's lost the course, or has nothing open to pick
+second run or a second server finds the claim and sends nothing. A send the provider was too
+busy for (429 or 5xx) or that got no answer, and a claim a crash left unsent for 15 minutes, is
+tried again with the same words and the same idempotency key (`course-email-<id>`, so Resend
+sends it once), 5 and then 20 minutes later, three tries in all; a refusal (a bad address, say)
+fails at once. Someone who's lost the course, or has nothing open to pick
 up, is skipped. Staff enrolments and draft courses get none. Each kind takes at most 100 per
-run. Without `LOOPS_API_KEY` and `LOOPS_COURSE_TEMPLATE_ID`, nothing is claimed or sent and
-nothing breaks (see [Email](email)); with the key but not the template, the server warns at
-start-up while a course is published.
+run. Without email set up (a provider and `EMAIL_FROM`), nothing is claimed or sent and nothing
+breaks (see [Email](email)); the server's start-up warning names the missing settings.
 
 **Certificates (part B2, `modules/courses/certificates.ts`).** A student who has completed
 every lesson published now asks for theirs with `POST /api/courses/{slug}/certificate`
@@ -510,8 +509,9 @@ welcome, and its reminders until they've opened a lesson here. Ticking **Invite 
 writes one `invite` row per new enrolment in `course_emails` ("<course> has moved", with a
 sign-in link back to the course), sent by the course emails' retries with the same
 suppression list and unsubscribes, once per enrolment (its unique key), and only to someone
-imported who hasn't opened a lesson yet. Invitations need the course published and course
-emails set up (`LOOPS_COURSE_TEMPLATE_ID`; 400 otherwise). Note that Better Auth's
+imported who hasn't opened a lesson yet. Invitations need the course published and email
+set up (`RESEND_API_KEY` and `EMAIL_FROM`; 400 otherwise, and the import screen says "Email
+isn't set up on the server, so no invitations can go."). Note that Better Auth's
 `user.signed_up` event fires for each account an import makes, so a welcome email set up on it
 goes to imported people too.
 

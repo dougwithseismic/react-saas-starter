@@ -504,8 +504,9 @@ tracked line records in `stock_taken` how much it actually took, so a cancel put
 that. If a variant had less stock left than the order took (an earlier session that couldn't
 be ended, say), it logs a warning and marks the order `oversold`. Any refund Stripe sent before the
 payment is applied then, so an order paid after a full refund ends refunded. After the
-commit it records `store.purchased` and emails the confirmation through Loops
-(`LOOPS_ORDER_TEMPLATE_ID`; without it the email is logged and skipped). Inside the same
+commit it records `store.purchased` and emails the confirmation as the `order` email
+(`packages/emails/src/templates/order.tsx`; without email set up it's logged and skipped, see
+[Email](12-email.md)). Inside the same
 transaction it raises the `order.paid` hook event (`onPaid`), and a changed refund raises
 `order.refunded` (`onRefunded`); see [Hooks](42-hooks.md).
 `checkout.session.expired` and `async_payment_failed` let the hold go; a failed bank debit
@@ -650,15 +651,16 @@ audited):
 
 Each write answers `orderChangeSchema`: the whole order and a sentence for the admin.
 
-**Emails** (`order-emails.ts`) go through the order template (`LOOPS_ORDER_TEMPLATE_ID`), as
+**Emails** (`order-emails.ts`) go through the order template (`order.tsx`), as
 the confirmation does: shipped (with the tracking number; its link is the tracking page, or the
 order: Account → Orders for an account holder, the completion page for a guest), refunded
 (what came back and the total so far, linking to the order the same way), the downloads email
 (`downloadsEmail`, fresh links) and the confirmation, which lists download links. A download
 part tells an account holder their orders page always has fresh links, and a guest to reply to
 the email for fresh ones. Each adds an `email` entry to the timeline only once it has gone, so
-"Emailed the confirmation, with the download link, to …" means it did. Without the template
-id, each is logged as skipped, and the fulfil answer says the buyer wasn't emailed. A lost
+"Emailed the confirmation, with the download link, to …" means it did. Without email set up,
+each is logged as skipped, and the fulfil answer says the buyer wasn't emailed (email isn't set
+up, `RESEND_API_KEY` and `EMAIL_FROM`). A lost
 chargeback sends nothing.
 
 **Downloads** (`downloads.ts`). A digital product's file is any PDF in the media library (the

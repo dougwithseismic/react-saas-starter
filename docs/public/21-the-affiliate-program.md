@@ -2,7 +2,7 @@
 title: The affiliate programme
 summary: How people apply and promote the product, how referrals turn into commissions on paid invoices, and how admins approve affiliates and record monthly payouts.
 section: Billing
-updated: 2026-11-29
+updated: 2026-12-03
 ---
 
 The starter includes an affiliate programme. People apply, an admin approves them, and they share a link. When a visitor comes through it, signs up and their organisation pays, the affiliate earns a share of each payment for a set number of months. Each month an admin opens the statement, pays affiliates outside the app and records each payout.
@@ -45,7 +45,7 @@ Any signed-in user applies at `/affiliates` with a pitch, an optional website an
 
 The first affiliate to bring a visitor wins: a live cookie isn't replaced. Nobody earns from their own organisation. Known crawlers and link previews are redirected without counting.
 
-Approved affiliates see a dashboard at `/affiliates` with 30-day trends, conversion from visit to sign-up and sign-up to paid, pending, approved and paid balances, the next payout date, a link builder, their short links and numbers per tag. They get emails when their application is decided, when they earn and when they're paid, and can switch each off. The emails need the affiliate template; see [Email](/docs/email).
+Approved affiliates see a dashboard at `/affiliates` with 30-day trends, conversion from visit to sign-up and sign-up to paid, pending, approved and paid balances, the next payout date, a link builder, their short links and numbers per tag. They get emails when their application is decided, when they earn and when they're paid, and can switch each off. The emails go once email is set up; see [Email](/docs/email).
 
 ## From payment to payout
 

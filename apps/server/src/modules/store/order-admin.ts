@@ -551,9 +551,9 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
     if (!deps.sendEmail || !deps.emailReady) {
       logger?.info(
         { orderId: order.id, number: order.number },
-        "Shipping email skipped: set LOOPS_ORDER_TEMPLATE_ID to send it",
+        "Shipping email skipped: email isn't set up",
       );
-      return "The buyer wasn't emailed: order emails aren't set up (LOOPS_ORDER_TEMPLATE_ID).";
+      return "The buyer wasn't emailed: email isn't set up (RESEND_API_KEY and EMAIL_FROM).";
     }
     const name = order.name?.split(" ")[0] || "there";
     try {
@@ -984,7 +984,7 @@ export function createOrderAdmin(db: Database, deps: OrderAdminDeps) {
       if (!deps.sendEmail || !deps.emailReady)
         throw new HTTPException(503, {
           message:
-            "Order emails aren't set up (LOOPS_ORDER_TEMPLATE_ID), so the links can't be sent.",
+            "Email isn't set up (RESEND_API_KEY and EMAIL_FROM), so the links can't be sent.",
         });
       const links = downloadLinks(deps.appOrigin, deps.secret, id, files);
       const name = order.name?.split(" ")[0] || "there";

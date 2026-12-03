@@ -349,7 +349,6 @@ export const audienceOverviewSchema = z.object({
     enquiry: z.boolean(),
     // The link that opens a paywall's browser for a confirmed address.
     paywallLink: z.boolean(),
-    audienceSync: z.boolean(),
   }),
 });
 export type AudienceOverview = z.infer<typeof audienceOverviewSchema>;

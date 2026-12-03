@@ -8,7 +8,7 @@ export type SocialProviderId = (typeof socialProviderIds)[number];
 // GET /api/auth-methods: which sign-in methods this deployment offers, so the
 // sign-in page shows only what works. Public; holds no secrets.
 export const authMethodsResponseSchema = z.object({
-  // A sign-in link by email (LOOPS_API_KEY and LOOPS_MAGIC_LINK_TEMPLATE_ID).
+  // A sign-in link by email (when email is set up: RESEND_API_KEY and EMAIL_FROM).
   magicLink: z.boolean(),
   passkey: z.boolean(),
   twoFactor: z.boolean(),

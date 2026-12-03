@@ -2,7 +2,7 @@
 title: Automations
 summary: Get a weekly report of how the site did, a note whenever someone publishes and a weekly site audit of broken links, missing alt text and stale pages, by email, in Slack or at a webhook, and see what every run sent.
 section: Operate
-updated: 2026-11-30
+updated: 2026-12-03
 ---
 
 Admin → Automations has ready-made recipes you switch on, point at the places you want them sent, and test. Each one is off until you turn it on. Only admins can change them; viewers can look.
@@ -47,7 +47,7 @@ Connected agents can read the latest audit with the `get_site_audit` tool and pr
 
 Turn on any of three channels for each recipe. Switching one off keeps its choice for next time.
 
-- **Email** goes to the admins you tick, through your email provider's notice template. If email isn't set up on the server, the page says what's missing and runs skip email until it is.
+- **Email** goes to the admins you tick, in the notice email. If email isn't set up on the server, the page says what's missing and runs skip email until it is.
 - **Slack** posts to the channel you saved in [Admin → Alerts](/docs/the-admin-panel). If that's a plain webhook rather than Slack, it gets JSON.
 - **Webhook** posts to one endpoint from Admin → Integrations, signed with that endpoint's secret the same way as [every other webhook](/docs/connect-forms). Its `type` is `automation.weekly_report`, `automation.pages_published` or `automation.site_audit` (with the full audit).
 

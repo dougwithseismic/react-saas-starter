@@ -30,6 +30,10 @@ import {
   courseReminderToken,
   readReminderToken,
 } from "../../src/modules/courses/mail.js";
+import {
+  fakeTransport,
+  resendTransport,
+} from "../../src/modules/email/transport.js";
 
 // PRD 99, part B1: timed release, quiz scoring and the course email's
 // template, as the server and the browser share them.
@@ -320,8 +324,8 @@ test("only a busy or silent email provider is tried again", async () => {
     BETTER_AUTH_SECRET: "a".repeat(32),
     BETTER_AUTH_URL: "http://localhost:4300",
     APP_ORIGIN: "http://localhost:4300",
-    LOOPS_API_KEY: "test-key",
-    LOOPS_COURSE_TEMPLATE_ID: "course",
+    RESEND_API_KEY: "re_test_key",
+    EMAIL_FROM: "hello@mail.example.test",
   });
   const message = {
     kind: "course" as const,
@@ -332,11 +336,15 @@ test("only a busy or silent email provider is tried again", async () => {
     url: "https://example.com/week-2",
     unsubscribeUrl: "https://example.com/email/course-reminders?token=abc",
   };
-  const failure = async (transport: typeof fetch) => {
+  // Resend's own transport, with its fetch stubbed: nothing leaves.
+  const failure = async (answer: typeof fetch) => {
     try {
-      await createEmailSender(env, transport)(message, {
-        idempotencyKey: "course-email-1",
-      });
+      await createEmailSender(env, resendTransport("re_test_key", answer))(
+        message,
+        {
+          idempotencyKey: "course-email-1",
+        },
+      );
     } catch (error) {
       return error;
     }
@@ -357,22 +365,27 @@ test("only a busy or silent email provider is tried again", async () => {
   // A refusal fails the same way every time.
   assert.equal(emailFailureRetryable(await failure(answering(400))), false);
   assert.equal(emailFailureRetryable(new Error("down")), false);
-  // The key and the reminders link reach Loops.
+  // The key and the reminders link reach the provider.
   let sent: { headers: Headers; body: Record<string, unknown> } | null = null;
-  await createEmailSender(env, (async (_url, options) => {
-    sent = {
-      headers: new Headers(options?.headers),
-      body: JSON.parse(String(options?.body)),
-    };
-    return Response.json({ success: true });
-  }) as typeof fetch)(message, { idempotencyKey: "course-email-1" });
+  await createEmailSender(
+    env,
+    resendTransport("re_test_key", async (_url, options) => {
+      sent = {
+        headers: new Headers(options?.headers),
+        body: JSON.parse(String(options?.body)),
+      };
+      return Response.json({ id: "re_1" });
+    }),
+  )(message, { idempotencyKey: "course-email-1" });
   assert.ok(sent);
   const { headers, body } = sent as {
     headers: Headers;
-    body: { dataVariables: Record<string, unknown> };
+    body: { html: string; headers: Record<string, string> };
   };
   assert.equal(headers.get("idempotency-key"), "course-email-1");
-  assert.equal(body.dataVariables.unsubscribeUrl, message.unsubscribeUrl);
+  assert.ok(body.html.includes(message.unsubscribeUrl));
+  assert.ok(body.html.includes("Stop these reminders"));
+  assert.equal(body.headers["List-Unsubscribe"], `<${message.unsubscribeUrl}>`);
 });
 
 test("a reminders link names its enrolment and can't be forged", () => {
@@ -390,18 +403,12 @@ test("a reminders link names its enrolment and can't be forged", () => {
   assert.equal(readReminderToken(secret, ".abc"), null);
 });
 
-test("course emails use their own template and stay optional", async () => {
-  const env = readEnvironment({
+test("course emails send once email is set up, and stay optional", async () => {
+  const bare = readEnvironment({
     DATABASE_URL: "postgres://localhost/test",
     BETTER_AUTH_SECRET: "a".repeat(32),
     BETTER_AUTH_URL: "http://localhost:4300",
     APP_ORIGIN: "http://localhost:4300",
-    LOOPS_API_KEY: "test-key",
-    LOOPS_RESET_PASSWORD_TEMPLATE_ID: "reset",
-    LOOPS_VERIFY_EMAIL_TEMPLATE_ID: "verify",
-    LOOPS_INVITATION_TEMPLATE_ID: "invite",
-    // Other templates don't stand in for it.
-    LOOPS_NOTICE_TEMPLATE_ID: "notice",
   });
   const message = {
     kind: "course" as const,
@@ -411,32 +418,25 @@ test("course emails use their own template and stay optional", async () => {
     body: "Week 2, in Launch it, is open now.",
     url: "https://example.com/courses/launch/week-2",
   };
-  const requests: Record<string, unknown>[] = [];
-  const transport = (async (_url, options) => {
-    requests.push(JSON.parse(String(options?.body)));
-    return Response.json({ success: true });
-  }) as typeof fetch;
-  // Unset: not configured, refused, and a bare deploy doesn't report it.
-  assert.equal(emailConfigured(env, "course"), false);
+  const transport = fakeTransport();
+  // Unset: not configured and refused.
+  assert.equal(emailConfigured(bare, "course"), false);
   await assert.rejects(
-    createEmailSender(env, transport)(message),
+    createEmailSender(bare, transport)(message),
     /not configured/,
   );
-  assert.deepEqual(missingEmailSettings(env), []);
-  const configured = { ...env, LOOPS_COURSE_TEMPLATE_ID: "course" };
+  const configured = {
+    ...bare,
+    RESEND_API_KEY: "re_test_key",
+    EMAIL_FROM: "hello@mail.example.test",
+  };
   assert.equal(emailConfigured(configured, "course"), true);
+  assert.deepEqual(missingEmailSettings(configured), []);
   await createEmailSender(configured, transport)(message);
-  assert.deepEqual(requests, [
-    {
-      transactionalId: "course",
-      email: "student@example.com",
-      addToAudience: false,
-      dataVariables: {
-        url: message.url,
-        name: "Sam",
-        subject: message.subject,
-        body: message.body,
-      },
-    },
-  ]);
+  const [email] = transport.sent();
+  assert.equal(email?.subject, message.subject);
+  assert.ok(email?.text.includes(message.body));
+  assert.ok(email?.html.includes(message.url));
+  // No reminders link, no unsubscribe header.
+  assert.deepEqual(email?.headers, {});
 });

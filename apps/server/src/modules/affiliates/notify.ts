@@ -3,8 +3,8 @@ import { type Database, eq, schema } from "@repo/db";
 import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
 import {
-  affiliateEmailConfigured,
   type createEmailSender,
+  emailConfigured,
   type TransactionalEmail,
 } from "../auth/email.js";
 
@@ -53,7 +53,7 @@ function copy(notice: AffiliateNotice) {
 
 // Emails for the affiliate program, through the auth module's sender. They
 // never block or fail the work that caused them: callers fire and forget,
-// and a failure is logged without the address. Without a template the
+// and a failure is logged without the address. Without email set up the
 // notice is logged in development and skipped elsewhere.
 export function createNotifier(
   db: Database,
@@ -61,13 +61,13 @@ export function createNotifier(
   sendEmail: SendEmail,
   logger: NotifyLogger,
 ) {
-  const configured = affiliateEmailConfigured(env);
+  const configured = emailConfigured(env, "affiliate");
   async function send(message: Omit<TransactionalEmail, "kind">) {
     if (!configured) {
       if (env.NODE_ENV === "development")
         logger.info?.(
           { subject: message.subject, url: message.url },
-          "Affiliate email (not sent: set LOOPS_AFFILIATE_TEMPLATE_ID)",
+          "Affiliate email (not sent: email isn't set up)",
         );
       return;
     }

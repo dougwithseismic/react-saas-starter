@@ -8,12 +8,13 @@ import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
 import type { Audience } from "../audience/service.js";
 import type { Audit } from "../audit/service.js";
+import { providerFromEnv } from "../email/transport.js";
+import { emailDomain } from "../sso/domain.js";
 import type { DnsResolver } from "./dns.js";
 import { createReferrals } from "./referrals.js";
 import { createVisitRecorder, revenueReport } from "./revenue.js";
 import { createSending, type ProviderInfo } from "./sending.js";
 import { createNewsletterPosts } from "./service.js";
-import { providerFromEnv } from "./transport.js";
 import { createWelcome } from "./welcome.js";
 
 export type NewsletterOptions = {
@@ -37,6 +38,8 @@ export function createNewsletter(
     | "APP_NAME"
     | "BETTER_AUTH_SECRET"
     | "NODE_ENV"
+    | "EMAIL_FROM"
+    | "EMAIL_PROVIDER"
     | "NEWSLETTER_PROVIDER"
     | "RESEND_API_KEY"
     | "RESEND_WEBHOOK_SECRET"
@@ -73,6 +76,10 @@ export function createNewsletter(
     logger: options.logger,
     resolver: options.resolver,
     sesRegion: env.AWS_SES_REGION,
+    // EMAIL_FROM is an address, or a name and an address in <>.
+    accountDomain:
+      emailDomain(env.EMAIL_FROM?.match(/<([^>]+)>/)?.[1] ?? env.EMAIL_FROM) ??
+      undefined,
     sitePaths: () =>
       sitePaths ? sitePaths() : Promise.reject(new Error("No site addresses")),
     now: options.now,

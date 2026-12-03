@@ -23,6 +23,7 @@ export {
   type GuardResult,
   type Hook,
   type HookContext,
+  type HookEmailData,
   type HookFunction,
   type Job,
   type JobContext,

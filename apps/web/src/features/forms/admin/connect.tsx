@@ -166,7 +166,7 @@ function setupIssue(
     case "reply":
       return setup.reply
         ? null
-        : "Auto-replies need their own email template on the server (LOOPS_FORM_REPLY_TEMPLATE_ID), so they're skipped for now.";
+        : "Email isn't set up on the server, so auto-replies are skipped for now. Admin → Setup says what to add.";
     case "newsletter":
       return setup.newsletter
         ? null
@@ -180,7 +180,7 @@ function setupIssue(
         return "Choose the download to send: until you do, the form can't go live.";
       return setup.download
         ? null
-        : "The download email isn't set up on the server (LOOPS_DOWNLOAD_TEMPLATE_ID), so these are skipped for now.";
+        : "Email isn't set up on the server, so downloads aren't sent for now. Admin → Setup says what to add.";
   }
 }
 

@@ -275,6 +275,8 @@ export const newsletterSettings = pgTable("newsletter_settings", {
   settings: jsonb("settings").default({}).notNull(),
   // The last DNS check of the sending domain.
   dns: jsonb("dns"),
+  // The last DNS check of account mail's domain, EMAIL_FROM's (PRD 116).
+  accountDns: jsonb("account_dns"),
   // The first broadcast's day: the warm-up counts from it.
   warmupStartedAt: at("warmup_started_at"),
   // Referrals (part B): off until an admin turns them on.

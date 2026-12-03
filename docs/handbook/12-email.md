@@ -1,84 +1,116 @@
 ---
 title: Email
-summary: Transactional email through Loops for password reset, email verification, sign-in links, organisation invitations and the audience's emails, and how to add a new kind.
+summary: Every email through one provider, Resend by default or Amazon SES. Account mail (resets, verification, sign-in links, invitations, orders, forms, courses and the rest) goes from EMAIL_FROM on a mail. subdomain, each kind a React Email template in packages/emails, and the newsletter from news.; bounces for both come back on one webhook. Also how to change a template or add a kind.
 area: Platform
 order: 12
 ---
 
 ## What it does
 
-The app sends four account emails: a password reset link, an email verification link
-(also used for email changes), a sign-in link (magic link) and an organisation invitation. The
-[Audience](audience) sends three more: the double opt-in confirmation, a gated download's link
-and the owner's notice of a new enquiry.
-They go through [Loops](https://loops.so) using templates you publish there. Recipients are
-never added to a marketing audience.
+One email provider sends everything the product emails: Resend by default, or Amazon SES. There
+are two streams, each from its own subdomain, so one can't hurt the other's reputation:
 
-[Courses](courses) (PRD 99, part B1) send their students four more through the same sender, as
-the `course` kind: a welcome, a lesson opening on its timer, a nudge after a quiet week and a
-completion. None goes to an address on the newsletter's suppression list or that unsubscribed
-from it, and the two reminders (the opening and the nudge) carry a one-click link that turns
-that course's reminders off.
+- **Account mail** goes from `EMAIL_FROM`, an address on a `mail.` subdomain such as
+  `Acme <hello@mail.acme.com>`. It covers 15 kinds of email: password resets, email verification
+  (also used for email changes), sign-in links (magic links), organisation invitations, affiliate
+  notices, notices to admins, the [Audience](audience)'s confirmations, downloads, enquiries,
+  tool results and paywall links, [Forms](forms)' notices and auto-replies, [Store](store)
+  orders and [Courses](courses)' emails to students.
+- **The [Newsletter](newsletter)** goes from its own sender on a `news.` subdomain, set in
+  Admin → Newsletter → Sending. Its broadcasts and welcome emails carry one-click unsubscribe and
+  their own suppressions.
 
-Email is optional. Without the Loops settings the app runs, but those emails can't be sent,
-and the sign-in page leaves out magic links.
+Each kind of account email is a React Email template in `packages/emails/src/templates/`, in
+the repo. To change what an email says or how it looks, edit its template. There are no
+templates to publish anywhere and no per-email settings: with a provider and `EMAIL_FROM` set,
+every kind sends, so magic links, order confirmations, course emails and the rest are all on
+together. Account mail never adds anyone to a marketing list.
 
-The [Newsletter](newsletter) (PRD 100) doesn't go through Loops. Its broadcasts have their own
-sender, Resend or Amazon SES behind an adapter in `apps/server/src/modules/newsletter/`, from
-a `news.` subdomain, so a broadcast's bounces and complaints never touch the reputation of
-sign-in and receipt mail. It sets `List-Unsubscribe` and `List-Unsubscribe-Post` to the
-audience's one-click endpoint, which Loops' transactional API can't.
+Email is optional. Without a provider or `EMAIL_FROM` the app runs, nothing throws, and each
+feature says email isn't set up: the sign-in page leaves out magic links, Admin → Audience says
+"Email isn't set up", and Admin → Setup names the settings to add.
+
+**One caveat with Resend.** Resend's suppression list covers the whole Resend account, not one
+domain. Someone who marks the newsletter as spam also stops getting account emails from Resend,
+password resets included, until the suppression is removed in Resend's dashboard. SES keeps an
+account-wide suppression list too, so the way round it is a separate provider account for account
+mail.
 
 ## How it works
 
-`createEmailSender(env, transport = fetch)` in `apps/server/src/modules/auth/email.ts` returns
-one async function that takes a `TransactionalEmail`:
+`createEmailSender(env, transport)` in `apps/server/src/modules/auth/email.ts` returns one async
+function that takes a `TransactionalEmail`: an `EmailData` (from
+`packages/contracts/src/emails.ts`) plus the `kind` and the address it goes to.
 
 ```ts
-type TransactionalEmail = {
-  kind:
-    | "resetPassword" | "verifyEmail" | "invitation" | "affiliate" | "magicLink"
-    | "confirmSubscription" | "download" | "enquiry"; // the audience
-  email: string;
+type TransactionalEmail = EmailData & {
+  kind: EmailKind; // one of emailKinds, below
+  email: string; // who it goes to
+};
+
+type EmailData = {
   url: string;
   name: string;
   organizationName?: string;
-  subject?: string; // affiliate notices only
-  body?: string; // affiliate notices and enquiries
-  unsubscribeUrl?: string; // audience confirmation, downloads and course reminders
-  title?: string; // download emails
-  replyTo?: string; // enquiries: the visitor's address
-  html?: string; // the weekly report's HTML version (automations)
+  subject?: string;
+  body?: string; // plain text; blank lines start paragraphs
+  html?: string; // HTML made by the server (an order's table, a weekly report), shown in place of body
+  unsubscribeUrl?: string;
+  title?: string;
+  replyTo?: string;
 };
 ```
 
-It looks up the Loops template id for `kind` and POSTs to
-`https://app.loops.so/api/v1/transactional` with `Authorization: Bearer <LOOPS_API_KEY>`, a
-10-second timeout, `addToAudience: false` and these `dataVariables`:
+It renders the kind's template with `renderEmail(kind, data, brand)` from `@repo/emails`, which
+gives a one-line subject, the HTML and a plain-text part made from the same tree, so the two
+never disagree. The brand is the site's name (`APP_NAME`) and address (`APP_ORIGIN`), shown at
+the top and in the footer with why the email came. It then hands one message to the shared
+transport (`apps/server/src/modules/email/transport.ts`):
 
-| Variable | Sent for | Value |
+- from `EMAIL_FROM`, to the address, with `replyTo` when set (enquiries and form notices use the
+  visitor's address);
+- a `List-Unsubscribe` header when the email has an `unsubscribeUrl`, which the footer also
+  shows ("Unsubscribe", or "Stop these reminders" on course reminders);
+- tagged `stream=account`, so the provider's events for it can be told from the newsletter's.
+
+The kinds, their templates and who sends them:
+
+| Kind (`emailKinds`) | Template | Sent by |
 | --- | --- | --- |
-| `url` | all | the action link from Better Auth, or the invitation link |
-| `name` | all | the recipient's name (empty for a magic link to a new address); for invitations, the inviter's name |
-| `organizationName` | invitations | the organisation's name |
-| `subject`, `body` | affiliate notices, admin notices (experiment flags, comment mentions), enquiries, course emails | the notice's subject and text |
-| `unsubscribeUrl` | `confirmSubscription`, `download`, course reminders (a lesson opening, the nudge) | the one-click unsubscribe page; for a course reminder, the page that turns that course's reminders off |
-| `title` | `download` | the download's title |
-| `replyTo` | `enquiry` | the visitor's address |
-| `html` | `notice` from the weekly report | the report as HTML; `body` keeps the plain text, so a template that only shows `body` still works (see [Automations](automations)) |
+| `resetPassword` | `reset-password.tsx` | Better Auth, from `/forgot-password` |
+| `verifyEmail` | `verify-email.tsx` | Better Auth: sign-up, a resend from `/account`, an email change |
+| `invitation` | `invitation.tsx` | organisation invitations (`organizations/plugin.ts`) |
+| `magicLink` | `magic-link.tsx` | the `magicLink` plugin: "Email me a link instead" |
+| `affiliate` | `affiliate.tsx` | the affiliate program's notices ([Affiliates](affiliates)) |
+| `notice` | `notice.tsx` | notices to admins: the experiments digest, automations, comment mentions; also the hooks' welcome example |
+| `confirmSubscription` | `confirm-subscription.tsx` | the audience's double opt-in |
+| `download` | `download.tsx` | a gated download's link |
+| `enquiry` | `enquiry.tsx` | the contact form, to `CONTACT_EMAIL` or every admin |
+| `toolResult` | `tool-result.tsx` | a free tool's emailed result |
+| `paywallLink` | `paywall-link.tsx` | a paywall's link that opens another browser for a confirmed address |
+| `formNotification` | `form-notification.tsx` | a form's "Email the team" |
+| `formReply` | `form-reply.tsx` | a form's "Reply to the sender" |
+| `order` | `order.tsx` | the store's confirmations, shipping, refunds and download links |
+| `course` | `course.tsx` | course emails and import invitations ([Courses](courses)) |
+
+Each template uses the fields it needs. `subject` and `body` carry the words for notices,
+enquiries, form emails, orders and course emails; `html` replaces `body` where the server made
+a table or report; `title` is a download's, tool's or page's title; `organizationName` names
+the organisation on an invitation.
 
 Failure handling:
 
-- If `LOOPS_API_KEY` or the kind's template id is missing, it throws a Better Auth `APIError`
+- Without a provider or `EMAIL_FROM`, a send throws a Better Auth `APIError`
   `SERVICE_UNAVAILABLE`: "Email delivery is not configured. Contact your administrator."
-- If Loops answers non-2xx, or the JSON body lacks `success: true`, or the request throws, it
-  throws `SERVICE_UNAVAILABLE`: "Email delivery failed. Please try again later." The provider's
-  response is never put in the error. The error's `retryable` (read with
-  `emailFailureRetryable`) is true when trying again later could work: Loops answered 429 or
-  5xx, or never answered. The course emails retry on it, three tries in all.
-- A caller can pass `{ idempotencyKey }` as the second argument; it goes to Loops as the
-  `Idempotency-Key` header, so an email retried with the same key is sent once. The course
-  emails use `course-email-<id>`.
+- If the provider refuses the email or never answers, it throws `SERVICE_UNAVAILABLE`: "Email
+  delivery failed. Please try again later." The provider's response is never put in the error.
+  The error's `retryable` (read with `emailFailureRetryable`) is true when trying again later
+  could work: the provider was busy (429), had a fault (5xx) or didn't answer. The course
+  emails retry on it, three tries in all; any other refusal fails the same way every time, so
+  they don't.
+- A caller can pass `{ idempotencyKey }` as the second argument; without one, each send gets a
+  random key. Resend sends one email per key and keeps keys for 24 hours, so a retried email
+  with the same key is sent once. The course emails use `course-email-<id>`. SES has no such key.
 
 Who calls it:
 
@@ -90,21 +122,62 @@ Who calls it:
 - Sign-up sends `verifyEmail` itself (`sendOnSignUp`) only while `emailConfigured(env,
   "verifyEmail")` is true. Better Auth sends it after the account is committed and logs a
   failure, so sign-up never fails on email.
-- `emailConfigured(env, kind)` says whether a kind can be sent (the API key and its template
-  id are set). `GET /api/auth-methods` uses it to tell the sign-in page whether magic links,
+- `emailConfigured(env, kind)` says whether email can be sent: a provider and `EMAIL_FROM` are
+  set. Every kind's template is in code, so they're ready together; the kind says which one a
+  caller means. `GET /api/auth-methods` uses it to tell the sign-in page whether magic links,
   verification and password reset work.
-- `createOrganizationPlugin` (`modules/organizations/plugin.ts`) gets the same sender. It sets
-  `sendInvitationEmail` only when `LOOPS_API_KEY` and `LOOPS_INVITATION_TEMPLATE_ID` are both
-  set. Otherwise invitations are created without email, and owners and admins share the link
-  (`/invitations/<id>`) from Members in organisation settings (Copy link).
+- `createOrganizationPlugin` (`modules/organizations/plugin.ts`) gets the same sender and sets
+  `sendInvitationEmail` only while email is set up. Otherwise invitations are created without
+  email, and owners and admins share the link (`/invitations/<id>`) from Members in
+  organisation settings (Copy link).
+- The audience, forms, store, courses, affiliates, automations, comments and the experiments
+  digest each get a sender passed in. The buyer's hooks get `createTemplateEmail`, which sends a
+  kind by its name (see [Hooks and guards](hooks)).
 
-**Development mail log: audience emails only.** Account emails are not printed to the console.
-Audience emails whose template isn't set are logged with their link in development only
-("Audience email not sent: its Loops template isn't set"), so signups and downloads can be
-tried without Loops. At start-up `apps/server/src/index.ts` calls `missingEmailSettings(env)` and, if anything is
-missing, logs a warning naming the missing settings: "Email delivery is not fully configured;
-affected password reset, verification and invitation emails will not send". To test reset or
-verification emails locally, configure Loops with test templates.
+**Without email set up.** Password reset answers with the usual "if this account exists"
+message but sends nothing. Verification and email change requests return 503 with "Email
+delivery is not configured. Contact your administrator." Other features say so where they're
+used, for example a course import's "Email isn't set up on the server, so no invitations can
+go.", and automations and comment mentions record "Email isn't set up on this server: add
+RESEND_API_KEY and EMAIL_FROM to send it" (naming whatever is missing, from
+`emailSetupHint`). At start-up `apps/server/src/index.ts` calls
+`missingEmailSettings(env)` and, if anything is missing, logs a warning naming it: "Email isn't
+set up: account emails (password resets, verification, invitations, orders and the rest) won't
+send". Admin → Status's email check names the missing settings too (see [Status page](status)).
+
+**Development.** Account mail is never written to the console, and it never uses the
+newsletter's development log provider: a reset link nobody can read would only look sent. The
+audience is the exception: in development, its emails that can't be sent are logged with their
+link ("Audience email not sent: email isn't set up"), so confirmations and downloads can be
+tried without a provider. To read reset or verification emails locally, open the preview
+server (below), or set `RESEND_API_KEY` and an `EMAIL_FROM` on a domain verified in Resend.
+
+**Admin → Setup.** The Email group has three rows, all read from `missingEmailSettings` and
+`emailConfigured`:
+
+- **Account emails.** Missing: "Not set: RESEND_API_KEY, EMAIL_FROM" (whatever is missing), with
+  the step "Set RESEND_API_KEY and EMAIL_FROM." Done: "From <EMAIL_FROM> through Resend" (or
+  "Amazon SES"), plus " · bounces aren't reported back" and a step to set
+  `RESEND_WEBHOOK_SECRET` (or `AWS_SES_SNS_TOPIC_ARN`) while the webhook isn't set.
+- **Sign-ups, downloads and enquiries.** Off until account email is set up; then on, with where
+  enquiries go (`CONTACT_EMAIL`, or every admin).
+- **Sign-in by emailed link.** On once account email is set up.
+
+**Bounces and complaints.** The newsletter's webhook serves both streams: Resend's at
+`/api/newsletter/webhooks/resend`, or SES's SNS topic at `/api/newsletter/webhooks/ses`. Each
+event carries the stream its message was tagged with. Newsletter events work as the
+[Newsletter](newsletter) page describes. Account mail that bounces, is marked as spam, or is
+skipped because Resend has the address on its suppression list (`email.suppressed`) is logged as
+a warning, "An account email wasn't delivered", with the provider's id and a reason (`hard
+bounce`, `soft bounce`, `complaint` or `suppressed`). The address is never logged, and the
+newsletter's list and suppressions don't change. A newsletter send to a suppressed address
+counts as a hard bounce.
+
+**The account domain's records.** Admin → Newsletter → Sending shows an "Account mail's domain"
+card when `EMAIL_FROM`'s domain differs from the newsletter's: the same records table (return
+path, SPF, DKIM, DMARC) for that domain, checked by the same **Check again**. Nothing waits on
+it, since the provider itself refuses to send from a domain it hasn't verified. With SES, its
+DKIM row says to add the three DKIM records SES shows for that domain.
 
 ### Environment
 
@@ -113,95 +186,134 @@ string counts as unset.
 
 | Variable | Used for |
 | --- | --- |
-| `LOOPS_API_KEY` | the Loops API key, sent as a bearer token |
-| `LOOPS_RESET_PASSWORD_TEMPLATE_ID` | template for `resetPassword` |
-| `LOOPS_VERIFY_EMAIL_TEMPLATE_ID` | template for `verifyEmail` (also email change) |
-| `LOOPS_INVITATION_TEMPLATE_ID` | template for `invitation` |
-| `LOOPS_AFFILIATE_TEMPLATE_ID` | optional template for `affiliate` notices (see [Affiliates](affiliates)) |
-| `LOOPS_NOTICE_TEMPLATE_ID` | optional template for `notice` emails to admins (the daily experiment flags, see [Experiments](experiments); comment mentions, see [Site editor](site-editor)); unset, the affiliate template is used |
-| `LOOPS_MAGIC_LINK_TEMPLATE_ID` | optional template for `magicLink`; unset, magic links are off |
-| `LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID` | template for `confirmSubscription` (see [Audience](audience)) |
-| `LOOPS_DOWNLOAD_TEMPLATE_ID` | template for `download` |
-| `LOOPS_TOOL_RESULT_TEMPLATE_ID` | optional template for `toolResult` (a free tool's emailed result); unset, the download template is used |
-| `LOOPS_PAYWALL_LINK_TEMPLATE_ID` | optional template for `paywallLink` (the link that opens a browser for good for an address confirmed before, from a paywall's "Free with your email"; variables `title`, `url`, `unsubscribeUrl`); unset, no such link is sent and no other template stands in: the server logs it once and Admin → Audience warns (see [Site editor](site-editor)) |
-| `LOOPS_ENQUIRY_TEMPLATE_ID` | template for `enquiry` |
-| `LOOPS_COURSE_TEMPLATE_ID` | optional template for `course` emails to students, with `subject`, `body`, `url` (the course or lesson), `name` (their first name) and, on reminders, `unsubscribeUrl` (show it as a "turn off these reminders" link); unset, course emails are skipped, nothing is claimed and no other template stands in, and the server warns at start-up when `LOOPS_API_KEY` is set and a course is published (see [Courses](courses)) |
+| `EMAIL_FROM` | Who every account email is from: an address, or a name and address like `Acme <hello@mail.acme.com>`, on a domain verified with the provider (a `mail.` subdomain). Anything else is refused at start-up: Use an address, or a name and address: "Acme <hello@mail.acme.com>". |
+| `EMAIL_PROVIDER` | `resend` or `ses`. Unset, Resend's key chooses Resend and SES's keys choose SES. The old `NEWSLETTER_PROVIDER` is still read for one release; `EMAIL_PROVIDER` wins if both are set. |
+| `RESEND_API_KEY` | Resend's API key (`re_...`). |
+| `RESEND_WEBHOOK_SECRET` | The signing secret (`whsec_...`) of the Resend webhook at `/api/newsletter/webhooks/resend`, for bounces, complaints and suppressions on both streams. |
+| `AWS_SES_REGION`, `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY` | Amazon SES (SESv2), with keys allowed `ses:SendEmail`. |
+| `AWS_SES_CONFIGURATION_SET` | The configuration set sends go through; its event destination is the SNS topic. |
+| `AWS_SES_SNS_TOPIC_ARN` | The SNS topic subscribed to `/api/newsletter/webhooks/ses`. |
+| `CONTACT_EMAIL` | Where enquiries go. Unset, every admin gets them. |
 
 They are listed in `apps/server/.env.example`, `deploy/.env.example`, `deploy/compose.yaml`,
-`deploy/RAILWAY.md` and the dev pass-through in `turbo.json`. In Loops, verify the sending
-domain and publish each template with the variables in the table above. The magic-link
-template needs `url` (the sign-in button) and may greet with `name`; say the link works once
-and expires in 5 minutes. The paywall-link template is sent to someone who didn't necessarily
-ask for it (anyone can type a confirmed address on a paywall), and its link opens the browser
-that asked, wherever it's clicked, so say so: "Someone asked to keep reading {title} with this
-address in another browser. Open this only if it was you: it keeps that browser open. If this
-wasn't you, ignore this email." with the button on `url` and `unsubscribeUrl` at the foot. The start-up warning doesn't name the optional affiliate and
-magic-link templates; Admin → Audience warns about the audience ones instead.
+`deploy/RAILWAY.md` and the dev pass-through in `turbo.json`.
 
 ## Where it lives
 
+- `packages/contracts/src/emails.ts`: `emailKinds`, `EmailKind`, `EmailData`, `EmailBrand` and
+  the two streams.
+- `packages/emails/src/templates/`: one React Email template per kind, each exporting its
+  `subject` and preview props.
+- `packages/emails/src/layout.tsx`: the shared frame and palette (`Layout`, `Title`,
+  `Paragraph`, `Action`, `Note`, `Words`).
+- `packages/emails/src/index.ts`: the `templates` map and `renderEmail`.
 - `apps/server/src/modules/auth/email.ts`: `TransactionalEmail`, `createEmailSender`,
-  `emailConfigured`, `missingEmailSettings`.
+  `emailConfigured`, `missingEmailSettings`, `emailSetupHint`, `createTemplateEmail`.
+- `apps/server/src/modules/email/transport.ts`: the Resend, SES and fake transports, shared by
+  account mail and the newsletter, and `providerFromEnv`.
 - `apps/server/src/modules/auth/auth.ts`: wires reset, verification and magic links to the
   sender.
 - `apps/server/src/modules/auth/methods.ts`: `GET /api/auth-methods`, which reports which
   emails can be sent.
 - `apps/server/src/modules/organizations/plugin.ts`: wires invitations to the sender.
-- `apps/server/src/config/env.ts`: the `LOOPS_*` variables.
+- `apps/server/src/modules/newsletter/webhooks.ts`, `routes.ts`: each event's stream, and the
+  warning for account mail that wasn't delivered.
+- `apps/server/src/modules/newsletter/sending.ts`: the account domain's records.
+- `apps/server/src/modules/setup/service.ts`: Admin → Setup's Email rows.
+- `apps/server/src/config/env.ts`: the settings above.
 - `apps/server/src/index.ts`: the start-up warning for missing settings.
-- `apps/server/tests/unit/providers.test.ts`: tests for the Loops payload and failures.
+- `apps/server/tests/unit/email.test.ts`: every kind, the transports, failures and the settings.
+- `apps/server/tests/fixtures/email.ts`: `testEmailEnv` and `recordingEmail`, the real sender
+  over the fake transport.
 
 ## Change it
 
+### Change how an email looks or reads
+
+1. Open its template in `packages/emails/src/templates/` (the table above names each one). The
+   words are in the component; the subject line is the exported `subject`.
+2. Run `pnpm --filter @repo/emails preview`. React Email's preview server opens on
+   http://localhost:3070 with every template, drawn from its `PreviewProps`.
+3. For a change to every email (the palette, the type, the footer), edit
+   `packages/emails/src/layout.tsx`.
+4. Run `pnpm --filter @repo/server exec tsx --test tests/unit/email.test.ts`.
+
 ### Send a new kind of email from a module
 
-The sender lives in the auth module, but any module can use it. The affiliate emails (PRD 27)
-are the worked example: one `affiliate` kind with the template id
-`LOOPS_AFFILIATE_TEMPLATE_ID`, sent from `apps/server/src/modules/affiliates/notify.ts`, which
-logs instead of sending while the id or `LOOPS_API_KEY` is unset. See
-[Affiliates](affiliates). For a new kind, say a `"welcome"` email:
+Say a `"welcome"` email:
 
-1. In `apps/server/src/modules/auth/email.ts`, add the kind to `TransactionalEmail["kind"]`
-   (for example `"welcome"`) and its template id to `templateIds`.
-2. In `apps/server/src/config/env.ts`, add `LOOPS_WELCOME_TEMPLATE_ID` with the
-   same `z.preprocess(...)` shape as the other `LOOPS_*` ids.
-3. If start-up should warn when it's missing, add it to `emailSettings` in `email.ts`.
-4. If the template needs more variables than `url`, `name` and `organizationName`, add
-   optional fields to `TransactionalEmail` and put them in `dataVariables`.
-5. Pass the sender into your module instead of creating a second one. `createAuth` shows the
-   pattern: `const sendEmail = createEmailSender(env)`, then hand `sendEmail` to the code that
-   needs it, as `createOrganizationPlugin(db, env, sendEmail, analytics)` does.
-6. Call it after your database work commits, and decide what a failure means. The sender
-   throws; catch and log if the email must not undo the action.
-7. Add the variable to `apps/server/.env.example`, `deploy/.env.example`,
-   `deploy/compose.yaml`, `deploy/RAILWAY.md` and `turbo.json`.
-8. Add a case to `tests/unit/providers.test.ts` with a fake `transport`.
+1. Add `"welcome"` to `emailKinds` in `packages/contracts/src/emails.ts`. If it needs a field
+   `EmailData` doesn't have, add it there as optional.
+2. Add `packages/emails/src/templates/welcome.tsx`: a default component that renders `Layout`
+   with your words, an exported `subject`, and `PreviewProps`. Copy `reset-password.tsx` for the
+   shape, including its two `@jsx` comments at the top.
+3. Add it to `templates` in `packages/emails/src/index.ts`. TypeScript refuses the map until
+   every kind has a template.
+4. Pass the sender into your module instead of creating a second one. `createAuth` shows the
+   pattern: `const sendEmail = options.sendEmail ?? createEmailSender(env)`, then hand
+   `sendEmail` to the code that needs it.
+5. Call it after your database work commits, and decide what a failure means. The sender
+   throws; catch and log if the email must not undo the action. Check `emailConfigured(env,
+   "welcome")` first if the feature should say email isn't set up instead.
+6. The unit test sends every kind in `emailKinds`, so it covers the new one. Add a case for
+   anything special about it.
 
-### Switch to another provider
+### Set up Resend
 
-1. Replace the body of the function returned by `createEmailSender` in `email.ts`. Keep its
-   signature and the `SERVICE_UNAVAILABLE` errors, so callers don't change.
-2. Replace the `LOOPS_*` variables in `env.ts`, `emailSettings` and the env files above.
-3. Update `tests/unit/providers.test.ts`.
+1. Create a Resend account.
+2. Verify `mail.<your domain>` and `news.<your domain>` as domains in Resend, adding the DNS
+   records it shows. They're the same records Admin → Newsletter → Sending checks.
+3. Keep open and click tracking off for `news.`: the newsletter tracks its own.
+4. Create an API key and set it as `RESEND_API_KEY`.
+5. Add one webhook at `https://<web domain>/api/newsletter/webhooks/resend` for email events
+   (`email.delivered`, `email.bounced`, `email.complained` and `email.suppressed`), and set its
+   signing secret as `RESEND_WEBHOOK_SECRET`.
+6. Set `EMAIL_FROM` to an address on `mail.`, such as `Acme <hello@mail.example.com>`.
+7. Restart the server. Admin → Setup's Account emails row turns to "From … through Resend".
+
+### Use Amazon SES instead
+
+Set `EMAIL_PROVIDER=ses`, the region and keys, a configuration set and its SNS topic, as the
+[Newsletter](newsletter) page's SES recipe describes. Verify the `mail.` domain in SES too, with
+Easy DKIM, and add the three DKIM records SES shows for it.
+
+### Move a deployment off Loops
+
+1. Remove the 17 Loops variables (every name starting `LOOPS`) from the server (on Railway, the `server` service).
+2. Set `EMAIL_FROM`, `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET` (or the SES settings).
+3. If `NEWSLETTER_PROVIDER` is set, rename it to `EMAIL_PROVIDER`.
+4. If you'd changed the wording in your Loops templates, put it in the templates in
+   `packages/emails/src/templates/`.
+5. Hooks that called `ctx.email.send` with a Loops template id now pass a kind's name, such as
+   `"notice"` (see [Hooks and guards](hooks)).
 
 ## Rules
 
 - Never log an email's `url`; it carries a reset or verification token. The one exception is
-  the audience's development-only log of unsent emails. The logger redacts
-  `token`, `password` and `secret` fields, but the URL is just a string.
+  the audience's development-only log of unsent emails. The logger redacts `token`, `password`
+  and `secret` fields, but the URL is just a string.
+- Never log the address of account mail that wasn't delivered. Log the provider's id.
 - Never put provider responses in errors shown to users.
-- Keep `addToAudience: false`. Transactional mail must not enrol people in marketing.
-- Keep broadcasts off this sender. Marketing mail goes through the newsletter's, which carries
-  one-click unsubscribe and suppresses bounces and complaints.
-- Don't send mail from the browser. Only the server holds `LOOPS_API_KEY`.
+- Account mail never adds anyone to a marketing list. Keep broadcasts off this sender: marketing
+  mail goes through the newsletter's queue, which carries one-click unsubscribe and suppresses
+  bounces and complaints.
+- Keep the `stream` tag on every message, or bounces can't be told apart.
+- Don't send mail from the browser. Only the server holds the provider's keys.
+- Tests never call Resend or SES. They use `fakeTransport` and the fixtures in
+  `tests/fixtures/email.ts`.
 
 ## Check it
 
-- `pnpm --filter @repo/server exec tsx --test tests/unit/providers.test.ts`: the payload,
-  no audience enrolment, safe failures, the missing-settings list and the magic-link kind.
-- `tests/integration/auth-features.test.ts` (needs `TEST_DATABASE_URL`) stubs Loops: sign-up
-  survives a failing verification email, and a magic link sent through it signs in.
-- Start the server without the `LOOPS_*` variables and look for the warning in the log.
-- With Loops configured: request a reset at `/forgot-password`, send a verification email from
-  `/account`, ask for a sign-in link at `/sign-in`, and invite someone at `/organisation/members`.
-  Check each arrives and its link works.
+- `pnpm --filter @repo/server exec tsx --test tests/unit/email.test.ts`: every kind with HTML and
+  text from `EMAIL_FROM`, escaping, reply-to and `List-Unsubscribe`, the missing-settings list,
+  `EMAIL_FROM`'s format, safe failures and retries, Resend and SES tagged with the stream,
+  `EMAIL_PROVIDER` over `NEWSLETTER_PROVIDER`, and hooks' template names.
+- `tests/integration/auth-features.test.ts` (needs `TEST_DATABASE_URL`) sends through the fake
+  transport: sign-up survives a failing verification email, and a magic link sent through it
+  signs in.
+- `pnpm --filter @repo/emails preview`, then open http://localhost:3070 to read every template.
+- Start the server without `RESEND_API_KEY` or `EMAIL_FROM` and look for the warning in the log
+  and the Account emails row in Admin → Setup.
+- With Resend set up: request a reset at `/forgot-password`, send a verification email from
+  `/account`, ask for a sign-in link at `/sign-in`, and invite someone at
+  `/organisation/members`. Check each arrives, from `EMAIL_FROM`, and its link works.

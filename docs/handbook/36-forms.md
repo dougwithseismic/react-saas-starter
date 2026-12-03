@@ -447,12 +447,12 @@ two kinds of thing to connect, kept in different places:
 - **Destinations** (`form_destinations`, one row per step, up to 10 per form), with a `config`
   jsonb whose `kind` is one of:
   - `email`: every admin's address at send time (`admins`) and/or up to 10 addresses (`to`),
-    with a subject. Reply-to is the answer's email. Uses `LOOPS_FORM_NOTIFICATION_TEMPLATE_ID`,
-    or the notice template when that's unset.
+    with a subject. Reply-to is the answer's email. Sent as the `formNotification` email
+    (`packages/emails/src/templates/form-notification.tsx`, see [Email](email)).
   - `slack`: the Admin → Alerts channel (`channel: "alerts"`) or the form's own incoming
     webhook (`"own"`, with `url`). The URL is never returned whole; the DTO has `urlHint`.
   - `reply`: a subject and body to the answer's email. At most one per address per form per
-    hour (`replyWindowMinutes`). Needs `LOOPS_FORM_REPLY_TEMPLATE_ID`. The body is written in
+    hour (`replyWindowMinutes`). Sent as the `formReply` email (`form-reply.tsx`). The body is written in
     the compact formatted text editor, and merge tags go in at its cursor. Once formatted it has
     `format: "markdown"` and is sent twice over (PRD 97 part B): `body` as plain words (links as
     "words (address)") and `html` as email-safe HTML (`markdownEmailHtml`: paragraphs, lists,
@@ -467,7 +467,7 @@ two kinds of thing to connect, kept in different places:
     sends the double opt-in; an unticked one is skipped.
   - `download` (PRD 95): a download's `slug` from Admin → Audience → Downloads. Audience's
     `sendDownload` emails the answer's address the download's link, through the same
-    `LOOPS_DOWNLOAD_TEMPLATE_ID` email and `download_requests` row as the Gated download block
+    `download` email and `download_requests` row as the Gated download block
     (source `form:<slug>`); an answer with no email, or a download deleted since, is skipped. Its
     test checks the download exists and the email is set up, without emailing anyone. The
     `slug` is empty when a starter made the step (below): `unchosenDownloads` finds those forms,
@@ -521,7 +521,8 @@ destinations that make it true (`destinations` in its entry in `overlay-starters
 overlays add theirs too. A form chosen instead of a new one is left as it is.
 
 **Setup.** `GET …/connect` returns the destinations, the webhooks and `setup` (whether email,
-the reply template, the newsletter, the download email and the alerts channel are configured), so the tab can warn
+auto-replies, the newsletter, the download email and the alerts channel are configured; the four
+emails are on together once email is set up), so the tab can warn
 before an admin adds a step that would only be skipped. Viewers get webhook addresses masked and
 no controls that change anything.
 

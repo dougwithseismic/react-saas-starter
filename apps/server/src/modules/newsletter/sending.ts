@@ -54,6 +54,8 @@ import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
 import type { Audience } from "../audience/service.js";
 import type { Audit } from "../audit/service.js";
+import type { OutgoingEmail, Transport } from "../email/transport.js";
+import { TransportError } from "../email/transport.js";
 import { checkDomain, type DnsResolver, systemResolver } from "./dns.js";
 import { recipientsOf } from "./recipients.js";
 import { campaignRevenue } from "./revenue.js";
@@ -77,8 +79,6 @@ import {
   testStateOf,
   tooSmallToSplit,
 } from "./subject-test.js";
-import type { OutgoingEmail, Transport } from "./transport.js";
-import { TransportError } from "./transport.js";
 import type { ProviderEvent } from "./webhooks.js";
 
 const {
@@ -132,6 +132,12 @@ export type SendingDeps = {
   logger: Pick<Logger, "info" | "warn">;
   resolver?: DnsResolver;
   sesRegion?: string;
+  /**
+   * Account mail's domain, EMAIL_FROM's (mail. on yours): checked beside the
+   * newsletter's, though nothing waits on it, since the provider refuses
+   * mail from a domain it hasn't verified.
+   */
+  accountDomain?: string;
   /** The site's own addresses, for the pre-send check's broken links. */
   sitePaths?: () => Promise<Set<string>>;
   now?: () => Date;
@@ -200,19 +206,38 @@ export function createSending(db: Database, deps: SendingDeps) {
       });
   }
 
-  async function checkDns(): Promise<DnsCheck | null> {
-    const { settings } = await readSettings(db);
-    if (!settings.domain) return null;
-    const check = await checkDomain({
-      domain: settings.domain,
+  const lookUp = (domain: string, dkimTokens: string[] | null) =>
+    checkDomain({
+      domain,
       provider: provider.kind,
-      dkimTokens: settings.dkimTokens,
+      dkimTokens,
       sesRegion: deps.sesRegion,
       siteHost,
       resolver,
       now: now(),
     });
-    await saveRow({ dns: check });
+
+  /** Account mail's domain, when it isn't the newsletter's. */
+  const accountDomainBeside = (newsletterDomain: string | undefined) =>
+    deps.accountDomain && deps.accountDomain !== newsletterDomain
+      ? deps.accountDomain
+      : null;
+
+  async function checkDns(): Promise<DnsCheck | null> {
+    const { settings } = await readSettings(db);
+    const mail = accountDomainBeside(settings.domain);
+    // Both at once. Account mail's DKIM tokens (SES) aren't pasted in, so
+    // SES's console checks those; a failed account check never holds up the
+    // newsletter's, which sending waits on.
+    const [check, accountDns] = await Promise.all([
+      settings.domain ? lookUp(settings.domain, settings.dkimTokens) : null,
+      mail ? lookUp(mail, null).catch(() => null) : null,
+    ]);
+    if (check || accountDns)
+      await saveRow({
+        ...(check ? { dns: check } : {}),
+        ...(accountDns ? { accountDns } : {}),
+      });
     return check;
   }
 
@@ -607,6 +632,7 @@ export function createSending(db: Database, deps: SendingDeps) {
           "List-Id": `${deps.siteName.replace(/[<>"\r\n]/g, "")} <newsletter.${settings.domain || siteHost}>`,
         },
         deliveryId: row.id,
+        stream: "newsletter",
       });
     }
 
@@ -1112,6 +1138,7 @@ export function createSending(db: Database, deps: SendingDeps) {
             html: filled.html.replace(/<img src="" [^>]*>/g, ""),
             text: filled.text,
             headers: {},
+            stream: "newsletter",
           });
     }
     const results = await transport.send(outgoing, crypto.randomUUID());
@@ -1200,6 +1227,14 @@ export function createSending(db: Database, deps: SendingDeps) {
         sentToday(),
       ]);
       const rate = complaintRate(health?.complaints ?? 0, health?.sent ?? 0);
+      const accountDomain = accountDomainBeside(saved.settings.domain);
+      const account = {
+        domain: accountDomain,
+        dns:
+          accountDomain && saved.accountDns?.domain === accountDomain
+            ? saved.accountDns
+            : null,
+      };
       const day = saved.warmupStartedAt
         ? Math.floor(
             (now().getTime() - saved.warmupStartedAt.getTime()) / dayMs,
@@ -1216,6 +1251,7 @@ export function createSending(db: Database, deps: SendingDeps) {
         settings: saved.settings,
         siteName: deps.siteName,
         dns: saved.dns,
+        account,
         blocked,
         warmup: {
           on: saved.settings.warmup,

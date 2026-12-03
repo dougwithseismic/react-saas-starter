@@ -2,7 +2,7 @@
 title: The store
 summary: Sell physical and digital products, and bundles of them with courses, from your own site, with product and category pages, a cart, Stripe's checkout on your own page, and orders you fulfil, cancel and refund from Admin → Store, with emails, download links and Account → Orders for buyers.
 section: Billing
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 Admin → Store sells from the site itself. You add products and categories; each gets a page at `/products/…` and `/shop/…`, built from the same blocks as any other page. Visitors put things in a cart and pay with Stripe's form on your own `/checkout` page. Paid orders arrive in **Store → Orders**, where you send them, cancel them or refund them, and buyers follow them in their account.
@@ -101,7 +101,7 @@ A buyer who was signed in when they paid finds their orders in **Account → Ord
 
 ## Emails
 
-The store's emails go through Loops with one template, set as `LOOPS_ORDER_TEMPLATE_ID`: the confirmation, sent, refunded, and fresh download links. Without it the store still works, and the server logs each email it skipped.
+The store's emails share one template, `packages/emails/src/templates/order.tsx`: the confirmation, sent, refunded, and fresh download links. They go out once email is set up ([Email](/docs/email)). Without it the store still works, the server logs each email it skipped, and fulfilling an order says the buyer wasn't emailed.
 
 ## The funnel
 

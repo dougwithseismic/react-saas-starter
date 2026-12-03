@@ -16,6 +16,8 @@ import {
   type AppEventPayload,
   agentToolAudiences,
   appToolNameSchema,
+  type EmailData,
+  type EmailKind,
   type Entitlements,
   type Feature,
   type GuardName,
@@ -33,22 +35,22 @@ import { AgentToolFailure, inputJsonSchema } from "../agent-tools/registry.js";
 
 export type HookLogger = Pick<Logger, "debug" | "info" | "warn" | "error">;
 
+/** What a hook's email shows: its template's fields, all optional. */
+export type HookEmailData = Partial<EmailData>;
+
 /** What every hook is given alongside the event's payload. */
 export type HookContext<N extends AppEventName = AppEventName> = {
   db: Database;
   /** Tagged with the hook and the event. */
   logger: HookLogger;
   /**
-   * Sends a Loops transactional email: the template's id from Loops, the
-   * address, and the template's data variables. Throws when Loops isn't set
-   * up or refuses it, so the run is retried.
+   * Sends one of the product's emails by its template's name (packages/
+   * emails), with the fields it shows: `send("notice", to, { subject, body,
+   * url })`. Throws when email isn't set up or the provider refuses it, so
+   * the run is retried.
    */
   email: {
-    send(
-      template: string,
-      to: string,
-      data?: Record<string, string | number | boolean>,
-    ): Promise<void>;
+    send(template: EmailKind, to: string, data?: HookEmailData): Promise<void>;
   };
   /** Records an event in first-party analytics; scalar properties only. */
   track(
@@ -116,7 +118,7 @@ export type JobContext = {
   db: Database;
   /** Tagged with the job and the run. */
   logger: HookLogger;
-  /** Loops transactional email, as hooks send it. */
+  /** The product's emails, as hooks send them. */
   email: HookContext["email"];
   /** Records an event in first-party analytics; scalar properties only. */
   track: HookContext["track"];

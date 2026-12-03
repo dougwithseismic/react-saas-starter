@@ -43,12 +43,12 @@ import {
 } from "@repo/db";
 import type { Logger } from "../../lib/logger.js";
 import type { CommentsService } from "../comments/service.js";
-import { readSettings } from "../newsletter/service.js";
 import {
   type OutgoingEmail,
   type Transport,
   TransportError,
-} from "../newsletter/transport.js";
+} from "../email/transport.js";
+import { readSettings } from "../newsletter/service.js";
 import {
   type Community,
   type CommunityScope,

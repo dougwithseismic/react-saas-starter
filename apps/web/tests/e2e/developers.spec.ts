@@ -189,8 +189,8 @@ function detail(run: HookRun, full: boolean, fixed = false): HookRunDetail {
     manual: false,
     outcome: "failed" as const,
     durationMs: 40 + index,
-    error: full ? "Loops answered 401: check LOOPS_API_KEY" : null,
-    stack: full ? "Error: Loops answered 401\n    at welcomeEmail" : null,
+    error: full ? "Resend answered 401: check RESEND_API_KEY" : null,
+    stack: full ? "Error: Resend answered 401\n    at welcomeEmail" : null,
     createdAt: now,
   }));
   if (fixed)
@@ -551,7 +551,9 @@ test("an admin opens a failed run, reads why and retries it", async ({
   await expect(page).toHaveURL(/run=hkr_failed/);
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Attempt 8");
-  await expect(dialog).toContainText("Loops answered 401: check LOOPS_API_KEY");
+  await expect(dialog).toContainText(
+    "Resend answered 401: check RESEND_API_KEY",
+  );
   await expect(dialog).toContainText('"email": "ada@example.com"');
   await dialog.getByRole("button", { name: "Retry now" }).click();
   await expect(page.getByText("Running it again")).toBeVisible();

@@ -337,7 +337,7 @@ test("course import: dry run, apply, re-run, students, the queue, the viewer and
       courseId: pricingId,
       file: mine(fixture("teachable-students.csv")),
     };
-    // Invitations need the course emails, which this site hasn't set up.
+    // Invitations need email, which this site hasn't set up.
     const noInvites = await ok(
       await call("POST", "/api/admin/course-imports/check", admin.cookie, {
         ...students,
@@ -345,7 +345,7 @@ test("course import: dry run, apply, re-run, students, the queue, the viewer and
       }),
       400,
     );
-    assert.match(noInvites.error.message, /LOOPS_COURSE_TEMPLATE_ID/);
+    assert.match(noInvites.error.message, /RESEND_API_KEY and EMAIL_FROM/);
     await ok(
       await call("POST", "/api/admin/course-imports", viewer.cookie, students),
       403,

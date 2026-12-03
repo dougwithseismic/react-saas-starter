@@ -8,6 +8,7 @@ import { createDatabase, eq, schema } from "@repo/db";
 import { readEnvironment } from "../../src/config/env.js";
 import type { TransactionalEmail } from "../../src/modules/auth/email.js";
 import { createFlagDigest } from "../../src/modules/experiments/digest.js";
+import { testEmailEnv } from "../fixtures/email.js";
 
 test("the flag email lists flagged tests, most urgent first", () => {
   assert.equal(experimentFlagDigest([{ name: "Hero", flags: [] }]), null);
@@ -38,12 +39,8 @@ test("the flag email goes to admins once a day, from 08:00 UTC", {
     APP_ORIGIN: "http://localhost:4300",
     NODE_ENV: "test",
     LOG_LEVEL: "silent",
-    LOOPS_API_KEY: "loops-test-key",
   };
-  const env = readEnvironment({
-    ...base,
-    LOOPS_AFFILIATE_TEMPLATE_ID: "affiliate-template",
-  });
+  const env = readEnvironment({ ...base, ...testEmailEnv });
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const suffix = crypto.randomUUID().slice(0, 8);
   const ids = [`digest_admin_${suffix}`, `digest_user_${suffix}`];

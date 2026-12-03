@@ -59,6 +59,7 @@ import type { AudienceVisit, SendDownloadInput } from "../audience/service.js";
 import {
   createEmailSender,
   emailConfigured,
+  emailSetupHint,
   type TransactionalEmail,
 } from "../auth/email.js";
 import {
@@ -123,8 +124,6 @@ const visitOf = ({ form, submission: { context } }: Answer): AudienceVisit => ({
 });
 const downloadGone = (slug: string) =>
   `No download is called “${slug}” any more`;
-const downloadEmailUnset =
-  "The download email isn't set up: add LOOPS_DOWNLOAD_TEMPLATE_ID";
 
 const sent: Outcome = { status: "sent", error: null };
 const skipped = (error: string): Outcome => ({ status: "skipped", error });
@@ -229,6 +228,8 @@ export function createDestinations(
   const origin = env.APP_ORIGIN.replace(/\/$/, "");
   const inboxLink = (formId: string, submissionId: string) =>
     `${origin}/admin/forms/${formId}?tab=submissions&open=${submissionId}`;
+  const downloadEmailUnset = () =>
+    `Email isn't set up: add ${emailSetupHint(env)} to send downloads`;
 
   async function formRow(formId: string) {
     const [form] = await db.select().from(forms).where(eq(forms.id, formId));
@@ -382,7 +383,7 @@ export function createDestinations(
         },
         "A form email failed",
       );
-      return failed("Loops didn't accept the email");
+      return failed("The email provider didn't accept the email");
     }
   }
 
@@ -459,9 +460,7 @@ export function createDestinations(
     switch (config.kind) {
       case "email": {
         if (!emailConfigured(env, "formNotification"))
-          return skipped(
-            "Email isn't set up: add LOOPS_API_KEY and a form notice template",
-          );
+          return skipped(`Email isn't set up: add ${emailSetupHint(env)}`);
         const recipients = [
           ...new Set([
             ...config.to,
@@ -513,7 +512,7 @@ export function createDestinations(
         if (!to) return skipped("The answer has no email address");
         if (!emailConfigured(env, "formReply"))
           return skipped(
-            "Auto-replies aren't set up: add LOOPS_FORM_REPLY_TEMPLATE_ID",
+            `Email isn't set up: add ${emailSetupHint(env)} to send auto-replies`,
           );
         if (!test) {
           const since = new Date(
@@ -586,7 +585,7 @@ export function createDestinations(
           return emailConfigured(env, "confirmSubscription")
             ? sent
             : skipped(
-                "Ticked boxes are saved, but the confirmation email isn't set up: add LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID",
+                `Ticked boxes are saved, but email isn't set up to confirm them: add ${emailSetupHint(env)}`,
               );
         if (submission.answers[field.key] !== true)
           return skipped("Didn't tick the box");
@@ -612,7 +611,7 @@ export function createDestinations(
             return skipped(downloadGone(config.slug));
           return emailConfigured(env, "download")
             ? sent
-            : skipped(downloadEmailUnset);
+            : skipped(downloadEmailUnset());
         }
         if (!submission.email)
           return skipped("The answer has no email address");
@@ -626,7 +625,7 @@ export function createDestinations(
         if (result === "unsent")
           return emailConfigured(env, "download")
             ? failed("The download email didn't go")
-            : skipped(downloadEmailUnset);
+            : skipped(downloadEmailUnset());
         return sent;
       }
     }

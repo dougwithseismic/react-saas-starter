@@ -23,6 +23,7 @@ import type { TransactionalEmail } from "../../src/modules/auth/email.js";
 import { createDesignTasks } from "../../src/modules/design-tasks/service.js";
 import { storageFromEnv } from "../../src/modules/media/storage.js";
 import { createPageComments } from "../../src/modules/pages/comments.js";
+import { testEmailEnv } from "../fixtures/email.js";
 import { testIp } from "./client-ip.js";
 
 // Annotate, part B (PRD 111), against a database: notes on an app route's
@@ -296,8 +297,7 @@ test("annotations, part B: app routes and the Map, Clear resolved, the notes ema
     const sent: TransactionalEmail[] = [];
     const mail = readEnvironment({
       ...base,
-      LOOPS_API_KEY: "loops-test-key",
-      LOOPS_AFFILIATE_TEMPLATE_ID: "affiliate-template",
+      ...testEmailEnv,
     });
     const annotations = createAnnotations(db, {
       comments: createPageComments(db, mail, {

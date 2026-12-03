@@ -231,7 +231,7 @@ const guides: Guide[] = [
       {
         title: "Add what you need",
         paragraphs: [
-          "Email, analytics and billing are off until you add their keys to the server: Loops for email, PostHog for analytics and Stripe for billing. Without them the app still runs, and the billing page says billing is switched off.",
+          "Email, analytics and billing are off until you add their keys to the server: Resend for email, PostHog for analytics and Stripe for billing. Without them the app still runs, and the billing page says billing is switched off.",
           "To use your own domain, add it to the web service, then set BETTER_AUTH_URL and APP_ORIGIN on the server to the new address and redeploy it.",
         ],
       },

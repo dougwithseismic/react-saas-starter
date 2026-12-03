@@ -36,13 +36,11 @@ test("a bare deploy offers passkeys and two-factor, and nothing that needs email
   });
 });
 
-test("configured email templates and providers are offered, providers in a fixed order", async () => {
+test("set-up email and providers are offered, providers in a fixed order", async () => {
   const env = readEnvironment({
     ...raw,
-    LOOPS_API_KEY: "loops-key",
-    LOOPS_MAGIC_LINK_TEMPLATE_ID: "magic",
-    LOOPS_VERIFY_EMAIL_TEMPLATE_ID: "verify",
-    LOOPS_RESET_PASSWORD_TEMPLATE_ID: "reset",
+    RESEND_API_KEY: "re_test_key",
+    EMAIL_FROM: "hello@mail.example.test",
     GITHUB_CLIENT_ID: "github-id",
     GITHUB_CLIENT_SECRET: "github-secret",
     GOOGLE_CLIENT_ID: "google-id",
@@ -58,11 +56,10 @@ test("configured email templates and providers are offered, providers in a fixed
   });
 });
 
-test("a template without the Loops key, or half a provider, is not offered", () => {
+test("a from address without a provider, or half a provider, is not offered", () => {
   const env = readEnvironment({
     ...raw,
-    LOOPS_MAGIC_LINK_TEMPLATE_ID: "magic",
-    LOOPS_VERIFY_EMAIL_TEMPLATE_ID: "verify",
+    EMAIL_FROM: "hello@mail.example.test",
     GOOGLE_CLIENT_ID: "google-id",
     GITHUB_CLIENT_ID: "github-id",
     GITHUB_CLIENT_SECRET: "github-secret",

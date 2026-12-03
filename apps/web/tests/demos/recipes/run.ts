@@ -1,5 +1,5 @@
 // Run: the business underneath (PRD 104). One recipe per feature, in catalogue order.
-// Nothing here calls Stripe, Loops, Railway or any other outside service: billing
+// Nothing here calls Stripe, Resend, Railway or any other outside service: billing
 // and email show what the demo server (which has no keys for them) honestly shows.
 import type { Recipe } from "./recipe";
 import { asVisitor, paste, revealed, signedInAgain } from "./steps";
@@ -567,7 +567,7 @@ export const runRecipes: Recipe[] = [
   {
     feature: "email",
     title: "Email",
-    alt: "Admin → Setup's email checks, which say no email goes out until a Loops key is set, then the email guide they link to, with the templates to set.",
+    alt: "Admin → Setup's email checks, which name the settings email still needs, then the email guide they link to.",
     docs: "email",
     as: "admin",
     async run(d) {
@@ -577,18 +577,18 @@ export const runRecipes: Recipe[] = [
         page.getByRole("heading", { name: "Email", exact: true }),
       );
       d.caption(
-        "Setup checks email live: this server has no Loops key, so no email goes out.",
+        "Setup checks email live: this server has no Resend key or from address, so no email goes out.",
       );
       const email = page.getByRole("heading", { name: "Email", exact: true });
       await d.scrollTo(email, "start");
-      await d.point(page.getByText("No Loops key: no email goes out"));
+      await d.point(page.getByText("Not set: RESEND_API_KEY, EMAIL_FROM"));
       d.poster();
       await d.hold(3400);
       d.caption(
-        "Account emails: password resets, email checks and invitations.",
+        "Account emails: password resets, email checks, invitations and orders.",
       );
       await d.point(
-        page.getByText("Password resets, email verification and invitations."),
+        page.getByText(/^Password resets, verification, invitations/),
       );
       await d.hold(2600);
       d.caption(
@@ -607,7 +607,7 @@ export const runRecipes: Recipe[] = [
       await d.waitFor(page.getByRole("heading", { level: 1 }));
       await d.hold(600);
       d.caption(
-        "The guide lists each email's Loops template, and the variable to set for it.",
+        "The guide says which settings to add, and how to verify your sending domain.",
       );
       await d.hold(3300);
     },

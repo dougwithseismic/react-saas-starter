@@ -21,7 +21,8 @@ prices, and deploy. It already has:
 - a marketing site whose pages are edited in the browser and served as finished HTML, with a
   sitemap, robots and llms files for search engines and assistants;
 - A/B and multi-armed experiments on those pages;
-- PostHog analytics and Loops transactional email, both optional.
+- PostHog analytics, and email through one provider (Resend or Amazon SES) with every
+  template in the repo, both optional.
 
 The stack is a React app (Vite, TanStack Router and Query, Tailwind) in `apps/web`, a Hono API
 in `apps/server`, and Postgres through Drizzle in `packages/db`. Shared types and business rules
@@ -44,7 +45,7 @@ Platform
 
 - [Architecture and conventions](architecture): apps, packages, the request path and where new code goes.
 - [Auth and organisations](auth-and-organisations): Better Auth sessions, organisations, members, invitations and the app-wide `role`.
-- [Email](email): Loops transactional templates for reset, verification, sign-in links, invitations and audience emails.
+- [Email](email): one provider (Resend or Amazon SES) for every email; account mail from `EMAIL_FROM` on `mail.`, each kind a React Email template in `packages/emails`, and the newsletter from `news.`.
 - [Analytics](analytics): PostHog in the browser and on the server.
 - [Hooks and guards](hooks): the buyer's own code in `apps/server/src/app`, run on the app's events through an outbox with retries, guards before sign-up and new organisations, scheduled jobs, the buyer's own routes under `/api/app`, the buyer's own agent tools beside the starter's, replaying an event, and Admin → Developers.
 - [Design workspace](design-workspace): Admin → Design draws every app route, site block, UI kit component and feature component with a workshop, Pages as the pages table with every page and app screen drawn live, a map of any page joined to live cards of the blocks and components it renders, and the Map: the whole product on one canvas joined by "renders" and "links to" lines, drawn live once zoomed in, with git-status borders and Open in editor on a local development server, from a design manifest the server build writes from the code; the workshop draws a component alone at three widths in all its states, from `.workshop.tsx` files; Explore asks the admin's own agent for variants of any component and draws them live beside the current one, to apply and publish; Annotate pins notes on any part of a component and sends them to that agent, with an inbox of what's waiting; `get_design_map` gives agents the same map.

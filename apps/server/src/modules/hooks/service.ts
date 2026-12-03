@@ -19,6 +19,7 @@ import {
   appEvents as catalogue,
   customEventProperties,
   type DevelopersOverview,
+  type EmailKind,
   type Entitlements,
   entitlementsFor,
   eventProperties,
@@ -76,6 +77,7 @@ import {
   type GuardInput,
   type GuardResult,
   type HookContext,
+  type HookEmailData,
   type RegisteredHook,
 } from "./define.js";
 import { createDeliveryLog } from "./delivery-log.js";
@@ -179,13 +181,13 @@ export type AppEventsOptions = {
   logger?: Logger;
   now?: () => Date;
   /**
-   * Loops, for hooks' `email.send`, given the hook's signal and a key that's
+   * Account email, for hooks' `email.send`, given the hook's signal and a key that's
    * the same on every attempt, so a retry doesn't send it twice.
    */
   email?: (
-    template: string,
+    template: EmailKind,
     to: string,
-    data: Record<string, string | number | boolean>,
+    data: HookEmailData,
     options?: { signal?: AbortSignal; idempotencyKey?: string },
   ) => Promise<void>;
   /**
@@ -225,7 +227,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
   const sendEmail =
     options.email ??
     (async () => {
-      throw new Error("Email isn't set up: add LOOPS_API_KEY");
+      throw new Error("Email isn't set up: add RESEND_API_KEY and EMAIL_FROM");
     });
   const entitlements =
     options.entitlements ?? (async () => entitlementsFor("free"));

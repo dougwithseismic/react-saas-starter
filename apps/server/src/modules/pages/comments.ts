@@ -44,6 +44,7 @@ import type { Logger } from "../../lib/logger.js";
 import {
   createEmailSender,
   emailConfigured,
+  emailSetupHint,
   type TransactionalEmail,
 } from "../auth/email.js";
 
@@ -330,8 +331,7 @@ export function createPageComments(
       if (!emailConfigured(env, "notice")) {
         logger.info(
           {
-            reason:
-              "Email isn't set up on this server: add LOOPS_API_KEY and LOOPS_NOTICE_TEMPLATE_ID to send it",
+            reason: `Email isn't set up on this server: add ${emailSetupHint(env)} to send it`,
             mentions: ids.length,
           },
           "Mention emails skipped",

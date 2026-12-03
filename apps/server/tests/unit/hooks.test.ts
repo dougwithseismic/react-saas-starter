@@ -211,7 +211,7 @@ test("fireAppEvent runs a hook with recorded email and analytics", async () => {
     { user },
     ctx,
   ) {
-    await ctx.email.send("tmpl_welcome", user.email, { name: user.name });
+    await ctx.email.send("notice", user.email, { name: user.name });
     ctx.track("welcome_sent", { plan: "free", nested: { no: true } }, user.id);
     assert.equal(ctx.event.test, true);
     assert.equal(ctx.event.attempt, 1);
@@ -221,7 +221,7 @@ test("fireAppEvent runs a hook with recorded email and analytics", async () => {
   const fired = await fireAppEvent(app, "user.signed_up", payload);
   assert.deepEqual(fired.emails, [
     {
-      template: "tmpl_welcome",
+      template: "notice",
       to: payload.user.email,
       data: { name: payload.user.name },
     },

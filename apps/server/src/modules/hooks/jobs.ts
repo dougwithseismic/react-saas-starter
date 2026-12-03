@@ -22,6 +22,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   type AppJob,
+  type EmailKind,
   type Entitlements,
   type JobRun,
   type JobRunQuery,
@@ -43,7 +44,12 @@ import {
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
-import type { App, JobContext, RegisteredJob } from "./define.js";
+import type {
+  App,
+  HookEmailData,
+  JobContext,
+  RegisteredJob,
+} from "./define.js";
 import { attemptTask, type Outcome } from "./run.js";
 
 const { appJobs, appJobRuns: jobRuns } = schema;
@@ -59,9 +65,9 @@ export type AppJobsOptions = {
   logger: Logger;
   now: () => Date;
   sendEmail: (
-    template: string,
+    template: EmailKind,
     to: string,
-    data: Record<string, string | number | boolean>,
+    data: HookEmailData,
     options?: { signal?: AbortSignal; idempotencyKey?: string },
   ) => Promise<void>;
   track: JobContext["track"];

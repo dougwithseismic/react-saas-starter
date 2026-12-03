@@ -25,110 +25,36 @@ export const environmentSchema = z.object({
   LOG_LEVEL: z
     .enum(["debug", "info", "warn", "error", "silent"])
     .default("info"),
-  LOOPS_API_KEY: z.preprocess(
+  // Who account mail is from (PRD 116), on its own subdomain so the
+  // newsletter's reputation stays apart: "Acme <hello@mail.acme.com>". With a
+  // provider (RESEND_API_KEY, or the AWS_SES_ keys), every kind of account
+  // email sends; without either, features say email isn't set up.
+  EMAIL_FROM: z.preprocess(
     (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  LOOPS_RESET_PASSWORD_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  LOOPS_VERIFY_EMAIL_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  LOOPS_INVITATION_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  // One template for the affiliate program's notices, showing `subject`,
-  // `body`, `url` and `name`. Unset, they're logged in development.
-  LOOPS_AFFILIATE_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  // Notices to admins, such as the daily email about experiments that need a
-  // decision. Shows `subject`, `body`, `url` and `name`; unset, the affiliate
-  // template is used, and with neither the notices aren't sent.
-  LOOPS_NOTICE_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  // Forms (PRD 74): the email to the team about a new answer (shows
-  // `subject`, `body`, `url`, `replyTo`; unset, the notice template is used)
-  // and the auto-reply to the person who sent it (`subject`, `body`, `name`).
-  LOOPS_FORM_NOTIFICATION_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  LOOPS_FORM_REPLY_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  // The sign-in link email. Unset, the sign-in page doesn't offer it.
-  LOOPS_MAGIC_LINK_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  // The audience (PRD 35): the double opt-in confirmation, the gated
-  // download link and the contact form's notice to the owner. Unset, the
-  // link is logged in development and Admin → Audience warns.
-  LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  LOOPS_DOWNLOAD_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  // A free tool's result, emailed on request (PRD 42). Unset, the download
-  // template is used: both show `title`, `url` and `unsubscribeUrl`.
-  LOOPS_TOOL_RESULT_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  // "Free with your email" on a paywall (PRD 94, part B): the link that
-  // opens a browser for good for an address that's already confirmed. It
-  // shows `title`, `url` and `unsubscribeUrl`, and says to ignore it if it
-  // wasn't you. Unset, no link is sent (and Admin → Audience says so).
-  LOOPS_PAYWALL_LINK_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  LOOPS_ENQUIRY_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  // The store's order confirmation (PRD 93), showing `subject`, `body`,
-  // `html`, `url` and `name`. Unset, confirmations are logged and skipped.
-  LOOPS_ORDER_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
-  ),
-  // Courses' emails to students (PRD 99, part B1): welcome, a lesson
-  // opens, a nudge after a quiet week and completion, showing `subject`,
-  // `body`, `url` and `name`. Unset, they're skipped.
-  LOOPS_COURSE_TEMPLATE_ID: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).optional(),
+    z
+      .string()
+      .regex(
+        /^(?:[^<>@]*<[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)$/,
+        'Use an address, or a name and address: "Acme <hello@mail.acme.com>"',
+      )
+      .optional(),
   ),
   // Where contact form enquiries are emailed. Unset, every admin gets them.
   CONTACT_EMAIL: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.email().optional(),
   ),
-  // Copy confirmed subscribers to the Loops audience (with their signup
-  // source as `source`), send Loops a `subscribed` event with the source when
-  // they confirm (to start a loop there), and unsubscribe them there when
-  // they leave.
-  LOOPS_AUDIENCE_SYNC: z.preprocess(
+  // The sending provider for every email (PRD 116): `resend` or `ses`.
+  // Unset, Resend's key chooses Resend and SES's keys choose SES; with
+  // neither, the newsletter is written to the server log outside production
+  // (nothing is delivered) and account mail isn't sent. The newsletter also
+  // waits for its sending domain's SPF, DKIM and DMARC (Admin → Newsletter).
+  EMAIL_PROVIDER: z.preprocess(
     (value) => (value === "" ? undefined : value),
-    z.enum(["true", "false"]).default("false"),
+    z.enum(["resend", "ses"]).optional(),
   ),
-  // The newsletter's sending provider (PRD 100): `resend` or `ses`. Unset,
-  // it's `log` outside production (emails are written to the server log,
-  // nothing is delivered) and off in production. Sending also waits for the
-  // sending domain's SPF, DKIM and DMARC records (Admin → Newsletter).
+  // EMAIL_PROVIDER's old name (PRD 100), still read for one release; `log`
+  // keeps the newsletter in the server log.
   NEWSLETTER_PROVIDER: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.enum(["resend", "ses", "log"]).optional(),
@@ -138,7 +64,8 @@ export const environmentSchema = z.object({
     z.string().startsWith("re_", "Use a Resend API key (re_...)").optional(),
   ),
   // The signing secret of the Resend webhook pointed at
-  // /api/newsletter/webhooks/resend, for bounces and complaints.
+  // /api/newsletter/webhooks/resend, for bounces, complaints and
+  // suppressions on both streams.
   RESEND_WEBHOOK_SECRET: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z
@@ -146,7 +73,7 @@ export const environmentSchema = z.object({
       .startsWith("whsec_", "Use the webhook signing secret (whsec_...)")
       .optional(),
   ),
-  // Amazon SES (SESv2), when NEWSLETTER_PROVIDER is ses. Bounces and
+  // Amazon SES (SESv2), when EMAIL_PROVIDER is ses. Bounces and
   // complaints come from the configuration set's SNS topic, subscribed to
   // /api/newsletter/webhooks/ses.
   AWS_SES_REGION: z.preprocess(

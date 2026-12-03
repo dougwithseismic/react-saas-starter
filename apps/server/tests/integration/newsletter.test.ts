@@ -20,9 +20,9 @@ import { newsletterTools } from "../../src/modules/agent-tools/newsletter-tools.
 import { createAudience } from "../../src/modules/audience/service.js";
 import { createAudit } from "../../src/modules/audit/service.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { fakeTransport } from "../../src/modules/email/transport.js";
 import type { DnsResolver } from "../../src/modules/newsletter/dns.js";
 import { createNewsletter } from "../../src/modules/newsletter/index.js";
-import { fakeTransport } from "../../src/modules/newsletter/transport.js";
 import { testIp } from "./client-ip.js";
 
 // A stand-in for the web app's render bundle: it reads the page as the real
@@ -93,6 +93,8 @@ test("the newsletter: write, publish, send and what visitors see", {
     WEB_TEMPLATE_URL: `http://127.0.0.1:${port}`,
     WEB_SSR_ENTRY: entry,
     RESEND_WEBHOOK_SECRET: `whsec_${webhookKey.toString("base64")}`,
+    // Account mail's domain is checked beside the newsletter's.
+    EMAIL_FROM: "Acme <hello@mail.example.com>",
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const analytics = { capture() {}, identify() {}, async shutdown() {} };
@@ -456,11 +458,24 @@ test("the newsletter: write, publish, send and what visitors see", {
       stillBlocked.blocked,
       new RegExp(`resend\\._domainkey\\.${domain.replaceAll(".", "\\.")}`),
     );
+    // Account mail's domain was checked too; nothing waits on it.
+    assert.equal(stillBlocked.account.domain, "mail.example.com");
+    assert.equal(stillBlocked.account.dns.domain, "mail.example.com");
+    assert.equal(stillBlocked.account.dns.passes, false);
+    assert.doesNotMatch(stillBlocked.blocked, /mail\.example\.com/);
+    dns["MX send.mail.example.com"] = ["feedback-smtp.us-east-1.amazonses.com"];
+    dns["TXT send.mail.example.com"] = ["v=spf1 include:amazonses.com ~all"];
+    dns["TXT _dmarc.example.com"] = ["v=DMARC1; p=none"];
+    dns["TXT resend._domainkey.mail.example.com"] = [`p=${"Q".repeat(216)}`];
     dns[`TXT resend._domainkey.${domain}`] = [`p=${"Q".repeat(216)}`];
     const passing = await ok(
       await call("POST", "/api/admin/newsletter/dns-check", admin.cookie),
     );
     assert.equal(passing.passes, true);
+    const bothChecked = await ok(
+      await call("GET", "/api/admin/newsletter/sending", admin.cookie),
+    );
+    assert.equal(bothChecked.account.dns.passes, true);
 
     // The pre-send check is clean apart from warnings.
     const checked = await ok(

@@ -41,7 +41,7 @@ import {
   ssoUserValidation,
 } from "../sso/plugin.js";
 import { adminAccessControl, adminRoles } from "./admin-access.js";
-import { createEmailSender, emailConfigured } from "./email.js";
+import { createEmailSender, emailConfigured, type SendEmail } from "./email.js";
 import { pwnedPasswordCheck, socialProviderCredentials } from "./methods.js";
 // What every personal access token starts with, so a leaked one is easy to
 // recognise (and for secret scanners to match).
@@ -86,13 +86,15 @@ export function createAuth(
   // Billing's seats (PRD 63), so member changes reach Stripe through
   // billing's gateway. Without them changes are recorded and nothing is sent.
   // appEvents: the buyer's guards and hooks, and the outbox outbound
-  // webhooks read (PRD 105).
+  // webhooks read (PRD 105). sendEmail: account mail's sender (tests pass
+  // one over the fake transport).
   options: {
     seats?: Seats;
     appEvents?: AppEvents;
+    sendEmail?: SendEmail;
   } = {},
 ) {
-  const sendEmail = createEmailSender(env);
+  const sendEmail = options.sendEmail ?? createEmailSender(env);
   const now = () => new Date();
   const referrals = createReferrals(db, {
     analytics,
@@ -353,7 +355,7 @@ export function createAuth(
         origin: env.APP_ORIGIN,
       }),
       magicLink({
-        // Without LOOPS_MAGIC_LINK_TEMPLATE_ID the sender refuses with
+        // Without email set up the sender refuses with
         // "Email delivery is not configured", and /api/auth-methods tells
         // the sign-in page not to offer it.
         sendMagicLink: async ({ email, url }, context) => {

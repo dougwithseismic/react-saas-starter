@@ -515,8 +515,8 @@ function Channels({
           description={
             options.email.ready
               ? email.adminIds.length
-                ? `To ${plural(email.adminIds.length, "admin")}, through Loops`
-                : "To the admins you pick, through Loops"
+                ? `To ${plural(email.adminIds.length, "admin")}, by email`
+                : "To the admins you pick, by email"
               : "Email isn't set up on this server"
           }
         >

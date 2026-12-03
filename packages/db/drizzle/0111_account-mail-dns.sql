@@ -1,0 +1,1 @@
+ALTER TABLE "newsletter_settings" ADD COLUMN "account_dns" jsonb;

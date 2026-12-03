@@ -517,6 +517,7 @@ const sending: SendingOverview = {
   },
   siteName: "Acme",
   dns,
+  account: { domain: "mail.acme.test", dns: null },
   blocked,
   warmup: { on: true, day: null, cap: 50, sentToday: 0 },
   health: {
@@ -643,6 +644,20 @@ test("an admin sees why sending is blocked, and a save sends the copy it was mad
   await expect(
     page.getByRole("button", { name: "Save", exact: true }),
   ).toBeDisabled();
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+test("Sending shows account mail's domain beside the newsletter's", async ({
+  page,
+}) => {
+  await admin(page);
+  await page.goto("/admin/newsletter/sending");
+  await expect(
+    page.getByRole("heading", { name: "Account mail's domain" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/every other account email go from mail\.acme\.test/),
+  ).toBeVisible();
   expect(await overflowsSideways(page)).toBe(false);
 });
 

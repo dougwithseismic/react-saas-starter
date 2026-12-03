@@ -363,7 +363,6 @@ async function audienceAdmin(page: BrowserPage, role: "admin" | "viewer") {
           download: true,
           enquiry: true,
           paywallLink: true,
-          audienceSync: false,
         },
       },
     }),
@@ -450,10 +449,9 @@ test("an admin reads the audience, filters subscribers and works through enquiri
   });
 
   await page.goto("/admin/audience");
-  await expect(page.getByText("Email isn't fully set up")).toBeVisible();
-  await expect(
-    page.getByText("LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID"),
-  ).toBeVisible();
+  await expect(page.getByText("Email isn't set up")).toBeVisible();
+  await expect(page.getByText("Signups can't be confirmed.")).toBeVisible();
+  await expect(page.getByText("EMAIL_FROM")).toBeVisible();
   await expect(page.getByText("42", { exact: true })).toBeVisible();
   await expect(page.getByText("75% opened the link")).toBeVisible();
   await expect(page.getByRole("link", { name: "Export CSV" })).toHaveAttribute(

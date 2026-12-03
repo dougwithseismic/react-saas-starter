@@ -1,6 +1,6 @@
 import { serve } from "@hono/node-server";
 import { jobLimits } from "@repo/contracts";
-import { createDatabase, eq, schema } from "@repo/db";
+import { createDatabase } from "@repo/db";
 import buyerApp from "./app/index.js";
 import { createApp } from "./app.js";
 import { readEnvironment } from "./config/env.js";
@@ -284,7 +284,7 @@ const missingEmail = missingEmailSettings(env);
 if (missingEmail.length)
   logger.warn(
     { missing: missingEmail },
-    "Email delivery is not fully configured; affected password reset, verification and invitation emails will not send",
+    "Email isn't set up: account emails (password resets, verification, invitations, orders and the rest) won't send",
   );
 const mediaStorage = mediaStorageStatus(env);
 if (!mediaStorage.ready)
@@ -682,7 +682,7 @@ newsletterTicks.unref();
 // welcomes, lessons that opened on their timer, a nudge after a quiet
 // week and completions. Each is claimed on a unique row before it's sent,
 // so a second replica, or an overlapping run, sends none of them again.
-// Without LOOPS_COURSE_TEMPLATE_ID it does nothing.
+// Without account email set up it does nothing.
 const courseMail = createCourseMail(db, {
   send: createEmailSender(env),
   ready: emailConfigured(env, "course"),
@@ -690,22 +690,6 @@ const courseMail = createCourseMail(db, {
   secret: env.BETTER_AUTH_SECRET,
   logger,
 });
-// Loops set up without the course template: a published course's
-// students get none of its emails, so say so once at start-up.
-if (env.LOOPS_API_KEY && !env.LOOPS_COURSE_TEMPLATE_ID)
-  void db
-    .select({ id: schema.courses.id })
-    .from(schema.courses)
-    .where(eq(schema.courses.status, "published"))
-    .limit(1)
-    .then(([published]) => {
-      if (published)
-        logger.warn(
-          { missing: ["LOOPS_COURSE_TEMPLATE_ID"] },
-          "Course emails are off: set LOOPS_COURSE_TEMPLATE_ID to send welcomes, lesson openings, nudges and completions",
-        );
-    })
-    .catch(() => undefined);
 let courseMailTicking = false;
 async function tickCourseMail() {
   if (courseMailTicking) return;

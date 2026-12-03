@@ -7,17 +7,11 @@ import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
 import { createAudience } from "../../src/modules/audience/service.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
-import { createEmailSender } from "../../src/modules/auth/email.js";
+import { recordingEmail, testEmailEnv } from "../fixtures/email.js";
 import { testIp } from "./client-ip.js";
 
 const browser =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
-
-type Sent = {
-  transactionalId: string;
-  email: string;
-  dataVariables: Record<string, string>;
-};
 
 test("the audience signs up with double opt-in, unsubscribes in one click, sends enquiries and gets downloads", {
   skip: !process.env.TEST_DATABASE_URL,
@@ -29,37 +23,18 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
     APP_ORIGIN: "http://localhost:4300",
     NODE_ENV: "test",
     LOG_LEVEL: "silent",
-    LOOPS_API_KEY: "loops-test-key",
-    LOOPS_CONFIRM_SUBSCRIPTION_TEMPLATE_ID: "tpl-confirm",
-    LOOPS_DOWNLOAD_TEMPLATE_ID: "tpl-download",
-    LOOPS_ENQUIRY_TEMPLATE_ID: "tpl-enquiry",
+    ...testEmailEnv,
     CONTACT_EMAIL: "owner@example.com",
-    LOOPS_AUDIENCE_SYNC: "true",
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
-  // Nothing leaves the process: Loops is a fake that records each call.
-  const sent: Sent[] = [];
-  const synced: { email: string; subscribed: boolean; source?: string }[] = [];
-  const forgotten: string[] = [];
-  const events: {
-    email: string;
-    eventName: string;
-    eventProperties: Record<string, string>;
-  }[] = [];
-  const loops = (async (url: string | URL | Request, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body));
-    if (String(url).endsWith("/transactional")) sent.push(body);
-    else if (String(url).endsWith("/contacts/delete"))
-      forgotten.push(body.email);
-    else if (String(url).endsWith("/events/send")) events.push(body);
-    else synced.push(body);
-    return new Response(JSON.stringify({ success: true }), { status: 200 });
-  }) as typeof fetch;
-  const auth = createAuth(db, env);
+  // Nothing leaves the process: the fake transport takes every email.
+  const { send, sent } = recordingEmail(env);
+  const auth = createAuth(db, env, undefined, undefined, undefined, {
+    sendEmail: recordingEmail(env).send,
+  });
   const audience = createAudience(db, env, {
     logger: { warn() {}, info() {} } as never,
-    sendEmail: createEmailSender(env, loops),
-    transport: loops,
+    sendEmail: send,
   });
   const app = createApp(
     db,
@@ -144,17 +119,14 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
     assert.equal(row?.utmCampaign, "launch");
     assert.equal(row?.consentText, "Email me when a new version ships.");
     const confirmation = lastTo(lower);
-    assert.equal(confirmation?.transactionalId, "tpl-confirm");
+    assert.equal(confirmation?.kind, "confirmSubscription");
+    assert.match(confirmation?.url ?? "", /\/email\/confirm\?token=/);
     assert.match(
-      confirmation?.dataVariables.url ?? "",
-      /\/email\/confirm\?token=/,
-    );
-    assert.match(
-      confirmation?.dataVariables.unsubscribeUrl ?? "",
+      confirmation?.unsubscribeUrl ?? "",
       /\/email\/unsubscribe\?token=/,
     );
     // Tokens are stored hashed, never as sent.
-    const confirmToken = token(confirmation?.dataVariables.url ?? "");
+    const confirmToken = token(confirmation?.url ?? "");
     assert.notEqual(row?.confirmTokenHash, confirmToken);
 
     // Signing up again straight away, even twice at once, doesn't send a
@@ -193,22 +165,6 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
           ...(confirmedNow ? { confirmedNow } : {}),
         },
       );
-    assert.deepEqual(synced.at(-1), {
-      email: lower,
-      subscribed: true,
-      source: "footer",
-    });
-    // Loops hears once, with the source, so a loop there can start from it.
-    assert.deepEqual(
-      events.filter((event) => event.email === lower),
-      [
-        {
-          email: lower,
-          eventName: "subscribed",
-          eventProperties: { source: "footer" },
-        },
-      ],
-    );
     // Confirmed: signing up again changes nothing and says so.
     assert.deepEqual(
       await ok(
@@ -223,9 +179,7 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
 
     // Unsubscribe without signing in, idempotent; the old confirm link
     // can't sign them back up; the same link can undo it.
-    const unsubscribeToken = token(
-      confirmation?.dataVariables.unsubscribeUrl ?? "",
-    );
+    const unsubscribeToken = token(confirmation?.unsubscribeUrl ?? "");
     for (let i = 0; i < 2; i++)
       assert.deepEqual(
         await ok(
@@ -235,7 +189,6 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
         ),
         { email: lower, status: "unsubscribed" },
       );
-    assert.deepEqual(synced.at(-1), { email: lower, subscribed: false });
     assert.equal(
       (
         await ok(
@@ -295,8 +248,7 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
       }),
     );
 
-    // An address that never confirmed isn't in Loops, so unsubscribing it
-    // doesn't add it there.
+    // An address that never confirmed unsubscribes from its link too.
     const stranger = address("stranger");
     await ok(
       await call("POST", "/api/audience/subscribe", {
@@ -305,13 +257,11 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
         ...human,
       }),
     );
-    const syncedBefore = synced.length;
     await ok(
       await call("POST", "/api/audience/unsubscribe", {
-        token: token(lastTo(stranger)?.dataVariables.unsubscribeUrl ?? ""),
+        token: token(lastTo(stranger)?.unsubscribeUrl ?? ""),
       }),
     );
-    assert.equal(synced.length, syncedBefore);
 
     // Bots: the honeypot, a form sent too fast, or one without timing are
     // answered as a success and stored nowhere.
@@ -392,16 +342,13 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
     assert.equal(enquiry?.status, "new");
     assert.equal(enquiry?.message, "How do refunds work?");
     const notice = lastTo("owner@example.com");
-    assert.equal(notice?.transactionalId, "tpl-enquiry");
-    assert.equal(notice?.dataVariables.replyTo, asker);
+    assert.equal(notice?.kind, "enquiry");
+    assert.equal(notice?.replyTo, asker);
     assert.equal(
-      notice?.dataVariables.subject,
+      notice?.subject,
       "New enquiry from Ada Asker (Analytical Engines): Billing",
     );
-    assert.match(
-      notice?.dataVariables.url ?? "",
-      new RegExp(enquiry?.id ?? ""),
-    );
+    assert.match(notice?.url ?? "", new RegExp(enquiry?.id ?? ""));
 
     // Admin routes: 401 signed out, 403 without the role.
     const boss = await account("audience-admin");
@@ -492,11 +439,11 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
       }),
     );
     const delivery = lastTo(lead);
-    assert.equal(delivery?.transactionalId, "tpl-download");
-    assert.equal(delivery?.dataVariables.title, "The setup guide");
+    assert.equal(delivery?.kind, "download");
+    assert.equal(delivery?.title, "The setup guide");
     const opened = await ok(
       await call("POST", "/api/audience/downloads/open", {
-        token: token(delivery?.dataVariables.url ?? ""),
+        token: token(delivery?.url ?? ""),
       }),
     );
     assert.deepEqual(opened, {
@@ -515,7 +462,7 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
     // A second open keeps the first time.
     await ok(
       await call("POST", "/api/audience/downloads/open", {
-        token: token(delivery?.dataVariables.url ?? ""),
+        token: token(delivery?.url ?? ""),
       }),
     );
     const [again] = await db
@@ -541,7 +488,7 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
     );
     await ok(
       await call("POST", "/api/audience/downloads/open", {
-        token: token(lastTo(quiet)?.dataVariables.url ?? ""),
+        token: token(lastTo(quiet)?.url ?? ""),
       }),
     );
     const [quietRow] = await db
@@ -600,14 +547,12 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
     assert.equal(overview.daily.length, 30);
     assert.ok(overview.sources.includes("footer"));
     assert.ok(overview.totals.newEnquiries >= 1);
-    // The paywall's browser link has its own template and never falls back to
-    // the download's, so it's off here.
+    // Every template is in code, so with email set up they're all on.
     assert.deepEqual(overview.email, {
       confirmation: true,
       download: true,
       enquiry: true,
-      paywallLink: false,
-      audienceSync: true,
+      paywallLink: true,
     });
     const detail = await ok(
       await call(
@@ -666,10 +611,9 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
       .from(schema.downloadRequests)
       .where(eq(schema.downloadRequests.subscriberId, leadRow?.id ?? ""));
     assert.equal(left.length, 0);
-    assert.deepEqual(forgotten, [leadRow?.email]);
 
     // "Email me this" on a tool: the result's link, with only the tool's
-    // number inputs, on the download template while the tool's isn't set.
+    // number inputs, in its own template.
     const calc = address("Calc").toLowerCase();
     await ok(
       await call("POST", "/api/audience/tools/email", {
@@ -681,15 +625,12 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
       }),
     );
     const result = lastTo(calc);
-    assert.equal(result?.transactionalId, "tpl-download");
+    assert.equal(result?.kind, "toolResult");
     assert.equal(
-      result?.dataVariables.url,
+      result?.url,
       "http://localhost:4300/tools/ab-test-sample-size?daily=4000&variants=3",
     );
-    assert.equal(
-      result?.dataVariables.title,
-      "A/B test sample size and duration calculator",
-    );
+    assert.equal(result?.title, "A/B test sample size and duration calculator");
     const [calcRow] = await db
       .select()
       .from(schema.subscribers)
@@ -707,7 +648,7 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
         ...human,
       }),
     );
-    const keenLink = new URL(lastTo(keen)?.dataVariables.url ?? "");
+    const keenLink = new URL(lastTo(keen)?.url ?? "");
     assert.equal(keenLink.pathname, "/email/confirm");
     assert.equal(
       keenLink.searchParams.get("next"),
@@ -723,11 +664,6 @@ test("the audience signs up with double opt-in, unsubscribes in one click, sends
       ).confirmedNow,
       true,
     );
-    assert.deepEqual(events.at(-1), {
-      email: keen,
-      eventName: "subscribed",
-      eventProperties: { source: "tool:saas-revenue-calculator" },
-    });
     // Only the site's tools.
     assert.equal(
       (

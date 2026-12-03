@@ -850,7 +850,15 @@ export function apiRoutes(
         events,
       }),
     )
-    .route("/api", newsletterRoutes(auth, newsletter, { pages, audience, env }))
+    .route(
+      "/api",
+      newsletterRoutes(auth, newsletter, {
+        pages,
+        audience,
+        env,
+        logger: createLogger(env),
+      }),
+    )
     .route(
       "/api",
       communityRoutes(auth, community, {

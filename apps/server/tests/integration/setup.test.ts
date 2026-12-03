@@ -11,7 +11,7 @@ import { createSetup } from "../../src/modules/setup/service.js";
 const secrets = {
   STRIPE_SECRET_KEY: "sk_test_setupchecklistsecret123",
   STRIPE_WEBHOOK_SECRET: "whsec_setupchecklistsecret456",
-  LOOPS_API_KEY: "loops_setupchecklistsecret789",
+  RESEND_API_KEY: "re_setupchecklistsecret789",
   GITHUB_CLIENT_SECRET: "github_setupchecklistsecret000",
 };
 
@@ -27,8 +27,6 @@ test("Admin → Setup says what's done and what's left, without secrets", {
     LOG_LEVEL: "silent",
     ...secrets,
     STRIPE_PRICE_PRO: "price_pro",
-    LOOPS_RESET_PASSWORD_TEMPLATE_ID: "tpl_reset",
-    LOOPS_VERIFY_EMAIL_TEMPLATE_ID: "tpl_verify",
     GITHUB_CLIENT_ID: "github-id",
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
@@ -86,7 +84,9 @@ test("Admin → Setup says what's done and what's left, without secrets", {
     assert.equal(item("stripe").status, "missing");
     assert.equal(item("stripe").detail, "Test mode · 1 of 2 prices");
     assert.equal(item("email").status, "missing");
-    assert.equal(item("email").detail, "2 of 3 templates");
+    assert.equal(item("email").detail, "Not set: EMAIL_FROM");
+    assert.equal(item("email").step, "Set EMAIL_FROM.");
+    assert.equal(item("magic-link").status, "optional");
     assert.equal(item("social").status, "done");
     assert.equal(item("social").detail, "GitHub");
     assert.equal(item("demo").status, "optional");
@@ -110,6 +110,7 @@ test("Admin → Setup says what's done and what's left, without secrets", {
       STRIPE_SECRET_KEY: "sk_live_x",
       STRIPE_PRICE_TEAM: ["price_team"],
       ADMIN_PASSKEY_STEP_UP: "off",
+      EMAIL_FROM: "Acme <hello@mail.example.com>",
     }).checklist(admin.id);
     const readyItem = (id: string) =>
       ready.items.find((entry) => entry.id === id);
@@ -118,6 +119,14 @@ test("Admin → Setup says what's done and what's left, without secrets", {
     assert.equal(readyItem("stripe")?.detail, "Live mode · 2 of 2 prices");
     assert.equal(readyItem("stripe")?.step, null);
     assert.equal(readyItem("passkey")?.status, "optional");
+    // Email sends; without the webhook secret, bounces don't come back.
+    assert.equal(readyItem("email")?.status, "done");
+    assert.equal(
+      readyItem("email")?.detail,
+      "From Acme <hello@mail.example.com> through Resend · bounces aren't reported back",
+    );
+    assert.match(readyItem("email")?.step ?? "", /RESEND_WEBHOOK_SECRET/);
+    assert.equal(readyItem("magic-link")?.status, "done");
     // Uploads in production need a bucket or a folder on a volume.
     assert.equal(item("media").status, "optional");
     assert.equal(readyItem("media")?.status, "missing");

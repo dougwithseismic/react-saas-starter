@@ -27,6 +27,7 @@ import { createCart } from "../../src/modules/store/cart.js";
 import { createCheckout } from "../../src/modules/store/checkout.js";
 import { storeOrderHooks } from "../../src/modules/store/orders.js";
 import { createStore } from "../../src/modules/store/service.js";
+import { recordingEmail, testEmailEnv } from "../fixtures/email.js";
 import { testIp } from "./client-ip.js";
 
 const webhookSecret = "whsec_starter_store_test";
@@ -80,8 +81,7 @@ test("the store's cart and checkout: stock, holds, webhook, refunds and discount
     STRIPE_SECRET_KEY: "sk_test_starter_store",
     STRIPE_WEBHOOK_SECRET: webhookSecret,
     STRIPE_PUBLISHABLE_KEY: "pk_test_starter_store",
-    LOOPS_API_KEY: "loops_test",
-    LOOPS_ORDER_TEMPLATE_ID: "order_template",
+    ...testEmailEnv,
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
@@ -204,7 +204,9 @@ test("the store's cart and checkout: stock, holds, webhook, refunds and discount
     }),
   });
   const analytics = { capture() {}, identify() {}, async shutdown() {} };
-  const auth = createAuth(db, env, analytics);
+  const auth = createAuth(db, env, analytics, undefined, undefined, {
+    sendEmail: recordingEmail(env).send,
+  });
   const app = createApp(
     db,
     auth,

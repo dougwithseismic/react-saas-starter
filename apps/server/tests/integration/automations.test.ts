@@ -25,6 +25,7 @@ import type { LinkCheck } from "../../src/modules/automations/links.js";
 import { createAutomations } from "../../src/modules/automations/service.js";
 import type { BillingTransaction } from "../../src/modules/billing/hooks.js";
 import { signatureHeader } from "../../src/modules/webhooks/send.js";
+import { testEmailEnv } from "../fixtures/email.js";
 
 const slackUrl =
   "https://hooks.slack.com/services/T0SECRET/B0SECRET/abcdefSECRETpath1234";
@@ -52,8 +53,7 @@ test("automations send the weekly report and publish notices, once, to each chan
   // Email is set up for the automations only; the stub below sends it.
   const mailEnv = {
     ...env,
-    LOOPS_API_KEY: "loops-test-key",
-    LOOPS_NOTICE_TEMPLATE_ID: "notice-template",
+    ...testEmailEnv,
   };
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
@@ -80,7 +80,7 @@ test("automations send the weekly report and publish notices, once, to each chan
     alerts: { channel: async () => slackChannel },
     now,
     sendEmail: async (message: TransactionalEmail) => {
-      if (mailFails) throw new Error("Loops is down");
+      if (mailFails) throw new Error("The provider is down");
       mail.push(message);
     },
     post: async (request: {
@@ -617,7 +617,7 @@ test("automations send the weekly report and publish notices, once, to each chan
         result.detail,
       ]),
       [
-        ["email", "failed", "Loops didn't accept the email"],
+        ["email", "failed", "The email provider didn't accept the email"],
         ["slack", "skipped", "No Slack channel yet: set one in Admin → Alerts"],
         [
           "webhook",
@@ -629,7 +629,7 @@ test("automations send the weekly report and publish notices, once, to each chan
     mailFails = false;
     slackChannel = slackUrl;
 
-    // Without Loops, email is skipped, and the list says why.
+    // Without email set up, email is skipped, and the list says why.
     const unmailed = createAutomations(db, env, deps);
     const skipped = await unmailed.test("weekly-report", {
       id: admin.id,
@@ -637,7 +637,10 @@ test("automations send the weekly report and publish notices, once, to each chan
       name: "auto-admin",
     });
     assert.equal(skipped.channels[0]?.status, "skipped");
-    assert.match(skipped.channels[0]?.detail ?? "", /LOOPS_API_KEY/);
+    assert.match(
+      skipped.channels[0]?.detail ?? "",
+      /RESEND_API_KEY and EMAIL_FROM/,
+    );
     assert.equal((await unmailed.list()).options.email.ready, false);
 
     /* The publish notification ------------------------------------------- */

@@ -28,7 +28,7 @@ You need:
 - **A Railway account** for step 10. Railway bills usage; a small app like this one costs little,
   but check their pricing first.
 
-Stripe, Loops (email) and PostHog (analytics) are optional. The app runs without them, and each
+Stripe, Resend (email) and PostHog (analytics) are optional. The app runs without them, and each
 turns on when you add its keys (step 12).
 
 ## 1. Make your own copy (2 minutes)
@@ -96,7 +96,7 @@ This starts the web app and the API together. Open http://localhost:4300/health/
 `{"status":"ready"}` once the API can reach the database. The API's reference is at
 http://localhost:4300/docs/api.
 
-Open http://localhost:4300/sign-up and create your account. Without Loops configured, no emails
+Open http://localhost:4300/sign-up and create your account. Without email set up, no emails
 are sent, and you can sign in straight away.
 
 ## 6. Make yourself an admin (1 minute)
@@ -201,13 +201,12 @@ needed before you can sell, and the next step for each:
 | Turn on | What you set | Where it's explained |
 | --- | --- | --- |
 | Payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_TEAM` (test mode first) | [Billing](billing) |
-| Account emails (reset, verify, invite) | `LOOPS_API_KEY` and three template ids | [Email](email) |
-| Sign-in by emailed link | `LOOPS_API_KEY` and `LOOPS_MAGIC_LINK_TEMPLATE_ID` | [Email](email) |
+| Every account email (reset, verify, invite, sign-in links, orders and the rest) | `RESEND_API_KEY`, `EMAIL_FROM` on a domain verified in Resend, and `RESEND_WEBHOOK_SECRET` for bounces | [Email](email) |
 | Google or GitHub sign-in | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, or `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`, with the callback URL `https://<your domain>/api/auth/callback/<provider>` | [Auth and organisations](auth-and-organisations) |
 | Analytics | `POSTHOG_PROJECT_KEY` and `POSTHOG_HOST`, plus `VITE_POSTHOG_*` on `web` | [Analytics](analytics) |
 | A public demo login | `DEMO_EMAIL` and `DEMO_PASSWORD` for an account whose role is `viewer` | [Admin panel](admin-panel) |
 
-Until Loops is set up, password-reset and verification emails can't be delivered. Set it up
+Until email is set up, password-reset and verification emails can't be delivered. Set it up
 before you invite real users.
 
 Passkeys and two-factor sign-in need nothing set. `APP_NAME` is the name authenticator apps
