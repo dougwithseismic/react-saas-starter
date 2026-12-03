@@ -71,3 +71,37 @@ masked on the server, before the response leaves.
 4. The sweep test.
 5. Seed: give any seeded people without the prefix a `sample_` id, idempotently.
 6. Docs: a handbook note (where the demo is described) and a changelog entry.
+
+## Implementation Notes
+
+**Part A is live** as of 2026-12-03: main c4a7aebc (#165). No migration and no site patch.
+
+- **Masking:** `apps/server/src/lib/demo-privacy.ts` masks on the server, for the `viewer` role only.
+  - Emails read `j•••@e•••.com` and names read as initials. Free text reads "Hidden in the demo".
+  - Phones, addresses, IPs, devices and browsers are hidden.
+  - Rows with a `sample_` id (`isSampleData`) read in full.
+  - Admins and owners are unaffected.
+- **Allowlists:** the audit log's details and agents' proposals go through a strict allowlist. A key or string the product doesn't name is hidden, so a new tool or audit field can't leak by default.
+- **Searches and filters** from the viewer match only sample rows.
+- **Exports:**
+  - Each CSV export is declared in `csvExports` in `packages/contracts/src/admin.ts`.
+    - People exports: subscribers, enquiries, form answers, affiliate commissions and statements, and a workspace's audit.csv.
+    - Content exports: glossary and overlay results.
+  - `refusedRead` in `apps/server/src/middleware/read-only.ts` refuses the viewer only the people exports. The web `ExportLink` turns those off with the reason.
+  - A test fails if an export isn't declared exactly once.
+  - This refines the acceptance criterion: content exports hold no one's details, so the demo can still show them working.
+- **No side effects:** opening a form answer as the viewer doesn't mark it read. The viewer's device list shows only its own sessions.
+- **The sweep:** `apps/server/tests/integration/demo-privacy.test.ts`.
+  - It seeds one real-looking person (name, email, phone, address, free text) across every table that holds people.
+  - It calls all 211 admin GET routes and 55 viewer-allowed agent tools as the viewer.
+  - It fails if any of that person's details appears.
+  - Routes are enumerated, not listed by hand, so new routes are covered.
+  - Every mask was checked by undoing it alone and watching the sweep fail.
+- **Review:** four rounds, all fixed. Round 4 found 1 high: agent proposals for the note tools showed a note's words.
+- **Rebases:** these picked up design tasks (109A), compare links (110B), MCP analytics (113A) and notes on components (111A). Before this shipped, design tasks showed the admin's full name to the demo account in production.
+- **Production, after the deploy:**
+  - Checked as the demo account: the 2 real users of 23 read as initials and a masked email.
+  - No real email appeared in users, the audit log, community, subscribers, affiliates, subscriptions, answers, design tasks or notes.
+  - The subscribers export returned 403 to the viewer.
+  - Counts: 0 subscribers, 0 enquiries, 0 design tasks and 0 component notes.
+- **Open:** nothing for part A. PRD 106A's held site patch, which adds public places that collect visitors' details, can now be applied.
