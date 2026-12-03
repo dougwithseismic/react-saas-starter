@@ -11,6 +11,7 @@ import {
   buildContent,
   commissionSorts,
   commissionStatusSchema,
+  componentInstanceBlock,
   contentLimits,
   type ExperimentAction,
   experimentTemplateIdSchema,
@@ -25,6 +26,7 @@ import {
   handbookSlugSchema,
   importBlockNames,
   importBlocks,
+  importInstanceSection,
   importInstructions,
   importNav,
   importPageInputSchema,
@@ -76,6 +78,7 @@ import type { Answers } from "../answers/service.js";
 import type { Auth } from "../auth/auth.js";
 import type { Automations } from "../automations/service.js";
 import type { Billing } from "../billing/service.js";
+import type { Components } from "../components/service.js";
 import type { CourseImports } from "../courses/imports.js";
 import { lessonLockOf } from "../courses/locks.js";
 import type { Courses } from "../courses/service.js";
@@ -100,6 +103,7 @@ import type { PageRules } from "../personalisation/service.js";
 import type { SiteStatusService } from "../site-status/service.js";
 import type { OrderAdmin } from "../store/order-admin.js";
 import type { Store } from "../store/service.js";
+import { checkPlacedInstances, componentTools } from "./component-tools.js";
 import { courseTools } from "./course-tools.js";
 import { designTools } from "./design-tools.js";
 import { feedTools } from "./feed-tools.js";
@@ -157,6 +161,8 @@ export type AgentToolServices = {
   paywalls?: Paywalls;
   // The glossary (PRD 96): agents read, draft and find missing terms.
   glossary?: Glossary;
+  // Reusable components (PRD 78): read them and place them on drafts.
+  components?: Pick<Components, "list">;
   // Courses (PRD 99): read a course, start one, add a lesson.
   courses?: Courses;
   // A course page's translations, and the import's dry run (PRD 99, part C2).
@@ -969,12 +975,20 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       annotations: readOnly,
       async handler() {
         return {
-          blocks: importBlockNames.map((name) => ({
-            name,
-            about: importBlocks[name].about,
-            props: inputJsonSchema(importBlocks[name].props),
-            example: importBlocks[name].example,
-          })),
+          blocks: [
+            ...importBlockNames.map((name) => ({
+              name,
+              about: importBlocks[name].about,
+              props: inputJsonSchema(importBlocks[name].props),
+              example: importBlocks[name].example,
+            })),
+            {
+              name: componentInstanceBlock,
+              about: importInstanceSection.about,
+              props: inputJsonSchema(importInstanceSection.props),
+              example: importInstanceSection.example,
+            },
+          ],
           instructions: importInstructions,
         };
       },
@@ -988,6 +1002,7 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
       input: importPageInputSchema,
       annotations: writes,
       async handler(input, { session }) {
+        await checkPlacedInstances(services.components, input.sections);
         const content = pageContentInputSchema.safeParse(
           buildContent(input.sections, { nav: importNav(input) }),
         );
@@ -1664,6 +1679,8 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...overlayTools({ overlays: services.overlays, pages }),
     // Members-only content (PRD 94).
     ...paywallTools({ paywalls: services.paywalls }),
+    // Reusable components (PRD 78).
+    ...componentTools({ components: services.components }),
     // The glossary (PRD 96).
     ...glossaryTools({ glossary: services.glossary, answers, checkLinks }),
     // Courses (PRD 99).

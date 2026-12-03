@@ -7,6 +7,7 @@
  * with and the width are in the URL.
  */
 import {
+  componentIdsIn,
   isEmptyDiff,
   isPartSlug,
   type Page,
@@ -226,7 +227,7 @@ function useRestore(
       apply(restored);
       onDone();
       toast.success("Restored to draft — publish to make it live", {
-        description: `Version ${version.number}, published ${relativeTime(version.createdAt)}`,
+        description: `Version ${version.number}, published ${relativeTime(version.createdAt)}${componentIdsIn(restored.content).size > 0 ? ". Its components show as they are now." : ""}`,
         duration: 10_000,
         ...(previous
           ? {
@@ -342,6 +343,15 @@ function HistoryBody({
     void queryClient.prefetchQuery(pageVersionOptions(pageId, id));
   const part = page.data ? isPartSlug(page.data.slug) : false;
   const targetName = against === "live" ? "the live page" : "the draft";
+  // An instance is a reference: it comes back as its component is now.
+  const holdsComponents = useMemo(
+    () =>
+      !!version.data &&
+      componentIdsIn(
+        version.data.content as Parameters<typeof componentIdsIn>[0],
+      ).size > 0,
+    [version.data],
+  );
   const matchesDraft = !!draftDiff && isEmptyDiff(draftDiff);
   // A side that didn't load (a version pruned since, the network) says so.
   const failed = [version, against === "live" ? liveVersion : page].find(
@@ -377,7 +387,7 @@ function HistoryBody({
               restoreBlocked ??
               (matchesDraft
                 ? "The draft already matches this version"
-                : "Copies this version into the draft. Visitors see it once you publish.")
+                : `Copies this version into the draft. Visitors see it once you publish.${holdsComponents ? " Its components show as they are now, not as they were; a deleted one's come back as plain layers." : ""}`)
             }
           >
             {/* On phones, once a version is open. */}

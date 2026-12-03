@@ -970,3 +970,237 @@ test("media library: upload, serve, use, replace and delete, admins only", {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+// Reusable components (PRD 78): a file in a component's main is in use
+// while the component is (it's on every page the component's placed on),
+// labelled with the component's name, and a page carries the images that
+// the instances in its audiences' content show.
+test("media in components: in use while a component holds it, and carried for an audience's instance", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const dir = await mkdtemp(join(tmpdir(), "media-components-"));
+  const env = readEnvironment({
+    DATABASE_URL: process.env.TEST_DATABASE_URL,
+    BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
+    BETTER_AUTH_URL: "http://localhost:4300",
+    APP_ORIGIN: "http://localhost:4300",
+    NODE_ENV: "test",
+    LOG_LEVEL: "silent",
+    MEDIA_DIR: dir,
+  });
+  const { db, pool } = createDatabase(env.DATABASE_URL);
+  const auth = createAuth(db, env);
+  const app = createApp(db, auth, env);
+  const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
+  const users: string[] = [];
+  const assets: string[] = [];
+  const componentIds: string[] = [];
+  const pageId = `page-media-components-${suffix}`;
+  const slug = `media-components-${suffix}`;
+
+  const call = (
+    method: string,
+    path: string,
+    cookie?: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ) =>
+    app.request(path, {
+      method,
+      headers: {
+        origin: env.APP_ORIGIN,
+        ...(body !== undefined && !(body instanceof Uint8Array)
+          ? { "content-type": "application/json" }
+          : {}),
+        ...(cookie ? { cookie } : {}),
+        ...headers,
+      },
+      ...(body === undefined
+        ? {}
+        : {
+            body:
+              body instanceof Uint8Array
+                ? (body as Uint8Array<ArrayBuffer>)
+                : JSON.stringify(body),
+          }),
+    });
+  async function ok<T>(response: Response, status = 200): Promise<T> {
+    assert.equal(response.status, status, await response.clone().text());
+    return response.json() as Promise<T>;
+  }
+  const node = (
+    resolvedName: string,
+    props: Record<string, unknown>,
+    parent: string | null,
+    nodes: string[] = [],
+  ) => ({
+    type: { resolvedName },
+    isCanvas: nodes.length > 0 || resolvedName === "Page",
+    props,
+    displayName: resolvedName,
+    custom: {},
+    hidden: false,
+    nodes,
+    linkedNodes: {},
+    parent,
+  });
+
+  try {
+    const response = await auth.api.signUpEmail({
+      body: {
+        email: `media-components-${suffix}@example.com`,
+        name: "media-components",
+        password: "correct-horse-battery-staple",
+      },
+      asResponse: true,
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    const adminId = ((await response.json()) as { user: { id: string } }).user
+      .id;
+    users.push(adminId);
+    const cookie = response.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(cookie);
+    await db
+      .update(schema.user)
+      .set({ role: "admin" })
+      .where(eq(schema.user.id, adminId));
+    await db
+      .update(schema.session)
+      .set({ passkeyVerifiedAt: new Date() })
+      .where(eq(schema.session.userId, adminId));
+
+    const jpeg = new Uint8Array(await photo(800, 600));
+    const logo = await ok<MediaAsset>(
+      await call(
+        "POST",
+        `/api/admin/media?filename=${encodeURIComponent("Logo.jpg")}`,
+        cookie,
+        jpeg,
+        {
+          "content-type": "application/octet-stream",
+          "content-length": String(jpeg.length),
+        },
+      ),
+      201,
+    );
+    assets.push(logo.id);
+
+    // A published component whose main shows the logo, on no page yet.
+    const name = `Brand bar ${suffix}`;
+    const brand = await ok<{ id: string }>(
+      await call("POST", "/api/admin/components", cookie, {
+        name,
+        tree: {
+          ROOT: node("Page", {}, null, ["bar"]),
+          bar: node("Stack", {}, "ROOT", ["logo"]),
+          logo: node("Image", { src: logo.url, alt: "" }, "bar"),
+        },
+      }),
+      201,
+    );
+    componentIds.push(brand.id);
+    await ok(
+      await call("POST", `/api/admin/components/${brand.id}/publish`, cookie),
+    );
+    const usedOn = async () =>
+      (
+        await ok<MediaAsset>(
+          await call("GET", `/api/admin/media/${logo.id}`, cookie),
+        )
+      ).usedOn;
+    assert.deepEqual(await usedOn(), [
+      {
+        type: "page",
+        id: brand.id,
+        title: `${name} (component)`,
+        path: "",
+        edit: "/admin/pages",
+      },
+    ]);
+    const refused = await call("DELETE", `/api/admin/media/${logo.id}`, cookie);
+    assert.equal(refused.status, 409);
+    const refusal = (
+      (await refused.json()) as { error: { code: string; message: string } }
+    ).error;
+    assert.equal(refusal.code, "MEDIA_IN_USE");
+    assert.match(
+      refusal.message,
+      new RegExp(`is used on ${name} \\(component\\)`),
+    );
+
+    // A page whose audience's content holds the component: the page
+    // response carries the logo the instance shows.
+    const plain = {
+      ROOT: node("Page", {}, null, ["intro"]),
+      intro: node("Text", { text: "Hello", tag: "p" }, "ROOT"),
+    };
+    const placed = {
+      ...plain,
+      ROOT: node("Page", {}, null, ["intro", "brand"]),
+      brand: node(
+        "ComponentInstance",
+        { component: brand.id, values: {}, overrides: [] },
+        "ROOT",
+      ),
+    };
+    await db.insert(schema.pages).values({
+      id: pageId,
+      slug,
+      title: "Brand",
+      content: plain,
+      published: { title: "Brand", description: "", content: plain },
+      publishedAt: new Date(),
+    });
+    await db.insert(schema.pageRules).values({
+      id: `rule-media-components-${suffix}`,
+      pageId,
+      segment: "device",
+      value: "mobile",
+      label: "Phones",
+      content: placed,
+    });
+    const site = await ok<SitePage>(
+      await call("GET", `/api/pages?path=/${slug}`),
+    );
+    assert.equal(site.personalised, true);
+    assert.ok(site.media?.[logo.id], "the audience's instance shows the logo");
+
+    // Placed on the page itself, the component opens from there.
+    await db
+      .update(schema.pages)
+      .set({ content: placed })
+      .where(eq(schema.pages.id, pageId));
+    assert.deepEqual(
+      (await usedOn()).map((each) => each.edit),
+      [`/admin/pages/${pageId}/edit`],
+    );
+
+    // A deleted component is left out, so the file can go.
+    await db
+      .update(schema.siteComponents)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.siteComponents.id, brand.id));
+    assert.deepEqual(await usedOn(), []);
+    assert.equal(
+      (await call("DELETE", `/api/admin/media/${logo.id}`, cookie)).status,
+      204,
+    );
+  } finally {
+    await db
+      .delete(schema.pageRules)
+      .where(eq(schema.pageRules.pageId, pageId));
+    await db.delete(schema.pages).where(eq(schema.pages.id, pageId));
+    if (componentIds.length)
+      await db
+        .delete(schema.siteComponents)
+        .where(inArray(schema.siteComponents.id, componentIds));
+    if (assets.length)
+      await db
+        .delete(schema.mediaAssets)
+        .where(inArray(schema.mediaAssets.id, assets));
+    if (users.length)
+      await db.delete(schema.user).where(inArray(schema.user.id, users));
+    await pool.end();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

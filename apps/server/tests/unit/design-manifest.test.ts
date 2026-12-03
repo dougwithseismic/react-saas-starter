@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  componentInstanceBlock,
   type DesignManifest,
   designManifestSchema,
   designRecordSchema,
@@ -11,6 +12,7 @@ import {
 import {
   buildDesignManifest,
   repoRoot,
+  unlistedBlocks,
 } from "../../scripts/design-manifest.js";
 import { pageLinks, pageNodes } from "../../src/modules/design/service.js";
 
@@ -26,6 +28,7 @@ const byId = (id: string) => manifest().records.find((r) => r.id === id);
 test("the manifest lists every block a page can hold, with its file and line", () => {
   const parsed = designManifestSchema.parse(manifest());
   for (const name of pageComponentNames) {
+    if (unlistedBlocks.has(name)) continue;
     const record = byId(`block:${name}`);
     assert.ok(record, `block ${name} is in the manifest`);
     assert.equal(record.kind, "block");
@@ -45,6 +48,15 @@ test("the manifest lists every block a page can hold, with its file and line", (
   assert.ok(byId("block:PageHero")?.about);
   assert.equal(byId("block:PageHero")?.example, true);
   assert.ok(parsed.records.length > 300);
+});
+
+test("a component instance isn't a site block: drawn alone, it's an empty frame", () => {
+  assert.ok(unlistedBlocks.has(componentInstanceBlock));
+  assert.equal(byId(`block:${componentInstanceBlock}`), undefined);
+  assert.equal(
+    manifest().records.some((record) => record.code === componentInstanceBlock),
+    false,
+  );
 });
 
 test("the manifest lists every component the UI kit exports", () => {
@@ -212,6 +224,32 @@ test("the manifest holds paths and lines, never source code", () => {
     assert.ok(!text.includes(line), line);
 });
 
+test("a component instance on a page says which component and variant it shows", () => {
+  const nodes = pageNodes({
+    ROOT: { type: { resolvedName: "Page" }, nodes: ["a", "b", "c"] },
+    a: {
+      type: { resolvedName: componentInstanceBlock },
+      props: { component: "component_stat", variant: "v1" },
+      nodes: [],
+    },
+    b: {
+      type: { resolvedName: componentInstanceBlock },
+      props: { component: "component_stat", variant: null },
+      nodes: [],
+    },
+    // Stored without its component: the view says it's gone.
+    c: { type: { resolvedName: componentInstanceBlock }, props: {}, nodes: [] },
+  });
+  assert.deepEqual(
+    nodes.slice(1).map((node) => [node.block, node.component]),
+    [
+      [componentInstanceBlock, { id: "component_stat", variant: "v1" }],
+      [componentInstanceBlock, { id: "component_stat", variant: null }],
+      [componentInstanceBlock, undefined],
+    ],
+  );
+});
+
 test("a page's blocks are listed depth-first, a block used twice twice", () => {
   const nodes = pageNodes({
     ROOT: { type: { resolvedName: "Page" }, nodes: ["a", "b", "c"] },
@@ -239,6 +277,7 @@ test("a page's blocks are listed depth-first, a block used twice twice", () => {
     ],
   );
   assert.equal(nodes[2]?.label, "Plans");
+  assert.equal(nodes[2]?.component, undefined);
   assert.deepEqual(pageNodes(null), []);
   assert.deepEqual(pageNodes({ ROOT: { nodes: [] } }), []);
 });

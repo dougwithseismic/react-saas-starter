@@ -30,7 +30,9 @@ export type ShortcutId =
   | "zoomFit"
   | "zoom100"
   | "palette"
-  | "sheet";
+  | "sheet"
+  | "createComponent"
+  | "detach";
 
 type Key = string;
 export type Shortcut = {
@@ -76,6 +78,14 @@ export const shortcutGroups: readonly ShortcutGroup[] = [
       at("lock", "Lock or unlock", ["shift", "mod", "L"]),
       at("moveUp", "Move up", ["alt", "↑"]),
       at("moveDown", "Move down", ["alt", "↓"]),
+    ],
+  },
+  {
+    title: "Components",
+    items: [
+      at("createComponent", "Create component", ["alt", "mod", "K"]),
+      at("detach", "Detach instance", ["alt", "mod", "B"]),
+      shown("Edit component", ["Double-click an instance"]),
     ],
   },
   {
@@ -198,6 +208,9 @@ export function shortcutFor(event: KeyboardEvent): ShortcutId | null {
   const { shiftKey: shift, altKey: alt, key, code } = event;
   if (mod) {
     if (alt && code === "KeyG") return shift ? "ungroup" : "group";
+    // Components (PRD 78).
+    if (alt && !shift && code === "KeyK") return "createComponent";
+    if (alt && !shift && code === "KeyB") return "detach";
     if (alt) return null;
     if (letter(event, "z")) return shift ? "redo" : "undo";
     if (shift && letter(event, "l")) return "lock";

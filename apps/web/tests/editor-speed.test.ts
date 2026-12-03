@@ -2,11 +2,17 @@
 // of the clipboard (from this site and others), where a paste lands, locks,
 // names, what a drag in Layers carries, grouping, moving, the marquee, the
 // zoom steps and the shortcut table. All plain data: no editor needed.
-import { pageLimits, starterPageContent } from "@repo/contracts";
+import {
+  type ComponentData,
+  pageLimits,
+  starterPageContent,
+} from "@repo/contracts";
 import { describe, expect, it } from "vitest";
 import {
   absoluteMedia,
   clipLimit,
+  type Layers,
+  layersForSite,
   layersFromHtml,
   layersHtml,
   layersText,
@@ -19,6 +25,7 @@ import {
   remapLayers,
   type SavedLayer,
   textLayers,
+  withPlain,
   writeLayers,
 } from "../src/features/editor/clipboard";
 import { givenName } from "../src/features/editor/icons";
@@ -92,6 +99,77 @@ function transfer(): DataTransfer {
 }
 
 describe("copied layers", () => {
+  it("carry a component's instances as plain layers too, for a site without it", () => {
+    const layer = (
+      resolvedName: string,
+      props: Record<string, unknown>,
+      parent: string | null,
+      nodes: string[] = [],
+    ): SavedLayer => ({
+      type: { resolvedName },
+      isCanvas: nodes.length > 0 || resolvedName === "Page",
+      props,
+      displayName: resolvedName,
+      custom: {},
+      hidden: false,
+      nodes,
+      linkedNodes: {},
+      parent,
+    });
+    const stat = {
+      tree: {
+        ROOT: layer("Page", {}, null, ["card"]),
+        card: layer("Stack", {}, "ROOT", ["value"]),
+        value: layer("Text", { text: "20%", tag: "p" }, "card"),
+      },
+      props: [
+        {
+          key: "value",
+          label: "Value",
+          kind: "text",
+          layer: "value",
+          prop: "text",
+        },
+      ],
+      variants: [],
+    } as unknown as ComponentData;
+    const page = content();
+    page.stat = layer(
+      "ComponentInstance",
+      { component: "cmp_stat", values: { value: "35%" }, overrides: [] },
+      "hero",
+    );
+    page.hero?.nodes.push("stat");
+    const copied = withPlain(
+      pickLayers(page, ["heading", "stat"], "page-1"),
+      new Map([["cmp_stat", stat]]),
+    );
+    // Read back from the clipboard, the plain copy comes along, checked.
+    const read = parseLayers(JSON.parse(JSON.stringify(copied)));
+    expect(read?.plain?.roots).toEqual(["heading", "stat"]);
+    expect(read?.plain?.nodes.stat?.type.resolvedName).toBe("Stack");
+    const text = Object.values(read?.plain?.nodes ?? {}).find(
+      (each) => each.props.text === "35%",
+    );
+    expect(text?.parent).toBe("stat");
+    // A site with the component keeps the instance; one without gets the
+    // layers it looked like.
+    const kept = layersForSite(read as Layers, (id) => id === "cmp_stat");
+    expect(kept?.nodes.stat?.type.resolvedName).toBe("ComponentInstance");
+    const plain = layersForSite(read as Layers, () => false);
+    expect(plain?.nodes.stat?.type.resolvedName).toBe("Stack");
+    expect(plain?.plain).toBeUndefined();
+    expect(plain?.source.pageId).toBe("page-1");
+    // Without a plain copy there's nothing to paste there.
+    expect(
+      layersForSite({ ...copied, plain: undefined }, () => false),
+    ).toBeNull();
+    // Layers without instances carry no second copy.
+    expect(
+      withPlain(pickLayers(content(), ["hero"], "page-1"), new Map()).plain,
+    ).toBeUndefined();
+  });
+
   it("pick the layers with everything inside them, cut loose from the page", () => {
     const layers = pickLayers(content(), ["hero"], "page-1");
     expect(layers.roots).toEqual(["hero"]);

@@ -367,6 +367,38 @@ export const auditRules: AuditRule[] = [
     action: "page.version_restored",
     target: { type: "page", param: "pageId" },
   },
+  // Reusable components (PRD 78): a publish names the draft variants that
+  // went live with it; Detach all and delete, the pages it touched.
+  {
+    method: "POST",
+    path: "/api/admin/components",
+    action: "component.created",
+    target: { type: "component", response: "id" },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/components/{componentId}",
+    action: "component.updated",
+    target: { type: "component", param: "componentId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/components/{componentId}/publish",
+    action: "component.published",
+    target: { type: "component", param: "componentId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/components/{componentId}",
+    action: "component.deleted",
+    target: { type: "component", param: "componentId" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/components/{componentId}/versions/{versionId}/restore",
+    action: "component.version_restored",
+    target: { type: "component", param: "componentId" },
+  },
   // Preview links and scheduling (PRD 81, part B). The token is never
   // recorded; a scheduled publish is recorded as it runs.
   {
@@ -1771,6 +1803,8 @@ export const notChanges = [
   // The page editor's heartbeat and unread marks (PRD 83).
   /^\/api\/admin\/pages\/[^/]+\/presence(\/[^/]+)?$/,
   /^\/api\/admin\/pages\/[^/]+\/comments\/read$/,
+  // A component's soft lock (PRD 78), as a page's.
+  /^\/api\/admin\/components\/[^/]+\/presence(\/[^/]+)?$/,
   // Agent tool calls: write tools are recorded by the agent tools service.
   /^\/api\/agent\/tools\//,
   /^\/api\/mcp$/,

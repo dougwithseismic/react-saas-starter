@@ -2,7 +2,8 @@
  * The layer menu on the canvas and in Layers (and, on a phone, behind the
  * toolbar's Layer button), and the settings panel for several layers (PRD
  * 77, part A). They act through the editor's layer tools, so each choice is
- * one undo step with the same checks as its key.
+ * one undo step with the same checks as its key. A page's menu also makes,
+ * edits and detaches reusable components (PRD 78).
  */
 import { ROOT_NODE, useEditor } from "@craftjs/core";
 import {
@@ -23,6 +24,7 @@ import {
 } from "@repo/ui";
 import {
   ClipboardPaste,
+  Component as ComponentIcon,
   Copy,
   CopyPlus,
   Ellipsis,
@@ -33,9 +35,11 @@ import {
   Scissors,
   Trash2,
   Ungroup,
+  Unlink,
 } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { writeLayersAsync } from "./clipboard";
+import { useComponentTools } from "./components/tools";
 import { layerIcon, layerLabel } from "./icons";
 import { type From, useLayerTools } from "./layer-actions";
 import { isMac, type ShortcutId, shortcutText } from "./shortcuts";
@@ -112,11 +116,13 @@ function LayerMenuItems({
   kind: "context" | "dropdown";
 }) {
   const tools = useLayerTools();
+  const components = useComponentTools();
   // Read as the menu opens: what the selection allows now.
   useEditor((state) => ({ selected: [...state.events.selected].join() }));
   if (!tools) return null;
   const { Item, Separator } = menuParts[kind];
   const can = tools.can(from);
+  const reusable = components?.can();
   const item = (
     id: ShortcutId,
     label: string,
@@ -165,6 +171,35 @@ function LayerMenuItems({
       {item("ungroup", "Ungroup", <Ungroup />, can.ungroup, () =>
         tools.ungroup(from),
       )}
+      {components && reusable && (
+        <>
+          <Separator />
+          {reusable.instance ? (
+            <>
+              <Item
+                onSelect={() => {
+                  const one = reusable.instance;
+                  if (one) components.edit(one.component, one.variant, one.id);
+                }}
+              >
+                <ComponentIcon />
+                Edit component
+              </Item>
+              {item("detach", "Detach", <Unlink />, reusable.detach, () =>
+                components.detach(),
+              )}
+            </>
+          ) : (
+            item(
+              "createComponent",
+              "Create component",
+              <ComponentIcon />,
+              reusable.create,
+              () => components.create(),
+            )
+          )}
+        </>
+      )}
       <Separator />
       {item("rename", "Rename", <Pencil />, can.rename, () => tools.rename())}
       {item(
@@ -190,6 +225,7 @@ function LayerMenuItems({
 /** The settings panel with several layers selected: what they share. */
 export function SelectionPanel() {
   const tools = useLayerTools();
+  const components = useComponentTools();
   const { actions, layers } = useEditor((state) => ({
     layers: [...state.events.selected]
       .filter((id) => state.nodes[id])
@@ -262,6 +298,14 @@ export function SelectionPanel() {
             can.lock,
             () => tools.toggleLock(),
           )}
+          {components &&
+            action(
+              "createComponent",
+              "Component",
+              <ComponentIcon />,
+              components.can().create,
+              () => components.create(),
+            )}
         </div>
       </PanelSection>
       <PanelSection title="Selected">

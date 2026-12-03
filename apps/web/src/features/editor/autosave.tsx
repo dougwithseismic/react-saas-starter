@@ -213,7 +213,9 @@ export function useAutosave(
     (latest: Page, content = latest.content) => {
       clearTimeout(timer.current);
       noteDraft(latest);
-      queryClient.setQueryData(pageOptions(page.id).queryKey, latest);
+      // Saved elsewhere (a component's main) isn't the page's draft.
+      if (!persist)
+        queryClient.setQueryData(pageOptions(page.id).queryKey, latest);
       conflict.current = false;
       actions.deserialize(JSON.stringify(content));
       // Undo starts here: it can't step back into the canvas as it was,
@@ -224,7 +226,7 @@ export function useAutosave(
       setError(null);
       setState("saved");
     },
-    [actions, page.id, query, queryClient],
+    [actions, page.id, query, queryClient, persist],
   );
 
   /** Drops this tab's edits for the draft as it is now on the server. */
@@ -243,14 +245,23 @@ export function SaveStatus({
   state,
   error,
   reload,
+  conflict,
 }: {
   state: SaveState;
   error: string | null;
   /** Offered when the draft changed elsewhere. */
   reload?: () => Promise<void>;
+  /** What to say then, for what isn't a page (a component's main). */
+  conflict?: string;
 }) {
   if (state === "conflict")
-    return <ChangedElsewhere reload={reload} className="px-1.25" />;
+    return (
+      <ChangedElsewhere
+        reload={reload}
+        className="px-1.25"
+        {...(conflict ? { message: conflict } : {})}
+      />
+    );
   const text = {
     saved: "Saved",
     pending: "Unsaved changes",

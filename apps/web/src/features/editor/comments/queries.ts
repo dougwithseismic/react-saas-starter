@@ -44,12 +44,14 @@ export const commentPeopleOptions = queryOptions({
   staleTime: 5 * 60_000,
 });
 
-/** Who else has a page open, for viewers, who don't beat. */
-export const presenceOptions = (pageId: string) =>
+/** Who else has a page open (or `path`'s), for viewers, who don't beat. */
+export const presenceOptions = (
+  pageId: string,
+  path = `${base(pageId)}/presence`,
+) =>
   queryOptions({
-    queryKey: [...adminKey, "page-presence", pageId],
-    queryFn: ({ signal }) =>
-      api(`${base(pageId)}/presence`, pagePresenceSchema, signal),
+    queryKey: [...adminKey, "page-presence", pageId, path],
+    queryFn: ({ signal }) => api(path, pagePresenceSchema, signal),
     refetchInterval: beat,
   });
 
@@ -61,12 +63,21 @@ export const pagesPresenceOptions = queryOptions({
   refetchInterval: beat,
 });
 
-export const presenceBeat = (pageId: string, tab: string, editing: boolean) =>
-  post(`${base(pageId)}/presence`, pagePresenceSchema, { tab, editing });
+/** `path` is another presence's (a component's main, PRD 78). */
+export const presenceBeat = (
+  pageId: string,
+  tab: string,
+  editing: boolean,
+  path = `${base(pageId)}/presence`,
+) => post(path, pagePresenceSchema, { tab, editing });
 
 /** Says goodbye as the tab leaves; `keepalive` lets it outlive the page. */
-export function presenceLeave(pageId: string, tab: string) {
-  void fetch(`${base(pageId)}/presence/${encodeURIComponent(tab)}`, {
+export function presenceLeave(
+  pageId: string,
+  tab: string,
+  path = `${base(pageId)}/presence`,
+) {
+  void fetch(`${path}/${encodeURIComponent(tab)}`, {
     method: "DELETE",
     credentials: "include",
     keepalive: true,

@@ -8,6 +8,7 @@ import {
   Calculator,
   CalendarClock,
   Code2,
+  Component,
   Cookie,
   CreditCard,
   Database,
@@ -131,6 +132,8 @@ export const featureIcons = {
   type: Type,
   bag: ShoppingBag,
   graduation: GraduationCap,
+  // Reusable components (PRD 78)
+  component: Component,
 } satisfies Record<string, LucideIcon>;
 export type FeatureIcon = keyof typeof featureIcons;
 export const featureIconOptions = Object.keys(featureIcons).map(

@@ -62,6 +62,9 @@ import { changelogRoutes } from "./modules/changelog/routes.js";
 import { changelogFeedRoutes } from "./modules/changelog/rss.js";
 import { createChangelog } from "./modules/changelog/service.js";
 import { isCommunityUpload } from "./modules/community/routes.js";
+import { withLiveComponents } from "./modules/components/live.js";
+import { componentPresencePaths } from "./modules/components/routes.js";
+import { createComponents } from "./modules/components/service.js";
 import { isCourseImportUpload } from "./modules/courses/import-routes.js";
 import { courseOpens } from "./modules/courses/routes.js";
 import { courseOrderGrants, createCourses } from "./modules/courses/service.js";
@@ -402,10 +405,16 @@ export function createApp(
   // minute; past that they're sent the shared, locked render, and the
   // browser asks for their own after it loads.
   const personalRenders = fixedWindow({ limit: 30, windowMs: 60_000 });
-  const pages = createPages(db, {
-    languages: () => siteSettings.current(),
-    onPublished: appEvents.pagePublished,
-  });
+  // Reusable components (PRD 78): every public answer from pages has their
+  // instances expanded into plain layers.
+  const components = createComponents(db, { logger });
+  const pages = withLiveComponents(
+    createPages(db, {
+      languages: () => siteSettings.current(),
+      onPublished: appEvents.pagePublished,
+    }),
+    components,
+  );
   const published = publishedPages(pages);
   const answers = createAnswers(db, {
     languages: () => siteSettings.current(),
@@ -490,6 +499,9 @@ export function createApp(
     pages.forgetFolderPasswords();
     pages.folderAccess.forget();
     pages.lessons.forget();
+    // A component published or deleted inside a page's publish, or by a
+    // schedule, shows on the next render.
+    components.forget();
     // A page renamed or kept open changes what stays open.
     siteStatus.forget();
   };
@@ -499,7 +511,8 @@ export function createApp(
   };
   // A scheduled publish changes the site as a click does.
   const pageSchedules =
-    givenPageSchedules ?? createPageSchedules(db, { pages, audit, logger });
+    givenPageSchedules ??
+    createPageSchedules(db, { pages, components, audit, logger });
   pageSchedules.onRun(clearSite);
   siteStatus.onChange(clearSite);
   // A change of status is news to hooks and the publish notification.
@@ -513,7 +526,9 @@ export function createApp(
   // Admin screens and the agent tools are where pages and tests change.
   app.use("/api/admin/*", (c, next) =>
     // Comments and presence (PRD 83) change nothing visitors see.
-    commentPaths.test(c.req.path) ? next() : clearRendered(c, next),
+    commentPaths.test(c.req.path) || componentPresencePaths.test(c.req.path)
+      ? next()
+      : clearRendered(c, next),
   );
   app.use("/api/mcp", clearRendered);
   // An agent locking a page or an answer, or changing the free reads
@@ -569,6 +584,7 @@ export function createApp(
     publicUrl: env.S3_PUBLIC_URL,
     logger,
     docVideos: () => publicDocs.videoUses(),
+    components,
   });
   // The store's catalogue (PRD 93), with its images' sizes for the lists.
   const store = createStore(db, {
@@ -616,6 +632,7 @@ export function createApp(
       handbook,
       events,
       audit,
+      components,
       pages,
       siteSettings,
       siteStyles,

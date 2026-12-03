@@ -81,7 +81,7 @@ import {
   sql,
 } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
-import { isUniqueViolation } from "../affiliates/links.js";
+import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import { viewerOf } from "../courses/service.js";
 import { createLinkPreviewer, type LinkPreviewer } from "./link-preview.js";
 

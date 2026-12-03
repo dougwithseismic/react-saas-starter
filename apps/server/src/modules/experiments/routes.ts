@@ -359,7 +359,9 @@ export function experimentRoutes(
           },
           400: errorResponse("The change is not valid"),
           404: errorResponse("No such experiment"),
-          409: errorResponse("The test has started, so that is locked"),
+          409: errorResponse(
+            "The test has started, so that is locked, or a variant holds an instance of a component that no longer exists",
+          ),
           ...adminErrors,
         },
       }),
@@ -368,6 +370,7 @@ export function experimentRoutes(
           await experiments.update(
             c.req.valid("param").experimentId,
             c.req.valid("json"),
+            actor(c),
           ),
           200,
         ),
@@ -395,7 +398,9 @@ export function experimentRoutes(
             "The tree is not valid, or the variant is the control or in a block test",
           ),
           404: errorResponse("No such experiment or variant"),
-          409: errorResponse("The test has started, so variants are locked"),
+          409: errorResponse(
+            "The test has started, so variants are locked, or the tree holds an instance of a component that no longer exists",
+          ),
           ...adminErrors,
         },
       }),
@@ -406,6 +411,7 @@ export function experimentRoutes(
             experimentId,
             variantId,
             c.req.valid("json").content,
+            actor(c),
           ),
           200,
         );

@@ -66,11 +66,11 @@ import {
   type SyntheticEvent,
   useEffect,
   useId,
-  useRef,
   useState,
 } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
+import { useNearScreen } from "../../lib/near-screen";
 import { relativeTime } from "../account/shared";
 import { sessionOptions } from "../auth/queries";
 import { count, percent } from "../experiments/queries";
@@ -335,26 +335,6 @@ function StatusBadges({ overlay }: { overlay: OverlaySummary }) {
       )}
     </span>
   );
-}
-
-/** Whether the element has come near the screen, once. */
-function useNearScreen<T extends Element>() {
-  const ref = useRef<T>(null);
-  const [near, setNear] = useState(false);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element || near) return;
-    if (typeof IntersectionObserver === "undefined") return setNear(true);
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) setNear(true);
-      },
-      { rootMargin: "200px" },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [near]);
-  return { ref, near };
 }
 
 /** Its draft as visitors would meet it, loaded once the card is near. */

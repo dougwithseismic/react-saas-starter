@@ -1,6 +1,6 @@
 {
-  "commits": 139,
-  "point": 40,
+  "commits": 165,
+  "point": 41,
   "earlier": [
     "about",
     "account/members-home",
@@ -10,6 +10,7 @@
     "blog/one-admin-panel",
     "blog/pages-without-a-deploy",
     "changelog",
+    "community/home",
     "compare/starter-vs-building-it-yourself",
     "contact",
     "courses/course",
@@ -120,6 +121,7 @@
     "features/billing": 1,
     "features/comments": 38,
     "features/comparisons": 38,
+    "features/components": 41,
     "features/cookie-banner": 38,
     "features/courses": 38,
     "features/deploy": 38,
@@ -258,7 +260,7 @@
       "7f371eabcf06287f",
       "a9a153f4aa8935f7"
     ],
-    "demos": ["0a8a865ccb67ad35"],
+    "demos": ["0a8a865ccb67ad35", "85912e571c32d431"],
     "features": [
       "18f71cbcfbb6dc5e",
       "26fc738c3c5b4db8",
@@ -266,6 +268,7 @@
       "4cf21a980adb8f4c",
       "56a6349ee0e06c2b",
       "5f899a7bdc9978d3",
+      "72321eeff2afa448",
       "8e0ba04b0011d5a9",
       "9d2c7e180bc1d667",
       "9dbbd3157454cc39",
@@ -315,6 +318,7 @@
     ],
     "features/comments": ["4f6a523ae58bf6a4"],
     "features/comparisons": ["9aa884a176e10f6c"],
+    "features/components": ["ccd2ab19fabaa5e8"],
     "features/cookie-banner": ["a8858a12f871a6a9"],
     "features/courses": ["0dc3fe9d286cd960"],
     "features/deploy": ["6f346c53b3195141"],
@@ -436,6 +440,7 @@
       "c02781676a9cca70",
       "ca53f4ef85fed255",
       "ccf520567f9b5f2d",
+      "d5e9bd8a0b52e7d8",
       "dbc80d7d45dd8559",
       "e49978ec91242063",
       "eb10793607df792b",
@@ -500,6 +505,7 @@
       "35721569622dfdea",
       "40845206740bc9e4",
       "493dbcc965c6c5e1",
+      "4b83793c1844ee76",
       "5d5525dfeec85c07",
       "67991399ac798dc3",
       "6f46f2e8781850eb",
@@ -649,7 +655,8 @@
       "a9a153f4aa8935f7": 26
     },
     "demos": {
-      "0a8a865ccb67ad35": 38
+      "0a8a865ccb67ad35": 38,
+      "85912e571c32d431": 41
     },
     "features": {
       "18f71cbcfbb6dc5e": 28,
@@ -658,6 +665,7 @@
       "4cf21a980adb8f4c": 38,
       "56a6349ee0e06c2b": 35,
       "5f899a7bdc9978d3": 36,
+      "72321eeff2afa448": 41,
       "8e0ba04b0011d5a9": 31,
       "9d2c7e180bc1d667": 27,
       "9dbbd3157454cc39": 34,
@@ -722,6 +730,9 @@
     },
     "features/comparisons": {
       "9aa884a176e10f6c": 38
+    },
+    "features/components": {
+      "ccd2ab19fabaa5e8": 41
     },
     "features/cookie-banner": {
       "a8858a12f871a6a9": 38
@@ -899,6 +910,7 @@
       "c02781676a9cca70": 32,
       "ca53f4ef85fed255": 27,
       "ccf520567f9b5f2d": 33,
+      "d5e9bd8a0b52e7d8": 41,
       "dbc80d7d45dd8559": 3,
       "e49978ec91242063": 13,
       "eb10793607df792b": 11,
@@ -971,6 +983,7 @@
       "35721569622dfdea": 35,
       "40845206740bc9e4": 8,
       "493dbcc965c6c5e1": 16,
+      "4b83793c1844ee76": 41,
       "5d5525dfeec85c07": 5,
       "67991399ac798dc3": 15,
       "6f46f2e8781850eb": 28,

@@ -82,6 +82,8 @@ import {
 } from "@repo/db";
 import { hashPassword } from "better-auth/crypto";
 import { HTTPException } from "hono/http-exception";
+import { refuseUnsafeInstanceLinks } from "../components/links.js";
+import { settleDeleted } from "../components/settle.js";
 import {
   createLessonLocks,
   type LessonLockMap,
@@ -697,6 +699,7 @@ export function createPages(
     // However it arrives (an agent's draft, an import, a copy), a page's
     // links are checked as a save checks them.
     refuseUnsafeLinks(draft.content);
+    await refuseUnsafeInstanceLinks(db, draft.content);
     const at = now();
     const [row] = await withSlugCheck(() =>
       db.transaction(async (tx) => {
@@ -724,7 +727,11 @@ export function createPages(
             slug: input.slug,
             title: input.title,
             description: draft.description ?? "",
-            content: draft.content ?? starterPageContent(input.title),
+            // A template or copy holding an instance of a deleted
+            // component starts with its layers (PRD 78).
+            content: draft.content
+              ? await settleDeleted(tx, draft.content, { savedBy: actorId })
+              : starterPageContent(input.title),
             agentDraftedAt: draft.byAgent ? at : null,
             importedFrom: draft.importedFrom ?? null,
             ...draft.settings,
@@ -791,21 +798,32 @@ export function createPages(
   // Each publish is kept as a version (PRD 81, part A). A scheduled publish
   // (part B) runs inside the transaction that holds its schedule.
   // `alongside` publishes more with it, in the same transaction: the draft
-  // forms on it (PRD 88, part A).
+  // forms on it (PRD 88, part A), and `parts`, the components it publishes
+  // (PRD 78), locked for that before anything else here reads them.
   async function publish(
     actorId: string,
     id: string,
     within?: Transaction,
     cleared?: ScheduleCleared,
     alongside?: PublishAlongside,
+    parts: readonly string[] = [],
   ) {
     const work = async (tx: Transaction) => {
-      const [current] = await tx
+      const [found] = await tx
         .select()
         .from(pages)
         .where(eq(pages.id, id))
         .for("update");
-      if (!current) throw notFound();
+      if (!found) throw notFound();
+      // An instance of a deleted component goes live as plain layers, its
+      // last published look (PRD 78), and the draft has them too. The
+      // components it publishes are locked for writing here, in id order
+      // with the ones it only shows: never read-locked first and then
+      // asked for more, which two publishes of one would wait on forever.
+      const current = {
+        ...found,
+        content: await settleDeleted(tx, found.content, { update: parts }),
+      };
       assertStoriesApproved(current.content);
       // An overlay has its settings (PRD 79, part C).
       assertOverlaySettings(current.slug, current.content);
@@ -814,7 +832,12 @@ export function createPages(
       const copy = publishedCopy(current, at);
       const [row] = await tx
         .update(pages)
-        .set({ ...copy, agentDraftedAt: null, updatedBy: actorId })
+        .set({
+          ...copy,
+          content: current.content,
+          agentDraftedAt: null,
+          updatedBy: actorId,
+        })
         .where(eq(pages.id, id))
         .returning();
       if (!row) throw notFound();
@@ -843,6 +866,55 @@ export function createPages(
     };
     return within ? within.transaction(work) : db.transaction(work);
   }
+  /**
+   * Locks what deleting a page cascades to, before the delete, in the one
+   * order every write that meets components takes rows in (a component's
+   * delete and an overlay's rename too): the page, its translations, its
+   * split tests, their variants, then its audiences, each by key. The
+   * cascade on its own takes the variants before the translations, so a
+   * component delete holding the translations and waiting on a variant
+   * could wait in a circle with it.
+   */
+  async function lockForDelete(tx: Transaction, id: string) {
+    const { experiments, experimentVariants, pageRules } = schema;
+    await tx
+      .select({ id: pages.id })
+      .from(pages)
+      .where(eq(pages.id, id))
+      .for("update");
+    await tx
+      .select({ language: pageTranslations.language })
+      .from(pageTranslations)
+      .where(eq(pageTranslations.pageId, id))
+      .orderBy(pageTranslations.language)
+      .for("update");
+    const tests = (
+      await tx
+        .select({ id: experiments.id })
+        .from(experiments)
+        .where(eq(experiments.pageId, id))
+        .orderBy(experiments.id)
+        .for("update")
+    ).map((test) => test.id);
+    if (tests.length > 0)
+      await tx
+        .select({ id: experimentVariants.id })
+        .from(experimentVariants)
+        .where(inArray(experimentVariants.experimentId, tests))
+        .orderBy(experimentVariants.id)
+        .for("update");
+    await tx
+      .select({ id: pageRules.id })
+      .from(pageRules)
+      .where(
+        tests.length > 0
+          ? or(eq(pageRules.pageId, id), inArray(pageRules.experimentId, tests))
+          : eq(pageRules.pageId, id),
+      )
+      .orderBy(pageRules.id)
+      .for("update");
+  }
+
   async function remove(id: string) {
     await db.transaction(async (tx) => {
       // The coming soon and maintenance pages (PRD 92) are what visitors
@@ -884,6 +956,7 @@ export function createPages(
         throw new HTTPException(400, {
           message: "The community's page can't be deleted. Edit it instead.",
         });
+      await lockForDelete(tx, id);
       const [row] = await tx
         .delete(pages)
         .where(eq(pages.id, id))
@@ -966,6 +1039,7 @@ export function createPages(
       // Every write of a page's tree, the editor's and an agent tool's
       // alike, refuses a link the site doesn't allow.
       refuseUnsafeLinks(input.content);
+      await refuseUnsafeInstanceLinks(db, input.content);
       let moved = false;
       const [row] = await withSlugCheck(() =>
         db.transaction(async (tx) => {
@@ -981,6 +1055,13 @@ export function createPages(
             .where(eq(pages.id, id))
             .for("update");
           if (!before) return [];
+          // An instance of a deleted component (an old version restored,
+          // an editor open from before the delete) is saved as plain
+          // layers, never put back (PRD 78).
+          if (input.content)
+            input.content = await settleDeleted(tx, input.content, {
+              savedBy: actorId,
+            });
           // Pause and Resume (PRD 88, part C) own an overlay's paused
           // state: a save from an editor opened before either keeps it.
           if (input.content)
@@ -1175,13 +1256,18 @@ export function createPages(
         within,
         cleared,
         alongside,
+        components = [],
       }: {
         within?: Transaction;
         cleared?: ScheduleCleared;
         alongside?: PublishAlongside;
+        /** The components `alongside` publishes with it (PRD 78). */
+        components?: readonly string[];
       } = {},
     ) {
-      return pageDetail(await publish(actorId, id, within, cleared, alongside));
+      return pageDetail(
+        await publish(actorId, id, within, cleared, alongside, components),
+      );
     },
     async unpublish(
       actorId: string,

@@ -1,0 +1,709 @@
+import { type Page as BrowserPage, expect, test } from "@playwright/test";
+import {
+  type ComponentData,
+  type ComponentVariantPatch,
+  componentIdsIn,
+  componentInstanceBlock,
+  expandInstances,
+  type PageComponentName,
+  type PageContent,
+  patchVariants,
+  type SiteComponent,
+} from "@repo/contracts";
+import { stubShell } from "./shell";
+
+// Reusable components (PRD 78). The API is stubbed by a small in-memory
+// server: these runs prove the editor's side (make a component from a
+// selection, its variants and props, an instance's values, the publish
+// prompt) and that the live page shows only what was published. The stub
+// expands instances with the contracts' own `expandInstances`, as the
+// server does; storage, publishing and the audit are tested against a
+// database in apps/server.
+const now = "2026-12-02T10:00:00.000Z";
+const runtimeErrors = new WeakMap<BrowserPage, string[]>();
+test.afterEach(async ({ page }) => {
+  expect(runtimeErrors.get(page) ?? []).toEqual([]);
+});
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  runtimeErrors.set(page, errors);
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      !message.text().startsWith("Failed to load resource:")
+    )
+      errors.push(message.text());
+  });
+  await stubShell(page);
+  await page.route("**/api/auth/get-session*", (route) =>
+    route.fulfill({
+      json: {
+        session: {
+          id: "session_e2e",
+          userId: "user_e2e",
+          activeOrganizationId: null,
+          expiresAt: "2027-01-01T00:00:00.000Z",
+          createdAt: now,
+          updatedAt: now,
+        },
+        user: {
+          id: "user_e2e",
+          name: "Grace",
+          email: "admin@example.com",
+          emailVerified: true,
+          onboardedAt: "2026-01-01T00:00:00.000Z",
+          role: "admin",
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+    }),
+  );
+  await page.route("**/api/admin/site/languages", (route) =>
+    route.fulfill({
+      json: { defaultLanguage: "en", languages: [], updatedAt: null },
+    }),
+  );
+  await page.route("**/api/admin/page-edits?*", (route) =>
+    route.fulfill({ json: { edits: [], pending: 0 } }),
+  );
+  await page.route("**/api/admin/page-rules?*", (route) =>
+    route.fulfill({ json: { rules: [] } }),
+  );
+  await page.route("**/api/admin/page-templates", (route) =>
+    route.fulfill({ json: { templates: [] } }),
+  );
+  await page.route("**/api/admin/pages/*/translations", (route) =>
+    route.fulfill({ json: { translations: [] } }),
+  );
+});
+
+type Node = PageContent[string];
+const node = (
+  resolvedName: PageComponentName,
+  props: Record<string, unknown>,
+  parent: string | null,
+  nodes: string[] = [],
+  name?: string,
+): Node => ({
+  type: { resolvedName },
+  isCanvas: nodes.length > 0 || resolvedName === "Stack",
+  props,
+  displayName: resolvedName,
+  custom: name ? { displayName: name } : {},
+  hidden: false,
+  nodes,
+  linkedNodes: {},
+  parent,
+});
+
+/** A page with a stat card to make a component of. */
+function pricing(extra: Record<string, Node> = {}): PageContent {
+  const cards = Object.keys(extra).filter((id) => extra[id]?.parent === "hero");
+  return {
+    ROOT: node("Page", {}, null, ["hero"]),
+    hero: node(
+      "Section",
+      { style: { desktop: { paddingTop: 96, paddingBottom: 96, gap: 24 } } },
+      "ROOT",
+      ["heading", "card", ...cards],
+    ),
+    heading: node(
+      "Text",
+      { text: "Plans for every team", tag: "h1", preset: "h1" },
+      "hero",
+    ),
+    card: node(
+      "Stack",
+      {
+        style: {
+          desktop: { padding: 24, gap: 8, background: "var(--card)" },
+        },
+      },
+      "hero",
+      ["value", "label"],
+      "Stat",
+    ),
+    value: node(
+      "Text",
+      { text: "20%", tag: "p", preset: "h2" },
+      "card",
+      [],
+      "Value",
+    ),
+    label: node(
+      "Text",
+      { text: "Commission on every paid invoice.", tag: "p" },
+      "card",
+      [],
+      "Label",
+    ),
+    ...extra,
+  } as PageContent;
+}
+
+type Stored = SiteComponent & { published: ComponentData | null };
+
+/**
+ * The pages and components API, held in memory: a draft and a published
+ * copy of each, and the live page drawn from the published ones.
+ */
+async function stubSite(page: BrowserPage, start: PageContent, live = start) {
+  let saves = 0;
+  const stamp = () => new Date(Date.parse(now) + ++saves * 1000).toISOString();
+  let draft = {
+    id: "page_pricing",
+    slug: "pricing",
+    title: "Pricing",
+    description: "",
+    status: "published",
+    hasUnpublishedChanges: start !== live,
+    publishedAt: now,
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    content: start,
+  };
+  let published = live;
+  const components = new Map<string, Stored>();
+  const sent: { path: string; body: unknown }[] = [];
+
+  const usage = (id: string) => {
+    const instances = Object.values(draft.content).filter(
+      (each) =>
+        each.type.resolvedName === componentInstanceBlock &&
+        (each.props as { component?: string }).component === id,
+    ).length;
+    return instances === 0
+      ? []
+      : [
+          {
+            id: draft.id,
+            title: draft.title,
+            path: "/pricing",
+            instances,
+            variants: {},
+            live: componentIdsIn(published).has(id),
+          },
+        ];
+  };
+  const shown = ({ published: _, ...component }: Stored) => component;
+  const listed = (component: Stored) => ({
+    ...shown(component),
+    usage: usage(component.id),
+    elsewhere: { liveTests: 0, draftTests: 0, audiences: 0, templates: 0 },
+  });
+  const keep = (component: Stored) => {
+    components.set(component.id, component);
+    return shown(component);
+  };
+  const publish = (id: string) => {
+    const component = components.get(id);
+    if (!component) return;
+    const { tree, props, variants } = component;
+    components.set(id, {
+      ...component,
+      published: { tree, props, variants },
+      publishedAt: stamp(),
+      hasUnpublishedChanges: false,
+    });
+  };
+
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [draft], folderPasswords: [] } }),
+  );
+  await page.route("**/api/admin/pages/page_pricing", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: draft });
+    const { baseUpdatedAt: _, ...change } = route
+      .request()
+      .postDataJSON() as Partial<typeof draft> & { baseUpdatedAt?: string };
+    sent.push({ path: "page", body: change });
+    draft = {
+      ...draft,
+      ...change,
+      hasUnpublishedChanges: true,
+      updatedAt: stamp(),
+    };
+    return route.fulfill({ json: draft });
+  });
+  await page.route("**/api/admin/pages/page_pricing/publish", (route) => {
+    const body = route.request().postDataJSON() as { components?: string[] };
+    sent.push({ path: "publish", body });
+    for (const id of body.components ?? []) publish(id);
+    published = draft.content;
+    draft = { ...draft, hasUnpublishedChanges: false, publishedAt: stamp() };
+    return route.fulfill({ json: draft });
+  });
+  await page.route(/\/api\/admin\/pages\/page_pricing\/presence/, (route) =>
+    route.fulfill({ json: { people: [], updatedAt: draft.updatedAt } }),
+  );
+
+  await page.route("**/api/admin/components", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: { components: [...components.values()].map(listed) },
+      });
+    const body = route.request().postDataJSON() as Pick<
+      SiteComponent,
+      "name" | "tree" | "props" | "variants"
+    >;
+    sent.push({ path: "create", body });
+    const at = stamp();
+    return route.fulfill({
+      json: keep({
+        id: `component_${components.size + 1}`,
+        name: body.name,
+        tree: body.tree,
+        props: body.props ?? [],
+        variants: body.variants ?? [],
+        updatedAt: at,
+        updatedBy: "user_e2e",
+        publishedAt: null,
+        hasUnpublishedChanges: true,
+        published: null,
+      }),
+    });
+  });
+  await page.route(/\/api\/admin\/components\/[^/]+$/, (route) => {
+    const id = decodeURIComponent(
+      new URL(route.request().url()).pathname.split("/").at(-1) ?? "",
+    );
+    const component = components.get(id);
+    if (!component)
+      return route.fulfill({
+        status: 404,
+        json: { error: { code: "NOT_FOUND", message: "Not found" } },
+      });
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: shown(component) });
+    if (route.request().method() === "DELETE") {
+      // Detach all and delete: its instances on the page become its
+      // published layers (its draft's, never published), as the server's.
+      const instances = usage(id)[0]?.instances ?? 0;
+      const { tree, props, variants } = component.published ?? component;
+      draft = {
+        ...draft,
+        content: expandInstances(
+          draft.content,
+          new Map([[id, { tree, props, variants }]]),
+          { drafts: false, only: new Set([id]) },
+        ),
+        updatedAt: stamp(),
+      };
+      components.delete(id);
+      sent.push({ path: "delete", body: id });
+      return route.fulfill({
+        json: {
+          pages: instances ? [{ id: draft.id, title: draft.title }] : [],
+          instances,
+          elsewhere: {
+            liveTests: 0,
+            draftTests: 0,
+            audiences: 0,
+            templates: 0,
+          },
+        },
+      });
+    }
+    const {
+      baseUpdatedAt: _,
+      variant,
+      ...change
+    } = route.request().postDataJSON() as Partial<SiteComponent> & {
+      baseUpdatedAt?: string;
+      variant?: ComponentVariantPatch;
+    };
+    sent.push({ path: "update", body: { ...change, variant } });
+    // One variant's change, applied as the server applies it.
+    const variants = variant
+      ? patchVariants(component.variants, variant)
+      : undefined;
+    if (variants === null)
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: "CONFLICT", message: "Deleted elsewhere" } },
+      });
+    return route.fulfill({
+      json: keep({
+        ...component,
+        ...change,
+        ...(variants ? { variants } : {}),
+        updatedAt: stamp(),
+        hasUnpublishedChanges: true,
+      }),
+    });
+  });
+  await page.route(/\/api\/admin\/components\/[^/]+\/presence/, (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-2);
+    return route.fulfill({
+      json: {
+        people: [],
+        updatedAt: components.get(id ?? "")?.updatedAt ?? now,
+      },
+    });
+  });
+  await page.route(/\/api\/admin\/components\/[^/]+\/versions$/, (route) =>
+    route.fulfill({ json: { versions: [] } }),
+  );
+
+  // What visitors get: the published page, its instances drawn from the
+  // published components, as the server does.
+  await page.context().route(
+    (url) => url.pathname === "/api/pages",
+    (route) => {
+      const live = new Map<string, ComponentData>();
+      for (const [id, component] of components)
+        if (component.published) live.set(id, component.published);
+      return route.fulfill({
+        json: {
+          page: {
+            slug: "pricing",
+            title: "Pricing",
+            description: "",
+            content: expandInstances(published, live, { drafts: false }),
+            publishedAt: draft.publishedAt,
+          },
+          header: null,
+          footer: null,
+        },
+      });
+    },
+  );
+  await page.context().route("**/api/site/consent", (route) =>
+    route.fulfill({
+      json: { mode: "off", regional: false, required: false },
+    }),
+  );
+
+  return {
+    sent,
+    draft: () => draft,
+    components: () => [...components.values()],
+    seed(component: Stored) {
+      components.set(component.id, component);
+    },
+  };
+}
+
+const panel = (page: BrowserPage) =>
+  page.getByRole("complementary", { name: "Style" });
+
+test("a selection becomes a component with a variant and a prop, and the live page changes only once it's published", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "Drives the editor's side panels, which a phone folds away",
+  );
+  // The whole flow, two canvases and the live page, in one test: under a
+  // full parallel run it takes longer than the default 30 seconds.
+  test.setTimeout(60_000);
+  const site = await stubSite(page, pricing());
+  await page.goto("/admin/pages/page_pricing/edit");
+  const canvas = page.locator(".page-editor-frame");
+  await expect(
+    canvas.getByText("Commission on every paid invoice."),
+  ).toBeVisible();
+
+  // Select the card (the label, then its parent) and make it a component.
+  await canvas.getByText("Commission on every paid invoice.").click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+Alt+KeyK");
+  const create = page.getByRole("dialog", { name: "Create component" });
+  const name = create.getByRole("textbox", { name: "Component name" });
+  await expect(name).toHaveValue("Stat");
+  await name.fill("Stat card");
+  await create.getByRole("button", { name: "Create component" }).click();
+  await expect(create).toBeHidden();
+
+  // The card is now an instance: the page saves it by reference.
+  const instancePanel = panel(page);
+  await expect(instancePanel.getByText("Stat card")).toBeVisible();
+  await expect.poll(() => componentIdsIn(site.draft().content).size).toBe(1);
+  const made = site.components()[0];
+  expect(made?.name).toBe("Stat card");
+  expect(Object.keys(site.draft().content)).not.toContain("value");
+  // Nothing on the live page changes before a publish.
+  const live = await page.context().newPage();
+  await live.goto("/pricing");
+  await expect(live.getByText("20%")).toBeVisible();
+
+  // Its own canvas: add a variant, and expose the value as a prop.
+  await instancePanel.getByRole("button", { name: "Edit component" }).click();
+  const variants = page.getByRole("toolbar", { name: "Variants" });
+  await expect(variants).toBeVisible();
+  await variants.getByRole("button", { name: "Add variant" }).click();
+  const rename = variants.getByRole("textbox", { name: "Variant name" });
+  await expect(rename).toBeFocused();
+  await rename.fill("Highlighted");
+  await rename.press("Enter");
+  await expect(variants.getByText("Highlighted")).toBeVisible();
+  await expect
+    .poll(() => site.components()[0]?.variants.map((each) => each.name))
+    .toEqual(["Highlighted"]);
+  await variants.getByRole("button", { name: "Default" }).click();
+  await canvas.getByText("20%").click();
+  await page.getByRole("button", { name: "Expose Text as a prop" }).click();
+  await expect
+    .poll(() => site.components()[0]?.props.map((each) => each.label))
+    .toEqual(["Value"]);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(variants).toBeHidden();
+
+  // Back on the page: the instance takes a value and shows the variant.
+  await canvas.getByText("Commission on every paid invoice.").click();
+  await expect(instancePanel.getByText("Stat card")).toBeVisible();
+  const value = instancePanel.getByRole("textbox", { name: "Value" });
+  await value.fill("35%");
+  await value.press("Enter");
+  await expect(canvas.getByText("35%")).toBeVisible();
+  await instancePanel.getByRole("combobox", { name: "Variant" }).click();
+  await page.getByRole("option", { name: "Highlighted" }).click();
+  await expect
+    .poll(() => {
+      const instance = Object.values(site.draft().content).find(
+        (each) => each.type.resolvedName === componentInstanceBlock,
+      );
+      return instance?.props;
+    })
+    .toMatchObject({
+      values: { value: "35%" },
+      variant: site.components()[0]?.variants[0]?.id,
+    });
+  await live.reload();
+  await expect(live.getByText("20%")).toBeVisible();
+  await expect(live.getByText("35%")).toHaveCount(0);
+
+  // Publishing the page asks whether the component goes live with it.
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  const ask = page.getByRole("dialog", { name: "Publish Stat card too?" });
+  await expect(ask).toContainText("has never been published");
+  await ask.getByRole("button", { name: "Publish page and Stat card" }).click();
+  await expect(ask).toBeHidden();
+  await expect
+    .poll(() => site.sent.find((each) => each.path === "publish")?.body)
+    .toEqual({ components: [made?.id] });
+  await live.reload();
+  await expect(live.getByText("35%")).toBeVisible();
+  await expect(
+    live.getByText("Commission on every paid invoice."),
+  ).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("components-published.png"),
+  });
+});
+
+test("an instance saved without a variant shows Default, in the editor and on the live page", async ({
+  page,
+}) => {
+  const tree: PageContent = {
+    ROOT: node("Page", {}, null, ["main"]),
+    main: node(
+      "Stack",
+      { style: { desktop: { padding: 24, background: "var(--card)" } } },
+      "ROOT",
+      ["figure"],
+      "Stat",
+    ),
+    figure: node("Text", { text: "12", tag: "p" }, "main", [], "Value"),
+  } as PageContent;
+  const component = {
+    id: "component_stat",
+    name: "Stat card",
+    tree,
+    props: [
+      {
+        key: "value",
+        label: "Value",
+        kind: "text" as const,
+        layer: "figure",
+        prop: "text",
+      },
+    ],
+    variants: [],
+  };
+  // Craft.js drops null props as it saves, so Default has no `variant`.
+  const saved = {
+    stat: node(
+      componentInstanceBlock,
+      { component: component.id, values: { value: "48" }, overrides: [] },
+      "hero",
+    ),
+  };
+  const content = pricing(saved);
+  const site = await stubSite(page, content);
+  site.seed({
+    ...component,
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    publishedAt: now,
+    hasUnpublishedChanges: false,
+    published: {
+      tree: component.tree,
+      props: component.props,
+      variants: [],
+    },
+  });
+
+  await page.goto("/pricing");
+  await expect(page.getByText("48", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Commission on every paid invoice."),
+  ).toBeVisible();
+  // Leaving while the live page still loads its lazy parts makes WebKit
+  // fail those imports, which reads as a runtime error.
+  await page.waitForLoadState("networkidle");
+
+  await page.goto("/admin/pages/page_pricing/edit");
+  const canvas = page.locator(".page-editor-frame");
+  await expect(canvas.getByText("48", { exact: true })).toBeVisible();
+  // The page saves as it was: an edit elsewhere keeps the instance valid.
+  await expect(page.getByText("isn't valid")).toHaveCount(0);
+});
+
+test("Detach all and delete opens the page at its zoom, never drawing it at 100% first", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "Drives the component's side panel, which a phone folds away",
+  );
+  const tree: PageContent = {
+    ROOT: node("Page", {}, null, ["main"]),
+    main: node(
+      "Stack",
+      { style: { desktop: { padding: 24, background: "var(--card)" } } },
+      "ROOT",
+      ["figure"],
+      "Stat",
+    ),
+    figure: node("Text", { text: "12", tag: "p" }, "main", [], "Value"),
+  } as PageContent;
+  const site = await stubSite(
+    page,
+    pricing({
+      stat: node(
+        componentInstanceBlock,
+        { component: "component_stat", values: {}, overrides: [] },
+        "hero",
+      ),
+    }),
+  );
+  site.seed({
+    id: "component_stat",
+    name: "Stat card",
+    tree,
+    props: [],
+    variants: [],
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    publishedAt: now,
+    hasUnpublishedChanges: false,
+    published: { tree, props: [], variants: [] },
+  });
+  // The canvas's zoom on every frame the browser draws.
+  await page.addInitScript(() => {
+    const drawn: string[] = [];
+    Object.assign(window, { drawn });
+    const sample = () => {
+      const frame = document.querySelector<HTMLElement>(".page-editor-frame");
+      if (frame) drawn.push(frame.style.zoom);
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  const drawn = () =>
+    page.evaluate(() => (window as unknown as { drawn: string[] }).drawn);
+
+  await page.goto("/admin/pages/page_pricing/edit?component=component_stat");
+  const canvas = page.locator(".page-editor-frame");
+  await expect(canvas.getByText("12", { exact: true })).toBeVisible();
+  // The window is narrower than the desktop frame, so it fits below 100%.
+  const fitted = await canvas.evaluate((frame) => frame.style.zoom);
+  expect(Number(fitted)).toBeLessThan(1);
+  expect(await drawn()).not.toContain("1");
+
+  await page.getByRole("button", { name: "Detach all and delete" }).click();
+  const confirm = page.getByRole("alertdialog", {
+    name: "Detach all and delete Stat card?",
+  });
+  await confirm.getByRole("button", { name: "Detach all and delete" }).click();
+  await expect(page.getByText("Deleted Stat card")).toBeVisible();
+  await expect(page.getByRole("toolbar", { name: "Variants" })).toBeHidden();
+  await expect(canvas.getByText("12", { exact: true })).toBeVisible();
+  expect(site.sent.map((each) => each.path)).toContain("delete");
+  // A few more frames, then: the page's canvas opened at the fit, as the
+  // component's was, and no frame was drawn at 100% on the way.
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+  expect(await canvas.evaluate((frame) => frame.style.zoom)).toBe(fitted);
+  expect(await drawn()).not.toContain("1");
+});
+
+test("publishing a page says what its component's publish drops", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "One run of the publish prompt is enough",
+  );
+  const tree: PageContent = {
+    ROOT: node("Page", {}, null, ["main"]),
+    main: node("Stack", {}, "ROOT", ["figure"], "Stat"),
+    figure: node("Text", { text: "12", tag: "p" }, "main", [], "Value"),
+  } as PageContent;
+  const value = {
+    key: "value",
+    label: "Value",
+    kind: "text" as const,
+    layer: "figure",
+    prop: "text",
+  };
+  // The page has an instance its live copy hasn't, and the component a
+  // prop for a layer since removed from its main.
+  const site = await stubSite(
+    page,
+    pricing({
+      stat: node(
+        componentInstanceBlock,
+        { component: "component_stat", values: {}, overrides: [] },
+        "hero",
+      ),
+    }),
+    pricing(),
+  );
+  site.seed({
+    id: "component_stat",
+    name: "Stat card",
+    tree,
+    props: [
+      value,
+      { ...value, key: "caption", label: "Caption", layer: "caption" },
+    ],
+    variants: [],
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    publishedAt: now,
+    hasUnpublishedChanges: true,
+    published: { tree, props: [value], variants: [] },
+  });
+
+  await page.goto("/admin/pages/page_pricing/edit");
+  const canvas = page.locator(".page-editor-frame");
+  await expect(canvas.getByText("12", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  const ask = page.getByRole("dialog", { name: "Publish Stat card too?" });
+  await expect(ask).toContainText(
+    "1 prop or variant setting is for a layer that was removed, and goes if it's published with it.",
+  );
+  await ask.getByRole("button", { name: "Page only" }).click();
+  await expect(ask).toBeHidden();
+  await expect
+    .poll(() => site.sent.find((each) => each.path === "publish")?.body)
+    .toEqual({});
+});

@@ -18,7 +18,7 @@ Each caller sees only the tools for who they are:
 | --- | --- | --- |
 | `public` | anyone, signed out | `list_site_pages`, `get_pricing`, `get_affiliate_terms` |
 | `user` | any signed-in user | `get_my_account`, `get_my_subscription`, `get_my_affiliate_summary`, `get_proposal` |
-| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map` |
+| `admin` | a user whose `role` is `admin` | `get_admin_overview`, `get_experiments_dashboard`, `get_growth_opportunities`, `get_site_audit`, `get_experiment_results`, `get_page_text`, `save_page_translation`, `propose_section_test`, `propose_page_edit`, `list_answers`, `get_answer`, `draft_answer`, `draft_article`, `list_blocks`, `import_page`, `get_answer_text`, `save_answer_translation`, `list_affiliate_applications`, `list_commissions`, `decide_affiliate_application`, `create_experiment`, `set_experiment_status`, `show_variant_to_audience`, `list_media`, `set_media_alt`, `list_forms`, `get_form`, `list_form_submissions`, `draft_form`, `get_site_status`, `set_site_status`, `list_overlays`, `create_overlay`, `update_overlay_settings`, `list_paywalls`, `list_locked_pages`, `set_page_access`, `get_paywall_overview`, `set_answer_access`, `set_free_reads`, `get_course`, `create_course`, `add_lesson`, `course_funnel`, `get_course_text`, `save_course_translation`, `check_course_import`, `create_feed`, `update_feed_rules`, `feed_health`, `events_status`, `list_handbook_pages`, `read_handbook_page`, `search_handbook`, `get_design_map`, `list_components`, `get_component` |
 
 Audiences nest: a user also gets the public tools, an admin gets all of them. The generated
 [Reference](reference) page lists every tool in this build with its audience and whether it
@@ -94,7 +94,11 @@ marks around their words, and that asterisks in other fields are plain text. Wit
 site's languages, the translation's status and `baseUpdatedAt` (null before there is one), short
 instructions, and the page's text as `fields`: `key` (`<node id>:<prop path>`, or `@title` and
 `@description`), `label`, `text` in the default language and `translated`, the current
-translation where it differs. `save_page_translation` (`{ pageId, language, fields: [{ key, text
+translation where it differs. A reusable component's instance (PRD 78) gives the words it shows:
+a text prop's as `<instance>:values.<key>` and the main's other words as
+`<instance>--<layer>:<path>`, labelled with the component's name; `save_page_translation` writes
+them into the translation's copy as the instance's value and overrides, so the main stays shared
+(`pageTextFields`, `setInstanceText`). `save_page_translation` (`{ pageId, language, fields: [{ key, text
 }], baseUpdatedAt }`) writes those keys into the translation's draft (creating it from the page's
 draft when there is none) and never publishes. It answers 400 `INVALID_INPUT` naming any key the
 page doesn't have and any field whose Markdown link or image addresses differ from the original,
@@ -339,6 +343,22 @@ every absolute image whose origin isn't the site's own, so the old site's CDN, s
 publishes. Admin → Pages marks the page "Imported" and the editor lists those images (see
 [Site editor](site-editor)). Admin → Pages also has "Import with an agent", which hands over the
 prompt, the tool's mode and the connect command.
+
+**Reusable components (PRD 78, part A)** (`modules/agent-tools/component-tools.ts`). Two
+admin tools only read: `list_components` returns each component's id and name, its props (key,
+label, kind, options), its variants (id, name, whether it's a draft, note, how many settings it
+changes), whether its draft has unpublished changes and where it's used (each page's instances,
+whether its live copy has one, and `elsewhere`: how many started and draft split tests,
+audiences and page templates hold one). Props whose layer was removed from the main (kept in
+the draft for an undo, `activeProps`) aren't listed, and an instance can't set them. A deleted
+component isn't listed; `get_component` (`{ componentId }`) returns one as the
+editor has it, its draft: the tree, props, variants with their overrides, and usage. An
+`import_page` section can be a `ComponentInstance` (`{ block: "ComponentInstance", props: {
+component, variant, values } }`): `checkPlacedInstances` refuses an unknown component, a
+variant it doesn't have, an unknown prop or a value of the wrong kind with a 400
+`INVALID_INPUT` naming the section, and the page holds the instance by reference, like one
+placed in the editor. Agents can't make, change, publish or delete a component; writing variants
+is PRD 109's.
 
 An imported page's old address can redirect to it in one step: `POST
 /api/admin/pages/{pageId}/import-redirect` (admin, audited as `page.import_redirected`) adds
@@ -651,6 +671,8 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - `apps/web/src/features/admin/import-site.tsx`: "Import with an agent", the "Imported" badge and
   the details' redirect step; `apps/web/src/features/editor/imported-images.tsx`: the editor's
   list of images on the old site.
+- `apps/server/src/modules/agent-tools/component-tools.ts`: `list_components`, `get_component` and
+  `checkPlacedInstances` (PRD 78); `instanceIssue` in `packages/contracts/src/components.ts`.
 - `apps/server/tests/unit/agent-tools.test.ts`, `apps/server/tests/integration/agent-tools.test.ts`,
   `apps/server/tests/unit/handbook.test.ts`, `apps/web/tests/e2e/agents.spec.ts`: tests.
 
@@ -765,6 +787,9 @@ add their props and where they're used. See [Design workspace](design-workspace)
   removed member act in, the audit entry and the call log.
 - `pnpm --filter @repo/server exec tsx --test tests/unit/handbook.test.ts`: the handbook tools and
   the reference's tools table.
+- `TEST_DATABASE_URL=… pnpm --filter @repo/server exec tsx --test tests/integration/components.test.ts`
+  and `tests/unit/components.test.ts`: `list_components` and `get_component` for admins only, and
+  an `import_page` instance checked against the component (PRD 78).
 - `TEST_DATABASE_URL=<migrated disposable db> pnpm --filter @repo/server exec tsx --test tests/integration/agent-tools.test.ts`:
   every route and its auth, enable and disable, description overrides on REST and MCP, logging
   without input, the call log and stats, rate limits per user and address, pruning, and hidden

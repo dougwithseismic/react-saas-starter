@@ -35,6 +35,10 @@ exists before you change it.
     The first two levels start open; a block deeper down that holds more starts closed, with a
     **+N inside** button. A block used twice is drawn twice, each with the props this page gives
     it;
+  - a component instance (PRD 78) is drawn as its component, "Component · Stat card", with its
+    variant when one is set, named from the components list; one whose component was deleted
+    reads "Component (deleted)". Its card's **Edit component**, or a double-click, opens the
+    component's editor over the page;
   - the **Explorer** on the left lists the same tree. Picking a row opens what its card is inside,
     selects it and pans until it's all in view, and selecting a card highlights its row. A link
     with `?node=` opens the map the same way. What a selected card is inside can be closed again.
@@ -178,7 +182,9 @@ Where each kind comes from:
   built from its parents. A `.map` that makes several routes gives one record each. The record
   points at its lazy page component's module.
 - **Site blocks:** the editor's resolver (`apps/web/src/features/site/resolver.ts`). Each block's
-  label and group come from the catalogue in contracts.
+  label and group come from the catalogue in contracts. `unlistedBlocks` in the generator leaves
+  out a component instance (`ComponentInstance`, PRD 78): it draws its component's layers and
+  nothing of its own.
 - **UI kit:** every PascalCase value that `packages/ui` exports.
 - **Feature components:** every exported PascalCase function or component (`memo`, `forwardRef`
   and `lazy` included) under `apps/web/src/features`, except the design workspace's own, the site
@@ -212,8 +218,10 @@ with:
 
 **A page's draft** (part B): `GET /api/admin/design/pages/{pageId}/draft` (`draft` in
 `service.ts`) returns the page's draft with the header's and footer's drafts, as a preview link
-opens it (PRD 81, part B), plus the library images they show. The header and footer come back
-alone, and a missing page is 404. It's served `private, no-store`. It's what the previews and the
+opens it (PRD 81, part B), plus the library images they show. Component instances (PRD 78) come
+back as plain layers from the components' drafts (`expandDrafts`, as a preview link has them),
+so a map card draws an instance's layers. The header and footer come back alone, and a missing
+page is 404. It's served `private, no-store`. It's what the previews and the
 map's cards draw, so unpublished work shows.
 
 **Access.** `GET /api/admin/design/manifest`, `GET /api/admin/design/pages` and the draft route sit
@@ -618,7 +626,9 @@ returns one side, as `comparePageSideDataSchema` (`packages/contracts/src/compar
   checks the version belongs to the page, so another page's version is 404.
 
 Each side carries the library images it uses (`media.siteManifest`) and the glossary terms its
-page mentions, so it draws as the site does. The page row, the version, the styles and the header
+page mentions, so it draws as the site does. Component instances (PRD 78) come back as plain
+layers: the draft side's from the components' drafts (`expandDrafts`), the live and version sides'
+from what's published (`expandLive`). The page row, the version, the styles and the header
 and footer are read at once. The route sits behind `requireAdmin` and answers with
 `cache-control: private, no-store`. A side that isn't `draft`, `live` or `v.` plus up to 64 word
 characters is 400 before anything is read.

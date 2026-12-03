@@ -3,30 +3,39 @@
  * site's other languages, with its own draft and published copy, exactly
  * like the page's. A translation starts as a copy of the page's draft and is
  * edited in the page editor; visitors see it at `/<language>/<slug>` once
- * it's published and the language is on in Site settings.
+ * it's published and the language is on in Site settings. An instance of a
+ * component (PRD 78) is translated in the copy: its text props as its
+ * values, the main's other words as its overrides, so the main stays shared.
  */
 import {
+  componentInstanceBlock,
+  componentLimits,
   hasLockedBlocks,
   isOverlaySlug,
+  type NamedComponent,
   overlayLockedMessage,
   type PageContent,
   type PageTranslation,
   type PageTranslationSummary,
   type PageTranslationUpdate,
   pageLimits,
+  pageTextFields,
   parseFieldKey,
   type SiteLanguageCode,
   type SiteLanguagesInput,
   sameLinks,
-  setTextAt,
+  setPageText,
   siteLanguage,
   type TextField,
   type TextTree,
-  textFields,
   translationHeadKeys,
 } from "@repo/contracts";
 import { and, type Database, eq, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { refuseUnsafeInstanceLinks } from "../components/links.js";
+import { componentIdsInTrees } from "../components/live.js";
+import type { Components } from "../components/service.js";
+import { settleDeleted } from "../components/settle.js";
 import { refuseUnsafeLinks, unsafeFieldLink } from "./links.js";
 import { assertStoriesApproved, draftState, publishedCopy } from "./service.js";
 
@@ -49,13 +58,17 @@ function summary(row: Row): PageTranslationSummary {
 
 /**
  * A page's words as fields, its title and description first under keys no
- * block has, for translating with an agent.
+ * block has, for translating with an agent. The words its instances show
+ * are fields too, given their components.
  */
-export function translationFields(source: {
-  title: string;
-  description: string;
-  content: unknown;
-}): Pick<TextField, "key" | "label" | "text" | "format">[] {
+export function translationFields(
+  source: {
+    title: string;
+    description: string;
+    content: unknown;
+  },
+  components: ReadonlyMap<string, NamedComponent> = new Map(),
+): Pick<TextField, "key" | "label" | "text" | "format">[] {
   return [
     { key: translationHeadKeys.title, label: "Page title", text: source.title },
     ...(source.description.trim()
@@ -67,7 +80,7 @@ export function translationFields(source: {
           },
         ]
       : []),
-    ...textFields(source.content as TextTree).map(
+    ...pageTextFields(source.content as PageContent, components).map(
       ({ key, label, text, format }) => ({
         key,
         label,
@@ -76,6 +89,30 @@ export function translationFields(source: {
       }),
     ),
   ];
+}
+
+/**
+ * The instances (PRD 78) fields write into: a prop's field is keyed by the
+ * instance, the main's other words by `<instance>--<layer>`.
+ */
+function instancesTouched(
+  content: PageContent,
+  fields: readonly { key: string }[],
+) {
+  const instances = Object.keys(content).filter(
+    (id) => content[id]?.type.resolvedName === componentInstanceBlock,
+  );
+  const touched = new Set<string>();
+  for (const { key } of fields) {
+    const nodeId = parseFieldKey(key)?.nodeId;
+    const id =
+      nodeId &&
+      instances.find(
+        (each) => nodeId === each || nodeId.startsWith(`${each}--`),
+      );
+    if (id) touched.add(id);
+  }
+  return touched;
 }
 
 /**
@@ -107,10 +144,13 @@ export function createPageTranslations(
   db: Database,
   {
     languages,
+    components,
     now = () => new Date(),
   }: {
     /** The site's languages, from Site settings. */
     languages: () => Promise<SiteLanguagesInput>;
+    /** Components' drafts, for the words their instances show (PRD 78). */
+    components?: Pick<Components, "drafts">;
     now?: () => Date;
   },
 ) {
@@ -140,6 +180,13 @@ export function createPageTranslations(
     if (!row)
       throw new HTTPException(404, { message: "That page doesn't exist" });
     return row;
+  }
+  /** The components the trees' instances use, with their names. */
+  async function partsOf(...contents: unknown[]) {
+    const ids = componentIdsInTrees(contents);
+    return components && ids.size
+      ? components.drafts(ids)
+      : new Map<string, NamedComponent>();
   }
   async function assertOffered(language: string) {
     const site = await languages();
@@ -174,6 +221,7 @@ export function createPageTranslations(
       const source = await page(pageId);
       // A copy is a save: a link the site refuses is fixed on the page first.
       refuseUnsafeLinks(source.content as PageContent);
+      await refuseUnsafeInstanceLinks(db, source.content);
       const at = now();
       const [row] = await db
         .insert(pageTranslations)
@@ -195,11 +243,16 @@ export function createPageTranslations(
         });
       return detail(row);
     },
+    /**
+     * Saves part of a translation's draft. With `baseUpdatedAt` (the
+     * editor's autosave), a draft saved elsewhere since (an agent's
+     * translation, another tab) is refused with CONFLICT, as a page's is.
+     */
     async update(
       actorId: string,
       pageId: string,
       language: string,
-      input: PageTranslationUpdate,
+      { baseUpdatedAt, ...input }: PageTranslationUpdate,
     ) {
       // An overlay's translation can't hold a Locked block (PRD 94) either.
       if (input.content && hasLockedBlocks(input.content)) {
@@ -211,11 +264,36 @@ export function createPageTranslations(
           throw new HTTPException(400, { message: overlayLockedMessage });
       }
       refuseUnsafeLinks(input.content);
-      const [row] = await db
-        .update(pageTranslations)
-        .set({ ...input, updatedBy: actorId, updatedAt: now() })
-        .where(which(pageId, language))
-        .returning();
+      await refuseUnsafeInstanceLinks(db, input.content);
+      const row = await db.transaction(async (tx) => {
+        const [before] = await tx
+          .select({ updatedAt: pageTranslations.updatedAt })
+          .from(pageTranslations)
+          .where(which(pageId, language))
+          .for("update");
+        if (!before) throw notFound();
+        // An editor open from before a component's delete can't put its
+        // instances back (PRD 78).
+        if (input.content)
+          input.content = await settleDeleted(tx, input.content, {
+            savedBy: actorId,
+          });
+        if (
+          baseUpdatedAt &&
+          new Date(baseUpdatedAt).getTime() !== before.updatedAt.getTime()
+        )
+          throw new HTTPException(409, {
+            message:
+              "This translation changed elsewhere since you opened it. Reload to see it.",
+            cause: { code: "CONFLICT" },
+          });
+        const [saved] = await tx
+          .update(pageTranslations)
+          .set({ ...input, updatedBy: actorId, updatedAt: now() })
+          .where(which(pageId, language))
+          .returning();
+        return saved;
+      });
       if (!row) throw notFound();
       return detail(row);
     },
@@ -231,14 +309,15 @@ export function createPageTranslations(
         .select()
         .from(pageTranslations)
         .where(which(pageId, language));
+      const parts = await partsOf(source.content, current?.content);
       const original = new Map(
-        translationFields(source).map((field) => [field.key, field]),
+        translationFields(source, parts).map((field) => [field.key, field]),
       );
       // The translation's own fields: its blocks can differ from the page's.
       return {
         translation: current ? summary(current) : null,
         baseUpdatedAt: current?.updatedAt.toISOString() ?? null,
-        fields: translationFields(current ?? source).map((field) => {
+        fields: translationFields(current ?? source, parts).map((field) => {
           const from = original.get(field.key);
           const text = from?.text ?? field.text;
           // Inline Markdown rather than plain words (PRD 97 part B), as the
@@ -284,9 +363,12 @@ export function createPageTranslations(
               : "The translation was deleted after you read it. Read it again with get_page_text.",
           });
         const draft = current ?? { ...source };
-        const own = new Map(translationFields(draft).map((f) => [f.key, f]));
+        const parts = await partsOf(source.content, draft.content);
+        const own = new Map(
+          translationFields(draft, parts).map((f) => [f.key, f]),
+        );
         const original = new Map(
-          translationFields(source).map((f) => [f.key, f]),
+          translationFields(source, parts).map((f) => [f.key, f]),
         );
         // A field's format is the page's, as `text` gave it with the words;
         // a block only the translation has keeps its own.
@@ -335,16 +417,33 @@ export function createPageTranslations(
           formatOf,
         );
         if (unsafe) throw new HTTPException(400, { message: unsafe });
-        const content = structuredClone(draft.content) as TextTree;
+        const content = structuredClone(draft.content) as PageContent;
+        // An instance's words go into its values and overrides. One that
+        // already has as many overrides as an instance can hold takes no
+        // more: said, rather than kept in the main's language unseen.
+        const full: string[] = [];
         for (const field of blocks) {
-          setTextAt(content, field.key, field.text);
-          setFormatAt(content, field.key, formatOf(field.key));
+          if (!setPageText(content, field.key, field.text)) {
+            full.push(field.key);
+            continue;
+          }
+          setFormatAt(content as TextTree, field.key, formatOf(field.key));
         }
+        if (full.length > 0)
+          throw new HTTPException(400, {
+            message: `These fields can't be saved: ${listed(full)}. Their component instance has ${componentLimits.overrides} overrides already, the most one can have. Remove some of its overrides in the editor, or detach it, then translate them again.`,
+          });
+        // An instance's words are read as its component's layers read them.
+        await refuseUnsafeInstanceLinks(
+          tx,
+          content,
+          instancesTouched(content, blocks),
+        );
         const at = now();
         const values = {
           title,
           description,
-          content,
+          content: await settleDeleted(tx, content, { savedBy: actorId }),
           updatedBy: actorId,
           updatedAt: at,
         };
@@ -367,15 +466,50 @@ export function createPageTranslations(
         return summary(row);
       });
     },
-    // Visitors see the draft as it is now, like a page's publish.
-    async publish(actorId: string, pageId: string, language: string) {
-      const current = await find(pageId, language);
-      assertStoriesApproved(current.content);
-      const [row] = await db
-        .update(pageTranslations)
-        .set({ ...publishedCopy(current, now()), updatedBy: actorId })
-        .where(which(pageId, language))
-        .returning();
+    /**
+     * Visitors see the draft as it is now, like a page's publish. With
+     * `baseUpdatedAt` (the editor's), a draft saved elsewhere since (an
+     * agent's) is refused with CONFLICT rather than published unseen.
+     */
+    async publish(
+      actorId: string,
+      pageId: string,
+      language: string,
+      { baseUpdatedAt }: { baseUpdatedAt?: string } = {},
+    ) {
+      const row = await db.transaction(async (tx) => {
+        const [found] = await tx
+          .select()
+          .from(pageTranslations)
+          .where(which(pageId, language))
+          .for("update");
+        if (!found) throw notFound();
+        if (
+          baseUpdatedAt &&
+          new Date(baseUpdatedAt).getTime() !== found.updatedAt.getTime()
+        )
+          throw new HTTPException(409, {
+            message:
+              "This translation changed elsewhere since you opened it. Reload to see it, then publish.",
+            cause: { code: "CONFLICT" },
+          });
+        // An instance of a deleted component goes live as plain layers,
+        // and the draft has them too: moved on, so an editor open on it
+        // gets the newer draft rather than saving the instance back.
+        const content = await settleDeleted(tx, found.content);
+        assertStoriesApproved(content);
+        const at = now();
+        const [saved] = await tx
+          .update(pageTranslations)
+          .set({
+            ...publishedCopy({ ...found, content }, at),
+            ...(content === found.content ? {} : { content, updatedAt: at }),
+            updatedBy: actorId,
+          })
+          .where(which(pageId, language))
+          .returning();
+        return saved;
+      });
       if (!row) throw notFound();
       return detail(row);
     },

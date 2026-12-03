@@ -2,12 +2,14 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   pageTranslationCreateSchema,
   pageTranslationListSchema,
+  pageTranslationPublishSchema,
   pageTranslationSchema,
   pageTranslationUpdateSchema,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
 import {
+  emptyBodyAsJson,
   errorResponse,
   invalidRequest,
   json,
@@ -130,6 +132,9 @@ export function translationRoutes(auth: Auth, translations: PageTranslations) {
           },
           400: errorResponse("The change is not valid"),
           404: errorResponse("No such translation"),
+          409: errorResponse(
+            "The draft changed since `baseUpdatedAt`, or it holds an instance of a component that no longer exists (both code CONFLICT)",
+          ),
           ...adminErrors,
         },
       }),
@@ -152,7 +157,14 @@ export function translationRoutes(auth: Auth, translations: PageTranslations) {
         path: "/admin/pages/{pageId}/translations/{language}/publish",
         tags,
         security: signedIn,
-        request: { params: translationParams },
+        middleware: [emptyBodyAsJson] as const,
+        request: {
+          params: translationParams,
+          body: {
+            required: false,
+            content: json(pageTranslationPublishSchema),
+          },
+        },
         responses: {
           200: {
             description: "Visitors now see the translation's draft as it is",
@@ -160,7 +172,7 @@ export function translationRoutes(auth: Auth, translations: PageTranslations) {
           },
           404: errorResponse("No such translation"),
           409: errorResponse(
-            "A case study on the translation isn't approved by its client yet",
+            "The draft changed since `baseUpdatedAt`, or a case study on the translation isn't approved by its client yet",
           ),
           ...adminErrors,
         },
@@ -168,7 +180,12 @@ export function translationRoutes(auth: Auth, translations: PageTranslations) {
       async (c) => {
         const { pageId, language } = c.req.valid("param");
         return c.json(
-          await translations.publish(actor(c), pageId, language),
+          await translations.publish(
+            actor(c),
+            pageId,
+            language,
+            c.req.valid("json") ?? {},
+          ),
           200,
         );
       },

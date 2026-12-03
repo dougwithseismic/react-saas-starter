@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   type AccessViewer,
+  componentIdsIn,
   formIdsIn,
   homeSlug,
   importRedirectSchema,
@@ -44,6 +45,7 @@ import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
+import { type Components, partsShownOn } from "../components/service.js";
 import type { Forms } from "../forms/service.js";
 import type { SiteInfo } from "../seo/sources.js";
 import { modePageAnswer, type SiteGate } from "../site-status/gate.js";
@@ -89,6 +91,7 @@ export function pageRoutes(
     access,
     templates,
     forms,
+    components,
     siteGate,
     store,
     course,
@@ -111,6 +114,8 @@ export function pageRoutes(
     templates: Pick<PageTemplates, "draft">;
     // Draft forms that publish with a page or overlay (PRD 88, part A).
     forms?: Pick<Forms, "publishWithin">;
+    // Components whose changes publish with a page (PRD 78).
+    components?: Pick<Components, "publishWithin" | "drafts" | "live">;
     // Coming soon and maintenance mode (PRD 92): what this visitor sees
     // while the site isn't live.
     siteGate?: Pick<SiteGate, "viewOf">;
@@ -692,7 +697,7 @@ export function pageRoutes(
             400: errorResponse("The change is not valid"),
             404: errorResponse("No such page"),
             409: errorResponse(
-              "Another page uses that address, or the draft changed since baseUpdatedAt (CONFLICT)",
+              "Another page uses that address, or the draft changed since baseUpdatedAt, or it holds an instance of a component that no longer exists (both CONFLICT)",
             ),
             ...adminErrors,
           },
@@ -723,11 +728,15 @@ export function pageRoutes(
           responses: {
             200: {
               description:
-                "Visitors now see the draft as it is. `forms` names draft forms on it to publish in the same transaction: all of them go live with it, or nothing does.",
+                "Visitors now see the draft as it is. `forms` names draft forms on it, and `components` components its instances use, to publish in the same transaction: all of them go live with it, or nothing does.",
               content: json(pageSchema),
             },
-            400: errorResponse("A form named in `forms` isn't on the page"),
-            404: errorResponse("No such page, or a form in `forms` is gone"),
+            400: errorResponse(
+              "A form named in `forms`, or a component in `components`, isn't on the page",
+            ),
+            404: errorResponse(
+              "No such page, or a form or component named is gone",
+            ),
             409: errorResponse(
               "A case study on the page or a form's screen isn't approved by its client yet",
             ),
@@ -736,34 +745,85 @@ export function pageRoutes(
         }),
         async (c) => {
           const { pageId } = c.req.valid("param");
-          const wanted = c.req.valid("json")?.forms ?? [];
+          const body = c.req.valid("json");
+          const wanted = body?.forms ?? [];
+          const parts = body?.components ?? [];
           const published: { id: string; name: string }[] = [];
+          const shared: { id: string; name: string }[] = [];
           const page = await pages.publish(actor(c), pageId, {
             cleared: (schedule) => noteCleared(c, [schedule]),
-            alongside: wanted.length
-              ? async (tx, content) => {
-                  const onIt = formIdsIn([content]);
-                  if (!forms || wanted.some((id) => !onIt.has(id)))
-                    throw new HTTPException(400, {
-                      message:
-                        "A form to publish with it isn't on it any more. Reload, then publish again.",
-                    });
-                  published.push(...(await forms.publishWithin(tx, wanted)));
-                }
-              : undefined,
+            // Locked for writing before anything reads them (PRD 78).
+            components: parts,
+            alongside:
+              wanted.length || parts.length
+                ? async (tx, content) => {
+                    const used = componentIdsIn(content);
+                    if (parts.some((id) => !components || !used.has(id)))
+                      throw new HTTPException(400, {
+                        message:
+                          "A component to publish with it isn't on it any more. Reload, then publish again.",
+                      });
+                    // A form inside a component it shows is on it too. Read
+                    // in the transaction: as it sees them, and on its
+                    // connection, not more of the pool's while it holds
+                    // the page.
+                    const drafts =
+                      components && used.size
+                        ? await components.drafts(used, tx)
+                        : new Map();
+                    const live =
+                      components && used.size
+                        ? await components.live(tx)
+                        : new Map();
+                    const onIt = formIdsIn([
+                      content,
+                      ...[...used].flatMap((id) =>
+                        [drafts.get(id), live.get(id)].flatMap((data) =>
+                          data ? [data.tree] : [],
+                        ),
+                      ),
+                    ]);
+                    if (wanted.some((id) => !forms || !onIt.has(id)))
+                      throw new HTTPException(400, {
+                        message:
+                          "A form to publish with it isn't on it any more. Reload, then publish again.",
+                      });
+                    if (forms && wanted.length)
+                      published.push(
+                        ...(await forms.publishWithin(tx, wanted)),
+                      );
+                    // Each with the draft variants the page's instances
+                    // show, so they look live as they do in the editor.
+                    if (components && parts.length)
+                      shared.push(
+                        ...(await components.publishWithin(
+                          tx,
+                          actor(c),
+                          partsShownOn(content, parts),
+                        )),
+                      );
+                  }
+                : undefined,
           });
-          // Each form's own entry, as its Publish would have written.
-          if (published.length)
-            c.set(
-              "auditAlso",
-              published.map((form) => ({
+          // Each form's and component's own entry, as its Publish would
+          // have written.
+          if (published.length || shared.length)
+            c.set("auditAlso", [
+              ...published.map((form) => ({
                 action: "form.published" as const,
                 targetType: "form" as const,
                 targetId: form.id,
                 targetLabel: form.name,
                 details: { with: pageId },
               })),
-            );
+              ...shared.map((part) => ({
+                action: "component.published" as const,
+                targetType: "component" as const,
+                targetId: part.id,
+                targetLabel: part.name,
+                details: { with: pageId },
+              })),
+            ]);
           return c.json(page, 200);
         },
       )

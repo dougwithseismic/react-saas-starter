@@ -21,10 +21,11 @@ import { inOverlay, isTyping, workspaceOpen } from "./autosave";
 import {
   absoluteMedia,
   type Clip,
-  freshId,
+  freshIds,
   heldLayers,
   holdLayers,
   type Layers,
+  layersForSite,
   parseLayers,
   pasteIssue,
   pickLayers,
@@ -33,9 +34,11 @@ import {
   remapLayers,
   type SavedLayer,
   textLayers,
+  withPlain,
   writeLayers,
   writeLayersAsync,
 } from "./clipboard";
+import { knownComponent, knownDrafts } from "./components/known";
 import { givenName, layerLabel } from "./icons";
 import {
   childrenOf,
@@ -55,6 +58,31 @@ import {
 import { resolver } from "./panels";
 import { shortcutText } from "./shortcuts";
 import { specElement } from "./spec-element";
+
+type CraftQuery = ReturnType<typeof useEditor>["store"]["query"];
+
+/** Craft nodes for saved layers from `root` down, each keeping its id. */
+export function nodeTree(
+  query: CraftQuery,
+  nodes: Record<string, unknown>,
+  root: string,
+): NodeTree {
+  return {
+    rootNodeId: root,
+    nodes: Object.fromEntries(
+      treeOrder(nodes as Tree, root).map((id) => [
+        id,
+        query
+          .parseSerializedNode(
+            nodes[id] as Parameters<typeof query.parseSerializedNode>[0],
+          )
+          .toNode((node) => {
+            node.id = id;
+          }),
+      ]),
+    ),
+  };
+}
 
 /** Where an action came from: Layers may change a locked layer. */
 export type From = { inLayers?: boolean };
@@ -88,6 +116,11 @@ export type LayerTools = {
   ungroup: (from?: From) => void;
   rename: () => void;
   toggleLock: () => void;
+  /**
+   * Says why layers can't be renamed or locked here (a component's
+   * variant), answering true; false where they can.
+   */
+  refuseFixed: () => boolean;
   /** Moves the selection; answers the layer it moved to. */
   select: (to: "previous" | "next" | "child" | "parent") => string | undefined;
   move: (direction: -1 | 1, from?: From) => void;
@@ -214,6 +247,8 @@ export function useLayerToolsFor({
   pageId,
   overlay,
   pageLevel,
+  instances,
+  fixed,
   onRename,
 }: {
   pageId: string;
@@ -221,6 +256,16 @@ export function useLayerToolsFor({
   overlay: boolean;
   /** Blocks that go on the page itself (sections). */
   pageLevel: ReadonlySet<string>;
+  /**
+   * Component instances can go here (PRD 78). On a component's own canvas
+   * they can't, so pasted ones come as plain layers.
+   */
+  instances: boolean;
+  /**
+   * Why layers' names and locks can't change here (a component's variant
+   * changes settings only): said instead of renaming or locking.
+   */
+  fixed?: string;
   /**
    * Starts a rename: shows Layers and calls `start` there, or (with Layers
    * out of sight, on a phone) asks for the name some other way.
@@ -232,8 +277,15 @@ export function useLayerToolsFor({
   const { store } = useEditor();
   const { actions, query } = store;
   const renamer = useRef<((id: string) => void) | null>(null);
-  const latest = useRef({ pageId, overlay, pageLevel, onRename });
-  latest.current = { pageId, overlay, pageLevel, onRename };
+  const latest = useRef({
+    pageId,
+    overlay,
+    pageLevel,
+    instances,
+    fixed,
+    onRename,
+  });
+  latest.current = { pageId, overlay, pageLevel, instances, fixed, onRename };
 
   return useMemo(() => {
     const nodes = () => query.getNodes();
@@ -291,31 +343,18 @@ export function useLayerToolsFor({
     };
     // Fresh Craft nodes for saved layers, one tree per outermost layer.
     const treesFor = (fresh: ReturnType<typeof remapLayers>): NodeTree[] =>
-      fresh.roots.map((root) => ({
-        rootNodeId: root,
-        nodes: Object.fromEntries(
-          treeOrder(fresh.nodes, root).map((id) => [
-            id,
-            query
-              .parseSerializedNode(
-                fresh.nodes[id] as Parameters<
-                  typeof query.parseSerializedNode
-                >[0],
-              )
-              .toNode((node) => {
-                node.id = id;
-              }),
-          ]),
-        ),
-      }));
-    const remap = (layers: Pick<Layers, "roots" | "nodes">) => {
+      fresh.roots.map((root) => nodeTree(query, fresh.nodes, root));
+    // On a component's canvas, layers cut and pasted back keep their ids
+    // while those are free, so the props and variant settings that name
+    // them still do (PRD 78).
+    const remap = (layers: Pick<Layers, "roots" | "nodes">, keep = false) => {
       const taken = nodes();
-      const used = new Set<string>();
-      return remapLayers(layers, () => {
-        const id = freshId((each) => !!taken[each] || used.has(each));
-        used.add(id);
-        return id;
-      });
+      const free =
+        keep && Object.keys(layers.nodes).every((each) => !taken[each]);
+      return remapLayers(
+        layers,
+        free ? (id) => id : freshIds((each) => !!taken[each]),
+      );
     };
     const droppable = (parent: string, incoming: Node[]) => {
       try {
@@ -329,7 +368,10 @@ export function useLayerToolsFor({
       const tree = treeNow();
       const ids = expanded(tree, selection(tree));
       if (ids.length === 0) return null;
-      const layers = pickLayers(saved(), ids, latest.current.pageId);
+      const layers = withPlain(
+        pickLayers(saved(), ids, latest.current.pageId),
+        knownDrafts(),
+      );
       holdLayers(layers);
       return layers;
     };
@@ -352,14 +394,31 @@ export function useLayerToolsFor({
       );
       if (ids.length === 0) return null;
       if (refuseLocked(ids, from, "cut")) return null;
-      const layers = pickLayers(saved(), ids, latest.current.pageId);
+      const layers = withPlain(
+        pickLayers(saved(), ids, latest.current.pageId),
+        knownDrafts(),
+      );
       holdLayers(layers);
       actions.delete(ids);
       return layers;
     };
 
-    const paste = (copied: Layers) => {
-      const { pageId, overlay, pageLevel } = latest.current;
+    const paste = (clip: Layers) => {
+      const { pageId, overlay, pageLevel, instances } = latest.current;
+      // Instances stay instances where their component is on the site and
+      // may go; anywhere else they come as the plain layers they looked like.
+      const copied = layersForSite(
+        clip,
+        (id) => instances && !!knownComponent(id),
+      );
+      if (!copied) {
+        say(
+          instances
+            ? "That clipboard holds a component this site doesn't have."
+            : "A component can't hold another component's instance. Detach it first, then copy its layers.",
+        );
+        return false;
+      }
       const origin = typeof location === "undefined" ? "" : location.origin;
       const sameSite = !copied.source.origin || copied.source.origin === origin;
       // From another site its media paths become full addresses there, and
@@ -390,7 +449,7 @@ export function useLayerToolsFor({
         );
         return false;
       }
-      const fresh = remap(layers);
+      const fresh = remap(layers, !instances && samePage);
       let trees: NodeTree[];
       try {
         trees = treesFor(fresh);
@@ -673,9 +732,15 @@ export function useLayerToolsFor({
       return next;
     };
 
+    const refuseFixed = () => {
+      const { fixed } = latest.current;
+      if (fixed) say(fixed);
+      return !!fixed;
+    };
+
     const toggleLock = () => {
       const ids = selection().filter((id) => id !== ROOT_NODE);
-      if (ids.length === 0) return;
+      if (ids.length === 0 || refuseFixed()) return;
       const all = nodes();
       const lock = !ids.every((id) => all[id]?.data.custom?.locked);
       actions.setCustom(ids, (custom: Record<string, unknown>) => {
@@ -689,6 +754,7 @@ export function useLayerToolsFor({
       const [id, ...more] = selection(tree);
       if (!id || more.length > 0 || id === ROOT_NODE || isLinked(tree, id))
         return;
+      if (refuseFixed()) return;
       latest.current.onRename(id, () => renamer.current?.(id));
     };
 
@@ -775,6 +841,7 @@ export function useLayerToolsFor({
       ungroup,
       rename,
       toggleLock,
+      refuseFixed,
       select,
       move,
       can,

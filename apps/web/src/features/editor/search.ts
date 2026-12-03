@@ -1,4 +1,5 @@
 import { overlaySections, siteLanguageCodeSchema } from "@repo/contracts";
+import type { useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { pageHistorySearch } from "../admin/search";
 
@@ -8,7 +9,8 @@ import { pageHistorySearch } from "../admin/search";
 // An overlay (PRD 88) keeps its right panel's tab (Style or Overlay), the
 // Overlay tab's open part, the page drawn behind it (a page's id, or
 // "none" for a plain canvas) and, with `?screen=teaser`, its teaser's
-// screen (PRD 88, part C).
+// screen (PRD 88, part C). `?component=<id>` opens a reusable component's
+// main over the page (PRD 78), at `?variant=<id>` when it's a variant.
 export const pageEditorSearch = pageHistorySearch.extend({
   language: siteLanguageCodeSchema.optional().catch(undefined),
   // The comment thread open on the canvas (PRD 83).
@@ -18,5 +20,28 @@ export const pageEditorSearch = pageHistorySearch.extend({
   section: z.enum(overlaySections).optional().catch(undefined),
   behind: z.string().max(100).optional().catch(undefined),
   screen: z.enum(["teaser"]).optional().catch(undefined),
+  component: z.string().max(100).optional().catch(undefined),
+  variant: z.string().max(100).optional().catch(undefined),
 });
 export type PageEditorSearch = z.infer<typeof pageEditorSearch>;
+
+// A split test's variant editor opens a component's main the same way, over
+// the variant (PRD 78).
+export const variantEditorSearch = pageEditorSearch.pick({
+  node: true,
+  component: true,
+  variant: true,
+});
+
+/**
+ * Changes some of the editor's search and keeps its route: the page
+ * editor's, or a split test variant's, which opens components the same way.
+ */
+export const patchEditorSearch = (
+  navigate: ReturnType<typeof useNavigate>,
+  patch: Partial<PageEditorSearch>,
+) =>
+  navigate({
+    to: ".",
+    search: (search: PageEditorSearch) => ({ ...search, ...patch }),
+  } as never);

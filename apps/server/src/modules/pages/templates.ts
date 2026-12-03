@@ -16,6 +16,7 @@ import {
 } from "@repo/contracts";
 import { type Database, desc, eq, schema, sql } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { refuseUnsafeInstanceLinks } from "../components/links.js";
 import { withoutSplitTests } from "../experiments/tree.js";
 import { refuseUnsafeLinks } from "./links.js";
 
@@ -73,6 +74,7 @@ export function createPageTemplates(
       const content = withoutSplitTests(page.content as PageContent);
       // A copy is a save: a link the site refuses is fixed on the page first.
       refuseUnsafeLinks(content);
+      await refuseUnsafeInstanceLinks(db, content);
       return db.transaction(async (tx) => {
         // Counted under a lock, so two saves at once can't pass the limit.
         await tx.execute(

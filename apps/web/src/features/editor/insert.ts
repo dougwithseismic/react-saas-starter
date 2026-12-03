@@ -5,7 +5,7 @@
  */
 import { ROOT_NODE, useEditor } from "@craftjs/core";
 import { toast } from "@repo/ui";
-import { useCallback } from "react";
+import { type ReactElement, useCallback } from "react";
 import { insertables, siteInsertables } from "./blocks";
 import { layerLabel } from "./icons";
 import { lockedPlace, revealLayer } from "./layer-actions";
@@ -25,14 +25,17 @@ export function blockLabel(name: string) {
   return block?.craft?.displayName ?? name;
 }
 
-/** Adds a block by name and selects it. */
+/**
+ * Adds a block by name and selects it. `element` adds that instead (a
+ * component's instance, PRD 78), placed as the block `name` would be.
+ */
 export function useInsertBlock() {
   const { actions, query } = useEditor();
   return useCallback(
-    (name: string) => {
-      const make = insertables[name];
-      if (!make) return;
-      const tree = query.parseReactElement(make()).toNodeTree();
+    (name: string, element?: ReactElement) => {
+      const made = element ?? insertables[name]?.();
+      if (!made) return;
+      const tree = query.parseReactElement(made).toNodeTree();
       const [selected] = query.getEvent("selected").all();
       let parent = ROOT_NODE;
       let index: number | undefined;

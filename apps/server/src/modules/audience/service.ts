@@ -45,7 +45,7 @@ import { HTTPException } from "hono/http-exception";
 import type { z } from "zod";
 import type { Environment } from "../../config/env.js";
 import type { Logger } from "../../lib/logger.js";
-import { isUniqueViolation } from "../affiliates/links.js";
+import { isUniqueViolation } from "../../lib/postgres-errors.js";
 import { cleanPath, referrerHost } from "../analytics/store.js";
 import {
   createEmailSender,

@@ -164,6 +164,7 @@ async function stubPage(
       scheduledBy: { id: "user_e2e", name: "Grace" },
       failedAt: null,
       failure: null,
+      components: [],
     };
     schedules = { ...schedules, [body.action]: saved };
     return route.fulfill({ json: saved });
@@ -436,9 +437,11 @@ test("the editor schedules a publish of the draft as it is then, and cancels it"
   const nine = new Date();
   nine.setDate(nine.getDate() + 1);
   nine.setHours(9, 0, 0, 0);
+  // The page has no components, so none are published with it.
   expect(sent.find((item) => item.path === "schedule")?.body).toEqual({
     action: "publish",
     at: nine.toISOString(),
+    components: [],
   });
   const month = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[
     nine.getMonth()
@@ -488,6 +491,7 @@ test("Admin → Pages shows the schedule and links, schedules an unpublish and r
         failedAt: ago(9),
         failure:
           "Whoever scheduled it is no longer an admin. Schedule it again.",
+        components: [],
       },
       unpublish: null,
     },
@@ -552,6 +556,7 @@ test("a viewer sees a page's preview links and schedule but can't change them", 
         scheduledBy: { id: "user_ada", name: "Ada" },
         failedAt: null,
         failure: null,
+        components: [],
       },
       unpublish: null,
     },

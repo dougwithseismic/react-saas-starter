@@ -122,8 +122,14 @@ export type Field = (
   | { type: "link"; key: string; label: string }
   /** A plain address string. */
   | { type: "href"; key: string; label: string }
-  /** { src, alt } */
-  | { type: "image"; key: string; label: string; optional?: boolean }
+  /** { src, alt }; with `srcOnly`, the address alone (a component's prop). */
+  | {
+      type: "image";
+      key: string;
+      label: string;
+      optional?: boolean;
+      srcOnly?: boolean;
+    }
   | {
       type: "choice";
       key: string;
@@ -721,14 +727,17 @@ function ImageField({
   path,
   label,
   optional,
+  srcOnly,
 }: {
   path: string;
   label: string;
   optional?: boolean;
+  /** The path holds the address itself, with no alt text beside it. */
+  srcOnly?: boolean;
 }) {
   const id = useId();
   // An empty path means src and alt are the block's own props.
-  const at = (key: string) => (path ? `${path}.${key}` : key);
+  const at = (key: string) => (srcOnly ? path : path ? `${path}.${key}` : key);
   const [src, setSrc] = usePath<string>(at("src"));
   const [image, setImage] = usePath<object | undefined>(path);
   const { actions } = useNode();
@@ -742,7 +751,7 @@ function ImageField({
   const choose = (asset: MediaAsset) => {
     actions.setProp((props: Props) => {
       setPath(props, at("src"), asset.url);
-      setPath(props, at("alt"), "");
+      if (!srcOnly) setPath(props, at("alt"), "");
     }, 0);
   };
   const uploads = useUploads({ onUploaded: choose });
@@ -826,7 +835,7 @@ function ImageField({
           />
         ))}
       </div>
-      {!empty && (
+      {!empty && !srcOnly && (
         <TextField
           path={at("alt")}
           label="Alt text"
@@ -1175,6 +1184,7 @@ export function Fields({ fields, base }: { fields: Field[]; base?: string }) {
                 path={path}
                 label={field.label}
                 optional={field.optional}
+                srcOnly={field.srcOnly}
               />
             );
           case "choice":

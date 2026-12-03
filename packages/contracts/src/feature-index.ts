@@ -85,6 +85,15 @@ export const featureIndex: FeatureSummary[] = [
     clip: "forms",
   },
   {
+    key: "components",
+    name: "Reusable components",
+    short: "Edit once, and every copy follows",
+    group: "build",
+    icon: "component",
+    docs: "reusable-components",
+    clip: "components",
+  },
+  {
     key: "overlays",
     name: "Overlays",
     short: "Modals, slide-ins, banners and more",

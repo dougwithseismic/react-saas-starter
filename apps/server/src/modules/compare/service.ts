@@ -52,6 +52,7 @@ export function createCompare(
     styles,
     media,
     terms,
+    expand,
   }: {
     versions: Pick<PageVersions, "get">;
     styles: Pick<SiteStylesStore, "state">;
@@ -59,6 +60,10 @@ export function createCompare(
     media?: (site: SitePage) => Promise<MediaManifest>;
     // The glossary terms its page mentions or links (PRD 96).
     terms?: (content: PageContent) => Promise<LinkTerm[]>;
+    // Component instances (PRD 78) as plain layers: the draft with the
+    // components' drafts (as a preview link shows it), the live copy or a
+    // version with what's published. The site renderer draws no instance.
+    expand?: <T>(value: T, drafts: boolean) => Promise<T>;
   },
 ) {
   return {
@@ -103,17 +108,19 @@ export function createCompare(
         if (!found) return null;
         return kind === "draft" ? draftOf(found) : liveOf(found);
       };
-      const header = part(siteParts.header);
-      const footer = part(siteParts.footer);
+      const drawn = {
+        page,
+        header: part(siteParts.header),
+        footer: part(siteParts.footer),
+      };
+      const site = expand ? await expand(drawn, kind === "draft") : drawn;
       const [assets, mentioned] = await Promise.all([
-        media ? media({ page, header, footer }) : {},
-        terms ? terms(page.content) : undefined,
+        media ? media(site) : {},
+        terms ? terms(site.page.content) : undefined,
       ]);
       return {
         kind,
-        page,
-        header,
-        footer,
+        ...site,
         styles: kind === "draft" ? state.draft : state.published,
         ...(Object.keys(assets).length ? { media: assets } : {}),
         ...(mentioned?.length ? { terms: mentioned } : {}),

@@ -139,7 +139,7 @@ function useStyles() {
   };
 }
 
-function parseValue(text: string): StyleValue | undefined {
+export function parseValue(text: string): StyleValue | undefined {
   const trimmed = text.trim();
   if (trimmed === "") return undefined;
   return /^-?\d+(\.\d+)?$/.test(trimmed) ? Number(trimmed) : trimmed;
@@ -193,14 +193,22 @@ const none =
 
 /**
  * A colour as the layer shows it: a token (var(--fm-ink)) resolves where
- * the layer sits, so a form's colours follow its tone.
+ * the layer sits, so a form's colours follow its tone. `inside` reads it
+ * inside the layer (an instance's main, PRD 78).
  */
-function ColorSwatch({ value }: { value: string }) {
+export function ColorSwatch({
+  value,
+  inside,
+}: {
+  value: string;
+  inside?: boolean;
+}) {
   const { dom } = useNode((node) => ({ dom: node.dom }));
   const token = /^var\((--[\w-]+)\)$/.exec(value.trim())?.[1];
+  const at = inside ? (dom?.firstElementChild ?? dom) : dom;
   const color = token
-    ? dom
-      ? getComputedStyle(dom).getPropertyValue(token).trim()
+    ? at
+      ? getComputedStyle(at).getPropertyValue(token).trim()
       : ""
     : value.trim();
   const empty = !color || color === "transparent" || color === "inherit";
@@ -220,7 +228,7 @@ function ColorSwatch({ value }: { value: string }) {
  * The colours the menus offer: the site's colour styles once they load
  * (PRD 77, part B), by the names they were given, else the template's.
  */
-function useSitePalette(): readonly Swatch[] {
+export function useSitePalette(): readonly Swatch[] {
   const styles = useSiteStyles();
   return useMemo(
     () =>

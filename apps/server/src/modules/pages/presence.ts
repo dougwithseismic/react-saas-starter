@@ -20,7 +20,56 @@ const { pages, pagePresence, user } = schema;
 const second = 1000;
 // A tab that said goodbye is seen at the epoch, so it's never fresh again;
 // its editingAt keeps when it left, until the old rows go.
-const gone = new Date(0);
+export const presenceGone = new Date(0);
+
+/**
+ * At `at`: seen after `fresh` is here, editing after `editing` is editing,
+ * and rows older than `old` (goodbyes by when they were said) go, so the
+ * table stays the size of who's here.
+ */
+export function presenceWindows(at: Date) {
+  const time = at.getTime();
+  return {
+    fresh: new Date(time - presenceLimits.staleSeconds * second),
+    editing: time - presenceLimits.editingSeconds * second,
+    old: new Date(time - 10 * presenceLimits.staleSeconds * second),
+  };
+}
+
+/** One tab's row into its person: editing if any of their tabs is. */
+export function addTab(
+  people: Map<string, PresencePerson>,
+  row: {
+    userId: string;
+    seenAt: Date;
+    editingAt: Date | null;
+    name: string;
+    image: string | null;
+  },
+  editingSince: number,
+) {
+  const known = people.get(row.userId);
+  const seenAt = row.seenAt.toISOString();
+  people.set(row.userId, {
+    id: row.userId,
+    name: row.name,
+    image: row.image ?? null,
+    status:
+      known?.status === "editing" ||
+      (row.editingAt && row.editingAt.getTime() > editingSince)
+        ? "editing"
+        : "viewing",
+    seenAt: known && known.seenAt > seenAt ? known.seenAt : seenAt,
+  });
+}
+
+/** Editing first, then by name, so the top bar reads the same each beat. */
+export const orderPeople = (list: Iterable<PresencePerson>) =>
+  [...list].sort(
+    (a, b) =>
+      Number(b.status === "editing") - Number(a.status === "editing") ||
+      a.name.localeCompare(b.name),
+  );
 
 export type PagePresenceDeps = { now?: () => Date };
 
@@ -38,8 +87,7 @@ export function createPagePresence(db: Database, deps: PagePresenceDeps = {}) {
 
   /** Fresh rows, one person per page: editing if any of their tabs is. */
   async function people(at: Date, pageId?: string, exceptUserId?: string) {
-    const fresh = new Date(at.getTime() - presenceLimits.staleSeconds * second);
-    const editing = at.getTime() - presenceLimits.editingSeconds * second;
+    const { fresh, editing } = presenceWindows(at);
     const rows = await db
       .select({
         pageId: pagePresence.pageId,
@@ -61,30 +109,13 @@ export function createPagePresence(db: Database, deps: PagePresenceDeps = {}) {
     const byPage = new Map<string, Map<string, PresencePerson>>();
     for (const row of rows) {
       const list = byPage.get(row.pageId) ?? new Map<string, PresencePerson>();
-      const status =
-        row.editingAt && row.editingAt.getTime() > editing
-          ? "editing"
-          : "viewing";
-      const known = list.get(row.userId);
-      const seenAt = row.seenAt.toISOString();
-      list.set(row.userId, {
-        id: row.userId,
-        name: row.name,
-        image: row.image ?? null,
-        status: known?.status === "editing" ? "editing" : status,
-        seenAt: known && known.seenAt > seenAt ? known.seenAt : seenAt,
-      });
+      addTab(list, row, editing);
       byPage.set(row.pageId, list);
     }
-    // Editing first, then by name, so the top bar reads the same each beat.
-    const order = (list: Iterable<PresencePerson>) =>
-      [...list].sort(
-        (a, b) =>
-          Number(b.status === "editing") - Number(a.status === "editing") ||
-          a.name.localeCompare(b.name),
-      );
     return new Map(
-      [...byPage].map(([id, list]) => [id, order(list.values())] as const),
+      [...byPage].map(
+        ([id, list]) => [id, orderPeople(list.values())] as const,
+      ),
     );
   }
 
@@ -121,13 +152,9 @@ export function createPagePresence(db: Database, deps: PagePresenceDeps = {}) {
           target: [pagePresence.pageId, pagePresence.userId, pagePresence.tab],
           set: editing ? { seenAt: at, editingAt: at } : { seenAt: at },
           // A beat after the tab's goodbye changes nothing.
-          setWhere: gt(pagePresence.seenAt, gone),
+          setWhere: gt(pagePresence.seenAt, presenceGone),
         });
-      // Old rows (goodbyes by when they were said) go on the way, so the
-      // table stays the size of who's here.
-      const old = new Date(
-        at.getTime() - 10 * presenceLimits.staleSeconds * second,
-      );
+      const { old } = presenceWindows(at);
       await db
         .delete(pagePresence)
         .where(
@@ -153,10 +180,10 @@ export function createPagePresence(db: Database, deps: PagePresenceDeps = {}) {
       if (!page) return;
       await db
         .insert(pagePresence)
-        .values({ pageId, userId, tab, seenAt: gone, editingAt: now() })
+        .values({ pageId, userId, tab, seenAt: presenceGone, editingAt: now() })
         .onConflictDoUpdate({
           target: [pagePresence.pageId, pagePresence.userId, pagePresence.tab],
-          set: { seenAt: gone, editingAt: now() },
+          set: { seenAt: presenceGone, editingAt: now() },
         });
     },
 

@@ -67,6 +67,7 @@ export function createAudit(
     member,
     invitation,
     pages,
+    siteComponents,
     experiments,
     affiliates,
     affiliateGroups,
@@ -120,6 +121,21 @@ export function createAudit(
           .where(eq(pages.id, id));
         return row
           ? { label: `/${row.slug}`, state: { title: row.title } }
+          : null;
+      }
+      case "component": {
+        const [row] = await db
+          .select({
+            name: siteComponents.name,
+            publishedAt: siteComponents.publishedAt,
+          })
+          .from(siteComponents)
+          .where(eq(siteComponents.id, id));
+        return row
+          ? {
+              label: row.name,
+              state: { published: row.publishedAt?.toISOString() ?? null },
+            }
           : null;
       }
       case "experiment": {

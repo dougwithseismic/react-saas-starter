@@ -31,6 +31,8 @@ import {
 import { requestSession } from "../../lib/request-session.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
+import { expandDrafts, expandLive } from "../components/live.js";
+import type { Components } from "../components/service.js";
 import { type CountryHeader, visitorCountry } from "../experiments/country.js";
 import type { Overlays } from "./service.js";
 
@@ -48,7 +50,17 @@ const windowQuery = z.object({
 export function overlayRoutes(
   auth: Auth,
   overlays: Overlays,
-  { countryHeader }: { countryHeader?: CountryHeader } = {},
+  {
+    countryHeader,
+    components,
+  }: {
+    countryHeader?: CountryHeader;
+    /**
+     * Reusable components (PRD 78): an overlay's instances go out as plain
+     * layers, the published ones by link and the drafts in a preview.
+     */
+    components?: Pick<Components, "live" | "drafts">;
+  } = {},
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -206,7 +218,7 @@ export function overlayRoutes(
           responses: {
             200: {
               description:
-                "An overlay's draft as a page would carry it, for Preview on page",
+                "An overlay's draft as a page would carry it, for Preview on page, with its components' instances drawn from their drafts (PRD 78)",
               content: json(siteOverlaySchema),
             },
             404: errorResponse("No such overlay"),
@@ -215,8 +227,9 @@ export function overlayRoutes(
         }),
         async (c) => {
           c.header("Cache-Control", "private, no-store");
+          const overlay = await overlays.preview(c.req.valid("param").pageId);
           return c.json(
-            await overlays.preview(c.req.valid("param").pageId),
+            components ? await expandDrafts(overlay, components) : overlay,
             200,
           );
         },
@@ -368,7 +381,7 @@ export function overlayRoutes(
           responses: {
             200: {
               description:
-                "Its new link name, `#overlay-<name>`. Every draft that linked to the old name (pages, parts, other overlays and their translations) now links to the new one, as an edit by you, so each shows unpublished changes and an editor opened before it is refused; `publish` lists the live ones, whose visitors' links keep the old name until they're published. Page tests' variants and audiences' content have no publish step, so they use the new name at once; `relinked` lists them.",
+                "Its new link name, `#overlay-<name>`. Every draft that linked to the old name (pages, parts, other overlays and their translations) now links to the new one, as an edit by you, so each shows unpublished changes and an editor opened before it is refused; `publish` lists the live ones, whose visitors' links keep the old name until they're published. Page tests' variants and audiences' content have no publish step, so they use the new name at once; `relinked` lists them. A reusable component's published copy follows at once too (PRD 78), its draft as an edit by you, and it's in `rewritten` as \"<name> (component)\".",
               content: json(overlayRenameResultSchema),
             },
             400: errorResponse(
@@ -565,7 +578,7 @@ export function overlayRoutes(
           responses: {
             200: {
               description:
-                "A published overlay by name, for a link to it (`#overlay-name` or `?overlay=name`) on a page that doesn't carry it (PRD 88, part B). With `language`, its published translation when it has one (PRD 88, part C). Public; cached for a minute.",
+                "A published overlay by name, for a link to it (`#overlay-name` or `?overlay=name`) on a page that doesn't carry it (PRD 88, part B). With `language`, its published translation when it has one (PRD 88, part C). Instances of components in it come as their published layers (PRD 78). Public; cached for a minute.",
               content: json(siteOverlaySchema),
             },
             404: errorResponse("No published overlay has that name"),
@@ -581,7 +594,10 @@ export function overlayRoutes(
               message: "No published overlay has that name",
             });
           c.header("Cache-Control", "public, max-age=60");
-          return c.json(overlay, 200);
+          return c.json(
+            components ? await expandLive(overlay, components) : overlay,
+            200,
+          );
         },
       )
   );

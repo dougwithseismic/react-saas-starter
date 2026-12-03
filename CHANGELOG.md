@@ -24,6 +24,40 @@
 
 ## 2026-12-02
 
+### Reusable components with variants and props (PRD 78) · New
+- Make any layer a component: select a card, a button, a row of logos or a whole section and
+  press ⌥⌘K (Alt+Ctrl+K on Windows), or right-click it and choose Create component. It looks
+  exactly as it did, and it's in Insert → Components with a live thumbnail and the number of
+  pages it's on, ready to drag onto any page.
+- Edit it once and every copy follows. Edit component opens it on its own canvas; changes reach
+  visitors when you publish it, and its Publish tells you how many live pages it updates. When
+  you publish a page that uses a component with unpublished changes, you choose whether to
+  publish the component too, and how many settings for layers you removed it drops. Scheduling
+  a page asks the same, and does it when the page goes live. A preview link shows the page as
+  publishing it with its components would.
+- Variants such as Primary and Secondary: add, rename, duplicate, reorder and delete them from
+  the bar over the component's canvas. Keep one as a draft and live pages show Default in its
+  place until you publish it.
+- Each copy picks its variant, sets the component's props (its text, image, link or colour) as
+  plain fields, and can change any other setting of a layer inside. Those changes survive edits
+  to the component.
+- Detach (⌥⌘B) turns one copy back into plain layers. Detach all and delete does it on every
+  page, drafts and live alike, and in split tests, audiences and templates, says how many copies
+  and pages first, and is in Admin → Audit. Anyone with the page open is asked to reload, and an
+  old version you restore later brings the layers back, never a blank space.
+- Remove a layer from a component and ⌘Z: its props and its variants' changes come back too.
+- Every publish of a component is kept with restore, and you see who else has it open, as with
+  pages. Live pages get plain HTML, so nothing extra loads for visitors.
+- Copy a component on one page and paste it on another: it stays a component. Pasted where the
+  component can't go, it arrives as plain layers.
+- Translations translate the words in a component's copies, in that language only. If an agent
+  translates a page while you have its translation open, you're asked to reload rather than
+  saving over or publishing its words.
+- Agents can list and read your components, and place one, with a variant and its props, on a
+  page they draft.
+- Try it: in the page editor, select a card, press ⌥⌘K, name it, then Edit component, add a
+  variant and publish.
+
 ### Sell your plan in a bundle, and a fair price for buyers who own part of it (PRD 93, part D2) · New
 - A bundle can now include a plan. Pick **Add a plan** in its editor, then a term: **Months,
   prepaid** (1 to 36), which simply ends on its date, or **Starts the subscription**, where

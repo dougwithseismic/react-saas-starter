@@ -1,7 +1,8 @@
 /*
- * ⌘K in the page editor (PRD 77, part A): add a block, open another page,
- * publish or preview, change the viewport or zoom, find a layer, or run any
- * shortcut, by typing a few letters of it. Each shows its shortcut.
+ * ⌘K in the page editor (PRD 77, part A): add a block or a component, open
+ * another page, publish or preview, change the viewport or zoom, find a
+ * layer, or run any shortcut, by typing a few letters of it. Each shows its
+ * shortcut.
  */
 import { ROOT_NODE, useEditor } from "@craftjs/core";
 import {
@@ -19,6 +20,7 @@ import {
   ArrowDown,
   ArrowUp,
   ClipboardPaste,
+  Component as ComponentIcon,
   Copy,
   CopyPlus,
   CornerDownRight,
@@ -39,6 +41,7 @@ import {
   Trash2,
   Undo2,
   Ungroup,
+  Unlink,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -46,6 +49,8 @@ import { type ReactNode, useMemo, useState } from "react";
 import { pagesOptions } from "../admin/queries";
 import { insertGroups } from "./blocks";
 import { writeLayersAsync } from "./clipboard";
+import { componentsOptions } from "./components/queries";
+import { useComponentTools } from "./components/tools";
 import { iconFor, layerIcon, layerLabel } from "./icons";
 import { blockLabel, useInsertBlock } from "./insert";
 import { revealLayer, useLayerTools } from "./layer-actions";
@@ -95,6 +100,13 @@ export function CommandPalette({
   actions: PaletteActions;
 }) {
   const tools = useLayerTools();
+  const components = useComponentTools();
+  const componentList = useQuery({
+    ...componentsOptions,
+    enabled: !!components,
+  });
+  // What the selection allows, read as it opens.
+  const [can] = useState(() => components?.can());
   const insert = useInsertBlock();
   const { actions, query } = useEditor();
   const [search, setSearch] = useState("");
@@ -291,6 +303,49 @@ export function CommandPalette({
               <CornerDownRight />,
               () => tools.select("child"),
             )}
+          </CommandGroup>
+        )}
+        {edits && components && can && (
+          <CommandGroup heading="Components">
+            {can.create &&
+              shortcutItem(
+                "createComponent",
+                "Create component",
+                <ComponentIcon />,
+                () => components.create(),
+                ["reusable", "symbol"],
+              )}
+            {can.detach &&
+              shortcutItem("detach", "Detach instance", <Unlink />, () =>
+                components.detach(),
+              )}
+            {can.instance && (
+              <CommandItem
+                value="edit component"
+                keywords={["main", "variants"]}
+                onSelect={run(() => {
+                  const one = can.instance;
+                  if (one) components.edit(one.component, one.variant, one.id);
+                })}
+              >
+                <Pencil />
+                Edit component
+              </CommandItem>
+            )}
+            {componentList.data?.components.map((component) => (
+              <CommandItem
+                key={component.id}
+                value={`add component ${component.name} ${component.id}`}
+                keywords={["insert", "instance"]}
+                onSelect={run(() => components.place(component.id))}
+              >
+                <ComponentIcon className="text-(--fr-component)" />
+                Add {component.name}
+                <span className="ml-auto text-(--fr-text-muted) text-[11px]">
+                  Component
+                </span>
+              </CommandItem>
+            ))}
           </CommandGroup>
         )}
         {act.openPage && (pages.data?.pages.length ?? 0) > 1 && (

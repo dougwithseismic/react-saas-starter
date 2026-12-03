@@ -33,6 +33,7 @@ import { type FormEvent, useId, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { relativeTime } from "../account/shared";
+import { plural } from "../experiments/queries";
 import { fromLocalInput, toLocalInput } from "../experiments/schedule";
 import { pageScheduleOptions, pageSchedulePath, pagesOptions } from "./queries";
 
@@ -185,6 +186,7 @@ function ScheduleForm({
   action,
   live,
   schedules,
+  components,
   onDone,
   beforeSave,
 }: {
@@ -192,6 +194,7 @@ function ScheduleForm({
   action: PageScheduleAction;
   live: boolean;
   schedules: PageSchedules | undefined;
+  components?: string[];
   onDone: () => void;
   beforeSave?: () => Promise<void>;
 }) {
@@ -225,7 +228,7 @@ function ScheduleForm({
       /* The schedule publishes whatever is saved at the time. */
     }
     set.mutate(
-      { action, at },
+      { action, at, ...(components ? { components } : {}) },
       {
         onSuccess: (saved) => {
           toast.success(scheduleSummary(saved));
@@ -248,7 +251,15 @@ function ScheduleForm({
         </DialogTitle>
         <DialogDescription>
           {action === "publish"
-            ? "The page goes live at this time with its draft as it is then, so edits you make before it are included. Publishing by hand before then cancels it."
+            ? `The page goes live at this time with its draft as it is then, so edits you make before it are included${
+                components?.length
+                  ? `, and ${plural(components.length, "component")} ${components.length === 1 ? "goes" : "go"} live with it`
+                  : ""
+              }. Publishing by hand before then cancels it.${
+                !components && current?.components.length
+                  ? ` Saved here it publishes the page alone, without the ${plural(current.components.length, "component")} chosen in the editor; schedule it from the editor to keep ${current.components.length === 1 ? "it" : "them"}.`
+                  : ""
+              }`
             : "The page comes down at this time. Visitors to its address get the not found page. Unpublishing by hand before then cancels it."}
         </DialogDescription>
       </div>
@@ -337,6 +348,7 @@ export function ScheduleDialog({
   pageId,
   action,
   live,
+  components,
   onClose,
   beforeSave,
 }: {
@@ -345,6 +357,12 @@ export function ScheduleDialog({
   action: PageScheduleAction | null;
   /** Whether the page is published now. */
   live: boolean;
+  /**
+   * The components (PRD 78) a publish publishes with it, as the editor
+   * asked. Left out, it publishes the page alone, dropping any a publish
+   * moved had.
+   */
+  components?: string[];
   onClose: () => void;
   /** Saves the draft first, from the editor. */
   beforeSave?: () => Promise<void>;
@@ -362,6 +380,7 @@ export function ScheduleDialog({
               action={action}
               live={live}
               schedules={query.data}
+              components={components}
               onDone={onClose}
               beforeSave={beforeSave}
             />
