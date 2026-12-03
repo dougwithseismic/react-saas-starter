@@ -317,3 +317,26 @@ Open items:
   (`workshop-live.spec.ts`), failed once when run beside other specs at two workers. It passes
   alone and repeated, and it passed on main in the same combination. The stacked layout only
   loads frames near the screen, which races under load.
+
+### Part B in production (2026-12-03)
+
+Merged as 5c4164cb (#160) and deployed. Migration `0094_compare-share-links` added two nullable
+columns, with a check that both or neither are set, to `page_preview_links`. No site patch.
+
+What was checked in production, read-only:
+
+- **The demo viewer:**
+  - the Features page's draft and live sides answer 200;
+  - variants a and b of the sample headline test answer 200 as `x.sample_tour_headline_test.a`
+    and `.b`, drawn on the home page.
+- **Share links:** a made-up share token answers 404 at `/api/preview/compare/<token>` and at its
+  slot, with `cache-control: private, no-store` and `x-robots-tag: noindex, nofollow`.
+- **Compare with main:** `GET /api/admin/design/main` answers 404 for the viewer, because the
+  route isn't in the production build.
+
+Still open:
+- A component's variants against its baseline waits for PRD 109 part A.
+- A header or footer test is compared on the header's or footer's own page.
+- A test on one product's page is compared on the general Product page.
+- The workshop's component view keeps its own width controls.
+
