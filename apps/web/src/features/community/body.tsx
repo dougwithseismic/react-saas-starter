@@ -372,3 +372,53 @@ export function Reactions({
     </div>
   );
 }
+
+/** A button that asks once more before it does something hard to undo. */
+export function ConfirmButton({
+  label,
+  question,
+  onConfirm,
+  disabled,
+}: {
+  label: string;
+  question: string;
+  onConfirm: () => void;
+  disabled?: boolean;
+}) {
+  const [asking, setAsking] = useState(false);
+  if (!asking)
+    return (
+      <button
+        type="button"
+        className="cm-action"
+        disabled={disabled}
+        onClick={() => setAsking(true)}
+      >
+        {label}
+      </button>
+    );
+  return (
+    <fieldset className="cm-confirm" aria-label={question}>
+      <span>{question}</span>
+      <button
+        type="button"
+        className="cm-action"
+        data-tone="danger"
+        disabled={disabled}
+        onClick={() => {
+          setAsking(false);
+          onConfirm();
+        }}
+      >
+        {label}
+      </button>
+      <button
+        type="button"
+        className="cm-action"
+        onClick={() => setAsking(false)}
+      >
+        Keep it
+      </button>
+    </fieldset>
+  );
+}

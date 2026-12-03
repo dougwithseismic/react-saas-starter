@@ -33,6 +33,7 @@ import type { ReactNode } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { type ContentSort, overviewOptions } from "../analytics/queries";
 import { count, percent, shortDay } from "../experiments/queries";
+import { CommunityView } from "./community-report";
 import { ContentView } from "./content-report";
 import { EmptyRow, ListToolbar, Tile } from "./list";
 import { NewsletterView } from "./newsletter-report";
@@ -299,7 +300,7 @@ export default function AdminAnalyticsPage() {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ListToolbar title="Analytics">
-        {view === "speed" ? (
+        {view === "community" ? null : view === "speed" ? (
           <Segmented
             type="single"
             aria-label="Window"
@@ -375,7 +376,8 @@ export default function AdminAnalyticsPage() {
                     value === "content" ||
                     value === "speed" ||
                     value === "store" ||
-                    value === "newsletter"
+                    value === "newsletter" ||
+                    value === "community"
                       ? value
                       : undefined,
                 }),
@@ -397,9 +399,14 @@ export default function AdminAnalyticsPage() {
             <SegmentedItem value="newsletter" className="px-2.5">
               Newsletter
             </SegmentedItem>
+            <SegmentedItem value="community" className="px-2.5">
+              Community
+            </SegmentedItem>
           </Segmented>
         </div>
-        {view === "newsletter" ? (
+        {view === "community" ? (
+          <CommunityView />
+        ) : view === "newsletter" ? (
           <NewsletterView
             days={days}
             first={search.touch === "first"}

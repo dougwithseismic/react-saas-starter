@@ -924,6 +924,8 @@ export type CommunityNotification = z.infer<typeof communityNotificationSchema>;
 export const communityNotificationsSchema = z.object({
   notifications: z.array(communityNotificationSchema),
   unread: z.number().int(),
+  /** The member's notification settings page (part A2). */
+  settings: z.string(),
 });
 export type CommunityNotifications = z.infer<
   typeof communityNotificationsSchema
@@ -1150,6 +1152,8 @@ export function communityEmailTopicSentence(
 export const communityUnsubscribeSchema = z.object({
   /** What it turned off, as a phrase: "the community digest". */
   turnedOff: z.string(),
+  /** The member's settings page, to change it back (after signing in). */
+  settings: z.string(),
 });
 
 /* Part A2: reports, the queue, mutes and bans ---------------------------- */
@@ -1202,7 +1206,7 @@ export const communityQueueItemSchema = z.object({
     space: communitySpaceRefSchema,
     title: z.string(),
     body: z.string(),
-    author: z.object({ id: z.string().nullable(), name: z.string() }),
+    author: communityAuthorSchema.pick({ id: true, name: true, role: true }),
     createdAt: z.string(),
     removed: removedSchema,
   }),
@@ -1218,7 +1222,10 @@ export const communityQueueItemSchema = z.object({
       ),
       notes: z.array(z.string()),
       firstAt: z.string(),
-      /** Waiting longer than the community allows, so admins see it too. */
+      /**
+       * Sent to admins: it waited longer than the community allows, or the
+       * space has no moderator of its own.
+       */
       escalated: z.boolean(),
     })
     .nullable(),

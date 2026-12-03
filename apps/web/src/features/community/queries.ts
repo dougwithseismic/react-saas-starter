@@ -6,11 +6,17 @@
  */
 import {
   adminCommunitySchema,
+  type CommunityAnalytics,
   type CommunityLayout,
+  type CommunityMuteInput,
   type CommunityPostEdit,
   type CommunityPostInput,
+  type CommunityPreferencesInput,
   type CommunityReplyInput,
-  type CommunitySettings,
+  type CommunityReportInput,
+  type CommunityResolution,
+  type CommunitySettingsInput,
+  communityAnalyticsSchema,
   communityFeedSchema,
   communityHistorySchema,
   communityImageSchema,
@@ -18,10 +24,13 @@ import {
   communityNotificationCountSchema,
   communityNotificationsSchema,
   communityOverviewSchema,
+  communityPreferencesSchema,
+  communityQueueSchema,
   communityReactorsSchema,
   communitySearchSchema,
   communitySettingsSchema,
   communityThreadSchema,
+  communityUnsubscribeSchema,
   type ReactionKey,
   reactionCountSchema,
   type SpaceInput,
@@ -64,14 +73,45 @@ export const feedOptions = (space: string | null) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
 
+/** A thread, read again every 15 seconds while it's open (part A2). */
 export const threadOptions = (postId: string) =>
   queryOptions({
     queryKey: [...communityKey, "thread", postId],
     queryFn: ({ signal }) =>
       api(postApi(postId), communityThreadSchema, signal),
+    refetchInterval: 15_000,
     retry: (count, error) =>
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
+
+/**
+ * A feed's newest posts, polled every 30 seconds (part A2), so the page can
+ * offer "New activity" without moving what the member is reading.
+ */
+export const feedHeadOptions = (space: string | null) =>
+  queryOptions({
+    queryKey: [...communityKey, "feed-head", space],
+    queryFn: ({ signal }) =>
+      api(`${base}/feed${queryString({ space })}`, communityFeedSchema, signal),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+
+/** The member's notification settings (part A2). */
+export const preferencesOptions = queryOptions({
+  queryKey: [...communityKey, "preferences"],
+  queryFn: ({ signal }) =>
+    api(`${base}/preferences`, communityPreferencesSchema, signal),
+});
+
+/** Reports, held posts and mutes in the spaces the viewer moderates. */
+export const moderationOptions = queryOptions({
+  queryKey: [...communityKey, "moderation"],
+  queryFn: ({ signal }) =>
+    api(`${base}/moderation`, communityQueueSchema, signal),
+  refetchInterval: 60_000,
+});
 
 export const searchOptions = (q: string) =>
   queryOptions({
@@ -122,6 +162,12 @@ export const adminCommunityOptions = queryOptions({
     api("/api/admin/community", adminCommunitySchema, signal),
 });
 
+export const communityAnalyticsOptions = queryOptions({
+  queryKey: [...adminKey, "community", "analytics"],
+  queryFn: ({ signal }): Promise<CommunityAnalytics> =>
+    api("/api/admin/community/analytics", communityAnalyticsSchema, signal),
+});
+
 /** Everything the community shows, read again after a change. */
 export function refreshCommunity(client: QueryClient) {
   return client.invalidateQueries({ queryKey: communityKey });
@@ -139,7 +185,7 @@ export const createPost = (
 ) =>
   post(
     `${base}/spaces/${encodeURIComponent(space)}/posts`,
-    z.object({ id: z.string(), space: z.string() }),
+    z.object({ id: z.string(), space: z.string(), held: z.boolean() }),
     input,
   );
 
@@ -154,7 +200,7 @@ export const editPost = (postId: string, input: CommunityPostEdit) =>
 export const replyTo = (postId: string, input: Required<CommunityReplyInput>) =>
   post(
     `${postApi(postId)}/replies`,
-    z.object({ id: z.string(), postId: z.string() }),
+    z.object({ id: z.string(), postId: z.string(), held: z.boolean() }),
     input,
   );
 
@@ -208,6 +254,35 @@ export const setAnswer = (postId: string, replyId: string | null) => {
     : remove(`${postApi(postId)}/answer`, answer);
 };
 
+/* Part A2: settings, reports and moderation ------------------------------- */
+
+export const savePreferences = (input: CommunityPreferencesInput) =>
+  post(`${base}/preferences`, communityPreferencesSchema, input, "PUT");
+
+/** An email's "turn these off" link, with no sign-in (the token proves it). */
+export const unsubscribeCommunity = (token: string) =>
+  post(`${base}/email/unsubscribe`, communityUnsubscribeSchema, { token });
+
+export const reportPost = (postId: string, input: CommunityReportInput) =>
+  post(`${postApi(postId)}/report`, z.object({ already: z.boolean() }), input);
+
+export const approvePost = (postId: string) =>
+  post(`${postApi(postId)}/approve`, ok);
+export const declinePost = (postId: string) =>
+  post(`${postApi(postId)}/decline`, ok);
+
+export const resolveReports = (postId: string, action: CommunityResolution) =>
+  post(`${base}/moderation/${encodeURIComponent(postId)}`, ok, { action });
+
+export const muteMember = (input: CommunityMuteInput) =>
+  post(
+    `${base}/mutes`,
+    z.object({ id: z.string(), userId: z.string() }),
+    input,
+  );
+export const unmuteMember = (muteId: string) =>
+  remove(`${base}/mutes/${encodeURIComponent(muteId)}`, ok);
+
 export const readNotifications = (ids?: string[]) =>
   post(`${base}/notifications/read`, ok, ids ? { ids } : {});
 
@@ -241,8 +316,17 @@ export const adminCommunity = {
   addModerator: (email: string, spaceId: string | null) =>
     post(`${adminBase}/moderators`, made, { email, spaceId }),
   removeModerator: (id: string) => remove(one("moderators", id), ok),
-  saveSettings: (settings: CommunitySettings) =>
+  saveSettings: (settings: CommunitySettingsInput) =>
     post(`${adminBase}/settings`, communitySettingsSchema, settings, "PUT"),
+  ban: (input: { userId?: string; email?: string; reason?: string }) =>
+    post(`${adminBase}/bans`, z.object({ userId: z.string() }), input),
+  unban: (userId: string) => remove(one("bans", userId), ok),
+  publishDraft: (id: string) =>
+    post(
+      `${one("drafts", id)}/publish`,
+      z.object({ id: z.string(), space: z.string() }),
+    ),
+  discardDraft: (id: string) => remove(one("drafts", id), ok),
   addPage: () =>
     post(`${adminBase}/page`, z.object({ added: z.array(z.string()) })),
 };

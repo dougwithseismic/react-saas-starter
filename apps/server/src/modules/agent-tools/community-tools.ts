@@ -171,7 +171,7 @@ export function communityTools({
         return {
           ...made,
           status: "draft",
-          review: "/admin/community?tab=drafts",
+          review: "/admin/community#drafts",
         };
       },
     }),

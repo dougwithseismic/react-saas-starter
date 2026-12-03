@@ -2,7 +2,9 @@
  * The header's bell (PRD 102, part A1): for a signed-in member who can read
  * a space, how many replies, mentions and reactions they haven't seen, read
  * again every minute and when the tab comes back. Opening it lists them;
- * following one marks it read. Not in the editor.
+ * following one marks it read. Part A2 adds new posts in followed spaces,
+ * moderators' outcomes and a link to the notification settings. Not in the
+ * editor.
  */
 import {
   type CommunityNotification,
@@ -141,8 +143,8 @@ function Panel({
         </p>
       ) : list.data.notifications.length === 0 ? (
         <p className="cm-bell-empty">
-          Nothing yet. Replies to you, mentions and reactions to your posts show
-          here.
+          Nothing yet. Replies to you, mentions, reactions to your posts and new
+          posts in the spaces you follow show here.
         </p>
       ) : (
         <ul className="cm-bell-list">
@@ -152,6 +154,20 @@ function Panel({
             </li>
           ))}
         </ul>
+      )}
+      {list.data && (
+        <a
+          href={list.data.settings}
+          className="cm-bell-settings"
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+            event.preventDefault();
+            onClose();
+            void router.navigate({ href: list.data.settings });
+          }}
+        >
+          Notification settings
+        </a>
       )}
     </div>
   );

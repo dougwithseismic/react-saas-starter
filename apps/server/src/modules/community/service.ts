@@ -2697,10 +2697,9 @@ export function createCommunity(
           },
           title: top ? titleOf(top) : "",
           body: post.body,
-          author: {
-            id: author?.id ?? null,
-            name: author?.name ?? "Former member",
-          },
+          author: (({ id, name, role }) => ({ id, name, role }))(
+            authorOf(scope, author, space?.row.id ?? post.spaceId),
+          ),
           createdAt: post.createdAt.toISOString(),
           removed: removedOf(post),
         };
@@ -3145,6 +3144,7 @@ export function createCommunity(
           };
         }),
         unread: Number(unread?.count ?? 0),
+        settings: communityHref.settings(path),
       };
     },
 

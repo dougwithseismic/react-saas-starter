@@ -19,7 +19,7 @@ import {
 } from "@repo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { Lock, Menu, Search, X } from "lucide-react";
+import { Bell, Lock, Menu, Search, ShieldCheck, X } from "lucide-react";
 import {
   type FormEvent,
   type ReactNode,
@@ -36,7 +36,9 @@ import { defineBlock } from "../site/kit/ui";
 import { signInHref, signUpHref } from "../site/paywall/actions";
 import { PostComposer } from "./composer";
 import { Feed, SearchResults } from "./feed";
+import { ModerationView } from "./moderation";
 import { overviewOptions, problemOf, visitCommunity } from "./queries";
+import { CommunitySettingsView } from "./settings";
 import { Thread } from "./thread";
 import "../answers/answers.css";
 import "./community.css";
@@ -415,6 +417,9 @@ function SpaceView({
         )
       ) : (
         <>
+          {writable && space.postNote && (
+            <p className="cm-note">{space.postNote}</p>
+          )}
           {writable && space.canPost && (
             <NewPost spaces={[space]} space={space} base={base} />
           )}
@@ -476,7 +481,7 @@ function Live({ likelyHome }: { likelyHome: boolean }) {
   const data = overview.data;
   const base = data.path;
   const at = communityAddress(base, pathname) ?? { view: "home" as const };
-  const current = at.view === "home" ? null : at.space;
+  const current = at.view === "space" || at.view === "post" ? at.space : null;
   return (
     <Frame
       heading={at.view === "home"}
@@ -485,10 +490,61 @@ function Live({ likelyHome }: { likelyHome: boolean }) {
         <>
           <SpaceDrawer overview={data} base={base} current={current} />
           {data.signedIn && <SearchBox base={base} q={q} />}
+          {data.signedIn && (
+            <span className="cm-tools-end">
+              {data.queue !== null && (
+                <SiteLink
+                  href={communityHref.moderation(base)}
+                  className="cm-tool"
+                  aria-current={at.view === "moderation" ? "page" : undefined}
+                >
+                  <ShieldCheck size={16} aria-hidden="true" />
+                  <span className="cm-tool-label">Moderation</span>
+                  {data.queue > 0 && (
+                    <span className="cm-count">
+                      {data.queue}
+                      <span className="cm-sr"> waiting</span>
+                    </span>
+                  )}
+                </SiteLink>
+              )}
+              <SiteLink
+                href={communityHref.settings(base)}
+                className="cm-tool"
+                aria-current={at.view === "settings" ? "page" : undefined}
+                aria-label="Notification settings"
+                title="Notification settings"
+              >
+                <Bell size={16} aria-hidden="true" />
+              </SiteLink>
+            </span>
+          )}
         </>
       }
     >
-      {at.view === "home" ? (
+      {!data.signedIn &&
+      (at.view === "settings" || at.view === "moderation") ? (
+        <SignInCard
+          path={pathname}
+          text="Sign in to change what the community tells you."
+        />
+      ) : at.view === "settings" ? (
+        <CommunitySettingsView base={base} readOnly={data.readOnly} />
+      ) : at.view === "moderation" ? (
+        data.queue === null ? (
+          <div className="cm-empty">
+            <p>The moderation queue is for the community's moderators.</p>
+            <SiteLink
+              href={communityHref.home(base)}
+              className="cm-link-button"
+            >
+              Back to the community
+            </SiteLink>
+          </div>
+        ) : (
+          <ModerationView base={base} />
+        )
+      ) : at.view === "home" ? (
         <Home overview={data} base={base} q={q} />
       ) : at.view === "space" ? (
         <SpaceView overview={data} base={base} slug={at.space} />

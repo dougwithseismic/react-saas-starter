@@ -8,6 +8,7 @@ import {
   communityFeedSchema,
   communityGroupInputSchema,
   communityHistorySchema,
+  communityHref,
   communityImageSchema,
   communityLayoutSchema,
   communityMentionCandidatesSchema,
@@ -1025,8 +1026,12 @@ export function communityRoutes(
           if (!found)
             throw new HTTPException(404, { message: "That link isn't valid" });
           c.set("auditSkip", true);
+          const [turnedOff, saved] = await Promise.all([
+            community.turnOff(found.userId, found.topic),
+            community.settings(),
+          ]);
           return c.json(
-            { turnedOff: await community.turnOff(found.userId, found.topic) },
+            { turnedOff, settings: communityHref.settings(saved.path) },
             200,
           );
         },
