@@ -16,6 +16,7 @@
 //   node apps/server/dist/site-patch.mjs --skip glossary  # no glossary terms
 //   node apps/server/dist/site-patch.mjs --skip store-samples  # no sample products
 //   node apps/server/dist/site-patch.mjs --skip community-samples  # no sample spaces
+//   node apps/server/dist/site-patch.mjs --skip sample-components  # no sample components
 //   node apps/server/dist/site-patch.mjs --replace home   # over its edits
 //
 // `--skip <slug>` and `--replace <slug>` (or its address, like /pricing)
@@ -31,7 +32,10 @@ import {
   describeCommunitySamples,
   installCommunitySamples,
 } from "./modules/community/samples.js";
-import { sitePatchComponents } from "./modules/components/samples.js";
+import {
+  sitePatchComponents,
+  skippedSampleComponents,
+} from "./modules/components/samples.js";
 import { installSampleCourse } from "./modules/courses/service.js";
 import { createGlossary } from "./modules/glossary/service.js";
 import { createAppEvents } from "./modules/hooks/service.js";
@@ -68,16 +72,19 @@ for (let index = 0; index < args.length; index++) {
   } else problems.push(`Unknown argument ${arg}`);
 }
 // `--skip glossary` leaves the template's glossary out (PRD 96),
-// `--skip store-samples` the store's sample products (PRD 98) and
-// `--skip community-samples` the community's sample spaces (PRD 102).
+// `--skip store-samples` the store's sample products (PRD 98),
+// `--skip community-samples` the community's sample spaces (PRD 102) and
+// `--skip sample-components` the sample components (PRD 78, part A2).
 const skipGlossary = lists.skip.includes("glossary");
 const skipSamples = lists.skip.includes("store-samples");
 const skipCommunity = lists.skip.includes("community-samples");
+const skipComponents = lists.skip.includes("sample-components");
 const skip = lists.skip.filter(
   (slug) =>
     slug !== "glossary" &&
     slug !== "store-samples" &&
-    slug !== "community-samples",
+    slug !== "community-samples" &&
+    slug !== "sample-components",
 );
 const { replace } = lists;
 const slugs = new Set(siteTemplate.map((page) => page.slug));
@@ -160,8 +167,8 @@ try {
             apply,
           ),
     // The sample components (PRD 78, part A2), before the pages that hold
-    // their instances.
-    components: sitePatchComponents,
+    // their instances; left out, the pages draw their cards as plain layers.
+    components: skipComponents ? skippedSampleComponents : sitePatchComponents,
   });
   console.log(
     describeSitePatch(patch.actions, {

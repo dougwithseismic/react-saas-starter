@@ -125,6 +125,7 @@ import {
   pagePasswordMatches,
 } from "./gate.js";
 import { refuseUnsafeLinks } from "./links.js";
+import { templatePoint } from "./template-patch.js";
 import { recordFirstVersions, recordVersion } from "./versions.js";
 
 type Row = typeof schema.pages.$inferSelect;
@@ -2199,18 +2200,24 @@ export function createPages(
      * address is already taken are left alone, so it never overwrites
      * anyone's work. The whole template comes with its sample components
      * (PRD 78, part A2), which the about page's cards are instances of: a
-     * missing one is added first, never one an admin deleted, and a page
-     * holds instances only of the ones the site has.
+     * missing one is added first, never one an admin deleted, each add or
+     * update audited as the admin (`actorEmail`) in the same transaction,
+     * and a page holds instances only of the ones whose live copy is the
+     * template's.
      */
     async installTemplate(
       actorId: string,
-      { only }: { only?: readonly string[] } = {},
+      {
+        only,
+        actorEmail = "",
+      }: { only?: readonly string[]; actorEmail?: string } = {},
     ) {
       const at = now();
       const chosen = only
         ? siteTemplate.filter((page) => only.includes(page.slug))
         : siteTemplate;
-      if (!chosen.length) return { created: [], skipped: [], components: [] };
+      if (!chosen.length)
+        return { created: [], skipped: [], components: [], updated: [] };
       const rowsFor = (ready: ReadonlySet<string>) =>
         chosen.map((page) => {
           const content = withSampleComponents(templateContent(page), ready);
@@ -2231,23 +2238,42 @@ export function createPages(
             updatedAt: at,
           };
         });
-      const { created, components } = await db.transaction(async (tx) => {
-        const samples = only
-          ? { ready: await readySampleComponents(tx), added: [] }
-          : await installSampleComponents(tx, { apply: true, at, actorId });
-        const inserted = await tx
-          .insert(pages)
-          .values(rowsFor(samples.ready))
-          .onConflictDoNothing({ target: pages.slug })
-          .returning({
-            id: pages.id,
-            slug: pages.slug,
-            published: pages.published,
-          });
-        // Published as they're added: each starts its history (PRD 81).
-        await recordFirstVersions(tx, inserted, { actorId, at });
-        return { created: inserted, components: samples.added };
-      });
+      const { created, components, updated } = await db.transaction(
+        async (tx) => {
+          const samples = only
+            ? {
+                ready: await readySampleComponents(tx),
+                added: [],
+                updated: [],
+              }
+            : await installSampleComponents(tx, {
+                apply: true,
+                at,
+                actorId,
+                audit: {
+                  actorId,
+                  actorEmail,
+                  details: { templateInstall: true, templatePoint },
+                },
+              });
+          const inserted = await tx
+            .insert(pages)
+            .values(rowsFor(samples.ready))
+            .onConflictDoNothing({ target: pages.slug })
+            .returning({
+              id: pages.id,
+              slug: pages.slug,
+              published: pages.published,
+            });
+          // Published as they're added: each starts its history (PRD 81).
+          await recordFirstVersions(tx, inserted, { actorId, at });
+          return {
+            created: inserted,
+            components: samples.added,
+            updated: samples.updated,
+          };
+        },
+      );
       return {
         created: created.map((row) => row.slug),
         skipped: chosen
@@ -2255,6 +2281,8 @@ export function createPages(
           .filter((slug) => !created.some((row) => row.slug === slug)),
         /** The sample components it added, by name. */
         components,
+        /** The older copies of them it brought up to the template, by name. */
+        updated,
       };
     },
   };

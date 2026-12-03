@@ -25,25 +25,19 @@ import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
-import {
-  pageContentSchema,
-  sampleDataPrefix,
-  siteTemplate,
-  templateContent,
-  withSampleComponents,
-} from "@repo/contracts";
+import { sampleDataPrefix } from "@repo/contracts";
 import { createDatabase, eq, schema } from "@repo/db";
 import { migrateDatabase } from "@repo/db/migrate";
 import { readEnvironment } from "../src/config/env.js";
 import { createAnswers } from "../src/modules/answers/service.js";
 import { createAuth } from "../src/modules/auth/auth.js";
 import { installCommunitySamples } from "../src/modules/community/samples.js";
-import { installSampleComponents } from "../src/modules/components/samples.js";
 import { installSampleCourse } from "../src/modules/courses/service.js";
 import {
   applySampleData,
   planSampleData,
 } from "../src/modules/demo/sample-data.js";
+import { resetTemplatePages } from "../src/modules/pages/template-reset.js";
 import { createStoreSamples } from "../src/modules/store/samples.js";
 import { stageBusinessClips } from "./demos-stage-biz.js";
 import { stageSite } from "./demos-stage-site.js";
@@ -109,28 +103,8 @@ try {
   // The site as it ships (site:reset), with its sample components (PRD 78,
   // part A2) and answers library.
   const at = new Date();
-  const { ready } = await installSampleComponents(db, { apply: true, at });
-  await db.insert(schema.pages).values(
-    siteTemplate.map((page) => {
-      const content = pageContentSchema.parse(
-        withSampleComponents(templateContent(page), ready),
-      );
-      return {
-        id: crypto.randomUUID(),
-        slug: page.slug,
-        title: page.title,
-        description: page.description,
-        content,
-        published: {
-          title: page.title,
-          description: page.description,
-          content,
-        },
-        publishedAt: at,
-        createdAt: at,
-        updatedAt: at,
-      };
-    }),
+  await db.transaction((tx) =>
+    resetTemplatePages(tx, { at, details: { demosStage: true } }),
   );
   await createAnswers(db).installTemplate(null);
   // The sample course, for its lesson clips (PRD 99, part B2).

@@ -202,7 +202,36 @@ test("the site patch's line about the sample components", () => {
       },
       true,
     ),
-    "Components: Brought the sample Stat card up to the template, as nobody had changed it; left Feature card alone, because an admin deleted it. Insert → Components in the page editor shows them.",
+    "Components: Brought the sample Stat card up to the template, as it was an older template's copy; left Feature card alone, because an admin deleted it. Insert → Components in the page editor shows them.",
+  );
+  // Why a page draws a sample's cards as layers is said, each time.
+  assert.equal(
+    describeSampleComponents(
+      {
+        added: [],
+        updated: [],
+        kept: [
+          { name: "Feature card", reason: "changed" },
+          { name: "Stat card", reason: "draft" },
+        ],
+      },
+      false,
+    ),
+    "Components: Left Feature card alone, because an admin changed it, so the template's pages draw its cards as plain layers instead; left Stat card alone, because it has unpublished changes (its live copy is still the template's, so pages keep using it).",
+  );
+  assert.match(
+    describeSampleComponents(
+      {
+        added: ["Stat card"],
+        updated: [],
+        kept: [
+          { name: "Feature card", reason: "name" },
+          { name: "Feature card", reason: "full" },
+        ],
+      },
+      true,
+    ),
+    /^Components: Added the sample Stat card, .*; left Feature card out, because a component took its name while the patch ran, so the template's pages draw its cards as plain layers; left Feature card out, because the site has 200 components, the most it can, so the template's pages draw its cards as plain layers\. Insert/,
   );
   assert.equal(
     describeSampleComponents({ added: [], updated: [], kept: [] }, true),

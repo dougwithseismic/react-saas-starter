@@ -455,17 +455,20 @@ export function pageRoutes(
           },
         }),
         async (c) => {
-          const { components, ...installed } = await pages.installTemplate(
-            actor(c),
-          );
+          const { components, updated, ...installed } =
+            await pages.installTemplate(actor(c), {
+              actorEmail: c.get("session").user.email,
+            });
           // Both skip addresses in use, so after a failure here a retry is safe.
           await onTemplateInstall?.(actor(c));
           // Which template the site now has, so the site patch can tell a
           // page deleted here from one a later release adds (PRD 91), and
-          // the sample components it added (PRD 78, part A2).
+          // the sample components it added or brought up to the template
+          // (PRD 78, part A2; each has its own entry too).
           c.set("auditDetails", {
             templatePoint,
             ...(components.length ? { components } : {}),
+            ...(updated.length ? { componentsUpdated: updated } : {}),
           });
           return c.json(installed, 200);
         },

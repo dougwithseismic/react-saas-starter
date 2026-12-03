@@ -19,7 +19,7 @@ import type {
   ComponentProp,
   ComponentVariant,
 } from "../components.js";
-import { expandInstances } from "../components.js";
+import { componentIdsIn, expandInstances } from "../components.js";
 import type { Styles } from "../layout.js";
 import type { PageContent } from "../pages.js";
 import { sampleComponentIds } from "../sample-data.js";
@@ -287,4 +287,26 @@ export function withSampleComponents(
   );
   if (missing.size === 0) return content;
   return expandInstances(content, byId, { drafts: false, only: missing });
+}
+
+/**
+ * A template page's content for each set of the sample components a site
+ * could have: with all of them (`content` itself) first, then with each
+ * smaller set, the rest drawn as plain layers (withSampleComponents). Just
+ * `[content]` for a page without their instances. The site patch counts a
+ * page matching any of them as the template's, and site:versions records
+ * each, so a page written while a sample was missing never reads as edited.
+ */
+export function withEachSampleSet(content: PageContent): PageContent[] {
+  const used = [...componentIdsIn(content)].filter((id) => byId.has(id));
+  const all = (1 << used.length) - 1;
+  const sets = [content];
+  for (let mask = all - 1; mask >= 0; mask--)
+    sets.push(
+      withSampleComponents(
+        content,
+        new Set(used.filter((_, index) => mask & (1 << index))),
+      ),
+    );
+  return sets;
 }

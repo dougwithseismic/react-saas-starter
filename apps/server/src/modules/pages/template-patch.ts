@@ -66,6 +66,7 @@ import {
   siteTemplate,
   templateContent,
   unsafeContentLink,
+  withEachSampleSet,
   withSampleComponents,
 } from "@repo/contracts";
 import {
@@ -154,6 +155,14 @@ export const pageFingerprint = (page: Snapshot) =>
 const same = (a: Snapshot, b: Snapshot) =>
   pageFingerprint(a) === pageFingerprint(b);
 
+/**
+ * A component's tree, props and variants as a short hash: how the sample
+ * components (PRD 78, part A2) tell an older template's copy from one a
+ * person changed (components/samples.ts).
+ */
+export const componentFingerprint = (data: unknown) =>
+  createHash("sha256").update(canonical(data)).digest("hex").slice(0, 16);
+
 export type StoredPage = {
   id: string;
   slug: string;
@@ -169,7 +178,16 @@ export type StoredPage = {
   offered?: string[];
 };
 
-export type TemplatePageRow = Snapshot & { slug: string; content: PageContent };
+export type TemplatePageRow = Snapshot & {
+  slug: string;
+  content: PageContent;
+  /**
+   * The fingerprints of the same template page with another set of the
+   * sample components drawn as instances (withEachSampleSet): a page that
+   * matches one is as up to date as one matching `content`.
+   */
+  alike?: string[];
+};
 
 export type PatchAction =
   | {
@@ -494,7 +512,15 @@ export function planSitePatch({
       description: row.description,
       content: row.content,
     };
-    if (row.published && same(row.published, page) && same(draft, page))
+    // The template's page, or it with another set of the sample
+    // components as instances (one was missing, or an admin has changed
+    // one since): up to date either way.
+    const current = new Set([pageFingerprint(page), ...(page.alike ?? [])]);
+    if (
+      row.published &&
+      current.has(pageFingerprint(row.published)) &&
+      same(draft, row.published)
+    )
       return { kind: "current", slug: page.slug };
     if (row.busy.length) return leave(row.busy.join("; "));
     if (!row.published) return leave("it isn't published");
@@ -955,8 +981,19 @@ export async function runSitePatch(
     const deleted = await deletedSlugs(tx, missing);
     // Every fingerprint on record, and the template's as it is now.
     const prints: Record<string, string[]> = { ...known };
+    const alike = new Map(
+      template.map((page) => [
+        page.slug,
+        withEachSampleSet(page.content).map((content) =>
+          pageFingerprint({ ...page, content }),
+        ),
+      ]),
+    );
     for (const page of template)
-      prints[page.slug] = [...(prints[page.slug] ?? []), pageFingerprint(page)];
+      prints[page.slug] = [
+        ...(prints[page.slug] ?? []),
+        ...(alike.get(page.slug) ?? []),
+      ];
     const { installed, reached } = await templateReach(tx, {
       slugs: [
         ...new Set([
@@ -995,6 +1032,7 @@ export async function runSitePatch(
     const pages = template.map((page) => ({
       ...page,
       content: withSampleComponents(page.content, samples?.ready ?? new Set()),
+      alike: alike.get(page.slug),
     }));
     const actions = plan(pages);
     // The glossary goes where the template is, or is about to be.

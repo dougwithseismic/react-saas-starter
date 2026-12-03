@@ -21,6 +21,7 @@ export {
   featureCardIcons,
   type TemplateComponent,
   templateComponents,
+  withEachSampleSet,
   withSampleComponents,
 } from "./components.js";
 export {
