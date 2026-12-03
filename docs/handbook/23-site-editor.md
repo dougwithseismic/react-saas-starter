@@ -1101,8 +1101,8 @@ when there's none) or `end`. `inPlaceOverlays` in `modules/overlays/site.ts` pic
 `overlayInPlacePerPage` (3) for the page, published, not paused, shown on it by its rule's page
 conditions (`overlayShowsOn`) and not stopped by an ended countdown, and `pages.site` returns
 them as `inPlace`. `page.tsx` adds a node for each (`withInPlaceOverlays`, an `InPlaceOverlay`
-block) to whichever version of the page the visitor gets, so it's in the server's HTML and
-nothing jumps; it removes any `InPlaceOverlay` node saved in the page first, so only the server's
+block) to whichever version of the page the visitor gets, and `loadSite` fetches its forms with
+the page's own, so it's whole in the server's HTML and nothing jumps; it removes any `InPlaceOverlay` node saved in the page first, so only the server's
 choice shows; `features/site/overlays/in-place.tsx` draws it in the overlay's own box like
 PRD 94's paywall in place, and sends `overlay_shown` (trigger `place`) once it scrolls into view
 and `overlay_converted` when its form is sent or a link in it is followed. If its countdown stops
@@ -1113,9 +1113,11 @@ inside its pages once published.
 
 The docs and the answers aren't site pages, so they get theirs from `GET /api/site/in-place?path=`
 (and `language`; public, cached for a minute; `overlays.inPlaceAt`), the same choice for an
-address no page answers. Their routes' loaders fetch it with the page (`ensureInPlaceAt` in
-`features/site/overlays/in-place-queries.ts`) and `InPlaceAt` (`in-place-at.tsx`) draws them
-after the text, so they're in the server's HTML too (PRD 106).
+address no page answers. Their routes' loaders fetch it and its forms with the page
+(`ensureInPlaceAt` in `features/site/overlays/in-place-queries.ts`) and `InPlaceAt`
+(`in-place-at.tsx`) draws them after the text, so they're whole in the server's HTML too (PRD
+106). `hydration.spec.ts` checks both: the guide's launch checklist and an answer's Was this
+helpful?.
 
 *Countdown (PRD 95).* The Countdown block (`site/blocks/countdown.tsx`, settings in
 `features/editor/countdown-block.tsx`, rules in `packages/contracts/src/countdown.ts`) counts to

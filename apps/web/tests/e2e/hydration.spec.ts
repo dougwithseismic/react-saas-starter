@@ -14,15 +14,19 @@ import {
   headHtml,
   isStorePageSlug,
   lockedPageNode,
+  overlaySettingsOf,
   overlayStarterContent,
   overlayStarterSettings,
   type PageComponentName,
   type ProductList,
   type PublicPage,
   type PublicProduct,
+  type SiteOverlay,
   type SitePage,
   type SitePaywall,
   type SiteStore,
+  showcaseForms,
+  showcaseOverlayIds,
   siteTemplate,
   starterPageContent,
   storePageSlugs,
@@ -277,6 +281,25 @@ function lockedPage(slug: keyof typeof lockedPages, open = false): PublicPage {
 }
 
 const parts = new Set(["site-header", "site-footer"]);
+// In-place overlays (PRD 95, 106) and their forms: the launch checklist
+// after the guide's article, and Was this helpful? after an answer. The
+// server draws them whole with the page, so nothing jumps.
+const guideAddress = "/guides/know-your-numbers";
+const showcaseForm = (id: string) => {
+  const form = showcaseForms.find((entry) => entry.id === id);
+  if (!form) throw new Error(`The template has the form ${id}`);
+  return form;
+};
+const checklistForm = showcaseForm("template_form_launch_checklist");
+const helpfulForm = showcaseForm("template_form_was_this_helpful");
+function showcaseOverlay(id: string, name: string): SiteOverlay {
+  const page = siteTemplate.find((entry) => entry.slug === `overlays/${name}`);
+  const content = page && templateContent(page);
+  const settings = content && overlaySettingsOf(content);
+  if (!page || !content || !settings)
+    throw new Error(`The template has the overlay ${name}`);
+  return { id, name, title: page.title, settings, content, targeted: true };
+}
 const answered = answerWithTerm("conversion rate");
 function published(slug: string, member = false): PublicPage | null {
   if (slug === "embeds") return embedsPage();
@@ -460,6 +483,16 @@ function answer(path: string, held = false, member = false): Response {
       experiments: [],
       personalised: held,
       ...(terms.length ? { terms } : {}),
+      ...(address === guideAddress
+        ? {
+            inPlace: [
+              showcaseOverlay(
+                showcaseOverlayIds.launchChecklist,
+                "launch-checklist",
+              ),
+            ],
+          }
+        : {}),
       ...(locked && member ? { paywalled: true, signedIn: true } : {}),
       ...(locked && !member
         ? { paywalled: true, signedIn: false, paywalls: [locked.paywall] }
@@ -467,6 +500,24 @@ function answer(path: string, held = false, member = false): Response {
     };
     return Response.json(body);
   }
+  const form = [checklistForm, helpfulForm].find(
+    (entry) => url.pathname === `/api/forms/${entry.id}`,
+  );
+  if (form)
+    return Response.json({
+      id: form.id,
+      slug: form.slug,
+      status: "live",
+      definition: form.definition,
+      turnstileSiteKey: null,
+    });
+  if (url.pathname === "/api/site/in-place")
+    return Response.json({
+      inPlace:
+        url.searchParams.get("path") === `/answers/${answered.slug}`
+          ? [showcaseOverlay(showcaseOverlayIds.helpful, "was-this-helpful")]
+          : [],
+    });
   if (url.pathname === "/api/changelog") return Response.json(changelog);
   // The glossary (PRD 96). Pages come with the terms they mention, so
   // nothing here serves the whole glossary.
@@ -713,6 +764,25 @@ for (const address of ["/", "/changelog"])
 
 // A page that waits for the visitor's audience or variant differs from the
 // server's HTML by design, so it is replaced once instead of hydrated.
+for (const [address, text] of [
+  [guideAddress, checklistForm.definition.settings.submitLabel],
+  [`/answers/${answered.slug}`, "Was this page helpful?"],
+] as const)
+  test(`${address}'s in-place overlay draws its form in the server's HTML`, async ({
+    page,
+    baseURL,
+  }) => {
+    const server = await render({
+      url: address,
+      origin: baseURL as string,
+      fetch: async (path) => answer(path),
+    });
+    // Drawn after the text, with its fields: nothing arrives late.
+    expect(server.html).toContain(text);
+    await expectHydrated(page, address, baseURL as string);
+    await expect(page.getByText(text).first()).toBeVisible();
+  });
+
 test("a held page is replaced, not hydrated", async ({ page, baseURL }) => {
   await expectHydrated(page, "/pricing", baseURL as string, { held: true });
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

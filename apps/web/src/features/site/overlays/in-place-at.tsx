@@ -1,9 +1,10 @@
 /*
  * The in-place overlays (PRD 95) on an address the site's own pages don't
  * answer, like a doc or an answer (PRD 106): what its pages put there,
- * drawn at the end, after the text. The route's loader fetches them with
- * the page (`ensureInPlaceAt`, in-place-queries.ts), so they're in the server's HTML and
- * nothing jumps; an address with none draws nothing.
+ * drawn at the end, after the text. The route's loader fetches them and
+ * their forms with the page (`ensureInPlaceAt`, in-place-queries.ts), so
+ * they're whole in the server's HTML and nothing jumps as it hydrates; an
+ * address with none draws nothing.
  */
 import { useQuery } from "@tanstack/react-query";
 import { SiteContext } from "../kit/editable";
