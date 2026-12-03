@@ -337,3 +337,7 @@ rules; B2 is the social proof block, the What's new corner and the plan quiz.
   same address.
 - No overlay rule reads a property yet ("role is Marketing").
 - Migration `0107_audience-properties`; no site patch.
+
+**In production (2026-12-03).** Live in #189 (c034d80d) with 188, 187 and 192 in one deploy.
+Migration `0107_audience-properties` is applied (109 in all) and `audience_properties` exists,
+empty until visitors answer. No site patch.
