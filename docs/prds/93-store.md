@@ -629,3 +629,37 @@ the fair upgrade price) is next.
   - The experiments list for the store's Product page shows every product's tests together.
   - The feeds' catalogue stamp doesn't change when a bundled course is published or unpublished,
     so a feed may wait for its next rebuild to notice.
+
+### Part D2 in production (2026-12-03)
+
+Merged as 3594a5b6 (#155), deployed 00:12Z (server and web SUCCESS), with migration
+`0091_store-bundle-plans`. No site patch. Gated locally because GitHub Actions is off: `pnpm
+verify` green on a fresh gate DB (server 911, web 951). The whole e2e suite had 1199 passed and 1
+failure, the compare race since fixed in #154, which passed 10 of 10 alone. After the money-review
+fixes, the store, billing, members-home and affiliates specs passed (144 passed, 2 skipped).
+
+An independent money review before merge found one blocker and nine should-fix issues. All were
+fixed with tests in 02cc182c:
+- a prepaid term no longer lets the same or a lower plan be subscribed to (409 `PREPAID`);
+- a refund recorded before the paid event now stops the grant and cancels the subscription;
+- concurrent grants take an advisory lock per workspace and plan;
+- revoking a term moves the queued terms up;
+- the upgrade credit is net of discounts and refunds, once per cart;
+- Stripe Tax saves the address on a subscription bundle's checkout;
+- the commission split uses the invoice's lines;
+- a failed delayed first payment cancels the subscription;
+- the docs now state per-seat starting quantity and plan ordering.
+
+Checked read-only in production as the demo viewer:
+- `GET /api/admin/store/products` lists 14 products across digital, course, bundle and physical.
+  The Fit for Business bundle carries `upgradeFloor`.
+- Its admin page shows What's included (two downloads and the course), "Add a plan" ("Months of a
+  plan, prepaid, or its subscription, started at checkout"), If bought separately £48.00 (save
+  £9.00), and the Fair upgrade price section.
+- `GET /api/members/home` answers with membership, included, orders and offers.
+
+Open:
+- `planTermEnd` chaining from a clamped month end loses days (31 Jan + 1 + 1 ends 28 Mar).
+- A cancel at Stripe that fails after commit is noted on the order but not retried.
+- The buyer isn't shown which workspace the plan goes to before paying.
+- Items inside a bundle earn no commission (per D1); the user may want to revisit.
