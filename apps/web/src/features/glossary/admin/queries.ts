@@ -8,9 +8,11 @@ import {
   glossaryImportResultSchema,
   glossaryMissingSchema,
   glossaryResultsSchema,
+  glossaryTranslationListSchema,
+  glossaryTranslationSchema,
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
-import { api, post } from "../../../lib/api";
+import { api, post, remove } from "../../../lib/api";
 import { adminKey } from "../../admin/queries";
 
 // Under the admin key, so admin-wide invalidation refreshes these too.
@@ -86,3 +88,54 @@ export const glossaryImports = {
 
 /** Every term as CSV, in the columns the import reads. */
 export const glossaryExportUrl = "/api/admin/glossary/export.csv";
+
+/* Translations (part B) ------------------------------------------------ */
+
+export const termTranslationsPath = (termId: string) =>
+  `${termPath(termId)}/translations`;
+export const termTranslationPath = (termId: string, language: string) =>
+  `${termTranslationsPath(termId)}/${encodeURIComponent(language)}`;
+
+/** The term's translations, with the site's other languages. */
+export const termTranslationsKey = (termId: string) =>
+  [...glossaryAdminKey, "translations", termId] as const;
+
+export const termTranslationsOptions = (termId: string) =>
+  queryOptions({
+    queryKey: termTranslationsKey(termId),
+    queryFn: ({ signal }) =>
+      api(termTranslationsPath(termId), glossaryTranslationListSchema, signal),
+  });
+
+export const termTranslationOptions = (termId: string, language: string) =>
+  queryOptions({
+    queryKey: [...termTranslationsKey(termId), language],
+    queryFn: ({ signal }) =>
+      api(
+        termTranslationPath(termId, language),
+        glossaryTranslationSchema,
+        signal,
+      ),
+  });
+
+/** Starting, publishing and removing a translation. Saves are the editor's. */
+export const termTranslations = {
+  start: (termId: string, language: string) =>
+    post(termTranslationsPath(termId), glossaryTranslationSchema, {
+      language,
+    }),
+  publish: (termId: string, language: string, baseUpdatedAt: string) =>
+    post(
+      `${termTranslationPath(termId, language)}/publish`,
+      glossaryTranslationSchema,
+      { baseUpdatedAt },
+    ),
+  unpublish: (termId: string, language: string) =>
+    post(
+      `${termTranslationPath(termId, language)}/unpublish`,
+      glossaryTranslationSchema,
+      {},
+    ),
+  remove: (termId: string, language: string) =>
+    remove(termTranslationPath(termId, language)),
+};

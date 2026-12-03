@@ -74,6 +74,7 @@ import {
 import { answerOptions } from "../../answers/queries";
 import { ChangedElsewhere, SaveStatus } from "../../editor/autosave";
 import { MarkdownEditor, outlineHint } from "../../markdown/markdown-editor";
+import { useReadOnly } from "../../store/admin/shared";
 import { GlossaryTerms } from "../links";
 import { glossaryKey, glossaryLinksOptions } from "../queries";
 import { TermView } from "../term-view";
@@ -93,6 +94,7 @@ import {
   termPath,
 } from "./queries";
 import { TermLinkSettings } from "./term-links";
+import { TermLanguages } from "./translations";
 import { RefreshTermWithAgent } from "./with-agent";
 
 const NO_AUTHOR = "none";
@@ -533,6 +535,7 @@ function Editor({
   } = useTermDraft(term);
   const [width, setWidth] = useState<"desktop" | "phone">("desktop");
   const [previewing, setPreviewing] = useState(false);
+  const readOnly = useReadOnly();
   const path = termPath(term.id);
   const refresh = (result: AdminGlossaryTerm) => {
     adopt(result);
@@ -788,6 +791,10 @@ function Editor({
               terms={terms}
               answers={answers}
             />
+            {/* Its translations (part B), each in its own editor. */}
+            <div className="px-2.5">
+              <TermLanguages term={term} readOnly={readOnly} />
+            </div>
             <div className="border-border border-t px-5 py-4">
               <ConfirmAction
                 title={`Delete "${draft.name || "this term"}"?`}

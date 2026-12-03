@@ -240,6 +240,9 @@ const AdminGlossaryImportPage = lazy(
   () => import("../features/glossary/admin/import"),
 );
 const GlossaryEditor = lazy(() => import("../features/glossary/admin/editor"));
+const GlossaryTranslationEditor = lazy(
+  () => import("../features/glossary/admin/translation-editor"),
+);
 const AdminAnswersPage = lazy(() => import("../features/answers/admin/list"));
 const AnswerEditor = lazy(() => import("../features/answers/admin/editor"));
 const AnswerTranslationEditor = lazy(
@@ -1689,6 +1692,19 @@ const glossaryEditor = createRoute({
     await requireSession(location);
   },
 });
+// A term's translation (PRD 96, part B), full window beside its original.
+const glossaryTranslationEditor = createRoute({
+  getParentRoute: () => root,
+  path: "/admin/glossary/$termId/translations/$language",
+  component: () => (
+    <AdminGate>
+      <GlossaryTranslationEditor />
+    </AdminGate>
+  ),
+  beforeLoad: async ({ location }) => {
+    await requireSession(location);
+  },
+});
 // An answer's translation (PRD 60), full window beside its original.
 const answerTranslationEditor = createRoute({
   getParentRoute: () => root,
@@ -1850,6 +1866,7 @@ const routeTree = root.addChildren([
   answerEditor,
   answerTranslationEditor,
   glossaryEditor,
+  glossaryTranslationEditor,
 ]);
 /**
  * One router per browser tab, or per request when the server renders a page
