@@ -2,6 +2,21 @@
 
 ## 2026-12-03
 
+### Pin notes on app screens and on the Map, clear resolved ones, and get a daily notes email (PRD 111, part B) · New
+- An app screen's map in **Admin → Design** now has **Screen and notes**: the screen as you see
+  it, at a phone's, a tablet's or a desktop's width, with its notes beside it. On your own
+  machine, **Annotate** pins a note on the part you click, as on a component; anywhere, your team
+  can read, reply and resolve.
+- **Annotate** on the Map, or the `A` key, pins a note on a component's or a screen's card where
+  you click. Open notes show as pins on their cards and move with them; click one to answer it
+  in that component's view.
+- **Clear resolved** in the Notes tab tidies away the resolved notes. Nothing is deleted.
+- Once a day, after 08:00 UTC, each admin gets one email listing the mentions they haven't read
+  and the notes ready to review, with links. A quiet day sends nothing.
+- Notes on a screen stay with your team: **Fix with agent** is for components, and your agent can
+  still read a screen's notes.
+- Try it: open the Map, press `A`, and click the Button's card.
+
 ### Checkout says which currency it charges · Improved
 - The cart and checkout's order summary now end with the currency you're charged in, by its
   code: "Charged in GBP (£)." A "$" alone could be US, Canadian or Australian dollars.

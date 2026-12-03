@@ -8,15 +8,17 @@
  * scrolls; compare's frames scroll inside, so there a drag or the wheel
  * over the layer scrolls the frame.
  */
-import type {
-  Annotation,
-  AnnotationElement,
-  AnnotationPin,
-  AnnotationStatus,
-  AnnotationView,
+import {
+  type Annotation,
+  type AnnotationElement,
+  type AnnotationPin,
+  type AnnotationStatus,
+  type AnnotationView,
+  annotationDrawnIn,
 } from "@repo/contracts";
 import { cn } from "@repo/ui";
 import {
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
   useCallback,
@@ -125,10 +127,11 @@ export function NoteLayer({
       notes.filter(
         (note) =>
           !note.resolvedAt &&
+          annotationDrawnIn(note.pin.view, spot.view) &&
           (note.variant ?? null) === spot.variant &&
           (spot.state === undefined || note.pin.state === spot.state),
       ),
-    [notes, spot.variant, spot.state],
+    [notes, spot.variant, spot.state, spot.view],
   );
 
   // Where each pin is now: on its element if it's still there, or where it
@@ -369,37 +372,46 @@ export function NoteLayer({
   );
 }
 
-/** A pin: a number to see, a thumb's width to tap. */
-function PinButton({
+/**
+ * A pin: a number (or on the Map, an icon) to see, a thumb's width to tap.
+ * `register` watches whether it's on screen.
+ */
+export function PinButton({
   id,
   register,
   label,
+  title,
   left,
   top,
   open,
   tone,
   unread,
+  big = false,
   onClick,
   children,
 }: {
   id: string;
-  register: (id: string) => (element: HTMLElement | null) => () => void;
+  register?: (id: string) => (element: HTMLElement | null) => () => void;
   label: string;
+  title?: string;
   left: number;
   top: number;
   open: boolean;
   tone: string;
   unread: boolean;
+  /** Larger, for the Map's cards. */
+  big?: boolean;
   onClick: () => void;
-  children: number;
+  children: ReactNode;
 }) {
-  const watch = useMemo(() => register(id), [register, id]);
+  const watch = useMemo(() => register?.(id), [register, id]);
   return (
     <button
       ref={watch}
       type="button"
       data-note-pin={id}
       aria-label={label}
+      title={title}
       aria-pressed={open}
       onClick={onClick}
       className="pointer-events-auto absolute grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center outline-none [&:focus-visible>span]:ring-2 [&:focus-visible>span]:ring-ring"
@@ -407,14 +419,20 @@ function PinButton({
     >
       <span
         className={cn(
-          "relative grid size-6 place-items-center rounded-full font-[650] text-[11px] tabular-nums shadow-popover ring-2 ring-white transition-transform",
+          "relative grid place-items-center rounded-full font-[650] text-[11px] tabular-nums shadow-popover ring-2 ring-white transition-transform",
+          big ? "size-8" : "size-6",
           tone,
           open && "scale-125 ring-tint",
         )}
       >
         {children}
         {unread && (
-          <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive ring-1 ring-white" />
+          <span
+            className={cn(
+              "absolute -top-0.5 -right-0.5 rounded-full bg-destructive ring-1 ring-white",
+              big ? "size-2.5" : "size-2",
+            )}
+          />
         )}
       </span>
     </button>

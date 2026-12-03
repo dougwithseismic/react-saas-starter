@@ -5,7 +5,9 @@
  * each note with its number, when, what it says, Reply, Resolve, and Fix
  * with agent, which hands it to the admin's agent as a design task (PRD
  * 109). Once the agent has made something, Ready to review opens compare.
- * Only a person resolves a note.
+ * Only a person resolves a note. Clear resolved (part B) archives the
+ * resolved ones: they leave the panel and its counts, and nothing is
+ * deleted.
  */
 import {
   type Annotation,
@@ -13,15 +15,24 @@ import {
   type AnnotationStatus,
   annotationFilterLabels,
   annotationFilters,
+  annotationFixable,
   annotationLimits,
   annotationReviewPath,
   annotationStatusLabels,
+  annotationViewLabels,
   type CommentPerson,
+  isAppRouteTarget,
   type PageComment,
 } from "@repo/contracts";
 import { Avatar, Badge, Button, Checkbox, cn, Kbd, toast } from "@repo/ui";
 import { useRouter } from "@tanstack/react-router";
-import { Check, MessageSquare, RotateCcw, Sparkles } from "lucide-react";
+import {
+  Archive,
+  Check,
+  MessageSquare,
+  RotateCcw,
+  Sparkles,
+} from "lucide-react";
 import {
   type MouseEvent,
   type ReactNode,
@@ -32,6 +43,7 @@ import {
 } from "react";
 import { CommentBody, Composer } from "../../editor/comments/composer";
 import { ago } from "../../editor/comments/thread";
+import { plural } from "../layout";
 import { pinTone } from "./layer";
 import type { AnnotationActions } from "./queries";
 
@@ -85,6 +97,7 @@ const failed = (what: string) => (error: Error) =>
   toast.error(`${what} didn't work: ${error.message}`);
 
 export function NotesPanel({
+  component,
   notes,
   counts,
   numbers,
@@ -99,6 +112,8 @@ export function NotesPanel({
   onAnnotate,
   onOpen,
 }: {
+  /** Whose notes these are: Clear resolved archives its resolved ones. */
+  component: string;
   notes: readonly Annotation[];
   counts: { open: number; resolved: number };
   numbers: ReadonlyMap<string, number>;
@@ -111,7 +126,8 @@ export function NotesPanel({
   actions: AnnotationActions;
   pending: boolean;
   annotating: boolean;
-  onAnnotate: (on: boolean) => void;
+  /** Turns annotate mode on and off; left out where pins can't be made. */
+  onAnnotate?: (on: boolean) => void;
   onOpen: (note: Annotation) => void;
 }) {
   const [filter, setFilter] = useState<AnnotationFilter>("all");
@@ -139,7 +155,11 @@ export function NotesPanel({
   );
   const picked = [...selected].filter((id) => live.has(id));
   // Fix all sends the notes picked, or else every note shown that the
-  // agent hasn't been asked about, up to a batch.
+  // agent hasn't been asked about, up to a batch. Notes on an app route's
+  // screen don't go to the agent as tasks.
+  const fixable = annotationFixable(component);
+  // What the notes are pinned on, for the prompts.
+  const noun = isAppRouteTarget(component) ? "screen" : "component";
   const sending = (
     picked.length
       ? picked
@@ -160,6 +180,16 @@ export function NotesPanel({
 
   const tally = (each: AnnotationFilter) =>
     notes.filter((note) => shows(each, note, me?.id)).length;
+  const clear = () =>
+    actions.clear.mutate(component, {
+      onSuccess: ({ cleared }) =>
+        toast.success(
+          cleared
+            ? `Cleared ${plural(cleared, "resolved note")}`
+            : "No resolved notes to clear",
+        ),
+      onError: failed("Clearing resolved notes"),
+    });
 
   return (
     <div className="grid gap-3 pb-3">
@@ -175,7 +205,19 @@ export function NotesPanel({
           </span>{" "}
           resolved
         </p>
-        {canWrite && (
+        {canWrite && counts.resolved > 0 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={actions.clear.isPending}
+            title="Archive the resolved notes: nothing is deleted"
+            onClick={clear}
+          >
+            <Archive />
+            Clear resolved
+          </Button>
+        )}
+        {canWrite && fixable && (
           <Button
             size="sm"
             className="ml-auto"
@@ -208,7 +250,7 @@ export function NotesPanel({
           </Button>
         ))}
       </fieldset>
-      {canWrite && (
+      {onAnnotate && (
         <Button
           variant={annotating ? "tinted" : "secondary"}
           aria-pressed={annotating}
@@ -217,8 +259,8 @@ export function NotesPanel({
         >
           <MessageSquare />
           {annotating
-            ? "Click the component to pin a note"
-            : "Pin a note on the component"}
+            ? `Click the ${noun} to pin a note`
+            : `Pin a note on the ${noun}`}
           <Kbd className="ml-auto">A</Kbd>
         </Button>
       )}
@@ -227,7 +269,7 @@ export function NotesPanel({
           {notes.length
             ? "No notes here."
             : canWrite
-              ? "No notes yet. Pin one on any part of the component."
+              ? `No notes yet. Pin one on any part of the ${noun}.`
               : "No notes yet."}
         </p>
       )}
@@ -256,6 +298,7 @@ export function NotesPanel({
                   open={openId === note.id}
                   me={me}
                   canWrite={canWrite}
+                  fixable={fixable}
                   people={people}
                   actions={actions}
                   selected={selected.has(note.id)}
@@ -326,6 +369,7 @@ function NoteItem({
   open,
   me,
   canWrite,
+  fixable,
   people,
   actions,
   selected,
@@ -338,6 +382,7 @@ function NoteItem({
   open: boolean;
   me: { id: string } | null;
   canWrite: boolean;
+  fixable: boolean;
   people: CommentPerson[];
   actions: AnnotationActions;
   selected: boolean;
@@ -355,8 +400,11 @@ function NoteItem({
   }, [open]);
   if (!first) return null;
   const where = [
+    note.pin.view === "map" || note.pin.view === "page"
+      ? `on the ${annotationViewLabels[note.pin.view]}`
+      : null,
     note.pin.state,
-    `${note.pin.width} px`,
+    note.pin.view === "map" ? null : `${note.pin.width} px`,
     note.pin.theme === "dark" ? "dark" : null,
   ]
     .filter(Boolean)
@@ -373,7 +421,7 @@ function NoteItem({
       )}
     >
       <div className="flex min-w-0 items-center gap-1.5">
-        {canWrite && !resolved && (
+        {canWrite && fixable && !resolved && (
           // A thumb's width to tap, around a small box.
           <span className="-my-2 -ml-1 grid size-9 shrink-0 place-items-center">
             <Checkbox
@@ -474,7 +522,7 @@ function NoteItem({
             {resolved ? <RotateCcw /> : <Check />}
             {resolved ? "Reopen" : "Resolve"}
           </Button>
-          {note.status === "open" && (
+          {fixable && note.status === "open" && (
             <Button
               size="sm"
               variant="secondary"

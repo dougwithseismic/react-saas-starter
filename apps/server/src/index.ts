@@ -19,6 +19,8 @@ import { createAttribution } from "./modules/analytics/attribution.js";
 import { windowDays } from "./modules/analytics/metrics.js";
 import { createSpeed } from "./modules/analytics/speed.js";
 import { createEventStore } from "./modules/analytics/store.js";
+import { createNotesDigest } from "./modules/annotations/digest.js";
+import { createAnnotations } from "./modules/annotations/service.js";
 import { createAudience } from "./modules/audience/service.js";
 import { auditBillingHooks } from "./modules/audit/billing.js";
 import { createAudit } from "./modules/audit/service.js";
@@ -38,6 +40,7 @@ import { createCourseImports } from "./modules/courses/imports.js";
 import { createCourseMail, pruneCourseEmails } from "./modules/courses/mail.js";
 import { courseOrderGrants } from "./modules/courses/service.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
+import { createDesignTasks } from "./modules/design-tasks/service.js";
 import { visitorCountry } from "./modules/experiments/country.js";
 import { createFlagDigest } from "./modules/experiments/digest.js";
 import { createExperiments } from "./modules/experiments/service.js";
@@ -54,6 +57,7 @@ import { mcpAnalyticsFromEnv } from "./modules/mcp-analytics/index.js";
 import { createMedia } from "./modules/media/service.js";
 import { mediaStorageStatus, storageFromEnv } from "./modules/media/storage.js";
 import { createNewsletter } from "./modules/newsletter/index.js";
+import { createPageComments } from "./modules/pages/comments.js";
 import { prunePreviewLinks } from "./modules/pages/preview-links.js";
 import { createPageSchedules } from "./modules/pages/schedules.js";
 import { createPages } from "./modules/pages/service.js";
@@ -338,18 +342,33 @@ const flagDigest = createFlagDigest(db, env, {
   sendEmail: createEmailSender(env),
   logger,
 });
-async function sendFlagDigest() {
-  try {
-    await flagDigest.run();
-  } catch (error) {
-    logger.warn(
-      { errorName: error instanceof Error ? error.name : "Error" },
-      "The experiment flags email failed",
-    );
+// The daily notes email to each admin (PRD 111, part B): unread mentions
+// and notes ready to review, from 08:00 UTC, when something moved.
+const notesDigest = createNotesDigest(db, env, {
+  annotations: createAnnotations(db, {
+    comments: createPageComments(db, env, { logger }),
+    tasks: createDesignTasks(db, storageFromEnv(env)),
+  }),
+  sendEmail: createEmailSender(env),
+  logger,
+});
+async function sendDigests() {
+  for (const [digest, what] of [
+    [flagDigest, "The experiment flags email"],
+    [notesDigest, "The notes email"],
+  ] as const) {
+    try {
+      await digest.run();
+    } catch (error) {
+      logger.warn(
+        { errorName: error instanceof Error ? error.name : "Error" },
+        `${what} failed`,
+      );
+    }
   }
 }
-void sendFlagDigest();
-const digests = setInterval(sendFlagDigest, 60 * 60 * 1000);
+void sendDigests();
+const digests = setInterval(sendDigests, 60 * 60 * 1000);
 digests.unref();
 // The demo tour's sample proposal (PRD 56), once the seed has been applied,
 // gets a fresh created time once a day so it never reads as expired.

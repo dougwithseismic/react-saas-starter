@@ -1,9 +1,5 @@
 import { ROOT_NODE, useEditor } from "@craftjs/core";
-import {
-  type CommentAnchor,
-  commentText,
-  type PageCommentThread,
-} from "@repo/contracts";
+import { type CommentAnchor, commentPreview } from "@repo/contracts";
 import { Avatar, cn, toast } from "@repo/ui";
 import {
   useContext,
@@ -89,17 +85,6 @@ const stopped = [
   "dragover",
   "drop",
 ] as const;
-
-/** A thread's first words, for its pin's accessible name. */
-function preview(thread: PageCommentThread) {
-  const first = thread.comments[0];
-  if (!first) return "";
-  const text = commentText(
-    first.body,
-    new Map(first.mentions.map((entry) => [entry.id, entry.name])),
-  ).replace(/\s+/g, " ");
-  return text.length > 60 ? `${text.slice(0, 59)}…` : text;
-}
 
 /**
  * The comments over the canvas (PRD 83, part A): a pin per thread at the
@@ -407,7 +392,7 @@ export function CommentsLayer({
         const unread = thread.unread && state.canWrite;
         const label = [
           `Comment by ${author?.name ?? "a deleted account"}`,
-          preview(thread),
+          commentPreview(thread),
           replies > 0
             ? `${replies} ${replies === 1 ? "reply" : "replies"}`
             : "",

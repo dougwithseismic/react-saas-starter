@@ -95,6 +95,8 @@ export const auditActions = {
   "annotation.reopened": "Reopened a note",
   "annotation.fix_requested": "Sent notes to the agent to fix",
   "annotation.marked_fixed": "Marked a note fixed",
+  // Clear resolved (part B): archived, never deleted.
+  "annotation.cleared": "Cleared resolved notes",
   // Ship (PRD 112): review boards, reviewers' decisions on a version, and a
   // publish from Ship, beside each part's own published entry.
   "review_board.created": "Sent design changes for review",

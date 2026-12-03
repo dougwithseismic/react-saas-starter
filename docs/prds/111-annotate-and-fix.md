@@ -145,8 +145,7 @@ Decisions:
 
 Open items:
 
-- Part B: pins on app pages in dev, pins in the Map, Clear resolved with archive, and email
-  digests of mentions and ready-to-review items.
+- Part B: done (see below).
 - Pins on a compare of two page versions (PRD 110's page sides) aren't drawn; notes are on
   components only.
 - A note pinned on a part that's since gone sits where it was in the frame, with no "removed"
@@ -162,3 +161,56 @@ annotation, inbox and fix routes answer 401 without a session; as the demo viewe
 shows "Inbox: 0 waiting for an agent, 0 ready to review, 0 mentions", `/admin/design/c/block:Section`
 draws its three frames, and Notes shows "0 open · 0 resolved" with its filters and "No notes yet".
 Production had no comment threads at deploy, so no note was exposed to the viewer.
+
+### Part B (2026-12-03)
+
+Where things live:
+
+- **Contracts** (`annotations.ts`): `annotationViews` gains `page` and `map`, with
+  `annotationDrawnIn`; route targets (`appRouteTargetPattern`, `isAppRouteTarget`,
+  `appRoutePath`) in `annotationTargetSchema`; `annotationFixable`; `?view=` on the list;
+  `annotationClearSchema` and its result; `annotationDigest`; a Map note's `annotationPath`.
+  `audit.ts` gains `annotation.cleared`.
+- **Database**: `page_comment_threads` gains `archived_at` and `archived_by` (set to null when the
+  user goes). Migration `0104_annotation-archive`.
+- **Server**: `annotations/service.ts` (route and view checks, `clearResolved`, archived rows out
+  of every read, `readyNotes` and `mentionsOf` for the email), `routes.ts`
+  (`POST /clear-resolved`), `digest.ts` (`createNotesDigest`), run beside the experiment digest
+  from `src/index.ts`.
+- **Web**: `screen-view.tsx` (a route's screen and its notes), `annotate/map-notes.tsx` (the Map's
+  pins), `annotate/mode.tsx` (annotate mode, shared by both and the component views), Clear
+  resolved in `panel.tsx`, `useNotes`'s `pinning`, `previewable` in `layout.ts`, and Screen and
+  notes on a route's map.
+
+Decisions:
+
+- A note on an app route is a note like any other with `route:/path` as its target, so the
+  panel, replies, mentions, unread, resolve and the inbox are unchanged. Only routes without a
+  parameter take notes: a screen needs one address to draw.
+- Pins on a route's screen are made only in a development build, as the brief asks; the notes
+  list, reply and resolve anywhere, so a note made locally can be answered in production.
+- A route's notes aren't sent with Fix with agent, since a design task is made for a component.
+  The agent reads them with `list_annotations`, which already takes any target.
+- A Map pin sits at a fraction of its card, so it follows the card when it's moved and needs no
+  frame. It's drawn as an icon, not a number, because a card's notes are numbered across the
+  component's views and the Map only holds its own. A click opens the note in the component's
+  view, where the panel already answers and resolves it.
+- The Map reads only Map notes (`?view=map`) rather than every note, to stay light.
+- Clear resolved archives (two columns) rather than deleting, and the notes `CommentPlace`
+  filters archived rows, so every read, reply, reopen and the cap skip them in one place.
+- The email is one per admin per day, after 08:00 UTC, only when a mention or a ready note moved
+  since the last one; one `job_runs` upsert claims the day so a restart or a second replica
+  doesn't send it twice. It goes through the notice email, so it's off without one configured.
+- Toggling annotate mode (on the screen view, with its other in-place changes, and in the
+  workshop) skips the view transition, which otherwise held the first click after it.
+- A route's screen opens whole only if Pages would draw it live (`screenRoutes`): one that acts
+  when it's opened (sign-in, onboarding, cart, checkout) or the design workspace shows its notes
+  without the frame, takes no pins, and gets no Screen and notes link or Map spot. A Map card
+  takes a note only where it opens somewhere it's answered: a screen like that, or a component
+  with a workshop entry.
+
+Open items:
+
+- Pins on a route with a parameter (`/admin/users/$userId`) need a sample address to draw.
+- The email has no per-admin opt-out yet; it follows the notice email's setting.
+- Archived notes can't be listed or restored from the panel; they stay in the database.

@@ -459,7 +459,7 @@ test("a site block that reveals as it scrolls into view is pictured with all of 
   expect(drawn).toBeGreaterThan(0.05);
 });
 
-test("a record with no workshop says where to look instead", async ({
+test("a record with no workshop says where to look instead; a route opens its screen", async ({
   page,
 }) => {
   await signedIn(page);
@@ -467,8 +467,17 @@ test("a record with no workshop says where to look instead", async ({
   await expect(
     page.getByText("There's no component called “ui:Nope” in the workshop."),
   ).toBeVisible();
+  // A route with a parameter has no one address to draw.
+  await page.goto(
+    `/admin/design/c/${encodeURIComponent("route:/admin/users/$userId")}`,
+  );
+  await expect(
+    page.getByRole("link", { name: "Open it in Pages" }),
+  ).toBeVisible();
+  // One at a fixed address opens its screen (PRD 111, part B), its map a
+  // click away.
   await page.goto("/admin/design/c/route:%2Fadmin");
-  await page.getByRole("link", { name: "Open it in Pages" }).click();
+  await page.getByRole("link", { name: "Its map" }).click();
   await expect(page).toHaveURL(/view=pages/);
   // Its map (PRD 107, part B).
   await expect(

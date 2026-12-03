@@ -58,6 +58,7 @@ import {
   useState,
 } from "react";
 import { sessionOptions } from "../auth/queries";
+import { useMapNotes } from "./annotate/map-notes";
 import {
   type CanvasApi,
   type CanvasSize,
@@ -260,10 +261,31 @@ export function MapGraph({
     return () => cancelAnimationFrame(frame);
   }, [reveal, layout.boxes]);
 
+  // Notes pinned on cards (PRD 111, part B). Its Escape, leaving annotate
+  // mode, goes before the selection's.
+  const notes = useMapNotes({
+    nodes: graph.nodes,
+    annotating: Boolean(search.annotate),
+    noteId: search.note,
+    theme,
+    onAnnotating: (on) =>
+      void navigate({
+        search: (prev) => ({ ...prev, annotate: on || undefined }),
+        replace: true,
+        viewTransition: false,
+      }),
+    onSaved: (note) =>
+      void navigate({
+        search: (prev) => ({ ...prev, note: note.id }),
+        replace: true,
+        viewTransition: false,
+      }),
+  });
+
   // Escape lets the selection go.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || !selected) return;
+      if (event.key !== "Escape" || !selected || event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, [role=dialog], [role=menu]"))
         return;
@@ -391,7 +413,7 @@ export function MapGraph({
                 event.currentTarget.blur();
               }
             }}
-            className="w-48 min-w-0 max-sm:flex-1"
+            className="w-48 min-w-0 max-sm:min-w-40 max-sm:flex-1"
           />
           <span
             role="status"
@@ -414,6 +436,7 @@ export function MapGraph({
               <span className="tabular-nums">· {changes.size}</span>
             </span>
           )}
+          {notes.button}
           {hasMoved && (
             <Button
               variant="ghost"
@@ -439,13 +462,22 @@ export function MapGraph({
         onBackground={() => select(null)}
         overlay={(view) => (
           <>
-            {!live && (
+            {notes.active ? (
               <p
-                data-live-hint=""
+                data-annotate-hint=""
                 className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-menu px-3 py-1 text-[12px] text-muted-foreground shadow-menu"
               >
-                Zoom in to draw them live
+                Click a component or a screen to pin a note
               </p>
+            ) : (
+              !live && (
+                <p
+                  data-live-hint=""
+                  className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-menu px-3 py-1 text-[12px] text-muted-foreground shadow-menu"
+                >
+                  Zoom in to draw them live
+                </p>
+              )
             )}
             {selectedNode && selectedBox && (
               <CardMenu
@@ -532,8 +564,10 @@ export function MapGraph({
               );
             }),
           )}
+          {notes.layer(layout.boxes)}
         </div>
       </DesignCanvas>
+      {notes.box}
     </Shell>
   );
 }

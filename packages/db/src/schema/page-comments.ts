@@ -19,7 +19,8 @@ type AnnotationPin = {
   width: number;
   theme: "light" | "dark";
   element: { name: string; path: string };
-  view: "workshop" | "compare";
+  // An app route's screen (`page`) and the Map: PRD 111, part B.
+  view: "workshop" | "compare" | "page" | "map";
   /** The component's name when it was pinned. */
   name: string;
 };
@@ -58,6 +59,12 @@ export const pageCommentThreads = pgTable(
     breakpoint: text("breakpoint").notNull(),
     resolvedAt: at("resolved_at"),
     resolvedBy: text("resolved_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    // A resolved note cleared from the Notes panel (PRD 111, part B): kept,
+    // never deleted, and left out of the panel's lists and counts.
+    archivedAt: at("archived_at"),
+    archivedBy: text("archived_by").references(() => user.id, {
       onDelete: "set null",
     }),
     createdAt: at("created_at").defaultNow().notNull(),

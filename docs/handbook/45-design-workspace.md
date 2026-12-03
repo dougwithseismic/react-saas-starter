@@ -1,6 +1,6 @@
 ---
 title: Design workspace
-summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws two sides of a site page live in two same-origin frames (its draft, live copy, saved versions, a test's variants or an agent's suggested edit), side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL; a signed, expiring share link shows only the two sides it names to someone signed out, and on a development machine a component can be compared with a local build of `main`; Explore asks the admin's own agent, over MCP, for variants of any component (alternatives, polish, a screenshot or Figma frame to match, every state, a new feature), and a reusable component's view draws Current and each variant live side by side with the agent's rationale, to Apply, Edit, Discard, Publish or restore; a code component's view draws the variant files the agent writes beside it (picked up as they're written in development), opens one in every frame, and asks the agent to apply or delete one, while the server keeps the tasks and their images privately and calls no model; Annotate pins notes on any part of a component, in its view or in compare, grouped by the part, which Fix with agent hands to that agent as design tasks and which come back ready to review against Current, with an inbox in the admin header; Ship sends what's changed (components, the site's styles and pages, with resolved notes and an agent's code) to a review board with its before and after drawn at three widths and kept as private screenshots, where an approval covers that version only and the server marks it changed once a draft moves, and Publish sends each change through its own publish.
+summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws two sides of a site page live in two same-origin frames (its draft, live copy, saved versions, a test's variants or an agent's suggested edit), side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL; a signed, expiring share link shows only the two sides it names to someone signed out, and on a development machine a component can be compared with a local build of `main`; Explore asks the admin's own agent, over MCP, for variants of any component (alternatives, polish, a screenshot or Figma frame to match, every state, a new feature), and a reusable component's view draws Current and each variant live side by side with the agent's rationale, to Apply, Edit, Discard, Publish or restore; a code component's view draws the variant files the agent writes beside it (picked up as they're written in development), opens one in every frame, and asks the agent to apply or delete one, while the server keeps the tasks and their images privately and calls no model; Annotate pins notes on any part of a component, in its view or in compare, and (part B) on an app route's screen in development and on the Map's cards, grouped by the part, which Fix with agent hands to that agent as design tasks and which come back ready to review against Current, with an inbox in the admin header, Clear resolved archiving, and a daily email of mentions and notes ready to review; Ship sends what's changed (components, the site's styles and pages, with resolved notes and an agent's code) to a review board with its before and after drawn at three widths and kept as private screenshots, where an approval covers that version only and the server marks it changed once a draft moves, and Publish sends each change through its own publish.
 area: Platform
 order: 45
 ---
@@ -294,7 +294,27 @@ agent.
   `PricingPlans`), and a state as a workshop's code names one (`hover`, `readOnly`), with no "@"
   and at most four digits. Anything else is refused with 400.
 
-Part B adds pins on app pages and the Map, Clear resolved, and email digests.
+Part B takes notes beyond components:
+
+- **An app route's screen.** A route's map has **Screen and notes**, which opens
+  `/admin/design/c/route:/admin/users`: the route as you see it, at a phone's, a tablet's or a
+  desktop's width, with its notes beside it. On a development server, Annotate pins a note on
+  the part you click, as on a component. Anywhere, the notes list, reply and resolve. A route
+  with a parameter (`/admin/users/$userId`) can't take notes. Only the screens Pages draws live
+  open whole: a route that acts when it's opened or sends you elsewhere (sign-in, onboarding,
+  the cart and checkout, the design workspace) shows its notes but isn't drawn, and takes no
+  pins.
+- **The Map.** **Annotate** in the Map's toolbar, or `A`, then a click on a component's or a
+  screen's card, pins a note where you clicked. Open notes show as pins on their cards and move
+  with them. A pin opens the note in that component's or screen's view, where it's answered.
+  Site pages have no pins on the Map; their comments are the page editor's.
+- **Clear resolved** in the Notes tab archives the resolved notes on that component or screen.
+  Nothing is deleted: an archived note leaves the lists and can't be reopened or replied to.
+- Notes on a screen stay with the people: **Fix with agent** works on components, and your agent
+  reads a screen's notes with `list_annotations`.
+- **The notes email.** Once a day, after 08:00 UTC, each admin with unread mentions or notes
+  ready to review gets one email listing them with links, through the same notice email as the
+  experiment flags. A day when nothing moved sends nothing.
 
 **Ship** (PRD 112, part A) sends what's changed to a reviewer, or live.
 
@@ -1241,8 +1261,9 @@ so what's drawn never comes from the URL.
 **The web** (`apps/web/src/features/design/annotate/`):
 
 - `use-notes.tsx` (`useNotes`) gives a view the layer for each frame, the Notes panel, the box a
-  note is typed in and the Annotate button, and handles `A` and Escape. The view keeps
-  `annotate` and `note` in its address.
+  note is typed in and the Annotate button. The view keeps `annotate` and `note` in its address.
+  `mode.tsx` (`useAnnotateMode`) is annotate mode itself, shared with the Map's notes: who can
+  pin, the note being written, `A` and Escape, the box it's typed in, and saving it.
 - `layer.tsx` (`NoteLayer`) sits over a frame. The frame is on the app's own origin, so it reads
   where things are directly: pins are placed on their part by its path, again as the frame
   scrolls, resizes or redraws. In annotate mode it outlines and names the part under the
@@ -1255,6 +1276,40 @@ so what's drawn never comes from the URL.
 - `panel.tsx` is the Notes panel; `inbox.tsx` the inbox; `queries.ts` the notes (checked again
   every 30 seconds) and the inbox (every 60).
 - `LiveFrame` and compare's `SideFrame` take an `overlay`; the inspector has a `notes` tab.
+
+**Part B.**
+
+- A note's target can be an app route's record id (`route:/admin/users`,
+  `appRouteTargetPattern`): no `$` or braces, and it must be in the manifest (404 otherwise). The
+  pin's `view` adds `page` (an app route's screen) and `map`. A route's note needs one of those,
+  and `page` is refused on a component (400). `annotationDrawnIn` says which views draw a pin:
+  workshop and compare share theirs; `page` and `map` draw only their own.
+- `GET ?view=map` lists only the notes pinned in that view (the Map reads every node's that way).
+- `POST /fix` refuses a note on a route (400): a design task is made for a component.
+- **Clear resolved.** `POST /clear-resolved` (`{ component? }`, `annotationClearSchema`) sets
+  `archived_at` and `archived_by` on the resolved notes, one component's or every one, and
+  returns `{ cleared }`. The notes `CommentPlace` filters archived rows out, so lists, counts,
+  the inbox, mentions, replies, reopen and the cap all skip them (reply or reopen is 404).
+  Migration `0104_annotation-archive` adds the two columns (`archived_by` is set to null when
+  the user goes). Audit records `annotation.cleared` with the component and the count.
+- **The notes email** (`annotations/digest.ts`, `createNotesDigest`) runs with the experiment
+  digest from the hourly `digests` interval in `src/index.ts`. A `job_runs` row
+  (`annotation-digest`) claims the day with one conditional upsert, from 08:00 UTC, so restarts
+  and replicas send it once. It's off without a notice email configured. Each admin (not banned)
+  whose unread mentions or ready notes moved since the last run gets `annotationDigest`'s
+  subject and body (up to 20 of each, then "and N more"), with absolute links (a Map note's link
+  opens the Map at its node, `?view=map&node=…&note=…`).
+- **The web.** `screen-view.tsx` (`ScreenView`) draws a route's screen: the route in a frame
+  named `design-screen` (no overlays, untracked), scaled to fit and scrolling inside, with
+  `useNotes` (`pinning` only in a development build; the panel says "screen" for a route); `snap.ts` takes the
+  page's `#main-content` as the root there. It draws the frame only for an address a preview may
+  open (`previewable` in `layout.ts`, the rule `screenRoutes` uses too); the route map's
+  **Screen and notes** shows on the same rule. `annotate/map-notes.tsx` (`useMapNotes`) draws
+  the Map's pins (`PinButton`, as in a frame) in the canvas over the cards, at their fractions of
+  the card, and the annotate spots on every card that can take a note (`pinnable`: a screen with
+  a live preview, or a component with a workshop entry, so the note opens where it's answered),
+  worked out once per graph; its Escape goes before the selection's. A Map note opened in a component's view opens its note without changing the
+  width (there's no frame for it there).
 
 ### Ship
 
@@ -1492,8 +1547,10 @@ id.
   - `apps/server/src/modules/agent-tools/annotation-tools.ts`;
   - `apps/server/src/modules/compare/`: `componentSide` and its route;
   - `apps/web/src/features/design/annotate/`: `use-notes.tsx`, `layer.tsx`, `snap.ts`,
-    `panel.tsx`, `inbox.tsx` and `queries.ts`; `compare/view.tsx`'s `VariantCompare`; the inbox
-    in `admin/shell.tsx` and `design/shell.tsx`.
+    `panel.tsx`, `inbox.tsx`, `mode.tsx` and `map-notes.tsx` (part B) and `queries.ts`; `compare/view.tsx`'s
+    `VariantCompare`; the inbox in `admin/shell.tsx` and `design/shell.tsx`;
+  - part B: migration `0104_annotation-archive`, `annotations/digest.ts`, and
+    `apps/web/src/features/design/screen-view.tsx` (drawn by `component-view.tsx` for a route).
 - Ship (PRD 112, part A):
   - `packages/contracts/src/ship.ts`: the change, the board, its states (`reviewBoardState`),
     limits, the shot file names, the frames a change draws (`shipFrames`) and the request bodies;
@@ -1636,7 +1693,8 @@ Code variants are globbed from the UI kit and the web app's features (`code-vari
 3. Put `notes.button` in the toolbar, `notes.panel` in a panel and `notes.box` anywhere.
 
 A frame whose markup differs needs `snap.ts`'s `stateRoot` to find its root, or paths won't
-match between views.
+match between views. A new kind of view needs its own `annotationViews` entry, with
+`annotationDrawnIn` saying where its pins are drawn.
 
 ### Ship another kind of change
 
@@ -1784,8 +1842,8 @@ pnpm --filter @repo/server exec tsx --test tests/unit/design-manifest.test.ts te
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/design.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/compare.test.ts tests/integration/compare-sources.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/design-tasks.test.ts
-TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/annotations.test.ts
-pnpm --filter @repo/server exec tsx --test tests/unit/annotations.test.ts
+TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/annotations.test.ts tests/integration/annotations-part-b.test.ts
+pnpm --filter @repo/server exec tsx --test tests/unit/annotations.test.ts tests/unit/annotations-part-b.test.ts
 pnpm --filter @repo/web exec vitest run tests/annotate.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/ship.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/ship.test.ts
@@ -2017,6 +2075,12 @@ pnpm test:visual --update # write the baselines that changed; -g ui:Button for o
   card's button at 390 px, listed under Button, On screen as it scrolls, and opened again at its
   width and state; three notes sent with Fix all and one resolved; a ready note's inbox item and
   its compare of the variant against Current; and a note pinned in compare (desktop).
+- Part B: `tests/integration/annotations-part-b.test.ts` (routes refused without an admin, route
+  and Map pins and their refusals, `?view=map`, Fix refused on a route, the notes email with a
+  fake sender at a pinned hour, sent once a day and only to admins, and Clear resolved archiving
+  without deleting); `tests/unit/annotations-part-b.test.ts` (targets, which views draw a pin,
+  links, the email's text); and in `design-annotate.spec.ts`, a route's screen (Clear resolved,
+  no Fix all, a pin in development) and a Map pin (drawn on its card, a new one, its link).
 - Ship (PRD 112, part A):
   - `tests/integration/ship.test.ts`, against a database:
     - signed out (401) and a member (403) on every route, and the demo account reading boards,

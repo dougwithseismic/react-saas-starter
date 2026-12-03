@@ -2,6 +2,7 @@ import {
   type Annotation,
   type AnnotationCreate,
   type AnnotationList,
+  annotationClearResultSchema,
   annotationFixResultSchema,
   annotationListSchema,
   annotationSchema,
@@ -40,6 +41,15 @@ export const annotationsOptions = (component: string) =>
     refetchInterval: 30_000,
   });
 
+const mapNotesKey = [...notesKey, { view: "map" }] as const;
+/** The notes pinned on the Map, every node's (part B). */
+export const mapNotesOptions = queryOptions({
+  queryKey: mapNotesKey,
+  queryFn: ({ signal }) =>
+    api(`${base}?view=map`, annotationListSchema, signal),
+  refetchInterval: 30_000,
+});
+
 /** Tasks waiting for an agent, notes ready to review, unread mentions. */
 export const inboxOptions = queryOptions({
   queryKey: inboxKey,
@@ -51,6 +61,9 @@ export const inboxOptions = queryOptions({
 
 /** A note as the server now has it, put in its component's list. */
 function keep(client: QueryClient, note: Annotation) {
+  // The Map's list is read again rather than patched.
+  if (note.pin.view === "map")
+    void client.invalidateQueries({ queryKey: mapNotesKey, exact: true });
   client.setQueryData<AnnotationList>([...notesKey, note.component], (list) => {
     if (!list) return list;
     const had = list.annotations.find((each) => each.id === note.id);
@@ -108,6 +121,19 @@ export function useAnnotationActions() {
       ...lists,
       onSuccess: (result) => {
         for (const saved of result.annotations) keep(client, saved);
+      },
+    }),
+    // Clear resolved: archived, so the lists are read again.
+    clear: useMutation({
+      mutationFn: (component?: string) =>
+        post(
+          `${base}/clear-resolved`,
+          annotationClearResultSchema,
+          component ? { component } : {},
+        ),
+      onSettled: () => {
+        void client.invalidateQueries({ queryKey: notesKey });
+        void client.invalidateQueries({ queryKey: inboxKey });
       },
     }),
     read: useMutation({

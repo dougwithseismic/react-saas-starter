@@ -65,6 +65,17 @@ const manifest: DesignManifest = {
       "apps/web/src/features/site/blocks/pages/pricing.tsx",
     ),
     record("ui:Button", "packages/ui/src/components/button.tsx"),
+    {
+      ...record("route:/admin/users", "apps/web/src/routes/admin/users.tsx"),
+      name: "/admin/users",
+      path: "/admin/users",
+    },
+    // Acts when it's opened: never drawn in a frame, never pinned.
+    {
+      ...record("route:/checkout", "apps/web/src/routes/(public)/checkout.tsx"),
+      name: "/checkout",
+      path: "/checkout",
+    },
   ],
 };
 
@@ -365,14 +376,26 @@ async function signedIn(page: Page, seeded: Annotation[] = []) {
     const [, , , , , id, action] = url.pathname.split("/");
     if (request.method() === "GET") {
       const component = url.searchParams.get("component");
+      const view = url.searchParams.get("view");
       const list = notes.filter(
-        (each) => !component || each.component === component,
+        (each) =>
+          (!component || each.component === component) &&
+          (!view || each.pin.view === view),
       );
       return route.fulfill({
         json: { annotations: list, counts: counts(list) },
       });
     }
     if (id === "read") return route.fulfill({ status: 204 });
+    if (id === "clear-resolved") {
+      const { component } = request.postDataJSON() as { component?: string };
+      const cleared = notes.filter(
+        (each) =>
+          each.resolvedAt && (!component || each.component === component),
+      );
+      for (const each of cleared) notes.splice(notes.indexOf(each), 1);
+      return route.fulfill({ json: { cleared: cleared.length } });
+    }
     if (id === "fix") {
       const { ids } = request.postDataJSON() as { ids: string[] };
       const sent = notes.filter(
@@ -772,4 +795,171 @@ test("a note the agent made a variant for is ready to review: the inbox lists it
       name: `${created?.pin.element.name}: 1 note`,
     }),
   ).toBeVisible();
+});
+
+/* Part B: app routes, the Map, Clear resolved ----------------------------- */
+
+const usersRoute = "route:/admin/users";
+
+test("an app route's screen lists its notes, takes a pin in development, and clears its resolved notes; its notes don't go to the agent", async ({
+  page,
+}, testInfo) => {
+  const phone = testInfo.project.name === "mobile";
+  const open = {
+    ...note({
+      n: 1,
+      component: usersRoute,
+      componentName: "/admin/users",
+      element: { name: "Table", path: "0.1" },
+      text: "Too many columns on a phone",
+    }),
+  };
+  // Low on the screen, away from its heading.
+  open.pin = {
+    ...open.pin,
+    view: "page",
+    element: { name: "Table", path: "" },
+    y: 0.95,
+  };
+  const done = {
+    ...note({
+      n: 2,
+      component: usersRoute,
+      componentName: "/admin/users",
+      element: { name: "Heading", path: "0.0" },
+      text: "Shorter title",
+      status: "resolved",
+    }),
+    resolvedAt: at(3),
+    resolvedBy: grace,
+  };
+  done.pin = { ...done.pin, view: "page" };
+  const stub = await signedIn(page, [open, done]);
+  await page.goto(
+    `/admin/design/c/${encodeURIComponent(usersRoute)}?panel=notes`,
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "/admin/users" }),
+  ).toBeVisible();
+  await expect(page.getByText("Too many columns on a phone")).toBeVisible();
+  // A route's notes stay with the people: no Fix all.
+  await expect(page.getByRole("button", { name: /Fix all/ })).toHaveCount(0);
+
+  // Clear resolved archives the resolved one; the open one stays.
+  await page.getByRole("button", { name: "Clear resolved" }).click();
+  await expect(
+    page.getByRole("button", { name: "Clear resolved" }),
+  ).toHaveCount(0);
+  expect(
+    stub.writes.find((write) => write.url.endsWith("/clear-resolved"))?.body,
+  ).toEqual({ component: usersRoute });
+  await expect(page.getByText("Too many columns on a phone")).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  // In development, a pin on the screen itself, at its width.
+  const title = "/admin/users at 1280 px";
+  const frame = page.locator(`iframe[title="${title}"]`);
+  await expect(frame.contentFrame().locator("main h1").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole("button", { name: "Annotate", exact: true }).click();
+  await annotating(page);
+  await press(page, await spotIn(page, title, "main h1"));
+  const draft = page.getByRole("dialog", { name: /^New note on / });
+  await expect(draft).toBeVisible();
+  await expect(draft).toContainText("1280 px");
+  await draft.getByRole("combobox", { name: "Note" }).fill("Say who's here");
+  await draft.getByRole("combobox", { name: "Note" }).press("Enter");
+  await expect(draft).toHaveCount(0);
+  const created = stub.writes.filter(
+    (write) => write.url === "/api/admin/design/annotations",
+  );
+  expect(created).toHaveLength(1);
+  expect(created[0]?.body).toMatchObject({
+    component: usersRoute,
+    pin: { width: 1280, view: "page" },
+    body: "Say who's here",
+  });
+  if (phone) await expect(page).toHaveURL(/panel=notes/);
+  await expect(page.getByText("Say who's here").first()).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("annotate-screen.png") });
+
+  // A route that acts when it's opened isn't drawn, and takes no pins.
+  await page.goto(`/admin/design/c/${encodeURIComponent("route:/checkout")}`);
+  await expect(page.getByText(/acts when it's opened/)).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Annotate", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("a note pinned on the Map's Button card sits on the card, and a link to it opens the Map at its node; a pin opens the component's notes", async ({
+  page,
+}, testInfo) => {
+  const seeded = note({
+    n: 1,
+    component: "ui:Button",
+    componentName: "Button",
+    element: { name: "Button", path: "" },
+    text: "Check the focus ring",
+  });
+  seeded.pin = { ...seeded.pin, view: "map" };
+  // A note pinned in the workshop isn't drawn on the Map.
+  const inWorkshop = note({
+    n: 2,
+    component: "ui:Button",
+    componentName: "Button",
+    element: { name: "Button", path: "0" },
+    text: "Rounder corners",
+  });
+  const stub = await signedIn(page, [seeded, inWorkshop]);
+  await page.goto(`/admin/design?view=map&node=ui:Button&note=${seeded.id}`);
+  const pin = page.locator(`[data-note-pin="${seeded.id}"]`);
+  await expect(pin).toBeVisible({ timeout: 30_000 });
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(`[data-note-pin="${inWorkshop.id}"]`)).toHaveCount(
+    0,
+  );
+
+  // Annotate: a click on the card, away from the pin, starts a note.
+  await page.getByRole("button", { name: "Annotate", exact: true }).click();
+  await expect(page).toHaveURL(/annotate=true/);
+  await expect(
+    page.getByText("Click a component or a screen to pin a note"),
+  ).toBeVisible();
+  // A site page has no spot; the route and the components do.
+  await expect(page.locator("[data-map-pin-spot]")).toHaveCount(3);
+  await page
+    .locator('[data-map-pin-spot="ui:Button"]')
+    .click({ position: { x: 24, y: 24 } });
+  const draft = page.getByRole("dialog", { name: "New note on Button" });
+  await expect(draft).toBeVisible();
+  await expect(draft).toContainText("on the Map");
+  await draft.getByRole("combobox", { name: "Note" }).fill("Too many sizes");
+  await draft.getByRole("combobox", { name: "Note" }).press("Enter");
+  await expect(draft).toHaveCount(0);
+  const created = stub.writes.filter(
+    (write) => write.url === "/api/admin/design/annotations",
+  );
+  expect(created).toHaveLength(1);
+  expect(created[0]?.body).toMatchObject({
+    component: "ui:Button",
+    pin: { state: null, element: { name: "Button", path: "" }, view: "map" },
+    body: "Too many sizes",
+  });
+  const made = stub.notes.at(-1)?.id ?? "";
+  await expect(page).toHaveURL(new RegExp(`note=${made}`));
+  await expect(page.locator(`[data-note-pin="${made}"]`)).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: testInfo.outputPath("annotate-map.png") });
+
+  // Escape leaves annotate mode; a pin opens the note in the Button's view,
+  // without changing its width.
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/annotate=true/);
+  await pin.click();
+  await expect(page).toHaveURL(/\/admin\/design\/c\/ui(:|%3A)Button/);
+  await expect(page).toHaveURL(/panel=notes/);
+  await expect(page).not.toHaveURL(/width=/);
+  await expect(page.getByText("Check the focus ring")).toBeVisible();
 });

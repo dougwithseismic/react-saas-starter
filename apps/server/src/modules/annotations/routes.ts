@@ -2,6 +2,8 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   type Annotation,
   type AnnotationList,
+  annotationClearResultSchema,
+  annotationClearSchema,
   annotationCreateSchema,
   annotationFixResultSchema,
   annotationFixSchema,
@@ -118,17 +120,16 @@ export function annotationRoutes(auth: Auth, annotations: Annotations) {
         responses: {
           200: {
             description:
-              "Notes on one component (or every component): open ones, then resolved ones, newest activity first, with the open and resolved counts",
+              "Notes on one component (or every component), or only those pinned in one view: open ones, then resolved ones, newest activity first, with the open and resolved counts",
             content: json(annotationListSchema),
           },
           ...adminErrors,
         },
       }),
-      async (c) =>
-        c.json(
-          await annotations.list(viewer(c), c.req.valid("query").component),
-          200,
-        ),
+      async (c) => {
+        const { component, view } = c.req.valid("query");
+        return c.json(await annotations.list(viewer(c), component, view), 200);
+      },
     )
     .openapi(
       createRoute({
@@ -331,6 +332,34 @@ export function annotationRoutes(auth: Auth, annotations: Annotations) {
           ),
           200,
         ),
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/design/annotations/clear-resolved",
+        tags,
+        security: signedIn,
+        request: {
+          body: { content: json(annotationClearSchema), required: true },
+        },
+        responses: {
+          200: {
+            description:
+              "Clear resolved: one component's resolved notes (or every one) archived. They leave the lists and counts; nothing is deleted.",
+            content: json(annotationClearResultSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const { component } = c.req.valid("json");
+        const result = await annotations.clearResolved(actor(c), component);
+        c.set("auditDetails", {
+          component: component ?? null,
+          cleared: result.cleared,
+        });
+        return c.json(result, 200);
+      },
     )
     .openapi(
       createRoute({

@@ -490,6 +490,13 @@ export const auditRules: AuditRule[] = [
     action: "annotation.reopened",
     target: { type: "annotation", param: "noteId" },
   },
+  // Clear resolved (part B): which component's (or every one) and how many.
+  {
+    method: "POST",
+    path: "/api/admin/design/annotations/clear-resolved",
+    action: "annotation.cleared",
+    routeDetails: true,
+  },
   // Ship (PRD 112): review boards and Publish. Each records what the route
   // says (versions, changes), never a brief or a comment. A publish also
   // records each part's own entry (component.published, page.published,

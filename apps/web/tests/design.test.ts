@@ -23,6 +23,7 @@ import {
   findPage,
   instanceCard,
   matchRecords,
+  previewable,
   screenRoutes,
   shownOf,
   usesLabel,
@@ -250,6 +251,13 @@ describe("the Pages view (part B)", () => {
       ["Admin", ["/admin", "/admin/forms/", "/admin/users"]],
       ["Account", ["/account"]],
     ]);
+    // Annotate (PRD 111, part B) opens only these: a checkout or the
+    // design workspace never opens in a screen's frame.
+    expect(previewable("/admin/users")).toBe(true);
+    expect(previewable("/checkout")).toBe(false);
+    expect(previewable("/admin/design")).toBe(false);
+    expect(previewable("/admin/users/$userId")).toBe(false);
+    expect(previewable("/admin/pages/new")).toBe(false);
   });
 
   it("finds every page and screen a component is on", () => {
