@@ -50,7 +50,7 @@ import {
   templatePoint,
   templateRows,
 } from "../../src/modules/pages/template-patch.js";
-import { emptyDatabases } from "./databases.js";
+import { dropDatabase, emptyDatabases } from "./databases.js";
 
 const run = promisify(execFile);
 const serverDir = fileURLToPath(new URL("../..", import.meta.url));
@@ -113,7 +113,7 @@ before(async () => {
 after(async () => {
   if (!made) return;
   const server = createDatabase(process.env.TEST_DATABASE_URL ?? "");
-  await server.pool.query(`DROP DATABASE IF EXISTS "${demoName}" WITH (FORCE)`);
+  await dropDatabase(server.pool, demoName);
   await server.pool.end();
   await made.drop();
 });
