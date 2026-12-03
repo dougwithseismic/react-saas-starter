@@ -81,7 +81,7 @@ import { cleanPath, referrerHost } from "../analytics/store.js";
 import { overlayPages } from "../overlays/site.js";
 import { assertStoriesApproved } from "../pages/service.js";
 import type { FormFiles } from "./files.js";
-import { submissionShown } from "./privacy.js";
+import { scoredAnswersShown, submissionShown } from "./privacy.js";
 
 const { forms, formSubmissions, formQuizAttempts } = schema;
 
@@ -1468,11 +1468,12 @@ export function createForms(
     ): Promise<SubmissionList> {
       const form = await row(formId);
       const parsed = submissionListQuerySchema.parse(query);
-      // A read-only account's search matches only the demo's own answers.
+      // A read-only account's search matches only the demo's own answers,
+      // by each answer's own id: a sample form's answers are still real.
       const where = and(
         inboxWhere(form.id, parsed),
         privacy.limitsSearch(parsed.q)
-          ? or(sampleRow(formSubmissions.id), sampleRow(formSubmissions.formId))
+          ? sampleRow(formSubmissions.id)
           : undefined,
       ) as SQL;
       const [rows, [total], tally] = await Promise.all([
@@ -1918,12 +1919,14 @@ export function createForms(
      * Its scored questions' scores (PRD 95): NPS, CSAT, PMF, thumbs and
      * each choice's share, from every answer in the window not filed as
      * spam, the newest `formScoreLimit` at most (`total` counts them all).
-     * With an overlay, only the answers sent from it.
+     * With an overlay, only the answers sent from it. A read-only caller
+     * counts real people's answers without the words they typed (PRD 114).
      */
     async scores(
       formId: string,
       days: number,
       overlayId?: string,
+      privacy: Privacy = fullView,
     ): Promise<FormScores> {
       const form = await row(formId);
       const definition = liveDefinition(form);
@@ -1944,6 +1947,7 @@ export function createForms(
       );
       const rows = await db
         .select({
+          id: formSubmissions.id,
           answers: formSubmissions.answers,
           createdAt: formSubmissions.createdAt,
           page: sql<string | null>`${formSubmissions.context} ->> 'page'`,
@@ -1968,9 +1972,14 @@ export function createForms(
         scores: computeFormScores(
           definition,
           rows.map((entry) => ({
-            answers: (entry.answers ?? {}) as Record<string, unknown>,
+            answers: scoredAnswersShown(
+              (entry.answers ?? {}) as Record<string, unknown>,
+              entry.id,
+              formFields(definition),
+              privacy,
+            ),
             createdAt: entry.createdAt,
-            page: entry.page,
+            page: privacy.emailsIn(entry.page, entry.id),
           })),
           { since, now: until },
         ),

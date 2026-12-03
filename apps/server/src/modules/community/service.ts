@@ -182,6 +182,11 @@ export type CommunityModerationAction =
   | "close"
   | "reopen";
 
+/** A search's hits, each with the matched post's or reply's author. */
+export type CommunitySearchFound = Omit<CommunitySearch, "hits"> & {
+  hits: (CommunitySearch["hits"][number] & { authorId: string | null })[];
+};
+
 export function createCommunity(
   db: Database,
   {
@@ -1060,7 +1065,15 @@ export function createCommunity(
       };
     },
 
-    async search(scope: CommunityScope, q: string): Promise<CommunitySearch> {
+    /**
+     * Posts and replies matching the words. Each hit carries the matched
+     * row's author id, for the demo's masking (`communityView`), which
+     * drops it before the hit leaves.
+     */
+    async search(
+      scope: CommunityScope,
+      q: string,
+    ): Promise<CommunitySearchFound> {
       const words = (q.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).slice(
         0,
         8,
@@ -1126,6 +1139,7 @@ export function createCommunity(
             author:
               (post.authorId ? people.get(post.authorId)?.name : undefined) ??
               "Former member",
+            authorId: post.authorId,
             createdAt: post.createdAt.toISOString(),
           };
         }),

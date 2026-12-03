@@ -9,8 +9,10 @@
 import {
   type FormField,
   type FormFieldType,
-  type FormScores,
   fileAnswers,
+  isOtherAnswer,
+  otherAnswer,
+  otherAnswerText,
   type Submission,
 } from "@repo/contracts";
 import { hiddenInDemo, type Privacy } from "../../lib/demo-privacy.js";
@@ -24,13 +26,20 @@ const picked = new Set<FormFieldType>([
   "rating",
 ]);
 
+// A picked "Other" keeps its place but not what they typed in its box.
+const typedOther = (value: unknown) =>
+  isOtherAnswer(value) && otherAnswerText(value)
+    ? otherAnswer(hiddenInDemo)
+    : value;
+
 function answerShown(
   field: Pick<FormField, "type"> | undefined,
   value: unknown,
   privacy: Privacy,
 ): unknown {
   if (value === null || value === undefined || value === "") return value;
-  if (field && picked.has(field.type)) return value;
+  if (field && picked.has(field.type))
+    return Array.isArray(value) ? value.map(typedOther) : typedOther(value);
   if (field?.type === "file" || fileAnswers(value).length)
     return fileAnswers(value).map((file) => `${file.id}/${hiddenInDemo}`);
   if (field?.type === "email" && typeof value === "string")
@@ -47,7 +56,9 @@ export function submissionShown(
   fields: Pick<FormField, "key" | "type">[],
   privacy: Privacy,
 ): Submission {
-  if (privacy.shows(submission.id, submission.formId)) return submission;
+  // A sample form's answers are still each sender's: only the demo's own
+  // answers read whole.
+  if (privacy.shows(submission.id)) return submission;
   const byKey = new Map(fields.map((field) => [field.key, field]));
   const { context } = submission;
   return {
@@ -86,35 +97,25 @@ export function submissionShown(
   };
 }
 
-type Quote = { text: string; at: string };
-
 /**
- * A form's scores as the caller reads them: the counts and shares stay, and
- * the words people wrote in a follow-up or an "Other" read "Hidden in the
- * demo" (the "Was this helpful?" answers among them).
+ * One submission's answers as a form's scores count them for the caller:
+ * picked choices and ratings stay, so the counts and shares stay real, and
+ * the words a real person wrote (a follow-up, an "Other", the "Was this
+ * helpful?" answers among them) read "Hidden in the demo". The demo's own
+ * submissions count whole.
  */
-export function scoresShown(
-  scores: FormScores,
-  formId: string,
+export function scoredAnswersShown(
+  answers: Record<string, unknown>,
+  submissionId: string,
+  fields: Pick<FormField, "key" | "type">[],
   privacy: Privacy,
-): FormScores {
-  if (privacy.shows(formId)) return scores;
-  const quotes = (answers: Quote[]) =>
-    answers.map((quote) => ({ ...quote, text: privacy.text(quote.text) }));
-  return {
-    ...scores,
-    scores: scores.scores.map((score) => ({
-      ...score,
-      followUps: score.followUps.map((followUp) => ({
-        ...followUp,
-        groups: followUp.groups.map((group) => ({
-          ...group,
-          answers: quotes(group.answers),
-        })),
-      })),
-      ...(score.type === "choices" && score.other
-        ? { other: { ...score.other, answers: quotes(score.other.answers) } }
-        : {}),
-    })),
-  };
+): Record<string, unknown> {
+  if (privacy.shows(submissionId)) return answers;
+  const byKey = new Map(fields.map((field) => [field.key, field]));
+  return Object.fromEntries(
+    Object.entries(answers).map(([key, value]) => [
+      key,
+      answerShown(byKey.get(key), value, privacy),
+    ]),
+  );
 }

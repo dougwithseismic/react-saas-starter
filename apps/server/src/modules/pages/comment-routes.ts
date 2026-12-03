@@ -37,8 +37,17 @@ function commentsShown(
   list: PageCommentList,
   privacy: Privacy,
 ): PageCommentList {
-  const person = <P extends { id: string; name: string } | null>(who: P): P =>
-    who && { ...who, name: privacy.name(who.name, who.id) };
+  // Their initials, and no avatar.
+  const person = <
+    P extends { id: string; name: string; image?: string | null } | null,
+  >(
+    who: P,
+  ): P =>
+    who && {
+      ...who,
+      name: privacy.name(who.name, who.id),
+      ...("image" in who && !privacy.shows(who.id) ? { image: null } : {}),
+    };
   return {
     threads: list.threads.map((thread) => ({
       ...thread,

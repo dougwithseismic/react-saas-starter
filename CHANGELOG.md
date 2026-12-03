@@ -12,9 +12,12 @@
   server the demo account can use.
 - Counts, dates, statuses and amounts stay, so every screen still reads as real, and the demo's
   own sample people read in full.
-- A search from the demo account only finds sample people, so typing someone's address confirms
-  nothing. Its export buttons are off, and say why when you point at them, and form files and
-  payout details answer "This account is read-only".
+- That includes what the audit log keeps about a change (a ban reason, a note, a token's or a
+  workspace's name), members and invitations in a workspace the demo account belongs to, and
+  pictures and avatars members uploaded, which the media library leaves out for it.
+- A search or filter from the demo account only finds sample people, so typing someone's address
+  confirms nothing. Its export buttons are off, and say why when you point at them, and form
+  files and payout details answer "This account is read-only".
 - Opening a new form answer from the demo account no longer marks it read, and its list of
   signed-in devices shows only its own.
 - You and your other admins see everything as before.

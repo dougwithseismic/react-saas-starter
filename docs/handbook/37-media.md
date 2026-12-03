@@ -150,7 +150,9 @@ videos up by them.
 wider than the width asked for, so an address keeps working whatever sizes exist. A raster
 image's original is never served here (its largest WebP is): originals keep the uploaded bytes,
 metadata and all, and only admins can download them (`/api/admin/media/{id}/original`; viewers
-get 403). Addresses with the current `?v=` get `Cache-Control: public, max-age=31536000, immutable`;
+get 403). A viewer's library and `list_media` hold only the site's files, an admin's or the demo
+seed's uploads (`siteMedia` in `media/service.ts`): members' uploads, a community post's
+picture, are left out, and their detail answers 404 (PRD 114). Addresses with the current `?v=` get `Cache-Control: public, max-age=31536000, immutable`;
 without it, 5 minutes. Video and PDFs answer Range requests. `HEAD` answers with the headers
 alone and never opens the file or the bucket stream (Hono runs the GET handler for HEAD and drops
 the body without closing it, so the handlers check `c.req.method`). Responses carry `nosniff` and

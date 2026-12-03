@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readsWhole } from "@repo/contracts";
 import {
   fullView,
   hiddenInDemo,
@@ -8,7 +9,9 @@ import {
   maskEmailsIn,
   privacyFor,
 } from "../../src/lib/demo-privacy.js";
+import { maskedAuthRead } from "../../src/middleware/read-only.js";
 import { studentLabel } from "../../src/modules/courses/imports.js";
+import { scoredAnswersShown } from "../../src/modules/forms/privacy.js";
 
 const viewer = privacyFor({ id: "viewer_1", role: "viewer" });
 
@@ -142,4 +145,247 @@ test("an imported student's address is masked for a viewer only", () => {
   assert.equal(studentLabel(student), "jane.doe@example.com");
   assert.equal(studentLabel(student, fullView), "jane.doe@example.com");
   assert.equal(studentLabel(student, viewer), "j•••@e•••.com");
+});
+
+test("scrub keeps a code under a free-text key and hides what someone wrote", () => {
+  assert.deepEqual(
+    viewer.scrub({
+      state: "active",
+      reason: "hard_bounce",
+      ban: { reason: "Kept posting Margot's number" },
+      message: "Call me on 07700 900461",
+    }),
+    {
+      state: "active",
+      reason: "hard_bounce",
+      ban: { reason: hiddenInDemo },
+      message: hiddenInDemo,
+    },
+  );
+});
+
+test("a real person's avatar goes with their name, a sample one's stays", () => {
+  assert.deepEqual(
+    viewer.who({
+      people: [
+        { id: "u", name: "Margot Fielding", image: "https://x.io/m.jpg" },
+        {
+          id: "sample_user_1",
+          name: "Sam Sample",
+          image: "https://x.io/s.jpg",
+        },
+      ],
+      page: { image: "https://x.io/hero.jpg" },
+    }),
+    {
+      people: [
+        { id: "u", name: "M. F.", image: null },
+        {
+          id: "sample_user_1",
+          name: "Sam Sample",
+          image: "https://x.io/s.jpg",
+        },
+      ],
+      page: { image: "https://x.io/hero.jpg" },
+    },
+  );
+});
+
+test("a sample record's own fields read whole, a real person inside it doesn't", () => {
+  assert.deepEqual(
+    viewer.scrub({
+      id: "sample_post_1",
+      title: "Welcome",
+      author: { id: "user_real", name: "Margot Fielding", email: "m@x.io" },
+      replies: [{ id: "reply_real", body: "My number is 07700 900461" }],
+    }),
+    {
+      id: "sample_post_1",
+      title: "Welcome",
+      author: { id: "user_real", name: "M. F.", email: "m•••@x•••.io" },
+      replies: [{ id: "reply_real", body: hiddenInDemo }],
+    },
+  );
+});
+
+test("details keep ids, numbers and codes, and hide every other string", () => {
+  const details = {
+    reason: "hard_bounce",
+    banReason: "Harassing Margot",
+    note: "Asked by phone, 07700 900461",
+    name: "Margot Fielding",
+    email: "margot@example.com",
+    tokenId: "tok_1",
+    userIds: ["u_1", "u_2"],
+    count: 3,
+    banned: true,
+    detail: "Bounced for margot@example.com",
+    from: "user",
+    to: "admin",
+    status: "Margot's status",
+    changes: { title: "Margot's launch", position: 2 },
+  };
+  assert.deepEqual(viewer.details(details), {
+    reason: "hard_bounce",
+    banReason: hiddenInDemo,
+    note: hiddenInDemo,
+    name: "M. F.",
+    email: "m•••@e•••.com",
+    tokenId: "tok_1",
+    userIds: ["u_1", "u_2"],
+    count: 3,
+    banned: true,
+    detail: hiddenInDemo,
+    from: "user",
+    to: "admin",
+    status: hiddenInDemo,
+    changes: { title: hiddenInDemo, position: 2 },
+  });
+  // The demo's own target reads whole, and admins read everything.
+  assert.deepEqual(viewer.details(details, "sample_user_1"), details);
+  assert.deepEqual(fullView.details(details), details);
+});
+
+test("a read-only account reads only sample rows and its own whole", () => {
+  const demo = { id: "viewer_1", role: "viewer" };
+  assert.equal(readsWhole(demo, "sample_user_1"), true);
+  assert.equal(readsWhole(demo, "viewer_1"), true);
+  assert.equal(readsWhole(demo, "user_real"), false);
+  assert.equal(readsWhole(demo, null), false);
+  assert.equal(readsWhole({ id: "a", role: "admin" }, "user_real"), true);
+});
+
+test("Better Auth's organisation reads mask other members and invitees", () => {
+  const full = {
+    id: "org_real",
+    name: "Margot's team",
+    slug: "margots-team",
+    logo: "https://cdn.example/margot.png",
+    metadata: { plan: "pro", note: "Margot's phone 07700 900461" },
+    createdAt: "2026-12-01T10:00:00.000Z",
+    members: [
+      {
+        id: "mem_1",
+        organizationId: "org_real",
+        userId: "user_real",
+        role: "owner",
+        user: {
+          id: "user_real",
+          name: "Margot Fielding",
+          email: "margot@example.com",
+          image: "https://cdn.example/face.png",
+        },
+      },
+      {
+        id: "mem_2",
+        organizationId: "org_real",
+        userId: "viewer_1",
+        role: "admin",
+        user: {
+          id: "viewer_1",
+          name: "Demo Viewer",
+          email: "demo@site.example",
+          image: null,
+        },
+      },
+    ],
+    invitations: [
+      {
+        id: "inv_1",
+        organizationId: "org_real",
+        email: "friend@example.com",
+        role: "member",
+        status: "pending",
+        inviterId: "user_real",
+      },
+      {
+        id: "inv_2",
+        organizationId: "org_real",
+        email: "DEMO@site.example",
+        role: "member",
+        status: "pending",
+        inviterId: "user_real",
+      },
+    ],
+  };
+  assert.deepEqual(maskedAuthRead(full, viewer, "demo@site.example"), {
+    ...full,
+    name: "M. T.",
+    slug: "m•••",
+    logo: null,
+    metadata: { plan: "pro", note: hiddenInDemo },
+    members: [
+      {
+        ...full.members[0],
+        user: {
+          id: "user_real",
+          name: "M. F.",
+          email: "m•••@e•••.com",
+          image: null,
+        },
+      },
+      full.members[1],
+    ],
+    invitations: [
+      { ...full.invitations[0], email: "f•••@e•••.com" },
+      // An invitation to the viewer's own address reads whole.
+      full.invitations[1],
+    ],
+  });
+  assert.deepEqual(
+    maskedAuthRead(
+      {
+        id: "inv_3",
+        email: "demo@site.example",
+        inviterId: "user_real",
+        organizationId: "org_real",
+        organizationName: "Margot's team",
+        organizationSlug: "margots-team",
+        inviterEmail: "margot@example.com",
+      },
+      viewer,
+      "demo@site.example",
+    ),
+    {
+      id: "inv_3",
+      email: "demo@site.example",
+      inviterId: "user_real",
+      organizationId: "org_real",
+      organizationName: "M. T.",
+      organizationSlug: "m•••",
+      inviterEmail: "m•••@e•••.com",
+    },
+  );
+  // A sample organisation reads whole.
+  const sample = { id: "sample_demo_org", name: "Acme", slug: "acme" };
+  assert.deepEqual(maskedAuthRead(sample, viewer, "x@y.z"), sample);
+});
+
+test("a form's scores count real answers without what people typed", () => {
+  const fields = [
+    { key: "score", type: "rating" as const },
+    { key: "why", type: "textarea" as const },
+    { key: "found", type: "radio" as const },
+    { key: "tools", type: "checkboxes" as const },
+  ];
+  const answers = {
+    score: 9,
+    why: "Margot told me, 07700 900461",
+    found: "other:Margot at the gym",
+    tools: ["figma", "other:Margot's spreadsheet"],
+  };
+  assert.deepEqual(scoredAnswersShown(answers, "sub_real", fields, viewer), {
+    score: 9,
+    why: hiddenInDemo,
+    found: `other:${hiddenInDemo}`,
+    tools: ["figma", `other:${hiddenInDemo}`],
+  });
+  assert.deepEqual(
+    scoredAnswersShown(answers, "sample_sub_1", fields, viewer),
+    answers,
+  );
+  assert.deepEqual(
+    scoredAnswersShown(answers, "sub_real", fields, fullView),
+    answers,
+  );
 });

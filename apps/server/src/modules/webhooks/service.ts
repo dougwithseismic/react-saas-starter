@@ -1073,8 +1073,10 @@ export function createWebhooks(db: Database, options: WebhooksOptions = {}) {
         .limit(webhookLimits.recent);
       const found = await deliveryDtos(rows);
       return {
+        // A delivery is the demo's only by its own id: a sample endpoint
+        // can still be sent real events, and answer with real data.
         deliveries: found.map((delivery) =>
-          privacy.shows(delivery.endpointId, delivery.eventId)
+          privacy.shows(delivery.id)
             ? delivery
             : {
                 ...delivery,

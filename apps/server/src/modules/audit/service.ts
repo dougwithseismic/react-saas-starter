@@ -30,6 +30,7 @@ import {
   or,
   type SQL,
   schema,
+  sql,
 } from "@repo/db";
 import { fullView, type Privacy, sampleRow } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
@@ -494,9 +495,11 @@ export function createAudit(
     "suppression",
   ]);
   /**
-   * An entry as a read-only account sees it (PRD 114): the actor's email
-   * and the target's label, address and browser masked, unless they're the
-   * demo seed's (or the viewer's own).
+   * An entry as a read-only account sees it (PRD 114): the actor's email,
+   * the target's id (a suppression's is its address) and label, and the
+   * address and browser masked, unless the target is the demo seed's (or
+   * the viewer's own). Its details, summarised from whatever the request
+   * sent, keep only ids, numbers, codes and masked emails and names.
    */
   function shown<
     E extends {
@@ -512,30 +515,26 @@ export function createAudit(
     },
   >(entry: E, privacy: Privacy): E {
     if (!privacy.masks) return entry;
-    const target = [entry.targetId, entry.organizationId];
+    // Sample by the target itself, not the workspace it's in.
+    const target = entry.targetId;
     const label = entry.targetLabel;
     return {
       ...entry,
       // "Stripe" and the like stay; an address is masked.
+      actorId: privacy.emailsIn(entry.actorId, entry.actorId),
       actorEmail: privacy.emailsIn(entry.actorEmail, entry.actorId),
+      targetId: privacy.emailsIn(entry.targetId, target),
       targetLabel:
         entry.targetType === "community_post"
-          ? privacy.text(label, ...target)
+          ? privacy.text(label, target)
           : personTargets.has(entry.targetType ?? "")
-            ? privacy.name(label, ...target)
-            : privacy.emailsIn(label, ...target),
-      details: privacy.scrub(entry.details, ...target),
+            ? privacy.name(label, target)
+            : privacy.emailsIn(label, target),
+      details: privacy.details(entry.details, target),
       ipAddress: privacy.drop(entry.ipAddress, entry.actorId),
       userAgent: privacy.drop(entry.userAgent, entry.actorId),
     };
   }
-  // A viewer's search matches the demo seed's entries only.
-  const sampleEntry = () =>
-    or(
-      sampleRow(auditLog.actorId),
-      sampleRow(auditLog.targetId),
-      sampleRow(auditLog.organizationId),
-    );
 
   const workspaceColumns = {
     id: auditLog.id,
@@ -686,21 +685,39 @@ export function createAudit(
       const filters: SQL[] = [];
       if (query.q) {
         const term = contains(query.q);
+        // A viewer's search matches an actor's address or a target's id
+        // and label only where they read whole, the demo seed's, so it
+        // can't find a real person's name by its count (PRD 114).
+        const limited = privacy.limitsSearch(query.q);
         const match = or(
-          ilike(auditLog.actorEmail, term),
-          ilike(auditLog.targetLabel, term),
-          ilike(auditLog.targetId, term),
+          and(
+            limited ? sampleRow(auditLog.actorId) : undefined,
+            ilike(auditLog.actorEmail, term),
+          ),
+          and(
+            limited ? sampleRow(auditLog.targetId) : undefined,
+            or(
+              ilike(auditLog.targetLabel, term),
+              ilike(auditLog.targetId, term),
+            ),
+          ),
           ilike(auditLog.action, term),
         );
         if (match) filters.push(match);
-        const sample = privacy.limitsSearch(query.q) && sampleEntry();
-        if (sample) filters.push(sample);
       }
       if (query.action) filters.push(eq(auditLog.action, query.action));
       if (query.targetType)
         filters.push(eq(auditLog.targetType, query.targetType));
       if (query.targetId) filters.push(eq(auditLog.targetId, query.targetId));
       if (query.actorId) filters.push(eq(auditLog.actorId, query.actorId));
+      // For a viewer, a target or actor that isn't the demo's (or its own)
+      // matches nothing, so a count can't tell whether someone's address
+      // was ever suppressed or removed (PRD 114).
+      if (
+        (query.targetId && !privacy.shows(query.targetId)) ||
+        (query.actorId && !privacy.shows(query.actorId))
+      )
+        filters.push(sql`false`);
       const where = filters.length ? and(...filters) : undefined;
       const [rows, [total]] = await Promise.all([
         db

@@ -17,7 +17,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.js";
-import { maskedJson } from "../../lib/demo-privacy.js";
+import { maskedJson, privacyOf } from "../../lib/demo-privacy.js";
 import {
   errorResponse,
   invalidRequest,
@@ -207,7 +207,11 @@ export function mediaRoutes(auth: Auth, media: Media) {
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await media.list(c.req.valid("query")), 200),
+      async (c) =>
+        c.json(
+          await media.list(c.req.valid("query"), { privacy: privacyOf(c) }),
+          200,
+        ),
     )
     .openapi(
       createRoute({
@@ -276,7 +280,8 @@ export function mediaRoutes(auth: Auth, media: Media) {
           ...adminErrors,
         },
       }),
-      async (c) => c.json(await media.get(c.req.valid("param").id), 200),
+      async (c) =>
+        c.json(await media.get(c.req.valid("param").id, privacyOf(c)), 200),
     )
     .openapi(
       createRoute({

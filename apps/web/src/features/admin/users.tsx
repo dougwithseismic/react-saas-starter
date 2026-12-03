@@ -5,6 +5,7 @@ import {
   impersonationReasonMax,
   isReadOnly,
   isSampleData,
+  readsWhole,
 } from "@repo/contracts";
 import {
   Alert,
@@ -518,13 +519,16 @@ function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
               ))
             )}
           </PanelSection>
-          <div className="p-2.5">
-            <Button asChild variant="ghost" className="w-full justify-start">
-              <Link to="/admin/audit" search={{ targetId: id }}>
-                Changes to this user
-              </Link>
-            </Button>
-          </div>
+          {/* A read-only account's trail matches only the demo's own. */}
+          {readsWhole(session.data?.user, id) && (
+            <div className="p-2.5">
+              <Button asChild variant="ghost" className="w-full justify-start">
+                <Link to="/admin/audit" search={{ targetId: id }}>
+                  Changes to this user
+                </Link>
+              </Button>
+            </div>
+          )}
         </>
       ) : (
         <Loading />

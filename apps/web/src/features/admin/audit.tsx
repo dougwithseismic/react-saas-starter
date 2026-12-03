@@ -3,6 +3,7 @@ import {
   type AuditEntry,
   auditActionLabel,
   auditActions,
+  readsWhole,
 } from "@repo/contracts";
 import {
   Badge,
@@ -26,6 +27,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronDown, X } from "lucide-react";
 import { QueryError } from "../../components/query-state";
+import { sessionOptions } from "../auth/queries";
 import {
   EmptyRow,
   Fact,
@@ -77,6 +79,11 @@ function EntryInspector({
   onFilter: (search: Partial<AuditSearch>) => void;
 }) {
   const details = Object.entries(entry.details);
+  const session = useQuery(sessionOptions);
+  // A read-only account's trail matches only the demo's own rows (PRD 114),
+  // so it isn't offered one for a real person.
+  const trail = (id: string | null) =>
+    Boolean(id) && readsWhole(session.data?.user, id);
   return (
     <Inspector title={auditActionLabel(entry.action)} onClose={onClose}>
       <PanelSection title="What happened">
@@ -120,7 +127,7 @@ function EntryInspector({
         )}
       </PanelSection>
       <div className="grid gap-1 p-2.5">
-        {entry.targetId && (
+        {trail(entry.targetId) && (
           <Button
             variant="ghost"
             className="justify-start"
@@ -136,20 +143,22 @@ function EntryInspector({
             Everything done to this {entry.targetType ?? "record"}
           </Button>
         )}
-        <Button
-          variant="ghost"
-          className="justify-start"
-          onClick={() =>
-            onFilter({
-              actorId: entry.actorId,
-              targetId: undefined,
-              targetType: undefined,
-              action: undefined,
-            })
-          }
-        >
-          Everything this admin did
-        </Button>
+        {trail(entry.actorId) && (
+          <Button
+            variant="ghost"
+            className="justify-start"
+            onClick={() =>
+              onFilter({
+                actorId: entry.actorId,
+                targetId: undefined,
+                targetType: undefined,
+                action: undefined,
+              })
+            }
+          >
+            Everything this admin did
+          </Button>
+        )}
       </div>
     </Inspector>
   );

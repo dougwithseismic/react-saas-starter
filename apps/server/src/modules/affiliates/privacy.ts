@@ -61,9 +61,14 @@ export function affiliateView(privacy: Privacy) {
       name: privacy.name(row.affiliate.name, row.affiliate.id),
     },
     organizationName: privacy.name(row.organizationName, row.organizationId),
-    reason: privacy.shows(row.affiliate.id, row.organizationId)
-      ? row.reason
-      : domainReason(row.reason),
+    // Whole only when it's the demo's own, or about the demo's people on
+    // both sides: a sample affiliate's flag on a real referral names it.
+    reason:
+      privacy.shows(row.id) ||
+      (privacy.shows(row.affiliate.id) &&
+        (row.organizationId === null || privacy.shows(row.organizationId)))
+        ? row.reason
+        : domainReason(row.reason),
     resolvedBy: byWhom(privacy, row.resolvedBy),
   });
   const rate = <R extends Pick<AffiliateRate, "changedBy">>(row: R): R => ({

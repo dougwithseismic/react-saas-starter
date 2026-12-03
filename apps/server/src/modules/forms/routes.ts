@@ -38,7 +38,6 @@ import { publicFormLimit } from "../audience/routes.js";
 import type { Auth } from "../auth/auth.js";
 import { type CountryHeader, visitorCountry } from "../experiments/country.js";
 import { visitorId } from "../experiments/visitor.js";
-import { scoresShown } from "./privacy.js";
 import type { Forms } from "./service.js";
 
 const tags = ["Forms"];
@@ -702,13 +701,10 @@ export function formRoutes(
           const query = c.req.valid("query");
           const { formId } = c.req.valid("param");
           return c.json(
-            scoresShown(
-              await forms.scores(
-                formId,
-                analyticsWindowSchema.parse(query.days),
-                query.overlay,
-              ),
+            await forms.scores(
               formId,
+              analyticsWindowSchema.parse(query.days),
+              query.overlay,
               privacyOf(c),
             ),
             200,

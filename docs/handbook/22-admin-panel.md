@@ -132,34 +132,43 @@ The server masks every admin read, search and agent tool before the response lea
 app shows what it gets. The rule is in `apps/server/src/lib/demo-privacy.ts`. `privacyOf(c)` (or
 `privacyFor(user)`) gives a `Privacy`. For a viewer it turns an email into `j•••@e•••.com`, a
 name into its initials and free text into "Hidden in the demo" (`hiddenInDemo`), and drops IP
-addresses and browsers. Each call passes the row's ids (its own, its owner's). A row whose id
-starts `sample_` (`isSampleData`), or the viewer's own account, reads in full, so the demo seed
-still looks alive. Counts, dates, statuses and amounts always stay. Everyone else gets
-`fullView`, which changes nothing. Where walking a DTO by hand is a chore, `maskedJson(transform)`
-masks a route's JSON after its handler. `privacy.who(body)` masks only who did what,
-`privacy.people(body)` every email and person's name, and `privacy.scrub(body)` those plus free
-text and addresses. Register `maskedJson` on the exact path: middleware on a sub-app runs for
+addresses, browsers and real people's avatars. Each call passes the row's ids (its own, the
+person's). A row whose id starts `sample_` (`isSampleData`), or the viewer's own account, reads
+in full, so the demo seed still looks alive. A row is sample only by its own id, never by its
+container's: an answer to a sample form, a delivery to a sample endpoint, a reply on a sample
+post or a real member inside a sample record are still masked. The web app asks the same
+question with `readsWhole(user, id)` from `@repo/contracts`. Counts, dates, statuses and amounts
+always stay. Everyone else gets `fullView`, which changes nothing. Where walking a DTO by hand is
+a chore, `maskedJson(transform)` masks a route's JSON after its handler. `privacy.who(body)`
+masks only who did what, `privacy.people(body)` every email and person's name, and
+`privacy.scrub(body)` those plus free text and addresses (a code like `hard_bounce` or `active`
+under `reason`, `state` or `status` stays). JSON whose keys nobody controls, an audit entry's
+details, goes through `privacy.details(body)`, an allowlist: numbers, booleans, ids and codes
+under known keys stay, an email is masked, a name becomes initials, and every other string reads
+"Hidden in the demo". Register `maskedJson` on the exact path: middleware on a sub-app runs for
 its siblings too. What a viewer sees:
 
 | Where | Masked for a viewer |
 | --- | --- |
 | Users, organisations, subscriptions, a user's detail (`admin/service.ts`) | names to initials, emails and organisation slugs masked, ban reasons hidden, sessions without address or browser |
-| Audit log and workspace audit (`audit/service.ts`) | actors' emails masked, a person's or workspace's label to initials, emails in other labels and details masked, address and browser dropped |
+| Audit log and workspace audit (`audit/service.ts`) | actors' emails and an address used as a target's id (a suppression's) masked, a person's or workspace's label to initials, details through the allowlist, address and browser dropped. Filtering by a target or actor that isn't sample matches nothing, so the count can't confirm an address, and the "Everything done to this" links only show for sample rows |
 | Affiliates (`affiliates/privacy.ts`) | affiliates' and customers' names, emails, sites, pitches and payout references masked, invite links without their token; payout details refused (403) |
 | Alerts (`alerts/service.ts`) | the applicant in "… applied to be an affiliate" to initials, emails in titles masked |
 | Subscribers and enquiries (`audience/service.ts`), launch-list and download requests too | emails masked; an enquiry's sender and company to initials, message and site hidden; emails in the first page and UTM tags masked |
-| Form submissions and scores (`forms/privacy.ts`) | typed answers hidden, emails masked, files keep their place but not their name, ad click ids, the account email and attribution masked, "Was this helpful?" and "Other" words hidden; picked choices and ratings stay. Opening a new one doesn't mark it read |
+| Form submissions and scores (`forms/privacy.ts`) | typed answers hidden, emails masked, files keep their place but not their name, ad click ids, the account email and attribution masked, "Was this helpful?" and "Other" words hidden; picked choices and ratings stay. Scores mask each real submission before counting (`scoredAnswersShown`), so a sample form's real answers stay masked too. Opening a new one doesn't mark it read |
 | Form destinations, newsletter test sends and held-back addresses | emails masked, notes and errors hidden or their emails masked |
 | Store orders and Meta events (`store/privacy.ts`, `feeds/routes.ts`) | the buyer to initials, email masked, phone, address, note and tracking hidden, attribution address and browser dropped, emails in errors masked |
 | Course students (`courses/service.ts`) | names to initials, emails masked |
 | Course imports (`courses/imports.ts`) | the dry run is refused, and `studentLabel` masks its addresses regardless; reports show a student by their line |
-| Community (`community/privacy.ts`) | members to initials, what they wrote hidden; the template's posts read in full |
+| Community (`community/privacy.ts`) | members to initials and without avatars, what they wrote hidden with its picture and link preview; the template's posts read in full, but a real reply on one doesn't. Search matches a reply by its own id and author |
 | Page comments (`pages/comment-routes.ts`) | authors, mentions and resolvers to initials, comments hidden |
 | Pages, versions, edit requests, schedules, previews, media, site status | who edited, published, asked or uploaded, to initials; the content reads in full |
+| Media library and `list_media` (`media/service.ts`) | only the site's files: an admin's or the seed's uploads. Members' uploads (a community post's picture) are left out of the list and its counts, and their detail answers 404 |
 | Webhook deliveries (`webhooks/service.ts`) | event, status, timing and response codes stay; payload, response and error read "Hidden in the demo" |
 | Automation runs, hook runs and guard runs | emails and names in outputs and messages masked |
 | Agent call log and proposals (`agent-tools/routes.ts`, `agent-tools/privacy.ts`) | callers and deciders to initials, inputs and results scrubbed |
 | Signed-in devices (Better Auth's `/api/auth/list-sessions`, `readOnlySessions`) | only the session the viewer is using |
+| Better Auth's organisation and admin reads (`/api/auth/organization/*`, `/api/auth/admin/*`, `readOnlyAuthReads`) | after Better Auth answers, `maskedAuthRead` masks other members' names, emails and avatars, invitees' addresses (an invitation to the viewer's own address reads whole), inviters, ban reasons, and the name, slug, logo and metadata of a workspace that isn't sample |
 
 A viewer's search matches sample rows only (`privacy.limitsSearch(q)` with `sampleRow(column)`
 in the `where`), so typing a real address confirms nothing. Every export, every `.csv` and a
@@ -793,7 +802,8 @@ wrapped in `AdminGate`.
   `maskedJson`, `sampleRow`); each module's own walk is in its `privacy.ts` (affiliates, forms,
   store, community, agent tools).
 - `apps/server/src/middleware/read-only.ts`: `readOnlyAccounts` (writes, exports and form files
-  refused for viewers) and `readOnlySessions` (a viewer's own session only).
+  refused for viewers), `readOnlySessions` (a viewer's own session only) and
+  `readOnlyAuthReads` (Better Auth's organisation and admin reads masked).
 - `apps/web/src/features/admin/export-link.tsx`: `ExportLink`, every CSV export's button, off
   for a read-only account, and `useReadOnly`.
 - `apps/server/src/middleware/admin-security.ts`: `requirePasskeyStepUp`, `needsStepUp`,
@@ -937,8 +947,10 @@ wrapped in `AdminGate`.
 - A new admin read, search, export or agent tool that holds people goes through `privacyOf`
   (or `privacyFor` in a tool) on the server, and reading never changes anything for a viewer.
   A new export's button is an `ExportLink`.
-  Add a real-looking row for it to the seed in `tests/integration/demo-privacy.test.ts`; the
-  sweep there calls every admin GET route and every tool as a viewer.
+  Add a real-looking row for it to the seed in `tests/integration/demo-privacy.test.ts`, through
+  the route that writes it where there is one; the sweep there calls every admin GET route,
+  Better Auth's GETs and every tool as a viewer. A filter on a personal field matches only
+  sample rows for a viewer, like a search.
 - Better Auth owns authentication. Don't read cookies or sessions by hand.
 - Keep routes in `apps/server/src/modules`, DTOs in `packages/contracts`, schema and migrations
   in `packages/db`.
@@ -968,14 +980,22 @@ pnpm --filter @repo/web test:e2e tests/e2e/admin.spec.ts
   document has an audit rule and needs the step-up, and rule matching, the step-up window and
   `summarizeBody` behave.
 - `apps/server/tests/integration/demo-privacy.test.ts` seeds one real-looking person into every
-  table that holds people, then calls every admin GET route (read from `app.routes`, so a new
-  one is swept without listing it), the community, the workspace audit, a dozen searches and
-  every agent tool a viewer can list (and one through `/api/mcp`) as a viewer, and fails on any
-  of their details in an answer. It also checks the refused exports, files and payout details,
-  that opening a submission leaves it "new", webhook deliveries, the viewer's own session list,
-  a sample row read in full, and that an admin still sees the person. A route with a path
-  parameter it doesn't know fails it, so give the parameter a value in its `param` map.
-  `tests/unit/demo-privacy.test.ts` covers the masks themselves and `studentLabel`.
+  table that holds people. Much of it goes through the real writers: their workspace created
+  and renamed through Better Auth, a personal token, an admin's suppression with a note, a ban
+  with a reason, a member removed by address, an invitation to the demo address, a reply on a
+  sample post and a community upload. It then calls every admin GET route (read from
+  `app.routes`, so a new one is swept without listing it), the community, the workspace audit
+  and SSO, the account's own pages, every Better Auth GET (read from `auth.api`), a dozen
+  searches and every agent tool a viewer can list (and one through `/api/mcp`) as a viewer, and
+  fails on any of their details in an answer: email, full, first or last name, phone however
+  it's written, address, IP, browser, payout details, invite token or their words. It also
+  checks the refused exports, files and payout details, that opening a submission leaves it
+  "new", webhook deliveries, the viewer's own session list, a sample row read in full, the
+  audit filters finding nothing for a real person, the media library leaving the upload out,
+  and that an admin still sees the person. A route with a path parameter it doesn't know fails
+  it, so give the parameter a value in its `param` map. `tests/unit/demo-privacy.test.ts`
+  covers the masks themselves, the details allowlist, `maskedAuthRead`, `readsWhole`,
+  `scoredAnswersShown` and `studentLabel`.
   `apps/web/tests/export-link.test.tsx` and the last test in `tests/e2e/audience.spec.ts` check
   the export button is off, with its reason, for the demo.
 - `apps/server/tests/integration/demo-sample-data.test.ts` runs the sample-data seed twice

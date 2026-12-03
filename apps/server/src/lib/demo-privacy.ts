@@ -99,6 +99,14 @@ const nameKeys = new Set([
   "organisationName",
   "organizationName",
 ]);
+// A person's face: dropped with their name.
+const imageKeys = new Set([
+  "image",
+  "avatar",
+  "avatarUrl",
+  "picture",
+  "photoUrl",
+]);
 // A `name` under one of these is a person's (or their workspace's).
 const personKeys = new Set([
   "user",
@@ -147,6 +155,77 @@ const personKeys = new Set([
   "participants",
   "actors",
 ]);
+
+// Keys whose value is a code from a fixed list (a status, a role, a reason
+// code like "hard_bounce"): a code-like value reads whole wherever it is,
+// even under a key that otherwise holds free text ("reason", "state").
+const enumKeys = new Set([
+  "reason",
+  "state",
+  "status",
+  "kind",
+  "type",
+  "action",
+  "plan",
+  "role",
+  "source",
+  "event",
+  "method",
+  "channel",
+  "mode",
+  "visibility",
+  "interval",
+  "currency",
+  "locale",
+  "language",
+  "provider",
+  "platform",
+  "template",
+  "trigger",
+  "outcome",
+  "scope",
+  "category",
+  "format",
+  // A role change's roles.
+  "from",
+  "to",
+]);
+/** A code from a fixed list: lower case, no spaces, short. */
+const codeLike = /^[a-z0-9_.:-]{1,40}$/;
+const enumValue = (key: string | null, value: unknown) =>
+  key !== null &&
+  enumKeys.has(key) &&
+  typeof value === "string" &&
+  codeLike.test(value);
+// A key holding a record's id (`id`, `pageId`, `tokenIds`).
+const idKey = /^id$|Ids?$|_id$/;
+const wholeEmail = new RegExp(`^${emailPattern.source}$`, "u");
+const anyEmail = new RegExp(emailPattern.source, "u");
+
+/**
+ * An allowlist walk, for JSON whose keys nobody controls (an audit entry's
+ * details, summarised from a request body): numbers, booleans and ids
+ * pass, an email is masked, a name becomes initials, a code under a key
+ * that holds codes passes, and every other string reads "Hidden in the
+ * demo". Unlike `scrubbed`, a key it doesn't know is hidden, not shown.
+ */
+function allowed(value: unknown, key: string | null): unknown {
+  if (Array.isArray(value)) return value.map((item) => allowed(item, key));
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value).map(([field, item]) => [
+        field,
+        allowed(item, field),
+      ]),
+    );
+  if (typeof value !== "string" || value === "") return value;
+  if (wholeEmail.test(value.trim())) return maskEmail(value.trim());
+  if (anyEmail.test(value)) return hiddenInDemo;
+  if (key !== null && idKey.test(key)) return value;
+  if (key !== null && nameKeys.has(key)) return initials(value);
+  if (enumValue(key, value)) return value;
+  return hiddenInDemo;
+}
 
 type Walk = {
   /** Hides free text and addresses too; else only emails, names, IPs and browsers change. */
@@ -205,12 +284,24 @@ function scrubbed(value: unknown, key: string | null, walk: Walk): unknown {
     return value.map((item) => scrubbed(item, key, walk));
   if (!value || typeof value !== "object") return value;
   const record = value as Record<string, unknown>;
-  if (typeof record.id === "string" && walk.shows(record.id)) return record;
+  // A record of the demo's own (or the caller's) keeps its own fields, but
+  // not what's nested in it: a sample order's customer is still masked if
+  // they're real.
+  const own = typeof record.id === "string" && walk.shows(record.id);
   const person = (key !== null && personKeys.has(key)) || "email" in record;
   const out: Record<string, unknown> = {};
   for (const [field, item] of Object.entries(record)) {
-    if (droppedKeys.has(field)) out[field] = null;
-    else if (walk.text && hiddenKeys.has(field) && item !== null && item !== "")
+    if (own && (item === null || typeof item !== "object")) out[field] = item;
+    else if (droppedKeys.has(field)) out[field] = null;
+    else if (person && imageKeys.has(field) && typeof item === "string")
+      out[field] = null;
+    else if (
+      walk.text &&
+      hiddenKeys.has(field) &&
+      item !== null &&
+      item !== "" &&
+      !enumValue(field, item)
+    )
       out[field] = hiddenInDemo;
     else if (
       nameKeys.has(field) &&
@@ -249,6 +340,12 @@ export type Privacy = {
   /** Any JSON: emails and people's names masked; other text left alone. */
   people<T>(value: T, ...ids: Id[]): T;
   /**
+   * JSON whose keys nobody controls, like an audit entry's details: only
+   * numbers, booleans, ids and codes read whole; an email is masked, a
+   * name becomes initials and every other string is hidden.
+   */
+  details<T>(value: T, ...ids: Id[]): T;
+  /**
    * Any JSON holding content: only who did what (`author`, `publishedBy`,
    * `updatedBy` and the like) is masked; the content itself stays whole.
    */
@@ -268,6 +365,7 @@ export const fullView: Privacy = {
   person: (person) => person,
   scrub: (value) => value,
   people: (value) => value,
+  details: (value) => value,
   who: (value) => value,
 };
 
@@ -307,6 +405,8 @@ export function privacyFor(
       shows(...ids)
         ? value
         : (scrubbed(value, null, { text: false, shows }) as typeof value),
+    details: (value, ...ids) =>
+      shows(...ids) ? value : (allowed(value, null) as typeof value),
     who: (value, ...ids) =>
       shows(...ids)
         ? value

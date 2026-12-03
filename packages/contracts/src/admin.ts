@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { planIdSchema } from "./billing.js";
+import { isSampleData } from "./sample-data.js";
 
 // "viewer" sees everything an admin sees and changes nothing: a shared demo
 // account, or someone who only needs the reports.
@@ -15,6 +16,19 @@ export function opensAdmin(role: string | null | undefined): boolean {
 /** Viewers can't change anything, their own account included. */
 export function isReadOnly(role: string | null | undefined): boolean {
   return role === "viewer";
+}
+
+/**
+ * Whether this user reads a row with this id whole (PRD 114): a read-only
+ * account reads only the demo seed's rows and its own whole, and real
+ * people masked. Everyone else reads every row whole.
+ */
+export function readsWhole(
+  user: { id: string; role?: string | null } | null | undefined,
+  id: string | null | undefined,
+): boolean {
+  if (!isReadOnly(user?.role)) return true;
+  return isSampleData(id) || (Boolean(id) && id === user?.id);
 }
 
 export const readOnlyMessage =

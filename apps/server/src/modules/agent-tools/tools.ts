@@ -1334,14 +1334,18 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
         .strict(),
       annotations: readOnly,
       demo: "content",
-      async handler(input) {
-        const list = await media.list({
-          q: input.q,
-          kind: input.kind,
-          missingAlt: input.missingAlt ?? false,
-          page: 1,
-          pageSize: input.limit,
-        });
+      async handler(input, { session }) {
+        // Members' uploads aren't the site's content (PRD 114).
+        const list = await media.list(
+          {
+            q: input.q,
+            kind: input.kind,
+            missingAlt: input.missingAlt ?? false,
+            page: 1,
+            pageSize: input.limit,
+          },
+          { privacy: privacyFor(session?.user) },
+        );
         return {
           total: list.total,
           missingAlt: list.counts.missingAlt,

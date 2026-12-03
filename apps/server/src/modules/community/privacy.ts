@@ -19,6 +19,7 @@ import {
   templateCommunity,
 } from "@repo/contracts";
 import type { Privacy } from "../../lib/demo-privacy.js";
+import type { CommunitySearchFound } from "./service.js";
 
 const templatePosts = new Set(templateCommunity.posts.map((post) => post.id));
 
@@ -36,29 +37,32 @@ export function communityView(privacy: Privacy) {
   // Its words show when the post is the seed's or its author's shown.
   const shows = (postId: string, authorId: string | null) =>
     isSamplePost(postId) || privacy.shows(authorId);
+  // A real member's name and face: initials, and no avatar.
+  const author = (row: CommunityPost["author"]) => ({
+    ...row,
+    name: privacy.name(row.name, row.id),
+    image: privacy.shows(row.id) ? row.image : null,
+  });
   const post = <P extends CommunityPost>(row: P): P => {
     const words = shows(row.id, row.author.id);
     return {
       ...row,
-      author: {
-        ...row.author,
-        name: privacy.name(row.author.name, row.author.id),
-      },
+      author: author(row.author),
       title: words ? row.title : privacy.text(row.title),
       excerpt: words ? row.excerpt : privacy.text(row.excerpt),
+      // Its picture and its link's preview go with its words.
+      image: words ? row.image : null,
       ...("body" in row && typeof row.body === "string" && !words
         ? { body: privacy.text(row.body) }
         : {}),
+      ...("link" in row && !words ? { link: null } : {}),
     };
   };
   const reply = (row: CommunityReply): CommunityReply => {
     const words = isSampleData(row.id) || privacy.shows(row.author.id);
     return {
       ...row,
-      author: {
-        ...row.author,
-        name: privacy.name(row.author.name, row.author.id),
-      },
+      author: author(row.author),
       body: words ? row.body : privacy.text(row.body),
       quote: row.quote && {
         ...row.quote,
@@ -84,12 +88,25 @@ export function communityView(privacy: Privacy) {
         ]),
       ),
     }),
-    search: (found: CommunitySearch): CommunitySearch => {
-      if (!privacy.masks) return found;
-      // A search is over what people wrote: only the seed's posts match.
-      const hits = found.hits.filter((hit) => isSamplePost(hit.postId));
+    search: (found: CommunitySearchFound): CommunitySearch => {
+      const strip = ({ authorId: _, ...hit }: (typeof found.hits)[number]) =>
+        hit;
+      if (!privacy.masks) return { ...found, hits: found.hits.map(strip) };
+      // A search is over what people wrote: it matches only the seed's
+      // posts and replies, by the row it matched (a real reply on a sample
+      // post is a real person's words).
+      const hits = found.hits.filter((hit) =>
+        hit.replyId
+          ? isSampleData(hit.replyId) || privacy.shows(hit.authorId)
+          : isSamplePost(hit.postId) || privacy.shows(hit.authorId),
+      );
       return {
-        hits: hits.map((hit) => ({ ...hit, author: privacy.name(hit.author) })),
+        hits: hits.map((hit) => ({
+          ...strip(hit),
+          author: privacy.name(hit.author, hit.authorId),
+          // A sample reply's thread title is the thread's own words.
+          title: isSamplePost(hit.postId) ? hit.title : privacy.text(hit.title),
+        })),
         more: found.more && hits.length === found.hits.length,
       };
     },

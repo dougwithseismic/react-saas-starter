@@ -3,12 +3,18 @@
  * real-looking person goes into every table that holds people, then a
  * read-only account calls every admin GET route the app has (read from
  * `app.routes`, so a new route is swept the day it's added), the community
- * and workspace reads it can reach, and every agent tool it may use. None
- * may answer with the person's email, name, phone, address, IP address,
- * browser, payout details, invite token or anything they wrote. An admin
+ * and workspace reads it can reach, Better Auth's own reads, and every
+ * agent tool it may use. None may answer with the person's email, name
+ * (first name included), phone, address, IP address, browser, payout
+ * details, invite token or anything they wrote. Much of it goes in through
+ * the app's own routes (a ban, a suppression, a token, their workspace, a
+ * reply, an upload), so what the real writers store is swept too. An admin
  * reading the same routes sees the person, so the seed is really read.
  */
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   type AgentToolDescriptor,
@@ -16,7 +22,8 @@ import {
   type FormDetail,
   formFields,
 } from "@repo/contracts";
-import { createDatabase, eq, inArray, schema } from "@repo/db";
+import { createDatabase, eq, inArray, or, schema } from "@repo/db";
+import sharp from "sharp";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { hiddenInDemo } from "../../src/lib/demo-privacy.js";
@@ -26,6 +33,7 @@ test("the read-only demo login never shows a real person", {
   skip: !process.env.TEST_DATABASE_URL,
   timeout: 600_000,
 }, async (t) => {
+  const mediaDir = await mkdtemp(join(tmpdir(), "demo-privacy-"));
   const env = readEnvironment({
     DATABASE_URL: process.env.TEST_DATABASE_URL,
     BETTER_AUTH_SECRET: "test-secret-with-at-least-thirty-two-characters",
@@ -33,6 +41,7 @@ test("the read-only demo login never shows a real person", {
     APP_ORIGIN: "http://localhost:4300",
     NODE_ENV: "test",
     LOG_LEVEL: "silent",
+    MEDIA_DIR: mediaDir,
   });
   const { db, pool } = createDatabase(env.DATABASE_URL);
   const analytics = { capture() {}, identify() {}, async shutdown() {} };
@@ -59,6 +68,7 @@ test("the read-only demo login never shows a real person", {
   const needles: [string, string][] = [
     ["email", person.email],
     ["name", person.name],
+    ["first name", "Margot"],
     ["surname", "Quillfeather"],
     ["phone", "900461"],
     ["IP address", person.ip],
@@ -71,11 +81,18 @@ test("the read-only demo login never shows a real person", {
     ["imported student's address", person.imported],
   ];
   const leaks: string[] = [];
+  // Their number however it's written: "07700 900 461", "+44-7700-900461".
+  const phoneDigits = "7700900461";
   const found = (text: string) => {
     const lower = text.toLowerCase();
-    return needles
-      .filter(([, needle]) => lower.includes(needle.toLowerCase()))
-      .map(([label]) => label);
+    return [
+      ...needles
+        .filter(([, needle]) => lower.includes(needle.toLowerCase()))
+        .map(([label]) => label),
+      ...(text.replace(/\D/g, "").includes(phoneDigits)
+        ? ["phone digits"]
+        : []),
+    ];
   };
   const sweep = (where: string, text: string) => {
     const hits = found(text);
@@ -83,9 +100,11 @@ test("the read-only demo login never shows a real person", {
     // Where the first one is, to see what leaked it.
     const lower = text.toLowerCase();
     const at = Math.min(
-      ...needles
-        .map(([, needle]) => lower.indexOf(needle.toLowerCase()))
-        .filter((index) => index >= 0),
+      ...[
+        ...needles.map(([, needle]) => lower.indexOf(needle.toLowerCase())),
+        text.search(/7\D{0,3}7\D{0,3}0\D{0,3}0\D{0,3}9/),
+      ].filter((index) => index >= 0),
+      text.length,
     );
     leaks.push(
       `${where}: ${hits.join(", ")} in …${text.slice(Math.max(0, at - 80), at + 60)}…`,
@@ -98,23 +117,42 @@ test("the read-only demo login never shows a real person", {
     forms: [] as string[],
     pages: [] as string[],
     spaces: [] as string[],
+    media: [] as string[],
   };
 
+  // JSON, or a file's bytes with its own headers.
   async function call(
     method: string,
     path: string,
     cookie?: string,
     body?: unknown,
+    headers: Record<string, string> = {},
   ) {
+    const bytes = body instanceof Uint8Array;
     return app.request(path, {
       method,
       headers: {
-        "content-type": "application/json",
+        ...(bytes ? {} : { "content-type": "application/json" }),
         origin: env.APP_ORIGIN,
         ...(cookie ? { cookie } : {}),
+        ...headers,
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined
+        ? {}
+        : {
+            body: bytes
+              ? (body as Uint8Array<ArrayBuffer>)
+              : JSON.stringify(body),
+          }),
     });
+  }
+  // A write through the app's own route, which must go through.
+  async function wrote<T>(response: Response): Promise<T> {
+    assert.ok(
+      response.ok,
+      `${response.status} ${await response.clone().text()}`,
+    );
+    return response.json() as Promise<T>;
   }
   async function ok<T>(response: Response, status = 200): Promise<T> {
     assert.equal(response.status, status, await response.clone().text());
@@ -130,7 +168,7 @@ test("the read-only demo login never shows a real person", {
     users.push(result.user.id);
     const cookie = response.headers.get("set-cookie")?.split(";")[0];
     assert.ok(cookie);
-    return { cookie, id: result.user.id as string };
+    return { cookie, id: result.user.id as string, email };
   }
 
   const now = new Date();
@@ -191,6 +229,95 @@ test("the read-only demo login never shows a real person", {
       .from(schema.session)
       .where(eq(schema.session.userId, viewer.id));
     assert.ok(viewerSession);
+
+    /* Through the app's own writers -------------------------------------- */
+
+    // What real routes store, for the audit log above all: their workspace,
+    // named the way onboarding names one, and renamed; a personal token
+    // named after their laptop; an admin's suppression with a note, and a
+    // ban with a reason; and a member removed by their address.
+    const team = await wrote<{ id: string }>(
+      await call("POST", "/api/auth/organization/create", real.cookie, {
+        name: "Margot's team",
+        slug: `margots-team-${tag}`,
+      }),
+    );
+    created.orgs.push(team.id);
+    await wrote(
+      await call("POST", "/api/auth/organization/update", real.cookie, {
+        organizationId: team.id,
+        data: { name: `${person.name}'s studio` },
+      }),
+    );
+    await wrote(
+      await call("POST", "/api/auth/api-key/create", real.cookie, {
+        name: `${person.name} laptop`,
+      }),
+    );
+    await wrote(
+      await call("POST", "/api/admin/newsletter/suppressions", admin.cookie, {
+        email: person.email,
+        detail: `${person.words}, phoned 07700 900 461`,
+      }),
+    );
+    await wrote(
+      await call("POST", "/api/auth/admin/ban-user", admin.cookie, {
+        userId: real.id,
+        banReason: `Abusive emails, ${person.words}`,
+      }),
+    );
+    await wrote(
+      await call("POST", "/api/auth/admin/unban-user", admin.cookie, {
+        userId: real.id,
+      }),
+    );
+    // A ban signs them out everywhere: back in.
+    const back = await auth.api.signInEmail({
+      body: { email: person.email, password: "correct-horse-battery-staple" },
+      asResponse: true,
+    });
+    assert.equal(back.status, 200, await back.clone().text());
+    const backCookie = back.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(backCookie);
+    real.cookie = backCookie;
+    const removal = await wrote<{ id: string }>(
+      await call("POST", "/api/auth/organization/create", admin.cookie, {
+        name: `Sweep removal ${tag}`,
+        slug: `sweep-removal-${tag}`,
+      }),
+    );
+    created.orgs.push(removal.id);
+    await db.insert(schema.member).values({
+      id: `member_${tag}_removed`,
+      organizationId: removal.id,
+      userId: real.id,
+      role: "member",
+      createdAt: now,
+    });
+    await wrote(
+      await call("POST", "/api/auth/organization/remove-member", admin.cookie, {
+        memberIdOrEmail: person.email,
+        organizationId: removal.id,
+      }),
+    );
+    // Their workspace invites the shared demo address (verified, so it can
+    // list what it was sent).
+    await db
+      .update(schema.user)
+      .set({ emailVerified: true })
+      .where(eq(schema.user.id, viewer.id));
+    const toDemo = await wrote<{ id: string }>(
+      await call("POST", "/api/auth/organization/invite-member", real.cookie, {
+        email: viewer.email,
+        role: "member",
+        organizationId: team.id,
+      }),
+    );
+    // Their face.
+    await db
+      .update(schema.user)
+      .set({ image: `https://images.example/margot-face-${tag}.jpg` })
+      .where(eq(schema.user.id, real.id));
 
     /* The person, everywhere -------------------------------------------- */
 
@@ -324,12 +451,6 @@ test("the read-only demo login never shows a real person", {
       source: "launch-checklist",
       page: "/launch",
       sentAt: now,
-    });
-    await db.insert(schema.newsletterSuppressions).values({
-      email: person.email,
-      reason: "manual",
-      detail: person.words,
-      createdBy: real.id,
     });
 
     // An enquiry, and the demo's own sample one beside it.
@@ -814,6 +935,25 @@ test("the read-only demo login never shows a real person", {
       201,
     );
     created.spaces.push(space.id);
+    // A picture they upload for it, named for what it is.
+    const png = await sharp({
+      create: { width: 64, height: 64, channels: 3, background: "#c33" },
+    })
+      .png()
+      .toBuffer();
+    const uploaded = await ok<{ src: string }>(
+      await call(
+        "POST",
+        `/api/community/images?filename=${encodeURIComponent("margot-quillfeather-passport.png")}`,
+        real.cookie,
+        new Uint8Array(png),
+        { "content-type": "image/png", "content-length": String(png.length) },
+      ),
+      201,
+    );
+    const upload = /\/media\/([0-9a-f]{32})\//.exec(uploaded.src)?.[1];
+    assert.ok(upload, uploaded.src);
+    created.media.push(upload);
     const post = await ok<{ id: string }>(
       await call(
         "POST",
@@ -821,10 +961,28 @@ test("the read-only demo login never shows a real person", {
         real.cookie,
         {
           title: `Hello from ${person.name}`,
-          body: person.words,
+          body: `${person.words}\n\n![](${uploaded.src})`,
           link: null,
           question: false,
         },
+      ),
+      201,
+    );
+    // The demo's own welcome thread, and their reply on it.
+    const samplePost = `sample_post_${tag}`;
+    await db.insert(schema.communityPosts).values({
+      id: samplePost,
+      spaceId: space.id,
+      authorId: admin.id,
+      title: "Welcome, introduce yourself",
+      body: "Say hello below.",
+    });
+    await ok(
+      await call(
+        "POST",
+        `/api/community/posts/${samplePost}/replies`,
+        real.cookie,
+        { body: `Hi all, ${person.words}. Reach me on 07700 900461` },
       ),
       201,
     );
@@ -842,6 +1000,7 @@ test("the read-only demo login never shows a real person", {
     // new route is seeded before it's swept.
     const param = (path: string, name: string): string | undefined => {
       if (name === "pageId") return page.id;
+      if (name === "id" && path.startsWith("/api/admin/media/")) return upload;
       if (name === "postId")
         return path.startsWith("/api/community") ? post.id : "missing";
       const values: Record<string, string> = {
@@ -881,8 +1040,11 @@ test("the read-only demo login never shows a real person", {
     const reachable = (path: string) =>
       path.startsWith("/api/admin/") ||
       path.startsWith("/api/community") ||
-      // A workspace's audit; its billing reads Stripe, which tests never call.
-      /^\/api\/organizations\/:organizationId\/audit/.test(path);
+      // A workspace's audit and SSO; its billing reads Stripe, which tests
+      // never call.
+      /^\/api\/organizations\/:organizationId\/(audit|sso)/.test(path) ||
+      // The account's own pages.
+      /^\/api\/(me|account\/|members\/home|affiliates\/me)/.test(path);
     const paths = [
       ...new Set(
         app.routes
@@ -952,6 +1114,70 @@ test("the read-only demo login never shows a real person", {
       devices.map((device) => device.id),
       [viewerSession.id],
     );
+    // The whole audit log's newest page, which holds what the real writers
+    // above stored.
+    const auditPage = await call(
+      "GET",
+      "/api/admin/audit?pageSize=100",
+      viewer.cookie,
+    );
+    sweep("GET /api/admin/audit?pageSize=100", await auditPage.text());
+
+    /* Better Auth's own reads -------------------------------------------- */
+
+    // Every GET it has, read from `auth.api` so a new one is swept too. Its
+    // organisation reads hold a workspace's members and invitations; the
+    // viewer is an admin of the shared one, its active workspace.
+    await wrote(
+      await call("POST", "/api/auth/organization/set-active", viewer.cookie, {
+        organizationId: ids.sharedOrg,
+      }),
+    );
+    const authQuery: Record<string, string> = {
+      "/organization/get-full-organization": `organizationId=${ids.sharedOrg}`,
+      "/organization/get-organization": `organizationId=${ids.sharedOrg}`,
+      "/organization/list-members": `organizationId=${ids.sharedOrg}`,
+      "/organization/list-invitations": `organizationId=${ids.sharedOrg}`,
+      "/organization/get-invitation": `id=${toDemo.id}`,
+      "/organization/get-active-member-role": `userId=${real.id}`,
+      "/admin/get-user": `id=${real.id}`,
+      "/admin/list-users": "limit=100",
+    };
+    const authPaths = Object.values(
+      auth.api as unknown as Record<
+        string,
+        { path?: string; options?: { method?: string | string[] } }
+      >,
+    )
+      .filter((endpoint) => {
+        const method = endpoint?.options?.method;
+        return (
+          method === "GET" || (Array.isArray(method) && method.includes("GET"))
+        );
+      })
+      .flatMap((endpoint) => (endpoint.path ? [endpoint.path] : []))
+      .sort();
+    assert.ok(authPaths.includes("/organization/list-members"));
+    const authAnswered = new Map<string, number>();
+    for (const path of authPaths) {
+      const query = authQuery[path];
+      const url = `/api/auth${path.replace(/:\w+/g, "missing")}${query ? `?${query}` : ""}`;
+      const response = await call("GET", url, viewer.cookie);
+      authAnswered.set(path, response.status);
+      sweep(`GET /api/auth${path} (${response.status})`, await response.text());
+    }
+    t.diagnostic(
+      `swept ${authPaths.length} Better Auth GETs: ${[...authAnswered]
+        .map(([path, status]) => `${path} ${status}`)
+        .join(", ")}`,
+    );
+    const listed = await call(
+      "POST",
+      "/api/agent/tools/list_media",
+      viewer.cookie,
+      { input: {} },
+    );
+    sweep(`tool list_media {} (${listed.status})`, await listed.text());
 
     /* Every agent tool a viewer may use --------------------------------- */
 
@@ -1075,6 +1301,58 @@ test("the read-only demo login never shows a real person", {
     ])
       assert.equal(answered.get(path), 200, `${path} answered the viewer`);
 
+    // Better Auth's reads that hold people answered, so none was skipped.
+    for (const path of [
+      "/organization/list",
+      "/organization/get-full-organization",
+      "/organization/get-organization",
+      "/organization/list-members",
+      "/organization/list-invitations",
+      "/organization/list-user-invitations",
+      "/organization/get-invitation",
+      "/organization/get-active-member",
+    ])
+      assert.equal(authAnswered.get(path), 200, `/api/auth${path} answered`);
+    // The invitation to the demo's own address reads whole, but not who
+    // sent it or the workspace's name.
+    const sent = await ok<{ email: string; organizationName: string }[]>(
+      await call(
+        "GET",
+        "/api/auth/organization/list-user-invitations",
+        viewer.cookie,
+      ),
+    );
+    const mine = sent.find((each) => each.email === viewer.email);
+    assert.ok(mine, "the viewer sees its own invitation");
+    assert.equal(mine.organizationName, "M. Q. S.");
+
+    /* Filters on a real person ------------------------------------------- */
+
+    // The audit log filtered to their address or id finds nothing, so a
+    // count can't tell whether they were ever suppressed (PRD 114).
+    for (const filter of [
+      `targetId=${encodeURIComponent(person.email)}`,
+      `actorId=${real.id}`,
+    ]) {
+      const viewed = await ok<{ total: number }>(
+        await call("GET", `/api/admin/audit?${filter}`, viewer.cookie),
+      );
+      assert.equal(viewed.total, 0, `a viewer's ${filter} finds nothing`);
+      const seen = await ok<{ total: number }>(
+        await call("GET", `/api/admin/audit?${filter}`, admin.cookie),
+      );
+      assert.ok(seen.total > 0, `an admin's ${filter} finds them`);
+    }
+    // A member's upload isn't the site's: the library leaves it out.
+    const library = await ok<{ assets: { id: string }[] }>(
+      await call("GET", "/api/admin/media?folder=Community", viewer.cookie),
+    );
+    assert.ok(!library.assets.some((asset) => asset.id === upload));
+    assert.equal(
+      (await call("GET", `/api/admin/media/${upload}`, viewer.cookie)).status,
+      404,
+    );
+
     /* What a viewer can't do, and what still reads ---------------------- */
 
     // Downloads and exports are refused: payout details, files, CSVs.
@@ -1184,12 +1462,19 @@ test("the read-only demo login never shows a real person", {
       `/api/admin/pages/${page.id}/comments`,
       `/api/community/posts/${post.id}`,
       `/api/organizations/${ids.sharedOrg}/audit`,
+      "/api/admin/media?folder=Community",
+      `/api/admin/audit?targetId=${encodeURIComponent(person.email)}`,
+      `/api/auth/organization/list-members?organizationId=${ids.sharedOrg}`,
+      `/api/auth/organization/list-invitations?organizationId=${ids.sharedOrg}`,
     ]) {
-      // A workspace's audit is its members': the person owns it.
+      // A workspace's audit and members are its own: the person owns it.
       const response = await call(
         "GET",
         path,
-        path.startsWith("/api/organizations/") ? real.cookie : admin.cookie,
+        path.startsWith("/api/organizations/") ||
+          path.startsWith("/api/auth/organization/")
+          ? real.cookie
+          : admin.cookie,
       );
       const text = await response.text();
       assert.equal(response.status, 200, `${path}: ${text}`);
@@ -1224,11 +1509,22 @@ test("the read-only demo login never shows a real person", {
         .delete(schema.pages)
         .where(inArray(schema.pages.id, created.pages))
         .catch(() => {});
-    if (created.spaces.length)
+    if (created.spaces.length) {
+      await db
+        .delete(schema.communityPosts)
+        .where(inArray(schema.communityPosts.spaceId, created.spaces))
+        .catch(() => {});
       await db
         .delete(schema.communitySpaces)
         .where(inArray(schema.communitySpaces.id, created.spaces))
         .catch(() => {});
+    }
+    if (created.media.length)
+      await db
+        .delete(schema.mediaAssets)
+        .where(inArray(schema.mediaAssets.id, created.media))
+        .catch(() => {});
+    await rm(mediaDir, { recursive: true, force: true });
     await db
       .delete(schema.storeOrders)
       .where(eq(schema.storeOrders.id, ids.order))
@@ -1273,9 +1569,23 @@ test("the read-only demo login never shows a real person", {
       .delete(schema.courses)
       .where(eq(schema.courses.id, ids.course))
       .catch(() => {});
+    // The hand-made entry, and what the real writers recorded.
     await db
       .delete(schema.auditLog)
-      .where(eq(schema.auditLog.id, ids.audit))
+      .where(
+        or(
+          eq(schema.auditLog.id, ids.audit),
+          eq(schema.auditLog.targetId, person.email),
+          users.length ? inArray(schema.auditLog.actorId, users) : undefined,
+          users.length ? inArray(schema.auditLog.targetId, users) : undefined,
+          created.orgs.length
+            ? inArray(schema.auditLog.organizationId, created.orgs)
+            : undefined,
+          created.orgs.length
+            ? inArray(schema.auditLog.targetId, created.orgs)
+            : undefined,
+        ),
+      )
       .catch(() => {});
     await db
       .delete(schema.agentToolProposals)
