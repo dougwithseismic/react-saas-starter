@@ -2,6 +2,12 @@
 
 ## 2026-12-03
 
+### Dragging a block from Insert drags the block you pressed · Fixed
+- The editor's Insert tab lists its blocks once your site's components have loaded. Before, the
+  blocks showed straight away and jumped down when the components arrived, so a press on Text
+  at that moment could drag or add whichever block slid under your pointer instead.
+- Try it: open a page in the editor, open Insert and drag Text onto the canvas.
+
 ### Two sample components to start from (PRD 78, part A2) · Improved
 - Insert → Components now starts with two published components: a Feature card (Default and
   Highlighted, with icon, colour, title, text and link props) and a Stat card (Default, Mint,

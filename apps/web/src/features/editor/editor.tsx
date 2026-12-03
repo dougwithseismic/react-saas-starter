@@ -156,7 +156,10 @@ import {
   useSoftLock,
 } from "./comments/presence";
 import { useComments } from "./comments/state";
-import { ComponentsGroup } from "./components/insert-group";
+import {
+  ComponentsGroup,
+  useComponentsListed,
+} from "./components/insert-group";
 import { knownComponent } from "./components/known";
 import {
   PageComponents,
@@ -313,6 +316,10 @@ export function InsertTab({ hide }: { hide?: ReadonlySet<string> } = {}) {
     .filter(([, names]) => names.length > 0);
   // A click adds into the selected container (or next to the selected block).
   const insert = useInsertBlock();
+  // Only "Loading components…" until the site's components are in, so the
+  // blocks never move under the pointer as they arrive.
+  const listed = useComponentsListed();
+  if (!listed) return <ComponentsGroup />;
   return (
     <>
       <ComponentsGroup />

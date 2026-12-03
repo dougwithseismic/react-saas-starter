@@ -733,6 +733,8 @@ test("an admin builds a layout from layers: a stack, a text dropped in, edited a
   await page.getByRole("button", { name: /^Text/ }).dragTo(stack);
   const dropped = stack.locator('[data-block="text"]');
   await expect(dropped).toHaveText("Write something here.");
+  // The block pressed is the one that lands, alone.
+  await expect(stack.locator("[data-block]")).toHaveCount(1);
 
   // The nested layer shows in Layers under its parent, with its own panel.
   await page.getByRole("tab", { name: "Layers" }).click();
@@ -769,6 +771,55 @@ test("an admin builds a layout from layers: a stack, a text dropped in, edited a
       published as unknown as Record<string, { type: { resolvedName: string } }>
     )[text?.parent ?? ""]?.type.resolvedName,
   ).toBe("Stack");
+});
+
+test("Insert's blocks wait for the site's components, so none moves under the pointer", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop",
+    "The Insert panel needs a wide screen",
+  );
+  await signedIn(page, "admin");
+  const draft = {
+    id: "page_2",
+    slug: "launch",
+    title: "Launch",
+    description: "",
+    status: "draft",
+    hasUnpublishedChanges: false,
+    publishedAt: null,
+    updatedAt: now,
+    updatedBy: "user_e2e",
+    content: starterPageContent("Launch"),
+  };
+  await page.route("**/api/admin/pages", (route) =>
+    route.fulfill({ json: { pages: [draft] } }),
+  );
+  await page.route(`**/api/admin/pages/${draft.id}`, (route) =>
+    route.fulfill({ json: draft }),
+  );
+  // The components answer only when let go.
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => {
+    letGo = resolve;
+  });
+  await page.route("**/api/admin/components", async (route) => {
+    await held;
+    await route.fulfill({ json: { components: [] } });
+  });
+
+  await page.goto(`/admin/pages/${draft.id}/edit`);
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await page.getByRole("tab", { name: "Insert" }).click();
+  await expect(page.getByText("Loading components…")).toBeVisible();
+  // The group above them grows as the list lands: a block shown now would be
+  // pushed down, and a press on it would drag whatever slid under it.
+  await expect(page.getByRole("button", { name: /^Text/ })).toHaveCount(0);
+
+  letGo();
+  await expect(page.getByText("No components yet")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Text/ })).toBeVisible();
 });
 
 test("a published page renders for visitors at its own address, without editing", async ({
