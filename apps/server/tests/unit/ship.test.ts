@@ -14,10 +14,12 @@ import {
   shipChangeRef,
   shipFrames,
   shipPublishSchema,
+  shipPullRequestCreateSchema,
+  shipSettingsUpdateSchema,
 } from "@repo/contracts";
 
-// Ship (PRD 112, part A): where a board stands, what a change draws and
-// links to, and what the screens may send.
+// Ship (PRD 112): where a board stands, what a change draws and links to,
+// and what the screens may send.
 
 test("an approval covers the version it was given on, while every draft still matches", () => {
   const approve = (version: number) => ({
@@ -148,4 +150,32 @@ test("what Submit, Request changes and Publish may send", () => {
   );
   // A component's live side, for a board's before.
   assert.ok(compareComponentSideSchema.safeParse("live").success);
+});
+
+test("what Open a pull request and Ship's settings may send", () => {
+  assert.deepEqual(shipPullRequestCreateSchema.parse({}), { note: "" });
+  assert.deepEqual(
+    shipPullRequestCreateSchema.parse({ board: "a".repeat(32), note: " x " }),
+    { board: "a".repeat(32), note: "x" },
+  );
+  for (const bad of [
+    { board: "not-a-board" },
+    { note: "x".repeat(5000) },
+    { board: "a".repeat(32), url: "https://github.com" },
+  ])
+    assert.ok(
+      !shipPullRequestCreateSchema.safeParse(bad).success,
+      JSON.stringify(bad),
+    );
+  assert.ok(
+    shipSettingsUpdateSchema.safeParse({ requireApproval: true }).success,
+  );
+  assert.ok(!shipSettingsUpdateSchema.safeParse({}).success);
+  assert.ok(
+    !shipSettingsUpdateSchema.safeParse({ requireApproval: "yes" }).success,
+  );
+  assert.ok(
+    !shipSettingsUpdateSchema.safeParse({ requireApproval: true, other: 1 })
+      .success,
+  );
 });

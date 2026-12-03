@@ -17,12 +17,20 @@
  *   (components, site styles, pages), with their versions, schedules and
  *   audit entries. A publish without a review is kept as a board too, so
  *   the last ship is always a board's.
+ *
+ * Part B: Open a pull request makes a design task (preset `ship`) the
+ * admin's own agent picks up over MCP. It reads the review bundle (the
+ * board's brief, screenshots and link, the code changes, the notes), opens
+ * the pull request from its branch with its own tools and reports the
+ * address, which the board shows. The site holds no GitHub token. A site
+ * setting can require an approved review before Ship publishes.
  */
 import { z } from "zod";
 import {
   componentTarget,
   designTaskFileSchema,
   designTaskPresets,
+  designTaskSchema,
   designTaskStatuses,
 } from "./design-tasks.js";
 
@@ -257,6 +265,18 @@ export const shipPublishedSchema = z.object({
   by: personSchema.nullable(),
 });
 
+/** A board's pull request (part B): its ship task and what the agent reported. */
+export const shipPullRequestSchema = z.object({
+  taskId: z.string(),
+  status: z.enum(designTaskStatuses),
+  /** The pull request's address, once the agent reports it. */
+  url: z.string().nullable(),
+  /** The agent's last word: what it opened, or what's in the way. */
+  note: z.string(),
+  updatedAt: z.string(),
+});
+export type ShipPullRequest = z.infer<typeof shipPullRequestSchema>;
+
 export const reviewBoardSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -271,6 +291,8 @@ export const reviewBoardSchema = z.object({
   /** Every decision, newest first. */
   decisions: z.array(reviewDecisionSchema),
   published: shipPublishedSchema.nullable(),
+  /** The newest pull request asked for from this board, if any. */
+  pullRequest: shipPullRequestSchema.nullable(),
   createdBy: personSchema.nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -367,13 +389,18 @@ export const reviewShotsMetaSchema = z
   .min(1)
   .max(shipSides.length * shipWidths.length);
 
+/** A review board's id. */
+export const reviewBoardIdSchema = z
+  .string()
+  .regex(/^[0-9a-f]{32}$/, "A board's id is 32 hex characters");
+
 /**
  * Publish: some changes from the change set, or a board's at the version
  * the publisher looked at.
  */
 export const shipPublishSchema = z.union([
   z.strictObject({
-    board: z.string().regex(/^[0-9a-f]{32}$/),
+    board: reviewBoardIdSchema,
     version: z.number().int().min(1),
   }),
   z.strictObject({
@@ -382,6 +409,31 @@ export const shipPublishSchema = z.union([
   }),
 ]);
 export type ShipPublish = z.infer<typeof shipPublishSchema>;
+
+/**
+ * Open a pull request (part B): from a board, with its brief and
+ * screenshots, or from the code changes since the last ship. The note is
+ * for the agent.
+ */
+export const shipPullRequestCreateSchema = z.strictObject({
+  board: reviewBoardIdSchema.optional(),
+  note: z.string().trim().max(shipLimits.brief).default(""),
+});
+export type ShipPullRequestCreate = z.input<typeof shipPullRequestCreateSchema>;
+
+/** Its ship task; `created` is false when one was open already. */
+export const shipPullRequestResultSchema = z.object({
+  task: designTaskSchema,
+  created: z.boolean(),
+});
+
+/** Ship's site settings (part B). */
+export const shipSettingsSchema = z.object({
+  /** Ship publishes only a board approved at the version it's at. */
+  requireApproval: z.boolean(),
+});
+export type ShipSettings = z.infer<typeof shipSettingsSchema>;
+export const shipSettingsUpdateSchema = shipSettingsSchema.strict();
 
 export const shipPublishResultSchema = z.object({
   board: reviewBoardSchema,

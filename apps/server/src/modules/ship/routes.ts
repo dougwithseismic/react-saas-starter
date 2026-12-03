@@ -3,6 +3,7 @@ import {
   type ReviewBoard,
   type ReviewBoardList,
   reviewBoardCreateSchema,
+  reviewBoardIdSchema,
   reviewBoardListSchema,
   reviewBoardSchema,
   reviewBoardUpdateSchema,
@@ -15,6 +16,10 @@ import {
   shipLimits,
   shipPublishResultSchema,
   shipPublishSchema,
+  shipPullRequestCreateSchema,
+  shipPullRequestResultSchema,
+  shipSettingsSchema,
+  shipSettingsUpdateSchema,
 } from "@repo/contracts";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
@@ -33,8 +38,9 @@ import type { ScheduleCleared } from "../pages/service.js";
 import { reviewShotsUploadLimit, type Ship } from "./service.js";
 
 /*
- * Ship (PRD 112, part A), under Admin → Design. requireAdmin checks the
- * role on the server: admins send changes for review, decide and publish;
+ * Ship (PRD 112), under Admin → Design. requireAdmin checks the role on the
+ * server: admins send changes for review, decide, publish, ask their agent
+ * for a pull request and set whether publishing needs an approval;
  * the read-only demo account (role viewer) can look, with people's names
  * and words masked; everyone else is refused. Every write is audited
  * (audit/actions.ts). One change's screenshots are one multipart request,
@@ -46,7 +52,7 @@ const adminErrors = {
   401: errorResponse("Sign in to continue"),
   403: errorResponse("Only admins can open the admin panel"),
 };
-const params = z.object({ boardId: z.string().regex(/^[0-9a-f]{32}$/) });
+const params = z.object({ boardId: reviewBoardIdSchema });
 const boardResponse = { content: json(reviewBoardSchema) };
 
 /** Board writes change nothing visitors see, so rendered pages stay. */
@@ -147,6 +153,13 @@ function boardShown(board: ReviewBoard, privacy: Privacy): ReviewBoard {
       ...board.published,
       by: privacy.person(board.published.by),
     },
+    // The agent's words and the pull request's address (its owner's name)
+    // are hidden, as a design task's are.
+    pullRequest: board.pullRequest && {
+      ...board.pullRequest,
+      url: privacy.drop(board.pullRequest.url, board.pullRequest.taskId),
+      note: privacy.text(board.pullRequest.note, board.pullRequest.taskId),
+    },
     createdBy: privacy.person(board.createdBy),
   };
 }
@@ -206,6 +219,79 @@ export function shipRoutes(auth: Auth, ship: Ship) {
         },
       }),
       async (c) => c.json(await ship.changeSet(), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/design/ship/settings",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Ship's site settings: whether publishing needs a board approved at the version it's at",
+            content: json(shipSettingsSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => c.json(await ship.settings(), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/admin/design/ship/settings",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(shipSettingsUpdateSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "Saved. With requireApproval on, Ship publishes only a board approved at the version it's at, with no draft moved since; a publish without a board is refused.",
+            content: json(shipSettingsSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const saved = await ship.saveSettings(actor(c), c.req.valid("json"));
+        c.set("auditDetails", saved);
+        return c.json(saved, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "post",
+        path: "/admin/design/ship/pull-request",
+        tags,
+        security: signedIn,
+        request: {
+          body: { required: true, content: json(shipPullRequestCreateSchema) },
+        },
+        responses: {
+          200: {
+            description:
+              "A ship design task for the admin's own agent, which reads the review bundle over MCP (get_review_bundle), opens the pull request from its branch with its own tools and reports its address (update_design_task). The site holds no GitHub token. While one for the same board (or for none) is still open, that one is returned and `created` is false.",
+            content: json(shipPullRequestResultSchema),
+          },
+          404: errorResponse("No such board"),
+          409: errorResponse(
+            "There are no code changes for a pull request, or the agent's queue is full",
+          ),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const input = c.req.valid("json");
+        const result = await ship.openPullRequest(actor(c), input);
+        c.set("auditDetails", {
+          board: input.board ?? null,
+          created: result.created,
+        });
+        return c.json(result, 200);
+      },
     )
     .openapi(
       createRoute({

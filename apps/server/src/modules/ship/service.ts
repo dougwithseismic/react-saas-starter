@@ -15,6 +15,11 @@
  *   what's live itself.
  * - Screenshots live in media storage under design/, never public, read
  *   through the admin API.
+ * - Part B: Open a pull request makes a `ship` design task for the admin's
+ *   agent (design-tasks/service.ts), which reads the bundle, opens the pull
+ *   request with its own tools and reports its address; a board shows its
+ *   newest. The site setting "Publish needs an approved review" is read
+ *   inside publish's lock, so it holds for a publish already waiting.
  */
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -30,6 +35,7 @@ import {
   publishedCopy,
   type ReviewBoard,
   type ReviewBoardCreate,
+  type ReviewBoardState,
   type ReviewBoardSummary,
   type ReviewBoardUpdate,
   type ReviewChangeStatus,
@@ -46,6 +52,8 @@ import {
   type ShipContentKind,
   type ShipNote,
   type ShipPublish,
+  type ShipPullRequest,
+  type ShipSettings,
   type ShipSide,
   type ShipWidth,
   shipChangeId,
@@ -82,6 +90,7 @@ import {
   partsShownOn,
 } from "../components/service.js";
 import { type TaskImageData, taskImage } from "../design-tasks/images.js";
+import type { DesignTasks } from "../design-tasks/service.js";
 import type { MediaStorage } from "../media/storage.js";
 import {
   draftState,
@@ -100,6 +109,7 @@ const {
   designTasks,
   pageCommentThreads,
   pageComments,
+  siteSettings,
   user,
 } = schema;
 type Row = typeof reviewBoards.$inferSelect;
@@ -162,6 +172,37 @@ const publishOrder: Record<ShipContentKind, number> = {
 };
 
 /** Where a change on a board stands against its draft today. */
+/**
+ * A board's state from its version, its changes' statuses and its
+ * decisions: what the board shows, and what publish's approval rule checks.
+ */
+function stateOf(
+  row: Pick<Row, "version" | "publishedAt">,
+  statuses: readonly ReviewChangeStatus[],
+  decisions: readonly { version: number; decision: string }[],
+) {
+  return reviewBoardState({
+    version: row.version,
+    published: row.publishedAt !== null,
+    changed: statuses.some((status) => reviewChangeMoved(status)),
+    decisions: decisions.map((each) => ({
+      version: each.version,
+      decision: each.decision as ReviewDecision,
+    })),
+  });
+}
+
+/** Why publish refuses a board that isn't approved, when approval's needed. */
+const notApproved: Record<
+  Exclude<ReviewBoardState, "approved" | "published">,
+  (version: number) => string
+> = {
+  in_review: (version) =>
+    `isn't approved yet: approve version ${version} first`,
+  changes_requested: () => "has changes requested",
+  changed: () => "changed after its approval: update it and approve it again",
+};
+
 function statusOf(
   change: BoardChange,
   now: Current | undefined,
@@ -210,6 +251,7 @@ export function createShip(
     pages,
     components,
     styles,
+    tasks,
     now = () => new Date(),
   }: {
     storage: MediaStorage;
@@ -217,6 +259,7 @@ export function createShip(
     pages: Pick<Pages, "list" | "publish">;
     components: Pick<Components, "list" | "publish">;
     styles: Pick<SiteStylesStore, "state" | "publish">;
+    tasks: Pick<DesignTasks, "ship">;
     now?: () => Date;
   },
 ) {
@@ -463,16 +506,23 @@ export function createShip(
     });
   }
 
+  /** The code changes and notes since the last ship, and when it was. */
+  async function sinceLastShip() {
+    const at = await lastShip();
+    const [code, notes] = await Promise.all([
+      codeChanges({ since: at }),
+      resolvedNotes({ since: at }),
+    ]);
+    return { code, notes, since: at?.toISOString() ?? null };
+  }
+
   async function changeSet(): Promise<ShipChangeSet> {
     // The content doesn't wait for the last ship; code and notes count from it.
-    const last = lastShip();
-    const [content, since, code, notes] = await Promise.all([
+    const [content, since] = await Promise.all([
       contentChanges(),
-      last,
-      last.then((at) => codeChanges({ since: at })),
-      last.then((at) => resolvedNotes({ since: at })),
+      sinceLastShip(),
     ]);
-    return { content, code, notes, since: since?.toISOString() ?? null };
+    return { content, ...since };
   }
 
   /**
@@ -591,15 +641,11 @@ export function createShip(
       };
     });
     const decisions = context.byBoard.get(row.id) ?? [];
-    const state = reviewBoardState({
-      version: row.version,
-      published: row.publishedAt !== null,
-      changed: changes.some((change) => reviewChangeMoved(change.status)),
-      decisions: decisions.map((each) => ({
-        version: each.version,
-        decision: each.decision as ReviewDecision,
-      })),
-    });
+    const state = stateOf(
+      row,
+      changes.map((change) => change.status),
+      decisions,
+    );
     return { changes, decisions, state };
   }
 
@@ -632,11 +678,49 @@ export function createShip(
     };
   }
 
+  /** A board's newest pull request task (part B), or null. */
+  async function pullRequestOf(
+    boardId: string,
+  ): Promise<ShipPullRequest | null> {
+    const [task] = await db
+      .select({
+        taskId: designTasks.id,
+        status: designTasks.status,
+        url: designTasks.prUrl,
+        note: designTasks.note,
+        updatedAt: designTasks.updatedAt,
+      })
+      .from(designTasks)
+      .where(
+        and(eq(designTasks.boardId, boardId), eq(designTasks.preset, "ship")),
+      )
+      .orderBy(desc(designTasks.createdAt))
+      .limit(1);
+    return task
+      ? {
+          ...task,
+          status: task.status as ShipPullRequest["status"],
+          note: task.note ?? "",
+          updatedAt: task.updatedAt.toISOString(),
+        }
+      : null;
+  }
+
+  /** Whether Ship publishes only approved boards, as stored right now. */
+  async function requiresApproval(tx: Database | Transaction = db) {
+    const [found] = await tx
+      .select({ on: siteSettings.shipRequiresApproval })
+      .from(siteSettings)
+      .where(eq(siteSettings.id, "site"));
+    return found?.on ?? false;
+  }
+
   async function showOne(row: Row): Promise<ReviewBoard> {
-    const [context, code, notes] = await Promise.all([
+    const [context, code, notes, pullRequest] = await Promise.all([
       contextOf([row]),
       codeChanges({ ids: row.code }),
       resolvedNotes({ ids: row.notes }),
+      pullRequestOf(row.id),
     ]);
     const { changes, decisions, state } = standing(row, context);
     return {
@@ -666,6 +750,7 @@ export function createShip(
               by: personOf(row.publishedBy, context.names),
             }
           : null,
+      pullRequest,
       createdBy: personOf(row.createdBy, context.names),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -729,6 +814,65 @@ export function createShip(
 
   return {
     changeSet,
+    sinceLastShip,
+
+    async settings(): Promise<ShipSettings> {
+      return { requireApproval: await requiresApproval() };
+    },
+
+    /** Ship's site settings; site_settings' other columns stay as they are. */
+    async saveSettings(
+      actorId: string,
+      input: ShipSettings,
+    ): Promise<ShipSettings> {
+      const at = now();
+      await db
+        .insert(siteSettings)
+        .values({
+          id: "site",
+          shipRequiresApproval: input.requireApproval,
+          updatedBy: actorId,
+          updatedAt: at,
+        })
+        .onConflictDoUpdate({
+          target: siteSettings.id,
+          set: {
+            shipRequiresApproval: input.requireApproval,
+            updatedBy: actorId,
+            updatedAt: at,
+          },
+        });
+      return { requireApproval: input.requireApproval };
+    },
+
+    /**
+     * Open a pull request (part B): a ship task for the admin's agent, from
+     * a board or from the code changes since the last ship. Refused with no
+     * code changes, which live only in the agent's branch: content goes
+     * live through Publish instead. An open one is returned, not doubled.
+     */
+    async openPullRequest(
+      actorId: string,
+      input: { board?: string; note: string },
+    ) {
+      let name = "Code changes";
+      if (input.board) {
+        const row = await find(input.board);
+        if (!row.code.length)
+          throw conflict(
+            "This board has no code changes, so there's nothing for a pull request. Its content goes live with Publish.",
+          );
+        name = row.title;
+      } else if (!(await codeChanges({ since: await lastShip() })).length)
+        throw conflict(
+          "There are no code changes since the last ship, so there's nothing for a pull request. Content goes live with Publish.",
+        );
+      return tasks.ship(actorId, {
+        board: input.board ?? null,
+        name,
+        text: input.note,
+      });
+    },
 
     async list(): Promise<ReviewBoardSummary[]> {
       const rows = await db
@@ -769,11 +913,18 @@ export function createShip(
     /**
      * A new version: a new title, brief or changes, or the drafts as they
      * are now. Screenshots of drafts that moved are let go; decisions on
-     * earlier versions stay, but count for nothing.
+     * earlier versions stay, but count for nothing. With `version`, refused
+     * once the board has moved past it (an agent's brief, part B).
      */
-    async update(actorId: string, id: string, input: ReviewBoardUpdate) {
+    async update(
+      actorId: string,
+      id: string,
+      input: ReviewBoardUpdate,
+      version?: number,
+    ) {
       const before = await find(id);
       stillOpen(before);
+      if (version !== undefined) atVersion(before, version);
       // Kept from the version before: only what still has something to
       // publish, so a change deleted or published elsewhere since drops off
       // instead of holding the board up. Changes named are all checked.
@@ -790,24 +941,28 @@ export function createShip(
       }
       const prepared = await prepare(refs);
       let dropped: BoardShot[] = [];
-      const row = await change(id, (locked) => {
-        const kept = locked.shots.filter((shot) =>
-          prepared.changes.some(
-            (each) =>
-              each.ref === shot.ref && each.fingerprint === shot.fingerprint,
-          ),
-        );
-        dropped = locked.shots.filter((shot) => !kept.includes(shot));
-        return {
-          title: input.title ?? locked.title,
-          brief: input.brief ?? locked.brief,
-          ...prepared,
-          shots: kept,
-          version: locked.version + 1,
-          updatedBy: actorId,
-          updatedAt: now(),
-        };
-      });
+      const row = await change(
+        id,
+        (locked) => {
+          const kept = locked.shots.filter((shot) =>
+            prepared.changes.some(
+              (each) =>
+                each.ref === shot.ref && each.fingerprint === shot.fingerprint,
+            ),
+          );
+          dropped = locked.shots.filter((shot) => !kept.includes(shot));
+          return {
+            title: input.title ?? locked.title,
+            brief: input.brief ?? locked.brief,
+            ...prepared,
+            shots: kept,
+            version: locked.version + 1,
+            updatedBy: actorId,
+            updatedAt: now(),
+          };
+        },
+        version,
+      );
       if (dropped.length)
         await storage.remove(dropped.map((shot) => shot.key)).catch(() => {});
       return showOne(row);
@@ -982,6 +1137,9 @@ export function createShip(
         await tx.execute(
           sql`select pg_advisory_xact_lock(112, hashtext('ship-publish'))`,
         );
+        // Read under the lock: turned on while this publish waited, it
+        // still counts.
+        const needsApproval = await requiresApproval(tx);
         const skipped: ShipChangeRef[] = [];
         let board: Row | undefined;
         let planned: BoardChange[];
@@ -989,6 +1147,10 @@ export function createShip(
         if ("board" in input) {
           board = await lockBoard(tx, input.board, input.version);
           planned = board.changes;
+        } else if (needsApproval) {
+          throw conflict(
+            "This site publishes only approved reviews. Submit the changes for review, then publish the board once it's approved.",
+          );
         } else {
           const set = await changeSet();
           planned = [];
@@ -1000,6 +1162,27 @@ export function createShip(
           extra = carried(set);
         }
         const current = await currentOf(planned.map((each) => each.ref));
+        if (needsApproval && board) {
+          // The board's own state: an approval of this version, with no
+          // draft moved since. Decisions are taken under the board's lock.
+          const decisions = await tx
+            .select({
+              version: reviewBoardDecisions.version,
+              decision: reviewBoardDecisions.decision,
+            })
+            .from(reviewBoardDecisions)
+            .where(eq(reviewBoardDecisions.boardId, board.id))
+            .orderBy(desc(reviewBoardDecisions.createdAt));
+          const state = stateOf(
+            board,
+            board.changes.map((each) => statusOf(each, current.get(each.ref))),
+            decisions,
+          );
+          if (state !== "approved" && state !== "published")
+            throw conflict(
+              `This site publishes only approved reviews, and this board ${notApproved[state](board.version)}.`,
+            );
+        }
         // A component goes live with the draft variants the pages publishing
         // with it show, as the editor's Publish sends them with a page, so
         // those pages look live as they were drawn.

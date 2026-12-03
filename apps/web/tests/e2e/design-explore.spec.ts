@@ -176,6 +176,8 @@ const taskFor = (number: number, target: string | null): DesignTask => ({
   files: [],
   discarded: [],
   applyFrom: null,
+  board: null,
+  prUrl: null,
   createdBy: { id: "user_e2e", name: "Grace" },
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),

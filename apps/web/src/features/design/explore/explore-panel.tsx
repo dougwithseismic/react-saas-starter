@@ -21,6 +21,7 @@ import {
   isOpenDesignTask,
   isReadOnly,
   isVariantFile,
+  reviewBoardPath,
 } from "@repo/contracts";
 import {
   Badge,
@@ -48,8 +49,10 @@ import {
   useAgentTool,
 } from "../../agent-tools/agent-handoff";
 import { sessionOptions } from "../../auth/queries";
+import { PathLink } from "../annotate/panel";
 import { plural } from "../layout";
 import { designManifestOptions } from "../queries";
+import { PullRequestLink } from "../ship/pull-request";
 import {
   createDesignTask,
   designTasksOptions,
@@ -438,6 +441,11 @@ function TaskCard({
       >
         {task.targetName}
       </Link>
+    ) : linked && task.board ? (
+      // An Open a pull request task's review board (PRD 112, part B).
+      <PathLink href={reviewBoardPath(task.board)} className="hover:underline">
+        {task.targetName}
+      </PathLink>
     ) : (
       task.targetName || "New component"
     );
@@ -505,6 +513,7 @@ function TaskCard({
           {task.applyFrom}
         </p>
       )}
+      {task.prUrl && <PullRequestLink url={task.prUrl} />}
       {task.files.length > 0 && (
         <ul className="grid gap-1">
           {task.files.map((file) => (

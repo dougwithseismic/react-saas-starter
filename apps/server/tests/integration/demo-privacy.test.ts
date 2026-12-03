@@ -158,6 +158,7 @@ test("the read-only demo login never shows a real person", {
     components: [] as string[],
     proposals: [] as string[],
     boards: [] as string[],
+    tasks: [] as string[],
   };
   // The note tools' settings before the sweep sets them to approval.
   const noteWriters = ["reply_to_annotation", "mark_annotation_fixed"];
@@ -1435,6 +1436,25 @@ test("the read-only demo login never shows a real person", {
       comment: `${person.words}, says ${person.name}`,
       userId: real.id,
     });
+    // The pull request an agent opened for it (part B): its address names
+    // their GitHub account, and the agent's word on it quotes them.
+    const pullRequestTask = randomUUID().replaceAll("-", "");
+    created.tasks.push(pullRequestTask);
+    await db.insert(schema.designTasks).values({
+      id: pullRequestTask,
+      target: null,
+      targetName: "Calmer cards",
+      preset: "ship",
+      count: 1,
+      view: { widths: [], state: null, states: [], theme: "light" },
+      status: "done",
+      text: `Ask ${person.name} to review it`,
+      note: `Opened for ${person.name}: ${person.words}`,
+      boardId,
+      prUrl: "https://github.com/mquillfeather/site/pull/7",
+      createdBy: real.id,
+      updatedBy: real.id,
+    });
 
     // A community post.
     const space = await ok<{ id: string }>(
@@ -2583,6 +2603,11 @@ test("the read-only demo login never shows a real person", {
     );
   } finally {
     const by = <T>(rows: T[]) => rows;
+    if (created.tasks.length)
+      await db
+        .delete(schema.designTasks)
+        .where(inArray(schema.designTasks.id, created.tasks))
+        .catch(() => {});
     if (created.boards.length)
       await db
         .delete(schema.reviewBoards)

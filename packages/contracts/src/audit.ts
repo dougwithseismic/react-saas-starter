@@ -105,6 +105,10 @@ export const auditActions = {
   "review_board.approved": "Approved a review board",
   "review_board.changes_requested": "Asked for changes on a review board",
   "review_board.published": "Published design changes from Ship",
+  // Part B: a pull request asked of the admin's agent, and the setting that
+  // makes Ship publish only approved boards.
+  "design_task.pull_request_requested": "Asked an agent to open a pull request",
+  "ship.settings_updated": "Changed Ship's settings",
   // Preview links and scheduling (PRD 81, part B). A scheduled publish is
   // recorded as page.published, as the admin who scheduled it.
   "page.preview_link_created": "Made a preview link",

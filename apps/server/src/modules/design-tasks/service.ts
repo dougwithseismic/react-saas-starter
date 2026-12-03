@@ -5,6 +5,10 @@
  * (list_design_tasks), reads it (get_component_context), saves variants
  * and says how it went (save_component_variants, update_design_task).
  * Images live in media storage under design/, never public.
+ *
+ * Ship's Open a pull request (PRD 112, part B) asks with the `ship` preset:
+ * a task about a review board or the code changes, not a component, whose
+ * agent reports the pull request's address.
  */
 import { randomBytes } from "node:crypto";
 import {
@@ -33,12 +37,14 @@ import {
   mediaLimits,
 } from "@repo/contracts";
 import {
+  and,
   asc,
   count,
   type Database,
   desc,
   eq,
   inArray,
+  isNull,
   or,
   schema,
   sql,
@@ -125,6 +131,8 @@ function shown(row: Row, names: ReadonlyMap<string, string>): DesignTask {
     files: row.files,
     discarded: row.discarded,
     applyFrom: row.applyFrom,
+    board: row.boardId,
+    prUrl: row.prUrl,
     createdBy: row.createdBy
       ? { id: row.createdBy, name: names.get(row.createdBy) ?? "" }
       : null,
@@ -473,6 +481,59 @@ export function createDesignTasks(
     },
 
     /**
+     * Open a pull request (PRD 112, part B): a `ship` task for the agent,
+     * about a review board or the code changes since the last ship. Asked
+     * again while one for the same board (or for none) is still open, the
+     * open one is returned instead of a second; `created` says which.
+     */
+    async ship(
+      actorId: string,
+      input: { board: string | null; name: string; text: string },
+    ): Promise<{ task: DesignTask; created: boolean }> {
+      const at = now();
+      const { row, created } = await db.transaction(async (tx) => {
+        // Under the queue's lock, so two asks at once make one task.
+        await tx.execute(openTasksLock);
+        const [same] = await tx
+          .select()
+          .from(designTasks)
+          .where(
+            and(
+              eq(designTasks.preset, "ship"),
+              input.board
+                ? eq(designTasks.boardId, input.board)
+                : isNull(designTasks.boardId),
+              inArray(designTasks.status, designTaskOpenStatuses),
+            ),
+          )
+          .orderBy(desc(designTasks.createdAt))
+          .limit(1);
+        if (same) return { row: same, created: false };
+        if ((await roomIn(tx)) <= 0) throw queueFull();
+        const [inserted] = await tx
+          .insert(designTasks)
+          .values({
+            id: randomBytes(16).toString("hex"),
+            target: null,
+            targetName: input.name,
+            preset: "ship",
+            count: 1,
+            text: input.text.slice(0, designTaskLimits.text),
+            view: { widths: [], state: null, states: [], theme: "light" },
+            boardId: input.board,
+            createdBy: actorId,
+            updatedBy: actorId,
+            createdAt: at,
+            updatedAt: at,
+          })
+          .returning();
+        return { row: inserted, created: true };
+      });
+      if (!row) throw new Error("The task wasn't saved");
+      return { task: await showOne(row), created };
+    },
+
+    /**
      * Discard on a variant file the agent attached (part B): the agent
      * deletes it when it next picks the task up. A closed task stays
      * closed, listed to the agent only to delete the file, so Keep (which
@@ -496,15 +557,23 @@ export function createDesignTasks(
     /**
      * The agent says how it's going; a closed task stays closed. Done
      * means the discarded files are gone too, and is the one word a closed
-     * task with discarded files takes (it stays done or cancelled).
+     * task with discarded files takes (it stays done or cancelled). A ship
+     * task (PRD 112, part B) also takes the pull request's address.
      */
     agentUpdate(
       actorId: string,
       id: string,
       next: (typeof designTaskAgentStatuses)[number],
       note: string | undefined,
+      prUrl?: string,
     ) {
       return change(id, (row) => {
+        if (prUrl !== undefined && row.preset !== "ship")
+          throw new HTTPException(400, {
+            message:
+              "Only an Open a pull request task takes a pull request's address",
+            cause: { code: "INVALID_REQUEST" },
+          });
         const cleanUp = next === "done" && row.discarded.length > 0;
         if (!cleanUp) stillOpen(row);
         const open = isOpenDesignTask(row.status as DesignTaskStatus);
@@ -513,6 +582,7 @@ export function createDesignTasks(
           ...(open && {
             status: next,
             ...(note !== undefined && { note: note || null }),
+            ...(prUrl !== undefined && { prUrl }),
           }),
           ...(cleanUp && {
             files: row.files.filter(
@@ -544,26 +614,36 @@ export function createDesignTasks(
       id: string,
       saved: { variants?: string[]; files?: DesignTaskFile[] },
     ) {
-      return change(id, (row) => ({
-        variants: saved.variants
-          ? [...row.variants, ...saved.variants]
-          : row.variants,
-        files: saved.files
-          ? [
-              ...row.files.filter(
-                (file) => !saved.files?.some((each) => each.path === file.path),
-              ),
-              ...saved.files,
-            ]
-          : row.files,
-        discarded: saved.files
-          ? row.discarded.filter(
-              (path) => !saved.files?.some((each) => each.path === path),
-            )
-          : row.discarded,
-        status: row.status === "open" ? "in_progress" : row.status,
-        updatedBy: actorId,
-      }));
+      return change(id, (row) => {
+        // A pull request's task has no files of its own: it would read as a
+        // code change in Ship.
+        if (row.preset === "ship")
+          throw new HTTPException(400, {
+            message: "An Open a pull request task takes no files",
+            cause: { code: "INVALID_REQUEST" },
+          });
+        return {
+          variants: saved.variants
+            ? [...row.variants, ...saved.variants]
+            : row.variants,
+          files: saved.files
+            ? [
+                ...row.files.filter(
+                  (file) =>
+                    !saved.files?.some((each) => each.path === file.path),
+                ),
+                ...saved.files,
+              ]
+            : row.files,
+          discarded: saved.files
+            ? row.discarded.filter(
+                (path) => !saved.files?.some((each) => each.path === path),
+              )
+            : row.discarded,
+          status: row.status === "open" ? "in_progress" : row.status,
+          updatedBy: actorId,
+        };
+      });
     },
 
     /** One of a task's images by its file name, or null. */

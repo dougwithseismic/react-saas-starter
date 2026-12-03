@@ -19,7 +19,9 @@ import {
 /**
  * What an admin picks in Explore. `fix` is a note's (PRD 111): Fix with
  * agent makes it from the note, never Explore's form. `apply` is a code
- * variant's Apply (part B): the agent makes it the baseline.
+ * variant's Apply (part B): the agent makes it the baseline. `ship` is
+ * Ship's Open a pull request (PRD 112, part B): the agent opens one from its
+ * branch with a review board's brief, screenshots and link.
  */
 export const designTaskAskPresets = [
   "alternatives",
@@ -35,6 +37,7 @@ export const designTaskPresets = [
   ...designTaskAskPresets,
   "fix",
   "apply",
+  "ship",
 ] as const;
 export type DesignTaskPreset = (typeof designTaskPresets)[number];
 
@@ -47,6 +50,7 @@ export const designTaskPresetLabels: Record<DesignTaskPreset, string> = {
   feature: "Try a new feature",
   fix: "Fix a note",
   apply: "Apply a variant",
+  ship: "Open a pull request",
 };
 
 /** The presets that work from an image the admin adds. */
@@ -311,6 +315,10 @@ export const designTaskSchema = z.object({
   discarded: z.array(z.string()),
   /** An Apply task's variant file: what the agent makes the baseline. */
   applyFrom: z.string().nullable(),
+  /** A pull request's review board (PRD 112, part B), when it has one. */
+  board: z.string().nullable(),
+  /** The pull request the agent opened, as it reported it. */
+  prUrl: z.string().nullable(),
   createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -427,6 +435,17 @@ export const saveComponentVariantsSchema = z
     "Send variants for a reusable component or files for a code component",
   );
 
+/**
+ * A pull request's address, as an agent reports it (PRD 112, part B): an
+ * https link, which the board opens in a new tab.
+ */
+export const pullRequestUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .regex(/^https:\/\/[^\s]+$/i, "Send the pull request's https address")
+  .refine((url) => URL.canParse(url), "Send the pull request's https address");
+
 export const updateDesignTaskSchema = z.strictObject({
   taskId: designTaskIdSchema,
   status: z.enum(designTaskAgentStatuses),
@@ -437,6 +456,11 @@ export const updateDesignTaskSchema = z.strictObject({
     .optional()
     .describe(
       "What you made, or the question the admin should answer (shown on the task)",
+    ),
+  prUrl: pullRequestUrlSchema
+    .optional()
+    .describe(
+      "For an Open a pull request task: the pull request you opened, e.g. https://github.com/acme/site/pull/42. Its review board links it.",
     ),
 });
 
@@ -461,6 +485,8 @@ function ask(task: Pick<DesignTask, "preset" | "count" | "targetName">) {
       return `fix what a note pinned on ${name} asks for`;
     case "apply":
       return `make a variant of ${name} its baseline`;
+    case "ship":
+      return `open a pull request for ${name}`;
   }
 }
 
@@ -473,8 +499,11 @@ export function designTaskPrompt(
     DesignTask,
     "id" | "target" | "targetName" | "preset" | "count" | "text"
   > &
-    Partial<Pick<DesignTask, "applyFrom" | "discarded" | "files" | "status">>,
+    Partial<
+      Pick<DesignTask, "applyFrom" | "board" | "discarded" | "files" | "status">
+    >,
 ): string {
+  if (task.preset === "ship") return shipPrompt(task);
   const kind = task.target ? designTargetKind(task.target) : null;
   const discarded = task.discarded ?? [];
   const files = discarded.map((path) => `\`${path}\``).join(", ");
@@ -523,6 +552,30 @@ export function designTaskPrompt(
     );
   lines.push(
     "Set the task in_progress with update_design_task when you start, and done with a note when you finish. If you need something from the admin, set needs_input with your question as the note.",
+  );
+  return lines.join("\n\n");
+}
+
+/**
+ * Open a pull request (PRD 112, part B): the agent reads the bundle, opens
+ * the pull request from its own branch and reports its address. The site
+ * never holds a GitHub token, so the agent's own tools do the opening.
+ */
+function shipPrompt(
+  task: Pick<DesignTask, "id" | "targetName" | "text"> &
+    Partial<Pick<DesignTask, "board">>,
+): string {
+  const what = task.board
+    ? `the design changes on the review board "${task.targetName}"`
+    : "the code changes since the last ship";
+  const lines = [
+    `Design task ${task.id} in this site's admin (Design → Ship) asks you to open a pull request for ${what}.`,
+    `Call get_review_bundle with taskId "${task.id}": it returns ${task.board ? "the board's brief, its screenshots and link, " : ""}the code changes (each design task's files on your branch) and the notes resolved, with a title and description for the pull request.`,
+  ];
+  if (task.text) lines.push(`The admin adds: ${task.text}`);
+  lines.push(
+    "Commit those files on your branch, push it and open the pull request yourself (for example with gh pr create), with the bundle's title and description. The site holds no GitHub token: never ask the admin for one.",
+    `Then call update_design_task with taskId "${task.id}", status done and prUrl, the pull request's address: ${task.board ? "the board" : "the task"} links it. If something's in the way, set needs_input with it as the note.`,
   );
   return lines.join("\n\n");
 }

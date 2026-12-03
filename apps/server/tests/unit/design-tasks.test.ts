@@ -14,6 +14,7 @@ import {
   isVariantFile,
   newComponentPathIssue,
   saveComponentVariantsSchema,
+  updateDesignTaskSchema,
   workshopFileOf,
 } from "@repo/contracts";
 import { designTaskFilePattern } from "../../src/modules/design-tasks/service.js";
@@ -275,4 +276,64 @@ test("the prompt tells the agent what to delete, what to make the baseline, and 
   assert.match(created, /\.workshop\.tsx/);
   assert.match(created, /uiWorkshopFiles/);
   assert.match(created, /save_component_variants/);
+});
+
+test("Open a pull request's prompt sends the agent to the bundle and back with the address", () => {
+  const board = designTaskPrompt({
+    id: "c".repeat(32),
+    target: null,
+    targetName: "New hero",
+    preset: "ship",
+    count: 1,
+    text: "Base it on release/next",
+    board: "d".repeat(32),
+  });
+  assert.match(
+    board,
+    /open a pull request for the design changes on the review board "New hero"/,
+  );
+  assert.match(board, /get_review_bundle with taskId "c{32}"/);
+  assert.match(board, /screenshots/);
+  assert.match(board, /Base it on release\/next/);
+  assert.match(board, /never ask the admin for one/);
+  assert.match(board, /prUrl/);
+  assert.doesNotMatch(board, /get_component_context|save_component_variants/);
+  const loose = designTaskPrompt({
+    id: "e".repeat(32),
+    target: null,
+    targetName: "Code changes",
+    preset: "ship",
+    count: 1,
+    text: "",
+  });
+  assert.match(loose, /the code changes since the last ship/);
+  assert.doesNotMatch(loose, /The admin adds/);
+});
+
+test("a pull request's address is an https link, and only one", () => {
+  const update = (prUrl: unknown) =>
+    updateDesignTaskSchema.safeParse({
+      taskId: "a".repeat(32),
+      status: "done",
+      prUrl,
+    });
+  assert.ok(update("https://github.com/acme/site/pull/42").success);
+  assert.equal(
+    update("  https://gitlab.com/acme/site/-/merge_requests/7 ").data?.prUrl,
+    "https://gitlab.com/acme/site/-/merge_requests/7",
+  );
+  for (const bad of [
+    "http://github.com/acme/site/pull/42",
+    "javascript:alert(1)",
+    "github.com/acme/site/pull/42",
+    "https://github.com/acme/site/pull/42 https://evil.test",
+    "https://",
+    `https://github.com/${"a".repeat(500)}`,
+    "",
+  ])
+    assert.ok(!update(bad).success, bad);
+  assert.ok(
+    updateDesignTaskSchema.safeParse({ taskId: "a".repeat(32), status: "done" })
+      .success,
+  );
 });

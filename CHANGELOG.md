@@ -2,6 +2,20 @@
 
 ## 2026-12-03
 
+### Open a pull request through your agent, and publish only approved reviews (PRD 112, part B) · New
+- **Open a pull request** in Ship's menu, or on a review board, hands the code your agent wrote
+  for design tasks back to it. Your agent commits it on its branch and opens the pull request with
+  its own tools, with the board's brief, screenshots and link. The site never holds a GitHub token.
+- Once it's open, the board links it (`acme/site#42`), and so does the task in Explore. Until then
+  the board says it's not opened yet.
+- Your agent can also write a board's brief for the reviewers. That makes a new version, which
+  needs approving again.
+- **Publish needs an approved review**, in **Admin → Design → Reviews**, makes Ship publish only a
+  board whose version is approved, with no draft moved since. It's off unless you turn it on, and
+  the server enforces it. Each editor's own Publish is unchanged.
+- Try it: in Admin → Design → Reviews, turn on **Publish needs an approved review**, then open a
+  board: Publish waits for an approval.
+
 ### Ask until they answer, and again after a while (PRD 95, part B) · New
 - **Sent a form** in an overlay's Who sees it can now count only sends in the last so many days,
   or only sends more than so many days ago. "Hasn't sent the NPS form in the last 90 days" asks

@@ -102,11 +102,13 @@ async function readTask(request: Request) {
  * media library do. A task made from a note (Fix with agent) is the
  * exception: its text is the note's words, and the agent's word on it (its
  * note, its files' notes) can quote them, so they're hidden, as they are
- * on the note.
+ * on the note. So is an Open a pull request task's (PRD 112, part B): the
+ * admin's note names reviewers and branches, the agent's quotes it, and
+ * the pull request's address names its owner on GitHub.
  */
 function taskShown(task: DesignTask, privacy: Privacy): DesignTask {
   const shown = privacy.who(task);
-  if (task.preset !== "fix") return shown;
+  if (task.preset !== "fix" && task.preset !== "ship") return shown;
   return {
     ...shown,
     text: privacy.text(task.text),
@@ -115,6 +117,7 @@ function taskShown(task: DesignTask, privacy: Privacy): DesignTask {
       ...file,
       note: privacy.text(file.note),
     })),
+    prUrl: privacy.drop(task.prUrl),
   };
 }
 

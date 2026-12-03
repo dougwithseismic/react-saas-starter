@@ -7,6 +7,7 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
+import { reviewBoards } from "./review-boards.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -48,6 +49,13 @@ export const designTasks = pgTable(
     // it next picks the task up, and an Apply task's variant file.
     discarded: jsonb("discarded").$type<string[]>().notNull().default([]),
     applyFrom: text("apply_from"),
+    // PRD 112, part B: an Open a pull request task's review board (none for
+    // one made from the code changes alone), and the pull request's address
+    // as the agent reported it.
+    boardId: text("board_id").references(() => reviewBoards.id, {
+      onDelete: "set null",
+    }),
+    prUrl: text("pr_url"),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -60,5 +68,6 @@ export const designTasks = pgTable(
   (t) => [
     index("design_tasks_status_idx").on(t.status, t.createdAt),
     index("design_tasks_target_idx").on(t.target, t.createdAt),
+    index("design_tasks_board_idx").on(t.boardId, t.createdAt),
   ],
 );

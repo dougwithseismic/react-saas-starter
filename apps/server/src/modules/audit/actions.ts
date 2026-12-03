@@ -543,6 +543,21 @@ export const auditRules: AuditRule[] = [
     target: { type: "review_board", response: "board.id" },
     routeDetails: true,
   },
+  // Part B: Open a pull request makes (or finds) a ship task for the agent;
+  // the agent's reply is agent_tool.called with design_task.updated.
+  {
+    method: "POST",
+    path: "/api/admin/design/ship/pull-request",
+    action: "design_task.pull_request_requested",
+    target: { type: "design_task", response: "task.id" },
+    routeDetails: true,
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/design/ship/settings",
+    action: "ship.settings_updated",
+    routeDetails: true,
+  },
   // Preview links and scheduling (PRD 81, part B). The token is never
   // recorded; a scheduled publish is recorded as it runs.
   {

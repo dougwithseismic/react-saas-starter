@@ -395,6 +395,11 @@ export const siteSettings = pgTable("site_settings", {
     .$type<{ path: string; landing: "home" | "app" | "back" }>()
     .default({ path: "/home", landing: "home" })
     .notNull(),
+  // Ship (PRD 112, part B): publish only a review board approved at the
+  // version it's at. Off by default.
+  shipRequiresApproval: boolean("ship_requires_approval")
+    .default(false)
+    .notNull(),
   updatedBy: text("updated_by").references(() => user.id, {
     onDelete: "set null",
   }),

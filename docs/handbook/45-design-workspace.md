@@ -1,6 +1,6 @@
 ---
 title: Design workspace
-summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws two sides of a site page live in two same-origin frames (its draft, live copy, saved versions, a test's variants or an agent's suggested edit), side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL; a signed, expiring share link shows only the two sides it names to someone signed out, and on a development machine a component can be compared with a local build of `main`; Explore asks the admin's own agent, over MCP, for variants of any component (alternatives, polish, a screenshot or Figma frame to match, every state, a new feature), and a reusable component's view draws Current and each variant live side by side with the agent's rationale, to Apply, Edit, Discard, Publish or restore; a code component's view draws the variant files the agent writes beside it (picked up as they're written in development), opens one in every frame, and asks the agent to apply or delete one, while the server keeps the tasks and their images privately and calls no model; Annotate pins notes on any part of a component, in its view or in compare, and (part B) on an app route's screen in development and on the Map's cards, grouped by the part, which Fix with agent hands to that agent as design tasks and which come back ready to review against Current, with an inbox in the admin header, Clear resolved archiving, and a daily email of mentions and notes ready to review; Ship sends what's changed (components, the site's styles and pages, with resolved notes and an agent's code) to a review board with its before and after drawn at three widths and kept as private screenshots, where an approval covers that version only and the server marks it changed once a draft moves, and Publish sends each change through its own publish.
+summary: Admin → Design draws every app route, site block, UI kit component and feature component with a workshop on one pan-and-zoom canvas, searchable and filtered by kind; Pages is the admin's pages table (and a grid) with every page and app screen drawn live, and opening one draws its map, the live page joined to a live card for each block or component it renders, with an Explorer and actions to edit, inspect or find usage; the Map draws the whole product, every site page, site block, app route and component, on one canvas joined by "renders" and "links to" lines, live once zoomed in, with where nodes were moved and the view kept per admin, and on a local development server git-status borders and Open in editor; the workshop draws any UI kit component, site block or feature component alone, at three widths, in all its states, from typed `.workshop.tsx` files and the block catalogue, with no server behind a feature's states; its inspector edits props and tokens live, kept in the URL (site colours save through site styles), with a local-only code dock; it reads a design manifest the server build writes from the code (paths and lines, never source) and the site's pages and drafts from the database, admin-only, with `get_design_map` for agents; Compare draws two sides of a site page live in two same-origin frames (its draft, live copy, saved versions, a test's variants or an agent's suggested edit), side by side, as a slider or as an overlay with Difference, at the same width, with everything in the URL; a signed, expiring share link shows only the two sides it names to someone signed out, and on a development machine a component can be compared with a local build of `main`; Explore asks the admin's own agent, over MCP, for variants of any component (alternatives, polish, a screenshot or Figma frame to match, every state, a new feature), and a reusable component's view draws Current and each variant live side by side with the agent's rationale, to Apply, Edit, Discard, Publish or restore; a code component's view draws the variant files the agent writes beside it (picked up as they're written in development), opens one in every frame, and asks the agent to apply or delete one, while the server keeps the tasks and their images privately and calls no model; Annotate pins notes on any part of a component, in its view or in compare, and (part B) on an app route's screen in development and on the Map's cards, grouped by the part, which Fix with agent hands to that agent as design tasks and which come back ready to review against Current, with an inbox in the admin header, Clear resolved archiving, and a daily email of mentions and notes ready to review; Ship sends what's changed (components, the site's styles and pages, with resolved notes and an agent's code) to a review board with its before and after drawn at three widths and kept as private screenshots, where an approval covers that version only and the server marks it changed once a draft moves, and Publish sends each change through its own publish; Open a pull request hands the code changes to the admin's own agent, which opens the pull request with its own tools from a review bundle and reports the link the board shows, and a site can make Ship publish only approved reviews.
 area: Platform
 order: 45
 ---
@@ -316,12 +316,12 @@ Part B takes notes beyond components:
   ready to review gets one email listing them with links, through the same notice email as the
   experiment flags. A day when nothing moved sends nothing.
 
-**Ship** (PRD 112, part A) sends what's changed to a reviewer, or live.
+**Ship** (PRD 112) sends what's changed to a reviewer, live, or to your agent as a pull request.
 
 - The **Ship** button at the top right of Admin → Design counts what's changed since the last
   ship: the site's styles, reusable components and pages whose drafts differ from what's live.
-  Its menu has **Submit for review…**, **Publish…**, **Open a pull request** (shown as "Not
-  yet": part B) and a link to the review boards.
+  Its menu has **Submit for review…**, **Publish…**, **Open a pull request…** and a link to the
+  review boards.
 - **Submit for review** lists the changes by kind, all ticked (a board holds up to 8), and draws
   the one picked live, before and after. Give it a title and a brief, and it makes a **review
   board** and opens it.
@@ -348,12 +348,28 @@ Part B takes notes beyond components:
   without a review is kept as a board too.
 - **Reviews**, in the view switch, lists the boards, newest first, each shown by its first
   screenshot.
+- **Open a pull request** hands code to your agent: the files it wrote for design tasks, which
+  live in its branch and which Publish never sends. From Ship's menu it takes the code changes
+  since the last ship; from a board's **Code changes**, that board's, with its brief, screenshots
+  and link. It's off when there's no code (content goes live with Publish). Add a note if you
+  like (a branch, reviewers), then **Send to your agent**. It's a design task: your agent picks
+  it up over MCP where the code is, reads the bundle, commits, pushes and opens the pull request
+  with its own tools (`gh`, say), and reports the address. The board shows **Not opened yet**
+  until then, and the link (`acme/site#42`) after; Explore's task list shows it too. The site
+  never holds a GitHub token. On a live site with no repo beside it, the task waits until your
+  agent connects from your machine.
+- **Publish needs an approved review**, a switch in Reviews (off to begin with), makes Ship
+  publish only a board whose version is approved with no draft moved since. Ship's own
+  **Publish…** is off, and a board's Publish stays off until it's approved, with the reason on
+  the board. The server refuses either way. Each editor's own Publish (a page's, a component's)
+  is unchanged.
 - The read-only demo account can open every board. Names show as initials and comments and note
-  text are hidden. It can't submit, approve, ask for changes, take screenshots or publish.
+  text are hidden, and a pull request shows its status but not its link, the admin's note for the
+  agent or the agent's note. It
+  can't submit, approve, ask for changes, take screenshots, publish, ask for a pull request or
+  change the setting.
 
-Part B adds Open a pull request through your agent, `write_review_brief` and
-`get_review_bundle`, the pull request's link on the board, signed preview links for reviewers,
-and a setting that makes Publish wait for an approval.
+Still to come: signed preview links for reviewers who aren't admins.
 
 ## How it works
 
@@ -1130,7 +1146,10 @@ admin audience and refused to viewers:
   - It's audited as `component.variants_saved` or `design_task.updated`, beside
     `agent_tool.called`.
 - `update_design_task` is the other writer. It sets `in_progress`, `needs_input` or `done`, with
-  a note. A task an admin closed stays closed (409).
+  a note, and for an Open a pull request task the pull request's https address (`prUrl`, part B
+  of Ship). A task an admin closed stays closed (409).
+- A `ship` task (Ship's Open a pull request) is read with `get_review_bundle`, not
+  `get_component_context`, and takes no variants: see Ship below.
 
 **Apply** (`POST /api/admin/components/{id}/variants/{variantId}/apply`, `components.applyVariant`)
 writes the variant into the draft main with the contracts' `applyVariant`:
@@ -1417,8 +1436,43 @@ id.
   and `shoot`, which asks the board to take the screenshots it lacks);
 - `sides.tsx`: a change's before and after, from screenshots or live;
 - `capture.ts` and `shot-taker.tsx`: taking the screenshots;
-- `reviews-view.tsx`: Design → Reviews;
+- `reviews-view.tsx`: Design → Reviews, with the approval setting;
+- `pull-request.tsx`: Open a pull request's dialog and a board's pull request;
 - `queries.ts`.
+
+**Pull requests (part B).** Open a pull request (`POST /api/admin/design/ship/pull-request`, a
+board or nothing, and a note) makes a design task with the `ship` preset (`design-tasks/service.ts`
+`ship()`): no target, the board's title or "Code changes" as its name, and `board_id` set for a
+board's (migration `0108_ship-pull-requests` on its branch; numbered at merge). It's refused (409)
+with no code changes: a board's `code`, or the code since the last ship without one. While one is
+open for the same board (or for no board), asking again returns it with `created: false`, under
+the advisory lock that counts the open queue. A board reads its newest ship task as `pullRequest`
+(task, status, `url`, note). While it's open the board asks again for that task alone every 4 s
+(`GET /api/admin/design/tasks/{id}`, one row) and reloads once it moves.
+
+The agent finds it with `list_design_tasks`; its prompt (`shipPrompt` in `design-tasks.ts`) sends
+it to `get_review_bundle` (`agent-tools/ship-tools.ts`, admin, read-only), which returns the
+board (brief, state, link, each change with its open, compare and screenshot URLs), the code
+changes with their files, the notes resolved, and a title and markdown description for the pull
+request; over MCP the 1280 px before and after come inline as images, up to 4 MB. The agent
+reports the address with `update_design_task`'s `prUrl` (`pullRequestUrlSchema`: one https
+address), which only a ship task takes (400 otherwise) and only while it's open.
+`write_review_brief` (a writer, off until an admin turns it on) is the board's own update with
+the brief: a new version, refused with 409 once the board is published or past the version sent.
+
+**Publish needs an approved review** is `site_settings.ship_requires_approval`
+(`GET`/`PUT /api/admin/design/ship/settings`). Publish reads it inside its advisory lock, straight
+from the table rather than the settings store's 10 s cache, so turning it on while a publish
+waits still counts. With it on, a publish without a board is refused (409), and a board's is
+refused unless `reviewBoardState` gives `approved` for its decisions (read under the board's row
+lock) and its changes as they are now.
+
+Audit adds `design_task.pull_request_requested` (the task, and whether it was new) and
+`ship.settings_updated`; the agent's `design_task.updated` records `prUrl: true`, not the
+address, which names its owner on GitHub. The viewer reads `pullRequest.url` and a ship task's
+`prUrl` as null and its text and note as hidden, as a Fix with agent task's are (`boardShown` in
+`ship/routes.ts`, `taskShown` in `design-tasks/routes.ts`). A ship task takes no files: the
+service refuses them, so it never reads as a code change.
 
 ## Where it lives
 
@@ -1551,14 +1605,18 @@ id.
     `VariantCompare`; the inbox in `admin/shell.tsx` and `design/shell.tsx`;
   - part B: migration `0104_annotation-archive`, `annotations/digest.ts`, and
     `apps/web/src/features/design/screen-view.tsx` (drawn by `component-view.tsx` for a route).
-- Ship (PRD 112, part A):
+- Ship (PRD 112):
   - `packages/contracts/src/ship.ts`: the change, the board, its states (`reviewBoardState`),
-    limits, the shot file names, the frames a change draws (`shipFrames`) and the request bodies;
+    limits, the shot file names, the frames a change draws (`shipFrames`), the request bodies, a
+    board's pull request and Ship's settings; `design-tasks.ts`'s `ship` preset, `prUrl` and
+    `shipPrompt`;
   - `packages/db/src/schema/review-boards.ts`: `review_boards` and `review_board_decisions`
     (migration `0100_review-boards`);
   - `apps/server/src/modules/ship/`: `service.ts` (the change set, fingerprints, boards,
-    screenshots, decisions and Publish) and `routes.ts`, mounted in
-    `apps/server/src/routes/index.ts`;
+    screenshots, decisions, Publish, pull requests and the approval setting) and `routes.ts`,
+    mounted in `apps/server/src/routes/index.ts`; `agent-tools/ship-tools.ts`
+    (`get_review_bundle`, `write_review_brief`); `design_tasks.board_id`/`pr_url` and
+    `site_settings.ship_requires_approval`;
   - `apps/server/src/modules/audit/actions.ts`: the board's audit actions;
   - `apps/web/src/features/design/ship/` (see How it works), `compare/frame.tsx`'s `still` mode
     (`holdMotion` in `site/kit/motion.tsx`) and its answer to `capture` (`design/screenshot.ts`),
@@ -1831,8 +1889,12 @@ mistakes there.
   text as hidden (the sample data's aside). A new field that names or quotes a person goes
   through `boardShown` or `workShown` in `routes.ts` (PRD 114's `privacy.person` and
   `privacy.text`); the demo-privacy sweep reads every board route as the viewer.
-- **Ship holds no GitHub token.** Opening a pull request (part B) goes through the admin's own
-  agent, like Explore.
+- **Ship holds no GitHub token.** Opening a pull request goes through the admin's own agent, as a
+  design task: it commits, pushes and opens it with its own tools, and the site only stores the
+  address it reports. Never add a token field, and never ask the admin for one.
+- **The approval rule lives in Publish.** "Publish needs an approved review" is read inside
+  Publish's lock and checked against the board's decisions there. The web only mirrors it, so a
+  new way to publish through Ship goes through the same check.
 
 ## Check it
 
@@ -1845,7 +1907,7 @@ TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integrati
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/annotations.test.ts tests/integration/annotations-part-b.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/annotations.test.ts tests/unit/annotations-part-b.test.ts
 pnpm --filter @repo/web exec vitest run tests/annotate.test.ts
-TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/ship.test.ts
+TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/ship.test.ts tests/integration/ship-pull-requests.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/ship.test.ts
 pnpm --filter @repo/server exec tsx --test tests/unit/design-tasks.test.ts tests/unit/components.test.ts tests/unit/agent-tools.test.ts
 pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/design-graph.test.ts tests/design-frames.test.tsx tests/workshop.test.tsx tests/workshop-live.test.tsx tests/feature-workshops.test.tsx tests/design-compare.test.ts
