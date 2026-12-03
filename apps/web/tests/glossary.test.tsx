@@ -1,8 +1,23 @@
-import { type GlossaryCard, type LinkTerm, termMatcher } from "@repo/contracts";
+import {
+  type GlossaryCard,
+  type GlossaryTodayCard,
+  glossaryEmbedSnippet,
+  type LinkTerm,
+  termMatcher,
+} from "@repo/contracts";
+import { TooltipProvider } from "@repo/ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { AnswerMarkdown } from "../src/features/answers/markdown";
+import { EmbedTerm } from "../src/features/glossary/admin/embed";
 import { draftTermPrompt } from "../src/features/glossary/admin/with-agent";
 import { blockTerms } from "../src/features/glossary/block";
 import { glossaryIntro } from "../src/features/glossary/copy";
@@ -12,6 +27,11 @@ import {
   type MarkdownTermLinks,
   useMarkdownTermLinks,
 } from "../src/features/glossary/links";
+import { todayTopicsIn } from "../src/features/glossary/queries";
+import {
+  TermOfTheDayCard,
+  todayWords,
+} from "../src/features/glossary/today-block";
 
 const term = (
   slug: string,
@@ -164,6 +184,97 @@ describe("the Glossary block", () => {
       }),
     ).toEqual(["d", "a"]);
     expect(slugs({ show: "list", count: 1 })).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+describe("term of the day and the embed", () => {
+  const today: GlossaryTodayCard = {
+    slug: "churn-rate",
+    name: "Churn rate",
+    aliases: ["Churn", "Attrition"],
+    shortDefinition: "The share of customers who leave in a period.",
+    topics: [],
+  };
+  async function draw(ui: ReactNode) {
+    const router = createRouter({
+      routeTree: createRootRoute({ component: () => ui }),
+      history: createMemoryHistory(),
+    });
+    const drawn = render(<RouterProvider router={router} />);
+    await act(() => router.load());
+    return drawn;
+  }
+
+  it("asks for each topic a page's blocks name, once", () => {
+    expect(
+      todayTopicsIn({
+        ROOT: { type: { resolvedName: "Container" } },
+        a: { type: { resolvedName: "TermOfTheDay" }, props: {} },
+        b: {
+          type: { resolvedName: "TermOfTheDay" },
+          props: { topic: " pricing " },
+        },
+        c: {
+          type: { resolvedName: "TermOfTheDay" },
+          props: { topic: "pricing" },
+        },
+        d: { type: { resolvedName: "Glossary" }, props: { topic: "growth" } },
+      }),
+    ).toEqual(["", "pricing"]);
+    expect(todayTopicsIn(null)).toEqual([]);
+  });
+
+  it("shows the day's term with a link to its page, and none on the canvas", async () => {
+    expect(todayWords("2026-12-03")).toBe("Thursday 3 December");
+    expect(todayWords("nonsense")).toBe("");
+    const { container, unmount } = await draw(
+      <TermOfTheDayCard term={today} date="2026-12-03" />,
+    );
+    expect(container.querySelector("h3")?.textContent).toBe("Churn rate");
+    expect(container.textContent).toContain("Also called Churn, Attrition");
+    expect(container.textContent).toContain(today.shortDefinition);
+    expect(container.querySelector("time")?.getAttribute("datetime")).toBe(
+      "2026-12-03",
+    );
+    const link = container.querySelector("a");
+    expect(link?.getAttribute("href")).toBe("/glossary/churn-rate");
+    expect(link?.textContent).toBe("Read the full definition: Churn rate");
+    unmount();
+    const canvas = await draw(
+      <TermOfTheDayCard term={today} label="Read on" editor />,
+    );
+    expect(canvas.container.querySelector("a")).toBeNull();
+    expect(canvas.container.textContent).toContain("Read on");
+    canvas.unmount();
+  });
+
+  it("offers the embed snippet for a published term, never a draft", async () => {
+    const term = { slug: "churn-rate", name: "Churn rate" };
+    const draft = render(
+      <TooltipProvider>
+        <EmbedTerm term={term} published={false} />
+      </TooltipProvider>,
+    );
+    expect(draft.getByRole("button", { name: "Embed" })).toBeDisabled();
+    draft.unmount();
+    render(
+      <TooltipProvider>
+        <EmbedTerm term={term} published />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Embed" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Embed this term",
+    });
+    const code = within(dialog).getByLabelText("Embed code");
+    expect((code as HTMLTextAreaElement).value).toBe(
+      glossaryEmbedSnippet(window.location.origin, term),
+    );
+    expect((code as HTMLTextAreaElement).value).toContain(
+      `${window.location.origin}/api/embed/glossary/churn-rate`,
+    );
+    const preview = within(dialog).getByTitle("Churn rate: definition");
+    expect(preview.getAttribute("src")).toBe("/api/embed/glossary/churn-rate");
   });
 });
 

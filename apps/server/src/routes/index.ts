@@ -117,6 +117,7 @@ import {
 import { createFormFiles, signFileLinks } from "../modules/forms/files.js";
 import { formRoutes } from "../modules/forms/routes.js";
 import { createForms, type Forms } from "../modules/forms/service.js";
+import { glossaryEmbedRoutes } from "../modules/glossary/embed.js";
 import { glossaryImportRoutes } from "../modules/glossary/import-routes.js";
 import { createGlossaryImports } from "../modules/glossary/imports.js";
 import { glossaryRoutes } from "../modules/glossary/routes.js";
@@ -604,6 +605,19 @@ export function apiRoutes(
     origin: env.APP_ORIGIN,
     secret: env.BETTER_AUTH_SECRET,
   });
+  // Term of the day and the embed card (PRD 96, part B) read the site's
+  // name, time zone and language.
+  const glossaryEmbedSite = async () => {
+    const [saved, identity] = await Promise.all([
+      siteSettings.current(),
+      site.identity(),
+    ]);
+    return {
+      name: identity.name,
+      timeZone: saved.timeZone,
+      language: saved.defaultLanguage,
+    };
+  };
   return new OpenAPIHono<AppEnv>()
     .use("/api/*", tracking)
     .route("/api", consentRoutes(consent, env.NODE_ENV === "production"))
@@ -833,6 +847,13 @@ export function apiRoutes(
     .route(
       "/api",
       glossaryImportRoutes(auth, createGlossaryImports(db, glossary)),
+    )
+    .route(
+      "/api",
+      glossaryEmbedRoutes(glossary, {
+        origin: env.APP_ORIGIN,
+        site: glossaryEmbedSite,
+      }),
     )
     .route("/api", glossaryRoutes(auth, glossary))
     .route(

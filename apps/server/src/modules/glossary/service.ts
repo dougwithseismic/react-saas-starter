@@ -8,6 +8,8 @@ import {
   byTermName,
   contentLimits,
   countWords,
+  dateInZone,
+  dayNumber,
   defaultNextStep,
   type GlossaryCard,
   type GlossaryCreate,
@@ -18,6 +20,7 @@ import {
   type GlossaryResults,
   type GlossaryStatus,
   type GlossaryTermPage,
+  type GlossaryToday,
   type GlossaryUpdate,
   glossaryDescription,
   glossaryLetter,
@@ -48,6 +51,7 @@ import {
   termKey,
   termLinkState,
   termMatcher,
+  termOfTheDay,
   termsMentioned,
   toolPagePath,
   toolPages,
@@ -619,6 +623,52 @@ export function createGlossary(
         ...content,
         pages: content.pages as Record<string, TermPlanNode>[] | undefined,
       });
+    },
+
+    /**
+     * Term of the day (part B): one published term for the calendar date at
+     * `at` in `timeZone`, the same for every visitor that day, walking
+     * every term (or `topic`'s) before one repeats.
+     */
+    async today(
+      at: Date,
+      timeZone: string,
+      topic?: string,
+    ): Promise<GlossaryToday> {
+      const rows = await db
+        .select(cardColumns)
+        .from(glossaryTerms)
+        .where(published);
+      const cards = await cardsFor(rows);
+      const date = dateInZone(at, timeZone);
+      const picked = termOfTheDay(
+        cards.map((card, index) => ({ ...card, id: rows[index]?.id ?? "" })),
+        dayNumber(date),
+        { topic },
+      );
+      return {
+        date,
+        term: picked && {
+          slug: picked.slug,
+          name: picked.name,
+          aliases: picked.aliases,
+          shortDefinition: picked.shortDefinition,
+          topics: picked.topics,
+        },
+      };
+    },
+
+    /** A published term's name and short definition, for its embed card. */
+    async embedCard(slug: string) {
+      const [row] = await db
+        .select({
+          slug: glossaryTerms.slug,
+          name: glossaryTerms.name,
+          shortDefinition: glossaryTerms.shortDefinition,
+        })
+        .from(glossaryTerms)
+        .where(and(published, eq(glossaryTerms.slug, slug)));
+      return row ?? null;
     },
 
     async index(query: GlossaryIndexQuery = {}): Promise<GlossaryIndex> {

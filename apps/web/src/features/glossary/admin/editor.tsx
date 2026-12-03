@@ -78,6 +78,7 @@ import { GlossaryTerms } from "../links";
 import { glossaryKey, glossaryLinksOptions } from "../queries";
 import { TermView } from "../term-view";
 import { type TermDraft, useTermDraft } from "./draft";
+import { EmbedTerm } from "./embed";
 import {
   AliasesField,
   DefinitionCount,
@@ -687,6 +688,7 @@ function Editor({
                   </a>
                 </Button>
               )}
+              <EmbedTerm term={term} published={live} />
               {live ? (
                 <>
                   <Button

@@ -98,6 +98,7 @@ import {
   signHookFileLinks,
 } from "./modules/forms/files.js";
 import { createForms, type Forms } from "./modules/forms/service.js";
+import { isGlossaryEmbed } from "./modules/glossary/embed.js";
 import { isGlossaryImportUpload } from "./modules/glossary/import-routes.js";
 import { glossarySource } from "./modules/glossary/seo.js";
 import { createGlossary } from "./modules/glossary/service.js";
@@ -323,8 +324,20 @@ export function createApp(
   const mediaHeaders = secureHeaders({
     crossOriginResourcePolicy: "cross-origin",
   });
+  // A glossary term's embed card (PRD 96, part B) is made for an iframe on
+  // a partner's site: the one address other origins may frame. It has no
+  // script, forms or session. Everything else keeps SAMEORIGIN.
+  const glossaryEmbedHeaders = secureHeaders({
+    xFrameOptions: false,
+    crossOriginResourcePolicy: "cross-origin",
+    referrerPolicy: "strict-origin-when-cross-origin",
+  });
   app.use("*", (c, next) =>
-    (isMediaFile(c.req.path) ? mediaHeaders : pageHeaders)(c, next),
+    (isGlossaryEmbed(c.req.path)
+      ? glossaryEmbedHeaders
+      : isMediaFile(c.req.path)
+        ? mediaHeaders
+        : pageHeaders)(c, next),
   );
   app.use(
     "*",

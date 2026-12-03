@@ -7,6 +7,7 @@ import {
   glossaryIndexSchema,
   glossaryLinksSchema,
   glossaryTermPageSchema,
+  glossaryTodaySchema,
 } from "@repo/contracts";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "../../lib/api";
@@ -46,3 +47,36 @@ export const glossaryTermOptions = (slug: string) =>
       ),
     staleTime: 60_000,
   });
+
+/**
+ * Term of the day (part B), picked on the server in the site's time zone,
+ * so the server's HTML and hydration show the same term. `topic` is a
+ * topic's address; blank is every term.
+ */
+export const glossaryTodayOptions = (topic = "") =>
+  queryOptions({
+    queryKey: [...glossaryKey, "today", topic.trim()],
+    queryFn: ({ signal }) => {
+      const query = topic.trim()
+        ? `?${new URLSearchParams({ topic: topic.trim() })}`
+        : "";
+      return api(`/api/glossary-today${query}`, glossaryTodaySchema, signal);
+    },
+    staleTime: 5 * 60_000,
+  });
+
+/** The topics a page's Term of the day blocks ask for, once each. */
+export function todayTopicsIn(content: unknown): string[] {
+  if (!content || typeof content !== "object") return [];
+  const topics = new Set<string>();
+  for (const node of Object.values(content as Record<string, unknown>)) {
+    const block = node as {
+      type?: { resolvedName?: string };
+      props?: { topic?: unknown };
+    } | null;
+    if (block?.type?.resolvedName !== "TermOfTheDay") continue;
+    const topic = block.props?.topic;
+    topics.add(typeof topic === "string" ? topic.trim() : "");
+  }
+  return [...topics];
+}
