@@ -11,8 +11,8 @@ import {
   experimentSpeedSchema,
   firstTouchQuerySchema,
   firstTouchResponseSchema,
+  isReadOnly,
   isSitePath,
-  opensAdmin,
   speedQuerySchema,
   speedSummarySchema,
   speedWindowSchema,
@@ -63,16 +63,23 @@ export function analyticsRoutes(
   app.use("/events", rateLimit(limits));
   app.use("/vitals", rateLimit(limits));
 
-  /** The signed-in session, unless it's an admin or an admin acting as someone. */
+  /**
+   * Who's counted: a customer by their account, a visitor by the cookie
+   * alone. Admins, and admins acting as someone, aren't counted. A
+   * read-only account (the shared demo anyone opens from a feature page,
+   * PRD 106) is the signed-out visitor it is on the public site: counted
+   * with no account, and only on site pages (`siteOnly`), not on the admin
+   * screens it looks around.
+   */
   async function customer(c: Context) {
     const headers = c.req.raw.headers;
     const session = /session_token/.test(headers.get("cookie") ?? "")
       ? await auth.api.getSession({ headers })
       : null;
-    // Admins, and admins acting as someone, aren't customers.
-    if (opensAdmin(session?.user.role) || session?.session.impersonatedBy)
+    if (session?.user.role === "admin" || session?.session.impersonatedBy)
       return null;
-    return { userId: session?.user.id ?? null };
+    if (isReadOnly(session?.user.role)) return { userId: null, siteOnly: true };
+    return { userId: session?.user.id ?? null, siteOnly: false };
   }
   app.use("/admin/analytics/*", requireAdmin(auth));
 
@@ -88,7 +95,7 @@ export function analyticsRoutes(
         responses: {
           204: {
             description:
-              "Stored in the background. Unregistered events and properties are dropped; bots, signed-in admins and impersonations are not stored. Sets the exp_vid cookie when missing. Public.",
+              "Stored in the background. Unregistered events and properties are dropped; bots, signed-in admins and impersonations are not stored. A read-only account's are stored as a signed-out visitor's, on site pages only. Sets the exp_vid cookie when missing. Public.",
           },
           400: errorResponse("The request is not valid"),
           429: errorResponse("Too many requests from this address"),
@@ -100,9 +107,16 @@ export function analyticsRoutes(
         if (bot || !id || !input.events.length) return c.body(null, 204);
         const visitor = await customer(c);
         if (!visitor) return c.body(null, 204);
+        const events = visitor.siteOnly
+          ? input.events.filter((event) => {
+              const path = cleanPath(event.path);
+              return !!path && isSitePath(path);
+            })
+          : input.events;
+        if (!events.length) return c.body(null, 204);
         void store.enqueue(
           clientEvents(
-            input,
+            { ...input, events },
             { visitorId: id, userId: visitor.userId },
             env.APP_ORIGIN,
           ),
@@ -121,7 +135,7 @@ export function analyticsRoutes(
         responses: {
           204: {
             description:
-              "One sampled page load's Core Web Vitals (PRD 69). Only the path and the numbers are taken from the browser: the device comes from the user agent and each variant from the visitor's stored assignment. Paths of the app's own screens, bots, signed-in admins and impersonations are not stored. Sets no cookie. Public.",
+              "One sampled page load's Core Web Vitals (PRD 69). Only the path and the numbers are taken from the browser: the device comes from the user agent and each variant from the visitor's stored assignment. Paths of the app's own screens, bots, signed-in admins and impersonations are not stored; a read-only account counts as a signed-out visitor. Sets no cookie. Public.",
           },
           400: errorResponse("The request is not valid"),
           429: errorResponse("Too many requests from this address"),

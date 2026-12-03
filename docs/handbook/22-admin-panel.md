@@ -114,8 +114,10 @@ viewer alike), for the app's own routes and Better Auth's alike,
 so a viewer can't rename themselves, change the password, delete the account or create an
 organisation. Better Auth paths get `{ code: "READ_ONLY", message }` so its client shows the
 message. A few writes that store nothing are let through: sign-in, sign-out, choosing the active
-organisation, experiment assignment and goals (viewers count as admins there, so nothing is
-recorded), and agent tool calls, which refuse write tools for viewers themselves.
+organisation, experiment assignment and goals and analytics events (a viewer counts there as a
+signed-out visitor, with no account on what's stored; see [Analytics](analytics) and
+[Experiments](experiments)), and agent tool calls, which refuse write tools for viewers
+themselves.
 
 A viewer is still a visitor on the public site (PRD 106): after a feature page's Try it signs them
 into the demo, they can send a form, join the newsletter, give an email for a members' read or a

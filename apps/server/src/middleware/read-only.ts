@@ -20,12 +20,13 @@ const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 // Requests whose JSON answer a read-only account gets masked.
 const answered = new Set(["GET", "POST"]);
 
-// Writes a read-only account may still make. None changes stored data:
-// signing in and out, choosing the active organisation (session state),
-// experiment assignment and goals (viewers count as admins there, so nothing
-// is recorded), analytics events (not stored for them either) and the
-// conversion query, which only reads, a coded page's lock check (PRD 94),
-// which only reads, and agent tools, which refuse tools that write
+// Writes a read-only account may still make. None changes the account's
+// data: signing in and out, choosing the active organisation (session
+// state), experiment assignment and goals and analytics events (where a
+// viewer counts as the signed-out visitor it is on the public site, with
+// no account on what's stored: experiments/routes.ts, analytics/routes.ts),
+// the conversion query, which only reads, a coded page's lock check (PRD
+// 94), which only reads, and agent tools, which refuse tools that write
 // themselves.
 // Signing in covers every method: email, magic link and social (sign-in/*),
 // a provider's form-post callback, a passkey, and the second factor during

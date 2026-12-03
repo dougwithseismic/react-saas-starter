@@ -158,7 +158,11 @@ overlay rules read (`site-visit`, `site-visits`, `site-seed`, `site-forms-sent` 
 ### Ingest (`POST /api/events`)
 
 Public, rate limited to 120 requests a minute per address, always 204. It sets `exp_vid` when
-missing, then stores nothing for bots (`isBot`) or signed-in admins and viewers. Otherwise each
+missing, then stores nothing for bots (`isBot`), signed-in admins or impersonations. A read-only
+account (a `viewer`, the shared demo above all, PRD 106) is the signed-out visitor it is on the
+public site: its events on site pages (`isSitePath`) are stored with no account, and those on the
+app's screens it looks around are dropped (`customer` in `analytics/routes.ts`). Vitals count it
+the same way. Otherwise each
 event goes through `clientEvents`: only registered client events, properties filtered by the
 registry (`eventProperties`), paths through `cleanPath` (ids replaced, query and hash dropped),
 link addresses through `cleanHref` (a path on this site, else origin and path), referrers

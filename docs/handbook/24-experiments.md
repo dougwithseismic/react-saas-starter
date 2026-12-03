@@ -118,6 +118,10 @@ year, no personal data. It stores one row per experiment and visitor in
   get the control and nothing is stored.
 - **Admins** are never stored or counted. They preview any variant with
   `?experiment=<id>&variant=<key>`, including draft, paused and completed tests.
+- **A read-only account** (a `viewer`, the shared demo anyone opens from a feature page, PRD 106)
+  is the signed-out visitor it is on the public site: assigned, stored and converted with no
+  account linked. Only while it previews a variant by key does it get what an admin gets, and
+  then it isn't stored (`visitor` in `experiments/routes.ts`).
 - A completed test drops out of `GET /api/pages`, so visitors get the published page. If a
   cached page response still names it, assign answers with its winner (or the control).
 - Assign and convert are rate limited to 120 requests a minute per client address
@@ -685,7 +689,7 @@ button opens it.
   test mixes two versions into one result. Reward and context are bandit settings: a fixed split
   asked for either is 400, and switching a draft to a fixed split resets them.
 - Bots and admins are never assigned or counted. Keep `isBot` and the `admin` check in
-  `assign` and `convert`.
+  `assign` and `convert`. Viewers aren't admins there: they're counted as visitors.
 - One conversion per visitor per test: `convert` and `convertUsers` only update rows where
   `converted_at` is null.
 - `exp_vid` holds a random id only. Keep it HttpOnly and first-party.

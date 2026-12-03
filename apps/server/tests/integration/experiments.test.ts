@@ -772,6 +772,36 @@ test("experiments assign visitors, count goals, report and apply winners", {
     assert.equal(memberView.byId.get(allB.id)?.key, "b");
     assert.equal(await stored(headline.id), 21);
     assert.equal(await stored(allB.id), 22);
+    // The read-only demo anyone opens from a feature page (PRD 106) is a
+    // signed-out visitor on the site: assigned and stored with no account.
+    // Only while it previews a variant, as the admin panel's links do,
+    // does it see what an admin sees, and isn't stored.
+    const demo = await account("exp-demo");
+    await db
+      .update(schema.user)
+      .set({ role: "viewer" })
+      .where(eq(schema.user.id, demo.id));
+    const demoPreview = await assign([headline.id], {
+      cookie: demo.cookie,
+      preview: { [headline.id]: "b" },
+    });
+    assert.equal(demoPreview.byId.get(headline.id)?.key, "b");
+    assert.equal(demoPreview.byId.get(headline.id)?.goal, null);
+    assert.equal(await stored(headline.id), 21);
+    const demoView = await assign([allB.id], { cookie: demo.cookie });
+    assert.equal(demoView.byId.get(allB.id)?.key, "b");
+    assert.ok(demoView.byId.get(allB.id)?.goal);
+    assert.equal(await stored(allB.id), 23);
+    const [demoRow] = await db
+      .select({ userId: schema.experimentAssignments.userId })
+      .from(schema.experimentAssignments)
+      .where(
+        eq(
+          schema.experimentAssignments.visitorId,
+          demoView.cookie?.split("=")[1] ?? "",
+        ),
+      );
+    assert.equal(demoRow?.userId, null);
 
     // One conversion per visitor, only after assignment.
     const convert = async (experimentId: string, cookie?: string) =>
@@ -790,6 +820,10 @@ test("experiments assign visitors, count goals, report and apply winners", {
     const stranger = await assign([]);
     assert.equal(await convert(headline.id, stranger.cookie), false);
     assert.equal(await convert(headline.id, admin.cookie), false);
+    assert.equal(
+      await convert(allB.id, `${demo.cookie}; ${demoView.cookie}`),
+      true,
+    );
 
     // Results: totals per variant and a daily series.
     const results = await ok<{
@@ -918,7 +952,7 @@ test("experiments assign visitors, count goals, report and apply winners", {
     const paused = await assign([allB.id]);
     assert.equal(paused.byId.get(allB.id)?.key, "a");
     assert.equal(paused.byId.get(allB.id)?.goal, null);
-    assert.equal(await stored(allB.id), 22);
+    assert.equal(await stored(allB.id), 23);
     await act(allB.id, { action: "resume" });
     await act(allB.id, { action: "resume" }, 409);
     await act(
