@@ -464,3 +464,23 @@ Decisions made while building:
 
 Left: the agent actions (PRD 109) and Annotate (PRD 111) join the Map's menu when they ship.
 Visual baselines in the Map belong to PRD 108 part C2.
+
+### Part C in production (2026-12-03)
+
+Merged as 617c088f (#156) and deployed. No migration and no site patch.
+
+- **The Map:** Admin → Design → Map draws 483 nodes and 4,851 lines on Everything, read as the demo
+  viewer. The nodes are:
+  - 100 site pages;
+  - 110 site blocks;
+  - 5 layouts;
+  - 113 app screens;
+  - 25 feature components;
+  - 130 UI kit entries.
+- **The developer changes route** (`GET /api/admin/design/changes`) answers 404 in production. Its
+  build guard keeps it out of production.
+- **Follow-up:** a component instance on a site page draws as part of its page node, with no
+  "renders" line, because there is no `block:` node for it (the edge is skipped). Once PRD 78 part
+  A's components are in, they can become Map nodes of their own.
+
+With feature components shipped in PRD 108 part C1, every part of this PRD is live.
