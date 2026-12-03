@@ -42,10 +42,38 @@ function footerWithoutSpotting() {
 async function site(
   page: BrowserPage,
   path = "/pricing",
-  { spotting = true }: { spotting?: boolean } = {},
+  {
+    spotting = true,
+    asking = false,
+  }: {
+    spotting?: boolean;
+    /** The cookie banner asks first, as a site that asks before tracking. */
+    asking?: boolean;
+  } = {},
 ) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  if (asking) {
+    await page.route("**/api/site/consent", (route) =>
+      route.fulfill({
+        json: { mode: "opt-in", regional: false, required: true },
+      }),
+    );
+    // The server writes the mode into every page; the dev server doesn't.
+    await page.route(
+      (url) => url.pathname === "/pricing",
+      async (route) => {
+        if (route.request().resourceType() !== "document")
+          return route.fallback();
+        const response = await route.fetch();
+        const html = (await response.text()).replace(
+          "</head>",
+          '<meta name="site-consent" content="opt-in"></head>',
+        );
+        return route.fulfill({ response, body: html });
+      },
+    );
+  }
   await page.route("**/api/auth/get-session*", (route) =>
     route.fulfill({ contentType: "application/json", body: "null" }),
   );
@@ -250,6 +278,53 @@ test("on a 360px phone the bar's count and buttons fit on one row", async ({
     tall: expect.any(Number),
   });
   expect(fit.tall).toBeLessThan(64);
+  expect(errors).toEqual([]);
+});
+
+test("while the cookie banner asks, the bar rises above its card, so both stay in reach", async ({
+  page,
+  isMobile,
+}) => {
+  // A laptop's width, where the corner card would meet the centred bar.
+  if (!isMobile) await page.setViewportSize({ width: 1024, height: 800 });
+  const errors = await site(page, "/pricing?spot=1", { asking: true });
+  const cookies = page.getByRole("region", { name: "Cookies" });
+  await expect(cookies).toBeVisible();
+  await expect(bar(page).getByRole("status")).toContainText(/\d+ features?/);
+  const clear = await page.evaluate(() => {
+    const card = document.querySelector(".site-consent");
+    const row = document.querySelector(".spot-bar-row");
+    if (!card || !row) return null;
+    const hit = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      const top = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      );
+      return !!top && (top === element || element.contains(top));
+    };
+    return {
+      above:
+        row.getBoundingClientRect().bottom <=
+        card.getBoundingClientRect().top + 1,
+      answers: [...card.querySelectorAll("button")].every(hit),
+      bar: [...row.querySelectorAll("button")].every(hit),
+    };
+  });
+  expect(clear).toEqual({ above: true, answers: true, bar: true });
+  // Once answered, the bar goes back to the foot of the window.
+  await cookies.getByRole("button", { name: "Decline" }).click();
+  await expect(cookies).toBeHidden();
+  await expect
+    .poll(() =>
+      page
+        .locator(".spot-bar")
+        .evaluate(
+          (element) =>
+            window.innerHeight - element.getBoundingClientRect().bottom,
+        ),
+    )
+    .toBeLessThan(40);
   expect(errors).toEqual([]);
 });
 

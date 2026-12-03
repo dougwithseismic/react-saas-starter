@@ -228,6 +228,20 @@
     border-color: rgb(255 255 255 / 0.5);
   }
 
+  /*
+   * Where the cookie banner's card would meet the bar (anything narrower
+   * than its corner card beside the centred bar), the bar rises above it
+   * while it asks, so both stay in reach.
+   */
+  @media (max-width: 1299.98px) {
+    .spot-bar {
+      bottom: calc(
+        max(16px, env(safe-area-inset-bottom)) +
+        var(--site-consent-room, 0px)
+      );
+    }
+  }
+
   /* A phone: the outlines alone, and the bar across the foot. */
   @media (max-width: 767.98px) {
     .spot-label {

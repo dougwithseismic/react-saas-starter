@@ -4,7 +4,7 @@ import {
   defaultConsentText,
   type SiteConsentInput,
 } from "@repo/contracts";
-import { type Ref, useEffect, useRef } from "react";
+import { type Ref, useEffect, useLayoutEffect, useRef } from "react";
 import { choose, dismiss, reopen, useConsent } from "../../../lib/consent";
 import "../kit/site.css";
 import "./banner.css";
@@ -31,6 +31,31 @@ function keptAnswer(mode: ConsentMode, choice: ConsentChoice | null) {
 export function ConsentBanner({ consent }: { consent?: SiteConsentInput }) {
   const state = useConsent();
   const first = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const shown = state.showing && !!state.mode && state.mode !== "off";
+  // While it shows, the room it takes at the foot of the window, for what
+  // else sits there to rise above it (Feature spotting's bar). Measured as
+  // laid out, never through its entrance's transform, and only when its
+  // size changes.
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (!shown || !element) return;
+    const { style } = document.documentElement;
+    const measure = () => {
+      const below = Number.parseFloat(getComputedStyle(element).bottom) || 0;
+      style.setProperty(
+        "--site-consent-room",
+        `${Math.ceil(element.offsetHeight + below)}px`,
+      );
+    };
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(element);
+    return () => {
+      sizes.disconnect();
+      style.removeProperty("--site-consent-room");
+    };
+  }, [shown]);
   useEffect(() => {
     const open = (event: MouseEvent) => {
       const link = (event.target as Element | null)?.closest?.("a[href]");
@@ -53,9 +78,9 @@ export function ConsentBanner({ consent }: { consent?: SiteConsentInput }) {
     document.addEventListener("keydown", close);
     return () => document.removeEventListener("keydown", close);
   }, [state.reopened]);
-  if (!state.showing || !state.mode || state.mode === "off") return null;
+  if (!shown || !state.mode || state.mode === "off") return null;
   return (
-    <div className="site site-consent-root">
+    <div ref={root} className="site site-consent-root">
       <ConsentCard
         mode={state.mode}
         text={consent?.text}

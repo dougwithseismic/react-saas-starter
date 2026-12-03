@@ -54,7 +54,10 @@ export function NothingShown() {
 
 function BuiltWithView(props: BuiltWithProps) {
   const { overlay } = useSite();
-  const top = useNode((node) => node.data.parent === "ROOT");
+  // useNode spreads what the collector returns into its result, so the
+  // answer has to be a field: a bare boolean would leave an object that's
+  // always truthy, and a mark inside a section would draw as a band.
+  const { top } = useNode((node) => ({ top: node.data.parent === "ROOT" }));
   // Between a page's sections, it keeps to the page's column.
   if (!top || overlay) return <Mark {...props} />;
   return (

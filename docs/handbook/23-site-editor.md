@@ -1343,7 +1343,9 @@ rest wait for it to close; after each pass `flush` looks at the queue again, so 
 while it ran isn't lost. Quiet time `visit` lets one overlay open by itself per visit;
 `minutes` one every N minutes. When the minutes are all that stands in the way, the verdict's
 `quietUntil` says when they're up and the runtime tries once more then, waiting only the rest.
-Links never count. Automatic triggers wait while the cookie banner asks.
+Links never count. Automatic triggers wait while the cookie banner asks, except a top banner
+that makes room and opens as the page opens: the page already holds its room, so it opens over
+it rather than leave an empty band above the header until the visitor answers.
 
 *Frequency and consent.* What this browser has seen of an overlay (when it last opened by
 itself, whether its form was sent or a link in it followed, how often and when it was closed:
@@ -2312,7 +2314,8 @@ Install site template, `site:reset` and the site patch bring them, and a person'
   it sends focus back to the switch that turned it on (`focusOpener`), or the footer's. On a
   phone the names would cover what they mark, so the outlines show alone and the list is a sheet
   that closes on Show; at 360px the bar is one row. The footer leaves room under itself for the
-  bar.
+  bar. Below 1300px the cookie banner's card would sit on it, so while the banner asks it sets
+  `--site-consent-room` (its height and gap, measured) and the bar rises above the card.
 
 **Languages (PRD 54).** The site's languages are a site setting (Admin → Site settings →
 Languages): a default language, which keeps today's addresses, and up to 20 others from
