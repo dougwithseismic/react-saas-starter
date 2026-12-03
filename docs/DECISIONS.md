@@ -65,6 +65,14 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   - It goes on the site once PRDs 99A, 100A, 101A and 102A are live.
   - The brand list, "Everything you'd stitch together from Framer, Substack, Kajabi and Skool.",
     goes only on the comparison pages, once shipped.
+- Who it's for (user, 2026-12-03, for the comparison pages, PRD 115): people who want to own
+  everything, all of the code, extend it, and "dip back in and pick up new features as you can,
+  but you are not held hostage to someone else's roadmap"; comfortable with Claude Code or other
+  LLM tools, wanting "a best-practise codebase that they know is going to scale with them and
+  whatever teammates that they bring on", while owners who don't code still "feel like they're in
+  control of their website and they're not held hostage by a custom build at all". Named
+  comparisons are approved for the comparison pages; the home headline stays as above until the
+  user says otherwise.
 - Code first (user, 2026-12-01): "We're aiming for the all-in-one starter for anyone that wants to
   launch a business of some type (but also remember its code first, too, so we should also include
   things like hooks for our own code that gets registered and run like onSignUp". The buyer's own

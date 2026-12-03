@@ -344,6 +344,7 @@ a cut."
   - "Everything you'd stitch together from Framer, Substack, Kajabi and Skool." goes only on the
     comparison pages.
   - (User call 2026-12-01; recorded in `docs/DECISIONS.md`.)
+- [~] PRD 115 (part A building since 2026-12-03, lead: branch `autopilot/115a-versus`, ports 8600/8601, test DBs starter_gate_115a/starter_dev_115a, site patch template point 48 reserved) — The starter versus the platforms people use today: a page per platform (Kajabi, Skool, Substack, Webflow, Framer, Shopify, WordPress, Circle, Ghost, Lovable) and a `/compare` hub, built from one typed list of competitors with four new blocks (VersusHero, OwnVsRent, CostCurve with a revenue slider, AgentSession), honest rows and dated sources. Part B adds more platforms and "alternatives to" pages. (User ask 2026-12-03.)
 
 ### Wave: code first (planned 2026-12-01, user's brief)
 

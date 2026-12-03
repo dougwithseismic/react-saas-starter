@@ -1,0 +1,107 @@
+# PRD 115: The starter versus the platforms people use today
+
+## Goal
+
+People shopping for a way to run their business online compare what they know: Kajabi, Skool,
+Substack, Webflow, Framer, Shopify, WordPress. A page per platform puts the starter in that
+comparison, honestly and visually. It shows what the starter does, through its own clips and
+live blocks, and who each option suits.
+
+The user's brief (2026-12-03):
+
+> for starter.withseismic.com, we should create out all the industry pages, like starter versus
+> Kajabi or whatever, versus Webflow, versus Framer, versus Substack. We should have a really
+> solid amount of content that's very visual and shows off everything that we can do, because
+> there are loads of ways that we can use this data versus Shopify versus WordPress. Some of them
+> are going to be really good fits, like versus School.
+>
+> It's basically: if you want to own everything or own all of the code, if you want to be able to
+> extend upon it, if you want to dip back in and pick up new features as you can, but you are not
+> held hostage to someone else's roadmap, then that's great. We're building this for that
+> specific reason.
+>
+> It's for people that are comfortable with Claude Code or using LLMs to develop and just want to
+> move as quickly as possible with a best-practise codebase that they know is going to scale with
+> them and whatever teammates that they bring on. This is something that I've built based on me
+> being able to move as fast as possible with custom build, whilst also allowing non-technicals,
+> owners, founders, whatever, to also feel like they're in control of their website and they're
+> not held hostage by a custom build at all.
+
+## Locked decisions
+
+- **The message on every page.** You own all of it: the code, the members, the Stripe account,
+  the domain and the roadmap. Extend it with Claude Code or any agent, and take new features
+  from the starter when you want them, on your own schedule. The codebase follows best practice,
+  so it scales with you and the people you hire. Owners who don't code still run the site in the
+  editor and the admin, so nobody is held hostage by a custom build either.
+- **Who it's for, said plainly.** People comfortable building with Claude Code or other LLM
+  tools. Each page says who should pick the other platform instead. Skool, Kajabi and Substack
+  are strong fits for the starter; Shopify and WordPress are partial fits; the pages say where.
+- **Honest rows.** Every page gives the other platform the rows it really wins (at least three).
+  Every claim about a competitor carries its source and the date it was read, kept in
+  `docs/MARKET.md`. Unconfirmed claims are left out of the page.
+- **No logos.** Competitors are named as plain text. No trademarks as images, no screenshots of
+  their products.
+- **Fees are worked, not asserted.** The cost chart takes each platform's published plan price,
+  cut and card fees, shows the inputs, and states the assumptions (US cards, annual billing,
+  cheapest plan that fits).
+- **Pages are data.** One typed file of competitors drives every page through one page builder,
+  so adding a platform is adding an entry. The pages are ordinary site pages: editable in the
+  editor, translatable, in the sitemap and llms.txt.
+- **The brand list** "Everything you'd stitch together from Framer, Substack, Kajabi and Skool."
+  goes on the comparison hub only, per the 2026-12-01 decision. The home page headline is a
+  separate call.
+
+## Part A
+
+Four site blocks, each in the editor's Insert tab with settings for every field:
+
+1. **VersusHero**: the two names facing each other, the one-line answer, three stat tiles and
+   two actions. Motion on load, off under reduced motion.
+2. **OwnVsRent**: per topic (code, members and data, payments, domain and sending reputation,
+   roadmap, design, leaving), what you rent on their platform and what you own here.
+3. **CostCurve**: a revenue slider; a bar per platform for its monthly cost at that revenue
+   (plan price + percentage cut + per-order fee), ours highlighted; the yearly difference in
+   words; inputs and sources under the chart. Works without JavaScript as a table at the
+   default revenue.
+4. **AgentSession**: a terminal window that plays an example Claude Code session against the
+   starter (the ask, the files it reads, the change, the tests), labelled as an example, plus
+   the `claude mcp add` line for the live site's agent tools.
+
+Pages:
+
+- `/compare` hub: every comparison as cards by group (Creators, Sites, Commerce, Builders),
+  the stack cost chart across the creator platforms, and the brand list line.
+- `/compare/starter-vs-<platform>` for Kajabi, Skool, Substack, Webflow, Framer, Shopify,
+  WordPress, Circle, Ghost and Lovable, each: VersusHero → OwnVsRent → the clips that answer
+  that platform (the editor for Webflow and Framer, courses and community for Kajabi and Skool,
+  the newsletter for Substack, the store for Shopify) → Comparison → CostCurve where fees apply
+  → AgentSession → switching steps → FAQ → call to action.
+- Footer: a Compare column. Sitemap and llms.txt entries. Production gets them through the
+  site patch.
+
+### Acceptance criteria
+
+- WHEN a visitor opens `/compare/starter-vs-kajabi` THEN the system SHALL show the hero, the
+  ownership grid, at least one live feature clip (once published), the matrix with Kajabi
+  winning at least three rows, the cost chart, the example agent session, switching steps and
+  an FAQ, all readable on a 390 px phone.
+- WHEN the visitor moves the revenue slider THEN every bar and the yearly difference SHALL
+  update, and the figures SHALL match the formula shown under the chart.
+- WHEN JavaScript is off THEN the cost chart SHALL read as a table at its default revenue.
+- WHEN reduced motion is on THEN the hero and the agent session SHALL show their final state
+  without animating.
+- WHEN an admin opens any comparison page in the editor THEN every block SHALL be editable,
+  including each platform's fee inputs.
+- WHEN `/compare` loads THEN the system SHALL list every comparison page with a card linking to
+  it.
+
+## Part B
+
+More platforms from the same data: Teachable, Thinkific, Podia, Mighty, beehiiv, Kit, Patreon,
+Gumroad, Squarespace, Wix, Bubble, Bolt, v0 and the other SaaS starter kits. An "alternatives
+to <platform>" page per platform for that search.
+
+## Implementation Notes
+
+(Filled in after each part ships.)
