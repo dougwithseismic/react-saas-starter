@@ -2,7 +2,7 @@
 title: Reusable components
 summary: Make any layer a component, give it variants and props, and use it on any page. Edit it once and every copy follows when you publish it; detach a copy when one needs to differ.
 section: Your site
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 A component is a layer, or a group of layers, that you design once and use on as many pages as you like. Each copy on a page is an **instance**. Change the component and every instance follows; nothing changes for visitors until you publish it.
@@ -21,7 +21,7 @@ Some layers can't be in a component: the header and footer, a split test, member
 
 ## Use it on a page
 
-Open **Insert**. Your components are under **Components**, each with a live thumbnail and the number of pages it's on. Drag one onto the canvas, or click it to add it inside the selected layer, as with any block. Search appears once you have seven or more.
+Open **Insert**. Your components are under **Components**, each with a live thumbnail and the number of pages it's on. A new site starts with two, the **Feature card** and the **Stat card**, which the about page's cards are made of. Drag one onto the canvas, or click it to add it inside the selected layer, as with any block. Search appears once you have seven or more.
 
 Select an instance to see, in the panel on the right:
 

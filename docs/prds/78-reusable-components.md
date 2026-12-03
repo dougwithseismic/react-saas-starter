@@ -342,3 +342,43 @@ dropped settings).
   - the editor's Insert → Components shows "No components yet".
 - The clip was recorded from main (21.0 s, three captions: make a component with ⌥⌘K, variants and props on its own canvas, insert it and edit once). It was published with `demos:publish components`, dry run first: 9 files, 3.3 MB, recorded in `demos/published.json`.
 - **Open:** the read-only demo can't create a component, so the demo account shows an empty Components section. Next is sample components (sample ids) seeded through the site patch, used on a page, so a visitor following the feature page's steps finds one to open.
+
+### Part A2: sample components (2026-12-03)
+
+The open point above, fixed. See [Site editor](../handbook/23-site-editor.md) ("Sample
+components").
+
+- **Two sample components** ship with the site template (`templateComponents` in
+  `packages/contracts/src/site-template/components.ts`), each published under a fixed `sample_` id
+  (`sampleComponentIds`):
+  - the **Feature card**: Default and Highlighted (an off-white card with dark words); icon,
+    icon colour, title, text and link props;
+  - the **Stat card**: Default, Mint, Rose, Lemon and Dark; value and text props.
+
+  Each main is the card its preset already draws, so they look like the rest of the site. The
+  Testimonial in the brief was dropped: no shipped page has one to replace.
+- **Used on the about page.** Its eight feature cards and four stats are now instances (12 in
+  all), not plain layers. The shared feature-page template is unchanged, as are the Insert tab's
+  sections. Each instance sets what made its card different: its words, icon and colour as
+  prop values, its fill as a variant, and its place in the slide-in order as an override. Live,
+  the page draws exactly what the plain preset did; a test compares the two trees. The one
+  difference is the Feature card's fill, which matches the dark grid behind it: it keeps the
+  card's light words readable on its own canvas and in Insert's white thumbnail.
+- **Delivery.** The site patch adds them before the pages (template point 42 on this branch,
+  renumbered at merge), audited as `component.created` by the site patch. Install site
+  template, `site:reset` and the demo stage add them too. A missing one is added only if
+  the audit log has never seen its id, so one an admin deleted or purged stays gone. One a
+  person changed (any audit entry by someone else) is left alone, as an edited page is. An
+  untouched older copy is brought up to the template, with a version. A page is written with
+  instances only of the samples the site has; a deleted one's become plain layers, so nothing
+  depends on a missing component.
+- **In production**, the point-41 patch reported nothing about `/about`, so it's still the
+  template's copy, and the next site patch should replace it with the instances (its dry run
+  says so). The demo viewer then finds both components in Insert → Components ("On 1 page"),
+  each with a thumbnail. Clicking a card on the about page and then Edit component opens it on
+  its own canvas.
+- **Tests.**
+  - `apps/server/tests/unit/sample-components.test.ts`.
+  - The last test in `tests/integration/site-patch.test.ts`: adds, a no-op second run, an older copy brought up to date, and an edited, deleted and purged sample each left alone.
+  - The install assertions in `tests/integration/admin.test.ts`.
+  - `apps/web/tests/e2e/sample-components.spec.ts`: the demo viewer finds both in Insert and opens one, and nothing is written.

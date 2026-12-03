@@ -2035,6 +2035,8 @@ terms whose names and addresses are free (see [Glossary](glossary)); `--skip glo
 them out. It lists any published page at `glossary` or under it as hidden, since the glossary
 answers at those addresses. It also adds the community's sample spaces and posts to a community
 with no spaces, once (see [Community](community)); `--skip community-samples` leaves them out.
+Before the pages, it adds the sample components the about page's cards are made of, and never
+one an admin changed or deleted (see "Sample components" under Reusable components below).
 
 In production it runs in the server's container: see [Deployment](deployment).
 
@@ -2596,6 +2598,43 @@ Copying layers that hold instances also writes a `plain` copy, expanded with the
 (`withPlain`); pasting where the component is unknown, or into a component's canvas, uses it
 (`layersForSite`); a paste into the same main keeps the layers' ids (`remapLayers`).
 
+**Sample components (PRD 78, part A2).** The site template ships two components, so Insert →
+Components has something to show on a new site and on the read-only demo, and Edit component
+opens a canvas with something on it: the Feature card (Default and Highlighted; icon, icon
+colour, title, text and link props) and the Stat card (Default, Mint, Rose, Lemon and Dark;
+value and text). `packages/contracts/src/site-template/components.ts` defines them
+(`templateComponents`), each under a fixed `sample_` id (`sampleComponentIds` in
+`sample-data.ts`). Each main is its preset's own card (`featureItem` in
+`presets/feature-grid.ts`, `statCard` in `presets/stats-row.ts`). The Feature card's main is also
+filled with the dark grid's colour (`--neutral`): it doesn't show on the about page, but it keeps
+the light text readable on the card's own canvas and in Insert's white thumbnail. The about page's
+feature grid and stats are their instances: a section spec with `instances: true` (kept out of
+`props`, so a section added from Insert is still plain layers) has its preset build each card as
+an instance (`featureCardInstance`, `statCardInstance`). Each instance sets what made its card
+different (its words, icon and colour as prop values, its fill as a variant, its place in the
+slide-in order as a `motion` override), so the live HTML is what the plain preset gives. Only the
+about page holds instances, not the shared feature-page template.
+
+`installSampleComponents` (`modules/components/samples.ts`) writes them. The site patch
+(`components`, with `sitePatchComponents`), Install site template (full installs only),
+`site:reset` and the demo stage call it before the pages are written. A missing one is added,
+published, with version 1, unless the audit log has any entry for its id (its delete, its purge,
+or an earlier add): then an admin deleted it and it stays deleted. One with `deleted_at` is left
+alone. One with an entry by anyone other than the site patch was changed by a person and is left
+alone, as an edited page is. One that isn't the template's but that nobody touched (an older
+template's copy) becomes the template's, draft and published, with a version. The site patch
+records each add and update as `component.created` or `component.published` by `site-patch`, with
+`sample: true` and `templatePoint`. Install site template's own `page.template_installed` entry
+lists the names it added (`details.components`), and those rows count as untouched. Its rows are
+locked after the pages (`FOR UPDATE`, in id order), which is the global lock order. Template pages
+are written by `withSampleComponents(content, ready)`: an instance of a sample the site doesn't
+have (deleted, or never added) becomes the plain layers it would draw, so no page depends on a
+missing component. The site patch plans against that content too, so an about page written
+without a deleted sample is "up to date" on the next run. It runs the hook only where the
+template is or is about to be (`installed` or a page to add); otherwise it just reads which
+samples the site has (`readySampleComponents`). The report gets one line ("Components: Added the
+sample Feature card and Stat card…", "…left Stat card alone, because an admin deleted it").
+
 ## Where it lives
 
 - `packages/contracts/src/pages.ts`: `basicBlockNames`, `experimentBlockNames`, `pageComponentNames`, `pageLimits`, `isSafeUrl`, `pageContentSchema`, `starterPageContent`, slug and page DTOs.
@@ -2668,6 +2707,16 @@ Copying layers that hold instances also writes a `plain` copy, expanded with the
   `known.ts`, `page-components.tsx`, `panel.tsx`, `insert-group.tsx`, `component-editor.tsx`,
   `tools.ts`); `withPlain` and `layersForSite` in `features/editor/clipboard.ts`;
   `ComponentInstance` in `features/site/component-instance.tsx`.
+- Sample components (PRD 78, part A2): `sampleComponentIds` in `packages/contracts/src/sample-data.ts`;
+  `packages/contracts/src/site-template/components.ts` (`templateComponents`,
+  `withSampleComponents`, `featureCardIcons`); `instances` on `BlockSpec` and `PresetOptions` in
+  `site-template/build.ts`; `featureItem`, `featureCardInstance` and `featureCardLayers` in
+  `presets/feature-grid.ts`, and `statCard`, `statCardInstance`, `statCardLayers` and
+  `statCardFills` in `presets/stats-row.ts`; `apps/server/src/modules/components/samples.ts`
+  (`installSampleComponents`, `readySampleComponents`, `sitePatchComponents`,
+  `describeSampleComponents`); the `components` hook in `modules/pages/template-patch.ts`;
+  `installTemplate` in `modules/pages/service.ts`; `scripts/site-reset.ts` and
+  `scripts/demos-stage.ts`.
 
 ## Change it
 
@@ -3405,5 +3454,15 @@ pnpm --filter @repo/server site:reset
   with their plain copy. `apps/web/tests/e2e/components.spec.ts`: a selection made a component,
   a variant added, an instance's prop set, and the live page changing only after the publish;
   an instance saved without a variant showing Default.
+- Sample components (PRD 78, part A2): `apps/server/tests/unit/sample-components.test.ts` (the
+  definitions valid and published whole under sample ids, the about page's cards their
+  instances, the expanded page the plain preset's layers, a deleted one's instances drawn as
+  layers, the report line); the last test in `tests/integration/site-patch.test.ts` (its own
+  database: the patch adds them, audited, with the about page made of instances; a second run
+  does nothing; an untouched older copy is brought up to the template; one an admin changed,
+  deleted or had purged is left alone, and the about page is written without a deleted one's
+  instances); `tests/integration/admin.test.ts` (Install site template adds them and
+  `/about` draws them); `apps/web/tests/e2e/sample-components.spec.ts` (the read-only demo
+  viewer sees both in Insert → Components with thumbnails and opens one, writing nothing).
 - By hand: install the template, edit a heading on `/`, publish, and reload signed out. In the
   editor, switch to Phone, change a stack's direction, and check Desktop is unchanged.
