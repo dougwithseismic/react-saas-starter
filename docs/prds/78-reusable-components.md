@@ -327,3 +327,17 @@ instances with their plain copy) and `apps/web/tests/e2e/components.spec.ts` (ma
 from a selection, add a variant, set an instance's prop, publish, and see the live page change
 only after the publish; no frame at 100% after Detach all and delete; the publish prompt's
 dropped settings).
+
+**In production (2026-12-03):**
+- Merged as c4703399 (#157). Server and web deployed at 00:50Z, and migration 0092 ran: production has 93 migrations and the `site_components`, `site_component_versions` and `site_component_presence` tables.
+- The point-41 site patch, dry run first:
+  - added `/features/components`;
+  - replaced `/`, `/features`, `/demos` and `/pricing`, all unedited, since the feature catalogue gained a card;
+  - left `/store/product` alone, as it has unpublished changes.
+
+  A second dry run finds nothing left.
+- Read-only checks as the demo viewer:
+  - `/features/components` renders "Reusable components" with its points, steps and related features;
+  - `GET /api/admin/components` answers 200 with no components;
+  - the editor's Insert → Components shows "No components yet".
+- **Open:** the read-only demo can't create a component, so the demo account shows an empty Components section. Next is sample components (sample ids) seeded through the site patch, used on a page, so a visitor following the feature page's steps finds one to open.
