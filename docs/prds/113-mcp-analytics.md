@@ -512,3 +512,15 @@ re-recording and publishing after merge.
 - `apps/web/tests/e2e/agents-analytics.spec.ts`: drawer intents, the session's intent, the
   setting, Intents and Missing (marking one built), a viewer reading Missing without marking, and
   the view switch at 390px.
+
+### Part B in production (2026-12-03)
+
+Live in #190 (dfc2b67c) with the GBP switch (#191) in one deploy; the server runs 135ca290.
+Migration `0109_mcp-intents` is applied (110 in all): `agent_capability_groups` and
+`agent_capability_requests` exist, and so do `agent_tool_calls.intent` and `intent_source` and
+`mcp_analytics_settings.context_parameter`. `/api/admin/agent-tools/analytics/intents` returns 401
+signed out. No template point. Sample intents and requests arrive with the hourly top-up.
+
+Open items:
+
+- Re-record and publish the mcp-analytics clip, so it shows Intents and Missing.
