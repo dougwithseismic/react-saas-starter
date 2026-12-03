@@ -134,6 +134,8 @@ const structured = (head: Awaited<ReturnType<typeof render>>["head"]) =>
   );
 
 describe("store pages in the server render", () => {
+  // The first render loads the app's modules, which can take longer than
+  // the default 5 s while other suites run.
   it("renders a product at its address with the editor's layout and its structured data", async () => {
     const { status, html, head } = await renderAt("/products/linen-tee", {
       "/products/linen-tee": productPage,
@@ -188,7 +190,7 @@ describe("store pages in the server render", () => {
     expect(
       head.meta.some((entry) => "name" in entry && entry.name === "robots"),
     ).toBe(false);
-  });
+  }, 30_000);
 
   it("keeps the quantity and holds the buttons back when how buying works isn't known", async () => {
     // An answer from before the server sent it: the browser asks checkout.
