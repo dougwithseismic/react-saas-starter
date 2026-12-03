@@ -6,11 +6,14 @@ import {
   archiveSchema,
   audienceCountSchema,
   dnsCheckSchema,
+  growOverviewSchema,
   newsletterAddress,
   newsletterPageSlugList,
   newsletterPageSlugs,
   newsletterPreferencesInputSchema,
   newsletterPreferencesSchema,
+  newsletterRevenueQuerySchema,
+  newsletterRevenueReportSchema,
   newsletterSettingsSchema,
   okSchema,
   opensAdmin,
@@ -22,6 +25,11 @@ import {
   postUpdateSchema,
   presendCheckSchema,
   publishInputSchema,
+  referralClaimInputSchema,
+  referralPageSchema,
+  referralRewardInputSchema,
+  referralRewardSchema,
+  referralSettingsInputSchema,
   type SiteNewsletter,
   type SitePaywall,
   segmentSchema,
@@ -29,6 +37,9 @@ import {
   suppressionInputSchema,
   suppressionListSchema,
   testSendResultSchema,
+  welcomeEmailIdSchema,
+  welcomeEmailInputSchema,
+  welcomeEmailSchema,
 } from "@repo/contracts";
 import type { Context } from "hono";
 import { Hono } from "hono";
@@ -65,6 +76,8 @@ const adminErrors = {
   403: errorResponse("Only admins can open the admin panel"),
 };
 const postParams = z.object({ postId: z.string().min(1).max(200) });
+const welcomeParams = z.object({ id: welcomeEmailIdSchema });
+const rewardParams = z.object({ rewardId: z.string().min(1).max(200) });
 const blocked = errorResponse(
   "The post can't go out yet, or sending is blocked: the message says what to fix",
 );
@@ -153,7 +166,7 @@ export function newsletterOpens(
 /** Admin → Newsletter, the archive's Load more, preferences and the provider's webhooks. */
 export function newsletterRoutes(
   auth: Auth,
-  { posts, sending }: Newsletter,
+  { posts, sending, welcome, referrals, revenue }: Newsletter,
   {
     pages,
     audience,
@@ -178,8 +191,20 @@ export function newsletterRoutes(
     rateLimit({ limit: 10, windowMs: 60 * 60 * 1000 }),
   );
   app.use(
+    "/admin/newsletter/welcome/:id/test",
+    rateLimit({ limit: 10, windowMs: 60 * 60 * 1000 }),
+  );
+  app.use(
     "/newsletter/preferences",
     rateLimit({ limit: 30, windowMs: 10 * 60 * 1000 }),
+  );
+  app.use(
+    "/newsletter/referrals",
+    rateLimit({ limit: 30, windowMs: 10 * 60 * 1000 }),
+  );
+  app.use(
+    "/newsletter/referrals/claim",
+    rateLimit({ limit: 10, windowMs: 10 * 60 * 1000 }),
   );
   const actor = (c: { get(key: "session"): AppEnv["Variables"]["session"] }) =>
     c.get("session").user.id;
@@ -903,6 +928,272 @@ export function newsletterRoutes(
           });
           c.set("auditDetails", { added });
           return c.json({ added }, 200);
+        },
+      )
+      // --- Admin: growing it (part B) ------------------------------------
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/newsletter/grow",
+          tags,
+          security: signedIn,
+          responses: {
+            200: {
+              description:
+                "Welcome emails with their counts, referrals' settings, milestones and totals, and why nothing sends now. Counts only: no subscriber's address.",
+              content: json(growOverviewSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const [sendingBlock, welcomeEmails, grown] = await Promise.all([
+            sending.block(),
+            welcome.list(),
+            referrals.overview(),
+          ]);
+          // A coupon's promotion code works for whoever reads it, and the
+          // demo login is anyone (PRD 114).
+          const privacy = privacyOf(c);
+          const rewards = grown.referrals.rewards.map((reward) => ({
+            ...reward,
+            code: privacy.text(reward.code, reward.id),
+          }));
+          return c.json(
+            {
+              sendingBlock,
+              welcome: welcomeEmails,
+              ...grown,
+              referrals: { ...grown.referrals, rewards },
+            },
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/newsletter/welcome/{id}",
+          tags,
+          security: signedIn,
+          request: {
+            params: welcomeParams,
+            body: { required: true, content: json(welcomeEmailInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Saves a welcome email. Turning it off skips everyone still waiting for it; a new delay moves them by the change.",
+              content: json(welcomeEmailSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const { id } = c.req.valid("param");
+          return c.json(
+            await welcome.save(actor(c), id, c.req.valid("json")),
+            200,
+          );
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/welcome/{id}/test",
+          tags,
+          security: signedIn,
+          request: { params: welcomeParams },
+          responses: {
+            200: {
+              description:
+                "Sends the saved welcome email to you and the test list. Its links aren't tracked.",
+              content: json(testSendResultSchema),
+            },
+            400: blocked,
+            429: errorResponse("Too many test sends; try again later"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          const result = await welcome.test(
+            c.req.valid("param").id,
+            c.get("session").user.email,
+          );
+          c.set("auditDetails", { sentTo: result.sentTo });
+          return c.json(result, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/newsletter/referrals",
+          tags,
+          security: signedIn,
+          request: {
+            body: {
+              required: true,
+              content: json(referralSettingsInputSchema),
+            },
+          },
+          responses: {
+            200: {
+              description:
+                "Turns referrals on or off. While off, links count nothing and emails don't show “Refer a friend”.",
+              content: json(referralSettingsInputSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(await referrals.setOn(actor(c), c.req.valid("json").on), 200),
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/admin/newsletter/rewards",
+          tags,
+          security: signedIn,
+          request: {
+            body: { required: true, content: json(referralRewardInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Adds a milestone: the confirmed referrals it takes and its reward",
+              content: json(referralRewardSchema),
+            },
+            400: errorResponse(
+              "Too many milestones, or its download or course was deleted",
+            ),
+            409: errorResponse(
+              "Another milestone has that number of referrals",
+            ),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await referrals.createReward(actor(c), c.req.valid("json")),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "put",
+          path: "/admin/newsletter/rewards/{rewardId}",
+          tags,
+          security: signedIn,
+          request: {
+            params: rewardParams,
+            body: { required: true, content: json(referralRewardInputSchema) },
+          },
+          responses: {
+            200: { description: "Saved", content: json(referralRewardSchema) },
+            400: errorResponse("Its download or course was deleted"),
+            404: errorResponse("The milestone was deleted"),
+            409: errorResponse(
+              "Another milestone has that number of referrals",
+            ),
+            ...adminErrors,
+          },
+        }),
+        async (c) =>
+          c.json(
+            await referrals.updateReward(
+              actor(c),
+              c.req.valid("param").rewardId,
+              c.req.valid("json"),
+            ),
+            200,
+          ),
+      )
+      .openapi(
+        createRoute({
+          method: "delete",
+          path: "/admin/newsletter/rewards/{rewardId}",
+          tags,
+          security: signedIn,
+          request: { params: rewardParams },
+          responses: {
+            200: {
+              description:
+                "Deletes a milestone. Subscribers who unlocked it no longer see it.",
+              content: json(okSchema),
+            },
+            404: errorResponse("The milestone was deleted"),
+            ...adminErrors,
+          },
+        }),
+        async (c) => {
+          await referrals.deleteReward(c.req.valid("param").rewardId);
+          return c.json({ ok: true as const }, 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/admin/newsletter/revenue",
+          tags,
+          security: signedIn,
+          request: { query: newsletterRevenueQuerySchema },
+          responses: {
+            200: {
+              description:
+                "Analytics → Newsletter: each post's visits from its emails and the sign-ups, payments, orders and revenue they led to, first and last touch. Counts and sums only.",
+              content: json(newsletterRevenueReportSchema),
+            },
+            ...adminErrors,
+          },
+        }),
+        async (c) => c.json(await revenue(c.req.valid("query").days), 200),
+      )
+      // --- Public: a subscriber's own referrals ---------------------------
+      .openapi(
+        createRoute({
+          method: "get",
+          path: "/newsletter/referrals",
+          tags,
+          request: {
+            query: z.object({ token: z.string().trim().min(16).max(200) }),
+          },
+          responses: {
+            200: {
+              description:
+                "A subscriber's own referral link, count and rewards, from the token in an email's “Refer a friend” link. No one else's referrals are listed.",
+              content: json(referralPageSchema),
+            },
+            404: errorResponse("The link isn't valid"),
+          },
+        }),
+        async (c) => {
+          c.header("Cache-Control", "private, no-store");
+          return c.json(await referrals.page(c.req.valid("query").token), 200);
+        },
+      )
+      .openapi(
+        createRoute({
+          method: "post",
+          path: "/newsletter/referrals/claim",
+          tags,
+          request: {
+            body: { required: true, content: json(referralClaimInputSchema) },
+          },
+          responses: {
+            200: {
+              description:
+                "Enrols the subscriber in a course they unlocked. Needs an account with their address, verified.",
+              content: json(referralPageSchema),
+            },
+            400: errorResponse(
+              "Nothing to claim, or the address needs a verified account first",
+            ),
+            404: errorResponse("The link isn't valid"),
+          },
+        }),
+        async (c) => {
+          const { token, rewardId } = c.req.valid("json");
+          return c.json(await referrals.claim(token, rewardId), 200);
         },
       )
   );

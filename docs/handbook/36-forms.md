@@ -332,7 +332,10 @@ The context on every answer:
 - the visitor's first touch (see [Analytics](analytics));
 - locale, device and country when known;
 - each running test's variant for the visitor;
-- the signed-in user, if any.
+- the signed-in user, if any;
+- `referral`, the newsletter referral code the visit came with (`?friend=`, PRD 100 part B),
+  which the newsletter destination hands to the subscribe so the friend who shared the link is
+  credited once the signup confirms. Webhook payloads carry it with the rest of the context.
 
 A form inside an overlay (PRD 79, part C) also posts `overlay`, the overlay page's id. The
 server stores `context.overlay` (`{ id, title }`) only when that id is a published overlay, so

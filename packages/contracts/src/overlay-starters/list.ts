@@ -6,6 +6,7 @@
  * sends it (the newsletter's confirmation, or a download's link).
  */
 import { defaultFormSettings } from "../forms.js";
+import type { OverlayCondition } from "../overlay-rules.js";
 import {
   above,
   articlePages,
@@ -24,6 +25,19 @@ import {
   toDownload,
   toNewsletter,
 } from "./kit.js";
+
+/**
+ * The visit came on a newsletter referral link. The key is the
+ * newsletter's `referralParam`, written out here because importing it
+ * would loop back through the page contracts; a test keeps them equal.
+ */
+const fromAFriend: OverlayCondition = {
+  type: "query",
+  key: "friend",
+  op: "present",
+  value: "",
+  not: false,
+};
 
 export const listStarters = {
   newsletter: {
@@ -289,6 +303,38 @@ export const listStarters = {
     destinations: [toNewsletter],
     content: ({ formId }) => [
       formBlock(formId, { title: "Get new posts by email" }, "bar"),
+    ],
+  },
+  // The newsletter's referrals (PRD 100, part B): a visitor who arrives on
+  // a subscriber's link is told a friend sent them. Only that first page
+  // carries the code in its address, so it shows there and nowhere after;
+  // the code is kept for the visit, so signing up anywhere still counts.
+  "sent-by-a-friend": {
+    name: "Sent by a friend",
+    description:
+      "For visitors who arrive on a subscriber's referral link: a signup in the corner that says a friend sent them. While referrals are on, it counts for the friend once they confirm.",
+    goal: "list",
+    kind: "corner",
+    fit: ["any"],
+    settings: (base) => ({
+      width: 380,
+      phone: "sheet",
+      triggers: { ...base.triggers, delay: 3 },
+      frequency: { ...base.frequency, cap: "days", days: 7 },
+      audience: { match: "all", conditions: [fromAFriend] },
+    }),
+    form: () =>
+      form([email(), consent()], {
+        submitLabel: "Subscribe",
+        ...confirmThanks,
+      }),
+    destinations: [toNewsletter],
+    content: ({ formId }) => [
+      formBlock(formId, {
+        kicker: "Sent by a friend",
+        title: "A friend thought you'd like this",
+        text: "They read our newsletter and passed it on. Subscribe and new posts come to you by email too.",
+      }),
     ],
   },
 } satisfies Starters<string>;

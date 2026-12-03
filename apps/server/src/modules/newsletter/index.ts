@@ -1,6 +1,7 @@
 /*
  * The newsletter (PRD 100), put together: posts and what readers see
- * (service.ts), and sending (sending.ts), sharing one block check.
+ * (service.ts), and sending (sending.ts), sharing one block check; and
+ * growing it (part B): welcome emails, referrals and revenue per post.
  */
 import type { Database } from "@repo/db";
 import type { Environment } from "../../config/env.js";
@@ -8,13 +9,19 @@ import type { Logger } from "../../lib/logger.js";
 import type { Audience } from "../audience/service.js";
 import type { Audit } from "../audit/service.js";
 import type { DnsResolver } from "./dns.js";
+import { createReferrals } from "./referrals.js";
+import { createVisitRecorder, revenueReport } from "./revenue.js";
 import { createSending, type ProviderInfo } from "./sending.js";
 import { createNewsletterPosts } from "./service.js";
 import { providerFromEnv } from "./transport.js";
+import { createWelcome } from "./welcome.js";
 
 export type NewsletterOptions = {
   logger: Pick<Logger, "info" | "warn">;
-  audience: Pick<Audience, "unsubscribeToken" | "unsubscribe">;
+  audience: Pick<
+    Audience,
+    "unsubscribeToken" | "unsubscribe" | "byUnsubscribeToken"
+  >;
   audit?: Pick<Audit, "record">;
   /** The provider; without one, the environment's (tests pass a fake). */
   provider?: ProviderInfo;
@@ -71,6 +78,18 @@ export function createNewsletter(
     now: options.now,
   });
   block = sending.block;
+  const welcome = createWelcome(db, {
+    sending,
+    logger: options.logger,
+    now: options.now,
+  });
+  const referrals = createReferrals(db, {
+    origin: env.APP_ORIGIN,
+    audience: options.audience,
+    audit: options.audit,
+    logger: options.logger,
+    now: options.now,
+  });
   // A schedule that comes due changes the site as a click does: the
   // renderer clears its pages when told.
   const published: (() => void)[] = [];
@@ -79,11 +98,19 @@ export function createNewsletter(
     sending: {
       ...sending,
       async tick() {
+        // Welcome emails too late to send are skipped before the queue runs.
+        const late = await welcome.skipLate();
         const result = await sending.tick();
         if (result.published) for (const listener of published) listener();
-        return result;
+        return { ...result, late };
       },
     },
+    welcome,
+    referrals,
+    /** For Analytics' event store: newsletter visits, for revenue per post. */
+    recordVisit: createVisitRecorder(db, { logger: options.logger }),
+    revenue: (days: number) =>
+      revenueReport(db, { days, now: options.now?.() ?? new Date() }),
     provider,
     onPublished(listener: () => void) {
       published.push(listener);

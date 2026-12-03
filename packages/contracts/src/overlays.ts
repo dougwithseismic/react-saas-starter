@@ -876,7 +876,13 @@ export const inPlaceNodeId = (overlayId: string) => `in-place-${overlayId}`;
 // The blocks that hold a page's article: it sits after the section with one.
 // A post's article is laid out from primitives, as a Stack drawn as an
 // <article> (presets/post-article.ts), so that counts too.
-const articleBlocks = new Set(["Article", "PostArticle", "CustomerStory"]);
+const articleBlocks = new Set([
+  "Article",
+  "PostArticle",
+  "CustomerStory",
+  // A newsletter post's page (PRD 100).
+  "NewsletterPost",
+]);
 
 type PlaceNode = {
   type?: { resolvedName?: string };
@@ -1748,6 +1754,8 @@ export const overlayStarters = [
   "webinar",
   "two-step",
   "sticky-signup",
+  // For visitors on a newsletter referral link (PRD 100, part B).
+  "sent-by-a-friend",
   // Ask your visitors
   "nps",
   "heard-about",

@@ -35,6 +35,7 @@ import { type ContentSort, overviewOptions } from "../analytics/queries";
 import { count, percent, shortDay } from "../experiments/queries";
 import { ContentView } from "./content-report";
 import { EmptyRow, ListToolbar, Tile } from "./list";
+import { NewsletterView } from "./newsletter-report";
 import { SpeedView } from "./speed-report";
 import { StoreView } from "./store-report";
 
@@ -373,7 +374,8 @@ export default function AdminAnalyticsPage() {
                   view:
                     value === "content" ||
                     value === "speed" ||
-                    value === "store"
+                    value === "store" ||
+                    value === "newsletter"
                       ? value
                       : undefined,
                 }),
@@ -392,9 +394,25 @@ export default function AdminAnalyticsPage() {
             <SegmentedItem value="store" className="px-2.5">
               Store
             </SegmentedItem>
+            <SegmentedItem value="newsletter" className="px-2.5">
+              Newsletter
+            </SegmentedItem>
           </Segmented>
         </div>
-        {view === "store" ? (
+        {view === "newsletter" ? (
+          <NewsletterView
+            days={days}
+            first={search.touch === "first"}
+            onFirst={(first) =>
+              void navigate({
+                search: (prev) => ({
+                  ...prev,
+                  touch: first ? "first" : undefined,
+                }),
+              })
+            }
+          />
+        ) : view === "store" ? (
           <StoreView days={days} />
         ) : view === "speed" ? (
           <SpeedView

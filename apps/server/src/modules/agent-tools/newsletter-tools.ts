@@ -13,6 +13,7 @@ import {
   postDeliveries,
   postPath,
   segmentSchema,
+  subjectTestSchema,
 } from "@repo/contracts";
 import { z } from "zod";
 import type { Newsletter } from "../newsletter/index.js";
@@ -61,6 +62,19 @@ const fields = {
     .optional()
     .describe("both (the default), web only, or email only"),
   subject: z.string().trim().max(newsletterLimits.subject).optional(),
+  // A subject line test (part B).
+  subjectB: z
+    .string()
+    .trim()
+    .max(newsletterLimits.subject)
+    .optional()
+    .describe("A second subject line, for a subject test"),
+  subjectTest: subjectTestSchema
+    .nullable()
+    .optional()
+    .describe(
+      'A subject line test, e.g. {"sample":20,"waitHours":4}: each subject goes to half the sample, and after the wait the one with more clicks goes to the rest. Needs subjectB. Null turns it off.',
+    ),
   preheader: z.string().trim().max(newsletterLimits.preheader).optional(),
   seoTitle: z.string().trim().max(newsletterLimits.seoTitle).optional(),
   seoDescription: z
@@ -134,7 +148,7 @@ export function newsletterTools({
       name: "draft_post",
       title: "Draft a newsletter post",
       description:
-        "Writes a new newsletter post as a draft: title, Markdown body, and optionally a paid part below a paywall break with its lock, topics, the email's subject and preview line, SEO fields and the segment it emails. Never publishes or sends: a person does that in Admin → Newsletter. Links must point to published pages on this site or to a URL in sources; others are refused.",
+        "Writes a new newsletter post as a draft: title, Markdown body, and optionally a paid part below a paywall break with its lock, topics, the email's subject (and a second one to test) and preview line, SEO fields and the segment it emails. Never publishes or sends: a person does that in Admin → Newsletter. Links must point to published pages on this site or to a URL in sources; others are refused.",
       audience: "admin",
       input: draftInputSchema,
       annotations: writes,
@@ -225,7 +239,7 @@ export function newsletterTools({
     defineTool({
       name: "post_results",
       title: "Read a newsletter post's results",
-      description: `What a post's send did: delivered, bounces, complaints and their rate, unsubscribes, ${opensLabel.toLowerCase()} with machine opens counted apart, clicks per link with scanners left out, and subscribers it brought. Opens are inflated by Apple Mail's privacy proxy: judge a post by its clicks.`,
+      description: `What a post's send did: delivered, bounces, complaints and their rate, unsubscribes, ${opensLabel.toLowerCase()} with machine opens counted apart, clicks per link with scanners left out, subscribers it brought, a subject test's two subjects and winner, and the revenue its readers brought (visits, sign-ups, plans and orders, first and last touch). Opens are inflated by Apple Mail's privacy proxy: judge a post by its clicks.`,
       audience: "admin",
       input: resultsInputSchema,
       annotations: readOnly,

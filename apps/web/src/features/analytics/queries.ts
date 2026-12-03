@@ -25,7 +25,10 @@ export type ContentSort = (typeof contentSorts)[number];
 export const analyticsSearch = z.object({
   days: analyticsWindowSchema.optional(),
   // Traffic is the default view.
-  view: z.enum(["content", "speed", "store"]).optional().catch(undefined),
+  view: z
+    .enum(["content", "speed", "store", "newsletter"])
+    .optional()
+    .catch(undefined),
   // The speed view's own window (PRD 69): 7 or 28 days, 28 by default.
   range: z.coerce
     .number()
@@ -37,6 +40,8 @@ export const analyticsSearch = z.object({
   // The content view's funnel, narrowed to one landing page.
   page: z.string().startsWith("/").max(300).optional().catch(undefined),
   sort: z.enum(["new", "stale"]).optional().catch(undefined),
+  // The newsletter view's credit (PRD 100, part B): last touch by default.
+  touch: z.enum(["first"]).optional().catch(undefined),
 });
 
 export const overviewOptions = (days: AnalyticsWindow) =>

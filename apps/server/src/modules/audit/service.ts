@@ -15,6 +15,8 @@ import {
   toCsv,
   type WorkspaceAuditEntry,
   type WorkspaceAuditQuery,
+  welcomeCampaign,
+  welcomeCampaignLabel,
   workspaceAuditActions,
   workspaceAuditDays,
   workspaceAuditPageSize,
@@ -458,6 +460,41 @@ export function createAudit(
           ? {
               label: `${row.email} in ${row.space ?? "every space"}`,
               state: { spaceId: row.spaceId },
+            }
+          : null;
+      }
+      // Growing the newsletter (PRD 100, part B): a welcome email by its
+      // place in the sequence, a referral milestone by its reward.
+      case "welcome_email": {
+        const label = welcomeCampaignLabel(welcomeCampaign(id));
+        if (!label) return null;
+        const [row] = await db
+          .select({
+            enabled: schema.newsletterWelcomeEmails.enabled,
+            delayDays: schema.newsletterWelcomeEmails.delayDays,
+          })
+          .from(schema.newsletterWelcomeEmails)
+          .where(eq(schema.newsletterWelcomeEmails.id, id));
+        return { label, state: row ?? {} };
+      }
+      case "referral_reward": {
+        const [row] = await db
+          .select({
+            title: schema.newsletterReferralRewards.title,
+            referrals: schema.newsletterReferralRewards.referrals,
+            kind: schema.newsletterReferralRewards.kind,
+            enabled: schema.newsletterReferralRewards.enabled,
+          })
+          .from(schema.newsletterReferralRewards)
+          .where(eq(schema.newsletterReferralRewards.id, id));
+        return row
+          ? {
+              label: row.title,
+              state: {
+                referrals: row.referrals,
+                kind: row.kind,
+                enabled: row.enabled,
+              },
             }
           : null;
       }

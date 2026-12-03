@@ -124,6 +124,7 @@ import {
 } from "./modules/newsletter/index.js";
 import { newsletterOpens } from "./modules/newsletter/routes.js";
 import { newsletterSources } from "./modules/newsletter/sources.js";
+import { paidWelcomeHooks } from "./modules/newsletter/welcome.js";
 import { commentPaths } from "./modules/pages/comment-routes.js";
 import {
   createPageComments,
@@ -311,6 +312,8 @@ export function createApp(
         appEvents.hooks,
         // Meta's Purchase (PRD 103), once the order writer has marked it paid.
         meta.hooks,
+        // The paid welcome emails (PRD 100, part B), from the newsletter made below.
+        paidWelcomeHooks(() => newsletter.welcome),
       ),
     });
   const app = new OpenAPIHono<AppEnv>();
@@ -563,6 +566,13 @@ export function createApp(
     givenNewsletter ?? createNewsletter(db, env, { logger, audience, audit });
   audience.onUnsubscribed(newsletter.sending.unsubscribed);
   newsletter.onPublished(clearSite);
+  // Growing it (part B): a confirmation starts the welcome emails and counts
+  // a referral; newsletter visits are kept for revenue per post.
+  audience.onSubscribed(newsletter.referrals.subscribed);
+  audience.onConfirmed(newsletter.referrals.confirmed);
+  audience.onConfirmed(newsletter.welcome.confirmed);
+  events.onRecorded(newsletter.recordVisit);
+  newsletter.referrals.enrolsWith(courses.enrolStudent);
   // Admin screens and the agent tools are where pages and tests change.
   app.use("/api/admin/*", (c, next) =>
     // Comments and presence (PRD 83) and notes (PRD 111) change nothing

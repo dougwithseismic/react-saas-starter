@@ -344,6 +344,16 @@ export const auditActions = {
   "newsletter.suppression_added": "Suppressed an address",
   "newsletter.suppression_removed": "Removed an address's suppression",
   "newsletter.pages_added": "Added the newsletter's pages",
+  // Growing it (PRD 100, part B).
+  "newsletter.welcome_updated": "Changed a welcome email",
+  "newsletter.welcome_test_sent": "Sent a test of a welcome email",
+  "newsletter.referrals_updated": "Turned newsletter referrals on or off",
+  "newsletter.reward_created": "Added a referral milestone",
+  "newsletter.reward_updated": "Changed a referral milestone",
+  "newsletter.reward_deleted": "Deleted a referral milestone",
+  "newsletter.reward_granted": "Granted a referral reward",
+  "newsletter.reward_claimed": "Enrolled a subscriber in a referral course",
+  "newsletter.subject_test_decided": "Picked a subject line test's winner",
   // Hooks and jobs (PRD 105): the code is the buyer's, so only running it
   // from the admin is an admin write.
   "hook.retried": "Retried a hook run",
@@ -452,6 +462,9 @@ export const auditTargetTypes = [
   "newsletter_post",
   "newsletter_send",
   "suppression",
+  // Part B: welcome emails and referral milestones.
+  "welcome_email",
+  "referral_reward",
   // Product feeds (PRD 103).
   "feed",
   // The community (PRD 102).

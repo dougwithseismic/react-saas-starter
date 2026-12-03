@@ -9,6 +9,8 @@ import {
   type DownloadRequestInput,
   okSchema,
   openedDownloadSchema,
+  referralCodeSchema,
+  referralParam,
   type SubscribeInput,
   subscribeResultSchema,
   subscriptionStateSchema,
@@ -41,6 +43,33 @@ export function rememberLanding() {
     );
   } catch {
     // Storage can be blocked; the signup still works without the context.
+  }
+}
+
+const friendKey = "newsletter:friend";
+
+/**
+ * Keeps a newsletter referral code from the address (`?friend=`, PRD 100
+ * part B) for the tab's session, so a signup on a later page still counts
+ * for the friend who shared the link. The latest link followed wins.
+ */
+export function rememberFriend() {
+  try {
+    const code = new URLSearchParams(window.location.search).get(referralParam);
+    if (code && referralCodeSchema.safeParse(code).success)
+      sessionStorage.setItem(friendKey, code.trim());
+  } catch {
+    // Storage can be blocked; the signup still works, uncredited.
+  }
+}
+
+/** The referral code this visit came with, for any newsletter signup. */
+export function friendCode(): string | undefined {
+  try {
+    rememberFriend();
+    return sessionStorage.getItem(friendKey) ?? undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -91,8 +120,12 @@ export function problem(error: unknown) {
   return "We couldn't reach the server. Check your connection and try again.";
 }
 
+/** A signup, with the newsletter referral code the visit came with. */
 export const subscribe = (input: SubscribeInput) =>
-  post("/api/audience/subscribe", subscribeResultSchema, input);
+  post("/api/audience/subscribe", subscribeResultSchema, {
+    ...input,
+    referral: input.referral ?? friendCode(),
+  });
 export const sendEnquiry = (input: ContactInput) =>
   post("/api/audience/contact", okSchema, input);
 export const requestDownload = (input: DownloadRequestInput) =>

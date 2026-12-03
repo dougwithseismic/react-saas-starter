@@ -75,6 +75,20 @@ export function AudienceLine({ postId }: { postId: string }) {
   );
 }
 
+/** How a post's subject line test will split its send (part B). */
+export function SubjectTestNote({ saved }: { saved: AdminPost }) {
+  const test = saved.subjectTest;
+  if (!test || !saved.subjectB) return null;
+  return (
+    <p className="text-muted-foreground leading-[1.5]">
+      Subject test: “{saved.subject || saved.title}” and “{saved.subjectB}” each
+      go to {test.sample / 2}% of them. After {test.waitHours}{" "}
+      {test.waitHours === 1 ? "hour" : "hours"}, the one more people clicked
+      goes to the rest.
+    </p>
+  );
+}
+
 /**
  * Publishes a saved post that goes by email for the first time: the
  * people it goes to, the check, a test, and the button that sends.
@@ -149,6 +163,7 @@ export function SendDialog({
             Goes to
           </h3>
           <AudienceLine postId={saved.id} />
+          <SubjectTestNote saved={saved} />
           {total === 0 && (
             <p className="text-muted-foreground">
               Nobody in this segment can get it yet. Publishing still counts as
@@ -250,7 +265,9 @@ export function SendDialog({
                 ? null
                 : test.data
                   ? `Sent to ${test.data.sentTo.join(", ")}.`
-                  : "Goes to you and your test list, with the free copy too when there's a paywall break."}
+                  : saved.subjectTest && saved.subjectB
+                    ? "Goes to you and your test list once with each subject, with the free copy too when there's a paywall break."
+                    : "Goes to you and your test list, with the free copy too when there's a paywall break."}
             </span>
           </div>
           {test.isError && (
@@ -453,6 +470,7 @@ export function ScheduleDialog({
                 Counted again when it sends: people who join or leave by then
                 are counted then.
               </span>
+              <SubjectTestNote saved={saved} />
             </div>
           )}
           {blocked && (

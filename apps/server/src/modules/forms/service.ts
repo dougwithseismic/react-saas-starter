@@ -794,6 +794,7 @@ export function createForms(
       userEmail: answersOnly ? null : meta.userEmail,
       spamReason,
       ...(input.attempt ? { attempt: input.attempt } : {}),
+      ...(input.referral ? { referral: input.referral } : {}),
     };
   }
 

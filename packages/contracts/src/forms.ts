@@ -1139,6 +1139,9 @@ export const formSubmitInputSchema = visitContextSchema.extend({
   // One id per set of answers sent (PRD 87, part A): sending them again
   // after a lost answer returns the first submission instead of a second.
   attempt: z.uuid().optional(),
+  // A newsletter referral code from the landing address (PRD 100, part B),
+  // handed to the newsletter's signup when the form has its consent box.
+  referral: line(40).optional(),
 });
 export type FormSubmitInput = z.input<typeof formSubmitInputSchema>;
 
@@ -1198,6 +1201,8 @@ export const submissionContextSchema = z.object({
   overlay: z.object({ id: z.string(), title: z.string() }).nullish(),
   // The browser's id for this send, so sending it again stores it once.
   attempt: z.string().nullish(),
+  // The newsletter referral code it came with (PRD 100, part B).
+  referral: z.string().nullish(),
 });
 export type SubmissionContext = z.infer<typeof submissionContextSchema>;
 
