@@ -1,10 +1,12 @@
-// The site template's sample components (PRD 78, part A2): valid and
-// published whole, and the about page's cards are their instances, drawing
-// what the plain preset does.
+// The site template's sample components (PRD 78, parts A2 and B3): valid
+// and published whole, and the about page's cards and every page's stock
+// Let's talk section and plain hero are their instances, drawing what the
+// plain sections do.
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
   activeProps,
+  buildContent,
   type ComponentData,
   componentDataSchema,
   componentDrops,
@@ -16,11 +18,13 @@ import {
   type PageContent,
   pageContentInputSchema,
   publishedCopy,
+  sampleComponentIds,
   siteTemplate,
   templateComponents,
   templateContent,
   unsafeComponentLink,
   withSampleComponents,
+  withSampleSections,
 } from "@repo/contracts";
 import { describeSampleComponents } from "../../src/modules/components/samples.js";
 
@@ -35,6 +39,19 @@ const feature = templateComponents.find(
 const stat = templateComponents.find(
   (component) => component.name === "Stat card",
 );
+const letsTalk = templateComponents.find(
+  (component) => component.id === sampleComponentIds.letsTalk,
+);
+const hero = templateComponents.find(
+  (component) => component.id === sampleComponentIds.pageHero,
+);
+/** A template page as the site patch writes it. */
+const written = (page: (typeof siteTemplate)[number]) =>
+  templateContent(page, { sampleSections: true });
+const instancesIn = (content: PageContent) =>
+  Object.values(content).filter(
+    (node) => node.type.resolvedName === componentInstanceBlock,
+  );
 
 /** A tree from ROOT down as nested layers, without their ids. */
 function shape(content: PageContent, id = "ROOT"): unknown {
@@ -85,10 +102,30 @@ test("the sample components are valid, published whole, under sample ids", () =>
     stat.data.variants.map((variant) => variant.name),
     ["Mint", "Rose", "Lemon", "Dark"],
   );
+  assert.ok(letsTalk && hero);
+  assert.deepEqual(
+    letsTalk.data.props.map((prop) => prop.key),
+    ["title", "button", "buttonLink", "joined"],
+  );
+  assert.deepEqual(
+    letsTalk.data.variants.map((variant) => variant.name),
+    ["Sky"],
+  );
+  assert.deepEqual(
+    hero.data.props.map((prop) => prop.key),
+    ["title", "text"],
+  );
+  assert.deepEqual(
+    hero.data.variants.map((variant) => variant.name),
+    ["No mark"],
+  );
+  // The sections are drawn the page's width; the cards their own.
+  for (const section of [letsTalk, hero])
+    assert.deepEqual(section.data.tree.ROOT?.custom, {}, section.name);
 });
 
 test("the about page's cards are instances of the sample components", () => {
-  const content = templateContent(about);
+  const content = written(about);
   assert.ok(pageContentInputSchema.safeParse(content).success);
   assert.ok(feature && stat);
   assert.equal(countInstances(content, feature.id), 8);
@@ -110,34 +147,124 @@ test("the about page's cards are instances of the sample components", () => {
     .filter((node) => node.props.component === stat.id)
     .map((node) => node.props.variant);
   assert.deepEqual(variants, [null, "mint", "rose", "lemon"]);
-  // No other template page holds instances, and Insert's sections stay plain.
+  // No other template page holds the cards.
   for (const page of siteTemplate)
     if (page.slug !== "about")
-      assert.equal(
-        Object.values(templateContent(page)).filter(
-          (node) => node.type.resolvedName === componentInstanceBlock,
-        ).length,
-        0,
+      assert.deepEqual(
+        [feature.id, stat.id].map((id) => countInstances(written(page), id)),
+        [0, 0],
         page.slug,
       );
 });
 
-test("expanded, the about page draws what the plain preset does", () => {
-  const plain = templateContent({
-    ...about,
-    sections: about.sections.map(({ instances: _, ...section }) => section),
-  });
-  assert.equal(
-    Object.values(plain).filter(
-      (node) => node.type.resolvedName === componentInstanceBlock,
-    ).length,
-    0,
+test("every template page's stock Let's talk and plain hero are instances", () => {
+  assert.ok(letsTalk && hero);
+  let talks = 0;
+  let heroes = 0;
+  for (const page of siteTemplate) {
+    const content = written(page);
+    assert.ok(pageContentInputSchema.safeParse(content).success, page.slug);
+    talks += countInstances(content, letsTalk.id);
+    heroes += countInstances(content, hero.id);
+    for (const node of instancesIn(content)) {
+      const data = byId.get(String(node.props.component));
+      assert.ok(data, page.slug);
+      assert.equal(
+        instanceIssue(data, {
+          variant: (node.props.variant as string | null) ?? null,
+          values: node.props.values as Record<string, unknown>,
+        }),
+        null,
+        page.slug,
+      );
+    }
+    // None is left plain: a Let's talk with other words, or a hero with
+    // more than a title and an intro, is the only kind that stays.
+    for (const node of Object.values(content)) {
+      if (node.type.resolvedName === "LetsTalk" && node.parent === "ROOT")
+        assert.notDeepEqual(
+          node.props,
+          letsTalk.data.tree["letstalk-1"]?.props,
+          page.slug,
+        );
+    }
+  }
+  assert.ok(talks > 50, `${talks} Let's talk sections`);
+  assert.ok(heroes > 5, `${heroes} page heroes`);
+  // Without sampleSections (a preview or test with no components to read)
+  // they stay plain sections.
+  for (const page of siteTemplate)
+    assert.deepEqual(
+      [letsTalk.id, hero.id].map((id) =>
+        countInstances(templateContent(page), id),
+      ),
+      [0, 0],
+      page.slug,
+    );
+});
+
+test("expanded, every template page draws what its plain sections do", () => {
+  for (const page of siteTemplate) {
+    if (page.content) continue;
+    const plain = buildContent(page.sections, { nav: page.nav });
+    assert.deepEqual(
+      shape(expandInstances(written(page), byId, { drafts: false })),
+      shape(expandInstances(plain, byId, { drafts: false })),
+      page.slug,
+    );
+  }
+});
+
+test("withSampleSections leaves what the samples' props can't set as it is", () => {
+  assert.ok(letsTalk && hero);
+  const main = letsTalk.data.tree["letstalk-1"]?.props;
+  const sections = [
+    { block: "LetsTalk", props: structuredClone(main) },
+    { block: "LetsTalk", props: { ...main, joined: true } },
+    { block: "LetsTalk", props: { ...main, title: "Other words" } },
+    { block: "PageHero", props: { title: "A title", text: "An intro" } },
+    { block: "PageHero", props: { title: "A title", text: "" } },
+    { block: "PageHero", props: { title: "A title" } },
+    {
+      block: "PageHero",
+      props: { title: "A title", text: "An intro", crumbs: [] },
+    },
+    { block: "Faq", props: {} },
+  ] as const;
+  const swapped = withSampleSections(
+    sections as unknown as Parameters<typeof withSampleSections>[0],
   );
+  assert.deepEqual(
+    swapped.map((spec) =>
+      spec.block === componentInstanceBlock ? spec.props : spec.block,
+    ),
+    [
+      { component: letsTalk.id, variant: null, values: {}, overrides: [] },
+      "LetsTalk",
+      "LetsTalk",
+      {
+        component: hero.id,
+        variant: null,
+        values: { title: "A title", text: "An intro" },
+        overrides: [],
+      },
+      "PageHero",
+      "PageHero",
+      "PageHero",
+      "Faq",
+    ],
+  );
+});
+
+test("expanded, the about page draws what the plain preset does", () => {
+  const plain = buildContent(
+    about.sections.map(({ instances: _, ...section }) => section),
+    { nav: about.nav },
+  );
+  assert.equal(instancesIn(plain).length, 0);
   // A copy without shared objects: the instances share the main's.
   const expanded = JSON.parse(
-    JSON.stringify(
-      expandInstances(templateContent(about), byId, { drafts: false }),
-    ),
+    JSON.stringify(expandInstances(written(about), byId, { drafts: false })),
   ) as PageContent;
   // The Feature card's main fills with the dark grid's own colour, for its
   // canvas and thumbnail; on the about page's dark grid it doesn't show.
@@ -171,17 +298,17 @@ test("expanded, the about page draws what the plain preset does", () => {
 
 test("a page holds instances only of the sample components the site has", () => {
   assert.ok(feature && stat);
-  const content = templateContent(about);
+  const content = written(about);
   // All there: unchanged.
-  assert.equal(
-    withSampleComponents(content, new Set([feature.id, stat.id])),
-    content,
-  );
+  assert.equal(withSampleComponents(content, new Set(byId.keys())), content);
   // None: all plain, as the template draws them.
   const none = withSampleComponents(content, new Set());
   assert.deepEqual(none, expandInstances(content, byId, { drafts: false }));
-  // One deleted: its instances become layers, the other's stay.
-  const some = withSampleComponents(content, new Set([stat.id]));
+  // One deleted: its instances become layers, the others' stay.
+  const some = withSampleComponents(
+    content,
+    new Set([...byId.keys()].filter((id) => id !== feature.id)),
+  );
   assert.equal(countInstances(some, feature.id), 0);
   assert.equal(countInstances(some, stat.id), 4);
   assert.ok(pageContentInputSchema.safeParse(some).success);
@@ -193,7 +320,7 @@ test("the site patch's line about the sample components", () => {
       { added: ["Feature card", "Stat card"], updated: [], kept: [] },
       false,
     ),
-    "Components: Adds the sample Feature card and Stat card, published, which the about page's cards are made of. Insert → Components in the page editor shows them.",
+    "Components: Adds the sample Feature card and Stat card, published, which the template's pages use. Insert → Components in the page editor shows them.",
   );
   assert.equal(
     describeSampleComponents(
@@ -219,7 +346,7 @@ test("the site patch's line about the sample components", () => {
       },
       false,
     ),
-    "Components: Left Feature card alone, because an admin changed it, so the template's pages draw its cards as plain layers instead; left Stat card alone, because it has unpublished changes (its live copy is still the template's, so pages keep using it).",
+    "Components: Left Feature card alone, because an admin changed it, so the template's pages draw it as plain layers instead; left Stat card alone, because it has unpublished changes (its live copy is still the template's, so pages keep using it).",
   );
   assert.match(
     describeSampleComponents(
@@ -233,7 +360,24 @@ test("the site patch's line about the sample components", () => {
       },
       true,
     ),
-    /^Components: Added the sample Stat card, .*; left Feature card out, because a component took its name while the patch ran, so the template's pages draw its cards as plain layers; left Feature card out, because the site has 200 components, the most it can, so the template's pages draw its cards as plain layers\. Insert/,
+    /^Components: Added the sample Stat card, .*; left Feature card out, because a component took its name while the patch ran, so the template's pages draw it as plain layers; left Feature card out, because the site has 200 components, the most it can, so the template's pages draw it as plain layers\. Insert/,
+  );
+  // Those left for the same reason share a clause.
+  assert.equal(
+    describeSampleComponents(
+      {
+        added: [],
+        updated: [],
+        kept: [
+          { name: "Feature card", reason: "full" },
+          { name: "Stat card", reason: "deleted" },
+          { name: "Let's talk", reason: "full" },
+          { name: "Page hero", reason: "full" },
+        ],
+      },
+      true,
+    ),
+    "Components: Left Feature card, Let's talk and Page hero out, because the site has 200 components, the most it can, so the template's pages draw them as plain layers; left Stat card alone, because an admin deleted it.",
   );
   assert.equal(
     describeSampleComponents({ added: [], updated: [], kept: [] }, true),
@@ -258,7 +402,7 @@ test("the site patch's line about the sample components", () => {
       },
       true,
     ),
-    "Components: Brought the sample Stat card up to the template, as it was an older template's copy; Stat card now shows the template's copy on /services too (it keeps every prop, variant and layer they may set); left Feature card alone, because it's used on your pages (/services, /about (fr) and the split test Hero), and the template's copy drops its variant legacy, which their instances may set, so the template's pages draw its cards as plain layers instead. Insert → Components in the page editor shows them.",
+    "Components: Brought the sample Stat card up to the template, as it was an older template's copy; Stat card now shows the template's copy on /services too (it keeps every prop, variant and layer they may set); left Feature card alone, because it's used on your pages (/services, /about (fr) and the split test Hero), and the template's copy drops its variant legacy, which their instances may set, so the template's pages draw it as plain layers instead. Insert → Components in the page editor shows them.",
   );
   assert.match(
     describeSampleComponents(

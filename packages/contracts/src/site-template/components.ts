@@ -1,19 +1,26 @@
-// The site template's sample components (PRD 78, part A2): a Feature card
-// and a Stat card, published, each with variants and props. The about page's
-// feature grid and stats are made of their instances, so Insert →
-// Components has something to show on a new site (the read-only demo
-// account included) and Edit component opens a canvas with something on it.
+// The site template's sample components (PRD 78, parts A2 and B3): a
+// Feature card and a Stat card, the Let's talk section and the Page hero,
+// published, each with variants and props. The about page's feature grid and
+// stats are made of the cards' instances, and every template page's stock
+// Let's talk section and plain hero are instances of theirs
+// (withSampleSections), so Insert → Components has something to show on a
+// new site (the read-only demo account included), Edit component opens a
+// canvas with something on it, and changing the closing section once changes
+// it on every page.
 //
-// Each main is its preset's own card (featureItem, statCard), and each
-// instance on the about page sets what made its card differ (words, icon,
-// colour, place in the slide-in order), so the page's live HTML is what the
-// plain preset gives. The Feature card's main also fills with the dark
-// grid's own colour: invisible on the about page, and what keeps its light
-// words readable on its own canvas and in Insert's white thumbnail.
+// Each main is what its section or preset already draws (featureItem,
+// statCard, the home page's LetsTalk, pageHero), and each instance sets what
+// made its copy differ (words, icon, colour, place in the slide-in order), so
+// a page's live HTML is what the plain sections give. The Feature card's main
+// also fills with the dark grid's own colour: invisible on the about page,
+// and what keeps its light words readable on its own canvas and in Insert's
+// white thumbnail.
 //
 // Each has a fixed `sample_` id (sampleComponentIds), so the site patch,
 // Install site template and site:reset (apps/server/src/modules/components/
 // samples.ts) add a missing one once, and know one an admin deleted.
+
+import { componentInstanceBlock } from "../component-instance.js";
 import type {
   ComponentData,
   ComponentProp,
@@ -23,10 +30,13 @@ import { componentIdsIn, expandInstances } from "../components.js";
 import type { Styles } from "../layout.js";
 import type { PageContent } from "../pages.js";
 import { sampleComponentIds } from "../sample-data.js";
+import { sameTree } from "../tree-diff.js";
 import { type BlockSpec, buildContent } from "./build.js";
+import { homeProps } from "./home.js";
 import { facts } from "./pages/common.js";
 import { featureCardLayers, featureItem } from "./presets/feature-grid.js";
 import { merge, sx } from "./presets/kit.js";
+import { pageHero } from "./presets/page-hero.js";
 import {
   statCard,
   statCardFills,
@@ -39,13 +49,16 @@ export type TemplateComponent = {
   data: ComponentData;
 };
 
-/** A main as a component's tree: ROOT holding it, drawn `width` wide. */
-function treeOf(main: BlockSpec, width: number): PageContent {
+/**
+ * A main as a component's tree: ROOT holding it, drawn `width` wide (a
+ * section has none: it takes the page's width).
+ */
+function treeOf(main: BlockSpec, width?: number): PageContent {
   const built = buildContent([main]);
   const root = built.ROOT as PageContent[string];
   return {
     ...built,
-    ROOT: { ...root, props: {}, custom: { width } },
+    ROOT: { ...root, props: {}, custom: width ? { width } : {} },
   };
 }
 
@@ -222,6 +235,94 @@ const statCardVariants: ComponentVariant[] = [
   },
 ];
 
+/** The Let's talk section most of the template's pages end with, as the home page draws it. */
+const letsTalkMain: BlockSpec = {
+  block: "LetsTalk",
+  props: homeProps("LetsTalk"),
+};
+/** The Let's talk main's one layer. */
+export const letsTalkLayer = "letstalk-1";
+
+const letsTalkProps: ComponentProp[] = [
+  {
+    key: "title",
+    label: "Heading",
+    kind: "text",
+    layer: letsTalkLayer,
+    prop: "title",
+  },
+  {
+    key: "button",
+    label: "Button",
+    kind: "text",
+    layer: letsTalkLayer,
+    prop: "cta.label",
+  },
+  {
+    key: "buttonLink",
+    label: "Button link",
+    kind: "link",
+    layer: letsTalkLayer,
+    prop: "cta.href",
+  },
+  {
+    key: "joined",
+    label: "Join the section above",
+    kind: "toggle",
+    layer: letsTalkLayer,
+    prop: "joined",
+  },
+];
+
+/** Sky: the pale blue card on white, for a page that ends on a light section. */
+const letsTalkVariants: ComponentVariant[] = [
+  {
+    id: "sky",
+    name: "Sky",
+    draft: false,
+    overrides: [{ layer: letsTalkLayer, prop: "tone", value: "sky" }],
+  },
+];
+
+/** A page hero with a title and an intro, the most the template's plain ones have. */
+const pageHeroMain = pageHero({
+  title: "A Page Title\nOn Two Lines",
+  text: "A sentence or two on what this page is for, under the title.",
+});
+/** The Page hero main's layers that its props and variant set. */
+export const pageHeroLayers = {
+  title: "text-1",
+  text: "text-2",
+  badge: "stack-3",
+} as const;
+
+const pageHeroProps: ComponentProp[] = [
+  {
+    key: "title",
+    label: "Title",
+    kind: "text",
+    layer: pageHeroLayers.title,
+    prop: "text",
+  },
+  {
+    key: "text",
+    label: "Intro",
+    kind: "text",
+    layer: pageHeroLayers.text,
+    prop: "text",
+  },
+];
+
+/** No mark: the title without the project's mark after it. */
+const pageHeroVariants: ComponentVariant[] = [
+  {
+    id: "no-mark",
+    name: "No mark",
+    draft: false,
+    overrides: [{ layer: pageHeroLayers.badge, prop: "hidden", value: true }],
+  },
+];
+
 /** The site template's sample components, by name. */
 export const templateComponents: TemplateComponent[] = [
   {
@@ -263,7 +364,67 @@ export const templateComponents: TemplateComponent[] = [
       variants: statCardVariants,
     },
   },
+  {
+    id: sampleComponentIds.letsTalk,
+    name: "Let's talk",
+    data: {
+      tree: treeOf(letsTalkMain),
+      props: letsTalkProps,
+      variants: letsTalkVariants,
+    },
+  },
+  {
+    id: sampleComponentIds.pageHero,
+    name: "Page hero",
+    data: {
+      tree: treeOf(pageHeroMain),
+      props: pageHeroProps,
+      variants: pageHeroVariants,
+    },
+  },
 ];
+
+const instanceOf = (
+  component: string,
+  values: Record<string, unknown> = {},
+): BlockSpec => ({
+  block: componentInstanceBlock,
+  props: { component, variant: null, values, overrides: [] },
+});
+
+/**
+ * A template page's sections with its stock ones as instances of the
+ * sample components (PRD 78, part B3): a Let's talk section as the home
+ * page draws it, and a page hero with only a title and an intro (its words
+ * as the instance's values). Anything else stays as it is: a hero with
+ * crumbs or buttons, or a Let's talk with other words, has nothing to show
+ * for it the samples' props can set. Only the template's pages are built
+ * this way (templateContent); a section added from Insert, or a page an
+ * agent builds, stays plain.
+ */
+export function withSampleSections(sections: BlockSpec[]): BlockSpec[] {
+  return sections.map((section) => {
+    if (
+      section.block === "LetsTalk" &&
+      sameTree(section.props, letsTalkMain.props)
+    )
+      return instanceOf(sampleComponentIds.letsTalk);
+    const props = section.props ?? {};
+    if (
+      section.block === "PageHero" &&
+      sameTree(Object.keys(props).sort(), ["text", "title"]) &&
+      typeof props.title === "string" &&
+      props.title !== "" &&
+      typeof props.text === "string" &&
+      props.text !== ""
+    )
+      return instanceOf(sampleComponentIds.pageHero, {
+        title: props.title,
+        text: props.text,
+      });
+    return section;
+  });
+}
 
 const byId: ReadonlyMap<string, ComponentData> = new Map(
   templateComponents.map((component) => [component.id, component.data]),

@@ -2,6 +2,21 @@
 
 ## 2026-12-04
 
+### The closing section and page hero are components (PRD 78, part B3) · Improved
+- The **Let's talk** section most pages end with, and the plain **Page hero** at the top of
+  pages like Pricing and Changelog, are now components on every site built from the template.
+  Change the heading or button on Let's talk once, publish it, and every page that ends with it
+  changes; pick its **Sky** variant for the pale card.
+- Each page's hero keeps its own title and intro as the instance's words; **No mark** hides
+  the mark after the title. A hero with breadcrumbs or buttons, or a Let's talk you've
+  rewritten, stays as it was.
+- The site update replaces the pages you haven't edited and leaves your edited pages alone.
+  **Detach all and delete** on Let's talk turns it back into plain layers on every page, which
+  look the same.
+- Try it: open **Insert → Components**, find **Let's talk** ("On 88 pages"), open it, change the
+  button, and publish.
+
+## 2026-12-03
 ### Reword any email in the admin, with a live preview and its history (PRD 116, part B) · New
 - **Admin → Emails** lists every account email: password resets, sign-in links, invitations,
   orders, course emails and the rest. Open one to change its subject, preview line and words in

@@ -885,7 +885,7 @@ export function planSitePatch({
 /** The template's pages as the patch writes them, each checked like a save. */
 export function templateRows(): TemplatePageRow[] {
   return siteTemplate.map((page) => {
-    const content = templateContent(page);
+    const content = templateContent(page, { sampleSections: true });
     const check = pageContentInputSchema.safeParse(content);
     if (!check.success)
       throw new Error(

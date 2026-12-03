@@ -18,6 +18,7 @@ import {
   shareCardPath,
   siteTemplate,
   templateContent,
+  withSampleComponents,
 } from "@repo/contracts";
 import { getSessionCookie } from "better-auth/cookies";
 import type { Context, MiddlewareHandler } from "hono";
@@ -157,14 +158,15 @@ export async function modePageAnswer(
     answer = await read(slug);
   } catch {
     // Unpublished or deleted: the template's copy, so visitors never get
-    // an error page instead.
+    // an error page instead. It reads no components, so any of the
+    // template's sample ones it holds are drawn as plain layers.
     const template = siteTemplate.find((page) => page.slug === slug);
     if (!template) throw new Error(`No template page for ${slug}`);
     const page: PublicPage = {
       slug,
       title: template.title,
       description: template.description,
-      content: templateContent(template),
+      content: withSampleComponents(templateContent(template), new Set()),
       publishedAt: new Date(0).toISOString(),
     };
     answer = { page, header: null, footer: null };

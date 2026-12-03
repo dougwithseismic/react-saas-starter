@@ -502,3 +502,32 @@ See [Site editor](../handbook/23-site-editor.md) ("Components inside components"
   canvas, and a badge placed inside it.
 
 **Part B2 in production (2026-12-04).** Live in #197 (a9c00b65); server and web deployed. No migration or template point: the site patch's dry run found 113 pages up to date and the sample components up to date, `/about` and `/` return 200, and `/api/admin/components` is 401 signed out. In the lead's gate the full e2e had one failure, `rich-text.spec.ts:750` (an autosave under load, outside this part); it passed in the gates just before.
+
+### Part B3: the template's repeated sections as components (2026-12-04)
+
+See [Site editor](../handbook/23-site-editor.md) ("Let's talk and Page hero").
+
+- **Two more samples.** **Let's talk** (`sample_component_lets_talk`): the home page's closing
+  section, with Heading, Button, Button link and Join the section above as props and a Sky
+  variant. **Page hero** (`sample_component_page_hero`): the plain page hero, with Title and
+  Intro as props and a No mark variant. Neither main has a width: they take the page's.
+- **The template's pages hold them.** `withSampleSections` makes a page's stock Let's talk (the
+  home page's words exactly) and a hero with only a title and an intro into instances, the
+  hero's words as its values: 88 Let's talk sections and 9 heroes on 89 pages. Anything those
+  props can't express (a hero with crumbs or buttons, other words, a joined Let's talk) stays
+  plain. Every page expanded is exactly what its plain sections draw.
+- **Only where pages are written.** `templateContent(page, { sampleSections: true })` is what
+  the site patch, Install site template, `site:reset`, the demo stage and `site:versions` use;
+  plain `templateContent` leaves the sections plain for previews and tests that draw a page with
+  no components to read. The closed site's fallback page draws any sample as plain layers.
+- **Through the site patch.** The samples are added once like the cards (never one an admin
+  deleted or changed); each untouched page is replaced with its instances, and an edited page
+  is left alone. Deleting Let's talk with Detach all turns it back into the layers it drew on
+  every page at once. The report groups samples left out for the same reason in one clause.
+- **Template point.** Yes: the pages that hold them change (numbered at merge). No migration.
+- **Tests.** Unit: the samples' props and variants, every page's instances only with
+  `sampleSections`, every page expanded equal to its plain sections, what stays plain, and the
+  grouped report. Integration: four samples added and audited, pricing's instances drawn whole
+  for visitors, Let's talk deleted across every page with pricing unchanged, Install on the
+  shared database. E2E: the demo viewer sees about's hero and Let's talk drawn from them and all
+  four in Insert.

@@ -18,14 +18,17 @@ export const sampleTour = {
 } as const;
 
 /**
- * The site template's sample components (PRD 78, part A2), which the about
- * page's feature and stat cards are instances of. site-template/components.ts
- * defines them; the site patch, Install site template and site:reset add a
- * missing one once, and never one an admin deleted.
+ * The site template's sample components (PRD 78, parts A2 and B3): the
+ * about page's feature and stat cards, the Let's talk section most pages
+ * end with, and the plain page hero. site-template/components.ts defines
+ * them; the site patch, Install site template and site:reset add a missing
+ * one once, and never one an admin deleted.
  */
 export const sampleComponentIds = {
   featureCard: "sample_component_feature_card",
   statCard: "sample_component_stat_card",
+  letsTalk: "sample_component_lets_talk",
+  pageHero: "sample_component_page_hero",
 } as const;
 
 /** True for a row the sample-data seed wrote. */

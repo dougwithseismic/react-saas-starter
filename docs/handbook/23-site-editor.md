@@ -2220,9 +2220,10 @@ terms whose names and addresses are free (see [Glossary](glossary)); `--skip glo
 them out. It lists any published page at `glossary` or under it as hidden, since the glossary
 answers at those addresses. It also adds the community's sample spaces and posts to a community
 with no spaces, once (see [Community](community)); `--skip community-samples` leaves them out.
-Before the pages, it adds the sample components the about page's cards are made of, and never
-one an admin changed or deleted (see "Sample components" under Reusable components below);
-`--skip sample-components` leaves them out, and the about page's cards are then plain layers.
+Before the pages, it adds the sample components the template's pages are made of (the about
+page's cards, and the Let's talk section and plain hero most pages hold), and never one an admin
+changed or deleted (see "Sample components" under Reusable components below);
+`--skip sample-components` leaves them out, and those are then plain layers.
 With the showcases' pages it adds the forms they use (PRD 106, below), live, each with a
 `form.created` audit entry by the site patch: only those whose page the site has or the run adds,
 not one the audit log shows a person deleted (`form.deleted`), and not one whose id or address
@@ -2988,7 +2989,37 @@ feature grid and stats are their instances: a section spec with `instances: true
 an instance (`featureCardInstance`, `statCardInstance`). Each instance sets what made its card
 different (its words, icon and colour as prop values, its fill as a variant, its place in the
 slide-in order as a `motion` override), so the live HTML is what the plain preset gives. Only the
-about page holds instances, not the shared feature-page template.
+about page holds the cards' instances, not the shared feature-page template.
+
+**Let's talk and Page hero (part B3).** Two more samples make the template's repeated sections
+components, so changing the closing section once changes it on every page. **Let's talk** is
+the home page's `LetsTalk` block as `homeProps("LetsTalk")` gives it (props Heading, Button,
+Button link and Join the section above; variant Sky for the pale card). **Page hero** is
+`pageHero({ title, text })` (props Title and Intro; variant No mark, which hides the mark after
+the title). Their mains have no width (ROOT's `custom` is empty), so they take the page's, on
+their canvas and in Insert's thumbnail. `withSampleSections` in `site-template/components.ts`
+turns a page's sections into instances: a top-level `LetsTalk` whose props are the main's exactly
+(no other words, not `joined`), and a `PageHero` with only a non-empty `title` and `text` (those
+as the instance's values). A hero with crumbs, buttons or other props, or a Let's talk with other
+words, stays plain: the samples' props can't say what makes it differ. On this template that's
+88 Let's talk sections and 9 heroes, on 89 pages.
+
+Only the writers ask for it: `templateContent(page, { sampleSections: true })` is what
+`templateRows` (the site patch and Install site template), `templatePageRows` (`site:reset` and
+the demo stage) and `site:versions` use. Plain `templateContent(page)` leaves those sections as
+they are (the about page's cards are instances either way), for previews and tests that draw a
+page with no components to read: the live renderer draws nothing for an instance the server
+hasn't expanded. The closed site's fallback page (`modePageAnswer` in
+`modules/site-status/gate.ts`) reads no components either, so it draws any sample as plain
+layers (`withSampleComponents(…, new Set())`). The demo stage pins its pricing comment on the
+hero's instance, as there's no plain heading there now (`heading` in `scripts/demos-stage-site.ts`).
+
+A release with B3 changes every page that holds them, so the site patch replaces each untouched
+one with its instances and leaves an edited one alone, as for any template change; deleting the
+Let's talk sample later (Detach all and delete) turns its instances on every page back into the
+layers they drew, so the pages look the same. The report groups samples left out for the same
+reason in one clause ("Left Feature card, Stat card, Let's talk and Page hero out, because the
+site has 200 components, …, so the template's pages draw them as plain layers").
 
 `installSampleComponents` (`modules/components/samples.ts`) writes them. The site patch
 (`components`, with `sitePatchComponents`), Install site template (full installs only),
@@ -3018,7 +3049,7 @@ about page holds instances, not the shared feature-page template.
   older one had (`componentDrops` in contracts: a prop's key, its kind or one of its choices, a
   variant or a layer), those instances' overrides would stop applying, so it's left alone as
   `used` ("…it's used on your pages (/services and /services (fr)), and the template's copy drops
-  its variant legacy…"), and the template's pages draw its cards as plain layers. A compatible
+  its variant legacy…"), and the template's pages draw it as plain layers. A compatible
   update goes ahead and the report names the places too ("…Stat card now shows the template's
   copy on /services too"). `site:versions` fails when a sample drops anything a released copy had,
   so `used` is only for a template that got past it.
@@ -3047,7 +3078,7 @@ deleted, left out, or changed by an admin, whose props, variants or layers may n
 template's instances) becomes the plain layers the template's copy draws. So a template page
 never shows an admin's changed component in place of the template's cards, and never depends on
 a missing one; the report says which and why ("…left Feature card alone, because an admin changed
-it, so the template's pages draw its cards as plain layers instead"). An admin's unpublished
+it, so the template's pages draw it as plain layers instead"). An admin's unpublished
 change doesn't count: the live copy is still the template's, so pages keep their instances. An
 about page an admin's published change already shows on stays as it is until a release changes
 about, as any page using a component shows its publishes.
@@ -3060,7 +3091,8 @@ out or changed isn't taken for an edit, at this point or the next: the next rele
 about replaces it, with instances of the samples the site then has. The patch runs the hook only
 where the template is or is about to be (`installed` or a page to add); otherwise it just reads
 which samples are ready (`readySampleComponents`). The report gets one line ("Components: Added
-the sample Feature card and Stat card…", "…left Stat card alone, because an admin deleted it").
+the sample Feature card, Stat card, Let's talk and Page hero…", "…left Stat card alone, because an
+admin deleted it").
 Removing the demo's sample data (`demo:sample-data --remove`, `removeSampleData`) leaves the
 sample components alone, though `isSampleData` is true for their `sample_` ids: they're part of
 the site template, not the demo organisation's data.
@@ -3188,9 +3220,11 @@ then the new one, which looks the same.
   `features/editor/components/known.ts`; `ComponentCanvas`, `placeIssue` and `within` in
   `page-components.tsx` and `tools.ts`; `DrawnInside` in `features/site/component-instance.tsx`;
   `canHold` in `features/editor/layer-actions.tsx`.
-- Sample components (PRD 78, part A2): `sampleComponentIds` in `packages/contracts/src/sample-data.ts`;
+- Sample components (PRD 78, parts A2 and B3): `sampleComponentIds` in `packages/contracts/src/sample-data.ts`;
   `packages/contracts/src/site-template/components.ts` (`templateComponents`,
-  `withSampleComponents`, `withEachSampleSet`, `featureCardIcons`); `instances` on `BlockSpec` and `PresetOptions` in
+  `withSampleComponents`, `withEachSampleSet`, `withSampleSections`, `letsTalkLayer`,
+  `pageHeroLayers`, `featureCardIcons`); `sampleSections` on `templateContent` in
+  `site-template/index.ts`; `instances` on `BlockSpec` and `PresetOptions` in
   `site-template/build.ts`; `featureItem`, `featureCardInstance` and `featureCardLayers` in
   `presets/feature-grid.ts`, and `statCard`, `statCardInstance`, `statCardLayers` and
   `statCardFills` in `presets/stats-row.ts`; `apps/server/src/modules/components/samples.ts`
@@ -3968,17 +4002,20 @@ pnpm --filter @repo/server site:reset
   page unchanged); in `apps/web/tests/e2e/components.spec.ts`, the nested card on the live page
   and the page's canvas, the card's own Insert leaving out itself and its holder, and a badge
   placed inside it.
-- Sample components (PRD 78, part A2): `apps/server/tests/unit/sample-components.test.ts` (the
+- Sample components (PRD 78, parts A2 and B3): `apps/server/tests/unit/sample-components.test.ts` (the
   definitions valid and published whole under sample ids, the about page's cards their
-  instances, the expanded page the plain preset's layers, a deleted one's instances drawn as
-  layers, the report lines, and `componentDrops` passing additions and naming each drop); in
-  `tests/unit/site-patch.test.ts`, about with any set of samples
+  instances, every page's stock Let's talk and plain hero instances only with `sampleSections`,
+  every page expanded the plain sections' layers, what `withSampleSections` leaves plain, a
+  deleted one's instances drawn as layers, the report lines with same-reason clauses grouped,
+  and `componentDrops` passing additions and naming each drop); in
+  `tests/unit/site-patch.test.ts`, about with any set of its four samples
   is up to date, each set and each sample's fingerprint is on record, and a newer template
   replaces any of them. `tests/integration/sample-components.test.ts` runs the real writes on
   new databases: the patch adds them, audited in the transaction, and a second run does
   nothing; an unsaved, unaudited draft and an agent's draft variant are kept; a published change
-  is kept and the next release's about draws that sample's cards as layers; a delete through
-  the route and a purge stay deleted for the patch and Install; Install adds them as the admin,
+  is kept and the next release's about draws that sample's cards as layers; pricing's Let's talk
+  and hero are instances drawn whole for visitors; a delete through the route (Let's talk's
+  across every page at once, pricing unchanged) and a purge stay deleted for the patch and Install; Install adds them as the admin,
   and the read-only viewer reads but can't change them; only an older copy on record is brought
   up, with the admin's entry, keeping the notes pinned on it (PRD 111), and not once the admin
   publishes that copy back; an older copy used on the site's own page, its translation and a
@@ -3989,8 +4026,9 @@ pnpm --filter @repo/server site:reset
   on the demo can pin notes on both; and a server that read the components before the patch
   still draws the new about's cards, reads them once for two dangling ids met in turn, and once
   (not per visitor) for an about replaced with an updated sample. `tests/integration/admin.test.ts` checks Install leaves
-  both current and `/about` drawing them on the shared database;
-  `apps/web/tests/e2e/sample-components.spec.ts` (the read-only demo viewer sees both in Insert →
-  Components with thumbnails and opens one, writing nothing).
+  all four current and `/about` drawing them on the shared database;
+  `apps/web/tests/e2e/sample-components.spec.ts` (the read-only demo viewer sees about's hero and
+  Let's talk drawn from them, all four in Insert → Components with thumbnails, and opens one,
+  writing nothing).
 - By hand: install the template, edit a heading on `/`, publish, and reload signed out. In the
   editor, switch to Phone, change a stack's direction, and check Desktop is unchanged.
