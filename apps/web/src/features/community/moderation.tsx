@@ -327,12 +327,8 @@ function QueueCard({
 }) {
   const client = useQueryClient();
   const act = useMutation({
-    mutationFn: (action: CommunityResolution | "approve" | "decline") =>
-      action === "approve"
-        ? approvePost(item.post.id)
-        : action === "decline"
-          ? declinePost(item.post.id)
-          : resolveReports(item.post.id, action),
+    mutationFn: (action: CommunityResolution) =>
+      resolveReports(item.post.id, action),
     onSuccess: () => void refreshCommunity(client),
   });
   const { post, reports } = item;
@@ -399,22 +395,7 @@ function QueueCard({
           Open
         </SiteLink>
         {item.kind === "held" ? (
-          <>
-            <button
-              type="button"
-              className="cm-action"
-              disabled={act.isPending}
-              onClick={() => act.mutate("approve")}
-            >
-              Approve
-            </button>
-            <ConfirmButton
-              label="Decline"
-              question="Decline it? Its author is told it wasn't approved."
-              disabled={act.isPending}
-              onConfirm={() => act.mutate("decline")}
-            />
-          </>
+          <ApprovalButtons postId={post.id} />
         ) : (
           <>
             <button

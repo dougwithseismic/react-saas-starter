@@ -243,7 +243,7 @@ export function CommunitySettingsView({
         )}
       </section>
       <p className="cm-small cm-muted" role="status" aria-live="polite">
-        {save.isError ? "" : save.isSuccess ? "Saved." : ""}
+        {save.isSuccess ? "Saved." : ""}
       </p>
       {save.isError && (
         <p role="alert" className="cm-problem">

@@ -102,6 +102,8 @@ class FakeCommunity {
   mutes: CommunityMute[] = [];
   muteInputs: CommunityMuteInput[] = [];
   preferences: CommunityPreferences = {
+    path: base,
+    readOnly: false,
     email: { digest: "weekly", mentionEmails: true, replyEmails: true },
     spaces: [{ ...general, app: "mentions", email: "mentions" }],
     sending: false,

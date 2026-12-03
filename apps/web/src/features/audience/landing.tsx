@@ -35,7 +35,7 @@ const unsubscribeRoute = getRouteApi("/email/unsubscribe");
 const downloadRoute = getRouteApi("/email/download");
 
 /** Posts the token once, after the first render. */
-function usePostOnce<T>(
+export function usePostOnce<T>(
   token: string | undefined,
   post: (token: string) => Promise<T>,
 ) {
@@ -178,7 +178,7 @@ function NextButton({ href }: { href: string }) {
 }
 
 /** A link that doesn't work: mistyped, cut short, or the post failed. */
-function Broken({ error, what }: { error: unknown; what: string }) {
+export function Broken({ error, what }: { error: unknown; what: string }) {
   const missing =
     !error ||
     (error instanceof ApiError &&

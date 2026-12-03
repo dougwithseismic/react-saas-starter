@@ -277,6 +277,10 @@ export const communityNotifications = pgTable(
     uniqueIndex("community_notifications_group_idx")
       .on(t.userId, t.groupKey)
       .where(sql`${t.readAt} is null`),
+    // The email tick's once-a-minute look for what hasn't been emailed.
+    index("community_notifications_unmailed_idx")
+      .on(t.createdAt)
+      .where(sql`${t.emailedAt} is null`),
   ],
 );
 
@@ -401,6 +405,8 @@ export const communityMutes = pgTable(
     uniqueIndex("community_mutes_all_idx")
       .on(t.userId)
       .where(sql`${t.spaceId} is null`),
+    // Every community request reads a member's mutes.
+    index("community_mutes_user_idx").on(t.userId),
   ],
 );
 

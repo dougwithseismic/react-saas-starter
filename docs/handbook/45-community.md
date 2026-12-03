@@ -340,7 +340,7 @@ only, since every agent write here is an admin's). See [Agent tools](agent-tools
   Report, Mute, approvals and the queue (`moderation.tsx`), the email link's page
   (`email-link.tsx`), and `admin/moderation.tsx` for the Moderation, Drafts and Banned cards.
 - `apps/web/src/features/admin/community-report.tsx`: Analytics → Community.
-- `apps/web/src/features/members/email.tsx`: the digest card on members' home.
+- `apps/web/src/features/members/email.tsx`: the digest card on members' home, shown when `GET /api/community/preferences` lists a space they can read.
 - `apps/web/src/features/members/blocks.tsx`: the Community link in members' home's welcome.
 - `apps/server/src/modules/members/profiles.ts`: `cards`, the profiles laid over authors
   (`createCommunity(db, { profiles })`); `AuthorName` in `body.tsx` links to the page.

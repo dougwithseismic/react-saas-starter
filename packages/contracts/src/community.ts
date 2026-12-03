@@ -1101,6 +1101,10 @@ export type CommunitySpacePreference = z.infer<
 >;
 
 export const communityPreferencesSchema = z.object({
+  /** Where the community lives, for links to its settings. */
+  path: z.string(),
+  /** A read-only account sees its settings but can't change them. */
+  readOnly: z.boolean(),
   email: communityEmailSettingsSchema,
   /** The spaces they can read, each with its setting. */
   spaces: z.array(communitySpacePreferenceSchema),

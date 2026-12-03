@@ -22,11 +22,7 @@ import { type FormEvent, useId, useRef, useState } from "react";
 import { post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { useHydrated } from "../../lib/ssr";
-import {
-  overviewOptions,
-  preferencesOptions,
-  savePreferences,
-} from "../community/queries";
+import { preferencesOptions, savePreferences } from "../community/queries";
 import { newsletterConsent } from "../newsletter/blocks/shared";
 import { SiteLink } from "../site/kit/editable";
 import { defineBlock } from "../site/kit/ui";
@@ -226,23 +222,19 @@ function CommunityDigestCard() {
   const id = useId();
   const client = useQueryClient();
   const hydrated = useHydrated();
-  const overview = useQuery({ ...overviewOptions, enabled: hydrated });
-  const reachable = !!overview.data?.spaces.some((space) => space.open);
-  const preferences = useQuery({
-    ...preferencesOptions,
-    enabled: reachable,
-  });
+  const preferences = useQuery({ ...preferencesOptions, enabled: hydrated });
   const save = useMutation({
     mutationFn: (digest: CommunityDigest) =>
       savePreferences({ email: { digest } }),
     onSuccess: (saved) =>
       client.setQueryData(preferencesOptions.queryKey, saved),
   });
-  if (!reachable || !overview.data || !preferences.data) return null;
+  // Only for a member who can read one of its spaces.
+  if (!preferences.data?.spaces.length) return null;
   const chosen = save.isPending
     ? save.variables
     : preferences.data.email.digest;
-  const readOnly = overview.data.readOnly;
+  const { readOnly, path } = preferences.data;
   return (
     <div className="mh-card">
       <div className="mh-membership-head">
@@ -279,10 +271,7 @@ function CommunityDigestCard() {
           </p>
         )}
         <div className="mh-actions">
-          <SiteLink
-            href={communityHref.settings(overview.data.path)}
-            className="mh-text-btn"
-          >
+          <SiteLink href={communityHref.settings(path)} className="mh-text-btn">
             Mentions, replies and each space
           </SiteLink>
           <span role="status" className="t-sm mh-saved">

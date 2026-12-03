@@ -10,7 +10,6 @@
  * tools.
  */
 import { communityDraftInputSchema, communityHref } from "@repo/contracts";
-import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { privacyFor } from "../../lib/demo-privacy.js";
 import { communityView, isSamplePost } from "../community/privacy.js";
@@ -65,7 +64,7 @@ const moderateInputSchema = z
   })
   .strict();
 
-/** Turns the community's refusals into the tool's. */
+/** Turns the community's refusals into the tool's; the tool service maps the rest. */
 async function asTool<T>(run: () => Promise<T>) {
   try {
     return await run();
@@ -75,18 +74,6 @@ async function asTool<T>(run: () => Promise<T>) {
         error.status === 404 ? "NOT_FOUND" : "FORBIDDEN",
         error.message,
         error.status,
-      );
-    if (error instanceof HTTPException)
-      throw new AgentToolFailure(
-        error.status === 404
-          ? "NOT_FOUND"
-          : error.status === 403
-            ? "FORBIDDEN"
-            : "INVALID_INPUT",
-        error.message,
-        error.status === 404 || error.status === 403 || error.status === 409
-          ? error.status
-          : 400,
       );
     throw error;
   }

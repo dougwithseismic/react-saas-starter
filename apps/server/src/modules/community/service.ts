@@ -210,6 +210,18 @@ const firstImage = (markdown: string) =>
   /!\[[^\]]*\]\(\s*<?([^)\s>]+)/.exec(markdown)?.[1] ?? null;
 const removedNow = (post: PostRow) => !!post.hiddenAt || !!post.deletedAt;
 /** Live for everyone: not hidden, deleted or held for a moderator. */
+export const isLive = (post: PostRow) => !removedNow(post) && !post.heldAt;
+/** A thread's name in a notification or an email: its title, or how it starts. */
+export const titleOf = (thread: Pick<PostRow, "title" | "body">) =>
+  thread.title || communityExcerpt(thread.body, 80);
+/** A space as a post, a note or a mute names it; blank once it's gone. */
+const spaceRef = (id: string, space: Pick<SpaceState, "row"> | undefined) => ({
+  id,
+  slug: space?.row.slug ?? "",
+  name: space?.row.name ?? "",
+  emoji: space?.row.emoji ?? "",
+});
+/** Live for everyone: not hidden, deleted or held for a moderator. */
 const visibleSql = and(
   isNull(communityPosts.hiddenAt),
   isNull(communityPosts.deletedAt),
@@ -740,12 +752,7 @@ export function createCommunity(
       const readAt = reads.get(row.id) ?? baseline;
       return {
         id: row.id,
-        space: {
-          id: row.spaceId,
-          slug: space?.row.slug ?? "",
-          name: space?.row.name ?? "",
-          emoji: space?.row.emoji ?? "",
-        },
+        space: spaceRef(row.spaceId, space),
         author: authorOf(
           scope,
           row.authorId ? people.get(row.authorId) : undefined,
@@ -1025,11 +1032,6 @@ export function createCommunity(
       });
   }
 
-  /** A thread's name in a notification: its title, or how it starts. */
-  function titleOf(thread: PostRow) {
-    return thread.title || communityExcerpt(thread.body, 80);
-  }
-
   /**
    * What this person's bell shows: rows in a space they can still read,
    * about a post that's live (an outcome says what became of one that
@@ -1198,43 +1200,44 @@ export function createCommunity(
         ),
       )
       .returning({ reporterId: communityReports.reporterId });
-    const reporters = new Set(
-      settled.flatMap((row) => (row.reporterId ? [row.reporterId] : [])),
+    await tellOutcome(
+      settled.map((row) => row.reporterId),
+      post,
+      thread,
+      outcome === "dismissed" ? "report_dismissed" : "report_acted",
+      byId,
     );
-    for (const reporterId of reporters)
-      await tellOutcome(
-        reporterId,
-        post,
-        thread,
-        outcome === "dismissed" ? "report_dismissed" : "report_acted",
-        byId,
-      );
     return settled.length;
   }
 
-  /** What a moderator did, told to the post's author or a reporter. */
+  /** What a moderator did, told to the post's author or its reporters. */
   async function tellOutcome(
-    userId: string | null,
+    userIds: string | null | (string | null)[],
     post: PostRow,
     thread: PostRow,
     detail: CommunityOutcome,
     actorId: string,
   ) {
-    if (!userId || userId === actorId) return;
+    const told = new Set(
+      [userIds].flat().filter((id): id is string => !!id && id !== actorId),
+    );
+    if (!told.size) return;
     const at = now();
-    await db.insert(communityNotifications).values({
-      id: crypto.randomUUID(),
-      userId,
-      kind: "outcome",
-      postId: post.id,
-      threadId: thread.id,
-      // Not named: a member hears that a moderator acted, not which one.
-      actorId: null,
-      actors: [],
-      detail,
-      createdAt: at,
-      updatedAt: at,
-    });
+    await db.insert(communityNotifications).values(
+      [...told].map((userId) => ({
+        id: crypto.randomUUID(),
+        userId,
+        kind: "outcome",
+        postId: post.id,
+        threadId: thread.id,
+        // Not named: a member hears that a moderator acted, not which one.
+        actorId: null,
+        actors: [],
+        detail,
+        createdAt: at,
+        updatedAt: at,
+      })),
+    );
   }
 
   /** A member's own settings for every space they've set one for. */
@@ -1252,6 +1255,27 @@ export function createCommunity(
         },
       ]),
     );
+  }
+
+  /**
+   * A post a moderator of its space is about to act on from the queue:
+   * unseen unless they can read the space, refused unless they moderate it.
+   */
+  async function moderatedPost(
+    scope: CommunityScope,
+    postId: string,
+    action: string,
+    refusal: string,
+  ) {
+    const me = signedIn(scope);
+    const found = await located(postId);
+    if (!found) throw notFound();
+    const { post, thread } = found;
+    const details = { postId, spaceId: thread.spaceId, action };
+    const space = scope.byId.get(thread.spaceId);
+    if (!space?.open) throw unseen(scope, details);
+    if (!space.moderator) throw new CommunityRefusal(refusal, details);
+    return { me, post, thread, space };
   }
 
   /* Part A2: the moderation queue -------------------------------------- */
@@ -1310,9 +1334,43 @@ export function createCommunity(
     return { reports, held };
   }
 
+  /** How many items wait in their queue: reported posts and held posts. */
   async function queueCount(scope: CommunityScope) {
-    const { reports, held } = await waiting(moderatedIds(scope));
-    return new Set(reports.map((row) => row.post.id)).size + held.length;
+    const spaceIds = moderatedIds(scope);
+    if (!spaceIds.length) return 0;
+    const thread = alias(communityPosts, "thread");
+    const [[reported], [held]] = await Promise.all([
+      db
+        .select({
+          count: sql<number>`count(distinct ${communityReports.postId})::int`,
+        })
+        .from(communityReports)
+        .innerJoin(
+          communityPosts,
+          eq(communityPosts.id, communityReports.postId),
+        )
+        .leftJoin(thread, eq(thread.id, communityPosts.parentId))
+        .where(
+          and(
+            eq(communityReports.status, "open"),
+            inArray(
+              sql`coalesce(${thread.spaceId}, ${communityPosts.spaceId})`,
+              spaceIds,
+            ),
+          ),
+        ),
+      db
+        .select({ count: count() })
+        .from(communityPosts)
+        .where(
+          and(
+            isNotNull(communityPosts.heldAt),
+            isNull(communityPosts.deletedAt),
+            inArray(communityPosts.spaceId, spaceIds),
+          ),
+        ),
+    ]);
+    return Number(reported?.count ?? 0) + Number(held?.count ?? 0);
   }
 
   /**
@@ -1431,13 +1489,14 @@ export function createCommunity(
 
     async overview(scope: CommunityScope): Promise<CommunityOverview> {
       const me = scope.person?.id;
-      const [{ path }, groups, visit] = await Promise.all([
+      const [{ path }, groups, visit, queue] = await Promise.all([
         settings(),
         db
           .select({ id: communityGroups.id, name: communityGroups.name })
           .from(communityGroups)
           .orderBy(asc(communityGroups.position), asc(communityGroups.name)),
         visitOf(me),
+        moderatesSomewhere(scope) ? queueCount(scope) : null,
       ]);
       const unread = new Map<string, number>();
       let freshCount = 0;
@@ -1504,7 +1563,7 @@ export function createCommunity(
         })),
         freshCount,
         lastVisitAt: iso(visit?.previousAt),
-        queue: moderatesSomewhere(scope) ? await queueCount(scope) : null,
+        queue,
       };
     },
 
@@ -1749,12 +1808,7 @@ export function createCommunity(
           return {
             postId: post.parentId ?? post.id,
             replyId: post.parentId ? post.id : null,
-            space: {
-              id: spaceId,
-              slug: space?.row.slug ?? "",
-              name: space?.row.name ?? "",
-              emoji: space?.row.emoji ?? "",
-            },
+            space: spaceRef(spaceId, space),
             title: post.parentId
               ? threadTitle || communityExcerpt(threadBody ?? "", 80)
               : post.title || communityExcerpt(post.body, 80),
@@ -2320,18 +2374,12 @@ export function createCommunity(
      * the people it's about are told, as if it had just been written.
      */
     async approve(scope: CommunityScope, postId: string) {
-      const me = signedIn(scope);
-      const found = await located(postId);
-      if (!found) throw notFound();
-      const { post, thread } = found;
-      const details = { postId, spaceId: thread.spaceId, action: "approve" };
-      const space = scope.byId.get(thread.spaceId);
-      if (!space?.open) throw unseen(scope, details);
-      if (!space.moderator)
-        throw new CommunityRefusal(
-          "Only this space's moderators can approve posts",
-          details,
-        );
+      const { me, post, thread, space } = await moderatedPost(
+        scope,
+        postId,
+        "approve",
+        "Only this space's moderators can approve posts",
+      );
       if (removedNow(post)) throw fail(409, "This was removed");
       if (!post.heldAt) return { asModerator: true };
       if (post.parentId && thread.heldAt)
@@ -2369,18 +2417,12 @@ export function createCommunity(
 
     /** Declines a held post or reply: deleted (restorable for 30 days), its author told. */
     async decline(scope: CommunityScope, postId: string) {
-      const me = signedIn(scope);
-      const found = await located(postId);
-      if (!found) throw notFound();
-      const { post, thread } = found;
-      const details = { postId, spaceId: thread.spaceId, action: "decline" };
-      const space = scope.byId.get(thread.spaceId);
-      if (!space?.open) throw unseen(scope, details);
-      if (!space.moderator)
-        throw new CommunityRefusal(
-          "Only this space's moderators can decline posts",
-          details,
-        );
+      const { me, post, thread } = await moderatedPost(
+        scope,
+        postId,
+        "decline",
+        "Only this space's moderators can decline posts",
+      );
       if (!post.heldAt || post.deletedAt) return { asModerator: true };
       const at = now();
       await db
@@ -2397,22 +2439,26 @@ export function createCommunity(
     async preferences(scope: CommunityScope): Promise<CommunityPreferences> {
       const me = signedIn(scope);
       const open = scope.spaces.filter((space) => space.open);
-      const [[saved], levels, ready, [suppressed]] = await Promise.all([
-        db
-          .select()
-          .from(communityMemberSettings)
-          .where(eq(communityMemberSettings.userId, me.id)),
-        spaceLevelsOf(me.id),
-        mailReady(),
-        db
-          .select({ email: schema.newsletterSuppressions.email })
-          .from(schema.newsletterSuppressions)
-          .where(
-            eq(schema.newsletterSuppressions.email, me.email.toLowerCase()),
-          )
-          .limit(1),
-      ]);
+      const [{ path }, [saved], levels, ready, [suppressed]] =
+        await Promise.all([
+          settings(),
+          db
+            .select()
+            .from(communityMemberSettings)
+            .where(eq(communityMemberSettings.userId, me.id)),
+          spaceLevelsOf(me.id),
+          mailReady(),
+          db
+            .select({ email: schema.newsletterSuppressions.email })
+            .from(schema.newsletterSuppressions)
+            .where(
+              eq(schema.newsletterSuppressions.email, me.email.toLowerCase()),
+            )
+            .limit(1),
+        ]);
       return {
+        path,
+        readOnly: scope.readOnly,
         email: saved
           ? {
               digest: saved.digest as CommunityPreferences["email"]["digest"],
@@ -2421,10 +2467,7 @@ export function createCommunity(
             }
           : defaultCommunityEmailSettings,
         spaces: open.map((space) => ({
-          id: space.row.id,
-          slug: space.row.slug,
-          name: space.row.name,
-          emoji: space.row.emoji,
+          ...spaceRef(space.row.id, space),
           app: levels.get(space.row.id)?.app ?? "mentions",
           email: levels.get(space.row.id)?.email ?? "mentions",
         })),
@@ -2612,18 +2655,12 @@ export function createCommunity(
 
     /** Leaves a reported post up: its reports close as dismissed, reporters told. */
     async dismissReports(scope: CommunityScope, postId: string) {
-      const me = signedIn(scope);
-      const found = await located(postId);
-      if (!found) throw notFound();
-      const { post, thread } = found;
-      const details = { postId, spaceId: thread.spaceId, action: "dismiss" };
-      const space = scope.byId.get(thread.spaceId);
-      if (!space?.open) throw unseen(scope, details);
-      if (!space.moderator)
-        throw new CommunityRefusal(
-          "Only this space's moderators can work its reports",
-          details,
-        );
+      const { me, post, thread } = await moderatedPost(
+        scope,
+        postId,
+        "dismiss",
+        "Only this space's moderators can work its reports",
+      );
       const settled = await settleReports(post, thread, "dismissed", me.id);
       if (!settled) throw fail(409, "Those reports were already handled");
       return { asModerator: true };
@@ -2703,12 +2740,7 @@ export function createCommunity(
             top?.id ?? post.id,
             post.parentId ? post.id : undefined,
           ),
-          space: {
-            id: space?.row.id ?? post.spaceId,
-            slug: space?.row.slug ?? "",
-            name: space?.row.name ?? "",
-            emoji: space?.row.emoji ?? "",
-          },
+          space: spaceRef(space?.row.id ?? post.spaceId, space),
           title: top ? titleOf(top) : "",
           body: post.body,
           author: (({ id, name, role }) => ({ id, name, role }))(
@@ -2767,14 +2799,7 @@ export function createCommunity(
             id: mute.id,
             userId: mute.userId,
             name,
-            space: space
-              ? {
-                  id: space.row.id,
-                  slug: space.row.slug,
-                  name: space.row.name,
-                  emoji: space.row.emoji,
-                }
-              : null,
+            space: space ? spaceRef(space.row.id, space) : null,
             until: iso(mute.until),
             reason: mute.reason,
             createdAt: mute.createdAt.toISOString(),
@@ -2782,12 +2807,7 @@ export function createCommunity(
         }),
         spaces: scope.spaces
           .filter((space) => spaceIds.includes(space.row.id))
-          .map((space) => ({
-            id: space.row.id,
-            slug: space.row.slug,
-            name: space.row.name,
-            emoji: space.row.emoji,
-          })),
+          .map((space) => spaceRef(space.row.id, space)),
         everywhere,
         admin: me.role === "admin",
       };
@@ -3148,9 +3168,9 @@ export function createCommunity(
           const detail = (note.detail ?? null) as CommunityOutcome | null;
           // Where a post that's no longer up was: its space.
           const gone =
-            note.kind === "outcome" && detail !== "approved"
-              ? detail !== "report_dismissed"
-              : false;
+            note.kind === "outcome" &&
+            detail !== "approved" &&
+            detail !== "report_dismissed";
           return {
             id: note.id,
             kind: note.kind as CommunityNotification["kind"],

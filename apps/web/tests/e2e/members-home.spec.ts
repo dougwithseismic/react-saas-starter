@@ -338,6 +338,21 @@ async function site(
       });
     },
   );
+  // No community spaces to read unless a test says otherwise.
+  await page.route(
+    (url) => url.pathname === "/api/community/preferences",
+    (route) =>
+      route.fulfill({
+        json: {
+          path: "/talk",
+          readOnly: false,
+          email: { digest: "weekly", mentionEmails: true, replyEmails: true },
+          spaces: [],
+          sending: true,
+          suppressed: false,
+        } satisfies CommunityPreferences,
+      }),
+  );
   await page.route("**/api/members/home", (route) =>
     member
       ? route.fulfill({ json: home })
@@ -373,8 +388,17 @@ test("a member who signs in from the site lands on their home, Continue first", 
   );
   // The community's digest (PRD 102, part A2), chosen here too.
   let preferences: CommunityPreferences = {
+    path: "/talk",
+    readOnly: false,
     email: { digest: "weekly", mentionEmails: true, replyEmails: true },
-    spaces: [],
+    spaces: community.spaces.map(({ id, slug, name, emoji }) => ({
+      id,
+      slug,
+      name,
+      emoji,
+      app: "mentions",
+      email: "mentions",
+    })),
     sending: true,
     suppressed: false,
   };

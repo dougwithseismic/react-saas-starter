@@ -8,37 +8,18 @@
  */
 import "../site/kit/site.css";
 import "../audience/audience.css";
-import { useMutation } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BellOff, Link2Off } from "lucide-react";
-import { useEffect, useRef } from "react";
-import { ApiError } from "../../lib/auth-client";
-import { problem } from "../audience/api";
-import { Mark, Shell, Text, Title, Working } from "../audience/landing";
+import { BellOff } from "lucide-react";
+import {
+  Broken,
+  Mark,
+  Shell,
+  Text,
+  Title,
+  usePostOnce,
+  Working,
+} from "../audience/landing";
 import { unsubscribeCommunity } from "./queries";
-
-function Broken({ error }: { error: unknown }) {
-  const missing =
-    !error ||
-    (error instanceof ApiError &&
-      (error.status === 404 || error.status === 400));
-  return (
-    <>
-      <Mark icon={<Link2Off size={18} />} fill="var(--pink)" />
-      <Title>
-        {missing ? "This link doesn't work" : "Something went wrong"}
-      </Title>
-      <Text>
-        {missing
-          ? "It may have been cut short when you copied it. Open the email again and use the whole link, or change what you get in the community's notification settings."
-          : problem(error)}
-      </Text>
-      <Link to="/" className="site-btn mt-2" data-variant="outline-dark">
-        Go to the site
-      </Link>
-    </>
-  );
-}
 
 export default function CommunityEmailPage() {
   // Read as typed: a parsed search could turn a token of digits into a number.
@@ -47,18 +28,12 @@ export default function CommunityEmailPage() {
   });
   const token = new URLSearchParams(search).get("token")?.trim() ?? "";
   const valid = token.length >= 16 && token.length <= 600;
-  const off = useMutation({ mutationFn: () => unsubscribeCommunity(token) });
   // Turned off once, on arrival (the page is rendered on the server too).
-  const sent = useRef(false);
-  useEffect(() => {
-    if (sent.current || !valid) return;
-    sent.current = true;
-    off.mutate();
-  }, [valid, off]);
+  const off = usePostOnce(valid ? token : undefined, unsubscribeCommunity);
   if (!valid || off.isError)
     return (
       <Shell>
-        <Broken error={off.error} />
+        <Broken error={off.error} what="turn these emails off" />
       </Shell>
     );
   if (!off.data)

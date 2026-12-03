@@ -48,7 +48,12 @@ import {
   type Transport,
   TransportError,
 } from "../newsletter/transport.js";
-import type { Community, CommunityScope } from "./service.js";
+import {
+  type Community,
+  type CommunityScope,
+  isLive,
+  titleOf,
+} from "./service.js";
 
 const {
   communityEmails,
@@ -67,7 +72,7 @@ const minute = 60_000;
 const hour = 60 * minute;
 const day = 24 * hour;
 
-export const communityMailTimes = {
+const communityMailTimes = {
   // An instant email not sent within this (sending was blocked) is let go.
   recent: 2 * day,
   // Instant emails, digests and report alerts looked at per run.
@@ -80,7 +85,7 @@ export const communityMailTimes = {
   keep: 180 * day,
 } as const;
 
-export type CommunityMailRun = {
+type CommunityMailRun = {
   sent: number;
   failed: number;
   skipped: number;
@@ -98,7 +103,7 @@ function mailMac(secret: string, userId: string, topic: string) {
 }
 
 /** The token in an email's "turn these off" link: whose, and which topic. */
-export function communityMailToken(
+function communityMailToken(
   secret: string,
   userId: string,
   topic: CommunityEmailTopic,
@@ -151,7 +156,7 @@ export function digestPeriod(choice: "daily" | "weekly", at: Date) {
 }
 
 /** Deletes claims older than 180 days. Returns how many. */
-export async function pruneCommunityEmails(db: Database, now = new Date()) {
+async function pruneCommunityEmails(db: Database, now = new Date()) {
   const gone = await db
     .delete(communityEmails)
     .where(
@@ -176,6 +181,13 @@ type Message = {
 };
 
 /** The address isn't suppressed from sending (a bounce or a complaint). */
+/** Who an email goes to. */
+const recipient = {
+  id: users.id,
+  name: users.name,
+  email: users.email,
+  role: users.role,
+};
 const mailable = sql`not exists (select 1 from ${newsletterSuppressions} where ${newsletterSuppressions.email} = lower(${users.email}))`;
 
 export function createCommunityMail(
@@ -362,12 +374,7 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
         id: n.id,
         kind: n.kind,
         createdAt: n.createdAt,
-        user: {
-          id: users.id,
-          name: users.name,
-          email: users.email,
-          role: users.role,
-        },
+        user: recipient,
         actorName: actor.name,
         post: communityPosts,
         thread,
@@ -410,30 +417,37 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
     const { path } = await community.settings();
     const home = await membersHome();
     const scopes = new Map<string, CommunityScope>();
+    // A notification is this run's once it's marked.
+    const taken = await db
+      .update(n)
+      .set({ emailedAt: now() })
+      .where(
+        and(
+          inArray(
+            n.id,
+            rows.map((row) => row.id),
+          ),
+          isNull(n.emailedAt),
+        ),
+      )
+      .returning({ id: n.id });
+    const ours = new Set(taken.map((row) => row.id));
     for (const row of rows) {
-      // The notification is this run's once it's marked.
-      const [taken] = await db
-        .update(n)
-        .set({ emailedAt: now() })
-        .where(and(eq(n.id, row.id), isNull(n.emailedAt)))
-        .returning({ id: n.id });
-      if (!taken) continue;
+      if (!ours.has(row.id)) continue;
       const person = row.user;
       let scope = scopes.get(person.id);
       if (!scope) {
         scope = await community.scopeFor(person);
         scopes.set(person.id, scope);
       }
-      const live = (post: typeof row.post) =>
-        !post.hiddenAt && !post.deletedAt && !post.heldAt;
       const reads = scope.byId.get(row.space.id)?.open ?? false;
       if (
         !row.mailable ||
         isReadOnly(person.role) ||
         scope.banned ||
         !reads ||
-        !live(row.post) ||
-        !live(row.thread)
+        !isLive(row.post) ||
+        !isLive(row.thread)
       ) {
         run.skipped++;
         continue;
@@ -443,10 +457,7 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
       if (!claimId) continue;
       const kind = row.kind as CommunityNotification["kind"];
       const who = row.actorName ?? "Someone";
-      const title =
-        row.thread.title?.trim() ||
-        communityExcerpt(row.thread.body, 80) ||
-        "a post";
+      const title = titleOf(row.thread) || "a post";
       const href = `${origin}${communityHref.post(
         path,
         row.space.slug,
@@ -517,13 +528,7 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
       // Within a day of when it was due: a server down for longer lets it go.
       if (at.getTime() - period.due.getTime() > day) continue;
       const rows = await db
-        .select({
-          id: users.id,
-          name: users.name,
-          email: users.email,
-          role: users.role,
-          seenAt: communityVisits.seenAt,
-        })
+        .select({ ...recipient, seenAt: communityVisits.seenAt })
         .from(communityVisits)
         .innerJoin(users, eq(users.id, communityVisits.userId))
         .leftJoin(ms, eq(ms.userId, users.id))
@@ -640,29 +645,31 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
       .limit(communityMailTimes.alerts);
     if (!posts.length) return;
     const admins = await db
-      .select({
-        id: users.id,
-        name: users.name,
-        email: users.email,
-        role: users.role,
-      })
+      .select(recipient)
       .from(users)
       .where(and(eq(users.role, "admin"), eq(users.banned, false), mailable));
     const queue = `${origin}${communityHref.moderation(path)}`;
+    const parent = alias(communityPosts, "parent");
+    const found = await db
+      .select({ post: communityPosts, space: communitySpaces.name })
+      .from(communityPosts)
+      .leftJoin(parent, eq(parent.id, communityPosts.parentId))
+      .leftJoin(
+        communitySpaces,
+        eq(
+          communitySpaces.id,
+          sql`coalesce(${parent.spaceId}, ${communityPosts.spaceId})`,
+        ),
+      )
+      .where(
+        inArray(
+          communityPosts.id,
+          posts.map((waiting) => waiting.postId),
+        ),
+      );
+    const byId = new Map(found.map((row) => [row.post.id, row]));
     for (const waiting of posts) {
-      const parent = alias(communityPosts, "parent");
-      const [post] = await db
-        .select({ post: communityPosts, space: communitySpaces.name })
-        .from(communityPosts)
-        .leftJoin(parent, eq(parent.id, communityPosts.parentId))
-        .leftJoin(
-          communitySpaces,
-          eq(
-            communitySpaces.id,
-            sql`coalesce(${parent.spaceId}, ${communityPosts.spaceId})`,
-          ),
-        )
-        .where(eq(communityPosts.id, waiting.postId));
+      const post = byId.get(waiting.postId);
       if (!post) continue;
       const key = waiting.key;
       const count = Number(waiting.reports);
@@ -677,10 +684,7 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
             intro: `${count === 1 ? "A report" : `${count} reports`} on a ${post.post.parentId ? "reply" : "post"} in ${post.space ?? "the community"} ${count === 1 ? "is" : "are"} waiting for a moderator.`,
             items: [
               {
-                title:
-                  post.post.title?.trim() ||
-                  communityExcerpt(post.post.body, 80) ||
-                  "A post",
+                title: titleOf(post.post) || "A post",
                 meta: `Reported ${new Date(waiting.since).toISOString().slice(0, 10)}`,
                 excerpt: communityExcerpt(post.post.body, 200),
                 href: queue,
@@ -726,5 +730,3 @@ ${item.excerpt ? `<p style="margin:8px 0 0;line-height:1.5;color:#3a3936">${esca
     },
   };
 }
-
-export type CommunityMail = ReturnType<typeof createCommunityMail>;
