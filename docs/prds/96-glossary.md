@@ -432,3 +432,20 @@ show. 106A also claims 44, so whichever merges second takes the next point.
   The import writes term rows itself in one transaction, one row at a time, rather than through
   the editor's create and update, so a new rule on term writes needs adding in both.
 
+**In production (2026-12-03)**
+
+Merged as 4107b665 (#163) and deployed at 05:39Z; migration 0096 ran on deploy. The pt44 site patch
+replaced `/`, `/features`, `/features/glossary` and `/customers/this-site` and left `/store/product`
+alone (unpublished changes); a second dry run showed 91 up to date. Checked live:
+
+- `/api/glossary-today` returns one published term for 2026-12-03 (Annual recurring revenue).
+- `/api/embed/glossary/annual-recurring-revenue` is 200 with the no-script policy,
+  `frame-ancestors *`, `noindex` and no `X-Frame-Options`; an unknown slug is 404; `/` keeps
+  `X-Frame-Options: SAMEORIGIN`.
+- The admin translation, import and export routes answer 401 without a session.
+- As the demo viewer: a term's Languages panel says the site speaks one language and points to
+  Site settings → Languages; the Embed dialog shows the iframe snippet and a live preview; Import
+  explains it's off for the demo.
+- The demo site offers no other language yet, so `/es/glossary` is a 404 and no translation has
+  been published in production.
+
