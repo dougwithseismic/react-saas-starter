@@ -225,3 +225,18 @@ Open items:
   draws them side by side and one large.
 - Part B: code variants drawn with hot reload, Apply as a follow-up task for code, and Try a new
   feature making a component with its workshop file.
+
+### Part A in production (2026-12-03)
+
+Merged as 88d7fca4 (#161) and deployed. Migration 0095_design-tasks added the empty
+`design_tasks` table, and there was no site patch.
+
+What was checked in production, as the read-only demo viewer:
+- `GET /api/admin/design/tasks` answers `{"tasks":[]}` to the viewer and 401 signed out. The new
+  Apply route answers 401 signed out.
+- Design → Explore draws, says there are no reusable components yet (the demo account has none
+  until PRD 78 part A2), and says "The demo account can look around but not ask."
+- `/admin/design/c/block:Button?panel=explore` draws its three width frames (all `data-drawn`) and
+  the Explore panel with Generate alternatives, How many (3) and the screenshots option. At 375 px
+  nothing overflows.
+
