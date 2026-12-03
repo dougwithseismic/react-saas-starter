@@ -161,11 +161,14 @@ async function visit(
     visitor = null,
     published = [],
     page: change,
+    asking = false,
   }: {
     rules?: OverlaySiteRules;
     visitor?: SiteVisitor | null;
     published?: SiteOverlay[];
     page?: (page: PageContent) => void;
+    /** The cookie banner asks first, as a site that asks before tracking. */
+    asking?: boolean;
   } = {},
 ) {
   const seen = { visitor: 0, byName: [] as string[], events: [] as Sent[] };
@@ -195,8 +198,27 @@ async function visit(
     route.fulfill({ contentType: "application/json", body: "null" }),
   );
   await context.route("**/api/site/consent", (route) =>
-    route.fulfill({ json: { mode: "off", regional: false, required: false } }),
+    route.fulfill({
+      json: asking
+        ? { mode: "opt-in", regional: false, required: true }
+        : { mode: "off", regional: false, required: false },
+    }),
   );
+  // The server writes the mode into every page; the dev server doesn't.
+  if (asking)
+    await context.route(
+      (url) => url.pathname === "/offers",
+      async (route) => {
+        if (route.request().resourceType() !== "document")
+          return route.fallback();
+        const response = await route.fetch();
+        const html = (await response.text()).replace(
+          "</head>",
+          '<meta name="site-consent" content="opt-in"></head>',
+        );
+        return route.fulfill({ response, body: html });
+      },
+    );
   await context.route(
     (url) => url.pathname === "/api/pages",
     (route) =>
@@ -586,6 +608,31 @@ test("a top banner that scrolls away opens over the room the page kept for it, a
   });
   expect(Math.abs(room.height - height)).toBeLessThan(2);
   expect(Math.abs(Number.parseFloat(room.offset) - height)).toBeLessThan(2);
+});
+
+test("while the cookie banner asks, a top banner opens over its kept room and the rest wait for the answer", async ({
+  page,
+  context,
+}) => {
+  await visit(context, [topBanner({ load: true }, 1, "away"), firstOnce], {
+    asking: true,
+  });
+  await page.goto("/offers");
+  const cookies = page.getByRole("region", { name: "Cookies" });
+  await expect(cookies).toBeVisible();
+  // The page kept the bar's room as it opened: the bar opens over it now,
+  // rather than leave an empty band above the header until an answer.
+  const bar = page.getByRole("region", { name: "Launch bar" });
+  await expect(bar).toBeVisible();
+  await expect(page.locator("[data-overlay-room]:not([hidden])")).toHaveCount(
+    1,
+  );
+  // The modal waits for the visitor's answer.
+  const modal = page.getByRole("dialog", { name: "First up" });
+  await page.waitForTimeout(600);
+  await expect(modal).toBeHidden();
+  await cookies.getByRole("button", { name: "Decline" }).click();
+  await expect(modal).toBeVisible();
 });
 
 test("a banner is drawn once over its room, and closed for good the next page loads no overlay code while a link still opens one", async ({

@@ -2,6 +2,16 @@
 
 ## 2026-12-03
 
+### The site's own features sit where they should (PRD 106) · Fixed
+- A **Built with** mark inside a card, like the one under a guide's launch checklist, no longer
+  rides up over the button above it. Only a mark between sections gets a band of its own.
+- The **What's new** bar opens over the room the page keeps for it even while the cookie banner
+  is asking, instead of leaving an empty strip above the header until you answer. Other
+  pop-ups still wait for your answer.
+- On screens narrower than a laptop, the **Feature spotting** bar rises above the cookie
+  banner's card while it asks, so you can reach both.
+- Try it: open a guide in a private window, or add `?spot=1` to any page.
+
 ### Send your design changes for review, then publish them in one go (PRD 112, part A) · New
 - A **Ship** button at the top right of Admin → Design counts what you've changed since you last
   shipped: reusable components, the site's colours and type, and pages whose drafts differ from

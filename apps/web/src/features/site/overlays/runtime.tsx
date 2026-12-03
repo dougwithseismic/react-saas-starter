@@ -21,7 +21,9 @@
  * shows, the site's quiet time) says yes; when several fire at once for
  * the same place, the highest priority goes first and the others wait for
  * it to close. They
- * wait while the cookie banner asks. An anchor layer that isn't a control
+ * wait while the cookie banner asks, except a top banner opening over the
+ * room the page kept for it, which would otherwise leave that room empty
+ * at the top until the visitor answers. An anchor layer that isn't a control
  * itself becomes one (a button a keyboard reaches), and a control inside
  * it (a link, a field) still does its own thing. What this browser has seen is kept in
  * its storage, never in a cookie: that's functional (it stops overlays
@@ -954,7 +956,8 @@ export default function OverlayRuntime({
   );
 
   // Automatic triggers that fired: in each place, the highest priority
-  // opens once nothing else is there and the cookie banner has its answer;
+  // opens once nothing else is there and the cookie banner has its answer
+  // (a top banner opening over its kept room needn't wait for that);
   // the others wait for it to close, then ask again (quiet time may say no).
   const flushing = useRef(false);
   // A trigger fired while a flush was deciding.
@@ -970,7 +973,7 @@ export default function OverlayRuntime({
     };
   }, []);
   const flush = useCallback(async () => {
-    if (flushing.current || asking.current) return;
+    if (flushing.current) return;
     flushing.current = true;
     offered.current = false;
     try {
@@ -978,6 +981,11 @@ export default function OverlayRuntime({
         (a, b) => (a.overlay.priority ?? 999) - (b.overlay.priority ?? 999),
       );
       for (const { overlay, trigger } of waiting) {
+        // While the cookie banner asks, the rest wait for its answer. The
+        // top banner whose room the page already holds doesn't: it sits at
+        // the other edge, its rule asks only about the page, and waiting
+        // would leave its room an empty band over the header.
+        if (asking.current && overlay.id !== roomFor.current) continue;
         const slot = slotFor(overlay);
         // Its place is taken: it waits for it to close.
         if (slot.current.current) continue;
