@@ -927,7 +927,10 @@ the way sample data adds orders (see [Admin panel](admin-panel)).
   whole day; until it does (in the hour after midnight UTC), the report reads only those on the
   30 days (`sampleCallsAt`).
 - Sample calls are the `sample_mcp_` id prefix alone (`sampleCalls`), and every other call is
-  real (`realCalls`), so between them they're every call, once. Deleting an account
+  real (`realCalls`), so between them they're every call, once. A partial index holds just
+  them (`agent_tool_calls_sample_idx` on `created_at`, migration `0101_sample-calls.sql`), and
+  `sampleCalls` writes the same pattern out rather than binding it, so the planner always
+  matches the two: reading the samples in a range, or removing them, never scans the log. Deleting an account
   (`forgetMcpCaller`) forgets only its real calls, so a sample person keeps hers even when the
   demo's sample account of that name goes, and Setup's "Connect an agent" counts only a real
   agent's call.
@@ -1038,7 +1041,8 @@ add their props and where they're used. See [Design workspace](design-workspace)
 - `packages/contracts/src/agent-tools.ts`: audiences, name rule, limits, descriptor, call
   result, error codes, setting update, call log and admin DTOs.
 - `packages/db/src/schema/agent-tools.ts`: `agent_tool_settings` and `agent_tool_calls`
-  (migration `packages/db/drizzle/0008_agent-tools.sql`).
+  (migration `packages/db/drizzle/0008_agent-tools.sql`; the sample calls' partial index,
+  `0101_sample-calls.sql`).
 - `apps/server/src/modules/agent-tools/registry.ts`: `defineTool`, `noInput`, `audienceOf`,
   `canUse`, `AgentToolFailure`, `createRegistry`, JSON Schema output.
 - `apps/server/src/modules/agent-tools/tools.ts`: `AgentToolServices` and `startingTools`.

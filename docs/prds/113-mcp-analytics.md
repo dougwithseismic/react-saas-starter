@@ -379,7 +379,9 @@ data).
   adds them from the log for days it read from rollups. A sample is counted once, and removing
   them changes no rollup. Samples are the `sample_mcp_` id prefix alone (`sampleCalls`) and
   real calls everything else, so the two split every call; deleting an account and Setup's
-  "Connect an agent" read only real calls.
+  "Connect an agent" read only real calls. A partial index on just the samples
+  (`agent_tool_calls_sample_idx`, migration `0101_sample-calls.sql`, with a 5 s lock timeout
+  as in 0093) keeps reading them, and removing them, off a scan of the call log.
 - **Like for like.** Samples reach only as far as the last hourly top-up, so at 24h and 7d the
   period before counts its samples only as far back from its end (one read of the job row).
 - **Counted wherever calls count**, as sample orders are: the board, `get_mcp_usage`, the

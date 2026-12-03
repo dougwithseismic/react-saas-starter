@@ -24,6 +24,7 @@ import {
   removeSampleActivity,
   sampleActivityJob,
   sampleActivityRemoved,
+  sampleCallsAt,
   sitePatchSampleActivity,
   topUpSampleActivity,
 } from "../../src/modules/mcp-analytics/samples.js";
@@ -304,6 +305,14 @@ test("sample agent activity: added once, kept up, counted, never rolled up, and 
       admin,
     );
     assert.equal(quarter.sampleCalls, total);
+    // Read through the index that holds only them, never a scan of the log.
+    const plan = await db.transaction(async (tx) => {
+      await tx.execute(sql`set local enable_seqscan = off`);
+      return tx.execute(
+        sql`explain select count(*) from ${calls} where ${sampleCallsAt(at)}`,
+      );
+    });
+    assert.match(JSON.stringify(plan.rows), /agent_tool_calls_sample_idx/);
     const [allYesterday] = await db
       .select({ calls: sql<number>`count(*)::int` })
       .from(calls)

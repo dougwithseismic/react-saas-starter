@@ -50,7 +50,6 @@ import {
   eq,
   gte,
   inArray,
-  like,
   lt,
   not,
   schema,
@@ -108,11 +107,12 @@ export function sampleCallerOf(callerKey: string | null) {
 }
 
 /**
- * Sample calls: the id alone says so, whatever became of the caller key
- * (a deleted account's is nulled, a sample's never is). Reports read them
- * within a time range, through the created index.
+ * Sample calls: the id alone says so, whatever became of the caller key.
+ * The pattern is written out, not bound, so the planner matches it to the
+ * partial index on these calls (agent_tool_calls_sample_idx) in any plan,
+ * and reports and the removal read only them.
  */
-export const sampleCalls = like(calls.id, `${idPattern}%`);
+export const sampleCalls = sql`${calls.id} like ${sql.raw(`'${idPattern}%'`)}`;
 /** Every call but the samples: together they're every call, once. */
 export const realCalls = not(sampleCalls);
 
