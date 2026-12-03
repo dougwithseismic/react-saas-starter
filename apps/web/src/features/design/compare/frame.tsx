@@ -1,18 +1,30 @@
 /*
- * A compare frame (PRD 110, part A): one side of a page, drawn live in an
- * iframe on the app's own origin by the site's own renderer. The draft
- * between the header's and footer's drafts in the draft styles, or the
- * live page or a saved version between the published ones in the
- * published styles, as the server sends it.
+ * A compare frame (PRD 110): one side of a page, drawn live in an iframe on
+ * the app's own origin by the site's own renderer, as the server sends it:
+ *
+ * - the draft, or an agent's suggested edit on it, between the header's and
+ *   footer's drafts in the draft styles;
+ * - the live page, a saved version or an experiment's variant between the
+ *   published ones in the published styles. A section test's variant shows
+ *   with its arm picked; every other split test shows its control.
  *
  * It fills its iframe and scrolls inside it, so the view can scroll two of
  * them together. It follows no links, sends no forms and records nothing
- * (the root route leaves it untracked). Admins and the demo account only:
- * the route is behind the admin gate, and the server checks again.
+ * (the root route leaves it untracked).
+ *
+ * The admin's frame is behind the admin gate, and the server checks again.
+ * A share link's frame (part B) is public: it asks for a slot of the link,
+ * before or after, and the server reads which side that is from the link.
+ * Members-only content comes sealed, as a preview link shows it.
  */
-import { type NavMode, withoutSitePartBlocks } from "@repo/contracts";
+import {
+  type ComparePageSideData,
+  type NavMode,
+  pagePath,
+  withoutSitePartBlocks,
+} from "@repo/contracts";
 import { Button, EmptyState } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import {
@@ -29,18 +41,20 @@ import { GlossaryTerms } from "../../glossary/links";
 import { SiteContext } from "../../site/kit/editable";
 import { MediaContext } from "../../site/kit/media";
 import { Content } from "../../site/page";
+import { PagePaywallsContext } from "../../site/paywall/context";
 import { SiteStylesContext, SiteStylesSheet } from "../../site-styles/sheet";
-import { compareSideOptions } from "./queries";
+import { compareShareSideOptions, compareSideOptions } from "./queries";
 import {
   type CompareFrameMessage,
   type CompareState,
   type CompareViewMessage,
   compareFramePath,
+  compareShareFramePagePath,
   isCompareMessage,
 } from "./search";
 
 const framed = typeof window !== "undefined" && window.parent !== window;
-// Split tests show their first variant; no one is assigned.
+// Split tests show their first variant unless a side picks an arm.
 const noTests = {};
 
 // A signup or any other form sends nothing: its own submit handler never
@@ -59,17 +73,35 @@ function tell(type: CompareFrameMessage["type"]) {
     );
 }
 
-// The return type is written out: inferring it reads the router's types,
-// which include this page.
-export default function CompareFramePage(): ReactNode {
-  const search = useSearch({ from: compareFramePath });
-  const side = useQuery({
-    ...compareSideOptions(search.page, search.side),
-    enabled: search.page !== "",
-  });
+/** One side, drawn from its query, in the state the view sends. */
+function SideDrawing({
+  side,
+  initial,
+  missing,
+}: {
+  side: UseQueryResult<ComparePageSideData>;
+  initial: CompareState;
+  /** Why nothing was asked for, when the address names no side. */
+  missing?: string;
+}): ReactNode {
   const data = side.data;
-  const [state, setState] = useState<CompareState>(search.state);
+  const [state, setState] = useState<CompareState>(initial);
   const media = useMemo(() => ({ entries: data?.media ?? {} }), [data?.media]);
+  const arms = data?.arms ?? noTests;
+  // A locked page's paywalls (PRD 94), each drawn in place.
+  const paywalls = useMemo(
+    () =>
+      data?.paywalled
+        ? {
+            paywalls: data.paywalls ?? [],
+            pageTitle: data.page.title,
+            path: pagePath(data.page.slug),
+            dialog: null,
+            home: null,
+          }
+        : null,
+    [data],
+  );
 
   // The view sends the state as it changes, so switching it keeps the
   // frame where it's scrolled to.
@@ -104,7 +136,7 @@ export default function CompareFramePage(): ReactNode {
 
   // Drawn once the page has had two frames to lay out. A refetch that
   // fails (the window regains focus offline) keeps what's drawn.
-  const failed = (side.isError && !data) || search.page === "";
+  const failed = (side.isError && !data) || missing !== undefined;
   useEffect(() => {
     if (failed) {
       tell("error");
@@ -127,9 +159,7 @@ export default function CompareFramePage(): ReactNode {
         <EmptyState
           icon={<TriangleAlert />}
           title="This side couldn't be drawn"
-          description={
-            side.error?.message ?? "Pick a page to compare from Admin → Pages."
-          }
+          description={side.error?.message ?? missing}
           action={
             side.isError ? (
               <Button variant="secondary" onClick={() => void side.refetch()}>
@@ -147,47 +177,85 @@ export default function CompareFramePage(): ReactNode {
     <SiteStylesContext.Provider value={data.styles}>
       <SiteStylesSheet styles={data.styles} />
       <MediaContext.Provider value={media}>
-        <ExperimentContext.Provider value={noTests}>
-          {/* The terms the page mentions (PRD 96). */}
-          <GlossaryTerms terms={data.terms}>
-            {/* Light, or the site's dark mode where it has one (PRD 77). */}
-            <div
-              data-scheme={state}
-              data-compare-side={data.kind}
-              onSubmitCapture={holdSubmit}
-            >
-              {data.header && (
+        <PagePaywallsContext.Provider value={paywalls}>
+          <ExperimentContext.Provider value={arms}>
+            {/* The terms the page mentions (PRD 96). */}
+            <GlossaryTerms terms={data.terms}>
+              {/* Light, or the site's dark mode where it has one (PRD 77). */}
+              <div
+                data-scheme={state}
+                data-compare-side={data.kind}
+                onSubmitCapture={holdSubmit}
+              >
+                {data.header && (
+                  <SiteContext.Provider
+                    value={{ nav, part: true, preview: true }}
+                  >
+                    <Content
+                      key={`header-${data.header.publishedAt}`}
+                      content={data.header.content}
+                    />
+                  </SiteContext.Provider>
+                )}
                 <SiteContext.Provider
-                  value={{ nav, part: true, preview: true }}
+                  value={{ nav, part: false, preview: true }}
                 >
-                  <Content
-                    key={`header-${data.header.publishedAt}`}
-                    content={data.header.content}
-                  />
+                  <main id="main-content">
+                    <Content
+                      key={`${data.page.slug}-${data.page.publishedAt}`}
+                      content={withoutSitePartBlocks(data.page.content)}
+                    />
+                  </main>
                 </SiteContext.Provider>
-              )}
-              <SiteContext.Provider value={{ nav, part: false, preview: true }}>
-                <main id="main-content">
-                  <Content
-                    key={`${data.page.slug}-${data.page.publishedAt}`}
-                    content={withoutSitePartBlocks(data.page.content)}
-                  />
-                </main>
-              </SiteContext.Provider>
-              {data.footer && (
-                <SiteContext.Provider
-                  value={{ nav, part: true, preview: true }}
-                >
-                  <Content
-                    key={`footer-${data.footer.publishedAt}`}
-                    content={data.footer.content}
-                  />
-                </SiteContext.Provider>
-              )}
-            </div>
-          </GlossaryTerms>
-        </ExperimentContext.Provider>
+                {data.footer && (
+                  <SiteContext.Provider
+                    value={{ nav, part: true, preview: true }}
+                  >
+                    <Content
+                      key={`footer-${data.footer.publishedAt}`}
+                      content={data.footer.content}
+                    />
+                  </SiteContext.Provider>
+                )}
+              </div>
+            </GlossaryTerms>
+          </ExperimentContext.Provider>
+        </PagePaywallsContext.Provider>
       </MediaContext.Provider>
     </SiteStylesContext.Provider>
   );
+}
+
+// The return types are written out: inferring them reads the router's
+// types, which include these pages.
+
+/** The admin's frame: a page and one of its sides. */
+export default function CompareFramePage(): ReactNode {
+  const search = useSearch({ from: compareFramePath });
+  const side = useQuery({
+    ...compareSideOptions(search.page, search.side),
+    enabled: search.page !== "",
+  });
+  return (
+    <SideDrawing
+      side={side}
+      initial={search.state}
+      missing={
+        search.page === ""
+          ? "Pick a page to compare from Admin → Pages."
+          : undefined
+      }
+    />
+  );
+}
+
+/** A share link's frame (part B): one slot of the link. */
+export function SharedCompareFramePage({
+  token,
+}: {
+  token: string;
+}): ReactNode {
+  const search = useSearch({ from: compareShareFramePagePath });
+  const side = useQuery(compareShareSideOptions(token, search.slot));
+  return <SideDrawing side={side} initial={search.state} />;
 }

@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -252,6 +254,9 @@ export const pageVersions = pgTable(
 // Links that show a page's draft to anyone who has one (PRD 81, part B),
 // at /preview/<token>. Only the token's sha256 is kept, so a link can be
 // copied once, when it's made. A revoked or expired link answers 410.
+// A compare share link (PRD 110, part B) is one too, opening at
+// /preview/compare/<token>: it names the two sides of the page it shows
+// (compare's side ids), both or neither, and never opens the draft alone.
 export const pagePreviewLinks = pgTable(
   "page_preview_links",
   {
@@ -260,6 +265,8 @@ export const pagePreviewLinks = pgTable(
       .notNull()
       .references(() => pages.id, { onDelete: "cascade" }),
     tokenHash: text("token_hash").notNull().unique(),
+    compareBefore: text("compare_before"),
+    compareAfter: text("compare_after"),
     expiresAt: at("expires_at").notNull(),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
@@ -267,7 +274,13 @@ export const pagePreviewLinks = pgTable(
     createdAt: at("created_at").defaultNow().notNull(),
     revokedAt: at("revoked_at"),
   },
-  (t) => [index("page_preview_links_page_idx").on(t.pageId)],
+  (t) => [
+    index("page_preview_links_page_idx").on(t.pageId),
+    check(
+      "page_preview_links_compare_pair",
+      sql`(${t.compareBefore} is null) = (${t.compareAfter} is null)`,
+    ),
+  ],
 );
 
 // A page's scheduled publish or unpublish (PRD 81, part B), one of each at

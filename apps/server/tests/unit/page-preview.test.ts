@@ -149,6 +149,15 @@ test("the request log leaves a preview link's token out", () => {
   assert.equal(loggedPath(`/preview/${token}`), "/preview/:token");
   assert.equal(loggedPath(`/api/preview/${token}`), "/api/preview/:token");
   assert.equal(loggedPath(`/preview/${token}/`), "/preview/:token/");
+  // A compare share link's (PRD 110, part B), its view, frame and sides.
+  assert.equal(
+    loggedPath(`/preview/compare/${token}/frame`),
+    "/preview/compare/:token/frame",
+  );
+  assert.equal(
+    loggedPath(`/api/preview/compare/${token}/before`),
+    "/api/preview/compare/:token/before",
+  );
   // Other addresses as they are.
   assert.equal(loggedPath("/preview"), "/preview");
   assert.equal(loggedPath("/previews/launch"), "/previews/launch");

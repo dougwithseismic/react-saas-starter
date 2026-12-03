@@ -502,6 +502,8 @@ export function apiRoutes(
   const pageTemplates = createPageTemplates(db);
   // Every publish, kept (PRD 81), and compared (PRD 110).
   const pageVersions = createPageVersions(db, pages);
+  // Links to a page's draft (PRD 81) or to two sides of it (PRD 110).
+  const previewLinks = createPreviewLinks(db);
   // Copy edits agents propose, reviewed in the editor (PRD 58).
   const pageEdits = createPageEdits(db, pages, {
     onPropose: (edit) => alertPageEdit(alerts, edit),
@@ -768,12 +770,16 @@ export function apiRoutes(
               ? expandDrafts(value, components)
               : expandLive(value, components),
         }),
+        {
+          links: previewLinks,
+          seal: (c, side) => paywalls.sealPreview(c, side),
+        },
       ),
     )
     .route("/api", pageCommentRoutes(auth, comments, presence))
     .route(
       "/api",
-      previewRoutes(auth, createPreviewLinks(db), {
+      previewRoutes(auth, previewLinks, {
         media: (site) => media.siteManifest(site),
         // A preview shows the components' drafts too (PRD 78).
         seal: async (c, preview) =>

@@ -210,6 +210,16 @@ export function auditChanges(auth: Auth, audit: Audit) {
       };
     } else if (plan.action === "page.preview_link_revoked")
       details = { linkId: plan.params.linkId };
+    // A compare link's id, expiry and the two sides it shows (PRD 110).
+    else if (plan.action === "page.compare_link_created") {
+      const made = await readResponse();
+      details = {
+        linkId: pick(made, "link.id"),
+        expiresAt: pick(made, "link.expiresAt"),
+        before: pick(body, "before"),
+        after: pick(body, "after"),
+      };
+    }
     // A whole-site preview link's id and expiry, never its address (PRD 92).
     else if (plan.action === "site.preview_link_created") {
       const made = await readResponse();

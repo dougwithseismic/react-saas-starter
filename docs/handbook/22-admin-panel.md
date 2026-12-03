@@ -364,6 +364,10 @@ deleted. A component's presence beat isn't recorded.
 Its routes are `/api/admin/components…`, behind `requireAdmin`: visitors get 401 and members
 403 (see [Site editor](site-editor)).
 
+Compare's share links (PRD 110, part B) add `page.compare_link_created` (target `page`, with the
+link's id, expiry and its `before` and `after` sides, never its token). One is revoked through the
+page's preview links, so revoking it is `page.preview_link_revoked`.
+
 Admin → Audit (`features/admin/audit.tsx`) lists entries newest first. Search matches the
 admin's email, the target and the action; the action menu, target and admin filters live in the
 URL (`auditSearch`). The inspector shows the details and request, with links to everything done

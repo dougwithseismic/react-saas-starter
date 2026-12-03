@@ -64,6 +64,9 @@ export const pagePreviewLinkSchema = z.object({
   expiresAt: z.string(),
   // Who made it; null once their account is gone.
   createdBy: person,
+  // A compare share link (PRD 110, part B): the two sides it shows, as
+  // compare's side ids. It never opens the draft on its own.
+  compare: z.object({ before: z.string(), after: z.string() }).optional(),
 });
 export type PagePreviewLink = z.infer<typeof pagePreviewLinkSchema>;
 
@@ -85,7 +88,8 @@ export type PagePreviewLinkCreate = z.input<typeof pagePreviewLinkCreateSchema>;
 export const pagePreviewLinkCreatedSchema = z.object({
   link: pagePreviewLinkSchema,
   token: z.string(),
-  // `/preview/<token>`, on the site's own origin.
+  // `/preview/<token>` (a compare's `/preview/compare/<token>`), on the
+  // site's own origin.
   path: z.string(),
 });
 export type PagePreviewLinkCreated = z.infer<

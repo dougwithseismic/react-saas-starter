@@ -1,4 +1,5 @@
 import {
+  controlKey,
   type Experiment,
   type ExperimentAction,
   type ExperimentResults,
@@ -12,6 +13,7 @@ import {
   sampleDataCopy,
   toEventGoal,
   variantKeys,
+  variantSide,
 } from "@repo/contracts";
 import {
   Badge,
@@ -53,6 +55,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  GitCompareArrows,
   MoreHorizontal,
   Pause,
   Pencil,
@@ -1416,6 +1419,25 @@ export default function ExperimentPage() {
                 >
                   <Columns2 />
                   Compare variants
+                </Link>
+              </DropdownMenuItem>
+              {/* A variant over its control, slider or overlay (PRD 110). */}
+              <DropdownMenuItem asChild disabled={!pageReady}>
+                <Link
+                  to="/admin/design/compare"
+                  search={{
+                    page: experiment.pageId,
+                    before: variantSide(experimentId, controlKey),
+                    after: variantSide(
+                      experimentId,
+                      experiment.variants.find(
+                        (variant) => variant.key !== controlKey,
+                      )?.key ?? "b",
+                    ),
+                  }}
+                >
+                  <GitCompareArrows />
+                  Compare with control
                 </Link>
               </DropdownMenuItem>
               {(experiment.status === "draft" ||

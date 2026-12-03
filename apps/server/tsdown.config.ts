@@ -5,7 +5,9 @@ import { defineConfig } from "tsdown";
 // the build fails if its refusal, which only that module holds, is still
 // in the bundle. It's `notLocalMessage` word for word: the config loader
 // can't import the module, so tests/unit/design-source.test.ts checks the
-// two match.
+// two match. Compare with main's route (PRD 110, part B, design/main-build.ts)
+// sits behind the dock's gate (`localAdmin`), so the same check keeps it
+// out.
 const devOnlyMarker = "The code dock only answers requests from this machine.";
 
 export default defineConfig({

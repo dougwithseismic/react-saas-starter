@@ -1,7 +1,8 @@
 import {
   headFor,
+  isCompareShareFrame,
+  isPreviewLinkPath,
   isReadOnly,
-  previewTokenOf,
   siteLanguage,
 } from "@repo/contracts";
 import { Button, EmptyState, Toaster } from "@repo/ui";
@@ -69,6 +70,12 @@ const WorkshopFramePage = lazy(() => import("../features/design/frame"));
 const DesignCompare = lazy(() => import("../features/design/compare/view"));
 const DesignCompareFrame = lazy(
   () => import("../features/design/compare/frame"),
+);
+const SharedCompare = lazy(() => import("../features/design/compare/shared"));
+const SharedCompareFrame = lazy(() =>
+  import("../features/design/compare/frame").then((module) => ({
+    default: module.SharedCompareFramePage,
+  })),
 );
 const AdminIntegrationsPage = lazy(
   () => import("../features/admin/integrations"),
@@ -300,6 +307,10 @@ import {
   compareFramePath,
   compareFrameSearch,
   comparePath,
+  compareShareFramePagePath,
+  compareShareFrameSearch,
+  compareSharePagePath,
+  compareShareSearch,
   designCompareSearch,
 } from "../features/design/compare/search";
 import {
@@ -429,14 +440,17 @@ function Root() {
   const lastPage = useRef<string | null>(null);
   const session = useQuery(sessionOptions);
   // An admin acting as someone isn't them: nothing is tracked meanwhile.
-  // Nor is anything on a preview link's draft (PRD 81, part B).
+  // Nor is anything on a preview link, a draft's (PRD 81, part B) or a
+  // shared compare's (PRD 110, part B).
   const impersonating = Boolean(session.data?.session.impersonatedBy);
-  const previewing = previewTokenOf(pathname) !== null;
+  const previewing = isPreviewLinkPath(pathname);
   // The workshop's frames (PRD 108) draw one component, and compare's
   // (PRD 110) one side of a page: untracked, without the app's overlays,
   // in the theme the frame picks.
   const framed =
-    pathname === workshopFramePath || pathname === compareFramePath;
+    pathname === workshopFramePath ||
+    pathname === compareFramePath ||
+    isCompareShareFrame(pathname);
   // An app screen's live preview in Admin → Design (PRD 107, part B) is the
   // route as the admin sees it: untracked, and its overlays go once it's
   // hydrated (the server drew it as a page).
@@ -662,6 +676,27 @@ const previewPage = createRoute({
       .ensureQueryData(previewOptions(params.token, deps.viewing))
       .catch(() => null),
   head: ({ loaderData }) => previewHead(loaderData),
+});
+// A shared compare (PRD 110, part B): two sides of a page for anyone with
+// the link, and the frame that draws each. Public: the server reads which
+// sides from the link, never from the address.
+const sharedCompare = createRoute({
+  getParentRoute: () => root,
+  path: compareSharePagePath,
+  validateSearch: (search) => compareShareSearch.parse(search),
+  component: function Shared() {
+    return <SharedCompare token={sharedCompare.useParams().token} />;
+  },
+  head: () => previewHead(null),
+});
+const sharedCompareFrame = createRoute({
+  getParentRoute: () => root,
+  path: compareShareFramePagePath,
+  validateSearch: (search) => compareShareFrameSearch.parse(search),
+  component: function SharedFrame() {
+    return <SharedCompareFrame token={sharedCompareFrame.useParams().token} />;
+  },
+  head: () => previewHead(null),
 });
 // Free tools: public, inputs in the search params, nothing stored.
 // While the site isn't live (PRD 92), visitors see its coming soon or
@@ -1679,6 +1714,8 @@ const routeTree = root.addChildren([
   siteHome,
   sitePage,
   previewPage,
+  sharedCompare,
+  sharedCompareFrame,
   toolsIndex,
   ...toolRoutes,
   legacyPage,

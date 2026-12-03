@@ -203,3 +203,20 @@ export const designChangesSchema = z.object({
   files: z.array(designChangeSchema),
 });
 export type DesignChanges = z.infer<typeof designChangesSchema>;
+
+/**
+ * Compare with main (PRD 110, part B): a component on the working branch
+ * against the same component on `main`, drawn from a build of main that
+ * `pnpm design:main` makes on this machine. Like the code dock, only a
+ * local development server has these routes.
+ */
+export const designMainPath = "/api/admin/design/main";
+/** Main's workshop frame, with the workshop frame's own query. */
+export const designMainFramePath = `${designMainPath}/frame`;
+/** Which commit of main is built, and when. */
+export const designMainBuildSchema = z.object({
+  ref: z.string(),
+  sha: z.string(),
+  builtAt: z.string(),
+});
+export type DesignMainBuild = z.infer<typeof designMainBuildSchema>;

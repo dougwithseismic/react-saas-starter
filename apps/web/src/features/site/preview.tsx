@@ -53,7 +53,14 @@ const failures: Record<
   },
 };
 
-function PreviewFailed({ error, retry }: { error: Error; retry: () => void }) {
+/** Why a link doesn't open. A shared compare (PRD 110) says it the same way. */
+export function PreviewFailed({
+  error,
+  retry,
+}: {
+  error: Error;
+  retry: () => void;
+}) {
   const code = error instanceof ApiError ? error.code : undefined;
   const known =
     (code && failures[code]) ||
