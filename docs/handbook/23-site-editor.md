@@ -3001,8 +3001,11 @@ their canvas and in Insert's thumbnail. `withSampleSections` in `site-template/c
 turns a page's sections into instances: a top-level `LetsTalk` whose props are the main's exactly
 (no other words, not `joined`), and a `PageHero` with only a non-empty `title` and `text` (those
 as the instance's values). A hero with crumbs, buttons or other props, or a Let's talk with other
-words, stays plain: the samples' props can't say what makes it differ. On this template that's
-88 Let's talk sections and 9 heroes, on 89 pages.
+words, stays plain: the samples' props can't say what makes it differ, and so does a section
+with a layer name or layers of its own. On this template that's 88 Let's talk sections and 9
+heroes, on 89 pages. Most of their titles have a line break, so an instance's text prop or
+override whose value (or the component's) holds one is a box, not a one-line field (`ValueRow`
+in `editor/components/panel.tsx`); a one-line field would drop the break on blur.
 
 Only the writers ask for it: `templateContent(page, { sampleSections: true })` is what
 `templateRows` (the site patch and Install site template), `templatePageRows` (`site:reset` and
