@@ -23,7 +23,7 @@ export type MapEdgeKind = (typeof mapEdgeKinds)[number];
  * The Map (part C) keeps its `scope`, which `edges` it draws, the search
  * (`q`) and the node selected on it (`node`: a record id or `site:<slug>`).
  * Where nodes were moved and the zoom are a preference per admin
- * (graph-store.ts), not the address.
+ * (map-store.ts), not the address.
  */
 export const designSearch = z.object({
   view: z.enum(designViews).optional().catch(undefined),

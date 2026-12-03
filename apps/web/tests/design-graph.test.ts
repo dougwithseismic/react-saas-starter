@@ -19,7 +19,7 @@ import {
   movedLayout,
   startView,
 } from "../src/features/design/graph-layout";
-import { graphKey, useGraphStore } from "../src/features/design/graph-store";
+import { graphKey, useMapStore } from "../src/features/design/map-store";
 import { designSearch } from "../src/features/design/search";
 
 const record = (
@@ -378,34 +378,37 @@ describe("the layout kept per admin", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("keeps moved nodes and the view for each scope, Reset layout putting the nodes back", () => {
-    useGraphStore.setState({ people: {} });
+    useMapStore.setState({ layouts: {} });
+    // Beside the page maps' layouts, never one of them.
     const key = graphKey("user_1", "app");
-    expect(key).toBe("user_1|app");
-    expect(graphKey(undefined)).toBe("anyone|all");
-    const { move, look, reset } = useGraphStore.getState();
+    expect(key).toBe("user_1|graph:app");
+    expect(graphKey(undefined)).toBe("anyone|graph:all");
+    const { move, look, reset } = useMapStore.getState();
     move(key, "ui:Button", { x: 10.4, y: 20.6 });
     look(key, { x: 1.2, y: -3.7, zoom: 62.345 });
-    expect(useGraphStore.getState().people[key]).toMatchObject({
+    expect(useMapStore.getState().layouts[key]).toMatchObject({
       moved: { "ui:Button": { x: 10, y: 21 } },
       view: { x: 1, y: -4, zoom: 62.35 },
     });
     reset(key);
-    expect(useGraphStore.getState().people[key]).toMatchObject({
+    expect(useMapStore.getState().layouts[key]).toMatchObject({
       moved: {},
       view: { x: 1, y: -4, zoom: 62.35 },
     });
   });
 
-  it("forgets the Maps used longest ago, keeping thirty", () => {
-    useGraphStore.setState({ people: {} });
+  it("forgets the maps used longest ago, keeping fifty", () => {
+    useMapStore.setState({ layouts: {} });
     const clock = vi.spyOn(Date, "now");
-    for (let at = 0; at < 40; at += 1) {
+    for (let at = 0; at < 60; at += 1) {
       clock.mockReturnValue(1_000 + at);
-      useGraphStore.getState().look(`user_${at}|all`, { x: 0, y: 0, zoom: 50 });
+      useMapStore
+        .getState()
+        .look(graphKey(`user_${at}`), { x: 0, y: 0, zoom: 50 });
     }
-    const kept = Object.keys(useGraphStore.getState().people);
-    expect(kept).toHaveLength(30);
-    expect(kept).not.toContain("user_9|all");
-    expect(kept).toContain("user_10|all");
+    const kept = Object.keys(useMapStore.getState().layouts);
+    expect(kept).toHaveLength(50);
+    expect(kept).not.toContain("user_9|graph:all");
+    expect(kept).toContain("user_10|graph:all");
   });
 });

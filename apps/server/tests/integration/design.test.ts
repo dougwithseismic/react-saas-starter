@@ -182,7 +182,8 @@ test("Admin → Design: admins and the demo account read it; members are refused
         // Where it links, for the Map's "links to" edges (PRD 107, part C).
         props: {
           buttons: [{ label: "Start", href: "/Sign-Up?plan=pro" }],
-          body: "See [our plans](/plans#team) or [the docs](https://docs.example.com).",
+          format: "markdown",
+          text: "See [our plans](/plans#team) or [the docs](https://docs.example.com).",
         },
         nodes: [],
         parent: "ROOT",

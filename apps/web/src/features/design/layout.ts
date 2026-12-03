@@ -90,7 +90,7 @@ export function blockUses(pages: readonly DesignPage[]) {
   return uses;
 }
 
-const plural = (n: number, one: string, many = `${one}s`) =>
+export const plural = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
 
 /** The use count a card shows. */

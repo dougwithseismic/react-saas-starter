@@ -404,19 +404,21 @@ Where things live:
 
 - **Contracts** (`packages/contracts/src/design.ts`): an optional `links` on a record (routes)
   and on a page, and `designChangesPath` with `designChangeSchema` and `designChangesSchema`.
-- **Server**: `routeLinks` and `linkTargets` in `scripts/design-manifest.ts`; `pageLinks` and
-  `sitePathOf` in `modules/design/service.ts`; `GET /api/admin/design/changes` (`sourceChanges`)
+- **Server**: `routeLinks` and `linkTargets` in `scripts/design-manifest.ts`; `pageLinks` in
+  `modules/design/service.ts`, on the site audit's `treeLinks` and `bareSitePath` (now exported
+  from `modules/automations/audit.ts`); `GET /api/admin/design/changes` (`sourceChanges`)
   in `modules/design/source.ts`, sharing the code dock's gates through `localAdmin`. Tests in
   `tests/unit/design-manifest.test.ts`, `tests/unit/design-source.test.ts` and
   `tests/integration/design.test.ts`.
-- **Web** (`features/design/`): `graph.tsx`, `graph-layout.ts`, `graph-store.ts`,
-  `dev-extras.ts`; `canvas.tsx` gains `opening` and `onView`; `page-map.tsx` exports its card
-  pieces and `CardMenu`; `shell.tsx` gains the Map switch and `useSearchBox`; `search.ts` gains
-  `view=map`, `scope` and `edges`. Tests in `tests/design-graph.test.ts` and
-  `tests/e2e/design-map.spec.ts`.
+- **Web** (`features/design/`): `graph.tsx`, `graph-layout.ts`, `dev-extras.ts`; `map-store.ts`
+  gains the view (`look`) and `graphKey`; `canvas.tsx` gains `opening` and `onView`;
+  `page-map.tsx` exports its card pieces and `CardMenu`; `shell.tsx` gains the Map switch and
+  `useSearchBox`; `search.ts` gains `view=map`, `scope` and `edges`. Tests in
+  `tests/design-graph.test.ts` and `tests/e2e/design-map.spec.ts`.
 - **Docs**: handbook 45, with the summary in 00.
-- No migration: the layout and the view are a Zustand store persisted in the browser
-  (`design-graph`, version 1, keyed by admin and scope, the 30 most recent kept).
+- No migration: the layout and the view live in the page maps' Zustand store, persisted in the
+  browser (`design-map`, version 1), under a key per admin and scope (`<user>|graph:app`), the
+  fifty maps used last kept.
 
 Decisions made while building:
 
@@ -424,9 +426,10 @@ Decisions made while building:
   and the UI kit each get a column, laid out as grids so the whole is about a screen's shape. A
   force layout would move every node whenever one changed and couldn't be remembered as cleanly;
   columns keep a node where the last visit left it. **Show** narrows it to the site or the app.
-- **What "links to" means.** A site page links to what its draft's `href`s and Markdown links
-  name (the draft, so unpublished work shows, as everywhere in Design). A route links to the
-  routes its page modules name in a literal `to`; a `to` built at run time can't be read without
+- **What "links to" means.** A site page links to what the site audit would find in its draft
+  (the draft, so unpublished work shows, as everywhere in Design): `pageLinks` reads the audit's
+  own walk, so the Map and the broken-link check never disagree about a page's links. A route
+  links to the routes its page modules name in a literal `to`; a `to` built at run time can't be read without
   running the code, so it's left out. Links land on a site page first, then an app route, so a
   page linking to `/sign-up` joins the sign-up screen.
 - **Live only when it's worth it.** Every live node is a copy of the app in a frame. Nodes draw
@@ -435,7 +438,8 @@ Decisions made while building:
   places and turns. The Map opens zoomed so about fifteen nodes fill the screen, up to 200% on a
   big one, so it opens live.
 - **Panning stays cheap.** The cards are drawn again only when the live set's ids change, a moved
-  node gets a new box but the rest keep theirs, and every line of a kind is one SVG path. In a
+  node gets a new box but the rest keep theirs, and every line of a kind is one SVG path; a drag
+  leaves those paths alone and redraws only the dragged node's lines. In a
   run on the real manifest (383 records with 3,532 renders and 148 route links, no site pages),
   30 wheel steps at fit took 1,072 ms on the Map, 1,051 ms with no lines and 1,040 ms on
   Components.
@@ -448,7 +452,8 @@ Decisions made while building:
 - **Per admin, per scope.** Moving a node in The app doesn't move it in Everything: the columns
   differ, so a position from one would land somewhere odd in the other. The view is kept with the
   moves, saved 400 ms after it settles; it isn't saved on unmount, since StrictMode's first
-  unmount would save the default view over the real one.
+  unmount would save the default view over the real one. The page maps' store holds it (one
+  store, one rule for what's kept) rather than a second store beside it.
 - **Developer extras on the code dock's route.** The changes route is in `source.ts`, so the
   build guard that keeps the code dock out of production keeps it out too, and it has the same
   three gates. It runs `git` with fixed arguments through `execFile` (no shell) and a 5 s limit,

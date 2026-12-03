@@ -18,6 +18,7 @@ import {
 } from "@repo/contracts";
 import { and, type Database, eq, inArray, schema, sql } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
+import { bareSitePath, treeLinks } from "../automations/audit.js";
 import type { Pages } from "../pages/service.js";
 import type { DesignManifestSource } from "./manifest.js";
 
@@ -69,50 +70,24 @@ export function pageNodes(content: unknown): DesignPageNode[] {
 }
 
 const linkLimit = 200;
-// A Markdown link to a site address: `[Pricing](/pricing)`.
-const markdownLink = /\]\((\/(?!\/)[^)\s]*)/g;
-
-/** "/Pricing/?a=1#b" → "/pricing"; null for another site, a file or a mail link. */
-export function sitePathOf(href: string): string | null {
-  const value = href.trim();
-  if (!value.startsWith("/") || value.startsWith("//")) return null;
-  const bare = value.replace(/[?#].*$/, "").toLowerCase();
-  return bare.length > 1 ? bare.replace(/\/+$/, "") || "/" : bare;
-}
 
 /**
  * The site addresses a page's draft links to (PRD 107, part C), for the
- * Map's "links to" edges: every `href` in its blocks' props, at any depth
- * (a Button's, a menu's `{ label, href }` items), and the site links in
- * Markdown, each once, blocks in the order they're drawn. Only blocks from
- * ROOT count, as on the page.
+ * Map's "links to" edges: the links the site audit reads (`treeLinks`: its
+ * shown blocks' `href`s at any depth, formatted text's and Markdown's
+ * links), kept to this site's own paths, matched as the audit matches them
+ * (`/Pricing/?a=1#b` is `/pricing`), each once.
  */
 export function pageLinks(content: unknown): string[] {
   if (!content || typeof content !== "object") return [];
-  const nodes = content as Record<string, { props?: unknown } | undefined>;
   const found = new Set<string>();
-  const add = (href: string) => {
-    const path = sitePathOf(href);
-    if (path && found.size < linkLimit) found.add(path);
-  };
-  const walk = (value: unknown, key: string | null, depth: number) => {
-    if (depth > 8 || value === null || value === undefined) return;
-    if (typeof value === "string") {
-      if (key === "href") add(value);
-      else if (value.includes("](/"))
-        for (const match of value.matchAll(markdownLink))
-          if (match[1]) add(match[1]);
-      return;
-    }
-    if (Array.isArray(value)) {
-      for (const item of value) walk(item, key, depth + 1);
-      return;
-    }
-    if (typeof value === "object")
-      for (const [name, item] of Object.entries(value))
-        walk(item, name, depth + 1);
-  };
-  for (const node of pageNodes(content)) walk(nodes[node.id]?.props, null, 0);
+  try {
+    for (const target of treeLinks(content as Record<string, unknown>))
+      if (found.size < linkLimit && /^\/(?![/\\])/.test(target))
+        found.add(bareSitePath(target));
+  } catch {
+    // A draft the editor could never have saved has no links to draw.
+  }
   return [...found];
 }
 

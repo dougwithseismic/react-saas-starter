@@ -54,7 +54,7 @@ export type Graph = {
   columns: GraphColumn[];
 };
 
-export const graphColumnTitles: Record<GraphKind, string> = {
+const graphColumnTitles: Record<GraphKind, string> = {
   page: "Site pages",
   block: "Site blocks",
   layout: "Layouts",
@@ -63,8 +63,12 @@ export const graphColumnTitles: Record<GraphKind, string> = {
   ui: "UI kit",
 };
 
-const siteKinds: GraphKind[] = ["page", "block"];
-const appKinds: GraphKind[] = ["layout", "screen", "feature", "ui"];
+/** The columns each scope draws, in order. */
+const scopeKinds: Record<MapScope | "all", readonly GraphKind[]> = {
+  site: ["page", "block"],
+  app: ["layout", "screen", "feature", "ui"],
+  all: ["page", "block", "layout", "screen", "feature", "ui"],
+};
 
 /** The node id of a site page, as Pages' `page` value names it. */
 export const sitePageId = (page: DesignPage) => `site:${page.slug}`;
@@ -79,12 +83,7 @@ export function buildGraph(
   pages: readonly DesignPage[],
   scope?: MapScope,
 ): Graph {
-  const kinds =
-    scope === "site"
-      ? siteKinds
-      : scope === "app"
-        ? appKinds
-        : [...siteKinds, ...appKinds];
+  const kinds = scopeKinds[scope ?? "all"];
   const nodes = new Map<string, GraphNode>();
   const columns = new Map<GraphKind, string[]>(kinds.map((kind) => [kind, []]));
   const add = (node: GraphNode) => {
@@ -359,7 +358,7 @@ export function edgesPath(
 }
 
 /** The canvas's visible part, in its own units. */
-export function viewRect(view: View, size: CanvasSize): Box {
+function viewRect(view: View, size: CanvasSize): Box {
   const scale = view.zoom / 100;
   return {
     x: -view.x / scale,

@@ -333,11 +333,12 @@ server from before part C still draws the "renders" lines:
   a literal `to` (`<Link to="/admin/pages">`, `navigate({ to: "/account" })`) and keeps the
   routes those addresses name, up to 60. An address with a layout and an index (`/admin`) is the
   index. A route never links to itself or to the root, and a `to` built at run time isn't read.
-- a site page's `links` (`pageLinks` in `modules/design/service.ts`): every `href` in its draft's
-  blocks' props, at any depth (a button's, a menu's items), and every site link in Markdown text,
-  cut to the path and lower-cased (`/Pricing/?a=1#b` is `/pricing`), each once, up to 200. Only
-  blocks drawn from `ROOT` count, as on the page. Another site, `//cdn…` and `mailto:` are left
-  out.
+- a site page's `links` (`pageLinks` in `modules/design/service.ts`): the links the site audit
+  reads from its draft (`treeLinks` in `modules/automations/audit.ts`: every `href` in its shown
+  blocks' props at any depth, such as a button's or a menu's items, and the links in formatted
+  text and Markdown), kept to this site's own paths and matched as the audit matches them
+  (`bareSitePath`: `/Pricing/?a=1#b` is `/pricing`), each once, up to 200. Another site,
+  `//cdn…` and `mailto:` are left out.
 
 `buildGraph` in `graph-layout.ts` turns the manifest and the pages into nodes and edges. A page
 renders the blocks its draft places; a layout (a route some route names as its parent) renders
@@ -355,7 +356,8 @@ kind with nothing in it takes no room. `edgesPath` draws every line of a kind as
 behind it, such as a page linking to a page, from its left edge bowing out further left), so
 the starter's thousands of lines are two paths, plus a third for the selected node's, with a
 non-scaling stroke. Panning with all of them drawn cost no more than the Components view in a
-measured run (30 wheel steps at fit: 1,072 ms against 1,040).
+measured run (30 wheel steps at fit: 1,072 ms against 1,040). While a node is dragged, the two
+paths stay as they were without its lines, and only its own are drawn again as it moves.
 
 **What draws live.** The canvas reports its view and size (`onView`), and `liveNodes` picks the
 nodes in view, grown by a quarter of the screen each side, but only from 35% zoom and only while
@@ -366,10 +368,11 @@ reach. A live node draws through Pages' own previews (`PagePreview`, `ScreenPrev
 lends the session. App screens with a parameter, or that act when opened, rest with "Open its map
 to see it live": their map draws them a component at a time.
 
-**What's kept** (`graph-store.ts`): a Zustand store persisted in this browser (`design-graph`,
-version 1), keyed by admin and scope (`graphKey`): where nodes were moved, and the view, saved
-400 ms after it stops moving. The canvas opens on the saved view, or on `startView` (the top
-left, zoomed so about fifteen nodes fill the screen, between 35% and 200%, so it opens live). It keeps the 30 most recent maps. It's a UI
+**What's kept** is the page maps' store (`map-store.ts`, `design-map`), under its own key per
+admin and scope (`graphKey`: `<user>|graph:app`): where nodes were moved, and the view (`look`),
+saved 400 ms after it stops moving. The canvas opens on the saved view, or on `startView` (the
+top left, zoomed so about fifteen nodes fill the screen, between 35% and 200%, so it opens
+live). The fifty maps used last are kept, page maps and the Map's scopes together. It's a UI
 preference, never sent to the server, so there's no migration. **Reset layout** clears the moves
 and keeps the view. As on the page map, a mouse drag moves a node and a finger pans.
 
@@ -708,12 +711,11 @@ with, at the device width the history shows (1440, 810 or 390).
   - `draft-frame.tsx`: a draft, or one block of it, in the workshop frame; `instance.ts`: one
     block with the blocks above it;
   - `page-map.tsx`: the map, its cards, the Explorer and the actions; `map-layout.ts`: the tree,
-    the layout and the lines; `map-store.ts`: where cards were moved.
+    the layout and the lines; `map-store.ts`: where cards and the Map's nodes were moved.
 - `apps/web/src/features/design/` for the Map (PRD 107, part C):
   - `graph.tsx`: the Map, its nodes and their actions;
   - `graph-layout.ts`: the graph, the columns, the lines, what draws live and where it opens, all
     pure;
-  - `graph-store.ts`: where nodes were moved and the view, per admin and scope;
   - `dev-extras.ts`: the changed files and Open in editor, in development only;
   - `canvas.tsx`'s `opening` and `onView`, and `page-map.tsx`'s `CardFrame`, `CardMenu` and
     `useCardPointer`, which the Map shares with the page map.
@@ -906,8 +908,9 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
 - The Map (PRD 107, part C):
   - `tests/unit/design-manifest.test.ts` checks a route's `links` from this repo (sign-in and
     sign-up link to each other, Admin → Pages to the editor; never itself or the root) and
-    `pageLinks` (buttons, menus and Markdown, each once, cut to the path; nothing from another
-    site or a block off the page). The integration test checks a page's `links` as served.
+    `pageLinks` (buttons, menus and formatted text, each once, cut to the path and decoded;
+    nothing from another site, a hidden block or a block off the page). The integration test
+    checks a page's `links` as served.
   - `tests/unit/design-source.test.ts` checks the changes route in a scratch git repo: a file
     committed on the branch, a change and new files not yet committed, as `new` or `changed`,
     with nothing outside a `src` folder and no contents; no files and no error outside a
@@ -917,7 +920,7 @@ pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/
     self-links, no unknown ends), the scopes, search, what a selection lights, the layout's
     columns and shape, moved nodes keeping the rest's boxes, the line paths, which nodes draw
     live, where it opens on a laptop, a phone and a 1440p screen, the URL's params and the
-    store (keys, rounding, Reset keeping the view, the 30 kept).
+    Map's keys in the shared store (rounding, Reset keeping the view, the fifty kept).
   - `tests/e2e/design-map.spec.ts`, on desktop and on a phone: every node and line counted,
     Pricing's draft drawn live at the start and resting once zoomed out, the view kept across a
     reload, Show and Lines; a node selected by the URL, in view, with what it's joined to lit and

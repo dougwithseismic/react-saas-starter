@@ -12,11 +12,7 @@ import {
   buildDesignManifest,
   repoRoot,
 } from "../../scripts/design-manifest.js";
-import {
-  pageLinks,
-  pageNodes,
-  sitePathOf,
-} from "../../src/modules/design/service.js";
+import { pageLinks, pageNodes } from "../../src/modules/design/service.js";
 
 // Built once from the real code: a block, UI kit component or route the
 // generator stops finding fails here.
@@ -247,9 +243,12 @@ test("a page's blocks are listed depth-first, a block used twice twice", () => {
   assert.deepEqual(pageNodes({ ROOT: { nodes: [] } }), []);
 });
 
-test("a page's links: its blocks' and menus' site addresses, each once (PRD 107, part C)", () => {
+test("a page's links: the site addresses its shown blocks link to, each once (PRD 107, part C)", () => {
   const links = pageLinks({
-    ROOT: { type: { resolvedName: "Page" }, nodes: ["nav", "cta", "text"] },
+    ROOT: {
+      type: { resolvedName: "Page" },
+      nodes: ["nav", "cta", "text", "hidden"],
+    },
     nav: {
       type: { resolvedName: "SiteNav" },
       props: {
@@ -265,18 +264,23 @@ test("a page's links: its blocks' and menus' site addresses, each once (PRD 107,
       type: { resolvedName: "Button" },
       props: { href: "/pricing", label: "See plans" },
     },
+    // Formatted text's links, as the site audit reads them.
     text: {
       type: { resolvedName: "Text" },
       props: {
-        text: "Read [the guide](/guides/start) or [this](//evil.example)",
+        text: "Read [the guide](/guides/%C3%BCber) or [this](//evil.example)",
+        format: "markdown",
       },
     },
-    // Not on the page: no block of the page holds it.
+    // A hidden block isn't on the page, nor is one no block holds.
+    hidden: {
+      type: { resolvedName: "Button" },
+      hidden: true,
+      props: { href: "/hidden" },
+    },
     orphan: { type: { resolvedName: "Button" }, props: { href: "/secret" } },
   });
-  assert.deepEqual(links, ["/pricing", "/blog", "/guides/start"]);
-  assert.equal(sitePathOf("/"), "/");
-  assert.equal(sitePathOf("/?a=1"), "/");
-  assert.equal(sitePathOf("//cdn.example.com/x"), null);
+  assert.deepEqual(links, ["/pricing", "/blog", "/guides/über"]);
+  assert.deepEqual(pageLinks({ ROOT: { nodes: [] } }), []);
   assert.deepEqual(pageLinks(null), []);
 });

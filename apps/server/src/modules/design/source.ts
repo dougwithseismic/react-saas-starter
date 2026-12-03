@@ -165,30 +165,37 @@ export async function sourceChanges(root: string) {
     if (!path || !inSourceTree(path)) return;
     if (files.get(path) !== "new") files.set(path, status);
   };
-  const base = await mainBase(root);
-  if (base) {
-    const diff = await runGit(root, [
-      "diff",
-      "--name-status",
-      "--no-renames",
+  // What's committed since `main`, and what isn't committed, at once.
+  const committed = async () => {
+    const base = await mainBase(root);
+    const diff = base
+      ? await runGit(root, [
+          "diff",
+          "--name-status",
+          "--no-renames",
+          "-z",
+          base,
+          "HEAD",
+        ])
+      : null;
+    return { base, diff };
+  };
+  const [{ base, diff }, status] = await Promise.all([
+    committed(),
+    runGit(root, [
+      "status",
+      "--porcelain=v1",
       "-z",
-      base,
-      "HEAD",
-    ]);
-    const parts = diff?.split("\0") ?? [];
-    for (let at = 0; at + 1 < parts.length; at += 2) {
-      const code = parts[at] ?? "";
-      if (code.startsWith("D")) continue;
-      note(code.startsWith("A") ? "new" : "changed", parts[at + 1]);
-    }
-  }
-  const status = await runGit(root, [
-    "status",
-    "--porcelain=v1",
-    "-z",
-    "--untracked-files=all",
-    "--no-renames",
+      "--untracked-files=all",
+      "--no-renames",
+    ]),
   ]);
+  const parts = diff?.split("\0") ?? [];
+  for (let at = 0; at + 1 < parts.length; at += 2) {
+    const code = parts[at] ?? "";
+    if (code.startsWith("D")) continue;
+    note(code.startsWith("A") ? "new" : "changed", parts[at + 1]);
+  }
   for (const entry of status?.split("\0") ?? []) {
     if (entry.length < 4) continue;
     const code = entry.slice(0, 2);

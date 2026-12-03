@@ -12,7 +12,7 @@
  * beside it; a double-click opens it: a component's view, a site page in
  * the page editor, an app screen's map. A mouse drag moves a node; where
  * nodes were put and where the view was left are kept per admin for each
- * scope (graph-store.ts). The scope, the lines, the search and the
+ * scope (map-store.ts). The scope, the lines, the search and the
  * selected node are in the URL. On a development server an admin also
  * sees which nodes' files changed since `main`, and can open them in the
  * editor (dev-extras.ts).
@@ -82,9 +82,10 @@ import {
   sitePageId,
   startView,
 } from "./graph-layout";
-import { graphKey, useGraphMoved, useGraphStore } from "./graph-store";
+import { plural } from "./layout";
 import { useAppTheme } from "./live-frame";
 import type { Box, Point } from "./map-layout";
+import { graphKey, useMapStore, useMoved } from "./map-store";
 import {
   CardFrame,
   CardMenu,
@@ -143,7 +144,21 @@ const sameIds = (
   return true;
 };
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+/** How each set of lines is drawn, and how faint while a selection is lit. */
+const edgeLooks: Record<
+  "renders" | "links" | "selected",
+  {
+    stroke: string;
+    opacity: number;
+    lit: number;
+    dash?: string;
+    width?: number;
+  }
+> = {
+  renders: { stroke: "stroke-(--fr-text-muted)", opacity: 0.2, lit: 0.06 },
+  links: { stroke: "stroke-tint", opacity: 0.4, lit: 0.12, dash: "6 5" },
+  selected: { stroke: "stroke-tint", opacity: 1, lit: 1, width: 2 },
+};
 
 export function MapGraph({
   manifest,
@@ -169,21 +184,22 @@ export function MapGraph({
   );
 
   const key = graphKey(session.data?.user.id, search.scope);
-  const keyNow = useRef(key);
-  keyNow.current = key;
-  const moved = useGraphMoved(key);
-  const move = useGraphStore((state) => state.move);
-  const look = useGraphStore((state) => state.look);
-  const reset = useGraphStore((state) => state.reset);
+  const moved = useMoved(key);
+  const move = useMapStore((state) => state.move);
+  const look = useMapStore((state) => state.look);
+  const reset = useMapStore((state) => state.reset);
   const moveNode = useCallback(
     (id: string, at: Point) => move(key, id, at),
     [move, key],
   );
   const [drag, setDrag] = useState<{ id: string; at: Point } | null>(null);
   const base = useMemo(() => layoutGraph(graph), [graph]);
+  // Where nodes rest, with a dragged node laid over it, so a drag redraws
+  // only that node's lines.
+  const still = useMemo(() => movedLayout(base, moved), [base, moved]);
   const layout = useMemo(
-    () => movedLayout(base, drag ? { ...moved, [drag.id]: drag.at } : moved),
-    [base, moved, drag],
+    () => (drag ? movedLayout(still, { [drag.id]: drag.at }) : still),
+    [still, drag],
   );
 
   const selected =
@@ -199,7 +215,6 @@ export function MapGraph({
       }),
     [navigate],
   );
-  const onSelect = useCallback((id: string) => select(id), [select]);
 
   // Which nodes draw live, worked out as the view moves; the cards are
   // drawn again only when that changes.
@@ -217,20 +232,15 @@ export function MapGraph({
   // Where the view was left, kept a moment after it stops moving.
   const keep = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(keep.current), []);
-  const onView = useCallback(
-    (view: View, size: CanvasSize) => {
-      seen.current = { view, size };
-      relive(boxesNow.current);
-      clearTimeout(keep.current);
-      keep.current = setTimeout(() => look(keyNow.current, view), 400);
-    },
-    [relive, look],
-  );
-  const opening = useCallback(
-    (size: CanvasSize) =>
-      useGraphStore.getState().people[keyNow.current]?.view ?? startView(size),
-    [],
-  );
+  // The canvas reads both through refs, so neither needs to be stable.
+  const onView = (view: View, size: CanvasSize) => {
+    seen.current = { view, size };
+    relive(boxesNow.current);
+    clearTimeout(keep.current);
+    keep.current = setTimeout(() => look(key, view), 400);
+  };
+  const opening = (size: CanvasSize) =>
+    useMapStore.getState().layouts[key]?.view ?? startView(size);
 
   // A node selected by its address, or found from the search, is brought
   // into view once the canvas has drawn its start.
@@ -260,20 +270,37 @@ export function MapGraph({
   }, [selected, select]);
 
   const shown = useMemo(() => edgeShown(search.edges), [search.edges]);
-  const lines = useMemo(
-    () => ({
-      renders: edgesPath(
+  const lineCount = useMemo(
+    () => graph.edges.filter(shown).length,
+    [graph, shown],
+  );
+  // Every line of a kind is one path, drawn where nodes rest; the dragged
+  // node's, else the selected node's, are drawn on top.
+  const dragged = drag?.id;
+  const lines = useMemo(() => {
+    const ofKind = (kind: "renders" | "links") =>
+      edgesPath(
         graph.edges,
-        layout.boxes,
-        (edge) => edge.kind === "renders" && shown(edge),
-      ),
-      links: edgesPath(
-        graph.edges,
-        layout.boxes,
-        (edge) => edge.kind === "links" && shown(edge),
-      ),
-    }),
-    [graph, layout.boxes, shown],
+        still.boxes,
+        (edge) =>
+          edge.kind === kind &&
+          shown(edge) &&
+          edge.from !== dragged &&
+          edge.to !== dragged,
+      );
+    return { renders: ofKind("renders"), links: ofKind("links") };
+  }, [graph, still.boxes, shown, dragged]);
+  const focus = dragged ?? selected;
+  const focusLines = useMemo(
+    () =>
+      focus
+        ? edgesPath(
+            graph.edges,
+            layout.boxes,
+            (edge) => shown(edge) && (edge.from === focus || edge.to === focus),
+          )
+        : null,
+    [graph, layout.boxes, focus, shown],
   );
   const lit = useMemo(
     () =>
@@ -281,18 +308,6 @@ export function MapGraph({
         ? joinedTo(graph.edges, selected, shown)
         : null,
     [graph, selected, search.edges, shown],
-  );
-  const litLines = useMemo(
-    () =>
-      selected && lit
-        ? edgesPath(
-            graph.edges,
-            layout.boxes,
-            (edge) =>
-              shown(edge) && (edge.from === selected || edge.to === selected),
-          )
-        : null,
-    [graph, layout.boxes, selected, lit, shown],
   );
   const matched = useMemo(() => matchGraph(graph, query), [graph, query]);
   const changes = useMemo(() => {
@@ -317,61 +332,47 @@ export function MapGraph({
   };
 
   const hasMoved = Object.keys(moved).length > 0;
-  const lineCount = lines.renders.count + lines.links.count;
   const selectedNode = selected ? graph.nodes.get(selected) : undefined;
   const selectedBox = selected ? layout.boxes.get(selected) : undefined;
+  // Made once per selection: the overlay is drawn on every pan frame.
+  const actions = useMemo(
+    () => (selectedNode ? actionsFor(selectedNode, extras) : []),
+    [selectedNode, extras],
+  );
 
   return (
     <Shell
       view="map"
       controls={
         <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
-          <Select
+          <MenuOf
+            label="Show"
             value={search.scope ?? "all"}
-            onValueChange={(value) =>
+            labels={scopeLabels}
+            onChange={(value) =>
               void navigate({
                 search: (prev) => ({
                   ...prev,
-                  scope: value === "all" ? undefined : (value as MapScope),
+                  scope: value === "all" ? undefined : value,
                   node: undefined,
                 }),
               })
             }
-          >
-            <SelectTrigger aria-label="Show" className="w-32 shrink-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(scopeLabels).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
+          />
+          <MenuOf
+            label="Lines"
             value={search.edges ?? "all"}
-            onValueChange={(value) =>
+            labels={edgeLabels}
+            onChange={(value) =>
               void navigate({
                 search: (prev) => ({
                   ...prev,
-                  edges: value === "all" ? undefined : (value as MapEdgeKind),
+                  edges: value === "all" ? undefined : value,
                 }),
                 replace: true,
               })
             }
-          >
-            <SelectTrigger aria-label="Lines" className="w-32 shrink-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(edgeLabels).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          />
           <SearchField
             ref={input}
             aria-label="Search the map"
@@ -448,7 +449,7 @@ export function MapGraph({
                 box={selectedBox}
                 phone={phone}
                 name={selectedNode.name}
-                items={actionsFor(selectedNode, extras)}
+                items={actions}
               />
             )}
           </>
@@ -477,42 +478,30 @@ export function MapGraph({
             width={layout.width}
             height={layout.height}
           >
-            {lines.renders.count > 0 && (
-              <path
-                data-edges="renders"
-                data-count={lines.renders.count}
-                d={lines.renders.d}
-                fill="none"
-                className="stroke-(--fr-text-muted)"
-                strokeOpacity={lit ? 0.06 : 0.2}
-                strokeWidth={1}
-                vectorEffect="non-scaling-stroke"
-              />
-            )}
-            {lines.links.count > 0 && (
-              <path
-                data-edges="links"
-                data-count={lines.links.count}
-                d={lines.links.d}
-                fill="none"
-                className="stroke-tint"
-                strokeOpacity={lit ? 0.12 : 0.4}
-                strokeWidth={1}
-                strokeDasharray="6 5"
-                vectorEffect="non-scaling-stroke"
-              />
-            )}
-            {litLines && litLines.count > 0 && (
-              <path
-                data-edges="selected"
-                data-count={litLines.count}
-                d={litLines.d}
-                fill="none"
-                className="stroke-tint"
-                strokeWidth={2}
-                vectorEffect="non-scaling-stroke"
-              />
-            )}
+            {(
+              [
+                ["renders", lines.renders],
+                ["links", lines.links],
+                ["selected", focusLines],
+              ] as const
+            ).map(([kind, path]) => {
+              if (!path?.count) return null;
+              const look = edgeLooks[kind];
+              return (
+                <path
+                  key={kind}
+                  data-edges={kind}
+                  data-count={path.count}
+                  d={path.d}
+                  fill="none"
+                  className={look.stroke}
+                  strokeOpacity={lit ? look.lit : look.opacity}
+                  strokeWidth={look.width ?? 1}
+                  strokeDasharray={look.dash}
+                  vectorEffect="non-scaling-stroke"
+                />
+              );
+            })}
           </svg>
           {base.columns.flatMap((column) =>
             column.ids.map((id) => {
@@ -532,7 +521,7 @@ export function MapGraph({
                   selected={selected === id}
                   change={changes.get(id)}
                   theme={theme}
-                  onSelect={onSelect}
+                  onSelect={select}
                   onMove={moveNode}
                   onDrag={setDrag}
                 />
@@ -604,6 +593,15 @@ const GraphCard = memo(function GraphCard({
   useZoomRef(pointer);
   const Icon = kindIcons[node.kind];
   const thumb = { w: box.w, h: graphSize.card.h - 40 };
+  // A page's state, or what kind of thing it is.
+  const badge = page
+    ? page.status === "published"
+      ? ({ variant: "success", word: "Published" } as const)
+      : ({ variant: "neutral", word: "Draft" } as const)
+    : {
+        variant: record ? kindBadge[record.kind] : ("neutral" as const),
+        word: kindWords[node.kind],
+      };
 
   let body: ReactNode;
   if (page)
@@ -707,24 +705,9 @@ const GraphCard = memo(function GraphCard({
               {change === "new" ? "New" : "Changed"}
             </Badge>
           )}
-          {page ? (
-            page.status === "published" ? (
-              <Badge variant="success" className="shrink-0">
-                Published
-              </Badge>
-            ) : (
-              <Badge variant="neutral" className="shrink-0">
-                Draft
-              </Badge>
-            )
-          ) : (
-            <Badge
-              variant={record ? kindBadge[record.kind] : "neutral"}
-              className="shrink-0"
-            >
-              {kindWords[node.kind]}
-            </Badge>
-          )}
+          <Badge variant={badge.variant} className="shrink-0">
+            {badge.word}
+          </Badge>
         </div>
       }
     >
@@ -732,6 +715,34 @@ const GraphCard = memo(function GraphCard({
     </CardFrame>
   );
 });
+
+/** One of the toolbar's menus: a value from `labels`, by its label. */
+function MenuOf<T extends string>({
+  label,
+  value,
+  labels,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  labels: Record<T, string>;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <Select value={value} onValueChange={(next) => onChange(next as T)}>
+      <SelectTrigger aria-label={label} className="w-32 shrink-0">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {Object.entries<string>(labels).map(([key, text]) => (
+          <SelectItem key={key} value={key}>
+            {text}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
 
 /** A node that isn't drawing live: what it holds, and where it lives. */
 function Resting({ what, note }: { what: string; note?: string }) {

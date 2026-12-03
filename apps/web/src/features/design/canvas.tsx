@@ -251,8 +251,9 @@ export function DesignCanvas({
   }, [resetKey, size, start]);
 
   useEffect(() => {
+    if (!heard.current) return;
     const { width, height } = size();
-    heard.current?.(view, { width, height });
+    heard.current(view, { width, height });
   }, [view, size]);
 
   // The wheel and keys need listeners React can't make: non-passive, and
