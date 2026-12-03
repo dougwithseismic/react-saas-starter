@@ -1,8 +1,9 @@
 // The inner pages of the site template: about, features, a page per
 // feature and the demos (PRD 104), pricing, guides, the blog, comparisons,
-// use cases and integrations, contact, legal, the not-found page, the
-// coming soon and maintenance pages shown while the site isn't live (PRD
-// 92), and the store's, courses' and newsletter's system pages.
+// use cases and integrations, the changelog, the UI kit (PRD 108), contact,
+// legal, the not-found page, the coming soon and maintenance pages shown
+// while the site isn't live (PRD 92), and the store's, courses' and
+// newsletter's system pages.
 import type { TemplatePage } from "./build.js";
 import { aboutPage } from "./pages/about.js";
 import { articleGuidePages } from "./pages/articles.js";
@@ -37,6 +38,7 @@ import {
   useCasesPage,
 } from "./pages/solutions.js";
 import { categoryPage, productPage } from "./pages/store.js";
+import { uiKitPage } from "./pages/ui-kit.js";
 
 export const innerPages: TemplatePage[] = [
   aboutPage,
@@ -57,6 +59,8 @@ export const innerPages: TemplatePage[] = [
   integrationsPage,
   ...solutionPages,
   changelogPage,
+  // The UI kit, live (PRD 108, part C2).
+  uiKitPage,
   contactPage,
   termsPage,
   privacyPage,

@@ -108,6 +108,8 @@ export const siteBlockNames = [
   "MembersOffers",
   // The community (PRD 102, part A1)
   "Community",
+  // The UI kit, live (PRD 108, part C2)
+  "UiKit",
 ] as const;
 export type SiteBlockName = (typeof siteBlockNames)[number];
 
@@ -221,6 +223,9 @@ export const reservedPaths = [
   // The community (PRD 102): its home, spaces and threads, and its system
   // page. An owner can move it elsewhere in Site settings → Community.
   "community",
+  // The UI kit's frames, which /ui-kit draws its components in (PRD 108,
+  // part C2).
+  "ui-kit-frame",
 ] as const;
 
 /** The public address of a page: "/" for home, "/<slug>" otherwise. */

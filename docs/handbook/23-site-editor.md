@@ -1874,6 +1874,15 @@ header, and "What's new" in the app sidebar, show a "New" marker while the lates
 30 days old and newer than the `changelogSeen` date `useUiStore` keeps in this browser. Opening
 the page sets it (`features/changelog/queries.ts`).
 
+**UI kit** (PRD 108, part C2). The `/ui-kit` template page is a `PageHero`, the `UiKit` block and
+`LetsTalk`. The block shows every UI kit component live, from the workshop's own frames: a card
+each, in groups, with its states to pick and Light and Dark for all of them. Its props are only
+the labels (`light`, `dark`, `jump`, `drawing`). The components come from the code, so a site
+can't edit or break them. The gallery is a lazy chunk that loads once the page has hydrated, and
+in the editor each card shows the `drawing` label instead of a frame. How the frames work, and
+what keeps the public frame to the UI kit, is in
+[the design workspace's handbook page](45-design-workspace.md).
+
 **Theme.** The site's design system is measured from the Brandfluencer Webflow template (its
 layout, type scale, colours and motion; none of its photos, logos or copy) and lives in
 `features/site/kit/site.css`, scoped to `.site`:

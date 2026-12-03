@@ -30,7 +30,7 @@ import {
   readLiveMessage,
   stateAllowed,
 } from "./live-edits";
-import { workshopFramePath } from "./search";
+import { type WorkshopFrameSearch, workshopFramePath } from "./search";
 import {
   type FrameMessage,
   isWorkshopMessage,
@@ -106,7 +106,15 @@ class StateBoundary extends Component<
 // The return type is written out: inferring it reads the router's types,
 // which include this page.
 export default function WorkshopFramePage(): ReactNode {
-  const search = useSearch({ from: workshopFramePath });
+  return <WorkshopFrame search={useSearch({ from: workshopFramePath })} />;
+}
+
+/** The frame, for the workshop's route or the UI kit's public one (kit-frame.tsx). */
+export function WorkshopFrame({
+  search,
+}: {
+  search: WorkshopFrameSearch;
+}): ReactNode {
   const features = search.id.startsWith("feature:")
     ? use(loadFeatureEntries())
     : null;
@@ -123,10 +131,12 @@ export default function WorkshopFramePage(): ReactNode {
   const [live, setLive] = useState<ReturnType<typeof readLiveMessage> | null>(
     null,
   );
-  // A page's draft (PRD 107, part B) is drawn once it has loaded; until
-  // then the frame doesn't report a height, so the view waits for it.
+  // Drawn once what it shows has loaded: a page's draft (PRD 107, part B),
+  // or every state with any chunk it needs (a site block's). Until then the
+  // frame doesn't report a height, so the view waits for it, and `<main>`
+  // has no `data-drawn`, which `pnpm test:visual` waits for.
   const draft = search.page;
-  const [drawn, setDrawn] = useState(!draft);
+  const [drawn, setDrawn] = useState(false);
 
   // The view sends the theme and background as they change, and edits.
   useEffect(() => {
@@ -261,6 +271,7 @@ export default function WorkshopFramePage(): ReactNode {
       {labelled && (
         <button
           type="button"
+          data-workshop-label
           onClick={() => tell({ source: "workshop", type: "focus", state })}
           className={
             block
@@ -280,17 +291,18 @@ export default function WorkshopFramePage(): ReactNode {
       ref={root}
       id="main-content"
       data-workshop-frame={search.id}
+      data-drawn={drawn || undefined}
       // A site block shows the site's dark mode, where it has one, as the
       // editor's canvas does.
       data-scheme={block ? view.theme : undefined}
       className="min-w-0"
     >
-      {!entry ? (
-        <p className="p-6 text-muted-foreground">
-          {search.id || "This"} has no workshop.
-        </p>
-      ) : block ? (
-        <Suspense fallback={null}>
+      <Suspense fallback={null}>
+        {!entry ? (
+          <p className="p-6 text-muted-foreground">
+            {search.id || "This"} has no workshop.
+          </p>
+        ) : block ? (
           <BlockStates
             name={entry.name}
             states={states}
@@ -299,21 +311,29 @@ export default function WorkshopFramePage(): ReactNode {
             edits={live?.props}
             styles={live?.site}
           />
-        </Suspense>
-      ) : (
-        workshop &&
-        states.map((state) => {
-          const patch = edited(state);
-          return cell(
-            state,
-            <WorkshopState
-              entry={workshop}
-              state={state}
-              props={patch && { ...workshop.states[state], ...patch }}
-            />,
-          );
-        })
-      )}
+        ) : (
+          workshop &&
+          states.map((state) => {
+            const patch = edited(state);
+            return cell(
+              state,
+              <WorkshopState
+                entry={workshop}
+                state={state}
+                props={patch && { ...workshop.states[state], ...patch }}
+              />,
+            );
+          })
+        )}
+        {/* Commits with the states, so only once nothing beside it suspends. */}
+        <Drawn onDrawn={setDrawn} />
+      </Suspense>
     </main>
   );
+}
+
+/** Says the states beside it have drawn: a Suspense boundary commits them together. */
+function Drawn({ onDrawn }: { onDrawn: (drawn: true) => void }) {
+  useLayoutEffect(() => onDrawn(true), [onDrawn]);
+  return null;
 }

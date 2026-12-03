@@ -120,3 +120,15 @@ export const workshopFrameSearch = z.object({
   node: z.string().max(100).optional().catch(undefined),
 });
 export type WorkshopFrameSearch = z.infer<typeof workshopFrameSearch>;
+
+/**
+ * The UI kit's public frame (PRD 108, part C2): the workshop's frame for a
+ * UI kit component (`ui:<name>`) only, which the site's /ui-kit page draws
+ * in. A first path segment of its own, so no page can take it. Any other
+ * id is dropped, so the frame draws "no workshop", and so are a page and a
+ * background.
+ */
+export const uiKitFramePath = "/ui-kit-frame";
+export const uiKitFrameSearch = workshopFrameSearch
+  .pick({ state: true, theme: true })
+  .extend({ id: z.string().max(200).startsWith("ui:").catch("") });

@@ -539,6 +539,59 @@ that pans the canvas doesn't count as a click, and the click after a pan that en
 middle-button or touch pan) does: the next press clears the pan, and Enter on a card always opens
 it, however soon after a pan. No timer decides this, since input can run ahead of one.
 
+**Visual checks** (PRD 108, part C2). `pnpm test:visual` screenshots every workshop state at each
+of its widths, in the workshop's own frame, and compares each with its baseline under
+`apps/web/tests/visual/baselines/<platform>/`. Every UI kit, site block and feature entry is in
+it. Any changed pixel fails, with a diff image in `apps/web/test-results/visual/`.
+`pnpm test:visual --update` writes the baselines that changed and deletes the ones no state draws
+any more (a state renamed, a width dropped). Commit them with the change.
+
+- The run has two steps (`tests/visual/run.ts`). `tests/visual/index.test.ts` lists the entries
+  under vitest, because they live in code only Vite can load, and writes the list to
+  `node_modules/.cache/visual/index.json`. Then `playwright.visual.config.ts` runs
+  `tests/visual/workshop.spec.ts`, which reads only that list.
+- Each state draws the same way every time. The API is stubbed (an admin's session, 404 for the
+  rest), every other host is refused, and the clock is fixed. It uses the light theme, reduced
+  motion, and no animations, transitions or caret. Fonts and images load before the shot, and it
+  waits for the frame's `data-drawn`, which the frame sets once its states have committed.
+  Images, video, canvas and frames inside a state are masked grey, because their contents aren't
+  the component's look. A state's name button (`data-workshop-label`) and cell border are hidden,
+  and a state taller than 1200 px is cut there.
+- A state drawn in the flow is shot as its own cell. A workshop with `minHeight` (a dialog, a
+  menu) gets a page per state, that tall, as the component view draws it. A cell that draws
+  nothing is still shot (1 px tall), and the run notes it.
+- What can't draw the same way twice goes in `tests/visual/skips.ts`, by id (`block:UiKit`) or
+  by state (`ui:Toaster#error`), with its reason. `pnpm verify` runs `index.test.ts`, which fails
+  when a key names nothing or has no reason. The visual run itself isn't in `pnpm verify`, which
+  stays as fast as it was.
+- Baselines are drawn by Chromium on macOS, where the merge gate runs. Another platform draws
+  text differently, so it gets a folder of its own, and there's no CI job for it. It runs against
+  the dev server on `WEB_PORT`, like the e2e suite. If a dev server is already running there, the
+  run reuses it, so restart it after changing `packages/`, or it may draw the old code.
+- Anything that opens on a pointer or a timer must open from its state's props. The Tooltip takes
+  `open`, and the context menu's open state sends the `contextmenu` event itself as it mounts.
+
+**The UI kit's public frame and /ui-kit** (PRD 108, part C2). The site's `/ui-kit` page
+(`UiKit` block) shows the UI kit live, in the site's look. Every UI kit workshop gets a card,
+grouped by its file, each drawing one state in a `LiveFrame` scaled to the card. A frame is at
+least 390 px wide. A state's button draws that state in a new frame. Light and Dark send the theme
+to every frame (`view`) without loading them again. The cards share `frames.ts`'s places and turns
+like Admin → Design's, and let go of a frame once it's far off screen (`keepLoaded={false}`).
+
+- The frames load `/ui-kit-frame` (`features/design/kit-frame.tsx`), the workshop's frame with
+  no admin gate. It takes only `id`, `state` and `theme` from its address (`uiKitFrameSearch`).
+  Any id that isn't `ui:` draws "This has no workshop.", so a site block, a feature component or
+  a page's draft never draws there.
+- A UI kit state reads nothing from the server. The frame borrows the page's session through
+  `lendsSession`, including a visitor's `null`, so a frame never asks for it. The root renders the
+  frame bare and untracked, like the workshop's.
+- `/ui-kit-frame` is in `appPaths` (served as the app shell with `noindex`, and disallowed in
+  `robots.txt`) and in `reservedPaths`, so no page can take the slug.
+- The gallery (`site/blocks/pages/ui-kit-gallery.tsx`) is a lazy chunk, loaded only after the
+  page has hydrated, so other site pages never load the UI kit's workshops and the server render
+  doesn't suspend. In the editor a card shows its `drawing` label instead of a frame, and frames
+  never draw inside another frame (`isTopWindow`), so the block draws no frames in the workshop.
+
 ### Live props, tokens and the code dock
 
 **In the URL** (`live-edits.ts`). The view keeps two edits in its URL: `props` and `tokens`. Each
@@ -834,6 +887,17 @@ the scheme goes as a `view` message).
   forced pseudo-classes.
 - `packages/ui/src/workshops.ts` (`@repo/ui/workshops`) and
   `packages/ui/src/components/*.workshop.tsx`: the UI kit's workshops.
+- Visual checks (PRD 108, part C2): `apps/web/tests/visual/` (`run.ts`, `index.test.ts`,
+  `visual-index.ts`, `workshop.spec.ts`, `skips.ts` and the committed `baselines/`) and
+  `apps/web/playwright.visual.config.ts`.
+- The UI kit on the site (PRD 108, part C2):
+  - `apps/web/src/features/design/kit-frame.tsx` and `uiKitFramePath`/`uiKitFrameSearch` in
+    `search.ts`: the public frame; `frame.tsx`'s `WorkshopFrame` draws both;
+  - `apps/web/src/features/site/blocks/pages/ui-kit.tsx` (the block) and `ui-kit-gallery.tsx`
+    (the groups and cards);
+  - `packages/contracts/src/site-template/pages/ui-kit.ts` (the template page), `UiKit` in
+    `siteBlockNames`, and `ui-kit-frame` in `appPaths` (`seo.ts`) and `reservedPaths`
+    (`site.ts`).
 - Feature components' workshops (PRD 108, part C1): `apps/web/src/features/**/*.workshop.tsx`
   beside each component, listed in `apps/web/src/features/design/feature-workshops.ts` with the
   threshold, the folders skipped and the components left out; `feature-frames.tsx` holds the
@@ -887,6 +951,10 @@ the scheme goes as a `view` message).
 2. Add the file to `uiWorkshopFiles` in `packages/ui/src/workshops.ts`.
 3. Run `pnpm --filter @repo/web exec vitest run tests/workshop.test.tsx`. The coverage test fails
    and names the file or export that has no workshop. The smoke test draws every state.
+4. Run `pnpm test:visual --update`, look at the new baselines, and commit them. A state that
+   can't draw the same way twice goes in `tests/visual/skips.ts` with its reason.
+5. `/ui-kit` shows it on its own. A new file goes in one of `groupFiles`' groups in
+   `ui-kit-gallery.tsx`; until then it shows as a group of its own, last.
 
 A new site block needs no workshop file. Its catalogue example and schema give it its states.
 
@@ -1019,6 +1087,11 @@ mistakes there.
   `Object.hasOwn`, so `?node=constructor` or `__proto__` finds nothing.
 - **A feature's frame never calls the API.** Its states take fixtures through props or a seeded
   query client with fetching off. The smoke test fails on any request.
+- **The public frame draws the UI kit only.** `/ui-kit-frame` has no admin gate, so it takes
+  nothing from its address but a `ui:` id, a state and a theme, and borrows the page's session
+  instead of asking for it. Never let it draw a block, a feature component or a draft, and never
+  give a UI kit state anything that reads the server. `tests/e2e/ui-kit.spec.ts` fails if a
+  frame on `/ui-kit` calls the API for anything of its own.
 - **The workshop draws what's in the bundle.** Workshop files ship with the admin's code, like the
   components themselves. Never put real customer data or secrets in a state.
 - **The manifest comes from the build.** Don't commit it or write it by hand. The server build
@@ -1035,9 +1108,21 @@ pnpm --filter @repo/server exec tsx --test tests/unit/design-manifest.test.ts te
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/design.test.ts
 TEST_DATABASE_URL=... pnpm --filter @repo/server exec tsx --test tests/integration/compare.test.ts tests/integration/compare-sources.test.ts
 pnpm --filter @repo/web exec vitest run tests/design.test.ts tests/design-graph.test.ts tests/design-frames.test.tsx tests/workshop.test.tsx tests/workshop-live.test.tsx tests/feature-workshops.test.tsx tests/design-compare.test.ts
-pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/design-map.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts tests/e2e/workshop-features.spec.ts tests/e2e/design-compare.spec.ts tests/e2e/design-compare-sources.spec.ts
+pnpm --filter @repo/web exec playwright test tests/e2e/design.spec.ts tests/e2e/design-map.spec.ts tests/e2e/workshop.spec.ts tests/e2e/workshop-live.spec.ts tests/e2e/workshop-features.spec.ts tests/e2e/design-compare.spec.ts tests/e2e/design-compare-sources.spec.ts tests/e2e/ui-kit.spec.ts
 pnpm design:main          # builds main for Compare with main; then open a component's view
+pnpm test:visual          # every workshop state against its baseline (macOS Chromium)
+pnpm test:visual --update # write the baselines that changed; -g ui:Button for one entry
 ```
+
+- Visual checks (PRD 108, part C2): `pnpm test:visual` fails on any changed pixel, on a baseline
+  missing for a state, and on a baseline no state draws. `tests/visual/index.test.ts`, in
+  `pnpm verify`, checks the skip list and that every UI kit, block and feature entry is listed.
+- `tests/e2e/ui-kit.spec.ts`, on desktop and on a phone, signed out with the API stubbed: the
+  page's heading, a card for each component in each group, the Button drawn in the public frame,
+  a state's button drawing that state in a new frame, Dark redrawing it without loading it again,
+  a group's link, no frame calling the API for anything of its own, and no sideways scroll at
+  390 px. It also checks the public frame draws a `ui:` id and refuses a block's and a feature
+  component's.
 
 - The Map (PRD 107, part C):
   - `tests/unit/design-manifest.test.ts` checks a route's `links` from this repo (sign-in and

@@ -13,12 +13,15 @@ const fetchSession = async (signal: AbortSignal) =>
   unwrap(await authClient.getSession({ fetchOptions: { signal } }));
 export const sessionOptions = queryOptions({
   queryKey: sessionKey,
-  // A frame in Admin → Design takes the session of the page around it
-  // (lib/frame-session.ts) and keeps it while it's drawn.
-  queryFn: async ({ signal }) =>
-    (borrowedSession() as
+  // A frame in Admin → Design or on /ui-kit takes the session of the page
+  // around it, or that it has none (lib/frame-session.ts), and keeps it
+  // while it's drawn.
+  queryFn: async ({ signal }) => {
+    const borrowed = borrowedSession() as
       | Awaited<ReturnType<typeof fetchSession>>
-      | undefined) ?? fetchSession(signal),
+      | undefined;
+    return borrowed !== undefined ? borrowed : fetchSession(signal);
+  },
   staleTime: framedSession ? Number.POSITIVE_INFINITY : 0,
   retry: false,
 });

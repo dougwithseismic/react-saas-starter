@@ -22,6 +22,7 @@
     "db:migrate": "pnpm --filter @repo/db db:migrate",
     "db:studio": "pnpm --filter @repo/db db:studio",
     "test:e2e": "pnpm --filter @repo/web test:e2e",
+    "test:visual": "pnpm --filter @repo/web test:visual",
     "demos:record": "pnpm --filter @repo/web demos:record",
     "demos:publish": "pnpm --filter @repo/server demos:publish"
   },

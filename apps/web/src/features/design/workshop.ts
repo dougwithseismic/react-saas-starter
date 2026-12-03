@@ -93,9 +93,12 @@ export function workshopEntry(id: string): WorkshopEntry | null {
   return null;
 }
 
-/** A frame's address. */
-export function frameSrc(search: WorkshopFrameSearch) {
-  return `${workshopFramePath}${defaultStringifySearch(search)}`;
+/** A frame's address: the workshop's, or `path` (the UI kit's public one). */
+export function frameSrc(
+  search: WorkshopFrameSearch,
+  path: string = workshopFramePath,
+) {
+  return `${path}${defaultStringifySearch(search)}`;
 }
 
 /** A page's draft in a frame (PRD 107, part B), or one block of it. */

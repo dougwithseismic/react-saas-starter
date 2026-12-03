@@ -325,13 +325,16 @@ export function Tooltip({
   content,
   children,
   side = "bottom",
+  open,
 }: {
   content: ReactNode;
   children: ReactNode;
   side?: "top" | "right" | "bottom" | "left";
+  /** Holds it open (or shut) whatever the pointer does. */
+  open?: boolean;
 }) {
   return (
-    <TooltipPrimitive.Root>
+    <TooltipPrimitive.Root open={open}>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content

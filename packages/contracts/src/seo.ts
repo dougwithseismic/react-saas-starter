@@ -66,6 +66,8 @@ export const appPaths = [
   "sign-in",
   "sign-up",
   "two-factor",
+  // The UI kit's frames (PRD 108, part C2): what /ui-kit draws in, not a page.
+  "ui-kit-frame",
 ] as const;
 
 /** Bots the default robots.txt welcomes by name (search and assistants). */

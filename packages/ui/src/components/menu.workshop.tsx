@@ -34,32 +34,23 @@ import {
 } from "./menu";
 
 /**
- * Opens what only a pointer opens (a tooltip, a context menu) by sending
- * the event to the first element inside, once it's drawn.
+ * Opens what only a pointer opens (a context menu) by sending the event to
+ * the first element inside, once it's drawn.
  */
-function Opened({
-  event,
-  children,
-}: {
-  event: "pointermove" | "contextmenu";
-  children: ReactNode;
-}) {
+function Opened({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const target = box.current?.firstElementChild;
     if (!target) return;
     const rect = target.getBoundingClientRect();
-    const at = {
-      bubbles: true,
-      clientX: rect.left + Math.min(rect.width / 2, 40),
-      clientY: rect.top + rect.height / 2,
-    };
     target.dispatchEvent(
-      event === "contextmenu" || typeof PointerEvent !== "function"
-        ? new MouseEvent(event, at)
-        : new PointerEvent(event, { ...at, pointerType: "mouse" }),
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        clientX: rect.left + Math.min(rect.width / 2, 40),
+        clientY: rect.top + rect.height / 2,
+      }),
     );
-  }, [event]);
+  }, []);
   return (
     <div ref={box} className="inline-block">
       {children}
@@ -158,11 +149,7 @@ export default {
           {children}
         </ContextMenu>
       );
-      return state === "open" ? (
-        <Opened event="contextmenu">{menu}</Opened>
-      ) : (
-        menu
-      );
+      return state === "open" ? <Opened>{menu}</Opened> : menu;
     },
     states: {
       default: {
@@ -243,14 +230,8 @@ export default {
   Tooltip: workshop(Tooltip, {
     parts: ["TooltipProvider"],
     minHeight: 120,
-    frame: (children, state) => (
-      <TooltipProvider delayDuration={0}>
-        {state === "open" ? (
-          <Opened event="pointermove">{children}</Opened>
-        ) : (
-          children
-        )}
-      </TooltipProvider>
+    frame: (children) => (
+      <TooltipProvider delayDuration={0}>{children}</TooltipProvider>
     ),
     states: {
       default: {
@@ -259,6 +240,7 @@ export default {
       },
       open: {
         content: "Copy the link",
+        open: true,
         children: <Button variant="secondary">Share</Button>,
       },
       side: {

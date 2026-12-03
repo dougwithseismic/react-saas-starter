@@ -437,3 +437,97 @@ Checked read-only in production as the demo viewer:
   lists no `/api/` request.
 
 Open: part C2 (`pnpm test:visual` baselines, the public Components page, the Map graph).
+
+### Part C2 (2026-12-03)
+
+Visual checks for every workshop state, and the UI kit live on the site at `/ui-kit`.
+
+**`pnpm test:visual`.** It screenshots every workshop state at each of its widths in the
+workshop's own frame, and compares each shot with a committed baseline.
+`pnpm test:visual --update` writes the baselines that changed and deletes the ones no state
+draws any more.
+
+- **Web:**
+  - `apps/web/tests/visual/`:
+    - `run.ts`: the two steps;
+    - `index.test.ts`: lists the entries under vitest, because they live in code only Vite can
+      load, and checks the skip list;
+    - `visual-index.ts`: the list's shape, where it's written and the baselines' names;
+    - `workshop.spec.ts`: the shots;
+    - `skips.ts`: what's left out and why;
+    - `baselines/darwin/`: 1,563 PNGs, 14.3 MB in all (site blocks 10.6 MB, the UI kit 2.4 MB,
+      feature components 1.3 MB).
+  - `apps/web/playwright.visual.config.ts`: Chromium only, no retries, zero pixels of difference,
+    and the baselines under a folder per platform.
+  - `frame.tsx` sets `data-drawn` on `<main>` once its states have committed. A `Drawn` marker
+    inside the same Suspense boundary commits with them, so a lazy block or feature chunk is in
+    before the shot. A state's name button carries `data-workshop-label`, which the run hides.
+  - `packages/ui`: the Tooltip takes `open`, and its workshop's open state uses it. The context
+    menu's open state still sends `contextmenu`.
+- **Root:** `pnpm test:visual` passes its arguments to the web app's script.
+- Every UI kit entry, site block and feature component is in the run: 205 entries (69 UI kit,
+  111 blocks and 25 feature components) and 1,563 shots, about six minutes with four workers.
+  One entry is skipped: `block:UiKit`, whose gallery loads after the frame has drawn and whose
+  components are each checked as a `ui:` entry.
+
+**`/ui-kit`.** A template page, a `PageHero`, the `UiKit` block and `LetsTalk`. Each UI kit
+workshop gets a card, in eight groups (Basics, Forms, Menus and overlays, Navigation, Data,
+Feedback, App chrome, Patterns). A card draws one state in a `LiveFrame` at least 390 px wide,
+scaled to the card. Its state buttons draw another state, and Light and Dark switch every frame's
+theme without loading it again.
+
+- **Web:**
+  - `features/design/kit-frame.tsx` at `/ui-kit-frame`: the workshop's frame
+    (`WorkshopFrame`, split out of the route component in `frame.tsx`) with no admin gate. Its
+    search (`uiKitFrameSearch`) takes only `id`, `state` and `theme`, and drops any id that
+    isn't `ui:`, which then draws "no workshop";
+  - `live-frame.tsx` and `frameSrc` take the frame's path; the root route treats
+    `/ui-kit-frame` as a frame (bare and untracked);
+  - `site/blocks/pages/ui-kit.tsx` (the block, with labels as its only props) and
+    `ui-kit-gallery.tsx` (a lazy chunk, loaded once the page has hydrated);
+  - `lib/frame-session.ts` lends a visitor's `null` session too, and `sessionOptions` takes it,
+    so a frame on the public page never asks for the session.
+- **Contracts:** `uiKitPage` in the template (after the changelog), `uiKit` in `sitemap` (the
+  template's paths), `UiKit` in `siteBlockNames`, and `ui-kit-frame` in `appPaths` and
+  `reservedPaths`.
+- **Server:** `template-versions.json` regenerated. The template is point 43 (main had 42); the
+  lead renumbers it at merge. Besides adding `ui-kit`, it refreshes `/` and
+  `/customers/this-site`, which count the site blocks (`siteBlockNames.length`). No migration,
+  no new dependency.
+- **Tests:** `apps/web/tests/e2e/ui-kit.spec.ts` (desktop and mobile), and a `null` session case
+  in `tests/design-frames.test.tsx`.
+
+Decisions made while building:
+
+- **No CI job.** GitHub Actions are off, so the baselines are drawn by Chromium on macOS and
+  checked locally before merge. Another platform gets its own folder.
+- **The page is `/ui-kit`, not `/components`.** PRD 78 part A's feature page took
+  `features/reusable-components` (the editor's reusable components), and "components" alone
+  would read as that.
+- **A public frame of its own.** The admin frame stays behind the admin gate. The public one
+  draws the same component, but only for a `ui:` id, from the workshop files alone, so it reads
+  nothing private. A visitor's frames borrow the page's `null` session rather than each asking
+  the auth endpoint, whose rate limit the page shares.
+- **The Tooltip takes `open`.** Its workshop used to open it with a synthetic `pointermove`, and
+  React's StrictMode cleanup cleared Radix's open timer, so the open state sometimes drew shut.
+  A controlled `open` draws it open every time.
+- **Masks.** Images, video, canvas and nested frames are masked grey: their contents aren't the
+  component's look, and photos would make the baselines heavy.
+- Each frame still asks for the cookie banner's mode once as it loads, as every copy of the app
+  does when its page doesn't carry the mode, which the dev server's never does. In production the
+  shell carries it, so a frame asks only on a regional banner the visitor hasn't answered.
+
+Open:
+
+- 67 site block states draw nothing in the workshop (a 1 px cell): 42 defaults and 25 empties.
+  They're the blocks that read the server (courses, members' pages, the store, the newsletter,
+  answers, the glossary) and containers or embeds with nothing in them until content is added
+  (Grid, Item, Tabs, Slideshow, the split test, image, video, map and HTML embeds). Their
+  baselines hold that, so a block that starts drawing shows as a change. Giving them fixtures is
+  workshop work, not the visual run's.
+- Each frame asks for the cookie banner's mode once as it loads (above). The fix would be for a
+  frame that borrows its page's session to skip that too (`askServer` in `lib/consent.ts`), but
+  that also changes Admin → Design's page previews (no banner or custom code there on a regional
+  banner), so it's left for a decision.
+- No link to `/ui-kit` in the site's header or footer yet.
+- The Map graph shipped with PRD 107 part C.
