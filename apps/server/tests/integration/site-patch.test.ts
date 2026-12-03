@@ -1567,6 +1567,9 @@ test("the header's update waits for a Get started page that can't be added", {
       [header.slug]: [pageFingerprint(old)],
       [getStarted.slug]: [pageFingerprint(getStarted)],
     },
+    // The release before had the header and no Get started page, whichever
+    // point the template is at now.
+    earlier: [header.slug],
     forms: ((tx, options) =>
       installShowcaseForms(tx, options)) satisfies Parameters<
       typeof runSitePatch
