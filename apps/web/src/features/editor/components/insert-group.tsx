@@ -26,6 +26,21 @@ import { useComponentTools } from "./tools";
 /** Past this many, the group offers a search. */
 const searchFrom = 7;
 
+/**
+ * Whether what Insert lists under its Components can show yet. The group
+ * leads the tab and grows when the site's components arrive (or fail to),
+ * which would push every block below it down under the pointer: a press on
+ * Text would then click, or drag, whatever slid under it, since the browser
+ * picks what a drag carries from what's under the press when the pointer
+ * starts to move. So the blocks wait for the list; a canvas without the
+ * group (a form's) doesn't.
+ */
+export function useComponentsListed() {
+  const tools = useComponentTools();
+  const list = useQuery(componentsOptions);
+  return !tools || !list.isPending;
+}
+
 export function ComponentsGroup() {
   const tools = useComponentTools();
   const list = useQuery(componentsOptions);

@@ -2595,7 +2595,11 @@ each would drop), and the publish checks include forms inside them. A split
 test's variant editor opens a component the same way (`variantEditorSearch`), and Back returns
 to the variant. Making a component that then fails to save ungroups the selection again; if an
 undo takes a made component's last instance off the page, a toast offers Delete component
-(`MadeWatch`). Insert → Components draws a thumbnail only once it's near the viewport.
+(`MadeWatch`). Insert → Components draws a thumbnail only once it's near the viewport. It
+leads the Insert tab and changes height when the list arrives or fails, so the tab shows only
+"Loading components…" until then (`useComponentsListed`): blocks shown earlier would slide
+under the pointer, and the browser takes what a drag carries from what's under the press when
+the pointer starts moving. A form's Insert tab has no Components and doesn't wait.
 Copying layers that hold instances also writes a `plain` copy, expanded with the drafts
 (`withPlain`); pasting where the component is unknown, or into a component's canvas, uses it
 (`layersForSite`); a paste into the same main keeps the layers' ids (`remapLayers`).
