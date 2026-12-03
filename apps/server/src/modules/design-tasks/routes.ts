@@ -96,15 +96,24 @@ async function readTask(request: Request) {
 /**
  * A task as the read-only demo account reads it (PRD 114): who asked by
  * their initials. What was asked, the agent's note, its files and the
- * screenshots are the design work and read whole, except a task made from
- * a note (Fix with agent), whose text is the note's words: hidden, as they
- * are on the note.
+ * images are the design work and read whole, as an admin's uploads in the
+ * media library do. A task made from a note (Fix with agent) is the
+ * exception: its text is the note's words, and the agent's word on it (its
+ * note, its files' notes) can quote them, so they're hidden, as they are
+ * on the note.
  */
 function taskShown(task: DesignTask, privacy: Privacy): DesignTask {
   const shown = privacy.who(task);
-  return task.preset === "fix"
-    ? { ...shown, text: privacy.text(task.text) }
-    : shown;
+  if (task.preset !== "fix") return shown;
+  return {
+    ...shown,
+    text: privacy.text(task.text),
+    note: privacy.text(task.note),
+    files: shown.files.map((file) => ({
+      ...file,
+      note: privacy.text(file.note),
+    })),
+  };
 }
 
 export function designTaskRoutes(auth: Auth, tasks: DesignTasks) {

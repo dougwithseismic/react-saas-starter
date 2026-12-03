@@ -44,6 +44,19 @@ const manifest: DesignManifest = {
       renders: [],
       uses: 174,
     },
+    {
+      id: "block:PricingPlans",
+      kind: "block",
+      name: "Pricing plans",
+      code: "PricingPlans",
+      group: "Pricing",
+      file: "apps/web/src/features/site/blocks/pricing-plans.tsx",
+      line: 12,
+      props: [],
+      moreProps: 0,
+      renders: [],
+      uses: 3,
+    },
   ],
 };
 
@@ -261,6 +274,22 @@ test("annotations: pinned on components, sent to the agent, reviewed in compare 
       ],
       [{ component: target, pin: pin(390), body: "   " }, 400],
       [{ component: "javascript:alert(1)", pin: pin(390), body: "x" }, 400],
+      // An element or state is named as the app names one, never in a
+      // person's words: everyone who can see the note reads them whole.
+      ...[
+        "Margot Quillfeather",
+        "Ask margot@fernmail.example",
+        "Call 07700 900461",
+      ].map((name): [unknown, number] => [
+        { component: target, pin: pin(390, name), body: "x" },
+        400,
+      ]),
+      ...["Ask Margot", "07700900461", "margot07700900461"].map(
+        (state): [unknown, number] => [
+          { component: target, pin: { ...pin(390), state }, body: "x" },
+          400,
+        ],
+      ),
     ];
     for (const [body, status] of refused)
       assert.equal(
@@ -796,6 +825,18 @@ test("annotations: pinned on components, sent to the agent, reviewed in compare 
     );
     assert.equal(gone.annotation, null);
     assert.ok(await lastAudit("annotation.deleted", second.id));
+    // A pin on the whole component is named after it, as its code is.
+    const whole = await ok<Annotation>(
+      await call("POST", "/api/admin/design/annotations", admin.cookie, {
+        component: "block:PricingPlans",
+        pin: { ...pin(390, "PricingPlans"), state: "readOnly" },
+        body: "Too much padding all round",
+      }),
+      201,
+    );
+    noteIds.push(whole.id);
+    assert.equal(whole.pin.element.name, "PricingPlans");
+    assert.equal(whole.pin.state, "readOnly");
     // A page's comment routes don't reach a note.
     assert.equal(
       (

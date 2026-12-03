@@ -44,6 +44,37 @@ export const annotationPathPattern = /^(?:\d{1,4}(?:\.\d{1,4}){0,40})?$/;
 export const annotationViews = ["workshop", "compare"] as const;
 export type AnnotationView = (typeof annotationViews)[number];
 
+// A pin's element and state read whole to everyone who can see the note, a
+// read-only demo account too (PRD 114), so neither can be a sentence: what
+// the app writes there never holds an "@" or more than four digits.
+const fewDigits = (value: string) => (value.match(/\d/g)?.length ?? 0) <= 4;
+
+/**
+ * What the app calls an element a pin snapped to inside a component
+ * (`nameOf` in the web app's annotate/snap.ts): a slot, class, role or tag
+ * name in sentence case ("Button", "Menu item", "Price card"). A pin on
+ * the whole component is named after the component instead, which only the
+ * server can check.
+ */
+export function isAnnotationElementLabel(name: string): boolean {
+  const first = name.slice(0, 1);
+  return (
+    name === first.toUpperCase() + name.slice(1).toLowerCase() &&
+    !/\s{2}|@/.test(name) &&
+    fewDigits(name)
+  );
+}
+
+/**
+ * A workshop state's name as its code writes it (`default`, `hover`,
+ * `readOnly`, `danger-solid`).
+ */
+export const annotationStatePattern = /^[A-Za-z][A-Za-z0-9-]{0,59}$/;
+const annotationStateSchema = z
+  .string()
+  .regex(annotationStatePattern, "Not a state's name")
+  .refine(fewDigits, "Not a state's name");
+
 /**
  * The element a pin snapped to: the component it names (`Button`,
  * `PricingCard`) and where it is, as child indexes from its state's root
@@ -76,6 +107,14 @@ export const annotationPinSchema = z.strictObject({
 });
 export type AnnotationPin = z.infer<typeof annotationPinSchema>;
 
+/**
+ * A new pin, whose state is a workshop state's name. What's read back keeps
+ * the looser shape, so a note pinned before the check still lists.
+ */
+const newPinSchema = annotationPinSchema.extend({
+  state: annotationStateSchema.nullable(),
+});
+
 export const annotationTargetSchema = z
   .string()
   .regex(designTargetPattern, "Not a component's id");
@@ -87,7 +126,7 @@ export const annotationCreateSchema = z.strictObject({
     .regex(variantIdPattern, "Not a variant's id")
     .nullable()
     .default(null),
-  pin: annotationPinSchema,
+  pin: newPinSchema,
   body: commentBodySchema,
 });
 export type AnnotationCreate = z.input<typeof annotationCreateSchema>;

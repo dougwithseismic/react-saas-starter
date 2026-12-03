@@ -674,6 +674,7 @@ test("MCP analytics hides versions that aren't one, and the demo login's own ses
     "0.9.0-rc1",
     "1.107.0-insider",
     "2025.1",
+    "2025.12.31",
   ])
     assert.equal(usage(shaped), shaped);
   for (const named of [
@@ -684,6 +685,10 @@ test("MCP analytics hides versions that aren't one, and the demo login's own ses
     "1.2.3-beta-margot",
     "1.0+margot",
     "quillfeather-1",
+    // A phone number split like a version has more digits than one needs.
+    "07700.900461",
+    "7700.900.461",
+    "1.0.0-rc.7700.900461",
   ])
     assert.equal(usage(named), hiddenInDemo);
 

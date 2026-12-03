@@ -49,10 +49,15 @@ const named = new Set([
 ]);
 const other = /^Other \((.*)\)$/s;
 // A version as clients write one: digits and dots, and a short pre-release
-// (2.1.4, v1.107.0, 1.0.0-beta.2, 0.9.0-rc1). Anything else can carry a
-// name ("1.0-margot"), so it's hidden.
+// (2.1.4, v1.107.0, 1.0.0-beta.2, 0.9.0-rc1, 2025.12.31). Anything else can
+// carry a name ("1.0-margot"), so it's hidden, and so is one with more
+// digits than a version needs: a phone number split by dots
+// ("07700.900461") has ten or more.
 const version =
   /^v?\d{1,6}(?:\.\d{1,6}){0,3}(?:-(?:(?:alpha|beta|rc|pre|preview|dev|next|canary|nightly|insiders?|snapshot)\d{0,6}|\d{1,6})(?:[.-]\d{1,6}){0,3})?$/i;
+const versionDigits = 8;
+const isVersion = (value: string) =>
+  version.test(value) && value.replace(/\D/g, "").length <= versionDigits;
 // The demo seed's sessions: `c:sample_…` and `d:sample_…` (PRD 113).
 const sampleSession = (key: string | null | undefined) =>
   isSampleData(key) || /^[a-z]:sample_/.test(key ?? "");
@@ -145,7 +150,7 @@ function unknownToolsShown(rows: McpToolUsage[]): McpToolUsage | null {
 }
 
 const versionShown = (value: string | null) =>
-  value === null || version.test(value) ? value : hiddenInDemo;
+  value === null || isVersion(value) ? value : hiddenInDemo;
 const hidden = (value: string | null) => (value === null ? null : hiddenInDemo);
 
 // Matches nothing: what a filter on a caller's own name becomes, and what

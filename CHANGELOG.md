@@ -22,6 +22,8 @@
   files and payout details answer "This account is read-only".
 - Opening a new form answer from the demo account no longer marks it read, and its list of
   signed-in devices shows only its own.
+- A note's part and state only take the names the app gives them ("Menu item", `hover`), since
+  everyone who can see the note reads them, the demo account too.
 - You and your other admins see everything as before.
 
 ### Pin notes on any component and send them to your agent (PRD 111, part A) · New

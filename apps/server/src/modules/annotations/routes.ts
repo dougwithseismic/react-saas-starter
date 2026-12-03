@@ -49,14 +49,16 @@ const commentParams = noteParams.extend({ commentId: z.uuid() });
 /**
  * A note as the read-only demo account reads it (PRD 114), as a page's
  * comments read: who wrote, was mentioned and resolved it by their
- * initials and no avatar, and what a real person wrote hidden. Where it's
- * pinned, its status and its design task read whole.
+ * initials and no avatar, and what a real person wrote hidden, with the
+ * agent's word on its task, which can quote it. Where it's pinned and its
+ * status read whole.
  */
 function annotationShown(note: Annotation, privacy: Privacy): Annotation {
   return {
     ...note,
     resolvedBy: commenterShown(note.resolvedBy, privacy),
     comments: note.comments.map((comment) => commentShown(comment, privacy)),
+    task: note.task && { ...note.task, note: privacy.text(note.task.note) },
   };
 }
 

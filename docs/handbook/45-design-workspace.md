@@ -261,7 +261,14 @@ agent.
 - The read-only demo account sees the notes but can't pin, reply, resolve or send them. It sees
   who wrote, was mentioned in or resolved one by their initials, and what they wrote reads
   "Hidden in the demo", as on a page's comments (PRD 114). A design task made from a note hides
-  the note's words the same way.
+  the note's words the same way, and so does the agent's note on it (on the task, its files and
+  the note), which can quote them. An agent's reply or "fixed" waiting for approval hides what it
+  would post and what came back.
+- The part a pin is on and its state read whole everywhere, the inbox and the audit log included,
+  so the server takes only the names the app writes: a part named in sentence case, as the
+  annotate layer names one ("Button", "Menu item"), or after its component ("Pricing plans" or
+  `PricingPlans`), and a state as a workshop's code names one (`hover`, `readOnly`), with no "@"
+  and at most four digits. Anything else is refused with 400.
 
 Part B adds pins on app pages and the Map, Clear resolved, and email digests.
 

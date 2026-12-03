@@ -152,7 +152,13 @@ test("the read-only demo login never shows a real person", {
     spaces: [] as string[],
     media: [] as string[],
     components: [] as string[],
+    proposals: [] as string[],
   };
+  // The note tools' settings before the sweep sets them to approval.
+  const noteWriters = ["reply_to_annotation", "mark_annotation_fixed"];
+  let noteWriterSettings:
+    | (typeof schema.agentToolSettings.$inferSelect)[]
+    | null = null;
 
   // JSON, or a file's bytes with its own headers.
   async function call(
@@ -1137,11 +1143,81 @@ test("the read-only demo login never shows a real person", {
       ),
       201,
     );
-    await ok(
+    const fixed = await ok<{
+      annotations: { task: { id: string } | null }[];
+    }>(
       await call("POST", "/api/admin/design/annotations/fix", admin.cookie, {
         ids: [note.id],
       }),
     );
+    const fixTaskId = fixed.annotations[0]?.task?.id;
+    assert.ok(fixTaskId, "Fix with agent made a task");
+    // The agent's word on that task quotes the note, as on its files.
+    await db
+      .update(schema.designTasks)
+      .set({
+        note: `Done what ${person.name} asked: ${person.words}`,
+        files: [
+          {
+            path: "packages/ui/src/heading.variants/calm.tsx",
+            name: "Calm",
+            note: `As ${person.name} said, ${person.words}`,
+          },
+        ],
+      })
+      .where(eq(schema.designTasks.id, fixTaskId));
+    // The agent's calls on the note, waiting for an admin (PRD 51): a
+    // reply and a "fixed", each once approved (the proposal keeps what the
+    // tool returned: the note and its replies) and once waiting (what the
+    // agent would post), all in their words.
+    noteWriterSettings = await db
+      .select()
+      .from(schema.agentToolSettings)
+      .where(inArray(schema.agentToolSettings.name, noteWriters));
+    for (const tool of noteWriters)
+      await ok(
+        await call("PATCH", `/api/admin/agent-tools/${tool}`, admin.cookie, {
+          mode: "approval",
+        }),
+      );
+    const propose = async (tool: string, input: object) => {
+      const queued = await ok<{ result: { proposalId: string } }>(
+        await call("POST", `/api/agent/tools/${tool}`, admin.cookie, { input }),
+      );
+      created.proposals.push(queued.result.proposalId);
+      return queued.result.proposalId;
+    };
+    const proposed = {
+      reply: await propose("reply_to_annotation", {
+        annotationId: note.id,
+        text: `${person.words}, from ${person.name}`,
+      }),
+      replyWaiting: await propose("reply_to_annotation", {
+        annotationId: note.id,
+        text: `Ask ${person.name}: ${person.words}`,
+      }),
+      fixed: await propose("mark_annotation_fixed", {
+        annotationId: note.id,
+        note: `${person.words}, sorted`,
+      }),
+      fixedWaiting: await propose("mark_annotation_fixed", {
+        annotationId: note.id,
+        note: `Told ${person.name}`,
+      }),
+    };
+    for (const id of [proposed.reply, proposed.fixed])
+      assert.equal(
+        (
+          await ok<{ status: string }>(
+            await call(
+              "POST",
+              `/api/admin/agent-tools/proposals/${id}/approve`,
+              admin.cookie,
+            ),
+          )
+        ).status,
+        "approved",
+      );
     await ok(
       await call(
         "POST",
@@ -1883,7 +1959,7 @@ test("the read-only demo login never shows a real person", {
       annotations: {
         id: string;
         pin: { element: { name: string } };
-        task: { id: string } | null;
+        task: { id: string; note: string | null } | null;
         resolvedBy: Person | null;
         comments: { author: Person | null; body: string; mentions: Person[] }[];
       }[];
@@ -1898,6 +1974,7 @@ test("the read-only demo login never shows a real person", {
     assert.ok(theirNote, "the viewer sees their note");
     assert.equal(theirNote.pin.element.name, "Heading");
     assert.ok(theirNote.task, "the note's task is named");
+    assert.equal(theirNote.task.note, hiddenInDemo);
     assert.equal(theirNote.resolvedBy?.name, "M. Q.");
     const [noted, replied] = theirNote.comments;
     assert.equal(noted?.author?.name, "M. Q.");
@@ -1910,6 +1987,8 @@ test("the read-only demo login never shows a real person", {
       id: string;
       preset: string;
       text: string;
+      note: string | null;
+      files: { name: string; note: string }[];
       createdBy: Person | null;
     };
     const asked = await ok<Task>(
@@ -1933,6 +2012,59 @@ test("the read-only demo login never shows a real person", {
     );
     assert.equal(fromNote?.preset, "fix");
     assert.equal(fromNote?.text, hiddenInDemo);
+    // The agent's word on it can quote the note: hidden, on its files too.
+    assert.equal(fromNote?.note, hiddenInDemo);
+    assert.deepEqual(fromNote?.files, [
+      { ...fromNote?.files[0], note: hiddenInDemo },
+    ]);
+    assert.equal(fromNote?.files[0]?.name, "Calm");
+    // The agent's calls on their note hide what it would post and what
+    // came back (the note and its replies), whatever the tool calls them;
+    // an admin reads them whole.
+    type Proposal = {
+      id: string;
+      input: Record<string, unknown>;
+      result: Record<string, unknown> | null;
+    };
+    const proposalsAs = async (cookie: string, status: string) =>
+      (
+        await ok<{ proposals: Proposal[] }>(
+          await call(
+            "GET",
+            `/api/admin/agent-tools/proposals?status=${status}`,
+            cookie,
+          ),
+        )
+      ).proposals;
+    const proposalIn = (list: Proposal[], id: string) => {
+      const found = list.find((each) => each.id === id);
+      assert.ok(found, `proposal ${id} is listed`);
+      return found;
+    };
+    const waiting = await proposalsAs(viewer.cookie, "pending");
+    const decided = await proposalsAs(viewer.cookie, "decided");
+    assert.equal(
+      proposalIn(waiting, proposed.replyWaiting).input.text,
+      hiddenInDemo,
+    );
+    assert.equal(
+      proposalIn(waiting, proposed.fixedWaiting).input.note,
+      hiddenInDemo,
+    );
+    const decidedAsAdmin = await proposalsAs(admin.cookie, "decided");
+    for (const id of [proposed.reply, proposed.fixed]) {
+      const whole = proposalIn(decidedAsAdmin, id).result?.annotation as
+        | { text: string; replies: { text: string }[] }
+        | undefined;
+      assert.match(whole?.text ?? "", /Biscuit knows/, id);
+      assert.ok(
+        whole?.replies.some((reply) => reply.text.includes(person.name)),
+        id,
+      );
+      const shown = proposalIn(decided, id);
+      assert.equal(shown.result?.annotation, undefined, id);
+      assert.deepEqual(found(JSON.stringify(shown)), [], id);
+    }
     assert.equal(
       taskList.tasks.find((each) => each.id === designTask.id)?.text,
       "Calmer spacing on the card",
@@ -2155,6 +2287,23 @@ test("the read-only demo login never shows a real person", {
     );
   } finally {
     const by = <T>(rows: T[]) => rows;
+    if (created.proposals.length)
+      await db
+        .delete(schema.agentToolProposals)
+        .where(inArray(schema.agentToolProposals.id, created.proposals))
+        .catch(() => {});
+    // The note tools as they were before the sweep.
+    if (noteWriterSettings) {
+      await db
+        .delete(schema.agentToolSettings)
+        .where(inArray(schema.agentToolSettings.name, noteWriters))
+        .catch(() => {});
+      if (noteWriterSettings.length)
+        await db
+          .insert(schema.agentToolSettings)
+          .values(noteWriterSettings)
+          .catch(() => {});
+    }
     await db
       .delete(schema.formSubmissions)
       .where(inArray(schema.formSubmissions.formId, by(created.forms)))
