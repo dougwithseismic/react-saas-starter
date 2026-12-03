@@ -8,9 +8,9 @@
   ChatGPT by three sample teammates and a few visitors, with the errors, slow calls and missing
   tools real use has. New calls arrive every hour, so the board stays a month deep.
 - A note above the board says how many of the calls in view are samples. They count like any
-  call, as sample orders do in the store, and they never go to PostHog. **Remove sample
-  activity** deletes them all and stops new ones; your agents' own calls stay. Once removed,
-  they don't come back with a site update.
+  call, as sample orders do in the store, and they never go to PostHog or tick off Setup's
+  **Connect an agent** step. **Remove sample activity** deletes them all and stops new ones;
+  your agents' own calls stay. Once removed, they don't come back with a site update.
 - The read-only demo account sees the same board, without the button.
 - The day (or, over 24 hours, the hour) still under way is drawn dashed on the chart and on each
   sparkline, and its tooltip says "so far", so a day half over no longer looks like a fall.

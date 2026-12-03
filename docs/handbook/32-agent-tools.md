@@ -867,7 +867,10 @@ bytes of it, so a megabyte of empty strings or arrays costs what 2 KB of text do
     same range a whole range earlier: 7d runs from midnight six days ago to now, so it's against
     midnight thirteen days ago to this time a week ago, the same weekdays and the same part of
     today. (It used to end where the range starts, so today so far met the evening before the
-    range, and a quiet weekend fell on one side only.)
+    range, and a quiet weekend fell on one side only.) Sample activity (below) reaches only as
+    far as its last hourly top-up, so the one before counts its samples only as far back from
+    its end (`sampleActivityReach`, one read of the job row): 50 minutes after a top-up, both
+    sides are 50 minutes short of samples, not just the range.
   - Otherwise (30d, 90d) it's the range's whole UTC days, today left out, against as many days
     before, from daily totals (at 90d, from the rows the range already read). Both sides hold
     whole weeks or nearly, so the weekday mix moves a delta by 2% at most.
@@ -889,9 +892,8 @@ bytes of it, so a megabyte of empty strings or arrays costs what 2 KB of text do
   argument key the tool doesn't take ("Other keys (n)"). The demo login's own sessions are masked
   too, since every visitor shares it. The sample activity's `sample_` calls and its `c:sample_…`
   and `d:sample_…` sessions read whole, people and all; its clients are harnesses the app names,
-  so they read whole anyway. ("Other (acme-agent)", `sampleMcpClient`, the stage's old made-up
-  client, still reads whole too, though nothing seeds it now.) A tool no tool has, like the
-  sample `create_page`, still reads "Unknown tool" in the totals. `get_mcp_usage` doesn't mark
+  so they read whole anyway. A tool no tool has, like the sample `create_page`, still reads
+  "Unknown tool" in the totals. `get_mcp_usage` doesn't mark
   the product's placeholders as `callerSupplied`. The rules are under "Demo privacy"
   in [the admin panel's page](22-admin-panel.md).
 
@@ -899,10 +901,12 @@ bytes of it, so a megabyte of empty strings or arrays costs what 2 KB of text do
 board that reads, not the Connect panel, so the site patch adds 30 days of sample agent calls,
 the way sample data adds orders (see [Admin panel](admin-panel)).
 
-- One generator makes them, for the site patch, the demo script and the stage
-  (`demos-stage-biz.ts`): each UTC day's calls come from that day alone (`sampleCallsOn`, seeded
-  by the day), so they're the same whenever they're made, and ids are
-  `sample_mcp_<YYYYMMDD>_<n>`. Weekdays are busier than weekends, sessions fall mostly in
+- One generator makes them, for the site patch, the demo script and the stage (`demos-stage.ts`,
+  through `applySampleData`): each UTC day's calls come from that day alone (`sampleCallsOn`,
+  seeded by the day), so they're the same whenever they're made, and ids are
+  `sample_mcp_v1_<YYYYMMDD>_<n>`. `v1` is the generator's version: a change to what it makes
+  takes a new one, so a day's new calls never meet its old ones' ids (`ON CONFLICT DO NOTHING`
+  would keep the old), and `sample_mcp_` still covers every version. Weekdays are busier than weekends, sessions fall mostly in
   Europe's afternoon (between 01:00 and 22:30 UTC, so none crosses midnight), and about one call
   in twenty fails (a timeout, bad input, a missing record, Cursor asking for a `create_page`
   there isn't).
@@ -916,17 +920,27 @@ the way sample data adds orders (see [Admin panel](admin-panel)).
   114), while a real admin's calls beside them stay masked.
 - Rows go into `agent_tool_calls` directly: never through `record`, so never to PostHog.
 - The job row `mcp-sample-activity` marks them as there, and its time is how far they reach. The
-  hourly upkeep tops them up to now before it rolls up and prunes (`topUpSampleActivity`, under
-  the row's lock, inserting with `ON CONFLICT DO NOTHING`), so the 7-day board never runs dry.
-  The prune deletes them after 30 days like any call.
+  hourly upkeep tops them up to now after it rolls up and prunes (`topUpSampleActivity`, under
+  the row's lock, inserting with `ON CONFLICT DO NOTHING`), so the 7-day board never runs dry,
+  and a failed top-up is logged without holding up the prune. It deletes those on the day that
+  has left the 30, since the prune cuts at 30 days to the minute and the samples start on a
+  whole day; until it does (in the hour after midnight UTC), the report reads only those on the
+  30 days (`sampleCallsAt`).
+- Sample calls are the `sample_mcp_` id prefix alone (`sampleCalls`), and every other call is
+  real (`realCalls`), so between them they're every call, once. Deleting an account
+  (`forgetMcpCaller`) forgets only its real calls, so a sample person keeps hers even when the
+  demo's sample account of that name goes, and Setup's "Connect an agent" counts only a real
+  agent's call.
 - Rollups skip them (`realCalls`): the report adds them back from the log on days it read from
   rollups (at 90d, through `rolledThrough`). So removing them leaves every rollup as it was, and
   a sample is never counted twice.
 - They count wherever calls count, `get_mcp_usage` and the Agents call log and stats included,
   as sample orders count in revenue.
 - `DELETE /api/admin/mcp-analytics/samples` (admin only; viewers get 403) deletes the marker and
-  every sample call in one transaction, and writes `mcp-sample-activity-removed`; the audit rule
-  records `mcp_analytics.samples_removed` with how many. Removing sample data
+  every sample call in one transaction, and writes `mcp-sample-activity-removed`, even when there
+  was nothing to remove; the audit rule records `mcp_analytics.samples_removed` with how many.
+  The upkeep holds the marker row locked while it tops up, so a removal at that moment waits for
+  it and then deletes what it added; a top-up after a removal finds no row and adds nothing. Removing sample data
   (`pnpm demo:sample-data --remove`) removes them too.
 - The site patch adds them once: not while the marker is there, and never after the removed row
   says an admin took them away. Adding is audited as `mcp_analytics.samples_added`.

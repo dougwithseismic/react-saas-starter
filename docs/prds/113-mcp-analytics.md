@@ -285,8 +285,9 @@ the Overview.
   the call log (indexed on caller, harness and time).
 - **90-day percentiles:** these come from rollup histograms (`histogram.ts`), so they're within
   about a tenth. A tool's drawer and the sessions reach back 30 days. The tab says so.
-- **Demo data:** the demo seed (`scripts/demos-stage-biz.ts`) adds three weeks of calls from
-  four clients, with rollups, for the clip.
+- **Demo data:** the demo seed (`scripts/demos-stage-biz.ts`) added three weeks of calls from
+  four clients, with rollups, for the clip. Part A2 replaced them: the stage takes the sample
+  activity through `applySampleData` in `scripts/demos-stage.ts` (below).
 - **Migration:** `0093_mcp-analytics.sql`. It starts with
   `SET LOCAL lock_timeout = '5s'` (the migrator runs pending migrations in one transaction), so
   the `ALTER`s and index builds on `agent_tool_calls` fail rather than queue every tool call
@@ -349,9 +350,11 @@ data).
 
 **Sample agent activity** (`apps/server/src/modules/mcp-analytics/samples.ts`).
 
-- **One generator** for the site patch, `demo:sample-data` and the stage (`demos-stage-biz.ts`
-  lost its own). Each UTC day's calls are seeded by the day alone, so they're the same whenever
-  they're made, with ids `sample_mcp_<YYYYMMDD>_<n>`: about 2,000 calls over 30 days, busier on
+- **One generator** for the site patch, `demo:sample-data` and the stage (`demos-stage.ts`,
+  through `applySampleData`; `demos-stage-biz.ts` lost its own). Each UTC day's calls are seeded
+  by the day alone, so they're the same whenever they're made, with ids
+  `sample_mcp_v1_<YYYYMMDD>_<n>` (`v1` the generator's version, so a changed generator's calls
+  never meet the old ones' ids): about 2,000 calls over 30 days, busier on
   weekdays, between 01:00 and 22:30 UTC so no session crosses midnight, about 5% failing (a
   timeout, bad input, a missing record, Cursor asking for a `create_page` there isn't).
 - **Sample people, never real users.** Callers are Northwind's three teammates
@@ -363,24 +366,30 @@ data).
   so the demo viewer reads every sample session, person, version and call in full, while a real
   admin's calls beside them read masked (initials, a masked email, `Other (M. L.)`, the version
   hidden). No mask was changed. Totals still mask what they always do: the last error's message,
-  and the sample `create_page`, which no tool has, as "Unknown tool". ChatGPT stands in for the stage's old
-  `acme-agent`, which read as `Other (acme-agent)`: every sample harness is one the table knows.
+  and the sample `create_page`, which no tool has, as "Unknown tool". ChatGPT stands in for the
+  stage's old made-up client: every sample harness is one the table knows, so the privacy
+  allow-list names no sample client.
 - **Kept fresh** by the hourly upkeep: `pruneAgentTools` tops the samples up to now
-  (`topUpSampleActivity`) under the `mcp-sample-activity` job row's lock before it rolls up and
-  prunes, so the 7-day board never runs dry and the prune ages them out after 30 days like any
-  call. The row's time is how far they reach; inserts are `ON CONFLICT DO NOTHING`, so two
+  (`topUpSampleActivity`) under the `mcp-sample-activity` job row's lock after it rolls up and
+  prunes, so the 7-day board never runs dry and a failed top-up can't hold up the prune. The
+  prune ages them out after 30 days like any call, and the top-up deletes the rest of the day
+  that has left the 30, so the samples start on a whole day. The row's time is how far they reach; inserts are `ON CONFLICT DO NOTHING`, so two
   servers, or a re-run, add each call once.
 - **Rollups stay consistent** by leaving samples out (`realCalls` in `rollups.ts`); the report
   adds them from the log for days it read from rollups. A sample is counted once, and removing
-  them changes no rollup.
+  them changes no rollup. Samples are the `sample_mcp_` id prefix alone (`sampleCalls`) and
+  real calls everything else, so the two split every call; deleting an account and Setup's
+  "Connect an agent" read only real calls.
+- **Like for like.** Samples reach only as far as the last hourly top-up, so at 24h and 7d the
+  period before counts its samples only as far back from its end (one read of the job row).
 - **Counted wherever calls count**, as sample orders are: the board, `get_mcp_usage`, the
   Agents call log and its stats. Never sent to PostHog: they're inserted directly, never
   through `record`. Real admins see them as they see sample orders, with a note above every view
   saying how many of the range's calls are samples (`sampleCalls` on the usage DTO).
 - **Removal.** `DELETE /api/admin/mcp-analytics/samples` (admin; a viewer gets 403), from "Remove
   sample activity" on the board, asked first. It deletes the marker and every sample call in one
-  transaction, writes a `mcp-sample-activity-removed` job row, and is audited as
-  `mcp_analytics.samples_removed` with the count. `demo:sample-data --remove` does the same.
+  transaction, writes a `mcp-sample-activity-removed` job row (even with nothing to remove), and
+  is audited as `mcp_analytics.samples_removed` with the count. `demo:sample-data --remove` does the same.
 - **Delivery: the site patch.** This branch changes no template page, so it needs no template
   point of its own: `template-versions.json` is main's and `site:versions` has nothing to add.
   The samples arrive with the first site patch run after it merges, whichever point that is. It

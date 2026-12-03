@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { mcpAnalyticsLimits, sampleDataPrefix } from "@repo/contracts";
 import {
+  type SampleCall,
   sampleCallerOf,
   sampleCallsBetween,
   sampleCallsOn,
@@ -15,18 +16,45 @@ const dayMs = 86_400_000;
 const monday = Date.parse("2026-11-30T00:00:00Z");
 
 test("each day's sample calls are the same whenever they're made", () => {
-  assert.deepEqual(sampleCallsOn(monday), sampleCallsOn(monday));
-  assert.notDeepEqual(sampleCallsOn(monday), sampleCallsOn(monday + dayMs));
-  // A month of them: ids unique, made-up, and dated by their day.
+  // Pinned: a change to what the generator makes must change its version
+  // (v1 in the ids), so a site's calls are never a mix of two generators.
+  const day = sampleCallsOn(monday);
+  assert.equal(day.length, 78);
+  assert.deepEqual(
+    (({ id, tool, harness, callerKey, createdAt, durationMs, argKeys }) => ({
+      id,
+      tool,
+      harness,
+      callerKey,
+      createdAt: createdAt.toISOString(),
+      durationMs,
+      argKeys,
+    }))(day[0] as SampleCall),
+    {
+      id: "sample_mcp_v1_20261130_0000",
+      tool: "get_page_text",
+      harness: "VS Code",
+      callerKey: "u:sample_user_lena",
+      createdAt: "2026-11-30T17:08:53.954Z",
+      durationMs: 114,
+      argKeys: ["path"],
+    },
+  );
+  assert.notDeepEqual(day, sampleCallsOn(monday + dayMs));
+  // A month of them: ids unique, made-up, versioned and dated by their day.
   const month = sampleCallsBetween(
     monday - (mcpAnalyticsLimits.rawDays - 1) * dayMs,
     monday + dayMs,
   );
-  assert.ok(month.length > 1000, `${month.length} calls`);
+  assert.equal(month.length, 2014);
+  assert.equal(month.filter((row) => !row.ok).length, 98);
   assert.equal(new Set(month.map((row) => row.id)).size, month.length);
   for (const row of month) {
     const stamp = row.createdAt.toISOString().slice(0, 10).replaceAll("-", "");
-    assert.ok(row.id?.startsWith(`${sampleDataPrefix}mcp_${stamp}_`), row.id);
+    assert.ok(
+      row.id?.startsWith(`${sampleDataPrefix}mcp_v1_${stamp}_`),
+      row.id,
+    );
   }
 });
 

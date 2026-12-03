@@ -24,7 +24,6 @@ import {
   type FormDetail,
   type FormSubmitResult,
   formFields,
-  sampleMcpClient,
   showcaseForms,
 } from "@repo/contracts";
 import { createDatabase, eq, inArray, or, schema } from "@repo/db";
@@ -1595,8 +1594,9 @@ test("the read-only demo login never shows a real person", {
     };
     await agentCall("get_my_account", {}, demoAgent);
     await agentCall("margot.quillfeather.07700900461", {}, demoAgent);
-    // The demo seed's calls (PRD 113): a `d:sample_…` session from its
-    // made-up client, which reads whole, calls and all.
+    // The sample activity's calls (PRD 113, part A2): a `d:sample_…`
+    // session of Cursor asking for a tool there isn't, which reads whole,
+    // calls and all.
     const seededSession = `d:sample_sweep_${tag}`;
     await db.insert(schema.agentToolCalls).values({
       id: ids.sampleToolCall,
@@ -1609,9 +1609,9 @@ test("the read-only demo login never shows a real person", {
       errorCode: "NOT_FOUND",
       errorType: "unknown_tool",
       errorMessage: "No such tool",
-      clientName: sampleMcpClient,
-      clientVersion: "0.4.0",
-      harness: `Other (${sampleMcpClient})`,
+      clientName: "cursor-vscode",
+      clientVersion: "2.3.1",
+      harness: "Cursor",
       callerKey: "n:sample_visitor_a",
       sessionKey: seededSession,
       argKeys: ["title"],
@@ -1827,7 +1827,7 @@ test("the read-only demo login never shows a real person", {
     assert.equal(demoSession.harness, "Other (M. Q. L.)");
     assert.equal(demoSession.clientVersion, hiddenInDemo);
     assert.ok(demoSession.tools.includes("Unknown tool"));
-    // The seed's session and client read whole, and filter as named.
+    // The sample session and its client read whole, and filter as named.
     const seeded = await ok<{
       session: { harness: string | null; tools: string[] };
       calls: { tool: string; harness: string | null }[];
@@ -1838,17 +1838,17 @@ test("the read-only demo login never shows a real person", {
         viewer.cookie,
       ),
     );
-    assert.equal(seeded.session.harness, `Other (${sampleMcpClient})`);
+    assert.equal(seeded.session.harness, "Cursor");
     assert.deepEqual(seeded.session.tools, ["create_page"]);
-    assert.equal(seeded.calls[0]?.harness, `Other (${sampleMcpClient})`);
+    assert.equal(seeded.calls[0]?.harness, "Cursor");
     const seededUsage = await ok<{ totals: { calls: number } }>(
       await call(
         "GET",
-        `/api/admin/mcp-analytics/usage?range=24h&harness=${encodeURIComponent(`Other (${sampleMcpClient})`)}`,
+        "/api/admin/mcp-analytics/usage?range=24h&harness=Cursor",
         viewer.cookie,
       ),
     );
-    assert.ok(seededUsage.totals.calls > 0, "the seed's client filters");
+    assert.ok(seededUsage.totals.calls > 0, "the sample's client filters");
     // The feedback form's answers and scores, and each showcase form's
     // (PRD 106): its inbox, an answer in it, its results and scores.
     for (const path of [

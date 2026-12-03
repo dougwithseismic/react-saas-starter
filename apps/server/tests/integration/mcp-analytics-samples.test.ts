@@ -12,9 +12,16 @@ import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { hiddenInDemo } from "../../src/lib/demo-privacy.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
+import { forgetMcpCaller } from "../../src/modules/mcp-analytics/forget.js";
 import { createMcpAnalytics } from "../../src/modules/mcp-analytics/index.js";
-import { dayOf, rollUp } from "../../src/modules/mcp-analytics/rollups.js";
 import {
+  dayOf,
+  rollUp,
+  startOfDay,
+} from "../../src/modules/mcp-analytics/rollups.js";
+import {
+  installSampleActivity,
+  removeSampleActivity,
   sampleActivityJob,
   sampleActivityRemoved,
   sitePatchSampleActivity,
@@ -24,10 +31,11 @@ import { sitePatchActor } from "../../src/modules/pages/template-patch.js";
 
 // PRD 113, part A2: sample agent activity. The site patch adds it once; the
 // hourly upkeep keeps it a month deep; it counts like any call in every
-// range (on rolled-up days too) though nothing is rolled up from it; its
-// callers are sample people; the read-only demo reads it whole (PRD 114);
-// and an admin, never a viewer, removes it, with nothing left behind and
-// nothing added again.
+// range (on rolled-up days too) though nothing is rolled up from it, and a
+// range is compared like for like between top-ups; its callers are sample
+// people, whom deleting an account doesn't touch; the read-only demo reads
+// it whole (PRD 114); and an admin, never a viewer, removes it, with
+// nothing left behind and nothing added again, even mid top-up.
 
 const dayMs = 86_400_000;
 const hourMs = 3_600_000;
@@ -132,8 +140,33 @@ test("sample agent activity: added once, kept up, counted, never rolled up, and 
       );
     return row?.calls ?? 0;
   };
+  /** Calls matching every condition. */
+  const howMany = async (...conditions: Parameters<typeof and>) => {
+    const [row] = await db
+      .select({ calls: sql<number>`count(*)::int` })
+      .from(calls)
+      .where(and(...conditions));
+    return row?.calls ?? 0;
+  };
   const marker = () =>
     db.select().from(jobRuns).where(eq(jobRuns.name, sampleActivityJob));
+  const removedMarker = () =>
+    db.select().from(jobRuns).where(eq(jobRuns.name, sampleActivityRemoved));
+  /** A made-up sample call, as the generator's would read. */
+  const sampleCall = (id: string, createdAt: Date) => ({
+    id,
+    tool: "get_page_text",
+    audience: "admin",
+    source: "mcp",
+    ok: true,
+    durationMs: 90,
+    harness: "Cursor",
+    clientVersion: "2.3.1",
+    callerKey: "u:sample_user_priya",
+    sessionKey: `c:${id}`,
+    argKeys: ["path"],
+    createdAt,
+  });
 
   try {
     // A clean slate: no samples, never removed. (The audit log keeps
@@ -212,6 +245,14 @@ test("sample agent activity: added once, kept up, counted, never rolled up, and 
     assert.ok((real?.calls ?? 0) >= 1);
     assert.equal(rolled?.calls, real?.calls, "rollups hold no samples");
 
+    // A sample call on the day that's left the 30, which the upkeep hasn't
+    // deleted yet (it's in the hour after midnight UTC): no range counts it.
+    const firstDay = startOfDay(at).getTime() - 29 * dayMs;
+    const stale = `sample_mcp_stale_${suffix}`;
+    await db
+      .insert(calls)
+      .values(sampleCall(stale, new Date(firstDay - 12 * hourMs)));
+
     // Every range counts them like any call: from each call over 7 days,
     // by day over 30 (its comparison too) and 90 (rolled-up days too).
     const week = await get<McpUsage>(
@@ -241,6 +282,23 @@ test("sample agent activity: added once, kept up, counted, never rolled up, and 
         ),
       );
     assert.equal(month.comparison.current.calls, inMonth?.calls);
+    // The 29 whole days before those come before the samples' first day, so
+    // they're the rollups alone: no samples (not the stale one either).
+    const monthFrom = Date.parse(month.comparison.from);
+    assert.equal(monthFrom, firstDay);
+    const monthBefore =
+      monthFrom - (Date.parse(month.comparison.to) - monthFrom);
+    const [rolledBefore] = await db
+      .select({ calls: sql<number>`coalesce(sum(calls), 0)::int` })
+      .from(schema.mcpUsageDaily)
+      .where(
+        and(
+          sql`${schema.mcpUsageDaily.day} >= ${dayOf(monthBefore)}`,
+          sql`${schema.mcpUsageDaily.day} < ${dayOf(monthFrom)}`,
+        ),
+      );
+    assert.equal(month.comparison.previous.counted, "daily");
+    assert.equal(month.comparison.previous.calls, rolledBefore?.calls);
     const quarter = await get<McpUsage>(
       "/api/admin/mcp-analytics/usage?range=90d",
       admin,
@@ -376,6 +434,13 @@ test("sample agent activity: added once, kept up, counted, never rolled up, and 
     assert.ok(people.length > 0);
     for (const call of people)
       assert.match(call.user?.email ?? "", /^[a-z]+@northwind\.example$/);
+    // Deleting an account forgets its calls' caller, but a sample person's
+    // calls aren't the account's, even one with the same id (the demo's).
+    const priya = and(sampleIds, eq(calls.callerKey, "u:sample_user_priya"));
+    const priyas = await howMany(priya);
+    assert.ok(priyas > 0);
+    await forgetMcpCaller(db, "sample_user_priya");
+    assert.equal(await howMany(priya), priyas);
 
     // The upkeep adds the calls made since it last reached, and only those.
     const since = new Date(at.getTime() - 6 * hourMs);
@@ -389,7 +454,39 @@ test("sample agent activity: added once, kept up, counted, never rolled up, and 
       .where(eq(jobRuns.name, sampleActivityJob));
     assert.equal(await topUpSampleActivity(db, at), recent);
     assert.equal(await topUpSampleActivity(db, at), 0);
+    // It deletes those on the day that's left the 30.
+    assert.equal(await howMany(eq(calls.id, stale)), 0);
     assert.equal(await counted(new Date(0), "samples"), total);
+
+    // 50 minutes after a top-up, before the next, the last 24 hours have 50
+    // minutes fewer samples than they will, so the 24 hours before count
+    // theirs only as far back from their end: not one just past that.
+    const later = new Date(at.getTime() + 50 * 60_000);
+    const late = `sample_mcp_late_${suffix}`;
+    await db
+      .insert(calls)
+      .values(sampleCall(late, new Date(at.getTime() - dayMs + 10 * 60_000)));
+    const day = await createMcpAnalytics(db, {
+      now: () => later,
+    }).report.usage({ range: "24h" });
+    assert.equal(day.comparison.to, later.toISOString());
+    const dayBefore = {
+      from: new Date(Date.parse(day.comparison.from) - dayMs),
+      to: new Date(later.getTime() - dayMs),
+    };
+    const inDayBefore = and(
+      sql`${calls.createdAt} >= ${dayBefore.from}`,
+      sql`${calls.createdAt} < ${dayBefore.to}`,
+    );
+    const realBefore = await howMany(inDayBefore, sql`not (${sampleIds})`);
+    const samplesBefore = await howMany(
+      inDayBefore,
+      sampleIds,
+      sql`${calls.createdAt} < ${new Date(at.getTime() - dayMs)}`,
+    );
+    assert.ok(samplesBefore > 0, `${samplesBefore} samples the day before`);
+    assert.equal(day.comparison.previous.calls, realBefore + samplesBefore);
+    await db.delete(calls).where(eq(calls.id, late));
 
     // Signed out, a member and a viewer can't remove them.
     const remove = (cookie?: string) =>
@@ -429,6 +526,39 @@ test("sample agent activity: added once, kept up, counted, never rolled up, and 
       "MCP analytics: no sample agent activity added, because it was removed before.",
     );
     assert.equal(await counted(new Date(0), "samples"), 0);
+
+    // A removal while the upkeep tops up: whichever goes first, the other
+    // waits for it, and nothing's left either way.
+    await db.delete(jobRuns).where(sampleJobs);
+    await installSampleActivity(db, { at });
+    await db
+      .delete(calls)
+      .where(and(sampleIds, sql`${calls.createdAt} >= ${since}`));
+    await db
+      .update(jobRuns)
+      .set({ lastRunAt: since })
+      .where(eq(jobRuns.name, sampleActivityJob));
+    const [topped, gone] = await Promise.all([
+      topUpSampleActivity(db, at),
+      removeSampleActivity(db, { at, actor: null }),
+    ]);
+    assert.ok(gone > 0);
+    assert.ok(topped === null || topped === recent, `${topped} topped up`);
+    assert.equal(await counted(new Date(0), "samples"), 0);
+    assert.equal((await marker()).length, 0);
+    assert.equal((await removedMarker()).length, 1);
+
+    // With nothing to remove, an admin's removal still notes it, so the
+    // site patch won't add them.
+    await db.delete(jobRuns).where(sampleJobs);
+    const none = await remove(admin);
+    assert.equal(none.status, 200, await none.clone().text());
+    assert.deepEqual(await none.json(), { removed: 0 });
+    assert.equal((await removedMarker()).length, 1);
+    assert.equal(
+      await patch(true),
+      "MCP analytics: no sample agent activity added, because it was removed before.",
+    );
   } finally {
     await db.delete(jobRuns).where(sampleJobs);
     await db.delete(calls).where(sampleIds);

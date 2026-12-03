@@ -42,6 +42,7 @@ import {
   inArray,
   isNotNull,
   lt,
+  or,
   type SQL,
   schema,
   sql,
@@ -67,8 +68,10 @@ import {
   versionOf,
 } from "./rollups.js";
 import {
+  realCalls,
+  sampleActivityReach,
   sampleCallerOf,
-  sampleCalls,
+  sampleCallsAt,
   sampleListingsPerSession,
 } from "./samples.js";
 
@@ -178,6 +181,7 @@ async function rawTotals(
   db: Database,
   period: Period,
   harness?: string,
+  only?: SQL,
 ): Promise<PeriodTotals> {
   const result = await db.execute<
     AggregateRow & { sessions: number; callers: number }
@@ -185,7 +189,7 @@ async function rawTotals(
     select ${aggregates()},
       count(distinct ${calls.sessionKey})::int as sessions,
       count(distinct ${calls.callerKey})::int as callers
-    from ${calls} where ${inRange(period.from, period.to, harness)}`);
+    from ${calls} where ${inRange(period.from, period.to, harness, only)}`);
   const row = result.rows[0];
   return {
     ...totalsOfRow(row),
@@ -292,14 +296,15 @@ type DayRows = { period: Period; usage: UsageRow[]; people: CallersRow[] };
 
 /**
  * Whole UTC days (the last one may be today, so far) from the daily
- * rollups through `through`, with the sample calls those leave out, and
- * from each call after it, as rollup rows. Sample callers are nobody else,
- * so their counts add.
+ * rollups through `through`, with the sample calls those leave out (those
+ * on the 30 days they fill as of `at`), and from each call after it, as
+ * rollup rows. Sample callers are nobody else, so their counts add.
  */
 async function dayRows(
   db: Database,
   period: Period,
   through: string | null,
+  at: Date,
   harness?: string,
 ): Promise<DayRows> {
   const rolledEnd = through ? Date.parse(`${through}T00:00:00Z`) + dayMs : 0;
@@ -342,8 +347,10 @@ async function dayRows(
           )
       : [],
     live ? callersRows(db, split, period.to, harness) : [],
-    stored ? usageRows(db, period.from, split, harness, sampleCalls) : [],
-    stored ? callersRows(db, period.from, split, harness, sampleCalls) : [],
+    stored ? usageRows(db, period.from, split, harness, sampleCallsAt(at)) : [],
+    stored
+      ? callersRows(db, period.from, split, harness, sampleCallsAt(at))
+      : [],
   ]);
   return {
     period,
@@ -543,7 +550,7 @@ export function createReport(db: Database, options: ReportOptions) {
    * days: they're counted by day, so from the start of its first. Sample
    * sessions list as their clients would; nothing stores those.
    */
-  async function lists(period: Period, harness?: string) {
+  async function lists(period: Period, at: Date, harness?: string) {
     const [stored, samples] = await Promise.all([
       storedLists(period, harness),
       db
@@ -554,7 +561,12 @@ export function createReport(db: Database, options: ReportOptions) {
         })
         .from(calls)
         .where(
-          inRange(startOfDay(period.from), period.to, harness, sampleCalls),
+          inRange(
+            startOfDay(period.from),
+            period.to,
+            harness,
+            sampleCallsAt(at),
+          ),
         )
         .groupBy(sql`1`, sql`2`),
     ]);
@@ -597,7 +609,7 @@ export function createReport(db: Database, options: ReportOptions) {
         .from(calls)
         .where(
           rollups
-            ? sql`(${inRange(startOfDay(at), period.to)}) or (${inRange(period.from, period.to, undefined, sampleCalls)})`
+            ? sql`(${inRange(startOfDay(at), period.to)}) or (${inRange(period.from, period.to, undefined, sampleCallsAt(at))})`
             : inRange(period.from, period.to),
         )
         .groupBy(sql`1`)
@@ -628,11 +640,31 @@ export function createReport(db: Database, options: ReportOptions) {
       const byDay = window.current.from < rawFrom(at);
       const through =
         byDay || comparison.daily ? await rolledThrough(db) : null;
-      const days = byDay ? dayRows(db, window.current, through, harness) : null;
+      const days = byDay
+        ? dayRows(db, window.current, through, at, harness)
+        : null;
       const totalsOf = (period: Period) =>
-        comparison.daily
-          ? dayRows(db, period, through, harness).then(dailyTotals)
-          : rawTotals(db, period, harness);
+        dayRows(db, period, through, at, harness).then(dailyTotals);
+      // Samples reach only as far as the last hourly top-up, so 50 minutes
+      // after one the range has 50 minutes fewer of them than it will. From
+      // each call, the period before counts its samples only as far, one
+      // period earlier, so like meets like.
+      const previousOf = async (period: Period) => {
+        if (comparison.daily) return totalsOf(period);
+        const reach = await sampleActivityReach(db);
+        const shift = comparison.current.to.getTime() - period.to.getTime();
+        return rawTotals(
+          db,
+          period,
+          harness,
+          reach
+            ? or(
+                realCalls,
+                lt(calls.createdAt, new Date(reach.getTime() - shift)),
+              )
+            : undefined,
+        );
+      };
       const [
         stats,
         compared,
@@ -655,10 +687,10 @@ export function createReport(db: Database, options: ReportOptions) {
                 dailyTotals(daysUntil(rows, comparison.current.to)),
               )
             : totalsOf(comparison.current),
-        totalsOf(comparison.previous),
+        previousOf(comparison.previous),
         lastErrors(window.current, at, harness),
         lastSeen(window.current, at, harness),
-        lists(window.current, harness),
+        lists(window.current, at, harness),
         harnessesIn(window.current, at),
         db
           .select({ calls: sql<number>`count(*)::int` })
@@ -668,7 +700,7 @@ export function createReport(db: Database, options: ReportOptions) {
               window.current.from,
               window.current.to,
               harness,
-              sampleCalls,
+              sampleCallsAt(at),
             ),
           ),
       ]);

@@ -416,7 +416,7 @@ export const runRecipes: Recipe[] = [
         exact: true,
       });
       await d.waitFor(clients.getByText("Claude Code").first());
-      await d.point(clients.getByText("Other (acme-agent)").first());
+      await d.point(clients.getByText("ChatGPT").first());
       await d.hold(2000);
       d.caption("And each session's calls, in order.");
       await d.click(view.getByRole("radio", { name: "Sessions" }));

@@ -723,13 +723,13 @@ test("MCP analytics hides versions that aren't one, and the demo login's own ses
   assert.equal(own.user?.name, "Demo Viewer");
 });
 
-test("MCP analytics reads the demo seed's sessions and client whole", () => {
+test("MCP analytics reads the sample activity's sessions whole", () => {
   const seeded = mcpSessionShown(
     {
       session: {
         key: "d:sample_3_1",
-        harness: "Other (acme-agent)",
-        clientVersion: "0.4.0",
+        harness: "Cursor",
+        clientVersion: "2.3.1",
         user: {
           id: "user_real",
           name: "Margot Quillfeather",
@@ -751,8 +751,8 @@ test("MCP analytics reads the demo seed's sessions and client whole", () => {
           durationMs: 3,
           errorType: "unknown_tool",
           errorMessage: "No such tool",
-          harness: "Other (acme-agent)",
-          clientVersion: "0.4.0",
+          harness: "Cursor",
+          clientVersion: "2.3.1",
           source: "mcp",
           sessionKey: "d:sample_3_1",
           argKeys: ["title"],
@@ -764,7 +764,7 @@ test("MCP analytics reads the demo seed's sessions and client whole", () => {
     viewer,
     registered,
   );
-  assert.equal(seeded.session.harness, "Other (acme-agent)");
+  assert.equal(seeded.session.harness, "Cursor");
   assert.deepEqual(seeded.session.tools, ["create_page"]);
   assert.equal(seeded.calls[0]?.tool, "create_page");
   assert.equal(seeded.calls[0]?.errorMessage, "No such tool");
@@ -776,23 +776,6 @@ test("MCP analytics reads the demo seed's sessions and client whole", () => {
       registered,
     ).session.user?.name,
     "Margot Quillfeather",
-  );
-  // The seed's client is named in the aggregates, and as a filter.
-  const usage = mcpUsageShown(
-    {
-      harnesses: ["Other (acme-agent)"],
-      clients: [{ harness: "Other (acme-agent)", clientVersion: "0.4.0" }],
-      tools: [],
-      harness: null,
-    } as never,
-    viewer,
-    registered,
-  );
-  assert.deepEqual(usage.harnesses, ["Other (acme-agent)"]);
-  assert.equal(usage.clients[0]?.harness, "Other (acme-agent)");
-  assert.equal(
-    mcpQueryFor({ harness: "Other (acme-agent)" }, viewer, registered).harness,
-    "Other (acme-agent)",
   );
 });
 

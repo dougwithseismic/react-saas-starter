@@ -27,7 +27,6 @@ import {
   type McpUsage,
   mcpInvalidName,
   mcpOtherName,
-  sampleMcpClient,
   unknownHarness,
   webMcpHarness,
 } from "@repo/contracts";
@@ -45,7 +44,6 @@ const named = new Set([
   adminHarness,
   unknownHarness,
   mcpOtherName,
-  `Other (${sampleMcpClient})`,
 ]);
 const other = /^Other \((.*)\)$/s;
 // A version as clients write one: digits and dots, and a short pre-release

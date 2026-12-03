@@ -9,23 +9,28 @@
  * listings real use has.
  *
  * - Each UTC day's calls are the same whenever they're made (a generator
- *   seeded by the day) and carry `sample_mcp_` ids, so writing a day again
- *   adds only the calls not there yet. Their sessions are `c:sample_…` and
- *   `d:sample_…`, so the read-only demo reads them whole (PRD 114).
- * - Installed, they fill the 30 days the call log keeps, up to now. Their
- *   `job_runs` row (`mcp-sample-activity`) says they're installed and how
- *   far they reach. While it's there, the hourly upkeep
- *   (modules/agent-tools/prune.ts) adds the calls made since, and the 30-day
- *   prune takes the oldest as it takes any call, so the board stays a month
- *   deep and today fills in as the day goes.
+ *   seeded by the day) and carry `sample_mcp_v1_` ids, the generator's
+ *   version and then the day and place, so writing a day again adds only
+ *   the calls not there yet, and a changed generator writes new ids rather
+ *   than mixing into the old ones. The `sample_mcp_` prefix alone is what
+ *   makes a call a sample, wherever one is told apart. Their sessions are
+ *   `c:sample_…` and `d:sample_…`, so the read-only demo reads them whole
+ *   (PRD 114).
+ * - Installed, they fill the 30 whole days the call log keeps, up to now.
+ *   Their `job_runs` row (`mcp-sample-activity`) says they're installed and
+ *   how far they reach. While it's there, the hourly upkeep
+ *   (modules/agent-tools/prune.ts) adds the calls made since and deletes the
+ *   day that has left the 30, so the board stays a month deep, starts on a
+ *   whole day, and today fills in as the day goes.
  * - They're never rolled up (rollups.ts leaves them out), and the report
  *   reads them from the call log on rolled-up days too, so removing them
  *   leaves every rollup as true as it was. They count wherever calls count,
  *   as sample orders do in the store's numbers, get_mcp_usage included, and
  *   never reach PostHog: they're written here, never through record().
- * - Removing them deletes the row and every sample call in one transaction.
- *   An upkeep holds the row locked while it adds, so a removal waits for it
- *   or the upkeep finds the row gone.
+ * - Removing them deletes the row and every sample call in one transaction,
+ *   and notes the removal even when there was nothing to remove. An upkeep
+ *   holds the row locked while it adds, so a removal waits for it or the
+ *   upkeep finds the row gone.
  *
  * The demo script adds and removes them with the rest of the sample data
  * (demo/sample-data.ts). The site patch adds them once where the template
@@ -43,14 +48,16 @@ import {
   and,
   type Database,
   eq,
+  gte,
   inArray,
   like,
+  lt,
   not,
-  type SQL,
   schema,
   sql,
   type Transaction,
 } from "@repo/db";
+import { type Random, seeded } from "../experiments/stats.js";
 import { userCallerKey } from "./client.js";
 import { conversationKey, derivedKey } from "./sessions.js";
 
@@ -62,8 +69,11 @@ const day = 24 * hour;
 export const sampleActivityJob = "mcp-sample-activity";
 /** The row that says it was removed, so the site patch never adds it again. */
 export const sampleActivityRemoved = `${sampleActivityJob}-removed`;
-// Every sample call's id starts sample_mcp_ (underscores escaped for LIKE).
+// Every sample call's id starts sample_mcp_ (underscores escaped for LIKE),
+// then the generator's version: a change to what it makes is a new version,
+// so its calls are new rows, never mixed into the old ones' ids.
 const idPattern = `${sampleDataPrefix}mcp_`.replaceAll("_", "\\_");
+const generatorVersion = "v1";
 // And every session's key c:sample_… or d:sample_…, which the read-only
 // demo reads whole (privacy.ts), as it reads sample ids.
 const sampleSession = (key: string) =>
@@ -97,13 +107,14 @@ export function sampleCallerOf(callerKey: string | null) {
   return (callerKey && callers.get(callerKey)) || null;
 }
 
-/** Sample calls, found through the caller index (as reports read them). */
-export const sampleCalls = and(
-  inArray(calls.callerKey, [...callers.keys()]),
-  like(calls.id, `${idPattern}%`),
-) as SQL;
-/** Every call but the samples, a call without a caller included. */
-export const realCalls = not(like(calls.id, `${idPattern}%`));
+/**
+ * Sample calls: the id alone says so, whatever became of the caller key
+ * (a deleted account's is nulled, a sample's never is). Reports read them
+ * within a time range, through the created index.
+ */
+export const sampleCalls = like(calls.id, `${idPattern}%`);
+/** Every call but the samples: together they're every call, once. */
+export const realCalls = not(sampleCalls);
 
 /**
  * The listings a sample session stands for, as its client would make them:
@@ -173,7 +184,6 @@ const harnesses = new Map(
   ]),
 );
 
-type Random = () => number;
 type Tool = {
   name: string;
   // Typical time, how often it fails and how, and the argument names sent.
@@ -282,16 +292,6 @@ const missing: Tool = {
 };
 const timeLimitMs = 10_000;
 
-function generator(seed: number): Random {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 function pick<T>(random: Random, items: readonly (readonly [T, number])[]) {
   const total = items.reduce((sum, [, weight]) => sum + weight, 0);
   let at = random() * total;
@@ -315,7 +315,7 @@ export type SampleCall = typeof calls.$inferInsert & {
  */
 export function sampleCallsOn(start: number): SampleCall[] {
   const number = Math.floor(start / day);
-  const random = generator(113_000 + number);
+  const random = seeded(113_000 + number);
   const weekday = new Date(start).getUTCDay();
   const weekend = weekday === 0 || weekday === 6;
   const swell = 10 + 3 * Math.sin((number / 27) * 2 * Math.PI);
@@ -343,7 +343,7 @@ export function sampleCallsOn(start: number): SampleCall[] {
       const failed = random() < tool.fails;
       const [errorType, errorCode, errorMessage] = tool.failure;
       rows.push({
-        id: `${sampleDataPrefix}mcp_${stamp}_${String(rows.length).padStart(4, "0")}`,
+        id: `${sampleDataPrefix}mcp_${generatorVersion}_${stamp}_${String(rows.length).padStart(4, "0")}`,
         tool: tool.name,
         userId: null,
         audience: visitor ? "public" : "admin",
@@ -396,6 +396,26 @@ export function sampleCallsOn(start: number): SampleCall[] {
 /** The first day sample activity fills: the 30 the call log keeps. */
 const firstDay = (at: number) =>
   Math.floor(at / day) * day - (mcpAnalyticsLimits.rawDays - 1) * day;
+
+/**
+ * Sample calls as of `at`: those on the 30 whole days it fills. One the
+ * upkeep hasn't deleted yet (in the hour after midnight UTC) isn't read.
+ */
+export const sampleCallsAt = (at: Date) =>
+  and(sampleCalls, gte(calls.createdAt, new Date(firstDay(at.getTime()))));
+
+/**
+ * How far sample activity reaches (the upkeep's last top-up), or null when
+ * none is installed. A period compared with one before it counts that
+ * one's samples only as far back from its end, so like meets like.
+ */
+export async function sampleActivityReach(db: Database) {
+  const [row] = await db
+    .select({ at: jobRuns.lastRunAt })
+    .from(jobRuns)
+    .where(eq(jobRuns.name, sampleActivityJob));
+  return row?.at ?? null;
+}
 
 /** The sample calls made from `from` up to `to` (ms). */
 export function sampleCallsBetween(from: number, to: number) {
@@ -477,7 +497,9 @@ export async function installSampleActivity(
 
 /**
  * The hourly upkeep's part: while sample activity is installed, adds the
- * calls made since it last reached, up to `at`. It holds the row locked
+ * calls made since it last reached, up to `at`, and deletes those on the
+ * day that has left the 30 (the prune cuts at 30 days to the minute, so
+ * the samples would start partway through a day). It holds the row locked
  * until it's done, so a removal waits for it. Returns how many calls it
  * added, or null when none is installed.
  */
@@ -490,6 +512,9 @@ export async function topUpSampleActivity(db: Database, at = new Date()) {
       .for("update");
     if (!row) return null;
     const time = at.getTime();
+    await tx
+      .delete(calls)
+      .where(and(sampleCalls, lt(calls.createdAt, new Date(firstDay(time)))));
     const from = Math.max(row.lastRunAt.getTime(), firstDay(time));
     if (from >= time) return 0;
     const added = await insertCalls(tx, sampleCallsBetween(from, time));
@@ -503,9 +528,10 @@ export async function topUpSampleActivity(db: Database, at = new Date()) {
 
 /**
  * Deletes every sample call and the row that keeps them coming, in one
- * transaction, and notes the removal for the site patch; recorded by
- * `actor` (null where the request's audit rule records it). Nothing was
- * rolled up from them. Returns how many calls went.
+ * transaction, and notes the removal for the site patch, even with nothing
+ * to remove, so a site patch after it never adds them. Recorded by `actor`
+ * when there was something to remove (null where the request's audit rule
+ * records it). Nothing was rolled up from them. Returns how many calls went.
  */
 export async function removeSampleActivity(
   db: Database | Transaction,
@@ -519,14 +545,13 @@ export async function removeSampleActivity(
       .delete(jobRuns)
       .where(eq(jobRuns.name, sampleActivityJob))
       .returning({ name: jobRuns.name });
-    const gone = await tx.delete(calls).where(like(calls.id, `${idPattern}%`));
+    const gone = await tx.delete(calls).where(sampleCalls);
     const removed = gone.rowCount ?? 0;
-    if (!marker.length && !removed) return 0;
     await tx
       .insert(jobRuns)
       .values({ name: sampleActivityRemoved, lastRunAt: at })
       .onConflictDoUpdate({ target: jobRuns.name, set: { lastRunAt: at } });
-    if (actor)
+    if (actor && (marker.length || removed))
       await tx.insert(auditLog).values({
         id: auditId(),
         createdAt: at,
