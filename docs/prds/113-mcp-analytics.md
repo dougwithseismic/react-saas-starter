@@ -383,11 +383,10 @@ data).
   `mcp_analytics.samples_removed` with the count. `demo:sample-data --remove` does the same.
 - **Delivery: the site patch.** This branch changes no template page, so it needs no template
   point of its own: `template-versions.json` is main's and `site:versions` has nothing to add.
-  The samples arrive with the first site patch run after it merges (point 47 if it follows
-  106A's 46, as planned). It adds them where the template is on, or is being added, once: not
-  while the marker is there, and never once the removed row says an admin took them away (the
-  once rule is in `job_runs`, not the audit log, which is append-only and so can't be reset by a
-  test). Adding is audited as `mcp_analytics.samples_added` by the Site patch;
+  The samples arrive with the first site patch run after it merges, whichever point that is. It
+  adds them where the template is on, or is being added, once: not while the marker is there,
+  and never once the removed row says an admin took them away (the once rule is in `job_runs`,
+  not the audit log, which is append-only and so can't be reset by a test). Adding is audited as `mcp_analytics.samples_added` by the Site patch;
   `--skip agent-samples` leaves them out. Install site template, `site:reset` and
   `onTemplateInstall` don't add them; a site that wants them runs the patch.
 - Samples are 30 days deep, the raw log's length, so at 30d and 90d the period before has none
