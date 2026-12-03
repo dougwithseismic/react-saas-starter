@@ -518,7 +518,7 @@ Open:
 
 ### Part C (2026-12-03)
 
-Built on PRD 93's checkout and PRD 99's course grants. Migration `0102_store-page-unlock.sql`
+Built on PRD 93's checkout and PRD 99's course grants. Migration `0103_store-page-unlock.sql`
 adds `store_products.page_id` (unique, `cascade` with the page) and `store_orders_email_idx` on
 `lower(email)`.
 

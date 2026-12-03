@@ -1030,7 +1030,7 @@ picking Page as a kind there, or drafting one, answers 400 and says where to go,
 product keeps its kind when edited. Its editor says "Unlocks the page …" with a link to it, in
 place of Kind, with no options, stock or cover needed (`activationIssues` with `kind: "page"`).
 
-**Storage** (migration `0102_store-page-unlock.sql`): `store_products.page_id` (unique, deleted
+**Storage** (migration `0103_store-page-unlock.sql`): `store_products.page_id` (unique, deleted
 with the page), `store_orders_email_idx` on `lower(email)`, for guest orders matched by a
 verified address, and `store_order_items_product_idx`, for the order lines of a product a lock
 names.
@@ -1117,7 +1117,7 @@ refund keeps it unless the admin ticks it in the refund dialog.
   the product page's `blocks/product-details.tsx`.
 - Pages sold once and "Bought a product" locks (PRD 94, part C): `packages/contracts/src/store.ts`
   (the `page` kind, `accountKinds`, `productPageSchema`) and `paywalls.ts` (the products rule,
-  `pageUnlockInputSchema`, `lockOfferSchema`); migration `0102_store-page-unlock.sql`;
+  `pageUnlockInputSchema`, `lockOfferSchema`); migration `0103_store-page-unlock.sql`;
   `apps/server/src/modules/store/owned.ts` (`ownedProducts`), `page-sales.ts` (`sellPage`,
   `stopSellingPage`, `soldCounts`, `productPage`) and `lockOffers` in `service.ts`, with the
   hook-in points in `cart.ts` (`livePages`, `liveOnly`), `checkout.ts`, `orders.ts`
