@@ -26,7 +26,7 @@ import { runSitePatch } from "../../src/modules/pages/template-patch.js";
 // PRD 106's places that take a visitor's details (the launch checklist's
 // email, the members' guide's email, the showcases' answers) are template
 // content: deploying the code shows none of them. They come with the site
-// patch (template point 43), which waits until the demo keeps visitors'
+// patch (template point 46), which waits until the demo keeps visitors'
 // details from its viewers (PRD 114). The one thing the code draws by
 // itself, a doc's or an answer's in-place overlays, draws only those that
 // name docs or answers, so a site's own overlay for every page, form and
