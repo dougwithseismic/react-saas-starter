@@ -287,11 +287,13 @@ the Overview.
   about a tenth. A tool's drawer and the sessions reach back 30 days. The tab says so.
 - **Demo data:** the demo seed (`scripts/demos-stage-biz.ts`) adds three weeks of calls from
   four clients, with rollups, for the clip.
-- **Migration:** `<number>_mcp-analytics.sql`, renumbered at merge. It starts with
+- **Migration:** `0093_mcp-analytics.sql`. It starts with
   `SET LOCAL lock_timeout = '5s'` (the migrator runs pending migrations in one transaction), so
   the `ALTER`s and index builds on `agent_tool_calls` fail rather than queue every tool call
   behind a long query; run it again when that's done. No earlier migration sets one: do the same
   when a migration locks a busy table.
+- **Site patch:** template point 42 adds the `features/mcp-analytics` page, and refreshes `/`,
+  `/features`, `/demos` and `/pricing`, which list or count the features.
 
 **After review.**
 

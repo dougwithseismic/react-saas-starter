@@ -1,6 +1,6 @@
 {
-  "commits": 165,
-  "point": 41,
+  "commits": 158,
+  "point": 42,
   "earlier": [
     "about",
     "account/members-home",
@@ -30,6 +30,7 @@
     "features/billing",
     "features/comments",
     "features/comparisons",
+    "features/components",
     "features/cookie-banner",
     "features/courses",
     "features/deploy",
@@ -134,6 +135,7 @@
     "features/headers-and-files": 38,
     "features/hooks": 32,
     "features/languages": 38,
+    "features/mcp-analytics": 42,
     "features/media": 38,
     "features/newsletter": 31,
     "features/organisation-settings": 38,
@@ -260,7 +262,7 @@
       "7f371eabcf06287f",
       "a9a153f4aa8935f7"
     ],
-    "demos": ["0a8a865ccb67ad35", "85912e571c32d431"],
+    "demos": ["0a8a865ccb67ad35", "85912e571c32d431", "c77263a1e0f0a281"],
     "features": [
       "18f71cbcfbb6dc5e",
       "26fc738c3c5b4db8",
@@ -279,6 +281,7 @@
       "d655aa28c5d86e5d",
       "d92085377c03c1e9",
       "dbdf8a5064b66810",
+      "e2febb6a49c0fd73",
       "e4854c1efb503e4c"
     ],
     "features/ab-tests": ["29078257f9013ba1"],
@@ -336,6 +339,7 @@
       "e821d8e97f5c70a5"
     ],
     "features/languages": ["127337f5bf662a3f"],
+    "features/mcp-analytics": ["f0b50552bc318b5d"],
     "features/media": ["fe3a31268523dbdf"],
     "features/newsletter": ["2b6dc9be80bf4a10", "b0f2e227441540ae"],
     "features/organisation-settings": ["25fab54ec88d2d09"],
@@ -424,6 +428,7 @@
       "409f0b8aaa3af776",
       "44dc8e12163ccecc",
       "46d8fbe3f53c9800",
+      "49fb978e608d0582",
       "5315c984cbd128ea",
       "5376db4454f3a1e1",
       "67a8c09fed34ee82",
@@ -513,6 +518,7 @@
       "aca3922b7a63ce8c",
       "c42ec7c115e82ec1",
       "d8f40c5a62338c7e",
+      "f23bdd69cddcaec4",
       "f55d15ae4741644a"
     ],
     "site-footer": [
@@ -656,7 +662,8 @@
     },
     "demos": {
       "0a8a865ccb67ad35": 38,
-      "85912e571c32d431": 41
+      "85912e571c32d431": 41,
+      "c77263a1e0f0a281": 42
     },
     "features": {
       "18f71cbcfbb6dc5e": 28,
@@ -676,6 +683,7 @@
       "d655aa28c5d86e5d": 37,
       "d92085377c03c1e9": 1,
       "dbdf8a5064b66810": 2,
+      "e2febb6a49c0fd73": 42,
       "e4854c1efb503e4c": 15
     },
     "features/ab-tests": {
@@ -772,6 +780,9 @@
     },
     "features/languages": {
       "127337f5bf662a3f": 38
+    },
+    "features/mcp-analytics": {
+      "f0b50552bc318b5d": 42
     },
     "features/media": {
       "fe3a31268523dbdf": 38
@@ -894,6 +905,7 @@
       "409f0b8aaa3af776": 8,
       "44dc8e12163ccecc": 35,
       "46d8fbe3f53c9800": 39,
+      "49fb978e608d0582": 42,
       "5315c984cbd128ea": 25,
       "5376db4454f3a1e1": 4,
       "67a8c09fed34ee82": 23,
@@ -991,6 +1003,7 @@
       "aca3922b7a63ce8c": 32,
       "c42ec7c115e82ec1": 33,
       "d8f40c5a62338c7e": 19,
+      "f23bdd69cddcaec4": 42,
       "f55d15ae4741644a": 38
     },
     "site-footer": {
