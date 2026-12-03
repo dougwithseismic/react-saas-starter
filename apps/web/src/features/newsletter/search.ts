@@ -1,4 +1,4 @@
-import { postStatuses } from "@repo/contracts";
+import { postStatuses, welcomeEmailIdSchema } from "@repo/contracts";
 import { z } from "zod";
 
 /** Admin → Newsletter keeps its search, status tab and page in the URL. */
@@ -24,6 +24,12 @@ export type NewsletterPostSearch = z.infer<typeof newsletterPostSearch>;
 export const newsletterSendingSearch = z.object({
   page: z.coerce.number().int().min(1).max(10_000).optional().catch(undefined),
 });
+
+/** Admin → Newsletter → Grow: the welcome email open in its editor. */
+export const newsletterGrowSearch = z.object({
+  email: welcomeEmailIdSchema.optional().catch(undefined),
+});
+export type NewsletterGrowSearch = z.infer<typeof newsletterGrowSearch>;
 
 /** The "Manage what you get" link in every email carries its token. */
 export const newsletterPreferencesSearch = z.object({

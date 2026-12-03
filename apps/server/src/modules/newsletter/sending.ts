@@ -28,9 +28,11 @@ import {
   type RenderedEmail,
   renderNewsletterEmail,
   type SendingOverview,
+  type SubjectTestResults,
   type Suppression,
   type SuppressionReason,
   subjectOf,
+  subjectVariants,
   suppressionReasons,
   warmupCap,
 } from "@repo/contracts";
@@ -54,6 +56,7 @@ import type { Audience } from "../audience/service.js";
 import type { Audit } from "../audit/service.js";
 import { checkDomain, type DnsResolver, systemResolver } from "./dns.js";
 import { recipientsOf } from "./recipients.js";
+import { campaignRevenue } from "./revenue.js";
 import {
   blockReason,
   broadcastsOf,
@@ -67,6 +70,13 @@ import {
   settingsId,
   summariesOf,
 } from "./service.js";
+import {
+  pickWinner,
+  type SubjectTestState,
+  splitForTest,
+  testStateOf,
+  tooSmallToSplit,
+} from "./subject-test.js";
 import type { OutgoingEmail, Transport } from "./transport.js";
 import { TransportError } from "./transport.js";
 import type { ProviderEvent } from "./webhooks.js";
@@ -81,6 +91,8 @@ const {
   subscribers,
 } = schema;
 type DeliveryRow = typeof deliveries.$inferSelect;
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type Db = Database | Tx;
 
 const dayMs = 24 * 60 * 60 * 1000;
 /** A claim older than this was interrupted: the server stopped mid-call. */
@@ -90,8 +102,15 @@ const maxAttempts = 5;
 const batchesPerTick = 10;
 /** Opens and clicks this soon after sending are a scanner's. */
 const machineWindowMs = 10_000;
+/** Sent welcome emails before their complaints can pause sending. */
+const welcomeComplaintMinimum = 200;
 const machineAgent =
   /bot|crawl|spider|preview|scan|proofpoint|mimecast|barracuda|safelinks|python|curl|wget|go-http|headless|java\//i;
+/** The subject a subject line test's arm sends: B's, or the post's own. */
+const armSubject = (
+  content: SendContent,
+  variant: string | null | undefined,
+) => (variant === "b" && content.subjectB ? content.subjectB : content.subject);
 /** Apple's Mail Privacy Protection fetches from its own 17.0.0.0/8. */
 const appleProxy = (ip: string | undefined) => !!ip && /^17\./.test(ip);
 
@@ -202,18 +221,22 @@ export function createSending(db: Database, deps: SendingDeps) {
   const frameOf = (
     content: SendContent,
     settings: NewsletterSettings,
+    referrals = false,
   ): EmailFrame => ({
     siteName: deps.siteName,
     origin,
     webUrl: content.webPath ? absoluteUrl(origin, content.webPath) : null,
     upgradeUrl: absoluteUrl(origin, content.webPath ?? "/pricing"),
     postalAddress: settings.postalAddress,
+    referrals,
   });
   const render = (
     content: SendContent,
     copy: EmailCopy,
     settings: NewsletterSettings,
-  ) => renderNewsletterEmail(content, copy, frameOf(content, settings));
+    referrals = false,
+  ) =>
+    renderNewsletterEmail(content, copy, frameOf(content, settings, referrals));
 
   /** Every distinct link a send's copies have, in order, numbered. */
   function linkList(content: SendContent, settings: NewsletterSettings) {
@@ -243,10 +266,36 @@ export function createSending(db: Database, deps: SendingDeps) {
 
   /* Starting a send: who gets it, in one transaction ------------------- */
 
+  /** Writes a send's numbered links; ones it already has keep their place. */
+  async function saveLinks(tx: Db, sendId: string, urls: string[]) {
+    if (!urls.length) return;
+    const known = await tx
+      .select({ url: links.url, position: links.position })
+      .from(links)
+      .where(eq(links.sendId, sendId));
+    const have = new Set(known.map((link) => link.url));
+    let next = known.reduce((top, link) => Math.max(top, link.position + 1), 0);
+    const fresh = urls.filter((url) => !have.has(url));
+    if (fresh.length)
+      await tx
+        .insert(links)
+        .values(
+          fresh.map((url) => ({
+            id: crypto.randomUUID(),
+            sendId,
+            url,
+            position: next++,
+          })),
+        )
+        .onConflictDoNothing();
+  }
+
   /**
    * Turns the oldest queued broadcast into its deliveries: claimed, its
    * recipients written once each (ON CONFLICT DO NOTHING) and its links
-   * numbered, all or nothing.
+   * numbered, all or nothing. A subject line test splits the recipients
+   * here: half the sample gets each subject, and the rest are held until
+   * the winner is known.
    */
   async function startQueued() {
     let started = 0;
@@ -267,40 +316,62 @@ export function createSending(db: Database, deps: SendingDeps) {
           send.segment as never,
           content.access?.rule ?? null,
         );
-        for (let index = 0; index < recipients.length; index += 1000) {
-          const chunk = recipients.slice(index, index + 1000);
-          await tx
-            .insert(deliveries)
-            .values(
-              chunk.map((recipient) => ({
-                id: crypto.randomUUID(),
-                sendId: send.id,
-                subscriberId: recipient.subscriberId,
-                email: recipient.email,
-                copy: recipient.copy,
-              })),
-            )
-            .onConflictDoNothing();
-        }
-        const urls = linkList(content, settings);
-        if (urls.length)
-          await tx
-            .insert(links)
-            .values(
-              urls.map((url, position) => ({
-                id: crypto.randomUUID(),
-                sendId: send.id,
-                url,
-                position,
-              })),
-            )
-            .onConflictDoNothing();
+        const at = now();
+        const test = content.subjectB ? testStateOf(send.subjectTest) : null;
+        const split = test
+          ? splitForTest(send.id, recipients, test.sample)
+          : null;
+        const testing = !!split && split.arm > 0;
+        const groups: {
+          rows: typeof recipients;
+          status: "queued" | "held";
+          variant: "a" | "b" | null;
+        }[] =
+          testing && split
+            ? [
+                { rows: split.a, status: "queued", variant: "a" },
+                { rows: split.b, status: "queued", variant: "b" },
+                { rows: split.held, status: "held", variant: null },
+              ]
+            : [{ rows: recipients, status: "queued", variant: null }];
+        for (const group of groups)
+          for (let index = 0; index < group.rows.length; index += 1000) {
+            const chunk = group.rows.slice(index, index + 1000);
+            await tx
+              .insert(deliveries)
+              .values(
+                chunk.map((recipient) => ({
+                  id: crypto.randomUUID(),
+                  sendId: send.id,
+                  subscriberId: recipient.subscriberId,
+                  email: recipient.email,
+                  copy: recipient.copy,
+                  status: group.status,
+                  variant: group.variant,
+                })),
+              )
+              .onConflictDoNothing();
+          }
+        await saveLinks(tx, send.id, linkList(content, settings));
+        const state: SubjectTestState | null = test
+          ? {
+              ...test,
+              arm: split?.arm ?? 0,
+              decideAt: testing
+                ? new Date(
+                    at.getTime() + test.waitHours * 60 * 60 * 1000,
+                  ).toISOString()
+                : null,
+              skipped: testing ? null : tooSmallToSplit,
+            }
+          : null;
         await tx
           .update(sends)
           .set({
             status: "sending",
-            startedAt: now(),
+            startedAt: at,
             recipients: recipients.length,
+            ...(state ? { subjectTest: state } : {}),
           })
           .where(eq(sends.id, send.id));
         return true;
@@ -328,7 +399,8 @@ export function createSending(db: Database, deps: SendingDeps) {
   async function sentToday() {
     const start = new Date(now());
     start.setUTCHours(0, 0, 0, 0);
-    // Every delivery is a broadcast's: test sends store none.
+    // Every delivery is a broadcast's or a welcome email's: test sends
+    // store none.
     const [row] = await db
       .select({ value: count() })
       .from(deliveries)
@@ -337,8 +409,10 @@ export function createSending(db: Database, deps: SendingDeps) {
   }
 
   /**
-   * Claims up to `limit` due deliveries of sending broadcasts, and soft
-   * bounces due again of broadcasts already marked sent.
+   * Claims up to `limit` due deliveries of sending broadcasts, soft
+   * bounces due again of broadcasts already marked sent, and welcome
+   * emails whose delay is up while their email is on. Deliveries a subject
+   * line test holds back aren't due until it decides.
    */
   async function claim(limit: number) {
     const batchId = crypto.randomUUID();
@@ -351,13 +425,19 @@ export function createSending(db: Database, deps: SendingDeps) {
       where ${deliveries.id} in (
         select d.id from ${deliveries} d
         join ${sends} s on s.id = d.send_id
-        where s.kind = 'broadcast'
-          and (
-            (s.status = 'sending' and d.status in ('queued', 'retry'))
-            or (s.status = 'sent' and d.status = 'retry')
+        where (
+            (s.kind = 'broadcast' and (
+              (s.status = 'sending' and d.status in ('queued', 'retry'))
+              or (s.status = 'sent' and d.status = 'retry')
+            ))
+            or (s.kind = 'welcome' and s.status = 'sending'
+              and d.status in ('queued', 'retry'))
           )
           and (d.next_attempt_at is null or d.next_attempt_at <= ${now()})
-        order by s.created_at, d.id
+        -- Welcome emails first: a few a day, each due soon after someone
+        -- confirms, so a big broadcast under a warm-up cap doesn't hold
+        -- them past the point they're skipped as late.
+        order by (s.kind = 'welcome') desc, s.created_at, d.id
         limit ${limit}
         for update of d skip locked
       )
@@ -399,13 +479,25 @@ export function createSending(db: Database, deps: SendingDeps) {
     positions: Map<string, number>;
   };
 
+  /**
+   * A delivery's subject: its arm's in a subject line test's sample, the
+   * winner's for everyone after, otherwise the one subject.
+   */
+  function subjectFor(row: DeliveryRow, entry: Cached) {
+    if (!entry.content.subjectB) return entry.content.subject;
+    return armSubject(
+      entry.content,
+      row.variant ?? testStateOf(entry.send.subjectTest)?.winner,
+    );
+  }
+
   async function sendBatch(
     batchId: string,
     rows: DeliveryRow[],
     cache: Map<string, Cached>,
     rendered: Map<string, RenderedEmail>,
     settings: NewsletterSettings,
-    { again = false } = {},
+    { again = false, referrals = false } = {},
   ) {
     const transport = provider.transport;
     if (!transport || !rows.length) return { sent: 0, failed: 0 };
@@ -471,11 +563,22 @@ export function createSending(db: Database, deps: SendingDeps) {
         };
         cache.set(row.sendId, entry);
       }
+      // A held reader released by a subject test decided since this run
+      // read the send (on this server or another): read its winner again,
+      // or they'd get the first subject whichever won.
+      const test = testStateOf(entry.send.subjectTest);
+      if (!row.variant && test && test.arm > 0 && !test.winner) {
+        const [fresh] = await db
+          .select({ subjectTest: sends.subjectTest })
+          .from(sends)
+          .where(eq(sends.id, row.sendId));
+        entry.send = { ...entry.send, subjectTest: fresh?.subjectTest ?? null };
+      }
       const copy = row.copy as EmailCopy;
       const key = `${row.sendId}:${copy}`;
       let email = rendered.get(key);
       if (!email) {
-        email = render(entry.content, copy, settings);
+        email = render(entry.content, copy, settings, referrals);
         rendered.set(key, email);
       }
       const token = audience.unsubscribeToken(row.subscriberId as string);
@@ -488,13 +591,14 @@ export function createSending(db: Database, deps: SendingDeps) {
         },
         unsubscribe: `${origin}/email/unsubscribe?token=${token}`,
         preferences: `${origin}/email/preferences?token=${token}`,
+        referrals: `${origin}/email/referrals?token=${token}`,
         pixel: pixelUrl(row.id),
       });
       outgoing.push({
         from: fromAddress(settings, deps.siteName),
         to: row.email,
         ...(settings.replyTo ? { replyTo: settings.replyTo } : {}),
-        subject: entry.content.subject,
+        subject: subjectFor(row, entry),
         html: filled.html,
         text: filled.text,
         headers: {
@@ -595,7 +699,7 @@ export function createSending(db: Database, deps: SendingDeps) {
           cache,
           rendered,
           saved.settings,
-          { again: true },
+          { again: true, referrals: saved.referralsOn },
         );
         totals.sent += done.sent;
         totals.failed += done.failed;
@@ -637,6 +741,7 @@ export function createSending(db: Database, deps: SendingDeps) {
         cache,
         rendered,
         saved.settings,
+        { referrals: saved.referralsOn },
       );
       totals.sent += done.sent;
       totals.failed += done.failed;
@@ -645,7 +750,10 @@ export function createSending(db: Database, deps: SendingDeps) {
     return totals;
   }
 
-  /** Broadcasts with nothing left to send are sent. */
+  /**
+   * Broadcasts with nothing left to send are sent. A welcome email's send
+   * stays open while the email is on.
+   */
   async function finishSends() {
     const finished = await db
       .update(sends)
@@ -653,11 +761,102 @@ export function createSending(db: Database, deps: SendingDeps) {
       .where(
         and(
           eq(sends.status, "sending"),
-          sql`not exists (select 1 from ${deliveries} d where d.send_id = ${sends.id} and d.status in ('queued','retry','sending'))`,
+          eq(sends.kind, "broadcast"),
+          sql`not exists (select 1 from ${deliveries} d where d.send_id = ${sends.id} and d.status in ('queued','retry','sending','held'))`,
         ),
       )
       .returning({ id: sends.id });
     return finished.length;
+  }
+
+  /** Clickers by subject: recipients who clicked, scanners left out. */
+  async function clickersOf(tx: Db, sendId: string) {
+    const rows = await tx
+      .select({
+        variant: deliveries.variant,
+        value: sql<number>`count(distinct ${clicks.deliveryId})::int`,
+      })
+      .from(clicks)
+      .innerJoin(deliveries, eq(deliveries.id, clicks.deliveryId))
+      .where(
+        and(
+          eq(deliveries.sendId, sendId),
+          eq(clicks.machine, false),
+          inArray(deliveries.variant, [...subjectVariants]),
+        ),
+      )
+      .groupBy(deliveries.variant);
+    const found = new Map(rows.map((row) => [row.variant, row.value]));
+    return { a: found.get("a") ?? 0, b: found.get("b") ?? 0 };
+  }
+
+  /**
+   * Subject line tests whose wait is over and whose sample has all gone:
+   * the subject with more clickers goes to everyone held back. Decided
+   * once, under the send's row lock, so a second replica changes nothing.
+   */
+  async function decideTests() {
+    const due = await db
+      .select({ id: sends.id })
+      .from(sends)
+      .where(
+        and(
+          eq(sends.kind, "broadcast"),
+          eq(sends.status, "sending"),
+          sql`${sends.subjectTest}->>'winner' is null`,
+          sql`${sends.subjectTest}->>'skipped' is null`,
+          sql`(${sends.subjectTest}->>'decideAt')::timestamptz <= ${now()}`,
+          sql`not exists (select 1 from ${deliveries} d where d.send_id = ${sends.id} and d.variant is not null and d.status in ('queued','retry','sending'))`,
+        ),
+      );
+    let decided = 0;
+    for (const { id } of due) {
+      const outcome = await db.transaction(async (tx) => {
+        const [send] = await tx
+          .select()
+          .from(sends)
+          .where(eq(sends.id, id))
+          .for("update");
+        const state = testStateOf(send?.subjectTest);
+        if (send?.status !== "sending" || !state || state.winner) return null;
+        const clickers = await clickersOf(tx, id);
+        const winner = pickWinner(clickers);
+        // The rest keep no variant, so the arms stay the sample's: the
+        // send's winner says which subject they get.
+        await tx
+          .update(deliveries)
+          .set({ status: "queued" })
+          .where(and(eq(deliveries.sendId, id), eq(deliveries.status, "held")));
+        const next: SubjectTestState = {
+          ...state,
+          winner,
+          clickers,
+          decidedAt: now().toISOString(),
+        };
+        await tx
+          .update(sends)
+          .set({ subjectTest: next })
+          .where(eq(sends.id, id));
+        return { send, winner, clickers };
+      });
+      if (!outcome) continue;
+      decided += 1;
+      const content = outcome.send.content as SendContent;
+      await audit?.record({
+        ...newsletterActor,
+        action: "newsletter.subject_test_decided",
+        targetType: "newsletter_send",
+        targetId: id,
+        targetLabel: content.title,
+        details: {
+          postId: outcome.send.postId,
+          winner: outcome.winner,
+          subject: armSubject(content, outcome.winner),
+          clickers: outcome.clickers,
+        },
+      });
+    }
+    return decided;
   }
 
   async function sendStarted(
@@ -686,11 +885,19 @@ export function createSending(db: Database, deps: SendingDeps) {
   async function pauseIfComplaining(sendId: string) {
     const [row] = await db
       .select({
+        kind: sends.kind,
         sent: deliveryCounts.sent,
         complaints: deliveryCounts.complaints,
       })
       .from(deliveries)
-      .where(eq(deliveries.sendId, sendId));
+      .innerJoin(sends, eq(sends.id, deliveries.sendId))
+      .where(eq(deliveries.sendId, sendId))
+      .groupBy(sends.kind);
+    // A welcome email's send goes on for months, one reader at a time: its
+    // first complaint would be 100% of one. It pauses everything only once
+    // it has gone to enough people for the rate to mean something.
+    if (row?.kind === "welcome" && row.sent < welcomeComplaintMinimum)
+      return false;
     const rate = complaintRate(row?.complaints ?? 0, row?.sent ?? 0);
     if (rate < complaintRates.ceiling) return false;
     const saved = await readSettings(db);
@@ -728,21 +935,69 @@ export function createSending(db: Database, deps: SendingDeps) {
 
   /* Results ------------------------------------------------------------ */
 
+  /** A broadcast's subject line test as it ran, for its results. */
+  async function testResults(
+    send: SendRow,
+  ): Promise<SubjectTestResults | null> {
+    const state = testStateOf(send.subjectTest);
+    if (!state) return null;
+    const content = send.content as SendContent;
+    const [rows, clickers] = await Promise.all([
+      db
+        .select({
+          variant: deliveries.variant,
+          sent: deliveryCounts.sent,
+          opens: sql<number>`count(*) filter (where ${deliveries.openedAt} is not null)::int`,
+          held: sql<number>`count(*) filter (where ${deliveries.status} = 'held')::int`,
+        })
+        .from(deliveries)
+        .where(eq(deliveries.sendId, send.id))
+        .groupBy(deliveries.variant),
+      clickersOf(db, send.id),
+    ]);
+    // Only the sample carries a variant, so these are the sample's numbers.
+    // Once decided, the clickers are the ones that decided it.
+    const counted = state.clickers ?? clickers;
+    const armOf = (variant: "a" | "b") => {
+      const row = rows.find((found) => found.variant === variant);
+      return {
+        variant,
+        subject: armSubject(content, variant),
+        sent: row?.sent ?? 0,
+        clickers: counted[variant],
+        opens: row?.opens ?? 0,
+      };
+    };
+    return {
+      sample: state.sample,
+      waitHours: state.waitHours,
+      arms: state.skipped ? [] : [armOf("a"), armOf("b")],
+      held: rows.reduce((sum, row) => sum + row.held, 0),
+      decideAt: state.decideAt,
+      winner: state.winner,
+      decidedAt: state.decidedAt,
+      skipped: state.skipped,
+    };
+  }
+
   async function results(postId: string): Promise<PostResults> {
     const post = await posts.row(postId);
     const send = (await broadcastsOf(db, [postId])).get(postId);
     const summary = send
       ? ((await summariesOf(db, [send])).get(send.id) ?? null)
       : null;
-    const [newSubscribers] = await db
-      .select({ value: count() })
-      .from(subscribers)
-      .where(
-        and(
-          eq(subscribers.utmSource, "newsletter"),
-          eq(subscribers.utmCampaign, post.slug),
+    const [[newSubscribers], revenue] = await Promise.all([
+      db
+        .select({ value: count() })
+        .from(subscribers)
+        .where(
+          and(
+            eq(subscribers.utmSource, "newsletter"),
+            eq(subscribers.utmCampaign, post.slug),
+          ),
         ),
-      );
+      campaignRevenue(db, post.slug),
+    ]);
     if (!send)
       return {
         send: null,
@@ -754,6 +1009,8 @@ export function createSending(db: Database, deps: SendingDeps) {
         opens: { total: 0, machine: 0 },
         clicks: { total: 0, unique: 0, links: [] },
         newSubscribers: newSubscribers?.value ?? 0,
+        subjectTest: null,
+        revenue,
       };
     const [totals] = await db
       .select({
@@ -804,25 +1061,120 @@ export function createSending(db: Database, deps: SendingDeps) {
         })),
       },
       newSubscribers: newSubscribers?.value ?? 0,
+      subjectTest: await testResults(send),
+      revenue,
     };
+  }
+
+  /**
+   * Test emails to the given addresses, from `content` as a send would
+   * render it: each subject with the whole post, and the copy that stops
+   * at the break when it has one. Its links aren't tracked.
+   */
+  async function sendTests(
+    content: SendContent,
+    to: string[],
+    settings: NewsletterSettings,
+    referrals: boolean,
+  ) {
+    const transport = provider.transport;
+    if (!transport)
+      throw new HTTPException(400, {
+        message: provider.problem ?? "Choose a sending provider first.",
+        cause: { code: "SENDING_BLOCKED" },
+      });
+    const subjects = [
+      { label: "", subject: content.subject },
+      ...(content.subjectB
+        ? [{ label: ", second subject", subject: content.subjectB }]
+        : []),
+    ];
+    const copies: EmailCopy[] = content.access ? ["full", "free"] : ["full"];
+    const outgoing: OutgoingEmail[] = [];
+    for (const copy of copies) {
+      const email = render(content, copy, settings, referrals);
+      const filled = fillEmail(email, {
+        link: (index) => email.links[index] ?? origin,
+        unsubscribe: `${origin}/email/unsubscribe`,
+        preferences: `${origin}/email/preferences`,
+        referrals: `${origin}/email/referrals`,
+        pixel: "",
+      });
+      for (const { label, subject } of copy === "full"
+        ? subjects
+        : subjects.slice(0, 1))
+        for (const address of to)
+          outgoing.push({
+            from: fromAddress(settings, deps.siteName),
+            to: address,
+            ...(settings.replyTo ? { replyTo: settings.replyTo } : {}),
+            subject: `[Test${copy === "free" ? ", free copy" : label}] ${subject}`,
+            html: filled.html.replace(/<img src="" [^>]*>/g, ""),
+            text: filled.text,
+            headers: {},
+          });
+    }
+    const results = await transport.send(outgoing, crypto.randomUUID());
+    const failed = results.find((result) => !result.ok);
+    if (failed && !failed.ok)
+      throw new HTTPException(502, {
+        message: `The test didn't send: ${failed.error}`,
+      });
+    return { sentTo: to };
+  }
+
+  /** The test list's settings, refused without a domain. */
+  async function testSettings() {
+    if (!provider.transport)
+      throw new HTTPException(400, {
+        message: provider.problem ?? "Choose a sending provider first.",
+        cause: { code: "SENDING_BLOCKED" },
+      });
+    const saved = await readSettings(db);
+    if (!saved.settings.domain)
+      throw new HTTPException(400, {
+        message:
+          "Choose a sending domain, like news.example.com, in Sending settings.",
+        cause: { code: "SENDING_BLOCKED" },
+      });
+    return saved;
+  }
+
+  /** A test of any content (a post, a welcome email) to the admin and the test list. */
+  async function testContent(content: SendContent, adminEmail: string) {
+    const saved = await testSettings();
+    const to = [
+      ...new Set([adminEmail.toLowerCase(), ...saved.settings.testEmails]),
+    ];
+    return sendTests(content, to, saved.settings, saved.referralsOn);
   }
 
   return {
     block,
+    testContent,
     checkDns,
     results,
     suppress,
     sendStarted,
+    /** Writes a send's links for its content, as a send would number them. */
+    async prepareLinks(tx: Db, sendId: string, content: SendContent) {
+      const { settings } = await readSettings(tx);
+      await saveLinks(tx, sendId, linkList(content, settings));
+    },
 
-    /** One run of the queue: due schedules, new sends, due batches, finished sends. */
+    /**
+     * One run of the queue: due schedules, new sends, subject line tests
+     * that can decide, due batches, finished sends.
+     */
     async tick() {
       const published = await posts.publishDue((send, post) =>
         sendStarted(send, post),
       );
       const started = await startQueued();
+      const decided = await decideTests();
       const delivered = await deliver();
       const finished = await finishSends();
-      return { published, started, ...delivered, finished };
+      return { published, started, decided, ...delivered, finished };
     },
 
     /* Settings ---------------------------------------------------------- */
@@ -932,7 +1284,7 @@ export function createSending(db: Database, deps: SendingDeps) {
           .where(
             and(
               eq(deliveries.sendId, send.id),
-              inArray(deliveries.status, ["queued", "retry"]),
+              inArray(deliveries.status, ["queued", "retry", "held"]),
             ),
           );
       });
@@ -1016,52 +1368,8 @@ export function createSending(db: Database, deps: SendingDeps) {
      * records pass; its links aren't tracked.
      */
     async testSend(postId: string, adminEmail: string) {
-      const transport = provider.transport;
-      if (!transport)
-        throw new HTTPException(400, {
-          message: provider.problem ?? "Choose a sending provider first.",
-          cause: { code: "SENDING_BLOCKED" },
-        });
-      const { settings } = await readSettings(db);
-      if (!settings.domain)
-        throw new HTTPException(400, {
-          message:
-            "Choose a sending domain, like news.example.com, in Sending settings.",
-          cause: { code: "SENDING_BLOCKED" },
-        });
       const post = await posts.row(postId);
-      const content = await posts.contentOf(post);
-      const to = [
-        ...new Set([adminEmail.toLowerCase(), ...settings.testEmails]),
-      ];
-      const copies: EmailCopy[] = content.access ? ["full", "free"] : ["full"];
-      const outgoing: OutgoingEmail[] = [];
-      for (const copy of copies) {
-        const email = render(content, copy, settings);
-        const filled = fillEmail(email, {
-          link: (index) => email.links[index] ?? origin,
-          unsubscribe: `${origin}/email/unsubscribe`,
-          preferences: `${origin}/email/preferences`,
-          pixel: "",
-        });
-        for (const address of to)
-          outgoing.push({
-            from: fromAddress(settings, deps.siteName),
-            to: address,
-            ...(settings.replyTo ? { replyTo: settings.replyTo } : {}),
-            subject: `[Test${copy === "free" ? ", free copy" : ""}] ${content.subject}`,
-            html: filled.html.replace(/<img src="" [^>]*>/g, ""),
-            text: filled.text,
-            headers: {},
-          });
-      }
-      const results = await transport.send(outgoing, crypto.randomUUID());
-      const failed = results.find((result) => !result.ok);
-      if (failed && !failed.ok)
-        throw new HTTPException(502, {
-          message: `The test didn't send: ${failed.error}`,
-        });
-      return { sentTo: to };
+      return testContent(await posts.contentOf(post), adminEmail);
     },
 
     /* The provider's events --------------------------------------------- */

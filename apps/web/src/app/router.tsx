@@ -128,6 +128,10 @@ const AdminNewsletterPostPage = lazy(
 const AdminNewsletterSendingPage = lazy(
   () => import("../features/newsletter/admin/sending"),
 );
+// Welcome emails and referrals (PRD 100, part B)
+const AdminNewsletterGrowPage = lazy(
+  () => import("../features/newsletter/admin/grow"),
+);
 const AdminFeedsPage = lazy(() => import("../features/feeds/admin/list"));
 const AdminFeedPage = lazy(() => import("../features/feeds/admin/feed"));
 const AdminMetaEventsPage = lazy(
@@ -290,6 +294,7 @@ import {
   topicHead,
 } from "../features/answers/routes";
 import { answersSearch } from "../features/answers/search";
+import { rememberFriend } from "../features/audience/api";
 import { audienceSearch, emailLinkSearch } from "../features/audience/search";
 import { sessionOptions } from "../features/auth/queries";
 import {
@@ -351,6 +356,7 @@ import {
 } from "../features/members/landing";
 import { membersLandingOptions } from "../features/members/queries";
 import {
+  newsletterGrowSearch,
   newsletterPostSearch,
   newsletterPostsSearch,
   newsletterPreferencesSearch,
@@ -1475,6 +1481,12 @@ const adminNewsletterSending = createRoute({
   component: AdminNewsletterSendingPage,
   validateSearch: (search) => newsletterSendingSearch.parse(search),
 });
+const adminNewsletterGrow = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "newsletter/grow",
+  component: AdminNewsletterGrowPage,
+  validateSearch: (search) => newsletterGrowSearch.parse(search),
+});
 const adminNewsletterPost = createRoute({
   getParentRoute: () => adminRoute,
   path: "newsletter/$postId",
@@ -1578,6 +1590,19 @@ const emailPreferences = createRoute({
   ),
   component: lazyRouteComponent(
     () => import("../features/newsletter/preferences"),
+  ),
+});
+// The "Refer a friend" link in every newsletter email (PRD 100, part B).
+const emailReferrals = createRoute({
+  getParentRoute: () => root,
+  path: "/email/referrals",
+  validateSearch: (search) => newsletterPreferencesSearch.parse(search),
+  head: emailHead(
+    "Refer a friend",
+    "Your newsletter referral link and what it has unlocked.",
+  ),
+  component: lazyRouteComponent(
+    () => import("../features/newsletter/referrals"),
   ),
 });
 // The "turn these off" link in a course's reminders (PRD 99, part B1).
@@ -1769,6 +1794,9 @@ if (isBrowser) {
     send: sendReferralVisit,
     track: (event) => analytics.track(event),
   });
+  // A newsletter referral link (?friend=<code>, PRD 100 part B), kept for
+  // the signup. Separate from affiliates: it never earns a commission.
+  rememberFriend();
 }
 const routeTree = root.addChildren([
   publicRoute.addChildren([...authRoutes, twoFactor]),
@@ -1804,6 +1832,7 @@ const routeTree = root.addChildren([
   checkoutCompleteRoute,
   emailPreferences,
   emailCourseReminders,
+  emailReferrals,
   legacyOrganisations,
   legacyOrganisation,
   protectedRoute.addChildren([
@@ -1879,6 +1908,7 @@ const routeTree = root.addChildren([
     adminCourse,
     adminNewsletter,
     adminNewsletterSending,
+    adminNewsletterGrow,
     adminNewsletterPost,
     adminCommunity,
   ]),

@@ -3,13 +3,18 @@
  * and Resume; then delivered, bounces, complaints against the ceiling,
  * unsubscribes, opens (labelled for what they are), clicks by link and the
  * subscribers it brought in. Reads again every few seconds while it sends.
+ * Part B adds a subject test's two subjects and winner, and the visits,
+ * sign-ups, payments and revenue its readers brought.
  */
 import {
   type AdminPost,
   adminPostSchema,
   complaintRates,
+  newsletterAttributionDays,
   opensLabel,
+  type PostRevenue,
   type SendSummary,
+  type SubjectTestResults,
   sendStatusLabels,
 } from "@repo/contracts";
 import {
@@ -37,7 +42,7 @@ import { QueryError } from "../../../components/query-state";
 import { post } from "../../../lib/api";
 import { Tile } from "../../admin/list";
 import { postApi, postResultsOptions, refreshNewsletter } from "../queries";
-import { count, percent, when } from "./shared";
+import { count, money, percent, when } from "./shared";
 
 const going = (send: SendSummary | null) =>
   send?.status === "queued" || send?.status === "sending";
@@ -153,6 +158,119 @@ function SendProgress({
   );
 }
 
+/** The two subjects, what each got and which won (part B). */
+function SubjectTestSection({ test }: { test: SubjectTestResults }) {
+  return (
+    <section className="grid gap-2" aria-labelledby="post-subject-test">
+      <h3 id="post-subject-test" className="font-[550] text-foreground">
+        Subject test
+      </h3>
+      {test.skipped ? (
+        <p className="text-muted-foreground">{test.skipped}</p>
+      ) : (
+        <>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Subject</TableHead>
+                <TableHead className="text-right">Sent</TableHead>
+                <TableHead className="text-right">Clicked</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {test.arms.map((arm) => (
+                <TableRow key={arm.variant}>
+                  <TableCell className="max-w-0">
+                    <span className="flex items-center gap-2">
+                      <span className="truncate text-foreground">
+                        {arm.subject}
+                      </span>
+                      {test.winner === arm.variant && (
+                        <Badge variant="success">Winner</Badge>
+                      )}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {count(arm.sent)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {count(arm.clickers)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <p className="text-muted-foreground leading-[1.5]">
+            {test.winner && test.decidedAt
+              ? `Picked by clicks ${when(test.decidedAt)}; the other ${count(test.held)} got the winner.`
+              : test.decideAt
+                ? `${count(test.held)} are waiting. The subject more people clicked goes to them ${when(test.decideAt)}.`
+                : `${count(test.held)} are waiting for the winner.`}{" "}
+            Opens don't decide it.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** What the post's readers went on to do, by touch (part B). */
+function RevenueSection({ revenue }: { revenue: PostRevenue }) {
+  const rows = [
+    { label: "Last touch", touch: revenue.lastTouch },
+    { label: "First touch", touch: revenue.firstTouch },
+  ];
+  return (
+    <section className="grid gap-2" aria-labelledby="post-revenue">
+      <h3 id="post-revenue" className="font-[550] text-foreground">
+        What it brought
+      </h3>
+      <p className="text-muted-foreground tabular-nums">
+        {count(revenue.visits)} visits to the site from its links, by{" "}
+        {count(revenue.visitors)}{" "}
+        {revenue.visitors === 1 ? "visitor" : "visitors"}.
+      </p>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead />
+            <TableHead className="text-right">Sign-ups</TableHead>
+            <TableHead className="text-right">Paid</TableHead>
+            <TableHead className="text-right">Orders</TableHead>
+            <TableHead className="text-right">Revenue</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map(({ label, touch }) => (
+            <TableRow key={label}>
+              <TableCell className="text-foreground">{label}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {count(touch.signups)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {count(touch.paid)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {count(touch.orders)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {money(touch.revenue)}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <p className="text-muted-foreground leading-[1.5]">
+        Last touch: this post was the newsletter visit nearest before the
+        sign-up or payment, within {newsletterAttributionDays} days. First
+        touch: the visitor's first visit came from it. Revenue is paid invoices
+        before refunds, plus orders less refunds. Visits are counted only for
+        visitors analytics counts.
+      </p>
+    </section>
+  );
+}
+
 /** A post's send and what it did. */
 export function PostResults({
   postId,
@@ -233,6 +351,8 @@ export function PostResults({
           hint="Signed up from a click in this post."
         />
       </div>
+      {data.subjectTest && <SubjectTestSection test={data.subjectTest} />}
+      <RevenueSection revenue={data.revenue} />
       <section className="grid gap-2" aria-labelledby="post-links">
         <h3 id="post-links" className="font-[550] text-foreground">
           Clicks by link

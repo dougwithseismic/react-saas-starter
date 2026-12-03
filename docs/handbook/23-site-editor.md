@@ -1060,9 +1060,13 @@ visitors, Convert, Announce, Engage, Start blank) with a line on each. A card re
 entrance on hover and focus; its "Use this" button is stretched over it, and one click creates
 and opens the editor. Viewers see the gallery without the buttons.
 
-*The starter library (PRD 95, part A).* `overlayStarters` (in `overlays.ts`) lists 49: nine to
-grow a list, eleven questions, nine to convert plus PRD 94's four paywalls, eight announcements,
-two to engage and a blank of each kind. Each lives as data in its goal's module under
+*The starter library (PRD 95, part A).* `overlayStarters` (in `overlays.ts`) lists 51: ten to
+grow a list, eleven questions, nine to convert plus PRD 94's five paywalls, eight announcements,
+two to engage and a blank of each kind. The tenth list starter, "Sent by a friend"
+(`sent-by-a-friend`, PRD 100 part B), is a corner whose audience rule is a `query` condition on
+the newsletter's referral parameter (`friend`, written out in `list.ts` because importing
+`referralParam` would loop back through the page contracts; a unit test keeps them equal), and
+its form's signup carries the referral code (see [Newsletter](newsletter)). Each lives as data in its goal's module under
 `packages/contracts/src/overlay-starters/` (`list.ts`, `ask.ts`, `convert.ts`, `announce.ts`,
 `engage.ts`, `paywalls.ts`, `blanks.ts`), built from the helpers in `kit.ts` (`card`, `bar`,
 `corner`, `formBlock`, `countdown`, the fields and form builders, `onPages`, the looks). A

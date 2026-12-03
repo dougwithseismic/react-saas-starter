@@ -44,12 +44,15 @@ export type EmailFrame = {
   /** Where the break's call to action goes. */
   upgradeUrl: string;
   postalAddress: string;
+  /** Referrals are on (part B): the footer links to the reader's page. */
+  referrals?: boolean;
 };
 
 /** The per-recipient parts of a rendered email. */
 export const emailSlots = {
   unsubscribe: "%%UNSUBSCRIBE%%",
   preferences: "%%PREFERENCES%%",
+  referrals: "%%REFERRALS%%",
   pixel: "%%PIXEL%%",
   link: (index: number) => `%%LINK_${index}%%`,
 } as const;
@@ -275,7 +278,7 @@ export function renderNewsletterEmail(
   const breakBox = sealed
     ? `<div style="margin:24px 0 8px;padding:20px;border:1px solid #e4e4e0;border-radius:8px;text-align:center"><p style="margin:0 0 12px;font-size:14px;color:#55554f">${escapeHtml(paywallBreakLine)}</p><a href="${upgrade}" style="display:inline-block;padding:10px 18px;background:#1a1a17;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600">${escapeHtml(action)}</a></div>`
     : "";
-  const footerLinks = `<a href="${emailSlots.preferences}" style="color:#6b6b64">Manage what you get</a> · <a href="${emailSlots.unsubscribe}" style="color:#6b6b64">Unsubscribe</a>`;
+  const footerLinks = `${frame.referrals ? `<a href="${emailSlots.referrals}" style="color:#6b6b64">Refer a friend</a> · ` : ""}<a href="${emailSlots.preferences}" style="color:#6b6b64">Manage what you get</a> · <a href="${emailSlots.unsubscribe}" style="color:#6b6b64">Unsubscribe</a>`;
   const htmlOut = [
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(post.title)}</title></head>`,
     `<body style="margin:0;padding:0;background:#f5f5f2">`,
@@ -326,6 +329,7 @@ export function renderNewsletterEmail(
     "----",
     `You're getting this because you subscribed to ${frame.siteName}.`,
     frame.postalAddress,
+    ...(frame.referrals ? [`Refer a friend: ${emailSlots.referrals}`] : []),
     `Manage what you get: ${emailSlots.preferences}`,
     `Unsubscribe: ${emailSlots.unsubscribe}`,
   ];
@@ -356,12 +360,14 @@ export function fillEmail(
     link: (index: number) => string;
     unsubscribe: string;
     preferences: string;
+    /** The reader's referral page; the preferences page without one. */
+    referrals?: string;
     pixel: string;
   },
 ) {
   const fill = (source: string, html: boolean) =>
     source.replace(
-      /%%(LINK_(\d+)|UNSUBSCRIBE|PREFERENCES|PIXEL)%%/g,
+      /%%(LINK_(\d+)|UNSUBSCRIBE|PREFERENCES|REFERRALS|PIXEL)%%/g,
       (_, key: string, n?: string) => {
         const value =
           n !== undefined
@@ -370,7 +376,9 @@ export function fillEmail(
               ? values.unsubscribe
               : key === "PREFERENCES"
                 ? values.preferences
-                : values.pixel;
+                : key === "REFERRALS"
+                  ? (values.referrals ?? values.preferences)
+                  : values.pixel;
         return html ? escapeHtml(value) : value;
       },
     );

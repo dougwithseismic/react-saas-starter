@@ -86,6 +86,9 @@ export const subscribeInputSchema = visitContextSchema.extend({
   source: audienceSourceSchema.default("site"),
   // The consent line the visitor saw next to the button, stored as proof.
   consent: text(500).min(1, "Agree to receive email to subscribe"),
+  // A newsletter referral code from the landing address (`?friend=`, PRD
+  // 100 part B). Nothing the visitor types; ignored while referrals are off.
+  referral: text(40).optional(),
   ...botChecks,
 });
 export type SubscribeInput = z.input<typeof subscribeInputSchema>;

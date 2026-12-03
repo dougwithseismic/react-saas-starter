@@ -2,7 +2,7 @@
  * The post editor's own fields (PRD 100, part A): the cover from the media
  * library, the paywall break's lock (PRD 94's rules and paywalls), the
  * authors from the answers library, and who a send goes to, with the exact
- * count for the segment as it's set.
+ * count for the segment as it's set. Part B adds the subject line test.
  */
 import {
   type AccessRuleKind,
@@ -19,8 +19,10 @@ import {
   ruleSentence,
   type Segment,
   type SegmentAudience,
+  type SubjectTest,
   segmentAudienceLabels,
   segmentAudiences,
+  subjectTestLimits,
 } from "@repo/contracts";
 import {
   Button,
@@ -354,6 +356,163 @@ export function SegmentFields({
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+type Limits = { min: number; max: number };
+
+/** A whole number typed into a field, kept within its limits. */
+const within = (typed: string, limits: Limits) =>
+  Math.max(limits.min, Math.min(limits.max, Math.trunc(Number(typed) || 0)));
+
+/**
+ * A whole number field. What's typed stays as typed, so 30 can be typed
+ * where the least is 10; a number in range is kept as it's typed, and one
+ * out of range is brought into it on leaving the field.
+ */
+function WholeNumberInput({
+  id,
+  value,
+  limits,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  value: number;
+  limits: Limits;
+  disabled?: boolean;
+  onChange: (value: number) => void;
+}) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <Input
+      id={id}
+      type="number"
+      inputMode="numeric"
+      min={limits.min}
+      max={limits.max}
+      value={typed ?? String(value)}
+      disabled={disabled}
+      onChange={(event) => {
+        const next = event.target.value;
+        setTyped(next);
+        const number = Number(next);
+        if (
+          next !== "" &&
+          Number.isInteger(number) &&
+          number >= limits.min &&
+          number <= limits.max
+        )
+          onChange(number);
+      }}
+      onBlur={() => {
+        if (typed === null) return;
+        onChange(within(typed, limits));
+        setTyped(null);
+      }}
+    />
+  );
+}
+
+/**
+ * A subject line test (part B): the second subject, the share of the list
+ * both go to, and how long before the one more people clicked goes to the
+ * rest. Opens never decide it.
+ */
+export function SubjectTestFields({
+  test,
+  subjectB,
+  first,
+  onChange,
+  disabled,
+  error,
+}: {
+  test: SubjectTest | null;
+  subjectB: string;
+  /** The first subject as it sends: the subject, or the title. */
+  first: string;
+  onChange: (next: {
+    subjectTest?: SubjectTest | null;
+    subjectB?: string;
+  }) => void;
+  disabled?: boolean;
+  error?: string | null;
+}) {
+  const ids = { subject: useId(), sample: useId(), wait: useId() };
+  const { sample, waitHours } = subjectTestLimits;
+  return (
+    <div className="grid gap-3">
+      <CheckboxField
+        label="Test two subject lines"
+        description="Each goes to part of the list; the one more people click goes to everyone else."
+        checked={test !== null}
+        disabled={disabled}
+        onCheckedChange={(checked) =>
+          onChange({
+            subjectTest:
+              checked === true
+                ? { sample: sample.default, waitHours: waitHours.default }
+                : null,
+          })
+        }
+      />
+      {test && (
+        <div className="grid gap-3 rounded-md bg-(--fr-input) px-3 py-3">
+          <Field
+            label="Second subject"
+            htmlFor={ids.subject}
+            hint={`${subjectB.length} / ${newsletterLimits.subject}. The first is “${first || "the title"}”.`}
+            error={error}
+          >
+            <Input
+              id={ids.subject}
+              value={subjectB}
+              maxLength={newsletterLimits.subject}
+              disabled={disabled}
+              onChange={(event) => onChange({ subjectB: event.target.value })}
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field
+              label="Test on"
+              htmlFor={ids.sample}
+              hint={`% of the list, ${sample.min} to ${sample.max}`}
+            >
+              <WholeNumberInput
+                id={ids.sample}
+                value={test.sample}
+                limits={sample}
+                disabled={disabled}
+                onChange={(next) =>
+                  onChange({ subjectTest: { ...test, sample: next } })
+                }
+              />
+            </Field>
+            <Field
+              label="Pick the winner after"
+              htmlFor={ids.wait}
+              hint={`Hours, ${waitHours.min} to ${waitHours.max}`}
+            >
+              <WholeNumberInput
+                id={ids.wait}
+                value={test.waitHours}
+                limits={waitHours}
+                disabled={disabled}
+                onChange={(next) =>
+                  onChange({ subjectTest: { ...test, waitHours: next } })
+                }
+              />
+            </Field>
+          </div>
+          <p className="text-muted-foreground leading-[1.5]">
+            Each subject goes to {test.sample / 2}% of the list. After{" "}
+            {test.waitHours} {test.waitHours === 1 ? "hour" : "hours"}, the one
+            more people clicked goes to the other {100 - test.sample}%; a tie
+            sends the first. A list too small to split gets the first subject.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

@@ -8,10 +8,12 @@ import {
   type AudienceCount,
   type DnsCheck,
   dnsBlock,
+  formatPrice,
   type NewsletterPreferences,
   newsletterPageSlugList,
   newsletterPageSlugs,
   type PageList,
+  type PostResults,
   type PresendCheck,
   type PublicPost,
   paywallBreakLine,
@@ -32,8 +34,10 @@ import { stubShell } from "./shell";
 // blocked, a save sends the copy it was made from, and the send dialog,
 // still open while blocked, lists the pre-send check, sends a test and
 // holds the real send; publishing a copy someone changed since it opened
-// stops and shows the changes. What's sealed, the block and the queue are
-// tested against a database in apps/server.
+// stops and shows the changes. Part B: a subject test is set in the editor
+// and the send dialog says how it splits; a sent post's results show the
+// winner and what the post brought. What's sealed, the block and the queue
+// are tested against a database in apps/server.
 const now = "2026-12-01T10:00:00.000Z";
 
 /** Words only paid subscribers read: never on a sealed post's page. */
@@ -359,6 +363,8 @@ const adminPost: AdminPost = {
   topicIds: ["topic_retention"],
   delivery: "both",
   subject: "",
+  subjectB: "",
+  subjectTest: null,
   preheader: "",
   seoTitle: "",
   seoDescription: "",
@@ -699,4 +705,160 @@ test("publishing a copy someone changed since it opened stops and shows the chan
   await expect(
     page.getByRole("dialog", { name: "Publish and send" }),
   ).toBeVisible();
+});
+
+// --- Part B: subject tests and what a post brought ----------------------
+
+test("an admin tests two subject lines, typing the share a key at a time, and the send dialog says how it splits", async ({
+  page,
+}) => {
+  await admin(page);
+  // The post as saved, so the editor reads back what it saved.
+  let current: AdminPost = adminPost;
+  const saves: Record<string, unknown>[] = [];
+  await page.route(`**/api/admin/newsletter/posts/${adminPost.id}`, (route) => {
+    if (route.request().method() === "PUT") {
+      const { baseUpdatedAt: _base, ...fields } = route
+        .request()
+        .postDataJSON() as Record<string, unknown>;
+      saves.push(fields);
+      current = {
+        ...current,
+        ...fields,
+        updatedAt: "2026-12-01T10:05:00.000Z",
+      };
+    }
+    return route.fulfill({ json: current });
+  });
+  await page.goto(`/admin/newsletter/${adminPost.id}`);
+  await page.getByRole("checkbox", { name: /Test two subject lines/ }).check();
+  await page
+    .getByRole("textbox", { name: "Second subject" })
+    .fill("What renewals taught us");
+  // 30 typed a key at a time, where the least is 10, stays 30.
+  const share = page.getByRole("spinbutton", { name: "Test on" });
+  await share.fill("");
+  await share.pressSequentially("30");
+  await share.blur();
+  await expect(share).toHaveValue("30");
+  await expect(
+    page.getByText(/Each subject goes to 15% of the list\. After 4 hours/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0]).toMatchObject({
+    subjectB: "What renewals taught us",
+    subjectTest: { sample: 30, waitHours: 4 },
+  });
+
+  await page.getByRole("button", { name: "Publish and send" }).click();
+  const dialog = page.getByRole("dialog", { name: "Publish and send" });
+  await expect(
+    dialog.getByText(
+      `Subject test: “${adminPost.title}” and “What renewals taught us” each go to 15% of them.`,
+      { exact: false },
+    ),
+  ).toBeVisible();
+  expect(await overflowsSideways(page)).toBe(false);
+});
+
+const sentPost: AdminPost = {
+  ...adminPost,
+  status: "published",
+  publishedAt: now,
+  subjectB: "What renewals taught us",
+  subjectTest: { sample: 20, waitHours: 4 },
+  send: {
+    id: "send_renewal",
+    status: "sent",
+    recipients: 1201,
+    sent: 1201,
+    queued: 0,
+    failed: 0,
+    createdAt: now,
+    startedAt: now,
+    finishedAt: now,
+    pausedReason: null,
+  },
+};
+const gbp = (amount: number) => [{ currency: "GBP", amount }];
+const results: PostResults = {
+  send: sentPost.send,
+  delivered: 1190,
+  bounced: 11,
+  complaints: 0,
+  complaintRate: 0,
+  unsubscribes: 4,
+  opens: { total: 700, machine: 200 },
+  clicks: {
+    total: 300,
+    unique: 210,
+    links: [{ url: "https://example.com/pricing", total: 120, unique: 90 }],
+  },
+  newSubscribers: 6,
+  subjectTest: {
+    sample: 20,
+    waitHours: 4,
+    arms: [
+      {
+        variant: "a",
+        subject: adminPost.title,
+        sent: 120,
+        clickers: 18,
+        opens: 60,
+      },
+      {
+        variant: "b",
+        subject: "What renewals taught us",
+        sent: 120,
+        clickers: 27,
+        opens: 58,
+      },
+    ],
+    held: 961,
+    decideAt: "2026-12-01T14:00:00.000Z",
+    winner: "b",
+    decidedAt: "2026-12-01T14:00:00.000Z",
+    skipped: null,
+  },
+  revenue: {
+    visits: 340,
+    visitors: 260,
+    lastTouch: { signups: 5, paid: 2, orders: 1, revenue: gbp(29_000) },
+    firstTouch: { signups: 3, paid: 1, orders: 0, revenue: gbp(19_000) },
+  },
+};
+
+test("a sent post's results show the subject test's winner and what the post brought", async ({
+  page,
+}) => {
+  await admin(page);
+  await page.route(`**/api/admin/newsletter/posts/${adminPost.id}`, (route) =>
+    route.fulfill({ json: sentPost }),
+  );
+  await page.route(
+    `**/api/admin/newsletter/posts/${adminPost.id}/results`,
+    (route) => route.fulfill({ json: results }),
+  );
+  await page.goto(`/admin/newsletter/${adminPost.id}?panel=results`);
+  const subjects = page.getByRole("region", { name: "Subject test" });
+  await expect(
+    subjects.getByRole("row", { name: /What renewals taught us/ }),
+  ).toContainText("Winner");
+  await expect(
+    subjects.getByRole("row", { name: new RegExp(adminPost.title) }),
+  ).not.toContainText("Winner");
+  await expect(subjects).toContainText("the other 961 got the winner");
+  await expect(subjects).toContainText("Opens don't decide it.");
+  const brought = page.getByRole("region", { name: "What it brought" });
+  await expect(brought).toContainText(
+    "340 visits to the site from its links, by 260 visitors.",
+  );
+  await expect(brought.getByRole("row", { name: /Last touch/ })).toContainText(
+    formatPrice(29_000, "GBP"),
+  );
+  await expect(brought.getByRole("row", { name: /First touch/ })).toContainText(
+    formatPrice(19_000, "GBP"),
+  );
+  expect(await overflowsSideways(page)).toBe(false);
 });

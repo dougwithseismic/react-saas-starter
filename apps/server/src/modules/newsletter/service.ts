@@ -43,11 +43,13 @@ import {
   type SendSummary,
   type SiteNewsletter,
   type SitePaywall,
+  type SubjectTest,
   scheduleLeadMs,
   segmentSchema,
   sendsEmail,
   showsOnWeb,
   slugFrom,
+  subjectTestSchema,
 } from "@repo/contracts";
 import {
   and,
@@ -122,16 +124,19 @@ export type SendContent = {
   authors: string[];
   /** The post on the web; null for an email-only post. */
   webPath: string | null;
+  /** A subject line test's second subject (part B). */
+  subjectB?: string;
 };
 
 /**
  * A send's delivery counts, for a select over deliveries. "Sent" is every
  * delivery the provider took, whatever came back; "delivered" counts a
- * complaint too, since a complaint can only follow a delivery.
+ * complaint too, since a complaint can only follow a delivery. Queued
+ * includes those a subject line test holds back.
  */
 export const deliveryCounts = {
   sent: sql<number>`count(*) filter (where ${deliveries.status} in ('sent','delivered','bounced','complained'))::int`,
-  queued: sql<number>`count(*) filter (where ${deliveries.status} in ('queued','retry','sending'))::int`,
+  queued: sql<number>`count(*) filter (where ${deliveries.status} in ('queued','retry','sending','held'))::int`,
   failed: sql<number>`count(*) filter (where ${deliveries.status} = 'failed')::int`,
   delivered: sql<number>`count(*) filter (where ${deliveries.deliveredAt} is not null or ${deliveries.status} in ('delivered','complained'))::int`,
   bounced: sql<number>`count(*) filter (where ${deliveries.status} = 'bounced')::int`,
@@ -215,6 +220,10 @@ const segmentOf = (value: unknown): Segment => {
   const parsed = segmentSchema.safeParse(value);
   return parsed.success ? parsed.data : { audience: "all", topics: [] };
 };
+const subjectTestOf = (value: unknown): SubjectTest | null => {
+  const parsed = subjectTestSchema.nullable().safeParse(value);
+  return parsed.success ? parsed.data : null;
+};
 
 /** Send summaries by send id. */
 export async function summariesOf(
@@ -267,6 +276,7 @@ export async function broadcastsOf(db: Db, postIds: string[]) {
     .where(and(inArray(sends.postId, postIds), eq(sends.kind, "broadcast")))
     .orderBy(asc(sends.createdAt));
   for (const row of rows) {
+    if (!row.postId) continue;
     const current = byPost.get(row.postId);
     if (
       !current ||
@@ -290,6 +300,7 @@ export async function readSettings(db: Db) {
     settings: parsed.success ? parsed.data : newsletterSettingsSchema.parse({}),
     dns: dns.success ? dns.data : null,
     warmupStartedAt: row?.warmupStartedAt ?? null,
+    referralsOn: row?.referralsOn ?? false,
     paused:
       row?.pausedAt && row.pausedReason
         ? { at: row.pausedAt, reason: row.pausedReason }
@@ -333,6 +344,8 @@ export function createNewsletterPosts(
       topicIds: (byTopic.get(found.id) ?? []).map((topic) => topic.id),
       delivery: found.delivery as PostDelivery,
       subject: found.subject,
+      subjectB: found.subjectB,
+      subjectTest: subjectTestOf(found.subjectTest),
       preheader: found.preheader,
       seoTitle: found.seoTitle,
       seoDescription: found.seoDescription,
@@ -411,6 +424,9 @@ export function createNewsletterPosts(
       webPath: showsOnWeb(found.delivery as PostDelivery)
         ? postPath(found.slug)
         : null,
+      ...(found.subjectTest && found.subjectB.trim()
+        ? { subjectB: found.subjectB.trim() }
+        : {}),
     };
   }
 
@@ -440,6 +456,7 @@ export function createNewsletterPosts(
       })
       .where(eq(posts.id, found.id));
     if (!first || !sendsEmail(found.delivery as PostDelivery)) return null;
+    const content = await contentOf(found, tx);
     const [send] = await tx
       .insert(sends)
       .values({
@@ -449,7 +466,12 @@ export function createNewsletterPosts(
         status: blocked ? "paused" : "queued",
         pausedReason: blocked,
         segment: segmentOf(found.segment),
-        content: await contentOf(found, tx),
+        content,
+        // The split happens when the send starts (sending.ts).
+        subjectTest:
+          content.subjectB && found.subjectTest
+            ? { ...found.subjectTest }
+            : null,
         createdBy: actorId,
         createdAt: at,
       })
@@ -698,6 +720,12 @@ export function createNewsletterPosts(
           body: found.body,
           paidBody: found.paidBody,
           access: accessOf(found),
+          subject: found.subject,
+          subjectB: found.subjectB,
+          subjectTest:
+            sendsEmail(found.delivery as PostDelivery) && !found.publishedAt
+              ? subjectTestOf(found.subjectTest)
+              : null,
         });
         if (issue) throw refused(issue);
         const emails =

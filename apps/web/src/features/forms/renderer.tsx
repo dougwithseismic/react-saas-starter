@@ -65,7 +65,12 @@ import {
 import { analytics } from "../../lib/analytics";
 import { ApiError } from "../../lib/auth-client";
 import { noteFormSent } from "../../lib/visit";
-import { problem, useFormTimer, visitContext } from "../audience/api";
+import {
+  friendCode,
+  problem,
+  useFormTimer,
+  visitContext,
+} from "../audience/api";
 import { Honeypot, Spinner } from "../audience/fields";
 import { ShortText } from "../markdown/short-text";
 import { ButtonArrow } from "../site/kit/glyph";
@@ -259,6 +264,7 @@ export function FormRenderer({
         turnstileToken,
         ...(overlay ? { overlay: overlay.id } : {}),
         attempt: attempt.current,
+        referral: friendCode(),
       }),
   });
 

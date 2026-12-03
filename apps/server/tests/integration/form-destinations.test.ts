@@ -106,6 +106,11 @@ test("answers reach email, Slack, auto-replies, the newsletter and webhooks once
     manualCooldownMs: 0,
   });
   const audience = createAudience(db, env, { logger: quiet, sendEmail });
+  // What the newsletter's signup was told, the referral code included.
+  const signups: Array<{ email: string; referral: string | null }> = [];
+  audience.onSubscribed((signup) => {
+    signups.push(signup);
+  });
   const alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN });
   const destinations = createDestinations(db, env, {
     webhooks,
@@ -357,13 +362,17 @@ test("answers reach email, Slack, auto-replies, the newsletter and webhooks once
       });
     const visitorEmail = `ada-${suffix}@example.com`;
     const first = await ok<FormSubmitResult>(
-      await submit({
-        name: "Ada",
-        email: visitorEmail,
-        message: "We need SSO for <40> seats & more",
-        size: "mid",
-        consent: true,
-      }),
+      await submit(
+        {
+          name: "Ada",
+          email: visitorEmail,
+          message: "We need SSO for <40> seats & more",
+          size: "mid",
+          consent: true,
+        },
+        // A newsletter referral from the landing address (PRD 100, part B).
+        { referral: "abc23xyz9k" },
+      ),
     );
     assert.ok(first.ok && first.id);
     const firstId = first.ok ? (first.id as string) : "";
@@ -452,6 +461,12 @@ test("answers reach email, Slack, auto-replies, the newsletter and webhooks once
     assert.equal(subscriber.status, "pending");
     assert.equal(subscriber.source, `form:${created.slug}`);
     assert.equal(subscriber.consentText, "Email me product news");
+    // The referral rides along, so a friend who signs up through a form or
+    // an overlay counts like one who used a signup block.
+    assert.equal(
+      signups.find((signup) => signup.email === visitorEmail)?.referral,
+      "abc23xyz9k",
+    );
 
     const firstLog = await waitFor(async () => {
       const list = await ok<FormDeliveryList>(

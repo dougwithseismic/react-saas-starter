@@ -599,6 +599,7 @@ export function createDestinations(
           consent: field.label,
           // The form already passed its own bot checks.
           elapsedMs: 60_000,
+          referral: submission.context.referral ?? undefined,
         });
         return sent;
       }

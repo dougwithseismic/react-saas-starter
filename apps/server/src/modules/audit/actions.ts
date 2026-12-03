@@ -936,6 +936,43 @@ export const auditRules: AuditRule[] = [
     path: "/api/admin/newsletter/pages",
     action: "newsletter.pages_added",
   },
+  // Growing it (part B): welcome emails, referrals and their milestones.
+  // A reward granted and a subject test decided are recorded by the service.
+  {
+    method: "PUT",
+    path: "/api/admin/newsletter/welcome/{id}",
+    action: "newsletter.welcome_updated",
+    target: { type: "welcome_email", param: "id" },
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/welcome/{id}/test",
+    action: "newsletter.welcome_test_sent",
+    target: { type: "welcome_email", param: "id" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/newsletter/referrals",
+    action: "newsletter.referrals_updated",
+  },
+  {
+    method: "POST",
+    path: "/api/admin/newsletter/rewards",
+    action: "newsletter.reward_created",
+    target: { type: "referral_reward", response: "id" },
+  },
+  {
+    method: "PUT",
+    path: "/api/admin/newsletter/rewards/{rewardId}",
+    action: "newsletter.reward_updated",
+    target: { type: "referral_reward", param: "rewardId" },
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/newsletter/rewards/{rewardId}",
+    action: "newsletter.reward_deleted",
+    target: { type: "referral_reward", param: "rewardId" },
+  },
   // Product feeds and Meta's events (PRD 103, part A). A feed's address
   // holds its token, so a rotation records no details.
   {

@@ -11,8 +11,9 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { authors, topics } from "./answers.js";
-import { subscribers } from "./audience.js";
+import { downloads, subscribers } from "./audience.js";
 import { user } from "./auth.js";
+import { courses } from "./courses.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -46,6 +47,14 @@ export const newsletterPosts = pgTable(
       .default({ audience: "all", topics: [] })
       .notNull(),
     subject: text("subject").default("").notNull(),
+    // A subject line test (part B): the second subject, and { sample,
+    // waitHours }, where sample is the percent of the list the two subjects
+    // go to, split evenly. Null: no test.
+    subjectB: text("subject_b").default("").notNull(),
+    subjectTest: jsonb("subject_test").$type<{
+      sample: number;
+      waitHours: number;
+    } | null>(),
     preheader: text("preheader").default("").notNull(),
     seoTitle: text("seo_title").default("").notNull(),
     seoDescription: text("seo_description").default("").notNull(),
@@ -102,15 +111,21 @@ export const newsletterPostTopics = pgTable(
   ],
 );
 
-// One send of a post: its broadcast (once per post) or a test.
+// One send of a post: its broadcast (once per post) or a test. A welcome
+// email (part B) has one send too, with no post: it stays open while the
+// email is on, and each new subscriber gets a delivery due after its delay.
 export const newsletterSends = pgTable(
   "newsletter_sends",
   {
     id: text("id").primaryKey(),
-    postId: text("post_id")
-      .notNull()
-      .references(() => newsletterPosts.id, { onDelete: "cascade" }),
-    // broadcast or test.
+    postId: text("post_id").references(() => newsletterPosts.id, {
+      onDelete: "cascade",
+    }),
+    welcomeEmailId: text("welcome_email_id").references(
+      () => newsletterWelcomeEmails.id,
+      { onDelete: "cascade" },
+    ),
+    // broadcast, test or welcome.
     kind: text("kind").default("broadcast").notNull(),
     // queued, sending, paused, sent or cancelled.
     status: text("status").default("queued").notNull(),
@@ -119,6 +134,10 @@ export const newsletterSends = pgTable(
     // body, paid body, access, authors and its web address.
     content: jsonb("content").notNull(),
     recipients: integer("recipients").default(0).notNull(),
+    // A broadcast's subject line test as it runs (SubjectTestState in the
+    // contracts): the sample, each arm's size, when it decides and the
+    // winner. Null: no test.
+    subjectTest: jsonb("subject_test").$type<Record<string, unknown> | null>(),
     pausedReason: text("paused_reason"),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
@@ -132,6 +151,10 @@ export const newsletterSends = pgTable(
     uniqueIndex("newsletter_sends_one_broadcast")
       .on(t.postId)
       .where(sql`${t.kind} = 'broadcast' and ${t.status} <> 'cancelled'`),
+    // One send per welcome email.
+    uniqueIndex("newsletter_sends_one_welcome")
+      .on(t.welcomeEmailId)
+      .where(sql`${t.kind} = 'welcome'`),
     index("newsletter_sends_status_idx").on(t.status),
   ],
 );
@@ -153,8 +176,11 @@ export const newsletterDeliveries = pgTable(
     // full (the whole post) or free (stops at the break).
     copy: text("copy").default("full").notNull(),
     // queued, sending, retry, sent, delivered, bounced, complained,
-    // failed or skipped.
+    // failed or skipped; held while a subject line test picks the subject
+    // it gets.
     status: text("status").default("queued").notNull(),
+    // The subject line test's arm: a or b. Null: no test, or held.
+    variant: text("variant"),
     attempts: integer("attempts").default(0).notNull(),
     nextAttemptAt: at("next_attempt_at"),
     // The provider call this delivery went in; a retry of a stale claim
@@ -248,6 +274,8 @@ export const newsletterSettings = pgTable("newsletter_settings", {
   dns: jsonb("dns"),
   // The first broadcast's day: the warm-up counts from it.
   warmupStartedAt: at("warmup_started_at"),
+  // Referrals (part B): off until an admin turns them on.
+  referralsOn: boolean("referrals_on").default(false).notNull(),
   pausedAt: at("paused_at"),
   pausedReason: text("paused_reason"),
   updatedBy: text("updated_by").references(() => user.id, {
@@ -255,3 +283,133 @@ export const newsletterSettings = pgTable("newsletter_settings", {
   }),
   updatedAt: at("updated_at").defaultNow().notNull(),
 });
+
+// Welcome emails (part B): up to three for new subscribers (welcome-1..3)
+// and three for paid upgrades (paid-1..3). The ids are fixed; a row is saved
+// the first time an admin changes one. Each goes out through its own send.
+export const newsletterWelcomeEmails = pgTable("newsletter_welcome_emails", {
+  id: text("id").primaryKey(),
+  // welcome or paid.
+  sequence: text("sequence").notNull(),
+  // 1, 2 or 3.
+  step: integer("step").notNull(),
+  enabled: boolean("enabled").default(false).notNull(),
+  // Days after confirmation, or after the upgrade: 0 is straight away.
+  delayDays: integer("delay_days").default(0).notNull(),
+  subject: text("subject").default("").notNull(),
+  preheader: text("preheader").default("").notNull(),
+  // Markdown, from the rich text editor.
+  body: text("body").default("").notNull(),
+  updatedBy: text("updated_by").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: at("updated_at").defaultNow().notNull(),
+});
+
+// A subscriber's referral code, made the first time they open their
+// referral page.
+export const newsletterReferralCodes = pgTable("newsletter_referral_codes", {
+  subscriberId: text("subscriber_id")
+    .primaryKey()
+    .references(() => subscribers.id, { onDelete: "cascade" }),
+  code: text("code").notNull().unique(),
+  createdAt: at("created_at").defaultNow().notNull(),
+});
+
+// Someone who joined through a referral link. Only a new subscriber is
+// referred, once, and it counts when they confirm. Self-referrals and
+// disposable domains are kept as refused, with the reason.
+export const newsletterReferrals = pgTable(
+  "newsletter_referrals",
+  {
+    id: text("id").primaryKey(),
+    referrerId: text("referrer_id")
+      .notNull()
+      .references(() => subscribers.id, { onDelete: "cascade" }),
+    referredId: text("referred_id")
+      .notNull()
+      .unique()
+      .references(() => subscribers.id, { onDelete: "cascade" }),
+    // pending, confirmed or refused.
+    status: text("status").default("pending").notNull(),
+    // self or disposable, for a refused one.
+    reason: text("reason"),
+    createdAt: at("created_at").defaultNow().notNull(),
+    confirmedAt: at("confirmed_at"),
+  },
+  (t) => [
+    index("newsletter_referrals_referrer_idx").on(t.referrerId, t.status),
+  ],
+);
+
+// The milestones: at N confirmed referrals, a reward the creator chose.
+export const newsletterReferralRewards = pgTable(
+  "newsletter_referral_rewards",
+  {
+    id: text("id").primaryKey(),
+    referrals: integer("referrals").notNull().unique(),
+    // download, course, coupon or thanks.
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    // Shown with the reward once it's unlocked.
+    message: text("message").default("").notNull(),
+    downloadId: text("download_id").references(() => downloads.id, {
+      onDelete: "set null",
+    }),
+    courseId: text("course_id").references(() => courses.id, {
+      onDelete: "set null",
+    }),
+    // A Stripe promotion code the creator made, such as a month of a plan.
+    code: text("code").default("").notNull(),
+    enabled: boolean("enabled").default(true).notNull(),
+    updatedBy: text("updated_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: at("created_at").defaultNow().notNull(),
+    updatedAt: at("updated_at").defaultNow().notNull(),
+  },
+);
+
+// A reward granted to a referrer: once per subscriber and milestone.
+export const newsletterReferralGrants = pgTable(
+  "newsletter_referral_grants",
+  {
+    id: text("id").primaryKey(),
+    subscriberId: text("subscriber_id")
+      .notNull()
+      .references(() => subscribers.id, { onDelete: "cascade" }),
+    rewardId: text("reward_id")
+      .notNull()
+      .references(() => newsletterReferralRewards.id, { onDelete: "cascade" }),
+    grantedAt: at("granted_at").defaultNow().notNull(),
+    // A course reward, once the subscriber enrolled with it.
+    claimedAt: at("claimed_at"),
+  },
+  (t) => [
+    uniqueIndex("newsletter_referral_grants_once").on(
+      t.subscriberId,
+      t.rewardId,
+    ),
+  ],
+);
+
+// Site visits from a newsletter link (part B): page views tagged
+// utm_source=newsletter, by campaign (the post's slug), for revenue per
+// post. The visitor is Analytics' anonymous id; the user, when signed in.
+export const newsletterVisits = pgTable(
+  "newsletter_visits",
+  {
+    id: text("id").primaryKey(),
+    campaign: text("campaign").notNull(),
+    visitorId: text("visitor_id").notNull(),
+    userId: text("user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    at: at("at").notNull(),
+  },
+  (t) => [
+    index("newsletter_visits_campaign_idx").on(t.campaign, t.at),
+    index("newsletter_visits_visitor_idx").on(t.visitorId, t.at),
+    index("newsletter_visits_user_idx").on(t.userId, t.at),
+  ],
+);

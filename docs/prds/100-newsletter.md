@@ -305,3 +305,111 @@ of the site is measured.
   - with no provider, production sends nothing.
 - Needs you: `RESEND_API_KEY` (or the SES keys with `NEWSLETTER_PROVIDER=ses`) and
   `RESEND_WEBHOOK_SECRET`, plus the `news.` DNS records Admin → Newsletter → Sending shows.
+
+### Part B (2026-12-03)
+
+- **Where it lives.** `apps/server/src/modules/newsletter/` gains `welcome.ts`, `referrals.ts`,
+  `subject-test.ts` and `revenue.ts`. Contracts are in `newsletter-grow.ts`, with subject tests
+  and post revenue in `newsletter.ts`. The new tables are `newsletter_welcome_emails`,
+  `_referral_codes`, `_referrals`, `_referral_rewards`, `_referral_grants` and `_visits`, plus
+  columns on posts, sends, deliveries and settings. In the web app: Admin → Newsletter → Grow
+  (`admin/grow.tsx`), `/email/referrals` (`referrals.tsx`) and Admin → Analytics → Newsletter
+  (`admin/newsletter-report.tsx`). Handbook: `41-newsletter.md`, plus `13-analytics.md`,
+  `23-site-editor.md`, `36-forms.md` and `32-agent-tools.md`.
+- **Welcome emails ride the broadcast queue.** Each email that's on has one open send of kind
+  `welcome` (`newsletter_sends.post_id` became nullable). Each confirmation adds a delivery due
+  at the confirmation plus the delay. The block, warm-up caps, the complaint pause,
+  suppressions, unsubscribes, tracked links and `List-Unsubscribe` all apply without new code.
+  Nothing is queued while sending is blocked, so a site with no provider builds no backlog. A
+  delivery that couldn't go within two days of its time is skipped, not sent late.
+- **The paid welcome** listens to billing's `planChanged` hook (free to paid), after the
+  webhook commits. It enrols the organisation's members who are confirmed subscribers. Billing
+  is made before the newsletter, so `paidWelcomeHooks` forwards to it once the newsletter
+  exists.
+- **Referrals.**
+  - The link is `/newsletter?friend=<code>`. The browser keeps the code for the visit, and the
+    newsletter signup, the `NewsletterSignup` block and any form with the newsletter as a
+    destination send it. Forms carry it in the submission's context.
+  - The code is counted in the audience's `onSubscribed`, so every signup goes through the
+    existing subscribe path and its double opt-in.
+  - Refused: the same mailbox (case, `+tags`, Gmail's dots) and a built-in list of
+    throwaway domains, subdomains included.
+  - A grant is unique per subscriber and reward, and audited with the subscriber's id, not
+    their address.
+  - Nothing touches affiliates.
+- **Rewards.**
+  - A download links to the existing download.
+  - A course is claimed from the page by someone with a verified account on the same address.
+    It enrols through the courses module.
+  - A coupon is a promotion code the creator made in Stripe. The server never calls Stripe.
+  - A thank-you is a message.
+- **Subject tests.**
+  - The split is a SHA-256 hash of the send and the address: deterministic, and independent
+    of the list's order.
+  - The winner is decided on the tick after the wait, by human clickers. Machine clicks are
+    left out, and a tie keeps the first subject.
+  - The held deliveries are re-queued with the winner, and the decision is audited.
+  - A list too small to give each subject a reader isn't tested.
+- **Revenue per post.**
+  - The newsletter listens on the event store's `onRecorded`, as experiments do, and keeps
+    each stored `page_viewed` tagged `utm_source=newsletter` as a visit.
+  - Conversions are read from `first_touches`, `paid_invoices` (billing's invoice listener)
+    and paid store orders.
+  - Last touch is the nearest newsletter visit within 30 days. First touch is the visitor's
+    first visit.
+  - It's built on the existing attribution, and the tests use Stripe's signed event fixtures.
+- **The overlay starter is "Sent by a friend".** A generic newsletter signup would repeat what
+  the post page and the `NewsletterSignup` block already do. This one shows only on a referral
+  link, through a `query` audience rule on `friend`, and its signup credits the friend. It's in
+  the library and never published by itself.
+- **The demo login (PRD 114, rebased onto #165).**
+  - Grow, the Analytics view and results are counts, sums and the creator's own words, so
+    there's no list of referrers, welcome recipients or test samples to mask.
+  - A coupon's promotion code is masked with `privacyOf`, because it works for whoever reads
+    it.
+  - The referral page shows a subscriber their own address, behind their email token.
+  - No subscriber export was added.
+- **Found in review.**
+  - The subject test's number fields clamped on every keystroke, so typing 30 with a minimum
+    of 10 gave 50. They now take what's typed and clamp on blur (`WholeNumberInput`).
+  - Overlay and form signups dropped the referral code. It now travels in the form
+    submission.
+  - A second server could hold a stale copy of a subject test before it was decided, and
+    send the held readers the losing subject. A released reader with no group now re-reads
+    the winner.
+  - A welcome email's first complaint was 100% of one reader and paused all sending. A
+    welcome send now needs 200 sent before its complaints can pause anything.
+  - Under warm-up caps a big broadcast could hold welcome emails back past their two days, so
+    they were skipped. Welcome deliveries are now claimed first.
+  - A referrer who had unsubscribed kept counting referrals and earning rewards. Their link no
+    longer counts, and rewards go only to a subscriber who is still confirmed.
+  - Rewards were granted while referrals were off. Referrals made then still count, but the
+    rewards wait until referrals are on again.
+  - Claiming a course reward on a course the subscriber had already bought relabelled the
+    enrolment as an admin's, and the claim wasn't audited. An existing enrolment is now kept,
+    and every claim is audited as `newsletter.reward_claimed`.
+  - Every plain-text email had a stray blank line where the referral link goes when
+    referrals were off.
+- **Migration** `0099_newsletter-grow`, generated with drizzle-kit after main's
+  `0098_member-profiles` (PRD 101, part A2). No site template changed, so no template point.
+- **Honest but off in production.** With no provider key:
+  - Grow says "Welcome emails aren't sending" with the reason, and nothing is queued.
+  - Subject tests can be set, but no email goes.
+  - Referrals still count signups from the site.
+- **Known gaps.**
+  - Visits are recorded only where Analytics is allowed by cookie consent.
+  - Invoice revenue is before refunds.
+  - A plan granted by a store bundle doesn't start the paid welcome.
+  - There's no top-referrers list. Admin shows totals, and a list would need PRD 114's
+    masking.
+  - `newsletter_visits` has no retention pruning yet.
+  - A welcome test goes only to the admin and the test list.
+  - The referral code also reaches the creator's own form webhooks, in the context.
+  - A paywall's email box and a tool's consent signup don't carry the referral code yet, so
+    those signups aren't credited to a friend.
+  - The revenue view reads billing's `paid_invoices` by organisation without an index on it.
+    That's fine at a creator's scale, but it's billing's table to index.
+- **Needs you.**
+  - The provider keys from part A.
+  - A promotion code made in Stripe for a coupon milestone.
+  - Turning referrals on in Admin → Newsletter → Grow.

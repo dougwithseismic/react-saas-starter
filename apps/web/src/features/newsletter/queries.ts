@@ -8,6 +8,8 @@ import {
   adminPostListSchema,
   adminPostSchema,
   audienceCountSchema,
+  growOverviewSchema,
+  newsletterRevenueReportSchema,
   type PostStatus,
   postResultsSchema,
   presendCheckSchema,
@@ -96,6 +98,29 @@ export const suppressionsOptions = (page: number) =>
       api(
         `${newsletterApi}/suppressions${queryString({ page: page > 1 ? page : undefined })}`,
         suppressionListSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+  });
+
+/**
+ * Growing it (part B): the welcome emails with their counts, referrals'
+ * settings, milestones and totals, and why nothing sends now.
+ */
+export const growOptions = queryOptions({
+  queryKey: [...newsletterKey, "grow"],
+  queryFn: ({ signal }) =>
+    api(`${newsletterApi}/grow`, growOverviewSchema, signal),
+});
+
+/** Analytics → Newsletter: what each post's readers went on to do. */
+export const newsletterRevenueOptions = (days: number) =>
+  queryOptions({
+    queryKey: [...newsletterKey, "revenue", days],
+    queryFn: ({ signal }) =>
+      api(
+        `${newsletterApi}/revenue?days=${days}`,
+        newsletterRevenueReportSchema,
         signal,
       ),
     placeholderData: keepPreviousData,
