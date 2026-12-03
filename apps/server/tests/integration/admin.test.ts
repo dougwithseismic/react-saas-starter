@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { siteTemplate, starterPageContent } from "@repo/contracts";
+import {
+  type ComponentData,
+  componentInstanceBlock,
+  type PageContent,
+  publishedCopy,
+  sameTree,
+  sampleComponentIds,
+  siteTemplate,
+  starterPageContent,
+  templateComponents,
+} from "@repo/contracts";
 import { and, createDatabase, eq, inArray, schema } from "@repo/db";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
@@ -366,6 +376,51 @@ test("admins manage users and pages; everyone else is refused", {
         ),
       );
     assert.equal(install?.details.templatePoint, templatePoint);
+    // With the sample components the about page's cards are made of (PRD
+    // 78, part A2), published as the template has them; live, the about
+    // page draws its cards from them. This database is shared and keeps
+    // its audit log, so whether this install or an earlier one added them
+    // varies: tests/integration/sample-components.test.ts installs on a new
+    // database and checks the adding.
+    const samples = await db
+      .select({
+        id: schema.siteComponents.id,
+        published: schema.siteComponents.published,
+        deletedAt: schema.siteComponents.deletedAt,
+      })
+      .from(schema.siteComponents)
+      .where(
+        inArray(schema.siteComponents.id, Object.values(sampleComponentIds)),
+      )
+      .orderBy(schema.siteComponents.id);
+    assert.deepEqual(
+      samples.map((row) => [
+        row.id,
+        row.deletedAt,
+        sameTree(
+          row.published,
+          publishedCopy(
+            templateComponents.find((each) => each.id === row.id)
+              ?.data as ComponentData,
+          ),
+        ),
+      ]),
+      [
+        [sampleComponentIds.featureCard, null, true],
+        [sampleComponentIds.statCard, null, true],
+      ],
+    );
+    const shown = await ok(await call("GET", "/api/pages?path=/about"));
+    const nodes = Object.values(shown.page.content as PageContent);
+    assert.ok(
+      !nodes.some((node) => node.type.resolvedName === componentInstanceBlock),
+    );
+    for (const words of ["Checked on the server", "Pages without a deploy"])
+      assert.equal(
+        nodes.filter((node) => node.props.text === words).length,
+        1,
+        words,
+      );
     const again = await ok(
       await call("POST", "/api/admin/pages/template", admin.cookie),
     );

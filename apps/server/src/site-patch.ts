@@ -4,8 +4,10 @@
 // pages that were edited. On a site the template was never installed on
 // (a new, empty database) it adds every page and the answers library, as
 // Admin → Pages → Install site template does. A site without courses gets
-// the sample course (PRD 99), and a community with no spaces the sample
-// spaces and posts (PRD 102, part A1 follow-up). A dry run unless told
+// the sample course (PRD 99), a community with no spaces the sample spaces
+// and posts (PRD 102, part A1 follow-up), and the site the sample
+// components the about page's cards are made of (PRD 78, part A2), unless
+// an admin deleted them. A dry run unless told
 // `--apply`. Run inside the server's container, where its database is:
 //
 //   node apps/server/dist/site-patch.mjs                  # what it would do
@@ -14,6 +16,7 @@
 //   node apps/server/dist/site-patch.mjs --skip glossary  # no glossary terms
 //   node apps/server/dist/site-patch.mjs --skip store-samples  # no sample products
 //   node apps/server/dist/site-patch.mjs --skip community-samples  # no sample spaces
+//   node apps/server/dist/site-patch.mjs --skip sample-components  # no sample components
 //   node apps/server/dist/site-patch.mjs --replace home   # over its edits
 //
 // `--skip <slug>` and `--replace <slug>` (or its address, like /pricing)
@@ -29,6 +32,10 @@ import {
   describeCommunitySamples,
   installCommunitySamples,
 } from "./modules/community/samples.js";
+import {
+  sitePatchComponents,
+  skippedSampleComponents,
+} from "./modules/components/samples.js";
 import { installSampleCourse } from "./modules/courses/service.js";
 import { createGlossary } from "./modules/glossary/service.js";
 import { createAppEvents } from "./modules/hooks/service.js";
@@ -65,16 +72,19 @@ for (let index = 0; index < args.length; index++) {
   } else problems.push(`Unknown argument ${arg}`);
 }
 // `--skip glossary` leaves the template's glossary out (PRD 96),
-// `--skip store-samples` the store's sample products (PRD 98) and
-// `--skip community-samples` the community's sample spaces (PRD 102).
+// `--skip store-samples` the store's sample products (PRD 98),
+// `--skip community-samples` the community's sample spaces (PRD 102) and
+// `--skip sample-components` the sample components (PRD 78, part A2).
 const skipGlossary = lists.skip.includes("glossary");
 const skipSamples = lists.skip.includes("store-samples");
 const skipCommunity = lists.skip.includes("community-samples");
+const skipComponents = lists.skip.includes("sample-components");
 const skip = lists.skip.filter(
   (slug) =>
     slug !== "glossary" &&
     slug !== "store-samples" &&
-    slug !== "community-samples",
+    slug !== "community-samples" &&
+    slug !== "sample-components",
 );
 const { replace } = lists;
 const slugs = new Set(siteTemplate.map((page) => page.slug));
@@ -156,6 +166,9 @@ try {
             await installCommunitySamples(tx, { apply, at }),
             apply,
           ),
+    // The sample components (PRD 78, part A2), before the pages that hold
+    // their instances; left out, the pages draw their cards as plain layers.
+    components: skipComponents ? skippedSampleComponents : sitePatchComponents,
   });
   console.log(
     describeSitePatch(patch.actions, {
@@ -172,6 +185,7 @@ try {
       community: skipCommunity
         ? "Community: sample spaces left out, as --skip community-samples asks."
         : patch.community,
+      components: patch.components,
     }),
   );
 } catch (error) {

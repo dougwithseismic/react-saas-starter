@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   compileStyles,
+  componentInstanceBlock,
   folderPasswordsAfter,
   foldersOver,
   isSafeUrl,
@@ -21,6 +22,7 @@ import {
   siteTemplate,
   slugFromPath,
   starterPageContent,
+  templateComponents,
   templateContent,
   templateNameFor,
   withoutSitePartBlocks,
@@ -138,6 +140,8 @@ test("links and long text are checked at any depth of a section's props", () => 
 
 test("every page of the site template is valid and uses site blocks and primitives", () => {
   const known = new Set<string>([...siteBlockNames, ...primitiveNames]);
+  // And instances of its own sample components (PRD 78, part A2), no others.
+  const samples = new Set(templateComponents.map((component) => component.id));
   let primitives = 0;
   const slugs = new Set<string>();
   for (const page of siteTemplate) {
@@ -151,6 +155,13 @@ test("every page of the site template is valid and uses site blocks and primitiv
     );
     for (const [id, node] of Object.entries(content)) {
       if (id === "ROOT") continue;
+      if (node.type.resolvedName === componentInstanceBlock) {
+        assert.ok(
+          samples.has(String(node.props.component)),
+          `${page.slug}: an instance of ${String(node.props.component)}`,
+        );
+        continue;
+      }
       assert.ok(
         known.has(node.type.resolvedName),
         `${page.slug}: ${node.type.resolvedName}`,

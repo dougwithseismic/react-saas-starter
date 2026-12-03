@@ -81,6 +81,33 @@ export const expandTrees = <T>(
   options: Options,
 ): T => mapTrees(value, (tree) => expandInstances(tree, components, options));
 
+/**
+ * The published components for `value`'s trees: the kept ones, or read
+ * again when one they use isn't among them, or the trees were published
+ * since they were read (by another process, as the site patch publishes
+ * its sample components with the pages that hold them). `since` is when
+ * the trees were last published, if known.
+ */
+async function liveFor(
+  value: unknown,
+  components: Pick<Components, "live">,
+  kept?: LiveComponents,
+  since?: number,
+): Promise<LiveComponents> {
+  const need = componentIdsInTrees(value);
+  if (kept && since === undefined && [...need].every((id) => kept.has(id)))
+    return kept;
+  return components.live(undefined, need, since);
+}
+
+/** The latest of these dates, in milliseconds; none, undefined. */
+function latest(dates: (string | null | undefined)[]): number | undefined {
+  let last: number | undefined;
+  for (const date of dates)
+    if (date) last = Math.max(last ?? 0, Date.parse(date));
+  return last;
+}
+
 /** The later of a page's own date and its components' publishes. */
 function datedBy(
   updatedAt: string,
@@ -110,17 +137,37 @@ export function withLiveComponents(
   return {
     ...pages,
     site: async (...args: Parameters<Pages["site"]>) => {
-      const [page, found] = await Promise.all([
+      const [page, kept] = await Promise.all([
         pages.site(...args),
         components.live(),
       ]);
-      return expandTrees(page, found, live);
+      const since = latest([
+        page?.page.publishedAt,
+        page?.header?.publishedAt,
+        page?.footer?.publishedAt,
+      ]);
+      return expandTrees(
+        page,
+        await liveFor(page, components, kept, since),
+        live,
+      );
     },
     publishedPages: async () => {
-      const [list, found] = await Promise.all([
+      const [list, kept] = await Promise.all([
         pages.publishedPages(),
         components.live(),
       ]);
+      const found = await liveFor(
+        list,
+        components,
+        kept,
+        latest(
+          list.flatMap((page) => [
+            page.publishedAt,
+            ...page.translations.map((copy) => copy.updatedAt),
+          ]),
+        ),
+      );
       // Expanded even with no component published, so an instance left on
       // a page reads the same (as nothing) to search, llms and the sitemap.
       return list.map((page) => {
@@ -143,11 +190,15 @@ export function withLiveComponents(
     alternateContents: async (
       ...args: Parameters<Pages["alternateContents"]>
     ) => {
-      const [contents, found] = await Promise.all([
+      const [contents, kept] = await Promise.all([
         pages.alternateContents(...args),
         components.live(),
       ]);
-      return expandTrees(contents, found, live);
+      return expandTrees(
+        contents,
+        await liveFor(contents, components, kept),
+        live,
+      );
     },
   };
 }
@@ -157,7 +208,9 @@ export async function expandLive<T>(
   value: T,
   components: Pick<Components, "live">,
 ): Promise<T> {
-  return expandTrees(value, await components.live(), { drafts: false });
+  return expandTrees(value, await liveFor(value, components), {
+    drafts: false,
+  });
 }
 
 /**

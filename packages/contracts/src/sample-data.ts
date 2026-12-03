@@ -17,6 +17,17 @@ export const sampleTour = {
   affiliateId: "sample_demo_affiliate",
 } as const;
 
+/**
+ * The site template's sample components (PRD 78, part A2), which the about
+ * page's feature and stat cards are instances of. site-template/components.ts
+ * defines them; the site patch, Install site template and site:reset add a
+ * missing one once, and never one an admin deleted.
+ */
+export const sampleComponentIds = {
+  featureCard: "sample_component_feature_card",
+  statCard: "sample_component_stat_card",
+} as const;
+
 /** True for a row the sample-data seed wrote. */
 export function isSampleData(id: string | null | undefined) {
   return typeof id === "string" && id.startsWith(sampleDataPrefix);

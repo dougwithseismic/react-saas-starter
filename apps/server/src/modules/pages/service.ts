@@ -62,6 +62,7 @@ import {
   templateContent,
   withMeterNote,
   withoutEditorKeys,
+  withSampleComponents,
 } from "@repo/contracts";
 import {
   and,
@@ -83,6 +84,10 @@ import {
 import { hashPassword } from "better-auth/crypto";
 import { HTTPException } from "hono/http-exception";
 import { refuseUnsafeInstanceLinks } from "../components/links.js";
+import {
+  installSampleComponents,
+  readySampleComponents,
+} from "../components/samples.js";
 import { settleDeleted } from "../components/settle.js";
 import {
   createLessonLocks,
@@ -120,6 +125,7 @@ import {
   pagePasswordMatches,
 } from "./gate.js";
 import { refuseUnsafeLinks } from "./links.js";
+import { templatePagesNow, templatePoint } from "./template-patch.js";
 import { recordFirstVersions, recordVersion } from "./versions.js";
 
 type Row = typeof schema.pages.$inferSelect;
@@ -2192,55 +2198,113 @@ export function createPages(
      * Adds the site template's pages, published, or only those with the
      * slugs in `only` (the store's system pages, PRD 93). Pages whose
      * address is already taken are left alone, so it never overwrites
-     * anyone's work.
+     * anyone's work. The whole template comes with its sample components
+     * (PRD 78, part A2), which the about page's cards are instances of: a
+     * missing one is added first, never one an admin deleted, each add or
+     * update audited as the admin (`actorEmail`) in the same transaction,
+     * and a page holds instances only of the ones whose live copy is the
+     * template's. An older template's copy used on pages that aren't the
+     * template's now is kept if the template's drops something it had
+     * (`used`).
      */
     async installTemplate(
       actorId: string,
-      { only }: { only?: readonly string[] } = {},
+      {
+        only,
+        actorEmail = "",
+      }: { only?: readonly string[]; actorEmail?: string } = {},
     ) {
       const at = now();
       const chosen = only
         ? siteTemplate.filter((page) => only.includes(page.slug))
         : siteTemplate;
-      if (!chosen.length) return { created: [], skipped: [] };
-      const rows = chosen.map((page) => {
-        const content = templateContent(page);
+      if (!chosen.length)
         return {
-          id: crypto.randomUUID(),
-          slug: page.slug,
-          title: page.title,
-          description: page.description,
-          content,
-          published: {
+          created: [],
+          skipped: [],
+          components: [],
+          updated: [],
+          used: [],
+        };
+      const rowsFor = (ready: ReadonlySet<string>) =>
+        chosen.map((page) => {
+          const content = withSampleComponents(templateContent(page), ready);
+          return {
+            id: crypto.randomUUID(),
+            slug: page.slug,
             title: page.title,
             description: page.description,
             content,
-          },
-          publishedAt: at,
-          updatedBy: actorId,
-          createdAt: at,
-          updatedAt: at,
-        };
-      });
-      const created = await db.transaction(async (tx) => {
-        const inserted = await tx
-          .insert(pages)
-          .values(rows)
-          .onConflictDoNothing({ target: pages.slug })
-          .returning({
-            id: pages.id,
-            slug: pages.slug,
-            published: pages.published,
-          });
-        // Published as they're added: each starts its history (PRD 81).
-        await recordFirstVersions(tx, inserted, { actorId, at });
-        return inserted;
-      });
+            published: {
+              title: page.title,
+              description: page.description,
+              content,
+            },
+            publishedAt: at,
+            updatedBy: actorId,
+            createdAt: at,
+            updatedAt: at,
+          };
+        });
+      const { created, components, updated, used } = await db.transaction(
+        async (tx) => {
+          const samples = only
+            ? {
+                ready: await readySampleComponents(tx),
+                added: [],
+                updated: [],
+                kept: [],
+              }
+            : await installSampleComponents(tx, {
+                apply: true,
+                at,
+                actorId,
+                // Pages it doesn't write: only those that are the
+                // template's now already fit its components.
+                owned: await templatePagesNow(tx),
+                audit: {
+                  actorId,
+                  actorEmail,
+                  details: { templateInstall: true, templatePoint },
+                },
+              });
+          const inserted = await tx
+            .insert(pages)
+            .values(rowsFor(samples.ready))
+            .onConflictDoNothing({ target: pages.slug })
+            .returning({
+              id: pages.id,
+              slug: pages.slug,
+              published: pages.published,
+            });
+          // Published as they're added: each starts its history (PRD 81).
+          await recordFirstVersions(tx, inserted, { actorId, at });
+          return {
+            created: inserted,
+            components: samples.added,
+            updated: samples.updated,
+            used: samples.kept.flatMap((kept) =>
+              kept.reason === "used"
+                ? [{ name: kept.name, places: kept.places ?? [] }]
+                : [],
+            ),
+          };
+        },
+      );
       return {
         created: created.map((row) => row.slug),
-        skipped: rows
-          .map((row) => row.slug)
+        skipped: chosen
+          .map((page) => page.slug)
           .filter((slug) => !created.some((row) => row.slug === slug)),
+        /** The sample components it added, by name. */
+        components,
+        /** The older copies of them it brought up to the template, by name. */
+        updated,
+        /**
+         * Older copies it left alone, used on the site's own pages (named),
+         * which the template's copy would have broken.
+         */
+        used,
       };
     },
   };

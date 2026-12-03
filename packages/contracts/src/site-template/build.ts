@@ -8,15 +8,30 @@ export type BlockSpec = {
   name?: string;
   props?: Record<string, unknown>;
   children?: BlockSpec[];
+  /**
+   * The preset's cards as instances of the template's sample component for
+   * them (PRD 78, part A2), not plain layers: the about page's feature and
+   * stat cards. Kept out of `props`, so a section added from the Insert tab
+   * (which starts from the template's props) is plain layers.
+   */
+  instances?: true;
 };
 
+/** How a preset builds: `instances`, its cards as sample component instances. */
+export type PresetOptions = { instances?: boolean };
+
 /** Turns a section block's props into a tree of layout primitives (PRD 23). */
-export type Preset = (props: Record<string, unknown>) => BlockSpec;
+export type Preset = (
+  props: Record<string, unknown>,
+  options?: PresetOptions,
+) => BlockSpec;
 
 /** A section spec as primitives, when it has a preset; otherwise as it is. */
 export function expand(spec: BlockSpec): BlockSpec {
   const preset = (presets as Partial<Record<string, Preset>>)[spec.block];
-  return preset ? preset(spec.props ?? {}) : spec;
+  return preset
+    ? preset(spec.props ?? {}, { instances: spec.instances === true })
+    : spec;
 }
 
 /** How the shared header sits on a page: over a dark hero, or on white. */

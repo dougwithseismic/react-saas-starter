@@ -5,13 +5,25 @@ import { homePage } from "./home.js";
 import { innerPages } from "./inner.js";
 
 export { templateAnswers } from "./answers.js";
-export type { BlockSpec, NavMode, TemplatePage } from "./build.js";
+export type {
+  BlockSpec,
+  NavMode,
+  PresetOptions,
+  TemplatePage,
+} from "./build.js";
 export { buildContent, expand, type Preset } from "./build.js";
 export {
   type SampleSpace,
   type SampleSpacePost,
   templateCommunity,
 } from "./community.js";
+export {
+  featureCardIcons,
+  type TemplateComponent,
+  templateComponents,
+  withEachSampleSet,
+  withSampleComponents,
+} from "./components.js";
 export {
   type SampleCourse,
   type SampleCourseLesson,

@@ -25,12 +25,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
-import {
-  pageContentSchema,
-  sampleDataPrefix,
-  siteTemplate,
-  templateContent,
-} from "@repo/contracts";
+import { sampleDataPrefix } from "@repo/contracts";
 import { createDatabase, eq, schema } from "@repo/db";
 import { migrateDatabase } from "@repo/db/migrate";
 import { readEnvironment } from "../src/config/env.js";
@@ -42,6 +37,7 @@ import {
   applySampleData,
   planSampleData,
 } from "../src/modules/demo/sample-data.js";
+import { resetTemplatePages } from "../src/modules/pages/template-reset.js";
 import { createStoreSamples } from "../src/modules/store/samples.js";
 import { stageBusinessClips } from "./demos-stage-biz.js";
 import { stageSite } from "./demos-stage-site.js";
@@ -104,27 +100,11 @@ await migrateDatabase(
 
 const { db, pool } = createDatabase(env.DATABASE_URL);
 try {
-  // The site as it ships (site:reset), with its answers library.
+  // The site as it ships (site:reset), with its sample components (PRD 78,
+  // part A2) and answers library.
   const at = new Date();
-  await db.insert(schema.pages).values(
-    siteTemplate.map((page) => {
-      const content = pageContentSchema.parse(templateContent(page));
-      return {
-        id: crypto.randomUUID(),
-        slug: page.slug,
-        title: page.title,
-        description: page.description,
-        content,
-        published: {
-          title: page.title,
-          description: page.description,
-          content,
-        },
-        publishedAt: at,
-        createdAt: at,
-        updatedAt: at,
-      };
-    }),
+  await db.transaction((tx) =>
+    resetTemplatePages(tx, { at, details: { demosStage: true } }),
   );
   await createAnswers(db).installTemplate(null);
   // The sample course, for its lesson clips (PRD 99, part B2).

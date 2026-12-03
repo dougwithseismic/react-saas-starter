@@ -1028,6 +1028,37 @@ export function publishedCopy(data: ComponentData): ComponentData {
   };
 }
 
+/**
+ * What `newer` drops of what an instance of `older` can name, in words
+ * ("prop text", "variant highlighted", "layer text-2"): a prop's key, its
+ * kind or one of its choices (an instance's values), a variant's id (its
+ * variant) and a layer's id (its own overrides). Empty when every instance
+ * of `older` still fits `newer` as it was set.
+ */
+export function componentDrops(
+  older: ComponentData,
+  newer: ComponentData,
+): string[] {
+  const drops: string[] = [];
+  const props = new Map(newer.props.map((prop) => [prop.key, prop]));
+  for (const prop of older.props) {
+    const kept = props.get(prop.key);
+    if (!kept) drops.push(`prop ${prop.key}`);
+    else if (kept.kind !== prop.kind)
+      drops.push(`prop ${prop.key}'s kind (${prop.kind}, now ${kept.kind})`);
+    else
+      for (const option of prop.options ?? [])
+        if (!kept.options?.includes(option))
+          drops.push(`prop ${prop.key}'s choice ${option}`);
+  }
+  const variants = new Set(newer.variants.map((variant) => variant.id));
+  for (const variant of older.variants)
+    if (!variants.has(variant.id)) drops.push(`variant ${variant.id}`);
+  for (const id of Object.keys(older.tree))
+    if (!(id in newer.tree)) drops.push(`layer ${id}`);
+  return drops;
+}
+
 /** A setting of a layer the main can expose as a prop. */
 export type ExposableSetting = {
   kind: ComponentPropKind;

@@ -1,6 +1,7 @@
 // The about page: what the starter is, why it is organised the way it is,
 // what it counts, the gaps still open (PRD 20's "Open" list) and the ideas
-// behind it.
+// behind it. Its stats and its feature grid's items are instances of the
+// template's sample components (site-template/components.ts).
 import type { TemplatePage } from "../build.js";
 import { homeProps } from "../home.js";
 import { sitemap } from "../sitemap.js";
@@ -36,6 +37,8 @@ export const aboutPage: TemplatePage = {
     },
     {
       block: "StatsRow",
+      // Its cards are instances of the sample Stat card (PRD 78, part A2).
+      instances: true,
       props: {
         title: "Counted In The Code",
         note: "Every figure below is read from the repository, not claimed.",
@@ -106,6 +109,8 @@ export const aboutPage: TemplatePage = {
     },
     {
       block: "FeatureGrid",
+      // Its items are instances of the sample Feature card (PRD 78, part A2).
+      instances: true,
       props: {
         kicker: "What Guides The Code",
         title:
