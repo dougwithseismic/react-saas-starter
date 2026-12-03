@@ -1123,7 +1123,8 @@ test("the read-only demo login never shows a real person", {
 
     // Their own agent over MCP (PRD 113), with full capture on: its name
     // and user agent, what they sent and what came back (their account),
-    // and a refused admin tool. The session it makes shows who called.
+    // a refused admin tool and one nobody has. The session it makes shows
+    // who called.
     await ok(
       await call("PATCH", "/api/admin/mcp-analytics/settings", admin.cookie, {
         captureArguments: true,
@@ -1162,8 +1163,13 @@ test("the read-only demo login never shows a real person", {
       assert.equal(response.status, 200, await response.clone().text());
     };
     await agentCall("get_my_account", {});
-    await agentCall("get_my_subscription", { note: person.words });
+    // A key the tool doesn't take, named for them, and a tool nobody has.
+    await agentCall("get_my_subscription", {
+      note: person.words,
+      margot_q: 1,
+    });
     await agentCall("get_form", { formId: form.id, note: person.words });
+    await agentCall("margot_q", { margot_q: 1 });
     await mcpAnalytics.idle();
     const agentSessions = await ok<{
       sessions: { key: string; user: { id: string } | null }[];
@@ -1297,11 +1303,50 @@ test("the read-only demo login never shows a real person", {
       "/api/admin/mcp-analytics/tools/get_form?range=24h",
       "/api/admin/mcp-analytics/sessions?tool=get_my_account",
       `/api/admin/mcp-analytics/usage?range=24h&harness=${encodeURIComponent("Other (Margot's agent)")}`,
+      "/api/admin/mcp-analytics/tools/margot_q?range=24h",
+      "/api/admin/mcp-analytics/sessions?tool=margot_q",
+      "/api/admin/agent-tools/calls?tool=margot_q",
     ]) {
       const response = await call("GET", path, viewer.cookie);
       assert.equal(response.status, 200, `${path} answered the viewer`);
       sweep(`GET ${path}`, await response.text());
     }
+    // Their made-up tool and key read as such, and the made-up tool, asked
+    // for by name, opens empty (an admin sees it, below).
+    const agentUsage = await ok<{ tools: { tool: string; calls: number }[] }>(
+      await call(
+        "GET",
+        "/api/admin/mcp-analytics/usage?range=24h",
+        viewer.cookie,
+      ),
+    );
+    assert.ok(
+      agentUsage.tools.some(
+        (tool) => tool.tool === "Unknown tool" && tool.calls > 0,
+      ),
+      "a tool nobody has reads Unknown tool",
+    );
+    const agentKeys = await ok<{ parameters: { key: string }[] }>(
+      await call(
+        "GET",
+        "/api/admin/mcp-analytics/tools/get_my_subscription?range=24h",
+        viewer.cookie,
+      ),
+    );
+    assert.ok(
+      agentKeys.parameters.some((each) =>
+        /^Other keys \(\d+\)$/.test(each.key),
+      ),
+      "a key the tool doesn't take is counted, not named",
+    );
+    const madeUp = await ok<{ calls: number }>(
+      await call(
+        "GET",
+        "/api/admin/mcp-analytics/tools/margot_q?range=24h",
+        viewer.cookie,
+      ),
+    );
+    assert.equal(madeUp.calls, 0);
     // The feedback form's answers and scores.
     for (const path of [
       `/api/admin/forms/${feedback.id}/submissions`,
@@ -1739,6 +1784,7 @@ test("the read-only demo login never shows a real person", {
       `/api/admin/mcp-analytics/sessions/${encodeURIComponent(agentSession)}`,
       "/api/admin/mcp-analytics/tools/get_my_account?range=24h",
       "/api/admin/mcp-analytics/tools/get_my_subscription?range=24h",
+      "/api/admin/mcp-analytics/tools/margot_q?range=24h",
       "/api/admin/mcp-analytics/usage?range=24h",
     ]) {
       // A workspace's audit and members are its own: the person owns it.

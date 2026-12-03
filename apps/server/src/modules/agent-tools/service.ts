@@ -41,6 +41,7 @@ import {
   createMcpAnalytics,
   type McpAnalytics,
 } from "../mcp-analytics/index.js";
+import { registerToolKeys, type ToolKeys } from "../mcp-analytics/privacy.js";
 import { appTools, callerOrganization, UnsettledWrite } from "./app-tools.js";
 import { proposalShown } from "./privacy.js";
 import {
@@ -55,6 +56,7 @@ import {
   createRegistry,
   defineTool,
   describe,
+  inputJsonSchema,
   viewersMay,
   windowCounter,
 } from "./registry.js";
@@ -237,6 +239,23 @@ export function createAgentTools(
     options.analytics ??
     createMcpAnalytics(db, { logger: options.logger, now });
   analytics.useTools((name) => registry.get(name) !== undefined);
+  // Each tool's input keys: the demo login reads only these, and only the
+  // names of tools that exist (PRD 114).
+  const inputKeys = new Map(
+    registry.all.map((tool) => [
+      tool.name,
+      new Set(
+        Object.keys(
+          (inputJsonSchema(tool.input).properties ?? {}) as Record<
+            string,
+            unknown
+          >,
+        ),
+      ),
+    ]),
+  );
+  const toolKeys: ToolKeys = (name) => inputKeys.get(name);
+  registerToolKeys(analytics, toolKeys);
 
   async function settingsByName() {
     const rows = await db.select().from(settings);
@@ -559,6 +578,7 @@ export function createAgentTools(
 
   return {
     registry,
+    toolKeys,
     analytics,
     // Where agents outside the browser connect (MCP_URL), when it's set.
     mcpUrl: options.mcpUrl ?? null,

@@ -26,8 +26,10 @@ import {
   mcpQueryFor,
   mcpSessionShown,
   mcpSessionsShown,
+  mcpToolFor,
   mcpToolShown,
   mcpUsageShown,
+  toolKeysOf,
 } from "./privacy.js";
 
 const tags = ["MCP analytics"];
@@ -48,6 +50,8 @@ export function mcpAnalyticsRoutes(auth: Auth, analytics: McpAnalytics) {
   app.use(base, requireAdmin(auth));
   app.use(`${base}/*`, requireAdmin(auth));
   const { report } = analytics;
+  // The tools the server registers: other names are callers' (PRD 114).
+  const tools = toolKeysOf(analytics);
 
   return app
     .openapi(
@@ -70,8 +74,11 @@ export function mcpAnalyticsRoutes(auth: Auth, analytics: McpAnalytics) {
       async (c) => {
         // The demo login reads callers masked (PRD 114).
         const privacy = privacyOf(c);
-        const query = mcpQueryFor(c.req.valid("query"), privacy);
-        return c.json(mcpUsageShown(await report.usage(query), privacy), 200);
+        const query = mcpQueryFor(c.req.valid("query"), privacy, tools);
+        return c.json(
+          mcpUsageShown(await report.usage(query), privacy, tools),
+          200,
+        );
       },
     )
     .openapi(
@@ -93,9 +100,10 @@ export function mcpAnalyticsRoutes(auth: Auth, analytics: McpAnalytics) {
       }),
       async (c) => {
         const privacy = privacyOf(c);
-        const query = mcpQueryFor(c.req.valid("query"), privacy);
-        const detail = await report.tool(c.req.valid("param").name, query);
-        return c.json(mcpToolShown(detail, privacy), 200);
+        const query = mcpQueryFor(c.req.valid("query"), privacy, tools);
+        const name = mcpToolFor(c.req.valid("param").name, privacy, tools);
+        const detail = await report.tool(name, query);
+        return c.json(mcpToolShown(detail, privacy, tools), 200);
       },
     )
     .openapi(
@@ -117,9 +125,9 @@ export function mcpAnalyticsRoutes(auth: Auth, analytics: McpAnalytics) {
       }),
       async (c) => {
         const privacy = privacyOf(c);
-        const query = mcpQueryFor(c.req.valid("query"), privacy);
+        const query = mcpQueryFor(c.req.valid("query"), privacy, tools);
         return c.json(
-          mcpSessionsShown(await report.sessions(query), privacy),
+          mcpSessionsShown(await report.sessions(query), privacy, tools),
           200,
         );
       },
@@ -144,7 +152,7 @@ export function mcpAnalyticsRoutes(auth: Auth, analytics: McpAnalytics) {
         const detail = await report.session(c.req.valid("param").key);
         if (!detail)
           throw new HTTPException(404, { message: "No such session" });
-        return c.json(mcpSessionShown(detail, privacyOf(c)), 200);
+        return c.json(mcpSessionShown(detail, privacyOf(c), tools), 200);
       },
     )
     .openapi(

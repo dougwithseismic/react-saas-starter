@@ -34,7 +34,11 @@ import {
   personalTokenHeaders,
   personalTokenPrefix,
 } from "../auth/auth.js";
-import { mcpHarnessShown } from "../mcp-analytics/privacy.js";
+import {
+  mcpHarnessShown,
+  mcpQueryFor,
+  mcpToolNameShown,
+} from "../mcp-analytics/privacy.js";
 import { handleMcp, rpcErrors } from "./mcp.js";
 import { proposalShown } from "./privacy.js";
 import { type AgentCaller, audienceOf } from "./registry.js";
@@ -324,11 +328,15 @@ export function agentToolRoutes(
       }),
       async (c) => {
         const privacy = privacyOf(c);
-        const calls = await agentTools.log(c.req.valid("query"));
+        const { toolKeys } = agentTools;
+        const calls = await agentTools.log(
+          mcpQueryFor(c.req.valid("query"), privacy, toolKeys),
+        );
         return c.json(
           {
             calls: calls.map((call) => ({
               ...call,
+              tool: mcpToolNameShown(call.tool, privacy, toolKeys, call.id),
               user: privacy.person(call.user),
               harness: mcpHarnessShown(call.harness, privacy, call.id),
             })),

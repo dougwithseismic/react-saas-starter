@@ -23,7 +23,7 @@ import {
   defineTool,
 } from "../agent-tools/registry.js";
 import type { McpAnalytics } from "./index.js";
-import { mcpQueryFor, mcpUsageShown } from "./privacy.js";
+import { mcpQueryFor, mcpUsageShown, toolKeysOf } from "./privacy.js";
 
 const { range, harness } = mcpUsageQuerySchema.shape;
 const usageInputSchema = mcpUsageQuerySchema
@@ -107,10 +107,11 @@ export function mcpAnalyticsTools({
           );
         // The demo login reads callers masked (PRD 114).
         const privacy = privacyFor(session?.user);
+        const tools = toolKeysOf(mcpAnalytics);
         const usage = await mcpAnalytics.report.usage(
-          mcpQueryFor(input, privacy),
+          mcpQueryFor(input, privacy, tools),
         );
-        return forAgents(mcpUsageShown(usage, privacy));
+        return forAgents(mcpUsageShown(usage, privacy, tools));
       },
     }),
   ];

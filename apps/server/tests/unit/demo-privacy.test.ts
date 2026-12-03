@@ -16,7 +16,11 @@ import {
   mcpHarnessShown,
   mcpQueryFor,
   mcpSessionShown,
+  mcpToolFor,
+  mcpToolNameShown,
+  mcpToolShown,
   mcpUsageShown,
+  type ToolKeys,
 } from "../../src/modules/mcp-analytics/privacy.js";
 
 const viewer = privacyFor({ id: "viewer_1", role: "viewer" });
@@ -369,6 +373,10 @@ test("a person's workspaces read by their initials, the demo's whole", () => {
   );
 });
 
+// The tools a server registers, by their input keys.
+const registered: ToolKeys = (name) =>
+  ({ get_my_account: new Set<string>(), get_form: new Set(["formId"]) })[name];
+
 test("MCP analytics shows a caller's client and words only on sample calls", () => {
   const call = (id: string, sessionKey: string) => ({
     id,
@@ -408,6 +416,7 @@ test("MCP analytics shows a caller's client and words only on sample calls", () 
       calls: [call("c1", "c:real")],
     },
     viewer,
+    registered,
   );
   assert.deepEqual(real.session.user, {
     id: "user_real",
@@ -422,7 +431,8 @@ test("MCP analytics shows a caller's client and words only on sample calls", () 
   assert.equal(real.calls[0]?.arguments, hiddenInDemo);
   assert.equal(real.calls[0]?.errorMessage, hiddenInDemo);
   assert.equal(real.calls[0]?.response, null);
-  assert.deepEqual(real.calls[0]?.argKeys, ["note"]);
+  // get_my_account takes no input: a key sent to it is a caller's.
+  assert.deepEqual(real.calls[0]?.argKeys, ["Other keys (1)"]);
   // The demo seed's calls and callers read whole.
   const sample = mcpSessionShown(
     {
@@ -430,9 +440,11 @@ test("MCP analytics shows a caller's client and words only on sample calls", () 
       calls: [call("sample_mcp_20261203_1", "c:seed")],
     },
     viewer,
+    registered,
   );
   assert.equal(sample.session.user?.name, "Margot Quillfeather");
   assert.equal(sample.calls[0]?.arguments, '{"note":"Biscuit knows"}');
+  assert.deepEqual(sample.calls[0]?.argKeys, ["note"]);
   assert.equal(
     mcpHarnessShown("Other (Margot's agent)", viewer, "sample_mcp_1"),
     "Other (Margot's agent)",
@@ -443,12 +455,17 @@ test("MCP analytics shows a caller's client and words only on sample calls", () 
   );
   // Filtering by a client's own name finds nothing; by this app's, it does.
   assert.notEqual(
-    mcpQueryFor({ harness: "Other (Margot's agent)" }, viewer).harness,
+    mcpQueryFor({ harness: "Other (Margot's agent)" }, viewer, registered)
+      .harness,
     "Other (Margot's agent)",
   );
-  assert.equal(mcpQueryFor({ harness: "Cursor" }, viewer).harness, "Cursor");
   assert.equal(
-    mcpQueryFor({ harness: "Other (Margot's agent)" }, fullView).harness,
+    mcpQueryFor({ harness: "Cursor" }, viewer, registered).harness,
+    "Cursor",
+  );
+  assert.equal(
+    mcpQueryFor({ harness: "Other (Margot's agent)" }, fullView, registered)
+      .harness,
     "Other (Margot's agent)",
   );
   const usage = mcpUsageShown(
@@ -459,6 +476,7 @@ test("MCP analytics shows a caller's client and words only on sample calls", () 
       harness: null,
     } as never,
     viewer,
+    registered,
   );
   assert.deepEqual(usage.harnesses, ["Claude Code", "Other (M. A.)"]);
   assert.deepEqual(
@@ -467,6 +485,114 @@ test("MCP analytics shows a caller's client and words only on sample calls", () 
       clientVersion,
     })),
     [{ harness: "Other (M. A.)", clientVersion: "1.4.2" }],
+  );
+});
+
+test("MCP analytics names only the tools and keys the server has", () => {
+  const row = (tool: string, calls: number, p95Ms: number | null) => ({
+    tool,
+    known: false,
+    calls,
+    errors: 1,
+    errorRate: 1 / calls,
+    p50Ms: 5,
+    p95Ms,
+    topHarness: "Cursor",
+    lastError: null,
+    series: [calls, 0],
+  });
+  const usage = mcpUsageShown(
+    {
+      harnesses: [],
+      clients: [
+        {
+          harness: "Cursor",
+          clientVersion: "2.3.1",
+          failingTool: { tool: "margot_q", errors: 1 },
+        },
+      ],
+      tools: [
+        { ...row("get_form", 10, 40), known: true },
+        row("margot_q", 3, 90),
+        row("(invalid name)", 2, 10),
+        row("quillfeather.r", 1, null),
+      ],
+      harness: null,
+    } as never,
+    viewer,
+    registered,
+  );
+  // The made-up names are one row, their calls added up.
+  assert.deepEqual(
+    usage.tools.map(({ tool, calls, errors, p95Ms, series }) => ({
+      tool,
+      calls,
+      errors,
+      p95Ms,
+      series,
+    })),
+    [
+      { tool: "get_form", calls: 10, errors: 1, p95Ms: 40, series: [10, 0] },
+      {
+        tool: "(invalid name)",
+        calls: 2,
+        errors: 1,
+        p95Ms: 10,
+        series: [2, 0],
+      },
+      { tool: "Unknown tool", calls: 4, errors: 2, p95Ms: 90, series: [4, 0] },
+    ],
+  );
+  assert.equal(usage.clients[0]?.failingTool?.tool, "Unknown tool");
+  // A tool's drawer: the keys it takes, then how many others.
+  const detail = mcpToolShown(
+    {
+      tool: "get_form",
+      known: true,
+      range: "7d",
+      days: 7,
+      calls: 4,
+      errors: [],
+      slowest: [],
+      harnesses: [],
+      parameters: [
+        { key: "formId", calls: 4 },
+        { key: "margot_q", calls: 3 },
+        { key: "quillfeather", calls: 2 },
+      ],
+      samples: [],
+    },
+    viewer,
+    registered,
+  );
+  assert.deepEqual(detail.parameters, [
+    { key: "formId", calls: 4 },
+    { key: "Other keys (2)", calls: 4 },
+  ]);
+  // A name no tool has opens empty, and filters on one match nothing.
+  assert.equal(mcpToolFor("get_form", viewer, registered), "get_form");
+  assert.notEqual(mcpToolFor("margot_q", viewer, registered), "margot_q");
+  assert.equal(mcpToolFor("margot_q", fullView, registered), "margot_q");
+  assert.notEqual(
+    mcpQueryFor({ tool: "margot_q" }, viewer, registered).tool,
+    "margot_q",
+  );
+  assert.equal(
+    mcpQueryFor({ tool: "get_form" }, viewer, registered).tool,
+    "get_form",
+  );
+  // The call log: a made-up name reads "Unknown tool", except the seed's.
+  assert.equal(
+    mcpToolNameShown("margot_q", viewer, registered, "call_1"),
+    "Unknown tool",
+  );
+  assert.equal(
+    mcpToolNameShown("margot_q", viewer, registered, "sample_mcp_1"),
+    "margot_q",
+  );
+  assert.equal(
+    mcpToolNameShown("margot_q", fullView, registered, "call_1"),
+    "margot_q",
   );
 });
 
